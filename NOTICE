@@ -35,3 +35,9 @@ Skia and @napi-rs/canvas (MIT; Skia under the BSD 3-Clause licence)
   the single-executable Hub: the installer stages it as a per-platform side folder (pdf-canvas/node_modules/@napi-rs/canvas and the
   platform package) beside the executable, like cloudflared and sqlite-vec, and the render worker loads it itself. Pages that are one
   scanned image never touch it. The licence texts ship in node_modules/@napi-rs/canvas/LICENSE and the platform packages.
+
+fractional-indexing (CC0-1.0)
+  https://github.com/rocicorp/fractional-indexing
+  Not vendored and not a dependency. The order-key format and the midpoint algorithm in packages/savesphere-canvas/src/fractional.ts
+  follow it (the package's own implementation, written for the canvas z order, Milestone 990), so keys written by the Milestone 966
+  spike stay valid. CC0 places no notice requirement; it is listed so the origin of the format is not lost.

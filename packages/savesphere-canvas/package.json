@@ -1,0 +1,37 @@
+{
+  "name": "@dude-devtools/savesphere-canvas",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Portable SaveSphere infinite-canvas core: the element model on a nested-Y.Map element store (ink, text, shape, connector, image, card and frame elements), fractional z-order with a deterministic (z, ID) total order, the limits and their closed error codes, frames, connector bindings, affine transform and bounds helpers, and an rbush spatial index for culling and hit testing. No DOM; the renderer and the interaction layer live in the web app",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "cd ../.. && npm run build:packages && vitest run --config vitest.packages.config.mts --passWithNoTests packages/savesphere-canvas"
+  },
+  "dependencies": {
+    "@dude-devtools/savesphere-ink": "*",
+    "rbush": "^4.0.1",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@types/rbush": "^4.0.0",
+    "vitest": "^4.0.8"
+  }
+}
