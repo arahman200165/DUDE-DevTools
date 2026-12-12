@@ -5,7 +5,7 @@ import {
   HUB_SAVESPHERE_HISTORY_SETTINGS_PATH, HUB_SAVESPHERE_PATHS, HUB_SAVESPHERE_PURGE_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_SEARCH_PATH, HUB_SAVESPHERE_TRASH_PATH, OkResponse,
   SAVESPHERE_PURGE_ACTION, SAVESPHERE_PURGE_CONSEQUENCE_CLASS, SaveSpherePurgePreview, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest, SaveSpherePurgeResponse, SaveSphereTrashSummary, SaveSphereHistoryCompareQuery, SaveSphereHistoryCompareResponse, SaveSphereHistoryParams,
   SaveSphereHistoryQuery, SaveSphereHistoryResponse, SaveSphereHistoryRestoreResponse, SaveSphereHistorySettings, SaveSphereHistorySettingsRequest, SAVESPHERE_DOC_PUSH_BODY_LIMIT, SaveSphereAttachment, SaveSphereAttachmentCreateRequest,
-  SaveSphereAnnotationLayer, SaveSphereAttachmentListQuery, SaveSphereAttachmentParams, SaveSphereAttachmentsResponse, SaveSphereBacklinksQuery, SaveSphereBacklinksResponse, SaveSphereBlobBytes,
+  SaveSphereAnnotationLayer, SaveSphereCanvasCreateRequest, SaveSphereAttachmentListQuery, SaveSphereAttachmentParams, SaveSphereAttachmentsResponse, SaveSphereBacklinksQuery, SaveSphereBacklinksResponse, SaveSphereBlobBytes,
   SaveSphereBlobParams, SaveSphereBlobQuery, SaveSphereCollection, SaveSphereCollectionCreateRequest,
   SaveSphereCollectionItemsQuery, SaveSphereCollectionListQuery, SaveSphereCollectionReorderRequest, SaveSphereCollectionTreeResponse, SaveSphereCollectionUpdateRequest,
   SaveSphereCollectionsResponse, SaveSphereDocAddressQuery, SaveSphereDocPullQuery, SaveSphereDocPullResponse, SaveSphereDocPushRequest, SaveSphereDocPushResponse, SaveSphereDocStateResponse,
@@ -180,6 +180,14 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
       const { type: _type, ...rest } = input;
       return reply.code(201).send(notes.attachments.createFileItem({ ...rest, file }, actorOf(request), principalOf(request)).item);
     }),
+  );
+
+  // Canvas creation (Milestone 990, PD-218, PD-233): a canvas item and its empty `canvas` document in one transaction. Owner credential (cookie plus CSRF, or owner bearer) like every route here; audited as
+  // `savesphere.canvas-created` (item id and counts only, never the title). A canvas is never a vault item: the vault routes do not create one and this route has no vault form.
+  typed.post(
+    HUB_SAVESPHERE_PATHS.canvases,
+    { preHandler, schema: { body: SaveSphereCanvasCreateRequest, response: { 201: SaveSphereItem, ...ERRORS } } },
+    async (request, reply) => run(reply, (notes) => reply.code(201).send(notes.items.createCanvas(request.body, actorOf(request)))),
   );
 
   typed.get(

@@ -4,7 +4,7 @@ import { HUB_AUDIT_EVENTS } from './audit.js';
 import { HUB_ERROR_CODES } from './error.schema.js';
 import {
   HUB_SAVESPHERE_PATH, HUB_SAVESPHERE_PATHS, SAVESPHERE_ERROR_REASONS, SAVESPHERE_FEED_ENTITY_KINDS, SAVESPHERE_ITEM_TYPES, SAVESPHERE_PAYLOAD_TOO_LARGE_REASONS, SaveSphereBacklinksResponse,
-  SaveSphereCollectionCreateRequest, SaveSphereCollectionTreeResponse, SaveSphereCollectionUpdateRequest, SaveSphereErrorEnvelope, SaveSphereFeedResponse, SaveSphereItem,
+  SaveSphereCanvasCreateRequest, SaveSphereCollectionCreateRequest, SaveSphereCollectionTreeResponse, SaveSphereCollectionUpdateRequest, SaveSphereErrorEnvelope, SaveSphereFeedResponse, SaveSphereItem,
   SaveSphereItemCreateRequest, SaveSphereItemListQuery, SaveSphereItemUpdateRequest, SaveSphereItemUpdateResult, SaveSphereLinkCreateRequest, saveSphereCollectionItemPath,
   saveSphereAttachmentPath, saveSphereAttachmentRestorePath, saveSphereAttachmentTrashPath, saveSphereBlobPath, saveSphereItemAttachmentsPath,
   saveSphereItemBacklinksPath, saveSphereItemPath, saveSphereItemTagPath, saveSphereLinkPath, saveSphereTagMergePath,
@@ -23,6 +23,7 @@ describe('SaveSphere notes contracts', () => {
     expect(HUB_SAVESPHERE_PATH).toBe('/api/v1/savesphere');
     expect(Object.values(HUB_SAVESPHERE_PATHS).every((p) => p.startsWith(`${HUB_SAVESPHERE_PATH}/`))).toBe(true);
     expect(new Set(Object.values(HUB_SAVESPHERE_PATHS)).size).toBe(Object.keys(HUB_SAVESPHERE_PATHS).length);
+    expect(HUB_SAVESPHERE_PATHS.canvases).toBe('/api/v1/savesphere/canvases');
     expect(saveSphereItemPath('a/b c')).toBe('/api/v1/savesphere/items/a%2Fb%20c');
     expect(saveSphereItemTagPath(ID, '#a b')).toBe(`/api/v1/savesphere/items/${ID}/tags/%23a%20b`);
     expect(saveSphereItemBacklinksPath(ID)).toBe(`/api/v1/savesphere/items/${ID}/backlinks`);
@@ -126,5 +127,14 @@ describe('SaveSphere notes contracts', () => {
     for (const event of ['attachment-added', 'attachment-trashed', 'attachment-restored', 'item-created', 'item-updated', 'item-trashed', 'item-restored', 'item-conflict-copied', 'collection-created', 'collection-updated', 'collection-trashed', 'collection-restored']) {
       expect(HUB_AUDIT_EVENTS).toContain(`savesphere.${event}`);
     }
+  });
+
+  it('describes the canvas creation body: metadata only, no type and no file (32-SS4, Milestone 990)', () => {
+    expect(Value.Check(SaveSphereCanvasCreateRequest, {})).toBe(true);
+    expect(Value.Check(SaveSphereCanvasCreateRequest, { id: ID, title: 'Board', pinned: true, archived: false, tags: ['a'], collectionIds: [ID] })).toBe(true);
+    for (const bad of [{ type: 'canvas' }, { file: { uploadId: 'u' } }, { title: 'x'.repeat(301) }, { id: 'a b' }, { tags: Array.from({ length: 51 }, () => 't') }, { extra: true }]) {
+      expect(Value.Check(SaveSphereCanvasCreateRequest, bad), JSON.stringify(bad).slice(0, 40)).toBe(false);
+    }
+    expect(HUB_AUDIT_EVENTS).toContain('savesphere.canvas-created');
   });
 });

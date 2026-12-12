@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MIRROR_ATTACHMENTS_DIR, MIRROR_FILE_EXTENSION, blobLinksToMirrorPaths, mirrorFoldKey, mirrorPathsToBlobLinks, parseMirrorFileName, planMirrorLayout, planMirrorMoves, relativeMirrorLink, sanitizeSegment,
+  MIRROR_ATTACHMENTS_DIR, MIRROR_FILE_EXTENSION, blobLinksToMirrorPaths, isMirrorCanvasPath, isMirrorSidecarPath, mirrorFoldKey, mirrorPathsToBlobLinks, parseMirrorFileName, planMirrorLayout, planMirrorMoves, relativeMirrorLink, sanitizeSegment,
   shortIdOf,
 } from './mirror-layout.js';
 import type { MirrorItemInput, MirrorNotebook } from './mirror-layout.js';
@@ -139,6 +139,32 @@ describe('planMirrorLayout', () => {
     expect(Object.fromEntries(layout.excluded.map((e) => [e.itemId, e.reason]))).toEqual({
       [id(1)]: 'vault', [id(2)]: 'vault', [id(3)]: 'vault', [id(4)]: 'not-mirrored-type', [id(5)]: 'trashed',
     });
+  });
+
+  it('mirrors a canvas as two read-only files with one stem, and no other reader mistakes them for a note (Milestone 990)', () => {
+    const layout = planMirrorLayout([item(1, 'Board', { type: 'canvas' }), item(2, 'Board'), item(3, 'Trashed board', { type: 'canvas', trashed: true })], [], ALL);
+    const plan = layout.byItemId.get(id(1))!;
+    expect(plan.path).toBe(`Board [${shortIdOf(id(1))}].canvas.svg`);
+    expect(plan.sidecarPath).toBe(`Board [${shortIdOf(id(1))}].canvas.json`);
+    expect(layout.byItemId.get(id(2))!.sidecarPath).toBeUndefined();
+    expect(layout.byItemId.has(id(3))).toBe(false);
+    expect(parseMirrorFileName(plan.fileName)).toBeNull();
+    for (const p of [plan.path, plan.sidecarPath!, `Work/${plan.path}`]) { expect(isMirrorCanvasPath(p)).toBe(true); expect(isMirrorSidecarPath(p)).toBe(true); }
+    expect(isMirrorCanvasPath('Board.canvas.svg')).toBe(false);
+    expect(isMirrorCanvasPath('Board [a1b2c3d4].md')).toBe(false);
+    expect(isMirrorCanvasPath('.savesphere/Board [a1b2c3d4].canvas.svg')).toBe(false);
+  });
+
+  it('a canvas whose title folds onto another canvas lengthens its suffix, and a long canvas title still fits', () => {
+    const layout = planMirrorLayout([
+      { id: `0192000a0-0000-7000-8000-0000aaaaaa11`, type: 'canvas', title: 'Board', collectionIds: [] },
+      { id: `0192000b0-0000-7000-8000-0000bbbbbb11`, type: 'canvas', title: 'BOARD', collectionIds: [] },
+    ], [], ALL);
+    const paths = [...layout.byItemId.values()].flatMap((p) => [p.path, p.sidecarPath!]).map(mirrorFoldKey);
+    expect(new Set(paths).size).toBe(4);
+    const long = planMirrorLayout([item(1, 'x'.repeat(400), { type: 'canvas' })], [], ALL).byItemId.get(id(1))!;
+    expect(new TextEncoder().encode(long.fileName).length).toBeLessThanOrEqual(255);
+    expect(long.path.endsWith('.canvas.svg')).toBe(true);
   });
 
   it('is deterministic: any input order gives the same paths', () => {

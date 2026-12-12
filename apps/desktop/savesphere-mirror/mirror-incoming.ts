@@ -2,7 +2,7 @@ import { MIRROR_BASE_BODY_MAX_CHARS } from '@dude-devtools/contracts';
 import type { MirrorJournalRecord } from '@dude-devtools/contracts';
 import { DESKTOP_MIRROR_INCOMING_TEXT_MAX_BYTES } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { DesktopMirrorIncomingEvent, DesktopMirrorIncomingResult } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
-import { MIRROR_ATTACHMENTS_DIR, MIRROR_STATE_DIR, MirrorEchoGuard, isMirrorSidecarPath, mirrorFoldKey, parseMirrorFrontMatter, splitMirrorFile } from '@dude-devtools/savesphere';
+import { MIRROR_ATTACHMENTS_DIR, MIRROR_STATE_DIR, MirrorEchoGuard, isMirrorCanvasPath, isMirrorSidecarPath, mirrorFoldKey, parseMirrorFrontMatter, splitMirrorFile } from '@dude-devtools/savesphere';
 import { MirrorRefusal, createMirrorGuards } from './mirror-guard';
 import type { MirrorEngine } from './mirror-engine';
 import { MirrorFsError, MirrorPortError } from './mirror-ports';
@@ -297,7 +297,8 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
         if (aborted()) return { complete: false, cursor, ...summary };
         const page = await journal.page(grant.id, cursor.journalAfter, MIRROR_JOURNAL_SCAN_PAGE);
         for (const row of page.entries) {
-          if (!ACTIVE.has(row.state) || deps.hasPending(grant.id, row.itemId)) continue;
+          // a canvas's files are read-only copies: a missing one is not the owner deleting the canvas (the next push writes it again)
+          if (!ACTIVE.has(row.state) || isMirrorCanvasPath(row.path) || deps.hasPending(grant.id, row.itemId)) continue;
           try {
             const abs = guards.absOf(grant, row.path);
             await guards.chainCheck(grant, row.path);

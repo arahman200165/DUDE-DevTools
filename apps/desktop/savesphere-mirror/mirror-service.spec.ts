@@ -22,6 +22,17 @@ describe('mirror service: the grant preview', () => {
     expect(kit.mem.calls.filter((c) => /^(writeTemp|writeNew|rename|mkdirp)/.test(c))).toEqual([]);
   });
 
+  it('counts a canvas on its own line, as one item of two files (Milestone 990)', async () => {
+    const kit = createServiceKit({ library: [
+      { id: 'item-00000001', type: 'note', title: 'Meeting notes', trashed: false, collectionIds: [] },
+      { id: 'item-00000005', type: 'canvas', title: 'Board', trashed: false, collectionIds: [] },
+      { id: 'item-00000006', type: 'canvas', title: 'Old board', trashed: true, collectionIds: [] },
+    ] });
+    const preview = await kit.service.preview(OWNER, { rootPath: MIRROR_TEST_ROOT, scope: ALL });
+    expect(preview).toMatchObject({ files: 2, notes: 1, bookmarks: 0, canvases: 1, skippedFileItems: 0 });
+    expect(preview.samples.some((s) => s.endsWith('.canvas.svg'))).toBe(true);
+  });
+
   it('counts a path that is already occupied as a collision', async () => {
     const kit = createServiceKit();
     const first = await kit.service.preview(OWNER, { rootPath: MIRROR_TEST_ROOT, scope: ALL });

@@ -49,14 +49,14 @@ export function validateExportStructure(json: unknown, exportId: string): Struct
   items.forEach((raw, i) => {
     const at = `items[${i}]`;
     if (!isRecord(raw)) { bad(at, 'Malformed item.'); return; }
-    const ok = isItemId(raw['id']) && (raw['type'] === 'note' || raw['type'] === 'file') && isStr(raw['title']) && isInstant(raw['createdAt']) && isInstant(raw['updatedAt'])
+    const ok = isItemId(raw['id']) && (raw['type'] === 'note' || raw['type'] === 'file' || raw['type'] === 'canvas') && isStr(raw['title']) && isInstant(raw['createdAt']) && isInstant(raw['updatedAt'])
       && isBool(raw['pinned']) && isBool(raw['archived']) && isNullableInstant(raw['trashedAt']) && isBool(raw['needsReview']) && isBool(raw['deletedEdit']) && isNullableId(raw['conflictOf'])
       && Array.isArray(raw['tags']) && raw['tags'].every(isStr) && Array.isArray(raw['collectionIds']) && raw['collectionIds'].every(isId)
       && isStr(raw['markdownPath']) && isSafeExportPath(raw['markdownPath']) && (raw['statePath'] === null || (isStr(raw['statePath']) && isSafeExportPath(raw['statePath'])));
     if (!ok) { bad(at, 'Malformed item.'); return; }
     if (itemIds.has(raw['id'] as string)) bad(at, 'Duplicate item id.');
     itemIds.add(raw['id'] as string);
-    if ((raw['type'] === 'note') !== (raw['statePath'] !== null)) bad(at, 'Only a note has a state part.');
+    if ((raw['type'] === 'note' || raw['type'] === 'canvas') !== (raw['statePath'] !== null)) bad(at, 'Only a note or a canvas has a state part.');
   });
   items.forEach((raw, i) => {
     if (!isRecord(raw)) return;
@@ -83,7 +83,7 @@ export function validateExportStructure(json: unknown, exportId: string): Struct
 /** Validates the parsed content of `states/<itemId>.json`. */
 export function validateExportNoteState(json: unknown, itemId: string): json is ExportNoteState {
   return isRecord(json) && json['format'] === EXPORT_STATE_FORMAT_ID && json['version'] === EXPORT_FORMAT_VERSION && json['itemId'] === itemId
-    && isStr(json['yjsStateBase64']) && /^[A-Za-z0-9+/]*={0,2}$/.test(json['yjsStateBase64']) && json['yjsStateBase64'].length % 4 === 0;
+    && (json['docKind'] === undefined || json['docKind'] === 'canvas') && isStr(json['yjsStateBase64']) && /^[A-Za-z0-9+/]*={0,2}$/.test(json['yjsStateBase64']) && json['yjsStateBase64'].length % 4 === 0;
 }
 
 export type { ExportStructure };

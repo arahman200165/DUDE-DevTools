@@ -29,6 +29,8 @@ import Type, { type Static } from 'typebox';
 export const HUB_SAVESPHERE_PATH = '/api/v1/savesphere';
 export const HUB_SAVESPHERE_PATHS = {
   items: `${HUB_SAVESPHERE_PATH}/items`,
+  /** `POST` creates a canvas item with its empty `canvas` document (32-SS4, Milestone 990, PD-218, PD-233). */
+  canvases: `${HUB_SAVESPHERE_PATH}/canvases`,
   needsReview: `${HUB_SAVESPHERE_PATH}/needs-review`,
   collections: `${HUB_SAVESPHERE_PATH}/collections`,
   collectionsTree: `${HUB_SAVESPHERE_PATH}/collections/tree`,
@@ -210,6 +212,24 @@ export const SaveSphereItemCreateRequest = Type.Object(
   { additionalProperties: false },
 );
 export type SaveSphereItemCreateRequest = Static<typeof SaveSphereItemCreateRequest>;
+
+/**
+ * The body of `POST /api/v1/savesphere/canvases` (32-SS4, Milestone 990, PD-218, PD-233): the metadata a canvas item starts with, as for a note. There is no `type` (the route makes a canvas) and no `file`. A canvas is never a vault item, so the
+ * vault routes neither create nor return one, and this route has no vault form. The type stays out of the web "New" menus until Milestone 994.
+ */
+export const SaveSphereCanvasCreateRequest = Type.Object(
+  {
+    /** A replica's own id for a canvas it created offline; minted by the Hub when absent. */
+    id: Type.Optional(Id),
+    title: Type.Optional(Type.String({ maxLength: 300 })),
+    pinned: Type.Optional(Type.Boolean()),
+    archived: Type.Optional(Type.Boolean()),
+    tags: Type.Optional(Type.Array(Type.String({ maxLength: 200 }), { maxItems: 50 })),
+    collectionIds: Type.Optional(Type.Array(Id, { maxItems: 50 })),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereCanvasCreateRequest = Static<typeof SaveSphereCanvasCreateRequest>;
 
 /** The fields a metadata edit may set; `tags` and `collectionIds` are the full wanted sets. The type never changes. */
 export const SaveSphereItemPatch = Type.Object(

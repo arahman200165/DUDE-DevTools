@@ -38,8 +38,14 @@ describe('export structure validation', () => {
   });
 
   it('a note has a state part and a file does not', () => {
-    expect(validateExportStructure(structure({ items: [item(ITEM, { statePath: null })] }), 'e1').map((p) => p.message)).toContain('Only a note has a state part.');
+    expect(validateExportStructure(structure({ items: [item(ITEM, { statePath: null })] }), 'e1').map((p) => p.message)).toContain('Only a note or a canvas has a state part.');
     expect(validateExportStructure(structure({ items: [item(ITEM, { type: 'file', statePath: null }), item(ITEM2)] }), 'e1')).toEqual([]);
+  });
+
+  it('a canvas has a state part too, and a file with one is refused (Milestone 990)', () => {
+    expect(validateExportStructure(structure({ items: [item(ITEM, { type: 'canvas' }), item(ITEM2)] }), 'e1')).toEqual([]);
+    expect(validateExportStructure(structure({ items: [item(ITEM, { type: 'canvas', statePath: null })] }), 'e1').map((p) => p.message)).toContain('Only a note or a canvas has a state part.');
+    expect(validateExportStructure(structure({ items: [item(ITEM, { type: 'file' })] }), 'e1').map((p) => p.message)).toContain('Only a note or a canvas has a state part.');
   });
 
   it('validates the note state document', () => {
@@ -47,5 +53,11 @@ describe('export structure validation', () => {
     expect(validateExportNoteState(state, ITEM)).toBe(true);
     expect(validateExportNoteState(state, ITEM2)).toBe(false);
     expect(validateExportNoteState({ ...state, yjsStateBase64: 'A*B' }, ITEM)).toBe(false);
+  });
+
+  it('accepts a canvas state document and no other document kind (Milestone 990)', () => {
+    const state = { format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId: ITEM, yjsStateBase64: 'AAEC' };
+    expect(validateExportNoteState({ ...state, docKind: 'canvas' }, ITEM)).toBe(true);
+    for (const docKind of ['note-body', 'pdf-annotations', 'Canvas', '', null, 1]) expect(validateExportNoteState({ ...state, docKind }, ITEM), String(docKind)).toBe(false);
   });
 });

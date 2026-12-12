@@ -140,6 +140,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.recognition-backfill-started': 'Re-running text recognition started',
   'savesphere.recognition-backfill-completed': 'Re-running text recognition finished',
   'savesphere.recognition-engine-changed': 'The set of text recognition engines on the Hub changed',
+  'savesphere.canvas-created': 'Canvas created',
   'savesphere.attachment-trashed': 'Attachment moved to the trash',
   'savesphere.attachment-restored': 'Attachment restored from the trash',
   'savesphere.history-thinned': 'Old note history thinned',

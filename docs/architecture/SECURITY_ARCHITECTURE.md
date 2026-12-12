@@ -630,7 +630,7 @@ Nothing in this section is implemented. It records the security contract that [P
 - fuzzed validator specs for each new bridge message and `recognizeInk`;
 - confirmation-boundary specs for "Show linked images inline" and "Re-run recognition", which mutate content in bulk and follow the preview-then-confirm pattern.
 
-**Audit additions (planned).** `savesphere.*` events, each carrying identifiers and counts only and never content: `ink-recognized`, `ocr-completed`, `ocr-failed`, `recognition-backfill-started`, `recognition-backfill-completed`, `annotated-copy-exported`, `scan-captured`, `canvas-created`, `image-links-upgraded`, `recognition-engine-changed` and `handwriting-model-consent` (device-reported).
+**Audit additions (planned).** `savesphere.*` events, each carrying identifiers and counts only and never content: `ink-recognized`, `ocr-completed`, `ocr-failed`, `recognition-backfill-started`, `recognition-backfill-completed`, `annotated-copy-exported`, `scan-captured`, `canvas-created` (built at Milestone 990), `image-links-upgraded`, `recognition-engine-changed` and `handwriting-model-consent` (device-reported).
 
 ### Authentication and Identity
 

@@ -38,6 +38,20 @@ describe('export manifest', () => {
     expect(result.manifest?.parts).toHaveLength(3);
   });
 
+  it('takes an optional canvas count (Milestone 990) and refuses one that is not a count', () => {
+    const map = files();
+    const withCanvas = manifestFor(map, { counts: { ...COUNTS, canvases: 2 } });
+    expect(withCanvas.counts.canvases).toBe(2);
+    expect(parseExportManifest(enc(JSON.stringify(withCanvas)), sha).problems).toEqual([]);
+    // a package without a canvas is byte for byte what it was: the key is simply absent
+    expect(JSON.stringify(manifestFor(map).counts)).not.toContain('canvases');
+    for (const bad of [-1, 1.5, '2', null]) {
+      const tampered = JSON.parse(JSON.stringify(withCanvas));
+      tampered.counts.canvases = bad;
+      expect(parseExportManifest(enc(JSON.stringify(tampered)), sha).problems.map((p) => p.code), String(bad)).toContain('malformed');
+    }
+  });
+
   it('fails when one byte of a part is changed', () => {
     const map = files();
     const manifest = manifestFor(map);

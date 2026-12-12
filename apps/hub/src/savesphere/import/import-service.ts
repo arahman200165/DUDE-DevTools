@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:f
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import * as Y from 'yjs';
+import { canvasDocId } from '@dude-devtools/savesphere';
 import type { ExportCollectionRecord } from '@dude-devtools/savesphere';
+import { ELEMENTS_MAP, ENTRY_KEYS } from '@dude-devtools/savesphere-canvas/constants';
 import { WIKILINK_NODE_NAME, contentFragment, createNoteDoc, isElement } from '@dude-devtools/savesphere-doc';
 import type { YContainer, YNodeChild } from '@dude-devtools/savesphere-doc';
 import { SAVESPHERE_IMPORT_MAX_RETAINED } from '@dude-devtools/contracts/hub';
@@ -169,6 +171,27 @@ export function rewriteWikilinkTargets(state: Uint8Array, idMap: ReadonlyMap<str
       });
     };
     doc.transact(() => visit(contentFragment(doc)));
+    return changed ? Y.encodeStateAsUpdate(doc) : state;
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** A canvas state with every card's `item` that names an imported item pointed at the item's new id (merge-as-copies). Element IDs, bindings and everything else are untouched. */
+export function rewriteCardTargets(state: Uint8Array, idMap: ReadonlyMap<string, string>): Uint8Array {
+  const doc = new Y.Doc({ gc: true });
+  try {
+    Y.applyUpdate(doc, state);
+    let changed = false;
+    doc.transact(() => {
+      doc.getMap(ELEMENTS_MAP).forEach((entry) => {
+        if (!(entry instanceof Y.Map) || entry.get(ENTRY_KEYS.kind) !== 'card') return;
+        const data = entry.get(ENTRY_KEYS.data) as Record<string, unknown> | undefined;
+        const target = typeof data === 'object' && data !== null ? data.item : undefined;
+        const next = typeof target === 'string' ? idMap.get(target) : undefined;
+        if (next !== undefined) { entry.set(ENTRY_KEYS.data, { ...data, item: next }); changed = true; }
+      });
+    });
     return changed ? Y.encodeStateAsUpdate(doc) : state;
   } finally {
     doc.destroy();
@@ -371,9 +394,15 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
 
     // The notes' exact states, then the passages, links and full-text index they derive.
     for (const item of structure.items) {
-      if (item.type !== 'note') continue;
+      if (item.type !== 'note' && item.type !== 'canvas') continue;
       const id = itemMap.get(item.id)!;
       let state: Uint8Array = new Uint8Array(readFileSync(verified.stateFiles.get(item.id) as string));
+      if (item.type === 'canvas') {
+        // A canvas (Milestone 990): the exact `canvas` document, with each card's item ID pointed at the imported item when the IDs were remapped; nothing to materialize.
+        if (remap) state = rewriteCardTargets(state, itemMap);
+        deps.docs.importDoc({ itemId: id, docId: canvasDocId(id) }, state, at);
+        continue;
+      }
       if (remap) state = rewriteWikilinkTargets(state, itemMap);
       deps.docs.importDoc(id, state, at);
       deps.docs.materializer.run(id);
@@ -434,7 +463,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
         });
       } catch (error) {
         // The rows rolled back; the document cache and the vault's in-memory index may still hold what the transaction made.
-        for (const item of verified.structure.items) if (item.type === 'note') deps.docs.evict(item.id);
+        for (const item of verified.structure.items) if (item.type === 'note' || item.type === 'canvas') deps.docs.evict(item.id);
         if (vaultReader !== undefined && deps.vault !== undefined) { try { deps.vault.lock({ kind: 'owner', ...(caller.actor.id === undefined ? {} : { id: caller.actor.id }) }, 'manual'); } catch { /* already locked */ } }
         throw error;
       }

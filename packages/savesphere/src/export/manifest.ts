@@ -62,7 +62,7 @@ export function parseExportManifest(bytes: Uint8Array, sha256Hex: Sha256Hex): { 
   if (json['version'] !== EXPORT_FORMAT_VERSION) return { manifest: null, problems: [{ code: 'unsupported-version', message: 'This export was made by a newer version.' }] };
   if (typeof json['exportId'] !== 'string' || json['exportId'].length === 0 || typeof json['createdAt'] !== 'string' || Number.isNaN(Date.parse(json['createdAt']))) problems.push({ code: 'malformed', message: 'The export id or date is missing.' });
   const counts = json['counts'];
-  if (!isRecord(counts) || COUNT_KEYS.some((key) => !isCount(counts[key]))) problems.push({ code: 'malformed', message: 'The counts are not valid.' });
+  if (!isRecord(counts) || COUNT_KEYS.some((key) => !isCount(counts[key])) || (counts['canvases'] !== undefined && !isCount(counts['canvases']))) problems.push({ code: 'malformed', message: 'The counts are not valid.' });
   const rawParts = json['parts'];
   const parts: ExportPart[] = [];
   if (!Array.isArray(rawParts)) problems.push({ code: 'malformed', message: 'The part list is missing.' });

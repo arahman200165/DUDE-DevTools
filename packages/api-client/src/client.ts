@@ -50,7 +50,7 @@ import {
   assertSyncCategories,
 } from '@dude-devtools/contracts/hub';
 import type {
-  SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
+  SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
   SaveSphereReplicaBudgetRequest, SaveSphereMetadataOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
   SaveSphereExportPreviewRequest, SaveSphereExportRequest, SaveSphereImportPreviewRequest, SaveSphereImportRequest, SaveSphereImportStageRequest,
@@ -270,6 +270,8 @@ export interface HubClient {
    * The device-credential variants of the feed and the document updates arrive with the replica routes of Milestone 876.
    */
   saveSphereCreateItem(auth: Bearer, body: SaveSphereItemCreateRequest): Promise<SaveSphereItem>;
+  /** Creates a canvas item and its empty `canvas` document (32-SS4, Milestone 990, PD-218, PD-233); owner credential, audited as `savesphere.canvas-created`. A canvas is never a vault item. */
+  saveSphereCreateCanvas(auth: Bearer, body?: SaveSphereCanvasCreateRequest): Promise<SaveSphereItem>;
   saveSphereListItems(auth: Bearer, options?: SaveSphereItemListOptions): Promise<SaveSphereItemPage>;
   /**
    * Ranked full-text search over note passages and item titles (Milestone 869). `q` is raw user input (the Hub quotes every term, so operators are plain text and
@@ -800,6 +802,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     },
 
     saveSphereCreateItem: (auth, body) => call(SaveSphereItem, { method: 'POST', path: HUB_SAVESPHERE_PATHS.items, body }, auth),
+    saveSphereCreateCanvas: (auth, body) => call(SaveSphereItem, { method: 'POST', path: HUB_SAVESPHERE_PATHS.canvases, body: body ?? {} }, auth),
     saveSphereListItems: (auth, options) => call(SaveSphereItemPage, { method: 'GET', path: `${HUB_SAVESPHERE_PATHS.items}${queryOf({ ...options })}` }, auth),
     saveSphereSearch: (auth, q, options) => call(SaveSphereSearchResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SEARCH_PATH}${queryOf({ q, ...options })}` }, auth),
     saveSphereGetItem: (auth, id) => call(SaveSphereItem, { method: 'GET', path: saveSphereItemPath(id) }, auth),

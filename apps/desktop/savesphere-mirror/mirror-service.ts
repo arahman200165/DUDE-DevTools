@@ -58,7 +58,7 @@ export class MirrorServiceError extends Error {
 }
 
 type NormalizedScope = { all: true } | { all?: false; notebookIds: readonly string[] };
-interface GrantPlan extends StoredPlanBase { nonce: string; root: string; scope: NormalizedScope; existingId: string | null; files: number; notes: number; bookmarks: number; collisions: number }
+interface GrantPlan extends StoredPlanBase { nonce: string; root: string; scope: NormalizedScope; existingId: string | null; files: number; notes: number; bookmarks: number; canvases: number; collisions: number }
 
 export interface MirrorServiceDeps {
   engine: MirrorEngine;
@@ -154,9 +154,10 @@ export function createMirrorService(deps: MirrorServiceDeps) {
     }
     const layout = layoutOf(snapshot, scope, root);
     const typeOf = new Map(snapshot.items.map((i) => [i.id, i.type] as const));
-    let notes = 0; let bookmarks = 0; let lengthened = 0; let flattened = 0;
+    let notes = 0; let bookmarks = 0; let canvases = 0; let lengthened = 0; let flattened = 0;
     for (const file of layout.files) {
-      if (typeOf.get(file.itemId) === 'bookmark') bookmarks++; else notes++;
+      const type = typeOf.get(file.itemId);
+      if (type === 'bookmark') bookmarks++; else if (type === 'canvas') canvases++; else notes++;
       if (file.idSuffix.length > 8) lengthened++;
       if (file.flattened) flattened++;
     }
@@ -175,15 +176,15 @@ export function createMirrorService(deps: MirrorServiceDeps) {
     const nonce = randomUUID();
     confirmations.deletePlan(id);
     const plan: GrantPlan = {
-      id, ownerId, expires, nonce, root, scope, existingId: existing?.id ?? null, files: layout.files.length, notes, bookmarks, collisions,
-      digest: digestOf({ nonce, root, scope, existingId: existing?.id ?? null, files: layout.files.length, notes, bookmarks, collisions }),
+      id, ownerId, expires, nonce, root, scope, existingId: existing?.id ?? null, files: layout.files.length, notes, bookmarks, canvases, collisions,
+      digest: digestOf({ nonce, root, scope, existingId: existing?.id ?? null, files: layout.files.length, notes, bookmarks, canvases, collisions }),
     };
     confirmations.addPlan(plan);
     const issued = confirmations.issueToken(ownerId, id);
     if (!issued.ok) throw new MirrorServiceError('confirmation-required');
     return {
       token: issued.token, expiresAt: issued.expiresAt, folderName: basename(root) || root, change: existing !== null, scope: scope.all === true ? { all: true } : { notebookIds: scope.notebookIds },
-      notebookCount: scoped.length, notebookNames: scoped.slice(0, NAME_SAMPLE_COUNT).map((n) => n.name), files: layout.files.length, notes, bookmarks, skippedFileItems, collisions,
+      notebookCount: scoped.length, notebookNames: scoped.slice(0, NAME_SAMPLE_COUNT).map((n) => n.name), files: layout.files.length, notes, bookmarks, canvases, skippedFileItems, collisions,
       collisionsChecked: checkPaths.length, lengthenedNames: lengthened, flattened, samples: layout.files.slice(0, SAMPLE_COUNT).map((f) => f.path), truncated: layout.files.length > MIRROR_PREVIEW_COLLISION_CHECK_MAX,
       consequence: MIRROR_CONSEQUENCE_CLASS,
     };
@@ -194,7 +195,7 @@ export function createMirrorService(deps: MirrorServiceDeps) {
     let plan: GrantPlan;
     try { plan = confirmations.consume(ownerId, planId(ownerId), token); } catch { throw new MirrorServiceError('confirmation-required'); }
     confirmations.deletePlan(plan.id);
-    if (digestOf({ nonce: plan.nonce, root: plan.root, scope: plan.scope, existingId: plan.existingId, files: plan.files, notes: plan.notes, bookmarks: plan.bookmarks, collisions: plan.collisions }) !== plan.digest) throw new MirrorServiceError('confirmation-required');
+    if (digestOf({ nonce: plan.nonce, root: plan.root, scope: plan.scope, existingId: plan.existingId, files: plan.files, notes: plan.notes, bookmarks: plan.bookmarks, canvases: plan.canvases, collisions: plan.collisions }) !== plan.digest) throw new MirrorServiceError('confirmation-required');
     // the world may have moved since the preview: check the folder and the grants again
     const { root, existing } = await checkFolder(plan.root, plan.existingId);
     if ((existing?.id ?? null) !== plan.existingId) throw new MirrorServiceError('confirmation-required');

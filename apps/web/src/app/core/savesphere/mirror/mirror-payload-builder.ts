@@ -1,5 +1,5 @@
 import type {
-  DesktopHubResult, DesktopMirrorPushInkSidecar, DesktopMirrorPushNotebook, DesktopMirrorPushPayload, DesktopSaveSphereBridge,
+  DesktopHubResult, DesktopMirrorPushCanvas, DesktopMirrorPushInkSidecar, DesktopMirrorPushNotebook, DesktopMirrorPushPayload, DesktopSaveSphereBridge,
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalCollection } from '@dude-devtools/contracts';
 import type { MirrorPayloadSource } from './mirror-driver';
@@ -14,11 +14,19 @@ export type MirrorDocToBody = (itemId: string) => Promise<string>;
 /** The SVG sidecars of one note's ink blocks and image overlays (Milestone 969); empty for a note without ink. */
 export type MirrorDocToSidecars = (itemId: string) => Promise<readonly DesktopMirrorPushInkSidecar[]>;
 
+/** The two read-only files (`.canvas.svg`, `.canvas.json`) of one canvas item (Milestone 990), built from its canvas document with `canvasMirrorFiles` of `@dude-devtools/savesphere-canvas`. */
+export type MirrorDocToCanvas = (itemId: string) => Promise<DesktopMirrorPushCanvas>;
+
 export interface MirrorPayloadBuilderOptions {
   readonly replica: () => MirrorReplicaPort | undefined;
   readonly docToBody: MirrorDocToBody;
   /** Optional: the SVG sidecars of a note. Without it a push carries none (the external-editor copy has no ink folder). */
   readonly docToSidecars?: MirrorDocToSidecars;
+  /**
+   * Optional: the files of a canvas item. Without it a canvas is not mirrored (`build` answers null): the replica bridge does not hand the renderer a canvas document yet (`savesphere.doc.read` is by item, the note
+   * body; the canvas surfaces arrive with Milestone 994), so the default wiring leaves this out and a canvas appears in the mirror once a reader is supplied.
+   */
+  readonly docToCanvas?: MirrorDocToCanvas;
   /** The collection tree is read once and reused for this long, so a first pass over thousands of notes does not ask for it each time. Default 2000. */
   readonly collectionsTtlMs?: number;
   readonly now?: () => number;
@@ -47,14 +55,17 @@ export class MirrorPayloadBuilder implements MirrorPayloadSource {
     const replica = this.options.replica();
     if (replica === undefined) throw new Error('unavailable');
     const item = unwrap(await replica.getItem({ itemId }));
-    if (item === null || (item.type !== 'note' && item.type !== 'bookmark')) return null;
+    if (item === null || (item.type !== 'note' && item.type !== 'bookmark' && item.type !== 'canvas')) return null;
+    const isCanvas = item.type === 'canvas';
     const trashed = item.trashedAt !== null;
+    if (isCanvas && !trashed && this.options.docToCanvas === undefined) return null;
     const byId = await this.collectionsById(replica);
     const attachments = unwrap(await replica.listAttachments({ itemId }))
       .filter((attachment) => attachment.trashedAt === null)
       .map((attachment) => ({ id: attachment.id, sha256: attachment.sha256, name: attachment.name, size: attachment.size }));
-    const body = trashed ? '' : await this.options.docToBody(itemId);
-    const inkSidecars = trashed || this.options.docToSidecars === undefined ? [] : await this.options.docToSidecars(itemId);
+    const body = trashed || isCanvas ? '' : await this.options.docToBody(itemId);
+    const inkSidecars = trashed || isCanvas || this.options.docToSidecars === undefined ? [] : await this.options.docToSidecars(itemId);
+    const canvas = isCanvas && !trashed ? await this.options.docToCanvas!(itemId) : undefined;
     return {
       itemId: item.id,
       type: item.type,
@@ -68,6 +79,7 @@ export class MirrorPayloadBuilder implements MirrorPayloadSource {
       updated: item.updatedAt,
       attachments,
       ...(inkSidecars.length === 0 ? {} : { inkSidecars }),
+      ...(canvas === undefined ? {} : { canvas }),
     };
   }
 

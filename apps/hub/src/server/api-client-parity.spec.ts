@@ -91,6 +91,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   getIngestOrigins: ['t'],
   setIngestOrigins: ['t', ['chrome-extension://abcdefghijklmnopabcdefghijklmnop']],
   saveSphereCreateItem: ['t', { type: 'note' }],
+  saveSphereCreateCanvas: ['t', { title: 'Board' }],
   saveSphereListItems: ['t', { tag: 'x', limit: 5 }],
   saveSphereSearch: ['t', 'needle', { tag: 'x', limit: 5 }],
   saveSphereGetItem: ['t', ID],

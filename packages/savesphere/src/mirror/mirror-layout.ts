@@ -19,6 +19,8 @@ import { utf8ByteLength } from '../text-bytes.js';
  *    and when even that does not fit the file goes to the root of the folder (`flattened`).
  *  - **Reserved directories:** `_attachments/` (every attachment, flat, as `<8 hex of its SHA-256>-<name>`) and `.savesphere/` (the engine's private state). No notebook folder takes either name.
  *  - **What is mirrored:** notes and bookmarks that are not in the trash. File items have no Markdown body and are left out in this milestone; the vault types are NEVER mirrored.
+ *  - **Canvases (32-SS4, Milestone 990, PD-233):** a canvas that is not in the trash is two READ-ONLY files with the same stem rules, `<sanitized title> [<id suffix>].canvas.svg` and `<sanitized title> [<id suffix>].canvas.json`.
+ *    Both names take part in the case-insensitive collision check (the suffix lengthens the same way) and the plan carries the second as `sidecarPath`. Neither is read back as a note.
  */
 
 export const MIRROR_ATTACHMENTS_DIR = '_attachments';
@@ -26,6 +28,9 @@ export const MIRROR_ATTACHMENTS_DIR = '_attachments';
 export const MIRROR_STATE_DIR = '.savesphere';
 export const MIRROR_RESERVED_DIRS: readonly string[] = [MIRROR_ATTACHMENTS_DIR, MIRROR_STATE_DIR];
 export const MIRROR_FILE_EXTENSION = '.md';
+/** A canvas's read-only SVG and its JSON sidecar (Milestone 990). */
+export const MIRROR_CANVAS_SVG_EXTENSION = '.canvas.svg';
+export const MIRROR_CANVAS_JSON_EXTENSION = '.canvas.json';
 /** The longest relative-plus-root path the layout plans for. Windows' classic limit is 260; the rest is the room a conflict file's suffix needs. */
 export const MIRROR_MAX_PATH = 240;
 /** Characters a conflict copy adds to a file name: ` (conflict <device> <time>)`. */
@@ -154,6 +159,8 @@ export interface MirrorFilePlan {
   /** The notebook the item lives in, or null for the root. */
   notebookId: string | null;
   idSuffix: string;
+  /** A canvas only (Milestone 990): the path of its JSON sidecar, beside `path` and with the same stem (`<stem>.canvas.json`). */
+  sidecarPath?: string;
   /** The notebook folders were dropped because the path would not fit. */
   flattened: boolean;
   attachments: MirrorAttachmentPlan[];
@@ -170,7 +177,7 @@ export interface MirrorLayout {
   excluded: Array<{ itemId: string; reason: MirrorExclusionReason }>;
 }
 
-const MIRRORED_TYPES: readonly string[] = ['note', 'bookmark'];
+const MIRRORED_TYPES: readonly string[] = ['note', 'bookmark', 'canvas'];
 
 // ---- notebooks ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -313,18 +320,22 @@ export function planMirrorLayout(items: readonly MirrorItemInput[], notebooks: r
   const build = (entry: Pending, suffixLength: number): MirrorFilePlan => {
     const { item } = entry;
     const suffix = shortIdOf(item.id, suffixLength);
-    const overhead = 1 + 1 + suffix.length + 1 + MIRROR_FILE_EXTENSION.length; // ' [' + id + ']' + '.md'
+    const isCanvas = item.type === 'canvas';
+    const extension = isCanvas ? MIRROR_CANVAS_SVG_EXTENSION : MIRROR_FILE_EXTENSION;
+    const overhead = 1 + 1 + suffix.length + 1 + extension.length; // ' [' + id + ']' + '.md' (or '.canvas.svg')
     let dirParts = entry.dirParts;
     let flattened = false;
     const dirLength = (): number => (dirParts.length === 0 ? 0 : dirParts.reduce((n, s) => n + s.length, 0) + dirParts.length);
     let room = budget - dirLength() - overhead - MIRROR_CONFLICT_RESERVE;
     if (room < 8 && dirParts.length > 0) { dirParts = []; flattened = true; room = budget - overhead - MIRROR_CONFLICT_RESERVE; }
     const title = sanitizeSegment(entry.baseTitle, Math.max(1, Math.min(MIRROR_TITLE_MAX_CHARS, room)));
-    const fileName = `${title} [${suffix}]${MIRROR_FILE_EXTENSION}`;
+    const fileName = `${title} [${suffix}]${extension}`;
     const directory = dirParts.join('/');
+    const sidecarName = `${title} [${suffix}]${MIRROR_CANVAS_JSON_EXTENSION}`;
     return {
       itemId: item.id,
       path: directory === '' ? fileName : `${directory}/${fileName}`,
+      ...(isCanvas ? { sidecarPath: directory === '' ? sidecarName : `${directory}/${sidecarName}` } : {}),
       directory,
       fileName,
       notebookId: flattened ? null : entry.notebookId,
@@ -336,8 +347,10 @@ export function planMirrorLayout(items: readonly MirrorItemInput[], notebooks: r
 
   for (const entry of pending) {
     let plan = build(entry, ID_SUFFIX_LENGTHS[0]);
-    for (let i = 1; usedKeys.has(mirrorFoldKey(plan.path)) && i < ID_SUFFIX_LENGTHS.length; i++) plan = build(entry, ID_SUFFIX_LENGTHS[i]!);
+    const taken = (p: MirrorFilePlan): boolean => usedKeys.has(mirrorFoldKey(p.path)) || (p.sidecarPath !== undefined && usedKeys.has(mirrorFoldKey(p.sidecarPath)));
+    for (let i = 1; taken(plan) && i < ID_SUFFIX_LENGTHS.length; i++) plan = build(entry, ID_SUFFIX_LENGTHS[i]!);
     usedKeys.set(mirrorFoldKey(plan.path), entry.item.id);
+    if (plan.sidecarPath !== undefined) usedKeys.set(mirrorFoldKey(plan.sidecarPath), entry.item.id);
     plans.set(entry.item.id, plan);
   }
 
@@ -494,8 +507,16 @@ export function isMirrorSidecarPath(path: string): boolean {
   const parts = path.split('/');
   const file = parts[parts.length - 1] ?? '';
   const dir = parts[parts.length - 2] ?? '';
+  if (isMirrorCanvasPath(path)) return true;
   return parts.length >= 2 && dir.length > MIRROR_INK_DIR_SUFFIX.length && dir.toLowerCase().endsWith(MIRROR_INK_DIR_SUFFIX) && INK_SIDECAR_FILE.test(file);
 }
+
+const CANVAS_FILE = /\s\[[0-9a-f]{8,32}\]\.canvas\.(?:svg|json)$/;
+/**
+ * Whether a relative path is one of a canvas's two read-only files the mirror wrote (`<title> [<id>].canvas.svg` or `.canvas.json`, Milestone 990). An edit to one is ignored, never read as a note, and the next
+ * push puts the canvas's version back; the incoming side never treats a missing one as the owner deleting the canvas.
+ */
+export const isMirrorCanvasPath = (path: string): boolean => CANVAS_FILE.test(path.split('/').pop() ?? '') && !path.split('/').some((part) => part.startsWith('.'));
 
 const INK_LINK = /\]\(([^)\s]*?\.ink)\/([A-Za-z0-9_-]{1,64}\.svg)\)/g;
 const encodeInkDir = (dir: string): string => dir.replace(/[\s()<>\\%#?]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);

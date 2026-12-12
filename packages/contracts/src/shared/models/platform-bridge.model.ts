@@ -551,10 +551,12 @@ export interface DesktopMirrorGrantPreview {
   readonly notebookCount: number;
   /** Up to twenty notebook names in scope, as data. */
   readonly notebookNames: readonly string[];
-  /** Files that would be written: notes plus bookmarks in scope. */
+  /** Items that would be written: notes, bookmarks and canvases in scope (a canvas is two files, its SVG and its JSON sidecar). */
   readonly files: number;
   readonly notes: number;
   readonly bookmarks: number;
+  /** Canvases in scope (Milestone 990); absent from a Hub-less or older preview. */
+  readonly canvases?: number;
   /** File items are not mirrored yet. */
   readonly skippedFileItems: number;
   /** Planned files whose path already exists in the folder (they are never overwritten: a conflict copy is written instead). */
@@ -621,12 +623,22 @@ export interface DesktopMirrorPushInkSidecar { readonly blockId: string; readonl
 export const DESKTOP_MIRROR_INK_SIDECARS_MAX = 200;
 export const DESKTOP_MIRROR_INK_SVG_MAX_CHARS = 4 * 1024 * 1024;
 
+/**
+ * The two read-only files of a canvas item (32-SS4, Milestone 990, PD-233): the deterministic SVG (`<title> [<id>].canvas.svg`) and the JSON sidecar (`<title> [<id>].canvas.json`), both built by the renderer from the replica's canvas document
+ * (`canvasToSvg`, `canvasMirrorSidecarJson`). Main writes them and never reads an edit back: the next push puts the document's version back.
+ */
+export interface DesktopMirrorPushCanvas { readonly svg: string; readonly json: string }
+/** The largest SVG and sidecar (in UTF-16 units) main writes for a canvas. */
+export const DESKTOP_MIRROR_CANVAS_SVG_MAX_CHARS = 8 * 1024 * 1024;
+export const DESKTOP_MIRROR_CANVAS_JSON_MAX_CHARS = 4 * 1024 * 1024;
+
 /** One item as the renderer serializes it: `body` is `noteToMarkdown(doc)` WITHOUT front matter (main composes the file with the raw front matter it kept beside the document last time). */
 export interface DesktopMirrorPushPayload {
   readonly itemId: string;
-  readonly type: 'note' | 'bookmark';
+  readonly type: 'note' | 'bookmark' | 'canvas';
   readonly title: string;
   readonly trashed: boolean;
+  /** A note or bookmark: the Markdown. A canvas: empty (its files are in `canvas`). */
   readonly body: string;
   readonly tags: readonly string[];
   /** The chains of every notebook the item belongs to (each notebook with its ancestors), so main can plan the path and the scope. */
@@ -638,6 +650,8 @@ export interface DesktopMirrorPushPayload {
   readonly attachments: readonly DesktopMirrorPushAttachment[];
   /** The SVG files of the note's ink blocks and image overlays; absent or empty for a note without ink. Read-only copies: main writes them, never reads an edit back. */
   readonly inkSidecars?: readonly DesktopMirrorPushInkSidecar[];
+  /** A canvas item's two files (Milestone 990); required for a live canvas, absent for every other type and for a trashed canvas. */
+  readonly canvas?: DesktopMirrorPushCanvas;
 }
 
 export type DesktopMirrorPushOutcome = 'written' | 'unchanged' | 'moved' | 'recycled' | 'released' | 'skipped' | 'needs-attention' | 'refused';

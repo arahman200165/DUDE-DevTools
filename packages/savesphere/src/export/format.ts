@@ -5,7 +5,9 @@ import type { ItemType, LinkKind } from '../item.js';
  * The SaveSphere complete-export package (32-SS2, Milestone 885, PD-178, PD-179). One `.tar.gz` holds, in this order:
  *
  *   items/<name>.md         one Markdown copy per item (open, human-readable; kind `item-markdown`)
- *   states/<itemId>.json    the EXACT copy of each note: the base64 Yjs state (kind `structure`)
+ *   states/<itemId>.json    the EXACT copy of each note: the base64 Yjs state (kind `structure`). A canvas (32-SS4, Milestone 990, PD-218) has the same part with the same envelope and `docKind: 'canvas'`: the base64 Yjs
+ *                           state of its `canvas` document, every element kind included (ink as the stroke blobs, text as its fragments, shapes, connectors with their bindings, images by SHA-256, cards by item ID,
+ *                           frames). A canvas has an empty Markdown copy (front matter only). A package without a canvas has neither, so the format version stays 1; a reader that predates canvases refuses one.
  *   originals/<name>        every attachment and file original, byte for byte (kind `original`)
  *   items/<name>.ink/<blockId>.svg   (Milestone 969, PD-223) the flattened SVG of an ink block, or of an image's ink overlay, of a note (kind `item-ink`); the Markdown links the ink block ones
  *                           as `![ink](<name>.ink/<blockId>.svg)`. They are a readable copy: the exact ink is in the note's state part. A package without ink has none, and a reader that predates the kind refuses
@@ -53,6 +55,8 @@ export interface ExportCounts {
   items: number;
   notes: number;
   files: number;
+  /** Canvas items (Milestone 990). Written only when there is at least one, so a package without a canvas is byte for byte what it was; absent reads as 0. */
+  canvases?: number;
   trashedItems: number;
   collections: number;
   tags: number;
@@ -111,7 +115,7 @@ export interface ExportManifest {
 
 export interface ExportItemRecord {
   id: string;
-  type: Extract<ItemType, 'note' | 'file'>;
+  type: Extract<ItemType, 'note' | 'file' | 'canvas'>;
   title: string;
   createdAt: string;
   updatedAt: string;
@@ -128,7 +132,7 @@ export interface ExportItemRecord {
   collectionIds: string[];
   /** The Markdown part of this item. */
   markdownPath: string;
-  /** The exact Yjs state part (`states/<id>.json`) of a note; null for a file item. */
+  /** The exact Yjs state part (`states/<id>.json`) of a note or a canvas; null for a file item. */
   statePath: string | null;
 }
 
@@ -191,6 +195,8 @@ export interface ExportNoteState {
   format: typeof EXPORT_STATE_FORMAT_ID;
   version: number;
   itemId: string;
-  /** Standard base64 of `Y.encodeStateAsUpdate` of the note (the lossless copy; the Markdown is the readable one). */
+  /** Standard base64 of `Y.encodeStateAsUpdate` of the note or canvas (the lossless copy; the Markdown is the readable one). */
   yjsStateBase64: string;
+  /** `canvas` for a canvas item's document (Milestone 990); absent for a note's body. */
+  docKind?: 'canvas';
 }

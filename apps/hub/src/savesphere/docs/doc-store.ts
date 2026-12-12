@@ -157,9 +157,10 @@ export interface DocStore {
    * Gives a new note the EXACT Yjs state of an export package (Milestone 886, PD-179): it replaces the empty body `ensureDoc` made (a note that already has edits is refused with
    * `invalid-update`), checks that the bytes decode and fit the state ceiling (`doc-too-large`), stores them as the document's first update (origin
    * `restore`, no device: a replica that pulls from 0 receives the whole body, like `copyDoc`) and as an `idle` snapshot, and leaves materialization (passages, links, the
-   * `doc` feed row) to `materializer.run`. It queues no event, so nothing touches the item's metadata. Runs inside the caller's transaction.
+   * `doc` feed row) to `materializer.run`. With a `canvas` reference (`{ itemId, docId: canvasDocId(itemId) }`, Milestone 990) it does the same for a canvas item's document, which has nothing to materialize: its `doc`
+   * feed row is appended here, as for every other applied canvas update. It queues no event, so nothing touches the item's metadata. Runs inside the caller's transaction.
    */
-  importDoc(itemId: string, state: Uint8Array, at: number): void;
+  importDoc(ref: DocRef, state: Uint8Array, at: number): void;
   /**
    * Gives a NEW note or bookmark the body a capture built (Milestone 894, PD-161, PD-184): `updates` are the transactions of `markdownToDoc` in order (each at most the update
    * ceiling), stored as numbered updates 1 to n (origin `restore`, no device, so a replica that pulls from 0 receives the whole body), the document state after them as the state
@@ -544,7 +545,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     });
   }
 
-  function importDoc(itemId: string, state: Uint8Array, at: number): void {
+  function importDoc(ref: DocRef, state: Uint8Array, at: number): void {
     if (state.byteLength > limits.stateBytes) throw new DocError('doc-too-large', 'The note is larger than a note may be.', state.byteLength, limits.stateBytes);
     const scratch = createNoteDoc();
     try {
@@ -555,17 +556,21 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       scratch.destroy();
     }
     transaction(db, () => {
-      const d = resolve(itemId);
+      const d = resolve(ref);
+      const itemId = d.itemId;
       ensureDoc(d);
       const row = db.prepare('SELECT last_seq FROM doc_state WHERE doc_id = ?').get(d.docId) as { last_seq: number };
       if (row.last_seq !== 0) throw new DocError('invalid-update', 'The note already has edits.');
       const stamp = iso(at);
-      db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = 1, last_edit_at = ?, snapshotted_seq = 0, materialized_seq = 0, updated_at = ? WHERE doc_id = ?')
-        .run(state, state.byteLength, stamp, stamp, d.docId);
+      // A note's passages and links are derived later by the materializer; a canvas (and a layer) has nothing to derive here, so it is marked materialized and gets its feed row now, as `persist` does.
+      const derived = d.kind === 'note-body' || d.kind === 'pdf-annotations';
+      db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = 1, last_edit_at = ?, snapshotted_seq = 0, materialized_seq = ?, updated_at = ? WHERE doc_id = ?')
+        .run(state, state.byteLength, stamp, derived ? 0 : 1, stamp, d.docId);
       db.prepare("INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at) VALUES(?, ?, 1, ?, ?, 'restore', NULL, ?)")
         .run(d.docId, itemId, state, state.byteLength, stamp);
       evict(itemId);
       insertSnapshot(d, 'idle', null);
+      if (d.kind === 'canvas') options.host.appendDocFeed({ itemId, docId: d.docId, seq: 1, at, deviceId: null });
     });
   }
 

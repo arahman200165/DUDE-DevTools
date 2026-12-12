@@ -162,6 +162,11 @@ export interface ItemsService {
   /** Creates a note or a file (`vault-type` for a vault type, `invalid` for anything else). Resolves wikilinks that were waiting for this title. */
   create(input: CreateItemInput, actor: SaveSphereActor): ItemView;
   /**
+   * Creates a canvas item (32-SS4, Milestone 990, PD-218, PD-233) and its empty `canvas` document in the same transaction. A canvas is never a vault item and takes no file. One feed row for the item, and
+   * the audit event `savesphere.canvas-created` (item id, tag count, collection count; never the title).
+   */
+  createCanvas(input: Omit<CreateItemInput, 'type'>, actor: SaveSphereActor): ItemView;
+  /**
    * Creates the item of a capture (Milestone 894): a note, a file or a bookmark that enters the inbox now. A note or a bookmark gets its empty body. One feed row; no
    * `savesphere.item-created` row, because the capture's own audit event describes the same change.
    */
@@ -211,6 +216,8 @@ export interface ItemsService {
 export interface ItemDocs {
   /** Creates the empty body of a new note. Runs inside the creating transaction. */
   ensureDoc(itemId: string): number;
+  /** Creates the empty `canvas` document of a new canvas item (Milestone 990). Runs inside the creating transaction; absent, the document is created on first use. */
+  ensureCanvasDoc?(itemId: string): number;
   /** Gives a conflict copy the body of its original (a note without a body yet gets an empty one). Runs inside the merging transaction. */
   copyDoc(fromItemId: string, toItemId: string): void;
 }
@@ -551,6 +558,21 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         if (type === 'note') hooks.docs?.()?.ensureDoc(id);
         const view = viewOf(id);
         auditEvent(ctx, { event: 'savesphere.item-created', actor, at, dedupeKey: `item.created:${id}`, detail: { itemId: id, type, tags: view.tags.length, collections: view.collectionIds.length } });
+        return view;
+      });
+    },
+
+    createCanvas(input, actor) {
+      if (input.title !== undefined && !isValidTitle(input.title)) throw new SaveSphereError('invalid', 'The title is too long.');
+      if (input.id !== undefined && !isItemId(input.id)) throw new SaveSphereError('invalid', 'The item id must be a UUIDv7.');
+      return commit(ctx, () => {
+        const id = input.id ?? ctx.newId();
+        if (rowOf(id) !== undefined) throw new SaveSphereError('exists', 'An item with that id already exists.');
+        const at = ctx.now();
+        inserted(input, id, 'canvas', { needsReview: false, conflictOf: null }, at, deviceIdOf(actor));
+        hooks.docs?.()?.ensureCanvasDoc?.(id);
+        const view = viewOf(id);
+        auditEvent(ctx, { event: 'savesphere.canvas-created', actor, at, dedupeKey: `canvas.created:${id}`, detail: { itemId: id, tags: view.tags.length, collections: view.collectionIds.length } });
         return view;
       });
     },

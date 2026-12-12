@@ -3,7 +3,7 @@ import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSy
 import path from 'node:path';
 import {
   EXPORT_FORMAT_VERSION, EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STATE_FORMAT_ID, EXPORT_STRUCTURE_FORMAT_ID, EXPORT_STRUCTURE_PATH,
-  EXPORT_VAULT_PATH, createExportPathAllocator, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
+  EXPORT_VAULT_PATH, canvasDocId, createExportPathAllocator, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
 } from '@dude-devtools/savesphere';
 import type {
   ExportAttachmentRecord, ExportCollectionRecord, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure, ExportVaultItem,
@@ -329,9 +329,15 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
           statePath = `${EXPORT_STATES_DIR}/${item.id}.json`;
           const doc: ExportNoteState = { format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId: item.id, yjsStateBase64: Buffer.from(state).toString('base64') };
           stateJson = encoder.encode(JSON.stringify(doc));
+        } else if (item.type === 'canvas') {
+          // A canvas (Milestone 990, PD-218): the exact copy of its `canvas` document, in the same part and envelope as a note's, marked `docKind: 'canvas'`. Its Markdown copy is front matter only.
+          const state = deps.docs.getState({ itemId: item.id, docId: canvasDocId(item.id) }).state;
+          statePath = `${EXPORT_STATES_DIR}/${item.id}.json`;
+          const doc: ExportNoteState = { format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId: item.id, yjsStateBase64: Buffer.from(state).toString('base64'), docKind: 'canvas' };
+          stateJson = encoder.encode(JSON.stringify(doc));
         }
         const markdown = renderItemMarkdown({
-          id: item.id, type: item.type as 'note' | 'file', title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived,
+          id: item.id, type: item.type as 'note' | 'file' | 'canvas', title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived,
           trashedAt: item.trashedAt, needsReview: item.needsReview, conflictOf: item.conflictOf, tags: item.tags,
           collections: item.collectionIds.map((cid) => collectionPathOf(cid, collectionById)).filter((p) => p.length > 0), body,
           attachments: records.map((r) => ({ name: r.name, path: r.path, trashed: r.trashedAt !== null })),
@@ -363,9 +369,9 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
       }
 
       const itemRecords: ExportItemRecord[] = itemViews.map((item) => ({
-        id: item.id, type: item.type as 'note' | 'file', title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived, trashedAt: item.trashedAt,
+        id: item.id, type: item.type as 'note' | 'file' | 'canvas', title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived, trashedAt: item.trashedAt,
         needsReview: item.needsReview, deletedEdit: item.deletedEdit, conflictOf: item.conflictOf, tags: [...item.tags], collectionIds: [...item.collectionIds],
-        markdownPath: markdownPaths.get(item.id)!, statePath: item.type === 'note' ? `${EXPORT_STATES_DIR}/${item.id}.json` : null,
+        markdownPath: markdownPaths.get(item.id)!, statePath: item.type === 'note' || item.type === 'canvas' ? `${EXPORT_STATES_DIR}/${item.id}.json` : null,
       }));
       const collectionRecords: ExportCollectionRecord[] = collectionViews.map((c) => ({
         id: c.id, name: c.name, parentId: c.parentId, sort: c.sort, trashedAt: c.trashedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
@@ -384,6 +390,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
 
       const counts: ExportCounts = {
         items: itemRecords.length, notes: itemRecords.filter((i) => i.type === 'note').length, files: itemRecords.filter((i) => i.type === 'file').length,
+        ...(itemRecords.some((i) => i.type === 'canvas') ? { canvases: itemRecords.filter((i) => i.type === 'canvas').length } : {}),
         trashedItems: itemRecords.filter((i) => i.trashedAt !== null).length, collections: collectionRecords.length, tags: structure.tags.length, links: links.length,
         attachments: attachmentRecords.length, originals: originalPathBySha.size, vaultItems: vaultItemCount,
       };

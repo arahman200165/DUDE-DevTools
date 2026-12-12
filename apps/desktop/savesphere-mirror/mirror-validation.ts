@@ -1,5 +1,5 @@
 import { MIRROR_BASE_BODY_MAX_CHARS, MIRROR_FRONT_MATTER_STORE_MAX, isMirrorGrantId, isMirrorItemId } from '@dude-devtools/contracts';
-import { DESKTOP_MIRROR_INK_SIDECARS_MAX, DESKTOP_MIRROR_INK_SVG_MAX_CHARS } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
+import { DESKTOP_MIRROR_CANVAS_JSON_MAX_CHARS, DESKTOP_MIRROR_CANVAS_SVG_MAX_CHARS, DESKTOP_MIRROR_INK_SIDECARS_MAX, DESKTOP_MIRROR_INK_SVG_MAX_CHARS } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { DesktopMirrorIncomingResult, DesktopMirrorPushInkSidecar, DesktopMirrorPushPayload, DesktopMirrorScope } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 
 /**
@@ -72,8 +72,8 @@ export function parseInitialSyncParams(value: unknown): { grantId: string; compl
 }
 
 export function parsePushPayload(value: unknown): DesktopMirrorPushPayload | null {
-  const o = closed(value, ['itemId', 'type', 'title', 'trashed', 'body', 'tags', 'notebooks', 'collectionIds', 'created', 'updated', 'url', 'attachments', 'inkSidecars']);
-  if (o === null || !isMirrorItemId(o['itemId']) || (o['type'] !== 'note' && o['type'] !== 'bookmark') || !str(o['title'], MIRROR_TITLE_MAX_CHARS_IN) || typeof o['trashed'] !== 'boolean') return null;
+  const o = closed(value, ['itemId', 'type', 'title', 'trashed', 'body', 'tags', 'notebooks', 'collectionIds', 'created', 'updated', 'url', 'attachments', 'inkSidecars', 'canvas']);
+  if (o === null || !isMirrorItemId(o['itemId']) || (o['type'] !== 'note' && o['type'] !== 'bookmark' && o['type'] !== 'canvas') || !str(o['title'], MIRROR_TITLE_MAX_CHARS_IN) || typeof o['trashed'] !== 'boolean') return null;
   if (!str(o['body'], MIRROR_BODY_MAX_CHARS) || !str(o['created'], 64) || !str(o['updated'], 64)) return null;
   if (o['url'] !== undefined && o['url'] !== null && !str(o['url'], 4096)) return null;
   const tags = o['tags'];
@@ -107,9 +107,17 @@ export function parsePushPayload(value: unknown): DesktopMirrorPushPayload | nul
       inkSidecars.push({ blockId: e['blockId'], svg: e['svg'] as string });
     }
   }
+  // A canvas item's two read-only files: required for a live canvas, refused on any other type. Both must look like what the exporter writes (an SVG document and a JSON object).
+  let canvas: DesktopMirrorPushPayload['canvas'];
+  if (o['canvas'] !== undefined) {
+    const e = closed(o['canvas'], ['svg', 'json']);
+    if (o['type'] !== 'canvas' || e === null || !str(e['svg'], DESKTOP_MIRROR_CANVAS_SVG_MAX_CHARS) || !(e['svg'] as string).startsWith('<svg ') || !str(e['json'], DESKTOP_MIRROR_CANVAS_JSON_MAX_CHARS) || !(e['json'] as string).startsWith('{')) return null;
+    canvas = { svg: e['svg'] as string, json: e['json'] as string };
+  } else if (o['type'] === 'canvas' && o['trashed'] === false) return null;
+  if (o['type'] === 'canvas' && o['body'] !== '') return null;
   return {
     itemId: o['itemId'], type: o['type'], title: o['title'], trashed: o['trashed'], body: o['body'], tags: [...(tags as string[])], notebooks, collectionIds: [...(collectionIds as string[])],
-    created: o['created'], updated: o['updated'], ...(o['url'] === undefined ? {} : { url: o['url'] as string | null }), attachments, ...(inkSidecars.length === 0 ? {} : { inkSidecars }),
+    created: o['created'], updated: o['updated'], ...(o['url'] === undefined ? {} : { url: o['url'] as string | null }), attachments, ...(inkSidecars.length === 0 ? {} : { inkSidecars }), ...(canvas === undefined ? {} : { canvas }),
   };
 }
 

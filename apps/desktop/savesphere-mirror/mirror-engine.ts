@@ -2,8 +2,8 @@ import { MIRROR_BASE_BODY_MAX_CHARS } from '@dude-devtools/contracts';
 import type { MirrorJournalReason, MirrorJournalRecord } from '@dude-devtools/contracts';
 import type { DesktopMirrorPushPayload } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import {
-  MIRROR_STATE_DIR, MirrorEchoGuard, blobLinksToMirrorPaths, composeMirrorFile, emitMirrorFrontMatter, inkLinksToMirrorPaths, isVaultItemType, mirrorContentHash, mirrorFoldKey, mirrorInkSidecarPath, planMirrorLayout,
-  shortIdOf,
+  MIRROR_STATE_DIR, MirrorEchoGuard, blobLinksToMirrorPaths, composeMirrorFile, emitMirrorFrontMatter, inkLinksToMirrorPaths, isMirrorCanvasPath, isVaultItemType, mirrorContentHash, mirrorFoldKey, mirrorInkSidecarPath,
+  planMirrorLayout, shortIdOf,
 } from '@dude-devtools/savesphere';
 import type { MirrorFilePlan, MirrorNotebook } from '@dude-devtools/savesphere';
 import { MirrorRefusal, createMirrorGuards } from './mirror-guard';
@@ -24,6 +24,9 @@ import type { MirrorAttachmentSource, MirrorFs, MirrorGrant, MirrorJournalPort, 
  *  - **Atomic.** Content is written to a private temp file under `.savesphere/tmp` and renamed into place (same volume), so a reader never sees half a file.
  *  - **Contained.** Every path is validated (`mirrorPathRefusal`), resolved by `resolveInRoot` (rejects `..`, drive-relative and absolute input) and checked directory by directory for links and junctions
  *    before anything is written; the mirror never touches anything outside its folder. The vault is never mirrored (`isVaultItemType`, and only `note` and `bookmark` have a layout).
+ *  - **Canvases (32-SS4, Milestone 990, PD-233) are read-only copies.** A canvas item is two files, `<title> [<id>].canvas.svg` and `.canvas.json`, written like the ink sidecars: a file that differs is replaced by the
+ *    canvas's version (atomically, only over the exact bytes just read), an outside edit is counted and logged and never read back, a link or a directory in the way is left alone. The SVG is journaled so a rename moves both
+ *    files and a trashed canvas sends both to the Recycle Bin; the incoming side never reads either and never treats a deleted one as the owner deleting the canvas (the next push writes it again).
  *  - **Echo suppression.** The hash of every text written is remembered (`MirrorEchoGuard`) and journaled, so the watcher event the write itself causes is recognised.
  */
 
@@ -57,6 +60,7 @@ export interface MirrorEngineDeps {
 const Refusal = MirrorRefusal;
 
 const encoder = new TextEncoder();
+const canvasJsonPathOf = (svgPath: string): string => svgPath.replace(/\.canvas\.svg$/, '.canvas.json');
 const dirOf = (rel: string): string => { const i = rel.lastIndexOf('/'); return i < 0 ? '' : rel.slice(0, i); };
 
 export function createMirrorEngine(deps: MirrorEngineDeps) {
@@ -165,20 +169,28 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
     for (const sidecar of sidecars ?? []) {
       const rel = mirrorInkSidecarPath(plan.directory, plan.fileName, sidecar.blockId);
       if (rel === null) continue;
-      const bytes = encoder.encode(sidecar.svg);
-      const hash = deps.sha256Hex(bytes);
-      await chainCheck(grant, rel);
-      const existing = await fs.lstat(absOf(grant, rel));
-      if (existing !== null && existing.kind !== 'file') continue;
-      const current = existing === null ? null : (await fs.hashFile(absOf(grant, rel))).sha256;
-      if (current === hash) { echo(grant.id).recordWrite(rel, hash); continue; }
-      const known = echo(grant.id).lastHash(rel);
-      if ((await writeAtomically(grant, rel, bytes, current, `s-${hash.slice(0, 24)}`)) !== 'ok') continue;
-      echo(grant.id).recordWrite(rel, hash);
-      if (current === null) { stats.written += 1; continue; }
-      stats.replaced += 1;
-      if (known !== undefined && known !== current) { stats.editsIgnored += 1; deps.log?.({ kind: 'sidecar-edit-ignored', grantId: grant.id, path: rel }); }
+      await placeReadOnly(grant, rel, encoder.encode(sidecar.svg), stats);
     }
+  }
+
+  /**
+   * Puts one read-only copy at `rel`: written when absent, replaced when it differs (an edit made outside is counted and logged, never read), left alone when something that is not a file is in the way or when
+   * the file changes between the read and the rename. `'blocked'` means "not placed because of what is there".
+   */
+  async function placeReadOnly(grant: MirrorGrant, rel: string, bytes: Uint8Array, stats: MirrorSidecarStats): Promise<'written' | 'replaced' | 'same' | 'blocked'> {
+    const hash = deps.sha256Hex(bytes);
+    await chainCheck(grant, rel);
+    const existing = await fs.lstat(absOf(grant, rel));
+    if (existing !== null && existing.kind !== 'file') return 'blocked';
+    const current = existing === null ? null : (await fs.hashFile(absOf(grant, rel))).sha256;
+    if (current === hash) { echo(grant.id).recordWrite(rel, hash); return 'same'; }
+    const known = echo(grant.id).lastHash(rel);
+    if ((await writeAtomically(grant, rel, bytes, current, `s-${hash.slice(0, 24)}`)) !== 'ok') return 'blocked';
+    echo(grant.id).recordWrite(rel, hash);
+    if (current === null) { stats.written += 1; return 'written'; }
+    stats.replaced += 1;
+    if (known !== undefined && known !== current) { stats.editsIgnored += 1; deps.log?.({ kind: 'sidecar-edit-ignored', grantId: grant.id, path: rel }); }
+    return 'replaced';
   }
 
   // ---- one item ------------------------------------------------------------------------------------------------------------------------
@@ -198,24 +210,91 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
   async function recycle(grant: MirrorGrant, itemId: string, prev: MirrorJournalRecord | null): Promise<MirrorEngineResult> {
     // `gone` (Milestone 920): the item was trashed BECAUSE its file was deleted on disk; there is no file to recycle and pushing the trash back out must not do anything (the reverse-echo guard)
     if (prev === null || prev.state === 'recycled' || prev.state === 'released' || prev.state === 'gone') return { outcome: 'skipped' };
-    const target = absOf(grant, prev.path);
-    await chainCheck(grant, prev.path);
-    const stat = await fs.lstat(target);
-    if (stat !== null) {
-      if (stat.kind !== 'file') throw new Refusal('link-in-path');
-      try { await deps.trash.moveToRecycleBin(target); } catch {
-        await record(grant, { ...prev, state: 'needs-attention', reason: 'recycle-unavailable', writtenAt: prev.writtenAt });
-        return { outcome: 'refused', reason: 'recycle-unavailable' };
+    // a canvas is two files (its SVG is the journaled one): both go to the Recycle Bin
+    const paths = isMirrorCanvasPath(prev.path) ? [prev.path, canvasJsonPathOf(prev.path)] : [prev.path];
+    for (const rel of paths) {
+      const target = absOf(grant, rel);
+      await chainCheck(grant, rel);
+      const stat = await fs.lstat(target);
+      if (stat !== null) {
+        if (stat.kind !== 'file') throw new Refusal('link-in-path');
+        try { await deps.trash.moveToRecycleBin(target); } catch {
+          await record(grant, { ...prev, state: 'needs-attention', reason: 'recycle-unavailable', writtenAt: prev.writtenAt });
+          return { outcome: 'refused', reason: 'recycle-unavailable' };
+        }
       }
+      echo(grant.id).forget(rel);
     }
-    echo(grant.id).forget(prev.path);
     await record(grant, { ...prev, state: 'recycled', reason: null, conflictPath: null, conflictHash: null });
     void itemId;
     return { outcome: 'recycled' };
   }
 
+  /** One canvas item (Milestone 990): its SVG and JSON sidecar as read-only copies, journaled by the SVG's path so a rename moves both files and a trash recycles both. */
+  async function pushCanvas(grant: MirrorGrant, payload: DesktopMirrorPushPayload, stats: MirrorSidecarStats): Promise<MirrorEngineResult> {
+    await rootCheck(grant);
+    const prev = (await deps.journal.lookup(grant.id, [payload.itemId]))[0] ?? null;
+    if (payload.trashed) return recycle(grant, payload.itemId, prev);
+    const { plan, excluded } = planFor(grant, payload);
+    if (plan === null || plan.sidecarPath === undefined) {
+      if (excluded === 'trashed') return recycle(grant, payload.itemId, prev);
+      if (excluded === 'out-of-scope') {
+        if (prev === null || prev.state === 'released' || prev.state === 'recycled') return { outcome: 'skipped', reason: 'out-of-scope' };
+        await record(grant, { ...prev, state: 'released', reason: null });
+        return { outcome: 'released' };
+      }
+      return { outcome: 'skipped', reason: 'not-mirrored' };
+    }
+    const canvas = payload.canvas;
+    if (canvas === undefined) return { outcome: 'refused', reason: 'invalid' };
+    const svgBytes = encoder.encode(canvas.svg);
+    const jsonBytes = encoder.encode(canvas.json);
+    if (svgBytes.length > MIRROR_TEXT_MAX_BYTES || jsonBytes.length > MIRROR_TEXT_MAX_BYTES) return { outcome: 'refused', reason: 'too-large' };
+
+    // a renamed or re-filed canvas: both files move together, only when both targets are free (otherwise the files stay where they are and the item is flagged)
+    let svgPath = plan.path;
+    let jsonPath = plan.sidecarPath;
+    let moved = false;
+    let blocked = false;
+    const live = prev !== null && (prev.state === 'written' || prev.state === 'needs-attention') && isMirrorCanvasPath(prev.path);
+    if (live && prev.path !== plan.path) {
+      const pairs: Array<[string, string]> = [[prev.path, plan.path], [canvasJsonPathOf(prev.path), plan.sidecarPath]];
+      let free = true;
+      for (const [from, to] of pairs) {
+        await chainCheck(grant, to);
+        const occupant = await fs.lstat(absOf(grant, to));
+        if (occupant !== null && mirrorFoldKey(from) !== mirrorFoldKey(to)) free = false;
+      }
+      if (free) {
+        for (const [from, to] of pairs) {
+          await chainCheck(grant, from);
+          const here = await fs.lstat(absOf(grant, from));
+          if (here === null || here.kind !== 'file') continue;
+          await ensureDirFor(grant, to);
+          await fs.rename(absOf(grant, from), absOf(grant, to));
+          echo(grant.id).rename(from, to);
+          moved = true;
+        }
+      } else { blocked = true; svgPath = prev.path; jsonPath = canvasJsonPathOf(prev.path); }
+    }
+
+    const before = stats.written + stats.replaced;
+    const placed = [await placeReadOnly(grant, svgPath, svgBytes, stats), await placeReadOnly(grant, jsonPath, jsonBytes, stats)];
+    const occupied = placed.includes('blocked');
+    const flag: MirrorJournalReason | null = occupied ? 'path-occupied' : blocked ? 'move-blocked' : null;
+    const hash = deps.sha256Hex(svgBytes);
+    const now = deps.now();
+    await record(grant, {
+      itemId: payload.itemId, path: svgPath, textHash: hash, frontMatterRaw: null, writtenAt: stats.written + stats.replaced > before ? now : prev?.writtenAt ?? now,
+      state: flag === null ? 'written' : 'needs-attention', reason: flag, conflictPath: null, conflictHash: null,
+    });
+    if (flag !== null) return { outcome: 'needs-attention', reason: flag };
+    return { outcome: moved ? 'moved' : stats.written + stats.replaced > before ? 'written' : 'unchanged' };
+  }
+
   async function pushInner(grant: MirrorGrant, payload: DesktopMirrorPushPayload, sidecarStats: MirrorSidecarStats): Promise<MirrorEngineResult> {
-    if (isVaultItemType(payload.type) || (payload.type !== 'note' && payload.type !== 'bookmark')) return { outcome: 'skipped', reason: 'not-mirrored' };
+    if (isVaultItemType(payload.type) || (payload.type !== 'note' && payload.type !== 'bookmark' && payload.type !== 'canvas')) return { outcome: 'skipped', reason: 'not-mirrored' };
+    if (payload.type === 'canvas') return pushCanvas(grant, payload, sidecarStats);
     if (payload.body.length > MIRROR_TEXT_MAX_BYTES) return { outcome: 'refused', reason: 'too-large' };
     await rootCheck(grant);
     const prev = (await deps.journal.lookup(grant.id, [payload.itemId]))[0] ?? null;

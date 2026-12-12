@@ -1,3 +1,4 @@
+import { canvasDocId } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { AuditInput } from '../../security/audit.js';
 import { drainAuditOutbox } from '../../savesphere-db/audit-outbox.js';
@@ -255,7 +256,11 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
       now: event.at,
     }),
   });
-  notes.bindDocs({ ensureDoc: (itemId) => docs.ensureDoc(itemId), copyDoc: (from, to) => { docs.copyDoc(from, to); } });
+  notes.bindDocs({
+    ensureDoc: (itemId) => docs.ensureDoc(itemId),
+    ensureCanvasDoc: (itemId) => docs.ensureDoc({ itemId, docId: canvasDocId(itemId) }),
+    copyDoc: (from, to) => { docs.copyDoc(from, to); },
+  });
   docs.onApplied((event) => {
     if (event.origin === 'hub-repair') return;
     notes.items.touchContent(event.itemId, event.deviceId === null ? { kind: 'owner' } : { kind: 'device', id: event.deviceId });

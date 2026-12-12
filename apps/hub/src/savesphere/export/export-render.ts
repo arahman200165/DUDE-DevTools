@@ -7,7 +7,7 @@ export interface RenderAttachment { name: string; path: string; trashed: boolean
 
 export interface RenderItemInput {
   id: string;
-  type: 'note' | 'file';
+  type: 'note' | 'file' | 'canvas';
   title: string;
   createdAt: string;
   updatedAt: string;

@@ -150,3 +150,37 @@ describe('MirrorPayloadBuilder: ink sidecars', () => {
     expect((await make(item(), false).build('n1'))?.inkSidecars).toBeUndefined();
   });
 });
+
+describe('MirrorPayloadBuilder: canvas items (Milestone 990)', () => {
+  const files = { svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>', json: '{}\n' };
+  const make = (it: SaveSphereLocalItem, withReader: boolean) => {
+    const docToBody = vi.fn(async () => 'never\n');
+    const docToCanvas = vi.fn(async () => files);
+    const builder = new MirrorPayloadBuilder({
+      replica: () => ({ getItem: vi.fn(() => ok(it)), listCollections: vi.fn(() => ok([])), listAttachments: vi.fn(() => ok([])) }) as unknown as MirrorReplicaPort,
+      docToBody, ...(withReader ? { docToCanvas } : {}),
+    });
+    return { builder, docToBody, docToCanvas };
+  };
+
+  it('a canvas carries its two files and an empty body, and never reads a note body', async () => {
+    const { builder, docToBody, docToCanvas } = make(item({ type: 'canvas' as never }), true);
+    const payload = await builder.build('n1');
+    expect(payload).toMatchObject({ itemId: 'n1', type: 'canvas', trashed: false, body: '', canvas: files });
+    expect(payload?.inkSidecars).toBeUndefined();
+    expect(docToBody).not.toHaveBeenCalled();
+    expect(docToCanvas).toHaveBeenCalledWith('n1');
+  });
+
+  it('a trashed canvas sends trashed: true with no files and reads nothing', async () => {
+    const { builder, docToCanvas } = make(item({ type: 'canvas' as never, trashedAt: NOW }), true);
+    const payload = await builder.build('n1');
+    expect(payload).toMatchObject({ type: 'canvas', trashed: true, body: '' });
+    expect(payload?.canvas).toBeUndefined();
+    expect(docToCanvas).not.toHaveBeenCalled();
+  });
+
+  it('is not mirrored (null) while no canvas reader is wired, so the default build is unchanged', async () => {
+    expect(await make(item({ type: 'canvas' as never }), false).builder.build('n1')).toBeNull();
+  });
+});

@@ -10,3 +10,4 @@ export * from './connectors.js';
 export * from './element-geometry.js';
 export * from './store.js';
 export * from './spatial-index.js';
+export * from './export-svg.js';

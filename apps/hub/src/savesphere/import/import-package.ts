@@ -81,7 +81,7 @@ async function readWhole(body: AsyncIterable<Uint8Array>, size: number, max: num
   return Buffer.concat(parts);
 }
 
-interface StateVerdict { problem: 'state-invalid' | 'state-too-large' | null; state?: Uint8Array }
+interface StateVerdict { problem: 'state-invalid' | 'state-too-large' | null; state?: Uint8Array; docKind?: 'canvas' }
 
 /** A note state document: the format envelope, base64, the ceiling and a real Yjs update. */
 function judgeState(bytes: Buffer, itemId: string, limit: number): StateVerdict {
@@ -92,7 +92,7 @@ function judgeState(bytes: Buffer, itemId: string, limit: number): StateVerdict 
   if (state.byteLength > limit) return { problem: 'state-too-large' };
   const scratch = createNoteDoc();
   try { Y.applyUpdate(scratch, state); } catch { return { problem: 'state-invalid' }; } finally { scratch.destroy(); }
-  return { problem: null, state };
+  return { problem: null, state, ...(json.docKind === 'canvas' ? { docKind: 'canvas' as const } : {}) };
 }
 
 function spoolTo(file: string, bytes: Uint8Array): void {
@@ -119,6 +119,8 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
   const deferred = new Map<string, 'state-invalid' | 'state-too-large'>();
   const stateFiles = new Map<string, string>();
   const stateSeen = new Set<string>();
+  /** The items whose state part is a canvas document (`docKind: 'canvas'`); every other state is a note body. */
+  const canvasStates = new Set<string>();
   let manifestBytes: Buffer | undefined;
   let structureBytes: Buffer | undefined;
   let vaultFile: string | null = null;
@@ -182,6 +184,7 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
           stateFiles.set(itemId, file);
         }
         stateSeen.add(itemId);
+        if (verdict.docKind === 'canvas') canvasStates.add(itemId);
       }
     }
   } catch (error) {
@@ -212,14 +215,14 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
   try { json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(structureBytes)); } catch { throw new ImportRefusal('structure-invalid'); }
   if (validateExportStructure(json, manifest.exportId).length > 0) throw new ImportRefusal('structure-invalid');
   const structure = json as ExportStructure;
-  const originals = checkStructure(structure, manifest, stateSeen);
+  const originals = checkStructure(structure, manifest, stateSeen, canvasStates);
   return {
     manifest, structure, stateFiles, vaultFile, originals: originals.list, originalBytes: originals.bytes,
   };
 }
 
 /** Cross-checks the structure against the manifest and the PD-161 ceilings; returns the distinct originals. Throws `structure-invalid` or `limit-exceeded`. */
-function checkStructure(structure: ExportStructure, manifest: ExportManifest, stateSeen: ReadonlySet<string>): { list: VerifiedOriginal[]; bytes: number } {
+function checkStructure(structure: ExportStructure, manifest: ExportManifest, stateSeen: ReadonlySet<string>, canvasStates: ReadonlySet<string>): { list: VerifiedOriginal[]; bytes: number } {
   const bad = (): never => { throw new ImportRefusal('structure-invalid'); };
   const over = (): never => { throw new ImportRefusal('limit-exceeded'); };
   const partByPath = new Map(manifest.parts.map((part) => [part.path, part]));
@@ -255,8 +258,10 @@ function checkStructure(structure: ExportStructure, manifest: ExportManifest, st
     if (item.conflictOf === item.id) bad();
     const markdown = partByPath.get(item.markdownPath);
     if (markdown === undefined || markdown.kind !== 'item-markdown') bad();
-    if (item.type === 'note') {
+    if (item.type === 'note' || item.type === 'canvas') {
       if (item.statePath !== `${EXPORT_STATES_DIR}/${item.id}.json` || !stateSeen.has(item.id) || partByPath.get(item.statePath)?.kind !== 'structure') bad();
+      // A canvas's state part says it is one, and a note's does not: a canvas document is never placed as a note body or the other way round.
+      if ((item.type === 'canvas') !== canvasStates.has(item.id)) bad();
       statePaths.add(item.statePath as string);
     }
   }
@@ -303,7 +308,8 @@ function checkStructure(structure: ExportStructure, manifest: ExportManifest, st
   // The manifest's counts are the exporter's own claim about this structure; a package whose counts differ was not written by DUDE-DevTools's exporter.
   const c = manifest.counts;
   const notes = structure.items.filter((item) => item.type === 'note').length;
-  const matches = c.items === structure.items.length && c.notes === notes && c.files === structure.items.length - notes
+  const canvases = structure.items.filter((item) => item.type === 'canvas').length;
+  const matches = c.items === structure.items.length && c.notes === notes && c.files === structure.items.length - notes - canvases && (c.canvases ?? 0) === canvases
     && c.trashedItems === structure.items.filter((item) => item.trashedAt !== null).length && c.collections === structure.collections.length && c.tags === structure.tags.length
     && c.links === structure.links.length && c.attachments === structure.attachments.length && c.originals === manifest.parts.filter((part) => part.kind === 'original').length
     && c.vaultItems === (manifest.vault.present ? manifest.vault.items : 0);
