@@ -22,6 +22,10 @@ import { INK_RECOGNIZE_KIND, INK_RECOGNIZE_MAX_ATTEMPTS, INK_RECOGNIZE_TIMEOUT_M
 import type { InkRecognitionService } from '../savesphere/recognition/ink-recognition-service.js';
 import { PDF_EXPORT_KIND, PDF_EXPORT_MAX_ATTEMPTS, PDF_EXPORT_TIMEOUT_MS } from '../savesphere/pdf-export/export-service.js';
 import type { PdfExportService } from '../savesphere/pdf-export/export-service.js';
+import {
+  OCR_IMAGE_KIND, OCR_PAGE_KIND, RECOGNITION_BACKFILL_KIND, RECOGNITION_JOB_MAX_ATTEMPTS, RECOGNITION_JOB_TIMEOUTS_MS, SAMSUNG_RECOVER_INK_KIND,
+} from '../savesphere/recognition/recognition-framework.js';
+import type { RecognitionFramework, RecognitionJobKind } from '../savesphere/recognition/recognition-framework.js';
 import { PermanentJobError } from './job-error.js';
 import type { JobHandlers } from './job-kinds.js';
 import type { UploadService } from '../uploads/upload-service.js';
@@ -78,6 +82,11 @@ export interface DefaultJobHandlerDeps {
    * original and the plan to a child process of the worker pool for the PDF work, so its handler is `inline`.
    */
   pdfExport?: () => Pick<PdfExportService, 'run'> | undefined;
+  /**
+   * The recognition framework (Milestone 983, PD-229, PD-235), bound after the queue runtime like `linkFetch`. `ocr.page`, `ocr.image`, `samsung.recover-ink` and `recognition.backfill` run in the Hub (they need the
+   * database and the blob store) and are `inline`. Until the engines and the coverage exist (Milestones 984 to 987) each of them fails with a typed `RecognitionUnavailableError` instead of finishing.
+   */
+  recognition?: () => Pick<RecognitionFramework, 'runJob'> | undefined;
 }
 
 const HOUR_MS = 3600_000;
@@ -263,6 +272,7 @@ export function createDefaultJobHandlers(deps: DefaultJobHandlerDeps): JobHandle
         return service.run(job.payload, job.attempt, signal, job.id);
       },
     },
+    ...recognitionHandlers(deps),
     'uploads.expire': {
       isolation: 'inline',
       timeoutMs: 5 * 60_000,
@@ -277,4 +287,19 @@ export function createDefaultJobHandlers(deps: DefaultJobHandlerDeps): JobHandle
       },
     },
   };
+}
+
+/** The four recognition kinds (Milestone 983): honest no-ops that fail with a typed error code until the engines (984, 985), the coverage (986) and the Samsung recovery (987) supply the work. */
+function recognitionHandlers(deps: DefaultJobHandlerDeps): JobHandlers {
+  const handler = (kind: RecognitionJobKind): JobHandlers[string] => ({
+    isolation: 'inline',
+    timeoutMs: RECOGNITION_JOB_TIMEOUTS_MS[kind],
+    maxAttempts: RECOGNITION_JOB_MAX_ATTEMPTS,
+    run: async ({ job, signal }) => {
+      const framework = deps.recognition?.();
+      if (framework === undefined) return { summary: 'Text recognition is not set up on this Hub.' };
+      return framework.runJob(kind, job.payload, job.attempt, signal);
+    },
+  });
+  return { [OCR_PAGE_KIND]: handler(OCR_PAGE_KIND), [OCR_IMAGE_KIND]: handler(OCR_IMAGE_KIND), [SAMSUNG_RECOVER_INK_KIND]: handler(SAMSUNG_RECOVER_INK_KIND), [RECOGNITION_BACKFILL_KIND]: handler(RECOGNITION_BACKFILL_KIND) };
 }

@@ -15,6 +15,13 @@ export {
   INK_HANDWRITING_CONSENTS, INK_HANDWRITING_CONSENT_DEFAULT, decodeInkHandwritingConsent,
 } from './settings/ink-settings.js';
 export type { InkDefaultTool, InkWidthIndex, InkHandwritingConsent } from './settings/ink-settings.js';
+export {
+  RECOGNITION_SETTINGS_NAMESPACE, RECOGNITION_LANGUAGE_KEY, RECOGNITION_CONFIDENCE_THRESHOLD_KEY, RECOGNITION_CLOUD_PROVIDER_KEY, RECOGNITION_CLOUD_PAGE_CAP_KEY,
+  RECOGNITION_LANGUAGES, RECOGNITION_LANGUAGE_DEFAULT, RECOGNITION_CONFIDENCE_THRESHOLD_DEFAULT, RECOGNITION_CONFIDENCE_THRESHOLD_MIN, RECOGNITION_CONFIDENCE_THRESHOLD_MAX,
+  RECOGNITION_CLOUD_PROVIDERS, RECOGNITION_CLOUD_PROVIDER_DEFAULT, RECOGNITION_CLOUD_PAGE_CAP_DEFAULT, RECOGNITION_CLOUD_PAGE_CAP_MAX,
+  decodeRecognitionLanguage, decodeRecognitionConfidenceThreshold, decodeRecognitionCloudProvider, decodeRecognitionCloudPageCap,
+} from './settings/recognition-settings.js';
+export type { RecognitionSettingLanguage, RecognitionCloudProviderSetting } from './settings/recognition-settings.js';
 export { resolveToolKeyScope } from './settings/scope-rules.js';
 export { resolveKvScope, createManifestScopeLookup } from './settings/kv-scope.js';
 export type { ManifestScopeLookup } from './settings/kv-scope.js';

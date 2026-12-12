@@ -14,6 +14,7 @@ import { SaveSphereMailSetupPanel } from './hub/savesphere-mail-setup-panel';
 import { SaveSphereMailStatusPanel } from './hub/savesphere-mail-status-panel';
 import { SaveSphereMicrosoftPanel } from './hub/savesphere-microsoft-panel';
 import { SaveSphereMirrorPanel } from './hub/savesphere-mirror-panel';
+import { SaveSphereRecognitionPanel } from './hub/savesphere-recognition-panel';
 import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
 
 /**
@@ -24,7 +25,7 @@ import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
  */
 @Component({
   selector: 'app-savesphere-settings',
-  imports: [OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
+  imports: [OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
   template: `
     <div class="flex flex-col gap-4">
       <app-savesphere-work-device-panel />
@@ -34,6 +35,7 @@ import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
         @if (session.signedIn()) {
           <app-savesphere-capture-tokens-panel />
           <app-savesphere-extension-origins-panel />
+          <app-savesphere-recognition-panel />
           <app-savesphere-mail-status-panel />
           <app-savesphere-mail-allowlist-panel />
           <app-savesphere-mail-setup-panel />

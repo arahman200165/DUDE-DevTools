@@ -4,6 +4,8 @@ import type { TSchema, Static } from 'typebox';
 import {
   HUB_STANDBY_PATHS, StandbyRepositoriesResponse, StandbyObjectsResponse, standbyObjectsPath, standbyObjectPath,
   HUB_UPLOADS_PATH, uploadPath, uploadChunkPath, uploadCompletePath, ingestUploadPath, ingestUploadChunkPath, ingestUploadCompletePath, HUB_SAVESPHERE_CAPTURE_PATH, SaveSphereCaptureResponse, IngestOriginsResponse, UPLOAD_CHUNK_HASH_HEADER, UPLOAD_CONTENT_TYPE, UploadSession, UploadChunkResponse, UploadCompleteResponse,
+  HUB_SAVESPHERE_RECOGNITION_PATH, HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, HUB_SAVESPHERE_RECOGNITION_RERUN_PATH,
+  SaveSphereRecognitionStatus, SaveSphereRecognitionSettings, SaveSphereRecognitionSettingsUpdate, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionRerunRequest, SaveSphereRecognitionRerunResponse,
   HUB_SAVESPHERE_PATHS, SaveSphereItem, SaveSphereItemPage, SaveSphereItemUpdateResult, SaveSphereErrorEnvelope, SaveSphereCollection, SaveSphereCollectionsResponse, SaveSphereCollectionTreeResponse,
   SaveSphereMembershipAddedResponse, SaveSphereMembershipRemovedResponse, SaveSphereTagsResponse, SaveSphereTag, SaveSphereTagMergeResponse, SaveSphereTagAddedResponse, SaveSphereTagRemovedResponse,
   SaveSphereLink, SaveSphereLinksResponse, SaveSphereBacklinksResponse, SaveSphereFeedResponse, SaveSphereDocStateResponse, SaveSphereDocPushResponse, SaveSphereDocPullResponse,
@@ -443,6 +445,16 @@ export interface HubClient {
   saveSphereTrashSummary(auth: Bearer): Promise<SaveSphereTrashSummary>;
   saveSpherePurgePreview(auth: Bearer, body?: SaveSpherePurgePreviewRequest): Promise<SaveSpherePurgePreview>;
   saveSpherePurge(auth: Bearer, body: SaveSpherePurgeRequest): Promise<SaveSpherePurgeResponse>;
+  /**
+   * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
+   * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
+   * is previewed then confirmed like the purge: `saveSphereRecognitionRerunPreview` (needs step-up) changes nothing and returns the counts with a single-use `confirmToken`; `saveSphereRecognitionRerun` (needs
+   * step-up) spends it and queues the `recognition.backfill` job. 409 `unavailable` when no engine is installed.
+   */
+  saveSphereRecognitionStatus(auth: Bearer): Promise<SaveSphereRecognitionStatus>;
+  saveSphereUpdateRecognitionSettings(auth: Bearer, body: SaveSphereRecognitionSettingsUpdate): Promise<SaveSphereRecognitionSettings>;
+  saveSphereRecognitionRerunPreview(auth: Bearer): Promise<SaveSphereRecognitionRerunPreview>;
+  saveSphereRecognitionRerun(auth: Bearer, body: SaveSphereRecognitionRerunRequest): Promise<SaveSphereRecognitionRerunResponse>;
   saveSphereGetBlob(auth: Bearer, sha256: string, options?: { range?: { start: number; end?: number }; disposition?: SaveSphereBlobDisposition }): Promise<SaveSphereBlobPiece>;
   /**
    * The complete export (Milestone 885, PD-178, PD-179; owner only, never the Android vault token or a device token). `saveSphereExportPreview` changes nothing and returns the counts, the
@@ -887,6 +899,10 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereTrashSummary: (auth) => call(SaveSphereTrashSummary, { method: 'GET', path: HUB_SAVESPHERE_TRASH_PATH }, auth),
     saveSpherePurgePreview: (auth, body) => call(SaveSpherePurgePreview, { method: 'POST', path: HUB_SAVESPHERE_PURGE_PREVIEW_PATH, body: body ?? {} }, auth),
     saveSpherePurge: (auth, body) => call(SaveSpherePurgeResponse, { method: 'POST', path: HUB_SAVESPHERE_PURGE_PATH, body }, auth),
+    saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
+    saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
+    saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),
+    saveSphereRecognitionRerun: (auth, body) => call(SaveSphereRecognitionRerunResponse, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PATH, body }, auth),
     saveSphereGetBlob: (auth, sha256, options) => getBlob(saveSphereBlobPath, auth, sha256, options),
     saveSphereExportPreview: (auth, body) => call(SaveSphereExportPreview, { method: 'POST', path: HUB_SAVESPHERE_EXPORT_PATHS.preview, body: body ?? {} }, auth),
     saveSphereExportStart: (auth, body) => call(SaveSphereExportJob, { method: 'POST', path: HUB_SAVESPHERE_EXPORT_PATHS.create, body }, auth),

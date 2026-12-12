@@ -43,6 +43,8 @@ import { createMailWorkerDeployer } from '../savesphere/mail/mail-worker-deploy.
 import type { MailIngestService } from '../savesphere/mail/mail-ingest-service.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 import { registerSaveSphereRoutes } from './routes/savesphere.js';
+import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
+import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import { registerSaveSphereReplicaRoutes } from './routes/savesphere-replica.js';
 import { createReplicaService } from '../savesphere/replica-service.js';
 import { readBookmarkView } from '../savesphere/capture/bookmark-view.js';
@@ -281,6 +283,8 @@ export interface CreateHubServerOptions {
    * (it only queues `ink.recognize` jobs; the queue runs them). `sweepIntervalMs` and `sweepInitialDelayMs` are for specs.
    */
   saveSphereRecognition?: { service: Pick<InkRecognitionService, 'sweep'>; sweepIntervalMs?: number; sweepInitialDelayMs?: number };
+  /** The recognition framework (32-SS4, Milestone 983, PD-229): `run` supplies the one built with the SaveSphere services. Its `/api/v1/savesphere/recognition` routes answer 409 `unavailable` without it. */
+  saveSphereRecognitionFramework?: { service: RecognitionFramework };
   /** SaveSphere provisioning read model (32-SS1, Milestone 835): `run` supplies it; without it `GET /api/v1/provisioning` reports not provisioned. */
   provisioning?: { status: () => Promise<HubProvisioningResponse> };
   /**
@@ -439,6 +443,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   });
   registerSaveSphereImapRoutes(app, { requireOwner: authOptions.requireOwner, connector: () => options.saveSphereImap?.service, now });
   registerSaveSpherePdfExportRoutes(app, { requireOwner: authOptions.requireOwner, service: () => options.saveSpherePdfExport?.service });
+  registerSaveSphereRecognitionRoutes(app, { requireOwner: authOptions.requireOwner, service: () => options.saveSphereRecognitionFramework?.service, confirmations, now });
   registerSaveSphereBookmarkRoutes(app, { requireOwner: authOptions.requireOwner, linkFetch: () => options.saveSphereLinkFetch?.service, archive: () => options.saveSphereArchive?.service, now,
     view: () => {
       const notes = options.saveSphereNotes;

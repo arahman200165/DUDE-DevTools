@@ -246,7 +246,7 @@
     },
     {
       "source": "apps/hub/src/savesphere/recognition/recognition-fixture.ts",
-      "line": 39,
+      "line": 51,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -2886,7 +2886,7 @@
     },
     {
       "source": "apps/hub/src/savesphere/recognition/recognition-fixture.ts",
-      "line": 39,
+      "line": 51,
       "operation": "store.add(penStroke(id, i + 1, i * 40))",
       "namespace": null,
       "key": null,

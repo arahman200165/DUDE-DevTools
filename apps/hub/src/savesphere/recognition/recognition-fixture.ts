@@ -9,6 +9,7 @@ import { docFixture, replica } from '../docs/doc-test-helpers.js';
 import type { DocFixture, Replica } from '../docs/doc-test-helpers.js';
 import { createInkEngineRegistry } from './engine.js';
 import type { InkEngineKind, InkEngineRegistry, InkRecognitionEngine } from './engine.js';
+import type { OcrEngine } from './ocr-engine.js';
 import { createInkRecognitionService } from './ink-recognition-service.js';
 import type { InkRecognitionService, InkRecognitionServiceDeps, InkRecognizePayload } from './ink-recognition-service.js';
 
@@ -19,6 +20,17 @@ export function fakeEngine(over: Partial<InkRecognitionEngine> & { kind?: InkEng
     id: 'fake-ink', version: '1.0', language: 'en', source: 'hub', kind: 'tesseract',
     available: async () => availability,
     recognize: async (set) => ({ lines: [{ text: 'hello world', strokeIds: set.strokes.map((s) => s.id).slice(0, 1) }], confidence: 0.8 }),
+    ...rest,
+  };
+}
+
+/** An OCR engine for specs only: nothing is registered in production until Milestone 985. */
+export function fakeOcrEngine(over: Partial<OcrEngine> & { availability?: InkRecognizerAvailability } = {}): OcrEngine {
+  const { availability = 'ready', ...rest } = over;
+  return {
+    id: 'fake-ocr', version: '1.0', language: 'en', source: 'hub', kind: 'tesseract',
+    available: async () => availability,
+    recognize: async (input) => ({ page: input.page, text: 'recognized words', confidence: 0.9, regions: [] }),
     ...rest,
   };
 }

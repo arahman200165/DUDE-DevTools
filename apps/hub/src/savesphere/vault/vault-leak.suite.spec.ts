@@ -27,6 +27,8 @@ import { createInkEngineRegistry } from '../recognition/engine.js';
 import { fakeEngine } from '../recognition/recognition-fixture.js';
 import { INK_RECOGNIZE_KIND, createInkRecognitionService } from '../recognition/ink-recognition-service.js';
 import type { InkRecognizePayload } from '../recognition/ink-recognition-service.js';
+import { createCloudSlot, cloudEligible } from '../recognition/cloud-slot.js';
+import { fakeOcrEngine } from '../recognition/recognition-fixture.js';
 
 /**
  * The vault-leak suite (32-SS2, Milestone 887, PD-156, PD-175, PD-176, PD-178, PD-180): ONE consolidated proof that vault content exists, in the clear, only in the unlocked
@@ -68,6 +70,7 @@ beforeAll(async () => {
   hub = await startUploadHub({
     saveSphere: true,
     pdfExport: {},
+    recognition: {},
     rateLimit: { flood: { perMinute: 6_000_000, burst: 1_000_000 }, read: { perMinute: 6_000_000, burst: 1_000_000 } },
     logger: hubLoggerOptions({ write: (chunk: string) => { logLines.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }),
   });
@@ -885,5 +888,56 @@ describe('PDF annotations and the vault (Track B, 32-SS4 Milestone 982, PD-138, 
     expect(rows).toContain(attachmentId);
     expect(rows).not.toContain(MARK);
     expectNoSecrets(rows, 'annotation audit rows');
+  });
+});
+
+describe('the recognition framework (32-SS4, Milestone 983, PD-138, PD-229, PD-236)', () => {
+  const RECOG = `recogleak${TAG}`;
+  const signal = new AbortController().signal;
+
+  it('refuses to queue OCR for a vault id, skips a forged job for one before any engine is asked, and never writes an artifact, a page row, a job or an audit row naming it', async () => {
+    const framework = hub.ss!.recognitionFramework!;
+    let asked = 0;
+    framework.ocr.register(fakeOcrEngine({ id: 'tesseract', available: async () => { asked += 1; return 'ready'; } }));
+    const jobsBefore = (hub.sdb.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE kind LIKE 'ocr.%' OR kind = 'samsung.recover-ink'").get() as { n: number }).n;
+    const outboxBefore = (hub.sdb.db.prepare('SELECT COUNT(*) AS n FROM audit_outbox').get() as { n: number }).n;
+    for (const id of vaultIds) {
+      expect(() => framework.enqueueOcrImage(id, 'a'), id).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      expect(() => framework.enqueueOcrPage(id, 'a', 1), id).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      for (const [kind, payload] of [['ocr.image', { itemId: id, attachmentId: 'a' }], ['ocr.page', { itemId: id, attachmentId: 'a', page: 1 }], ['samsung.recover-ink', { itemId: id, attachmentId: 'a' }]] as const) {
+        expect((await framework.runJob(kind, payload, 1, signal)).data, `${kind} ${id}`).toEqual({ outcome: 'vault-skipped' });
+      }
+      await expect(framework.artifacts.record({ itemId: id, family: 'ocr', actor: { kind: 'system' }, threshold: 0.6, pages: [{ page: 0, text: `${RECOG} words`, confidence: 0.9, regions: [] }], provenance: { processor: 'ocr.tesseract', processorVersion: '1', engine: 'tesseract', paramsHash: 'p', sourceSha256: 'a'.repeat(64), at: 't' } })).rejects.toMatchObject({ code: 'vault-type' });
+    }
+    expect(asked).toBe(0);
+    expect((hub.sdb.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE kind LIKE 'ocr.%' OR kind = 'samsung.recover-ink'").get() as { n: number }).n).toBe(jobsBefore);
+    expect((hub.sdb.db.prepare('SELECT COUNT(*) AS n FROM audit_outbox').get() as { n: number }).n).toBe(outboxBefore);
+    for (const table of ['derived_artifacts', 'recognition_pages', 'recognition_item_flags']) {
+      for (const id of vaultIds) expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE item_id = ?`).get(id), `${table} ${id}`).toEqual({ n: 0 });
+    }
+    framework.ocr.unregister('tesseract');
+  });
+
+  it('the cloud slot is closed to a vault id by id, before any provider is consulted, even with a provider registered and the cap open', async () => {
+    let called = 0;
+    const provider = { id: 'spec-cloud', kinds: ['vision-ocr'], disclosure: 'Spec.', recognize: async () => { called += 1; return { page: 0, text: RECOG, confidence: 1, regions: [] }; } } as const;
+    const slot = createCloudSlot({ db: hub.sdb.db, pageCap: () => 1000, now: () => NOW_MS, providers: [provider] });
+    for (const id of vaultIds) {
+      expect(cloudEligible(hub.sdb.db, id), id).toBe(false);
+      await expect(slot.recognize(id, 'spec-cloud', { kind: 'vision-ocr', bytes: new Uint8Array([1]), mediaType: 'image/png', language: 'en', page: 0 }, signal), id).rejects.toMatchObject({ code: 'vault' });
+    }
+    expect(called).toBe(0);
+  });
+
+  it('the re-run counts no vault item and its audit rows carry no item text', async () => {
+    const framework = hub.ss!.recognitionFramework!;
+    framework.ocr.register(fakeOcrEngine({ id: 'tesseract', version: '99.0.0' }));
+    const plan = await framework.planRerun();
+    expect(plan.summary.items).toBeLessThanOrEqual(1);
+    await framework.applyRerun(plan, { kind: 'system' });
+    const rows = JSON.stringify(auditRows(hub, 'savesphere.recognition-backfill-started'));
+    for (const id of vaultIds) expect(rows).not.toContain(id);
+    expectNoSecrets(rows, 'recognition audit rows');
+    framework.ocr.unregister('tesseract');
   });
 });

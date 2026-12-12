@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { getMeta, setMeta } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
-import { RECOGNITION_LANGUAGE, isBlockId, isVaultItemType, sanitizeRecognizedInk } from '@dude-devtools/savesphere';
+import { RECOGNITION_LANGUAGE, isBlockId, sanitizeRecognizedInk } from '@dude-devtools/savesphere';
 import type { InkRecognitionRecord } from '@dude-devtools/savesphere';
 import { createNoteDoc, currentStrokeHash, recognitionInputOf, staleContainers, writeRecord } from '@dude-devtools/savesphere-doc';
 import type { AuditInput } from '../../security/audit.js';
@@ -12,6 +12,7 @@ import { DocError } from '../docs/doc-store.js';
 import type { DocStore } from '../docs/doc-store.js';
 import { createInkEngineRegistry } from './engine.js';
 import type { InkEngineRegistry } from './engine.js';
+import { isVaultItem as vaultGuard } from './vault-guard.js';
 
 /** The queue kind of the Hub's handwriting-recognition fallback (PD-224, PD-235). */
 export const INK_RECOGNIZE_KIND = 'ink.recognize';
@@ -84,6 +85,8 @@ export interface InkRecognitionServiceDeps {
   docs: Pick<DocStore, 'hubEdit'>;
   /** The Hub's engines; none is registered in Milestone 973 (984 and 985 register the Windows helper and Tesseract). */
   engines?: InkEngineRegistry;
+  /** Called at the start of every sweep run (Milestone 983: the framework records an engine-set change once). It never fails a sweep. */
+  observeEngines?: () => Promise<void>;
   /** Adds a job to the durable queue; without it the sweep has no way to queue work and reports nothing to do. */
   enqueue?: (input: EnqueueInput) => { id: string; created: boolean };
   /** Writes an audit row into `dude-devtools.db` (identifiers and counts only). */
@@ -161,12 +164,8 @@ export function createInkRecognitionService(deps: InkRecognitionServiceDeps): In
   const maxJobs = deps.sweepLimits?.maxJobs ?? RECOGNITION_SWEEP_MAX_JOBS;
   const maxDocuments = deps.sweepLimits?.maxDocuments ?? RECOGNITION_SWEEP_MAX_DOCS;
 
-  /** A vault item is excluded structurally (its documents are not in `items` or `doc_state`) and again here, by its id and its type, so a future change cannot open the door (PD-138). */
-  function isVaultItem(itemId: string): boolean {
-    if (db.prepare('SELECT 1 AS x FROM vault_items WHERE id = ?').get(itemId) !== undefined) return true;
-    const row = db.prepare('SELECT type FROM items WHERE id = ?').get(itemId) as { type: string } | undefined;
-    return row !== undefined && isVaultItemType(row.type);
-  }
+  /** A vault item is excluded structurally (its documents are not in `items` or `doc_state`) and again here, by its id and its type, so a future change cannot open the door (PD-138). One test for the whole framework (`vault-guard.ts`). */
+  const isVaultItem = (itemId: string): boolean => vaultGuard(db, itemId);
 
   /** The stored state of a note body decoded into a scratch document (read-only: nothing is repaired, cached or written). */
   function scratchOf(docId: string, itemId: string): { doc: Y.Doc; kind: string } | undefined {
@@ -268,6 +267,7 @@ export function createInkRecognitionService(deps: InkRecognitionServiceDeps): In
   const writeState = (state: SweepState): void => { setMeta(db, RECOGNITION_SWEEP_META_KEY, JSON.stringify(state)); };
 
   async function sweep(): Promise<RecognitionSweepResult> {
+    try { await deps.observeEngines?.(); } catch { /* recording the engine set never stops the sweep */ }
     const fingerprint = await engines.fingerprint();
     const previous = readState();
     const at = now();

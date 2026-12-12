@@ -1,0 +1,335 @@
+import { createHash } from 'node:crypto';
+import type {
+  SaveSphereRecognitionEngine, SaveSphereRecognitionEngineState, SaveSphereRecognitionRerunSummary, SaveSphereRecognitionSettings, SaveSphereRecognitionStatus,
+} from '@dude-devtools/contracts/hub';
+import type { BlobStore } from '../../blobs/blob-store.js';
+import { PermanentJobError } from '../../queue/job-error.js';
+import type { JobResult } from '../../queue/job-kinds.js';
+import type { EnqueueInput } from '../../queue/job-queue.js';
+import { SaveSphereError, auditEvent, commit } from '../context.js';
+import type { SaveSphereActor, SaveSphereContext } from '../context.js';
+import { createCloudSlot } from './cloud-slot.js';
+import type { CloudRecognitionProvider, CloudSlot } from './cloud-slot.js';
+import { createInkEngineRegistry } from './engine.js';
+import type { InkEngineRegistry } from './engine.js';
+import { availabilityOf, createOcrEngineRegistry } from './ocr-engine.js';
+import type { OcrEngineRegistry } from './ocr-engine.js';
+import {
+  ACTIVE_INK_REASON_FALLBACK, ACTIVE_INK_REASON_WINDOWS, ACTIVE_OCR_REASON, KNOWN_PROCESSORS, NO_ENGINE_REASON, processorId,
+} from './processors.js';
+import { createRecognitionArtifacts } from './recognition-artifacts.js';
+import type { RecognitionArtifacts } from './recognition-artifacts.js';
+import { readRecognitionSettings, writeRecognitionSettings } from './recognition-settings.js';
+import { isVaultItem } from './vault-guard.js';
+
+/**
+ * The recognition framework's service (32-SS4, Milestone 983; PD-229, PD-230, PD-235, PD-236): the one place that knows the engines (ink and OCR), the owner's settings, the cloud slot, the derived-artifact writer
+ * with its provenance, the queue entries for recognition work and the owner-triggered "Re-run recognition". It GROWS the Milestone 973 ink seam (`engine.ts`, `ink-recognition-service.ts`) rather than replacing
+ * it: the ink registry is the same instance the `ink.recognize` job uses.
+ *
+ * **No engine exists yet.** Milestone 984 registers the Windows ink recognizer, 985 registers Tesseract, 986 adds the coverage and the backfill, 987 the Samsung recovery. Until then the four new queue kinds
+ * (`ocr.page`, `ocr.image`, `samsung.recover-ink`, `recognition.backfill`) have handlers that are honest no-ops: they validate their payload, skip a vault item and otherwise FAIL with a typed
+ * `RecognitionUnavailableError` whose code is in the job's error (`engine-unavailable`, `not-wired`), so a queued job is visibly unfinished rather than silently "done".
+ *
+ * **Vault exclusion.** Every entry point (`enqueueOcrImage`, `enqueueOcrPage`, `runJob`, the artifact writer, the cloud slot, the re-run's counts) refuses or skips a vault item through the one test in `vault-guard.ts`.
+ *
+ * **Re-run.** A new engine or engine version never re-runs by itself. `planRerun` is read-only (it counts the items and pages whose text came from another engine or version, plus the items still awaiting text, and
+ * digests them); `applyRerun` re-plans, refuses a plan whose digest moved (`stale-plan`), queues ONE `recognition.backfill` job in `rerun` mode and audits `savesphere.recognition-backfill-started`. The route holds the
+ * single-use confirmation token and step-up (the purge pattern); this service holds the rules.
+ */
+
+export const OCR_PAGE_KIND = 'ocr.page';
+export const OCR_IMAGE_KIND = 'ocr.image';
+export const SAMSUNG_RECOVER_INK_KIND = 'samsung.recover-ink';
+export const RECOGNITION_BACKFILL_KIND = 'recognition.backfill';
+export const RECOGNITION_JOB_KINDS = [OCR_PAGE_KIND, OCR_IMAGE_KIND, SAMSUNG_RECOVER_INK_KIND, RECOGNITION_BACKFILL_KIND] as const;
+export type RecognitionJobKind = (typeof RECOGNITION_JOB_KINDS)[number];
+
+/** One attempt's wall-clock limit as the queue sees it. The OCR engine has its own 120 s limit (PD-229); a rerun or backfill job paces itself and checkpoints. */
+export const RECOGNITION_JOB_TIMEOUTS_MS: Readonly<Record<RecognitionJobKind, number>> = {
+  'ocr.page': 3 * 60_000, 'ocr.image': 3 * 60_000, 'samsung.recover-ink': 5 * 60_000, 'recognition.backfill': 10 * 60_000,
+};
+/** An unavailable engine is not retried by the queue: the backfill and the sweep queue the work again when the engine set changes. */
+export const RECOGNITION_JOB_MAX_ATTEMPTS = 1;
+
+/** The closed codes of a recognition job that did not run. They are the start of the job's error message. */
+export const RECOGNITION_UNAVAILABLE_CODES = ['engine-unavailable', 'not-wired'] as const;
+export type RecognitionUnavailableCode = (typeof RECOGNITION_UNAVAILABLE_CODES)[number];
+
+/** A permanent job failure with a typed code: no engine for the work, or the engine exists but its coverage is not built yet. */
+export class RecognitionUnavailableError extends PermanentJobError {
+  constructor(readonly code: RecognitionUnavailableCode, detail: string) {
+    super(`${code}: ${detail}`);
+  }
+}
+
+export interface OcrImagePayload { itemId: string; attachmentId: string }
+export interface OcrPagePayload extends OcrImagePayload { page: number }
+export interface SamsungRecoverPayload { itemId: string; attachmentId: string }
+export interface BackfillPayload { mode: 'rerun' | 'backfill'; engine?: string }
+
+const MAX_PAGE_NUMBER = 5_000;
+
+function objectOf(payload: unknown): Record<string, unknown> {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) throw new PermanentJobError('The job payload must be an object.');
+  return payload as Record<string, unknown>;
+}
+
+function textField(p: Record<string, unknown>, name: string, max: number): string {
+  const value = p[name];
+  if (typeof value !== 'string' || value.length === 0 || value.length > max) throw new PermanentJobError(`The job payload field "${name}" is missing or invalid.`);
+  return value;
+}
+
+export function parseOcrImagePayload(payload: unknown): OcrImagePayload {
+  const p = objectOf(payload);
+  return { itemId: textField(p, 'itemId', 64), attachmentId: textField(p, 'attachmentId', 64) };
+}
+
+export function parseOcrPagePayload(payload: unknown): OcrPagePayload {
+  const p = objectOf(payload);
+  const page = p['page'];
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > MAX_PAGE_NUMBER) throw new PermanentJobError('The job payload field "page" must be a page number from 1.');
+  return { ...parseOcrImagePayload(payload), page };
+}
+
+export function parseBackfillPayload(payload: unknown): BackfillPayload {
+  const p = objectOf(payload);
+  const mode = p['mode'];
+  if (mode !== 'rerun' && mode !== 'backfill') throw new PermanentJobError('The job payload field "mode" must be "rerun" or "backfill".');
+  const engine = p['engine'];
+  if (engine !== undefined && (typeof engine !== 'string' || engine.length === 0 || engine.length > 130)) throw new PermanentJobError('The job payload field "engine" is invalid.');
+  return { mode, ...(engine === undefined ? {} : { engine: engine as string }) };
+}
+
+export interface RerunPlan {
+  /** `id@version` of the OCR engine the run would use. */
+  engine: string;
+  summary: Omit<SaveSphereRecognitionRerunSummary, 'action'>;
+  /** SHA-256 over the engine and the counts; the route binds its confirmation token to it. */
+  digest: string;
+}
+
+export const RERUN_DIGEST_VERSION = 'savesphere.recognition-rerun/v1';
+
+export interface RecognitionFrameworkDeps {
+  ctx: SaveSphereContext;
+  /** Where a result's text blob is stored; without it `artifacts.record` refuses and the rest works. */
+  blobs?: Pick<BlobStore, 'put'>;
+  /** The ink registry the `ink.recognize` job also uses; a fresh empty one when absent. */
+  ink?: InkEngineRegistry;
+  ocr?: OcrEngineRegistry;
+  /** Cloud adapters. None in 32-SS4; a spec may pass a fake to prove the hooks. */
+  cloudProviders?: readonly CloudRecognitionProvider[];
+  /** Adds a job to the durable queue; without it the enqueue methods report `unavailable`. */
+  enqueue?: (input: EnqueueInput) => { id: string; created: boolean };
+}
+
+export interface RecognitionFramework {
+  readonly ink: InkEngineRegistry;
+  readonly ocr: OcrEngineRegistry;
+  readonly cloud: CloudSlot;
+  readonly artifacts: RecognitionArtifacts;
+  status(): Promise<SaveSphereRecognitionStatus>;
+  settings(): SaveSphereRecognitionSettings;
+  updateSettings(input: unknown, actor: SaveSphereActor): SaveSphereRecognitionSettings;
+  /** Queues OCR of one image attachment. A vault item is refused (`vault-type`), an unknown or trashed one is `not-found`. Idempotent per attachment and source. */
+  enqueueOcrImage(itemId: string, attachmentId: string): { id: string; created: boolean };
+  /** Queues OCR of one page of a PDF attachment. */
+  enqueueOcrPage(itemId: string, attachmentId: string, page: number): { id: string; created: boolean };
+  /** The queue handler's logic for the four recognition kinds (see the class comment): it never reports success while no engine exists. */
+  runJob(kind: RecognitionJobKind, payload: unknown, attempt: number, signal: AbortSignal): Promise<JobResult>;
+  /** Records the engine set once per change (audit `savesphere.recognition-engine-changed`). Returns whether it changed. */
+  observeEngines(actor?: SaveSphereActor): Promise<{ changed: boolean; fingerprint: string }>;
+  planRerun(): Promise<RerunPlan>;
+  applyRerun(plan: RerunPlan, actor: SaveSphereActor): Promise<{ jobId: string; created: boolean; engine: string }>;
+  /** Writes `savesphere.recognition-backfill-started` or `-completed` (ids and counts; the backfill of Milestone 986 reports through it). */
+  auditBackfill(phase: 'started' | 'completed', detail: Record<string, string | number | boolean>, actor: SaveSphereActor): void;
+}
+
+const ENGINES_ROW = 'recognition-engines';
+
+export function createRecognitionFramework(deps: RecognitionFrameworkDeps): RecognitionFramework {
+  const { ctx } = deps;
+  const { db } = ctx;
+  const ink = deps.ink ?? createInkEngineRegistry();
+  const ocr = deps.ocr ?? createOcrEngineRegistry();
+  const artifacts = createRecognitionArtifacts(ctx, { ...(deps.blobs === undefined ? {} : { blobs: deps.blobs }) });
+  const cloud = createCloudSlot({ db, pageCap: () => readRecognitionSettings(db).cloudMonthlyPageCap, now: ctx.now, ...(deps.cloudProviders === undefined ? {} : { providers: deps.cloudProviders }) });
+  const audit = (spec: Parameters<typeof auditEvent>[1]): void => commit(ctx, () => auditEvent(ctx, spec));
+
+  // ---- status --------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  const stateOf = (availability: string): SaveSphereRecognitionEngineState =>
+    availability === 'ready' || availability === 'needs-consent' || availability === 'downloading' ? availability : 'unavailable';
+
+  const REASONS: Readonly<Record<SaveSphereRecognitionEngineState, string>> = {
+    ready: 'Ready.',
+    'not-installed': 'Not installed yet.',
+    'needs-consent': 'Installed, waiting for your consent.',
+    downloading: 'Installed, still downloading.',
+    unavailable: 'Installed, but not usable on this Hub right now.',
+  };
+
+  async function status(): Promise<SaveSphereRecognitionStatus> {
+    const selectedOcr = await ocr.select();
+    const selectedInk = await ink.select();
+    const engines: SaveSphereRecognitionEngine[] = [];
+    const known = new Set<string>();
+    for (const processor of KNOWN_PROCESSORS) {
+      known.add(processor.id);
+      const registered = processor.family === 'ocr' ? ocr.list().find((e) => e.kind === processor.engine) : ink.list().find((e) => e.kind === processor.engine);
+      const selected = processor.family === 'ocr' ? selectedOcr?.engine : selectedInk?.engine;
+      if (registered === undefined) {
+        engines.push({ id: processor.id, family: processor.family, label: processor.label, state: 'not-installed', version: null, active: false, reason: REASONS['not-installed'] });
+        continue;
+      }
+      const state = stateOf(await availabilityOf(registered));
+      const active = selected !== undefined && selected.id === registered.id;
+      engines.push({ id: processor.id, family: processor.family, label: processor.label, state, version: registered.version, active, reason: active ? 'In use.' : state === 'ready' ? 'Ready, not in use: a preferred engine is active.' : REASONS[state] });
+    }
+    // An engine registered under a kind this list does not name is still reported, so nothing usable is hidden.
+    for (const registered of ocr.list()) {
+      const id = processorId('ocr', registered.kind);
+      if (known.has(id)) continue;
+      const state = stateOf(await availabilityOf(registered));
+      engines.push({ id, family: 'ocr', label: registered.id, state, version: registered.version, active: selectedOcr?.engine.id === registered.id, reason: REASONS[state] });
+    }
+    const awaiting = db.prepare(
+      `SELECT COUNT(DISTINCT item_id) AS n FROM derived_artifacts WHERE kind = 'awaiting-text-recognition' AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = derived_artifacts.item_id)`,
+    ).get() as { n: number };
+    const inkKind = selectedInk?.engine.kind;
+    return {
+      engines,
+      active: { ocr: selectedOcr === undefined ? null : processorId('ocr', selectedOcr.engine.kind), ink: selectedInk === undefined ? null : processorId('ink', selectedInk.engine.kind) },
+      activeReason: {
+        ocr: selectedOcr === undefined ? NO_ENGINE_REASON : selectedOcr.engine.kind === 'tesseract' ? ACTIVE_OCR_REASON : 'Windows OCR is the only text recognition engine available on this Hub.',
+        ink: inkKind === undefined ? NO_ENGINE_REASON : inkKind === 'windows-ink' ? ACTIVE_INK_REASON_WINDOWS : ACTIVE_INK_REASON_FALLBACK,
+      },
+      settings: readRecognitionSettings(db),
+      cloud: { provider: 'none', available: cloud.available(), disclosure: cloud.disclosure() },
+      awaitingItems: Number(awaiting.n),
+    };
+  }
+
+  // ---- queue entries and jobs ----------------------------------------------------------------------------------------------------------------------------------------
+
+  function attachmentFor(itemId: string, attachmentId: string): { blob_sha256: string } {
+    if (isVaultItem(db, itemId)) throw new SaveSphereError('vault-type', 'A vault item is never recognized on the Hub.');
+    const row = db.prepare(
+      `SELECT a.blob_sha256 AS blob_sha256 FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id = ? AND a.item_id = ? AND a.trashed_at IS NULL AND i.trashed_at IS NULL`,
+    ).get(attachmentId, itemId) as { blob_sha256: string } | undefined;
+    if (row === undefined) throw new SaveSphereError('not-found', 'The file does not exist.');
+    return row;
+  }
+
+  function enqueueJob(input: EnqueueInput): { id: string; created: boolean } {
+    if (deps.enqueue === undefined) throw new SaveSphereError('invalid', 'Recognition work cannot be queued on this Hub.');
+    return deps.enqueue(input);
+  }
+
+  function enqueueOcrImage(itemId: string, attachmentId: string): { id: string; created: boolean } {
+    const { blob_sha256: sha } = attachmentFor(itemId, attachmentId);
+    return enqueueJob({ kind: OCR_IMAGE_KIND, payload: { itemId, attachmentId }, idempotencyKey: `${OCR_IMAGE_KIND}:${attachmentId}:${sha}`, priority: -1, maxAttempts: RECOGNITION_JOB_MAX_ATTEMPTS });
+  }
+
+  function enqueueOcrPage(itemId: string, attachmentId: string, page: number): { id: string; created: boolean } {
+    if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE_NUMBER) throw new SaveSphereError('invalid', 'A page number starts at 1.');
+    const { blob_sha256: sha } = attachmentFor(itemId, attachmentId);
+    return enqueueJob({ kind: OCR_PAGE_KIND, payload: { itemId, attachmentId, page }, idempotencyKey: `${OCR_PAGE_KIND}:${attachmentId}:${sha}:${page}`, priority: -1, maxAttempts: RECOGNITION_JOB_MAX_ATTEMPTS });
+  }
+
+  const skipped = (summary: string, data: Record<string, unknown>): JobResult => ({ summary, data });
+
+  function auditOcrFailure(itemId: string, kind: RecognitionJobKind, code: RecognitionUnavailableCode): void {
+    try {
+      audit({ event: 'savesphere.ocr-failed', outcome: 'failure', actor: { kind: 'system' }, at: ctx.now(), dedupeKey: `ocr.failed:${ctx.newId()}`, detail: { itemId, kind, reason: code } });
+    } catch { /* auditing never changes what the job did */ }
+  }
+
+  async function runJob(kind: RecognitionJobKind, payloadValue: unknown, _attempt: number, signal: AbortSignal): Promise<JobResult> {
+    if (signal.aborted) throw new Error('The recognition run was cancelled.');
+    if (kind === OCR_IMAGE_KIND || kind === OCR_PAGE_KIND) {
+      const payload = kind === OCR_PAGE_KIND ? parseOcrPagePayload(payloadValue) : parseOcrImagePayload(payloadValue);
+      if (isVaultItem(db, payload.itemId)) return skipped('A vault item is never recognized on the Hub.', { outcome: 'vault-skipped' });
+      const selected = await ocr.select();
+      if (selected === undefined) {
+        auditOcrFailure(payload.itemId, kind, 'engine-unavailable');
+        throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
+      }
+      auditOcrFailure(payload.itemId, kind, 'not-wired');
+      throw new RecognitionUnavailableError('not-wired', `The ${selected.identity} engine is registered, but reading ${kind === OCR_PAGE_KIND ? 'a page' : 'an image'} is not built yet.`);
+    }
+    if (kind === SAMSUNG_RECOVER_INK_KIND) {
+      const payload = parseOcrImagePayload(payloadValue);
+      if (isVaultItem(db, payload.itemId)) return skipped('A vault item is never recognized on the Hub.', { outcome: 'vault-skipped' });
+      throw new RecognitionUnavailableError('not-wired', 'Recovering ink from a Samsung Notes PDF is not built yet.');
+    }
+    parseBackfillPayload(payloadValue);
+    if ((await ocr.select()) === undefined) throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
+    throw new RecognitionUnavailableError('not-wired', 'Re-running or back-filling recognition is not built yet.');
+  }
+
+  // ---- the engine set ------------------------------------------------------------------------------------------------------------------------------------------------
+
+  async function observeEngines(actor: SaveSphereActor = { kind: 'system' }): Promise<{ changed: boolean; fingerprint: string }> {
+    const engines = { ocr: await ocr.fingerprint(), ink: await ink.fingerprint() };
+    const fingerprint = JSON.stringify(engines);
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(ENGINES_ROW) as { value: string } | undefined;
+    if (row?.value === fingerprint) return { changed: false, fingerprint };
+    const first = row === undefined;
+    commit(ctx, () => {
+      const at = ctx.now();
+      db.prepare('INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(ENGINES_ROW, fingerprint, new Date(at).toISOString());
+      // The very first look at an empty set records the baseline and says nothing: there is no change to report. Engine ids and versions are not content.
+      if (!(first && engines.ocr === '' && engines.ink === '')) {
+        auditEvent(ctx, { event: 'savesphere.recognition-engine-changed', actor, at, dedupeKey: `recognition.engines:${ctx.newId()}`, detail: engines });
+      }
+    });
+    return { changed: true, fingerprint };
+  }
+
+  // ---- re-run recognition --------------------------------------------------------------------------------------------------------------------------------------------
+
+  async function planRerun(): Promise<RerunPlan> {
+    const selected = await ocr.select();
+    if (selected === undefined) throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
+    const processor = processorId('ocr', selected.engine.kind);
+    const version = selected.engine.version.slice(0, 32);
+    const stale = db.prepare(
+      `SELECT COUNT(DISTINCT p.item_id) AS items, COUNT(*) AS pages FROM recognition_pages p JOIN derived_artifacts a ON a.id = p.artifact_id
+        WHERE a.kind = 'recognized-text' AND a.state = 'ok' AND NOT (a.processor = ? AND a.processor_version = ?)
+          AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = p.item_id)`,
+    ).get(processor, version) as { items: number; pages: number };
+    const awaiting = db.prepare(
+      `SELECT COUNT(DISTINCT item_id) AS n FROM derived_artifacts WHERE kind = 'awaiting-text-recognition' AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = derived_artifacts.item_id)`,
+    ).get() as { n: number };
+    const summary = { engine: `${processor}@${version}`, items: Number(stale.items), pages: Number(stale.pages), awaitingItems: Number(awaiting.n) };
+    const digest = createHash('sha256').update(`${RERUN_DIGEST_VERSION}\n${summary.engine}\n${summary.items}:${summary.pages}:${summary.awaitingItems}\n`).digest('hex');
+    return { engine: summary.engine, summary, digest };
+  }
+
+  async function applyRerun(plan: RerunPlan, actor: SaveSphereActor): Promise<{ jobId: string; created: boolean; engine: string }> {
+    // Re-plan: the caller's digest was already checked against THIS state by the route, and a service call made without it still cannot act on a state that moved.
+    const current = await planRerun();
+    if (current.digest !== plan.digest) throw new SaveSphereError('stale-revision', 'Recognition changed since the preview. Preview the re-run again.');
+    const queued = enqueueJob({
+      kind: RECOGNITION_BACKFILL_KIND, payload: { mode: 'rerun', engine: current.engine }, idempotencyKey: `${RECOGNITION_BACKFILL_KIND}:rerun:${current.engine}`,
+      priority: -2, maxAttempts: RECOGNITION_JOB_MAX_ATTEMPTS,
+    });
+    if (queued.created) auditBackfill('started', { mode: 'rerun', engine: current.engine, items: current.summary.items, pages: current.summary.pages, awaitingItems: current.summary.awaitingItems, jobId: queued.id }, actor);
+    return { jobId: queued.id, created: queued.created, engine: current.engine };
+  }
+
+  function auditBackfill(phase: 'started' | 'completed', detail: Record<string, string | number | boolean>, actor: SaveSphereActor): void {
+    audit({ event: phase === 'started' ? 'savesphere.recognition-backfill-started' : 'savesphere.recognition-backfill-completed', actor, at: ctx.now(), dedupeKey: `recognition.backfill.${phase}:${ctx.newId()}`, detail });
+  }
+
+  return {
+    ink, ocr, cloud, artifacts,
+    status,
+    settings: () => readRecognitionSettings(db),
+    updateSettings: (input, actor) => writeRecognitionSettings(ctx, input, actor),
+    enqueueOcrImage, enqueueOcrPage, runJob, observeEngines, planRerun, applyRerun, auditBackfill,
+  };
+}

@@ -47,6 +47,11 @@ import { defaultImporterRegistry } from '../import/importers.js';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { createInkRecognitionService } from '../recognition/ink-recognition-service.js';
 import type { InkRecognitionService, InkRecognitionServiceDeps } from '../recognition/ink-recognition-service.js';
+import { createInkEngineRegistry } from '../recognition/engine.js';
+import { createOcrEngineRegistry } from '../recognition/ocr-engine.js';
+import type { OcrEngineRegistry } from '../recognition/ocr-engine.js';
+import { createRecognitionFramework } from '../recognition/recognition-framework.js';
+import type { RecognitionFramework } from '../recognition/recognition-framework.js';
 import type { HistoryService } from '../history-service.js';
 import { createDocStore } from './doc-store.js';
 import type { DocStore, DocStoreOptions } from './doc-store.js';
@@ -157,7 +162,12 @@ export interface HubSaveSphereOptions extends Omit<DocServicesOptions, 'ctx' | '
    * Handwriting recognition on the Hub (Milestone 973, PD-224): `enqueue` is the durable queue's (the sweep queues `ink.recognize` jobs through it), `engines` the engine registry (none is registered until Milestones 984 and 985)
    * and `engineTimeoutMs` a spec seam. Without it there is no recognition service (`recognition` is undefined), the job reports that recognition is not set up and the sweep job does not exist.
    */
-  recognition?: Partial<Pick<InkRecognitionServiceDeps, 'enqueue' | 'engines' | 'engineTimeoutMs'>>;
+  recognition?: Partial<Pick<InkRecognitionServiceDeps, 'enqueue' | 'engines' | 'engineTimeoutMs'>> & {
+    /** The OCR engine registry of the recognition framework (Milestone 983); a fresh empty one when absent (Milestone 985 registers Tesseract into it). */
+    ocrEngines?: OcrEngineRegistry;
+    /** Where a recognition result's text blob is stored (Milestone 983); without it a result cannot be recorded (the writer refuses) but everything else works. */
+    blobs?: Pick<BlobStore, 'put'>;
+  };
   /**
    * "Export annotated copy" (Milestone 980, PD-227): `blobs` reads the original and stores the copy, `export` is the child-process exporter (`createPdfExporter`) and `enqueue` the durable queue's. Without it there is no
    * export service (`pdfExport` is undefined) and the export routes answer 409 `unavailable`.
@@ -202,6 +212,8 @@ export interface HubSaveSphere {
   importRuns: ImportRunService | undefined;
   /** The `ink.recognize` job's logic and the recognition sweep (Milestone 973, PD-224); absent unless `recognition` was supplied. */
   recognition: InkRecognitionService | undefined;
+  /** The recognition framework (Milestone 983, PD-229): engines, settings, the cloud slot, provenance, the queue entries for `ocr.*` and the owner's re-run; present whenever `recognition` is. */
+  recognitionFramework: RecognitionFramework | undefined;
   /** The annotated-copy export's request, status and job logic (Milestone 980, PD-227); absent unless `pdfExport` was supplied. */
   pdfExport: PdfExportService | undefined;
 }
@@ -277,10 +289,19 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     // Milestone 916: the TikTok short links resolve through the capture service (PD-185), the link-fetch switch and the queue.
     shortLinks: { capture, enabled: () => linkFetch.getSettings().metadata, ...(importRunOptions.enqueue === undefined ? {} : { enqueue: importRunOptions.enqueue }), ...importRunOptions.shortLinks },
   });
+  // One framework over the same ink registry the `ink.recognize` job selects from, so the settings screen reports exactly what the job will use.
+  const inkEngines = recognitionOptions === undefined ? undefined : (recognitionOptions.engines ?? createInkEngineRegistry());
+  const recognitionFramework = recognitionOptions === undefined || inkEngines === undefined ? undefined : createRecognitionFramework({
+    ctx: notes.ctx, ink: inkEngines,
+    ...(recognitionOptions.blobs === undefined ? {} : { blobs: recognitionOptions.blobs }),
+    ocr: recognitionOptions.ocrEngines ?? createOcrEngineRegistry(),
+    ...(recognitionOptions.enqueue === undefined ? {} : { enqueue: recognitionOptions.enqueue }),
+  });
   const recognition = recognitionOptions === undefined ? undefined : createInkRecognitionService({
     db, docs, audit: auditWriter, ...(now ? { now } : {}),
     ...(recognitionOptions.enqueue === undefined ? {} : { enqueue: recognitionOptions.enqueue }),
-    ...(recognitionOptions.engines === undefined ? {} : { engines: recognitionOptions.engines }),
+    ...(inkEngines === undefined ? {} : { engines: inkEngines }),
+    ...(recognitionFramework === undefined ? {} : { observeEngines: async () => { await recognitionFramework.observeEngines(); } }),
     ...(recognitionOptions.engineTimeoutMs === undefined ? {} : { engineTimeoutMs: recognitionOptions.engineTimeoutMs }),
   });
   const pdfExport = pdfExportOptions === undefined ? undefined : createPdfExportService(notes.ctx, {
@@ -288,5 +309,5 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     ...(pdfExportOptions.enqueue === undefined ? {} : { enqueue: pdfExportOptions.enqueue }),
     ...(pdfExportOptions.export === undefined ? {} : { export: pdfExportOptions.export }),
   });
-  return { notes, docs, history, purge, capture, linkFetch, readableText, extractText, archive, vault, exports, imports, mail, mailIngest, gmail, graph, imap, importRuns, recognition, pdfExport };
+  return { notes, docs, history, purge, capture, linkFetch, readableText, extractText, archive, vault, exports, imports, mail, mailIngest, gmail, graph, imap, importRuns, recognition, recognitionFramework, pdfExport };
 }

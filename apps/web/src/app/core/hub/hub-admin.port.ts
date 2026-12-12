@@ -6,6 +6,7 @@ import type {
   OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview,
   HubProvisioningResponse, HubTunnelStatusResponse,
   IngestTokenListResponse, IngestTokenCreateRequest, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestOriginsResponse,
+  SaveSphereRecognitionStatus, SaveSphereRecognitionSettings, SaveSphereRecognitionSettingsUpdate, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionRerunResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -221,6 +222,16 @@ export interface HubAdminPort {
   revokeIngestToken?(id: string, confirmToken: string): Promise<OkResponse>;
   getIngestOrigins?(): Promise<IngestOriginsResponse>;
   setIngestOrigins?(origins: readonly string[]): Promise<IngestOriginsResponse>;
+
+  /**
+   * SaveSphere text recognition (32-SS4, Milestone 983; PD-229), Hub-served web build only, owner-session calls. `getRecognitionStatus` reads the engines, the settings, the cloud slot (always none) and the count
+   * awaiting text; `setRecognitionSettings` changes a few settings (a partial body). "Re-run recognition" is two-step like every destructive Hub action: `previewRecognitionRerun` (step-up; the adapter prompts and
+   * retries) changes nothing and returns the counts and a single-use token, and only `confirmRecognitionRerun` (with that token) queues the run.
+   */
+  getRecognitionStatus?(): Promise<SaveSphereRecognitionStatus>;
+  setRecognitionSettings?(update: SaveSphereRecognitionSettingsUpdate): Promise<SaveSphereRecognitionSettings>;
+  previewRecognitionRerun?(): Promise<SaveSphereRecognitionRerunPreview>;
+  confirmRecognitionRerun?(confirmToken: string): Promise<SaveSphereRecognitionRerunResponse>;
 
   /**
    * SaveSphere mail (32-SS3, Milestone 907 part B; PD-192), Hub-served web build only, owner-session calls. `setMailAllowlist` REPLACES the sender allowlist and needs step-up; `getMailSettings` is the counters
