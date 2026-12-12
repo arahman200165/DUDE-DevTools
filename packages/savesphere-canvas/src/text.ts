@@ -26,3 +26,74 @@ export function fragmentText(frag: Y.XmlFragment): string {
   });
   return out.join('\n');
 }
+
+// ---------------------------------------------------------------------------------------------------- formatted runs (copy and paste)
+
+/** One run of text with the inline marks the canvas text editor knows (the note schema's: bold, italic, strike, code and link). */
+export interface TextRun {
+  t: string;
+  bold?: true;
+  italic?: true;
+  strike?: true;
+  code?: true;
+  /** An `http:`, `https:` or `mailto:` address. */
+  link?: string;
+}
+
+/** Paragraphs of runs: the portable form of a text element's content. */
+export type RichText = readonly (readonly TextRun[])[];
+
+const MARK_NAMES = ['bold', 'italic', 'strike', 'code'] as const;
+
+/** Fill an integrated, empty fragment from paragraphs of formatted runs. Like `fillFragment`, the fragment must already be part of the document. */
+export function fillFragmentRuns(frag: Y.XmlFragment, paragraphs: RichText): void {
+  const texts: (Y.XmlText | undefined)[] = [];
+  const paras = paragraphs.map((runs) => {
+    const p = new Y.XmlElement('paragraph');
+    if (runs.some((r) => r.t !== '')) {
+      const xt = new Y.XmlText();
+      texts.push(xt);
+      p.insert(0, [xt]);
+    } else texts.push(undefined);
+    return p;
+  });
+  frag.insert(0, paras);
+  paragraphs.forEach((runs, i) => {
+    const xt = texts[i];
+    if (!xt) return;
+    let at = 0;
+    for (const run of runs) {
+      if (run.t === '') continue;
+      const attrs: Record<string, unknown> = {};
+      for (const m of MARK_NAMES) if (run[m]) attrs[m] = {};
+      if (run.link) attrs.link = { href: run.link };
+      xt.insert(at, run.t, attrs);
+      at += run.t.length;
+    }
+  });
+}
+
+/** The formatted runs of a fragment: one array per top-level paragraph. Marks outside the canvas set are dropped. */
+export function fragmentRuns(frag: Y.XmlFragment): TextRun[][] {
+  const out: TextRun[][] = [];
+  frag.forEach((n) => {
+    const runs: TextRun[] = [];
+    const take = (xt: Y.XmlText): void => {
+      for (const op of xt.toDelta() as { insert?: unknown; attributes?: Record<string, unknown> }[]) {
+        if (typeof op.insert !== 'string' || op.insert === '') continue;
+        const run: TextRun = { t: op.insert };
+        const a = op.attributes;
+        if (a) {
+          for (const m of MARK_NAMES) if (m in a) run[m] = true;
+          const link = a.link as { href?: unknown } | undefined;
+          if (link && typeof link.href === 'string') run.link = link.href;
+        }
+        runs.push(run);
+      }
+    };
+    if (n instanceof Y.XmlText) take(n);
+    else if (n instanceof Y.XmlElement) n.forEach((t) => (t instanceof Y.XmlText ? take(t) : undefined));
+    out.push(runs);
+  });
+  return out;
+}

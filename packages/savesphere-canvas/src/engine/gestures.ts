@@ -20,6 +20,11 @@ export interface PointerSample {
   buttons: number;
   /** Milliseconds (`event.timeStamp`). */
   time: number;
+  /** Modifier keys, for the interaction layer (the pan and pinch tracker ignores them). */
+  shift?: boolean;
+  /** Control, or Command on a Mac. */
+  mod?: boolean;
+  alt?: boolean;
 }
 
 export interface GestureOptions {
@@ -48,7 +53,16 @@ export class GestureTracker {
   private readonly velocity = new VelocityTracker();
   spaceHeld = false;
 
-  constructor(private readonly options: GestureOptions = {}) {}
+  private oneFingerPan: boolean;
+
+  constructor(options: GestureOptions = {}) {
+    this.oneFingerPan = options.oneFingerPan ?? false;
+  }
+
+  /** One finger pans (the PD-221 finger/mouse toggle, or a read-only view). Takes effect from the next touch. */
+  setOneFingerPan(on: boolean): void {
+    this.oneFingerPan = on;
+  }
 
   get panning(): boolean {
     return this.pan !== null;
@@ -97,7 +111,7 @@ export class GestureTracker {
         this.velocity.reset();
         return { camera: cam, consumed: true };
       }
-      if (this.options.oneFingerPan) {
+      if (this.oneFingerPan) {
         this.startPan(s);
         return { camera: cam, consumed: true };
       }
@@ -150,7 +164,7 @@ export class GestureTracker {
         consumed = true;
         // One finger is left: it carries on panning from where it is (no fling, no jump), when one finger may pan.
         const rest = this.touches.entries().next().value;
-        if (rest && this.options.oneFingerPan) this.pan = { id: rest[0], x: rest[1].x, y: rest[1].y };
+        if (rest && this.oneFingerPan) this.pan = { id: rest[0], x: rest[1].x, y: rest[1].y };
         this.velocity.reset();
       }
     }

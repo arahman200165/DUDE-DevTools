@@ -8,8 +8,8 @@ import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
 
 /**
  * `/savesphere/:itemId/canvas` -- the canvas page (32-SS4, Milestone 991 part A, PD-233; inside shell exception #15, under the SaveSphere destination). A `canvas` item opens here: the page reads the item through `SaveSphereStore`
- * like the detail and the PDF page do, says so when it is not a canvas, and hands the item to the lazy, read-only canvas view, which opens the item's document over the Hub document socket. Nothing here creates a
- * canvas or offers one in a New menu (Milestone 994).
+ * like the detail and the PDF page do, says so when it is not a canvas, and hands the item to the lazy canvas view, which opens the item's document over the Hub document socket and is editable while the Hub link is live
+ * (view only for an item in the trash). Part B (Milestone 991) made it editable. Nothing here creates a canvas or offers one in a New menu (Milestone 994).
  */
 @Component({
   selector: 'app-savesphere-canvas-page',
@@ -26,6 +26,7 @@ export class SaveSphereCanvasPage {
     const item = this.store.detailItem();
     return item === null ? 'Canvas' : itemTitle(item);
   });
+  protected readonly trashed = computed(() => this.store.detailItem()?.trashedAt != null);
   protected readonly itemLoaded = computed(() => this.store.detailItem()?.id === this.itemId() && this.store.detailStatus() === 'loaded');
   /** What the page says instead of the canvas: still loading, an error, or an item that is not a canvas. */
   protected readonly blocked = computed(() => {

@@ -20,7 +20,7 @@ import { CanvasError } from './errors.js';
 import { boundsCenter, matrixOf, rotateAbout, translation } from './geometry.js';
 import { decodeInkElement, inkElements, type InkElementOptions } from './ink-element.js';
 import { compareZ, isOrderKey, keyBetween, keysAfter, reorderKey, sortByZ, type ReorderMove } from './order.js';
-import { fillFragment, fragmentText } from './text.js';
+import { fillFragment, fillFragmentRuns, fragmentText } from './text.js';
 import {
   ANCHOR_SIDES,
   CANVAS_SHAPES,
@@ -414,6 +414,7 @@ export class CanvasStore {
     if (init.color !== undefined && !isInkColor(init.color)) bad('colour must be auto, #rrggbb or #rrggbbaa');
     if (init.parent !== undefined && (typeof init.parent !== 'string' || !init.parent)) bad('parent must be a frame id');
     if (init.text !== undefined && (init.kind !== 'text' || typeof init.text !== 'string')) bad('only a text element has text');
+    if (init.richText !== undefined && (init.kind !== 'text' || !Array.isArray(init.richText))) bad('only a text element has rich text');
     if (init.kind !== 'connector' && (init.bindA !== undefined || init.bindB !== undefined || init.pointA !== undefined || init.pointB !== undefined)) bad('only a connector has bindings and end points');
     toBinding(init.bindA);
     toBinding(init.bindB);
@@ -489,7 +490,8 @@ export class CanvasStore {
       for (const { init, z } of planned) {
         const e = this.entry(init, z);
         this.map.set(init.id, e);
-        if (init.kind === 'text' && init.text) fillFragment(e.get(K.fragment) as Y.XmlFragment, init.text);
+        if (init.kind === 'text' && init.richText) fillFragmentRuns(e.get(K.fragment) as Y.XmlFragment, init.richText);
+        else if (init.kind === 'text' && init.text) fillFragment(e.get(K.fragment) as Y.XmlFragment, init.text);
       }
     }, this.origin);
     return planned.map((p) => p.init.id);

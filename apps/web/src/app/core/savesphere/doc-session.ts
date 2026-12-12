@@ -27,6 +27,14 @@ const CHANNEL = 1;
 /** Idle time after the last local change before the changes are sent as one merged update. */
 export const DOC_FLUSH_DELAY_MS = 150;
 
+/**
+ * A hook that may keep a remote update from being applied for a while (the canvas text editor's `RemoteUpdateHold`, PD-233): while an IME composes, a remote edit at the caret would commit the
+ * preedit text twice. `offer` answers true when it holds the update (and will apply it later itself, with the same origin) and false when the session should apply it now.
+ */
+export interface SaveSphereRemoteHold {
+  offer(update: Uint8Array, origin: unknown): boolean;
+}
+
 export interface SaveSphereDocSessionOptions {
   readonly itemId: string;
   /** The `doc_id` of a document of the item other than its note body (a `pdf-annotations` layer, Milestone 978). Absent for the note body. */
@@ -35,6 +43,8 @@ export interface SaveSphereDocSessionOptions {
   readonly doc: Y.Doc;
   readonly transport: SaveSphereDocTransport;
   readonly flushDelayMs?: number;
+  /** Held remote updates (the canvas): see `SaveSphereRemoteHold`. The note editor and the PDF layer pass none. */
+  readonly remoteHold?: SaveSphereRemoteHold;
 }
 
 interface Pending {
@@ -81,6 +91,7 @@ export class SaveSphereDocSession {
   private readonly doc: Y.Doc;
   private readonly flushDelayMs: number;
   private readonly link: SaveSphereDocLink;
+  private readonly remoteHold: SaveSphereRemoteHold | undefined;
 
   private readonly connectionState = signal<SaveSphereDocConnection>('connecting');
   private readonly issueState = signal<SaveSphereDocIssue | null>(null);
@@ -127,6 +138,7 @@ export class SaveSphereDocSession {
     this.docId = options.docId;
     this.doc = options.doc;
     this.flushDelayMs = options.flushDelayMs ?? DOC_FLUSH_DELAY_MS;
+    this.remoteHold = options.remoteHold;
     this.doc.on('update', this.onLocalUpdate);
     this.link = options.transport.start({
       welcome: () => (this.starting ? (this.welcomedDuringStart = true) : this.onWelcome()),
@@ -322,6 +334,13 @@ export class SaveSphereDocSession {
     try {
       const decoder = decoding.createDecoder(frame.payload);
       const type = decoding.peekVarUint(decoder);
+      if (this.remoteHold !== undefined && (type === syncProtocol.messageYjsSyncStep2 || type === syncProtocol.messageYjsUpdate)) {
+        // The update is the payload of the message; a hold keeps it and applies it later with the same origin.
+        if (this.remoteHold.offer(stepTwoUpdate(frame.payload), FROM_HUB)) {
+          if (type === syncProtocol.messageYjsSyncStep2 && !this.stepTwo) this.onSynced();
+          return;
+        }
+      }
       const reply = encoding.createEncoder();
       syncProtocol.readSyncMessage(decoder, reply, this.doc, FROM_HUB);
       if (encoding.length(reply) > 0) this.sendHandshakeReply(encoding.toUint8Array(reply));

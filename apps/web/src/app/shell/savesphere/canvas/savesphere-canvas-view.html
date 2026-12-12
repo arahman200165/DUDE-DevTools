@@ -1,21 +1,99 @@
-<section class="flex h-full min-h-0 flex-col" aria-label="Canvas viewer" data-testid="savesphere-canvas-view">
-  <div role="toolbar" aria-label="Canvas view controls" class="flex flex-wrap items-center gap-1 border-b border-border bg-panel px-2 py-1 text-ui-xs">
-    <span class="flex items-center gap-1" role="group" aria-label="Zoom">
-      <button type="button" class="dude-chip dude-chip-off" aria-label="Zoom out" title="Zoom out" [disabled]="!started()" data-testid="savesphere-canvas-zoom-out" (click)="zoomOut()">&minus;</button>
-      <span class="min-w-10 text-center text-text" aria-live="polite" data-testid="savesphere-canvas-zoom">{{ zoomPercent() }}%</span>
-      <button type="button" class="dude-chip dude-chip-off" aria-label="Zoom in" title="Zoom in" [disabled]="!started()" data-testid="savesphere-canvas-zoom-in" (click)="zoomIn()">+</button>
-      <button type="button" class="dude-chip dude-chip-off" title="Actual size (100 %)" [disabled]="!started()" data-testid="savesphere-canvas-actual" (click)="actualSize()">100%</button>
-      <button type="button" class="dude-chip dude-chip-off" title="Show everything" [disabled]="!started()" data-testid="savesphere-canvas-fit" (click)="fit()">Fit</button>
-    </span>
-    <span class="ml-auto text-text-muted" data-testid="savesphere-canvas-hint">Read-only. Scroll to pan, Ctrl and scroll to zoom, two fingers to pan and pinch.</span>
+<section class="flex h-full min-h-0 flex-col" aria-label="Canvas" data-testid="savesphere-canvas-view">
+  <div
+    #toolbar
+    role="toolbar"
+    aria-label="Canvas tools"
+    class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-panel px-2 py-1 text-ui-xs"
+    data-testid="savesphere-canvas-toolbar"
+    (keydown)="onToolbarKeydown($event)"
+  >
+    @for (group of toolbarGroups(); track group.id) {
+      <span role="group" class="flex items-center gap-1" [attr.aria-label]="group.label" [attr.data-testid]="'savesphere-canvas-group-' + group.id">
+        @for (b of group.buttons; track b.id) {
+          <button
+            type="button"
+            class="dude-chip inline-flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            [class.dude-chip-on]="b.pressed === true"
+            [class.dude-chip-off]="b.pressed !== true"
+            [class.opacity-50]="b.disabled"
+            [attr.aria-pressed]="b.pressed === undefined ? null : b.pressed"
+            [attr.aria-disabled]="b.disabled ? 'true' : null"
+            [attr.aria-label]="b.label"
+            [attr.title]="b.label"
+            [attr.tabindex]="tabindex(b)"
+            [attr.data-stop]="b.id"
+            [attr.data-testid]="'savesphere-canvas-' + b.id"
+            (mousedown)="$event.preventDefault()"
+            (focus)="activeStop.set(b.id)"
+            (click)="onButton(b)"
+          >
+            @if (b.swatch) {
+              <span class="inline-block h-3 w-3 rounded-full border border-border" [class]="b.swatch" aria-hidden="true"></span>
+            } @else if (b.none) {
+              <span class="inline-block h-3 w-3 rounded-full border border-border text-center text-text-muted leading-none" aria-hidden="true">&times;</span>
+            }
+            @if (b.text) {
+              <span>{{ b.text }}</span>
+            }
+          </button>
+        }
+      </span>
+    }
   </div>
+
+  <div class="flex flex-wrap items-center gap-x-3 border-b border-border bg-panel px-2 py-0.5 text-ui-xs text-text-muted">
+    <span [id]="hintId" data-testid="savesphere-canvas-hint">{{ mode().hint }}</span>
+    @if (remoteHeld() > 0) {
+      <span role="status" data-testid="savesphere-canvas-held">Edits from other devices are paused while you type.</span>
+    }
+    <span class="ml-auto" data-testid="savesphere-canvas-save-state">{{ saveText() }}</span>
+  </div>
+
   @if (notice(); as text) {
     <p class="border-b border-border bg-panel px-2 py-1 text-ui-xs text-text-muted" role="status" data-testid="savesphere-canvas-notice">{{ text }}</p>
   }
+  @if (noticeText(); as text) {
+    <p class="flex items-center gap-2 border-b border-border bg-panel px-2 py-1 text-ui-xs text-text" role="status" data-testid="savesphere-canvas-message">
+      <span>{{ text }}</span>
+      <button type="button" class="dude-chip dude-chip-off ml-auto" aria-label="Dismiss message" (click)="dismissNotice()">Dismiss</button>
+    </p>
+  }
+
+  @if (helpOpen()) {
+    <div role="region" aria-label="Keyboard shortcuts" class="max-h-48 overflow-auto border-b border-border bg-panel px-3 py-2 text-ui-xs text-text" data-testid="savesphere-canvas-help">
+      <div class="flex items-center gap-2">
+        <h2 class="text-ui-xs font-semibold text-text">Keyboard shortcuts</h2>
+        <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="closeHelp()">Close</button>
+      </div>
+      <div class="mt-1 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+        @for (g of shortcuts; track g.group) {
+          <section>
+            <h3 class="font-semibold text-text-muted">{{ g.group }}</h3>
+            <dl class="mt-0.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+              @for (s of g.items; track s.keys + s.does) {
+                <dt class="font-mono text-text">{{ s.keys }}</dt>
+                <dd class="text-text-muted">{{ s.does }}</dd>
+              }
+            </dl>
+          </section>
+        }
+      </div>
+    </div>
+  }
+
   <div class="relative min-h-0 flex-1">
-    <div #host class="h-full w-full" role="group" aria-label="Canvas, read only"></div>
+    <div #host class="h-full w-full"></div>
     @if (empty()) {
-      <p class="pointer-events-none absolute inset-x-0 top-1/2 text-center text-ui text-text-muted" data-testid="savesphere-canvas-empty">This canvas is empty.</p>
+      <p class="pointer-events-none absolute inset-x-0 top-1/2 text-center text-ui text-text-muted" data-testid="savesphere-canvas-empty">
+        {{ writable() ? 'This canvas is empty. Pick a tool and draw, or press T and click to write.' : 'This canvas is empty.' }}
+      </p>
     }
   </div>
+
+  <ul [id]="listId" role="listbox" aria-label="Canvas elements in stacking order" class="sr-only" data-testid="savesphere-canvas-a11y-list">
+    @for (item of a11yItems(); track item.id) {
+      <li role="option" [id]="optionId(item.id)" [attr.aria-selected]="activeDescendant() === optionId(item.id)" [attr.aria-posinset]="item.position" [attr.aria-setsize]="a11yTotal()" (click)="focusOption(item.id)">{{ item.label }}</li>
+    }
+  </ul>
+  <div role="status" aria-live="polite" aria-atomic="true" class="sr-only" data-testid="savesphere-canvas-live">{{ announcement() }}</div>
 </section>

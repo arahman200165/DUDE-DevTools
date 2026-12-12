@@ -58,6 +58,17 @@ import {
 /** What the view draws on the overlay after the transient layer: selection boxes and handles (Milestone 991 part B). Coordinates: `cam` maps world units to CSS pixels, `dpr` scales to the canvas. */
 export type OverlayPainter = (ctx: PaintContext, cam: Camera, dpr: number, size: Size) => void;
 
+/**
+ * What the view hands pointer and key input to after pan and pinch have had their turn (the interaction controller of Milestone 991 part B, bound by `attachInteraction`). `pointer` returns true
+ * when it took the sample (the view captures the pointer and prevents the default); `cancel` abandons a gesture in flight (a second finger arrived, so it is a pinch); `key` returns true when the
+ * key was the canvas's. Key events from a text editor or a form field never reach it.
+ */
+export interface ViewInteraction {
+  pointer(sample: PointerSample): boolean;
+  cancel(): void;
+  key(event: KeyboardEvent): boolean;
+}
+
 export interface FrameStats {
   tilesDrawn: number;
   tilesRastered: number;
@@ -168,6 +179,7 @@ export class CanvasView {
   private dpr = 1;
   private colors!: ThemeColors;
   private overlayPainter: OverlayPainter | null = null;
+  private interaction: ViewInteraction | null = null;
   private fling: Fling | null = null;
   private frameNo = 0;
   private frameHandle: number | null = null;
@@ -247,7 +259,29 @@ export class CanvasView {
     this.dom?.destroy();
     this.root?.remove();
     this.cameraListeners.clear();
+    this.interaction = null;
+    this.overlayPainter = null;
     this.host = null;
+  }
+
+  /** The view's root element (focusable; the host puts its accessibility attributes on it), or `null` before `mount`. */
+  get element(): HTMLElement | null {
+    return this.root;
+  }
+
+  /** One finger pans (the PD-221 finger toggle, or a read-only canvas); off, one finger is left to the tools. Two fingers always pan and pinch. */
+  setOneFingerPan(on: boolean): void {
+    this.gestures.setOneFingerPan(on);
+  }
+
+  /** Where pointer and key input goes after pan and zoom took what is theirs. `null` leaves the view a pan and zoom viewer. */
+  setInteraction(interaction: ViewInteraction | null): void {
+    this.interaction = interaction;
+  }
+
+  /** The pointer cursor of the view (a tool or a handle under the pointer); empty or `default` restores the browser's. Space-drag panning keeps its grab cursor. */
+  setCursor(cursor: string): void {
+    if (this.root && !this.gestures.spaceHeld) this.root.style.cursor = cursor === 'default' ? '' : cursor;
   }
 
   /** The host's size (or a size the host gives, for a host with no layout): sets the canvases and redraws. */
@@ -288,6 +322,11 @@ export class CanvasView {
     return this.cam;
   }
 
+  /** The theme colours the view paints with (the overlay painter reads them). */
+  themeColors(): ThemeColors {
+    return this.colors;
+  }
+
   get viewSize(): Readonly<Size> {
     return this.size;
   }
@@ -314,6 +353,29 @@ export class CanvasView {
 
   zoomTo(zoom: number, cx: number = this.size.width / 2, cy: number = this.size.height / 2): void {
     this.setCamera(zoomTo(this.cam, cx, cy, zoom));
+  }
+
+  /** Zoom about the centre of the view by `factor` (the keyboard's + and -). */
+  zoomStep(factor: number): void {
+    this.zoomAbout(this.size.width / 2, this.size.height / 2, factor);
+  }
+
+  /**
+   * Pan, without changing the zoom, just far enough to show `bounds` with a margin (keyboard focus moved to an element out of view). Bounds larger than the view show their top left.
+   * Never animated, so it needs no reduced-motion variant.
+   */
+  reveal(bounds: Bounds, marginPx = 48): void {
+    this.stopFling();
+    const { tx, ty, zoom } = this.cam;
+    const axis = (lo: number, hi: number, t: number, extent: number): number => {
+      const from = lo * zoom + t;
+      const to = hi * zoom + t;
+      if (to - from > extent - 2 * marginPx || from < marginPx) return marginPx - from;
+      return to > extent - marginPx ? extent - marginPx - to : 0;
+    };
+    const dx = axis(bounds.x0, bounds.x1, tx, this.size.width);
+    const dy = axis(bounds.y0, bounds.y1, ty, this.size.height);
+    if (dx !== 0 || dy !== 0) this.panBy(dx, dy);
   }
 
   /** The union of every element's bounds, or `undefined` for an empty canvas. */
@@ -387,6 +449,13 @@ export class CanvasView {
       const b = this.boundsById.get(el.id);
       if (b) this.invalidateBounds(b);
     }
+  }
+
+  /** Rebuild the DOM nodes of these elements from the store on the next frame (a text editor closed and its node must show the static content again). */
+  markDomDirty(ids: Iterable<string>): void {
+    this.dom?.markDirty(ids);
+    this.domDirty = true;
+    this.requestRender();
   }
 
   /** The host reports an edit to the overlay (a selection changed): redraw it. */
@@ -712,35 +781,55 @@ export class CanvasView {
     const kindOf = (t: string): PointerKind => (t === 'pen' ? 'pen' : t === 'touch' ? 'touch' : 'mouse');
     const sampleOf = (type: PointerSample['type'], e: PointerEvent): PointerSample => {
       const [x, y] = local(e);
-      return { type, id: e.pointerId, kind: kindOf(e.pointerType), x, y, button: e.button, buttons: e.buttons, time: e.timeStamp };
+      return { type, id: e.pointerId, kind: kindOf(e.pointerType), x, y, button: e.button, buttons: e.buttons, time: e.timeStamp, shift: e.shiftKey, mod: e.ctrlKey || e.metaKey, alt: e.altKey };
     };
+    // a text editor (or any form field) inside the view owns its own pointer and key input
+    const editable = (t: EventTarget | null): boolean => !!(t as Element | null)?.closest?.('[contenteditable=""], [contenteditable="true"], input, textarea, select');
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
       const [x, y] = local(e);
       this.wheel(e, x, y);
     };
-    const onDown = (e: PointerEvent): void => {
-      if (e.pointerType !== 'pen') root.focus({ preventScroll: true });
-      if (this.pointer(sampleOf('down', e))) {
-        e.preventDefault();
-        try {
-          root.setPointerCapture(e.pointerId);
-        } catch {
-          /* the pointer is gone already */
-        }
+    const capture = (e: PointerEvent): void => {
+      e.preventDefault();
+      try {
+        root.setPointerCapture(e.pointerId);
+      } catch {
+        /* the pointer is gone already */
       }
+    };
+    const onDown = (e: PointerEvent): void => {
+      if (editable(e.target)) return;
+      if (e.pointerType !== 'pen') root.focus({ preventScroll: true });
+      const sample = sampleOf('down', e);
+      if (this.pointer(sample)) {
+        this.interaction?.cancel(); // a second finger, a middle button or space-drag: not a tool gesture
+        capture(e);
+        return;
+      }
+      if (this.interaction?.pointer(sample)) capture(e);
     };
     const onMove = (e: PointerEvent): void => {
-      if (this.pointer(sampleOf('move', e))) e.preventDefault();
+      const sample = sampleOf('move', e);
+      if (this.pointer(sample)) {
+        e.preventDefault();
+        return;
+      }
+      if (this.interaction?.pointer(sample)) e.preventDefault();
     };
     const onUp = (e: PointerEvent): void => {
-      this.pointer(sampleOf(e.type === 'pointercancel' ? 'cancel' : 'up', e));
+      const sample = sampleOf(e.type === 'pointercancel' ? 'cancel' : 'up', e);
+      this.pointer(sample);
+      this.interaction?.pointer(sample);
     };
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.code === 'Space' && !e.repeat) {
+      if (editable(e.target)) return;
+      if (e.code === 'Space' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         this.setSpaceHeld(true);
         e.preventDefault();
+        return;
       }
+      if (this.interaction?.key(e)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent): void => {
       if (e.code === 'Space') this.setSpaceHeld(false);

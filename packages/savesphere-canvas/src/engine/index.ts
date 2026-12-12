@@ -10,3 +10,6 @@ export * from './dom-layer.js';
 export * from './gestures.js';
 export * from './canvas-view.js';
 export * from './bench-scenarios.js';
+export * from './text-dom.js';
+export * from './overlay-painter.js';
+export * from './interaction-bridge.js';

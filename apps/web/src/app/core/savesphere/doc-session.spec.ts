@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { CONTENT_FIELD, createNoteDoc } from '@dude-devtools/savesphere-doc';
+import { RemoteUpdateHold } from '@dude-devtools/savesphere-canvas';
+import { browserHoldClock } from './canvas/savesphere-canvas-session';
 import { DOC_FLUSH_DELAY_MS, SaveSphereDocSession } from './doc-session';
 import { FakeDocHub } from './testing/fake-doc-hub';
 
@@ -270,5 +272,41 @@ describe('SaveSphereDocSession', () => {
     expect(textOf(hub.doc)).toBe(textOf(a.doc));
     expect(hub.connections[0]!.sent.some((entry) => entry.control?.type === 'close')).toBe(true);
     expect(hub.connections[0]!.stopped).toBe(true);
+  });
+
+  it('a remote hold keeps the Hub\'s updates from the document while an IME composes, then applies them once (PD-233)', () => {
+    vi.useFakeTimers();
+    const hub = new FakeDocHub();
+    const doc = createNoteDoc();
+    const hold = new RemoteUpdateHold({ clock: browserHoldClock, apply: (update, origin) => Y.applyUpdate(doc, update, origin) });
+    const session = new SaveSphereDocSession({ itemId: ITEM, doc, transport: hub.transport, remoteHold: hold });
+    sessions.push(session);
+    hub.pump();
+    expect(session.synced()).toBe(true);
+    const other = open(hub);
+    hub.pump();
+    const applied: unknown[] = [];
+    doc.on('update', (_u: Uint8Array, origin: unknown) => applied.push(origin));
+
+    hold.compositionStart();
+    type(other.doc, 'first');
+    settle(hub);
+    type(other.doc, 'second');
+    settle(hub);
+    expect(textOf(doc)).toBe('');
+    expect(hold.pending).toBe(2);
+    expect(session.saveStatus().outstanding).toBe(0); // a held update is not a local edit
+
+    hold.compositionEnd();
+    vi.advanceTimersByTime(120);
+    expect(applied).toHaveLength(1); // one batch, not two
+    expect(textOf(doc)).toBe(textOf(other.doc));
+    expect(session.saveStatus()).toEqual({ state: 'saved-to-hub', outstanding: 0 }); // applied with the Hub origin: never echoed back
+
+    // with the hold idle, updates are applied as they arrive
+    type(other.doc, 'third');
+    settle(hub);
+    expect(textOf(doc)).toBe(textOf(other.doc));
+    expect(applied).toHaveLength(2);
   });
 });

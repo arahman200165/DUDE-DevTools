@@ -1,6 +1,7 @@
 /** The element model of a canvas (PD-233), as read from the store. */
 import type { Matrix, Vec } from '@dude-devtools/savesphere-ink';
 import type { ELEMENT_KINDS } from './constants.js';
+import type { RichText } from './text.js';
 
 export type { Matrix, Vec };
 
@@ -72,6 +73,8 @@ export interface ElementInit {
   color?: string;
   parent?: string;
   text?: string;
+  /** The content of a `text` element as formatted runs (marks bold, italic, strike, code and link): used by paste and duplicate. Wins over `text`. */
+  richText?: RichText;
   bindA?: Binding | string | null;
   bindB?: Binding | string | null;
   pointA?: Vec;

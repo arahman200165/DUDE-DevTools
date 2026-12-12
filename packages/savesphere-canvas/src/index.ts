@@ -11,3 +11,4 @@ export * from './element-geometry.js';
 export * from './store.js';
 export * from './spatial-index.js';
 export * from './export-svg.js';
+export * from './interaction/index.js';

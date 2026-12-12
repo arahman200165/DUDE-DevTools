@@ -17,6 +17,7 @@ The client side of SaveSphere (32-SS2, shell exception #15 in `shell/AGENTS.md`)
 
 - The editor may change the text only while the socket is `live` (`writable`) and nothing the Hub refused is waiting (`blocked`).
 - Save state is `reduceSaveState` in `web` mode. An `ack` covers exactly the changes sent in the frame it answers (acks arrive in send order), so an edit made during an upload never reads as saved. A dropped link with outstanding changes is `failed`; the reconnect handshake's step 2 re-uploads them and the session issues the `retry` itself. A refused change (`update-too-large`, `doc-too-large`, `invalid-update`, or a local transaction over 256 KiB, which is never sent) stays `failed` and blocks the editor until the owner discards it and reloads (`SaveSphereEditor.discard`).
+- `remoteHold` (optional, Milestone 991 part B): a `SaveSphereRemoteHold` the canvas passes so a remote update (sync step 2 or update) can be kept from the document while an IME composes in a canvas text element. `offer(update, origin)` answering true means the hold applies it later with the same Hub origin; the note editor and the PDF layer pass none. `canvas/savesphere-canvas-session.ts` owns the hold (`RemoteUpdateHold` with the browser's timers) and exposes `writable`, `saveStatus`, `issue` and `remoteHeld`.
 - Issues are `SaveSphereError`s with fixed sentences (`savesphere-doc-issues.ts`); nothing the Hub or the note said reaches a live region.
 - `testing/fake-doc-hub.ts` is the Hub stand-in for specs (real y-protocols, numbering, acks, ceilings, relay).
 
