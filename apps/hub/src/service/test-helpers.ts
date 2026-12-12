@@ -125,6 +125,7 @@ export function fixture(initial: Partial<Pick<FakeSystem, 'state' | 'elevated' |
   writeFileSync(path.join(sourceDir, 'DudeDevToolsHub.exe'), 'wrapper-binary');
   writeFileSync(path.join(sourceDir, 'cloudflared.exe'), 'cloudflared-binary');
   writeFileSync(path.join(sourceDir, 'vec0.dll'), 'sqlite-vec-library');
+  writeFileSync(path.join(sourceDir, 'dude-recognizer.exe'), 'ink-recognizer-helper');
   writeFileSync(path.join(sourceDir, 'service', 'web', 'index.html'), '<html></html>');
   const system = fakeSystem(initial);
   const out: string[] = [];

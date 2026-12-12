@@ -1,6 +1,6 @@
 // Assembles dist/hub-stage/ from the built SEA, WinSW and the Hub web build (built on demand; DUDE_SKIP_HUB_WEB=1 makes a missing build fail):
-//   dude-devtools-hub.exe, DudeDevToolsHub.exe (WinSW renamed), cloudflared.exe (the hash-pinned tunnel connector, 32-SS1), vec0.dll (the hash-pinned sqlite-vec library, 32-SS1), service/web/ and SHA256SUMS.
-// Run through `npm run hub:stage`, which builds the SEA and fetches WinSW, cloudflared and sqlite-vec first.
+//   dude-devtools-hub.exe, DudeDevToolsHub.exe (WinSW renamed), cloudflared.exe (the hash-pinned tunnel connector, 32-SS1), vec0.dll (the hash-pinned sqlite-vec library, 32-SS1), dude-recognizer.exe (the ink-recognizer helper built from native/dude-recognizer, 32-SS4 Milestone 984), service/web/ and SHA256SUMS.
+// Run through `npm run hub:stage`, which builds the SEA, fetches WinSW, cloudflared and sqlite-vec and builds the ink-recognizer helper first.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,13 +19,14 @@ function listFiles(dir, base = dir) {
   return out.sort();
 }
 
-export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 'hub'), winsw = path.join(root, 'build', 'vendor', 'winsw', 'WinSW-x64.exe'), cloudflared = path.join(root, 'build', 'vendor', 'cloudflared', 'cloudflared.exe'), sqliteVec = path.join(root, 'build', 'vendor', 'sqlite-vec', 'vec0.dll') } = {}) {
+export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 'hub'), winsw = path.join(root, 'build', 'vendor', 'winsw', 'WinSW-x64.exe'), cloudflared = path.join(root, 'build', 'vendor', 'cloudflared', 'cloudflared.exe'), sqliteVec = path.join(root, 'build', 'vendor', 'sqlite-vec', 'vec0.dll'), recognizer = path.join(root, 'build', 'dude-recognizer.exe') } = {}) {
   const exeName = process.platform === 'win32' ? 'dude-devtools-hub.exe' : 'dude-devtools-hub';
   const exe = path.join(seaDir, exeName);
   if (!existsSync(exe)) throw new Error(`Missing ${path.relative(root, exe)}. Run "npm run hub:sea" first.`);
   if (!existsSync(winsw)) throw new Error(`Missing ${path.relative(root, winsw)}. Run "npm run hub:winsw" first.`);
   if (!existsSync(cloudflared)) throw new Error(`Missing ${path.relative(root, cloudflared)}. Run "npm run hub:cloudflared" first.`);
   if (!existsSync(sqliteVec)) throw new Error(`Missing ${path.relative(root, sqliteVec)}. Run "npm run hub:sqlite-vec" first.`);
+  if (!existsSync(recognizer)) throw new Error(`Missing ${path.relative(root, recognizer)}. Run "npm run hub:recognizer" first.`);
 
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
@@ -33,6 +34,7 @@ export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 
   cpSync(winsw, path.join(outDir, 'DudeDevToolsHub.exe'));
   cpSync(cloudflared, path.join(outDir, 'cloudflared.exe'));
   cpSync(sqliteVec, path.join(outDir, 'vec0.dll'));
+  cpSync(recognizer, path.join(outDir, 'dude-recognizer.exe'));
   installHubWeb(path.join(outDir, 'service', 'web'));
 
   const sums = listFiles(outDir)

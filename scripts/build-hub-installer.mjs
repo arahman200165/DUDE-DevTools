@@ -20,8 +20,8 @@ export async function resolveMakensis() {
 
 export async function buildHubInstaller() {
   const stage = path.join(root, 'dist', 'hub-stage');
-  if (!['dude-devtools-hub.exe', 'DudeDevToolsHub.exe', 'cloudflared.exe', 'vec0.dll'].every((name) => existsSync(path.join(stage, name)))) {
-    throw new Error('Missing dist/hub-stage (dude-devtools-hub.exe, DudeDevToolsHub.exe, cloudflared.exe, vec0.dll). Run "npm run hub:stage" first.');
+  if (!['dude-devtools-hub.exe', 'DudeDevToolsHub.exe', 'cloudflared.exe', 'vec0.dll', 'dude-recognizer.exe'].every((name) => existsSync(path.join(stage, name)))) {
+    throw new Error('Missing dist/hub-stage (dude-devtools-hub.exe, DudeDevToolsHub.exe, cloudflared.exe, vec0.dll, dude-recognizer.exe). Run "npm run hub:stage" first.');
   }
   const makensis = await resolveMakensis();
   const version = String(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version).replace(/[-+].*$/, '');

@@ -3,6 +3,8 @@ export * from './ink-recognition-job.js';
 export * from './ink-recognition-service.js';
 export * from './processors.js';
 export * from './ocr-engine.js';
+export * from './image-limits.js';
+export * from './windows-ink-engine.js';
 export * from './cloud-slot.js';
 export * from './vault-guard.js';
 export * from './recognition-settings.js';

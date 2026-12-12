@@ -21,6 +21,8 @@ export const HUB_EXE = 'dude-devtools-hub.exe';
 export const CLOUDFLARED_EXE = 'cloudflared.exe';
 /** The hash-pinned sqlite-vec loadable library staged beside the Hub (32-SS1, Milestone 854); the Hub loads it only from beside its own executable. Optional in a source directory, so an older stage still installs. */
 export const SQLITE_VEC_DLL = 'vec0.dll';
+/** The ink-recognizer helper staged beside the Hub (32-SS4, Milestone 984); the Hub finds it only beside its own executable. Optional in a source directory, so an older stage still installs. */
+export const RECOGNIZER_EXE = 'dude-recognizer.exe';
 
 export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;

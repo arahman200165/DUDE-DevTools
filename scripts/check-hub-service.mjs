@@ -24,8 +24,8 @@ if (process.platform !== 'win32' || !elevated()) {
 }
 
 const stage = path.join(root, 'dist', 'hub-stage');
-if (!['dude-devtools-hub.exe', 'DudeDevToolsHub.exe', 'cloudflared.exe', 'vec0.dll'].every((name) => existsSync(path.join(stage, name)))) {
-  console.error('dist/hub-stage is missing or incomplete (dude-devtools-hub.exe, DudeDevToolsHub.exe, cloudflared.exe, vec0.dll). Run "npm run hub:stage" first.');
+if (!['dude-devtools-hub.exe', 'DudeDevToolsHub.exe', 'cloudflared.exe', 'vec0.dll', 'dude-recognizer.exe'].every((name) => existsSync(path.join(stage, name)))) {
+  console.error('dist/hub-stage is missing or incomplete (dude-devtools-hub.exe, DudeDevToolsHub.exe, cloudflared.exe, vec0.dll, dude-recognizer.exe). Run "npm run hub:stage" first.');
   process.exit(1);
 }
 
@@ -138,6 +138,7 @@ async function main() {
   const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
   assert(existsSync(path.join(installDir, 'cloudflared.exe')) && sha256File(path.join(installDir, 'cloudflared.exe')) === sha256File(path.join(stage, 'cloudflared.exe')), 'the update installed the staged cloudflared.exe beside dude-devtools-hub.exe');
   assert(existsSync(path.join(installDir, 'vec0.dll')) && sha256File(path.join(installDir, 'vec0.dll')) === sha256File(path.join(stage, 'vec0.dll')), 'the update installed the staged vec0.dll (sqlite-vec) beside dude-devtools-hub.exe');
+  assert(existsSync(path.join(installDir, 'dude-recognizer.exe')) && sha256File(path.join(installDir, 'dude-recognizer.exe')) === sha256File(path.join(stage, 'dude-recognizer.exe')), 'the update installed the staged dude-recognizer.exe (the ink-recognizer helper) beside dude-devtools-hub.exe');
   const afterUpdate = await hello(dataDir, port);
   assert(afterUpdate.hubVersion === currentVersion && afterUpdate.bootstrapped === true && afterUpdate.environmentId === environmentId, 'no data loss across the update');
   const after = json(run(cli, ['status', '--data-dir', dataDir]));

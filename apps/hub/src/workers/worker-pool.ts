@@ -85,7 +85,7 @@ const OOM_SIGNATURE = /heap out of memory|Reached heap limit|ERR_WORKER_OUT_OF_M
 const STDERR_TAIL_BYTES = 4096;
 
 /** Kills a process and, on Windows, the processes it started (`taskkill /T`). */
-function killTree(child: ChildProcess): void {
+export function killTree(child: ChildProcess): void {
   if (child.pid !== undefined && process.platform === 'win32') {
     try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } catch { /* fall back to kill() */ }
   }

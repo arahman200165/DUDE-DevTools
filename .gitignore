@@ -56,6 +56,8 @@ Thumbs.db
 /build/fs-attrs.obj
 /build/windows-sys.exe
 /build/windows-sys/
+/build/dude-recognizer.exe
+/build/dude-recognizer/
 
 # Workspace build outputs
 /packages/*/dist/

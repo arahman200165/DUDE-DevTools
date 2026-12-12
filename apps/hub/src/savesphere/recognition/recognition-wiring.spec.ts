@@ -102,7 +102,8 @@ describe('handwriting recognition wiring (Milestone 973)', () => {
 
   it('is what the CLI source does: recognition option into createHubSaveSphere, bound into the runtime, and handed to createServer', () => {
     const source = readFileSync(path.join(__dirname, '..', '..', 'cli', 'run.ts'), 'utf8');
-    expect(source).toMatch(/recognition:\s*\{\s*enqueue:\s*\(input\)\s*=>\s*queueRuntime\.enqueue\(input\),\s*blobs:\s*queueRuntime\.blobs\s*\}/);
+    expect(source).toMatch(/recognition:\s*\{\s*enqueue:\s*\(input\)\s*=>\s*queueRuntime\.enqueue\(input\),\s*blobs:\s*queueRuntime\.blobs,\s*engines:\s*inkEngines\s*\}/);
+    expect(source).toContain('registerWindowsInkEngine(inkEngines,'); // Milestone 984: the Windows ink recognizer joins the registry only when its helper is installed
     expect(source).toContain('queueRuntime?.bindInkRecognition(saveSphere.recognition)');
     expect(source).toContain('queueRuntime?.bindRecognition(saveSphere.recognitionFramework)');
     expect(source).toContain('saveSphereRecognition: { service: saveSphere.recognition }');
