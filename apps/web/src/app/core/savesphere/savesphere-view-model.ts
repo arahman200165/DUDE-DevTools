@@ -47,6 +47,12 @@ const AWAITING_REASON_WORDS: Readonly<Record<NonNullable<SaveSphereItem['awaitin
   'not-readable': 'Awaiting text recognition: some pages could not be read',
 };
 
+/** The third outcome of a recovered handwritten page set (Milestone 987, PD-231): not recognizable, with the reason in words. */
+const NOT_RECOGNIZABLE_WORDS: Readonly<Record<NonNullable<SaveSphereItem['notRecognizableReason']>, string>> = {
+  'nothing-recognized': 'Not recognizable: nothing could be read on the handwritten pages',
+  'not-readable': 'Not recognizable: the handwritten pages could not be read',
+};
+
 export function recognitionFlags(item: SaveSphereItem): readonly string[] {
   const flags: string[] = [];
   if (item.awaitingTextRecognition === true) flags.push(item.awaitingReason === undefined ? 'Awaiting text recognition' : AWAITING_REASON_WORDS[item.awaitingReason]);

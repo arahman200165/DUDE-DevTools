@@ -67,11 +67,19 @@ describe('the four job kinds are honest no-ops until the engines and the coverag
     expect(failed[0]!.detail).toEqual({ itemId, kind: 'ocr.image', reason: 'engine-unavailable' });
   });
 
-  it('with an engine registered the Samsung recovery and the owner re-run are still not wired (not-wired), never reported as done (ocr.image is real since Milestone 985, ocr.page and the backfill since 986)', async () => {
+  it('with an engine registered the owner re-run is still not wired (not-wired), never reported as done (ocr.image is real since Milestone 985, ocr.page and the backfill since 986, the Samsung recovery since 987)', async () => {
     const h = start({ ocr: [tesseract()] });
     const { itemId, attachmentId } = await h.file(new Uint8Array([1, 2, 3]));
-    await expect(h.framework.runJob(SAMSUNG_RECOVER_INK_KIND, { itemId, attachmentId }, 1, signal())).rejects.toMatchObject({ code: 'not-wired' });
     await expect(h.framework.runJob(RECOGNITION_BACKFILL_KIND, { mode: 'rerun' }, 1, signal())).rejects.toMatchObject({ code: 'not-wired' });
+  });
+
+  it('samsung.recover-ink (Milestone 987) reports engine-unavailable while neither an ink nor an OCR engine is registered, and a recovered source with an engine is a real run, not a no-op', async () => {
+    const none = start();
+    const a = await none.file(new Uint8Array([1, 2, 3]));
+    await expect(none.framework.runJob(SAMSUNG_RECOVER_INK_KIND, { itemId: a.itemId, attachmentId: a.attachmentId }, 1, signal())).rejects.toMatchObject({ code: 'engine-unavailable' });
+    const h = start({ ocr: [tesseract()] });
+    const b = await h.file(new Uint8Array([1, 2, 3]));
+    await expect(h.framework.runJob(SAMSUNG_RECOVER_INK_KIND, { itemId: b.itemId, attachmentId: b.attachmentId }, 1, signal())).resolves.toMatchObject({ data: { outcome: 'not-extracted' } });
   });
 
   it('recognition.backfill reports engine-unavailable without an engine', async () => {

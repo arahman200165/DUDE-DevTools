@@ -23,6 +23,10 @@ import type { RecognitionProvenance } from './processors.js';
 import { createOcrCoverage } from './ocr-coverage.js';
 import type { OcrCoverage, OcrCoverageDeps } from './ocr-coverage.js';
 import { createOcrPageJob } from './ocr-page-job.js';
+import { createInkLayerStore } from './samsung/ink-layer.js';
+import type { InkLayerStore } from './samsung/ink-layer.js';
+import type { InkPageRecoverer } from './samsung/ink-recoverer.js';
+import { createSamsungRecovery } from './samsung/samsung-recovery-job.js';
 import type { PdfPageRenderer } from './pdf-page-renderer.js';
 import { RECOGNIZED_TEXT_KIND, createRecognitionArtifacts } from './recognition-artifacts.js';
 import type { RecognitionArtifacts } from './recognition-artifacts.js';
@@ -132,6 +136,10 @@ export interface RecognitionFrameworkDeps {
   enqueue?: (input: EnqueueInput) => { id: string; created: boolean };
   /** The PDF page renderer (Milestone 986). Without it every page that is not a scan is recorded as "needs the rendering component". */
   renderer?: PdfPageRenderer;
+  /** The Samsung ink recovery (Milestone 987): the worker-backed page recoverer. Without it a Samsung PDF's pages take the ordinary `ocr.page` path (rendered image, Tesseract). */
+  inkRecoverer?: InkPageRecoverer;
+  /** Specs: the Samsung job's run budget and engine timeout. */
+  samsung?: { budgetMs?: number; engineTimeoutMs?: number };
   /** Specs: pacing and limits of the coverage's backfill and sweep. */
   coverage?: Partial<Pick<OcrCoverageDeps, 'pauseMs' | 'stepItems' | 'queueCeiling' | 'budgetMs' | 'graceMs' | 'dwellMs'>>;
 }
@@ -143,6 +151,8 @@ export interface RecognitionFramework {
   readonly artifacts: RecognitionArtifacts;
   /** The OCR coverage's backfill and sweep (Milestone 986). */
   readonly coverage: OcrCoverage;
+  /** The hidden ink layer of recovered Samsung pages (Milestone 987). */
+  readonly inkLayer: InkLayerStore;
   status(): Promise<SaveSphereRecognitionStatus>;
   settings(): SaveSphereRecognitionSettings;
   updateSettings(input: unknown, actor: SaveSphereActor): SaveSphereRecognitionSettings;
@@ -150,6 +160,14 @@ export interface RecognitionFramework {
   enqueueOcrImage(itemId: string, attachmentId: string): { id: string; created: boolean };
   /** Queues OCR of one page of a PDF attachment. */
   enqueueOcrPage(itemId: string, attachmentId: string, page: number): { id: string; created: boolean };
+  /** Queues the Samsung ink recovery of one PDF attachment (all its pending pages). Idempotent per attachment and source. A vault item is refused. */
+  enqueueSamsungRecovery(itemId: string, attachmentId: string): { id: string; created: boolean };
+  /**
+   * The one entry the extraction job, the backfill and the sweep use for a page without a text layer (Milestone 987): a PDF imported by the Samsung Notes importer, when a recoverer is wired, goes to `samsung.recover-ink` (one
+   * job per attachment, which itself falls back to the rendered image per page); every other PDF goes to `ocr.page`. Decision: the route is by ORIGIN (the import's source kind), not by sniffing every PDF's vector content,
+   * because recovery is proven only on handwriting exports and costs a worker run per page; any other PDF's pages are read as images exactly as before.
+   */
+  enqueuePageRecognition(itemId: string, attachmentId: string, page: number): { id: string; created: boolean };
   /** The queue handler's logic for the four recognition kinds (see the class comment): it never reports success while no engine exists. */
   runJob(kind: RecognitionJobKind, payload: unknown, attempt: number, signal: AbortSignal): Promise<JobResult>;
   /** Records the engine set once per change (audit `savesphere.recognition-engine-changed`). Returns whether it changed. */
@@ -261,6 +279,25 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     return enqueueJob({ kind: OCR_PAGE_KIND, payload: { itemId, attachmentId, page }, idempotencyKey: `${OCR_PAGE_KIND}:${attachmentId}:${sha}:${page}`, priority: -1, maxAttempts: RECOGNITION_JOB_MAX_ATTEMPTS });
   }
 
+  const inkLayer = createInkLayerStore(ctx, { ...(deps.blobs === undefined ? {} : { blobs: deps.blobs }) });
+  const samsungJob = createSamsungRecovery({
+    db, blobs: { open: (sha, range) => (deps.blobs === undefined ? Promise.reject(new Error('no blob store')) : deps.blobs.open(sha, range)) }, artifacts, layer: inkLayer, recoverer: deps.inkRecoverer, ink,
+    recognizePage: (payload, engine, signal) => pageJob.recognizePage(payload, engine, signal), selectOcr: () => ocr.select(), settings: () => readRecognitionSettings(db), now: ctx.now,
+    ...(deps.samsung?.budgetMs === undefined ? {} : { budgetMs: deps.samsung.budgetMs }), ...(deps.samsung?.engineTimeoutMs === undefined ? {} : { engineTimeoutMs: deps.samsung.engineTimeoutMs }),
+  });
+
+  function enqueueSamsungRecovery(itemId: string, attachmentId: string): { id: string; created: boolean } {
+    const { blob_sha256: sha } = attachmentFor(itemId, attachmentId);
+    return enqueueJob({ kind: SAMSUNG_RECOVER_INK_KIND, payload: { itemId, attachmentId }, idempotencyKey: `${SAMSUNG_RECOVER_INK_KIND}:${attachmentId}:${sha}`, priority: -1, maxAttempts: RECOGNITION_JOB_MAX_ATTEMPTS });
+  }
+
+  const isSamsungImport = (itemId: string): boolean => db.prepare("SELECT 1 AS x FROM import_sources WHERE item_id = ? AND source_kind = 'samsung-notes-pdf'").get(itemId) !== undefined;
+
+  function enqueuePageRecognition(itemId: string, attachmentId: string, page: number): { id: string; created: boolean } {
+    if (deps.inkRecoverer !== undefined && !isVaultItem(db, itemId) && isSamsungImport(itemId)) return enqueueSamsungRecovery(itemId, attachmentId);
+    return enqueueOcrPage(itemId, attachmentId, page);
+  }
+
   const skipped = (summary: string, data: Record<string, unknown>): JobResult => ({ summary, data });
 
   function auditOcrFailure(itemId: string, kind: RecognitionJobKind, code: RecognitionUnavailableCode): void {
@@ -339,7 +376,16 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     if (kind === SAMSUNG_RECOVER_INK_KIND) {
       const payload = parseOcrImagePayload(payloadValue);
       if (isVaultItem(db, payload.itemId)) return skipped('A vault item is never recognized on the Hub.', { outcome: 'vault-skipped' });
-      throw new RecognitionUnavailableError('not-wired', 'Recovering ink from a Samsung Notes PDF is not built yet.');
+      if (deps.blobs === undefined) throw new RecognitionUnavailableError('not-wired', 'Recognition results cannot be stored on this Hub.');
+      if ((await ink.select()) === undefined && (await ocr.select()) === undefined) {
+        auditOcrFailure(payload.itemId, kind, 'engine-unavailable');
+        throw new RecognitionUnavailableError('engine-unavailable', 'No handwriting or text recognition engine is installed on this Hub yet.');
+      }
+      const outcome = await samsungJob.recoverAttachment(payload, signal);
+      if ('result' in outcome) return outcome.result;
+      auditOcrFailure(payload.itemId, kind, 'engine-unavailable');
+      if ('noEngine' in outcome) throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
+      throw new RecognitionUnavailableError('engine-unavailable', 'The ink recovery, the recognition worker or the page renderer stopped unexpectedly; the pages were not read.');
     }
     const backfill = parseBackfillPayload(payloadValue);
     if ((await ocr.select()) === undefined) throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
@@ -403,15 +449,15 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
   }
 
   const coverage = createOcrCoverage({
-    ctx, blobs: { open: (sha) => (deps.blobs === undefined ? Promise.reject(new Error('no blob store')) : deps.blobs.open(sha)) }, ocr, enqueueImage: enqueueOcrImage, enqueuePage: enqueueOcrPage,
+    ctx, blobs: { open: (sha) => (deps.blobs === undefined ? Promise.reject(new Error('no blob store')) : deps.blobs.open(sha)) }, ocr, enqueueImage: enqueueOcrImage, enqueuePage: enqueuePageRecognition,
     ...(deps.enqueue === undefined ? {} : { enqueue: deps.enqueue }), rendererAvailable: () => deps.renderer !== undefined, auditBackfill, ...deps.coverage,
   });
 
   return {
-    ink, ocr, cloud, artifacts, coverage,
+    ink, ocr, cloud, artifacts, coverage, inkLayer,
     status,
     settings: () => readRecognitionSettings(db),
     updateSettings: (input, actor) => writeRecognitionSettings(ctx, input, actor),
-    enqueueOcrImage, enqueueOcrPage, runJob, observeEngines, planRerun, applyRerun, auditBackfill,
+    enqueueOcrImage, enqueueOcrPage, enqueueSamsungRecovery, enqueuePageRecognition, runJob, observeEngines, planRerun, applyRerun, auditBackfill,
   };
 }

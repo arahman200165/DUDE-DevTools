@@ -167,6 +167,11 @@ export const SaveSphereItem = Type.Object({
   awaitingReason: Type.Optional(strEnum(['nothing-recognized', 'page-not-rendered', 'not-readable'] as const)),
   /** Present (true) when at least one recognized page is below the owner's confidence threshold (Milestone 986, PD-230): the list shows "Low-confidence text recognition". Omitted otherwise. */
   lowConfidenceRecognition: Type.Optional(Type.Boolean()),
+  /**
+   * Present when a handwritten Samsung page set was recovered and could not be read (Milestone 987, PD-231): the third outcome of "awaiting text recognition" (the others are recognized and recognized with low confidence). It replaces
+   * `awaitingTextRecognition` for that source: `nothing-recognized` (the engine read nothing) or `not-readable` (a page that could not be recovered or read). The list shows "Not recognizable: ..." in words.
+   */
+  notRecognizableReason: Type.Optional(strEnum(['nothing-recognized', 'not-readable'] as const)),
 });
 export type SaveSphereItem = Static<typeof SaveSphereItem>;
 

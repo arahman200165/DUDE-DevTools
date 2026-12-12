@@ -116,6 +116,12 @@ export interface RecognitionArtifacts {
   /** Adds one PDF page's result to the source's artifact (created on the first page), with its passages, and resolves the badge. Serialised: concurrent calls queue. */
   recordPage(input: RecordPageInput): Promise<RecordPageOutcome>;
   recordFailure(input: RecordFailureInput): { state: 'recorded' | 'unchanged' | 'gone' };
+  /**
+   * The third badge outcome (Milestone 987, PD-231): a source whose every expected page is settled and none was read is "not recognizable" with a closed reason (`not-readable` when a page failed, else `nothing-recognized`).
+   * The awaiting marker row is kept as a FAILED row carrying the reason (so nothing sweeps it as awaiting and the item view says "not recognizable"). Does nothing while a page is pending, when a page was read (the marker is
+   * removed instead) or when there is no marker.
+   */
+  settleUnreadable(input: { itemId: string; sourceSha256: string; expectedPages: readonly number[] }): 'marked' | 'removed' | 'not-settled' | 'no-marker' | 'gone';
 }
 
 /** The whole of a stored result file (bounded by the blob ceiling). */
@@ -283,7 +289,11 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
       replaceOcrPagePassages(db, input.itemId, artifactId, input.page, passages);
       const pending = pendingPages(db, input.itemId, provenance.sourceSha256, input.expectedPages);
       const settled = pending.length === 0;
-      const read = Number((db.prepare(`SELECT COUNT(*) AS n FROM recognition_pages WHERE artifact_id = ? AND state IN ('recognized', 'low-confidence')`).get(artifactId) as { n: number }).n);
+      // Every recognized-text artifact of the source counts (Milestone 987: a handwritten PDF can have pages read by an ink engine and others by OCR, each its own artifact).
+      const read = Number((db.prepare(
+        `SELECT COUNT(*) AS n FROM recognition_pages p JOIN derived_artifacts a ON a.id = p.artifact_id
+          WHERE a.item_id = ? AND a.source_sha256 = ? AND a.kind = 'recognized-text' AND a.state = 'ok' AND p.state IN ('recognized', 'low-confidence')`,
+      ).get(input.itemId, provenance.sourceSha256) as { n: number }).n);
       let badgeRemoved = false;
       if (settled && read > 0) {
         const marker = db.prepare('SELECT 1 AS x FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ?').get(input.itemId, provenance.sourceSha256, AWAITING_RECOGNITION_KIND);
@@ -340,5 +350,22 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
     });
   }
 
-  return { record, recordPage, recordFailure };
+  function settleUnreadable(input: { itemId: string; sourceSha256: string; expectedPages: readonly number[] }): 'marked' | 'removed' | 'not-settled' | 'no-marker' | 'gone' {
+    refuseVault(input.itemId);
+    return commit(ctx, () => {
+      if (!itemLive(input.itemId)) return 'gone' as const;
+      const marker = db.prepare("SELECT id FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ? AND state = 'ok'").get(input.itemId, input.sourceSha256, AWAITING_RECOGNITION_KIND) as { id: string } | undefined;
+      if (marker === undefined) return 'no-marker' as const;
+      if (pendingPages(db, input.itemId, input.sourceSha256, input.expectedPages).length > 0) return 'not-settled' as const;
+      const rows = db.prepare(
+        `SELECT p.state AS state FROM recognition_pages p JOIN derived_artifacts a ON a.id = p.artifact_id WHERE a.item_id = ? AND a.source_sha256 = ? AND a.kind = 'recognized-text' AND a.state = 'ok'`,
+      ).all(input.itemId, input.sourceSha256) as unknown as Array<{ state: string }>;
+      if (rows.some((r) => r.state === 'recognized' || r.state === 'low-confidence')) { removeAwaitingMarker(db, input.itemId, input.sourceSha256); return 'removed' as const; }
+      const reason = rows.some((r) => r.state === 'failed') ? 'not-readable' : 'nothing-recognized';
+      db.prepare("UPDATE derived_artifacts SET state = 'failed', error = ? WHERE id = ?").run(reason, marker.id);
+      return 'marked' as const;
+    });
+  }
+
+  return { record, recordPage, recordFailure, settleUnreadable };
 }

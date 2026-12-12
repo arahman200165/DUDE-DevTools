@@ -49,6 +49,7 @@ import type { BlobStore } from '../../blobs/blob-store.js';
 import { createInkRecognitionService } from '../recognition/ink-recognition-service.js';
 import type { InkRecognitionService, InkRecognitionServiceDeps, RecognitionSweepResult } from '../recognition/ink-recognition-service.js';
 import type { PdfPageRenderer } from '../recognition/pdf-page-renderer.js';
+import type { InkPageRecoverer } from '../recognition/samsung/ink-recoverer.js';
 import { createInkEngineRegistry } from '../recognition/engine.js';
 import { createOcrEngineRegistry } from '../recognition/ocr-engine.js';
 import type { OcrEngineRegistry } from '../recognition/ocr-engine.js';
@@ -171,6 +172,10 @@ export interface HubSaveSphereOptions extends Omit<DocServicesOptions, 'ctx' | '
     blobs?: Pick<BlobStore, 'put' | 'open'>;
     /** The PDF page renderer (Milestone 986); without it every page that is not a scan is recorded as "needs the rendering component". */
     renderer?: PdfPageRenderer;
+    /** The Samsung ink recoverer (Milestone 987); without it a Samsung PDF's pages take the ordinary `ocr.page` path. */
+    inkRecoverer?: InkPageRecoverer;
+    /** Specs: the Samsung job's run budget and engine timeout. */
+    samsung?: RecognitionFrameworkDeps['samsung'];
     /** Specs: the coverage's pacing and limits. */
     coverage?: RecognitionFrameworkDeps['coverage'];
   };
@@ -309,6 +314,8 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     ocr: recognitionOptions.ocrEngines ?? createOcrEngineRegistry(),
     ...(recognitionOptions.enqueue === undefined ? {} : { enqueue: recognitionOptions.enqueue }),
     ...(recognitionOptions.renderer === undefined ? {} : { renderer: recognitionOptions.renderer }),
+    ...(recognitionOptions.inkRecoverer === undefined ? {} : { inkRecoverer: recognitionOptions.inkRecoverer }),
+    ...(recognitionOptions.samsung === undefined ? {} : { samsung: recognitionOptions.samsung }),
     ...(recognitionOptions.coverage === undefined ? {} : { coverage: recognitionOptions.coverage }),
   });
   // The extraction job queues recognition through the framework (Milestone 986): an engine must be ready, and the entries are idempotent.
@@ -316,7 +323,7 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     recognitionHooks = {
       ready: async () => (await recognitionFramework.ocr.select()) !== undefined,
       enqueueImage: (itemId, attachmentId) => { recognitionFramework.enqueueOcrImage(itemId, attachmentId); },
-      enqueuePage: (itemId, attachmentId, page) => { recognitionFramework.enqueueOcrPage(itemId, attachmentId, page); },
+      enqueuePage: (itemId, attachmentId, page) => { recognitionFramework.enqueuePageRecognition(itemId, attachmentId, page); },
     };
   }
   const recognition = recognitionOptions === undefined ? undefined : createInkRecognitionService({

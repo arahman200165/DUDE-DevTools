@@ -12,6 +12,7 @@ import type { OcrEngineRegistry } from './ocr-engine.js';
 import { NEEDS_RENDERER_REASON } from './ocr-page-job.js';
 import { expectedPdfPages, pendingPages, readBlobBytes } from './recognition-pages.js';
 import { RECOGNIZED_TEXT_KIND } from './recognition-artifacts.js';
+import { RECOVERED_INK_KIND } from './samsung/ink-layer.js';
 
 /**
  * The OCR coverage's sweeps (32-SS4, Milestone 986; PD-230): what finds work that no extraction or recognition job is doing. Three callers, one set of questions (`recognition-pages.ts`):
@@ -316,10 +317,10 @@ export function createOcrCoverage(deps: OcrCoverageDeps): OcrCoverage {
   function pruneOrphans(): number {
     const orphans = db.prepare(
       `SELECT d.id AS id, d.item_id AS item_id, d.output_sha256 AS output_sha256 FROM derived_artifacts d JOIN items i ON i.id = d.item_id
-        WHERE d.kind IN (?, ?, ?) AND i.trashed_at IS NULL
+        WHERE d.kind IN (?, ?, ?, ?) AND i.trashed_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.item_id = d.item_id AND a.blob_sha256 = d.source_sha256 AND a.trashed_at IS NULL)
         LIMIT ?`,
-    ).all(TEXT_EXTRACT_ARTIFACT_KIND, RECOGNIZED_TEXT_KIND, AWAITING_RECOGNITION_KIND, SWEEP_PRUNE_ROWS) as unknown as Array<{ id: string; item_id: string; output_sha256: string | null }>;
+    ).all(TEXT_EXTRACT_ARTIFACT_KIND, RECOGNIZED_TEXT_KIND, AWAITING_RECOGNITION_KIND, RECOVERED_INK_KIND, SWEEP_PRUNE_ROWS) as unknown as Array<{ id: string; item_id: string; output_sha256: string | null }>;
     if (orphans.length === 0) return 0;
     commit(ctx, () => {
       const at = ctx.now();

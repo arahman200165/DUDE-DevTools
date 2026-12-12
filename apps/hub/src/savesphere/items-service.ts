@@ -35,6 +35,8 @@ export interface ItemView extends ItemRecord {
   awaitingReason?: 'nothing-recognized' | 'page-not-rendered' | 'not-readable';
   /** Set (true) only when a recognized page is below the owner's confidence threshold (Milestone 986, PD-230); omitted otherwise. */
   lowConfidenceRecognition?: boolean;
+  /** Set when a recovered handwritten page set was settled as "not recognizable" with a reason (Milestone 987, PD-231): the third outcome beside recognized and low confidence. */
+  notRecognizableReason?: 'nothing-recognized' | 'not-readable';
 }
 
 export interface CreateItemInput {
@@ -299,6 +301,13 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         if (reason !== undefined && (prior === undefined || rank[reason] > rank[prior])) reasons.set(row.item_id, reason);
       }
     }
+    // "Not recognizable" (Milestone 987): the awaiting marker of a source the Samsung recovery settled with nothing read is kept as a FAILED row whose error is the closed reason. It is not "awaiting" any more.
+    const notRecognizable = new Map<string, NonNullable<ItemView['notRecognizableReason']>>();
+    for (const row of db.prepare(`SELECT item_id, error FROM derived_artifacts WHERE item_id IN (${marks}) AND kind = 'awaiting-text-recognition' AND state = 'failed'`).all(...ids) as unknown as { item_id: string; error: string | null }[]) {
+      if (awaiting.has(row.item_id)) continue;
+      const reason = row.error === 'not-readable' ? 'not-readable' : 'nothing-recognized';
+      if (notRecognizable.get(row.item_id) !== 'not-readable') notRecognizable.set(row.item_id, reason);
+    }
     return rows.map((row) => ({
       id: row.id,
       type: row.type as ItemType,
@@ -322,6 +331,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       ...(awaiting.has(row.id) ? { awaitingTextRecognition: true } : {}),
       ...(reasons.has(row.id) ? { awaitingReason: reasons.get(row.id)! } : {}),
       ...(lowConfidence.has(row.id) ? { lowConfidenceRecognition: true } : {}),
+      ...(notRecognizable.has(row.id) ? { notRecognizableReason: notRecognizable.get(row.id)! } : {}),
     }));
   }
 

@@ -190,6 +190,8 @@ export interface RenderInput {
   canvasRoot?: string | undefined;
   /** Specs: an already loaded canvas module (or `null` for none) instead of `canvasRoot`. */
   canvas?: PdfCanvasModule | null;
+  /** The wanted resolution (default `RENDER_DPI`, 300): the render-check harness (Milestone 987) draws at a low one. The same 25 MP and 10,000 px caps apply. */
+  dpi?: number;
 }
 
 const isCanvasFree = (page: { rotate?: unknown }): boolean => page.rotate === 0 || page.rotate === undefined;
@@ -264,7 +266,7 @@ export async function renderPdfPage(input: RenderInput): Promise<PageRender> {
 
         // Everything else is drawn.
         if (canvasModule === undefined) return { ok: false, reason: 'needs-canvas' };
-        const { scale, reduced, dpi } = renderScale(widthPt, heightPt);
+        const { scale, reduced, dpi } = renderScale(widthPt, heightPt, input.dpi);
         const viewport = page.getViewport({ scale });
         const width = Math.max(1, Math.ceil(viewport.width));
         const height = Math.max(1, Math.ceil(viewport.height));

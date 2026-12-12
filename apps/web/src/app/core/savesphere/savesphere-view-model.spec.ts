@@ -36,6 +36,8 @@ describe('SaveSphere view model', () => {
     expect(itemFlags(item('a', { type: 'file', awaitingTextRecognition: true, awaitingReason: 'page-not-rendered' }))).toEqual(['Awaiting text recognition: page not rendered, needs the rendering component']);
     expect(itemFlags(item('a', { type: 'file', awaitingTextRecognition: true, awaitingReason: 'nothing-recognized', lowConfidenceRecognition: true }))).toEqual(['Awaiting text recognition: nothing could be read on some pages', 'Low-confidence text recognition']);
     expect(itemFlags(item('a', { type: 'file', lowConfidenceRecognition: true }))).toEqual(['Low-confidence text recognition']);
+    expect(itemFlags(item('a', { type: 'file', notRecognizableReason: 'nothing-recognized' }))).toEqual(['Not recognizable: nothing could be read on the handwritten pages']);
+    expect(itemFlags(item('a', { type: 'file', notRecognizableReason: 'not-readable' }))).toEqual(['Not recognizable: the handwritten pages could not be read']);
     expect(itemFlags(item('a', { type: 'file' }))).toEqual([]);
     expect(toItemRow(item('a', { type: 'file', tags: ['x'] }), NOW)).toMatchObject({ typeLabel: 'File', tags: ['x'], trashed: false, updated: '5 d ago' });
   });

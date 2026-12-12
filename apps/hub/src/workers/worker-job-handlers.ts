@@ -1,4 +1,5 @@
 import { OCR_WORKER_KIND, ocrWorker } from '../savesphere/recognition/ocr-worker.js';
+import { INK_RECOVERY_WORKER_KIND, inkRecoveryWorker } from '../savesphere/recognition/samsung/ink-recovery-worker.js';
 import { PDF_RENDER_WORKER_KIND, pdfRenderWorker } from '../savesphere/recognition/pdf-render-worker.js';
 import { IMPORT_PARSE_WORKER_KIND, importParseWorker } from '../savesphere/import/import-parse-worker.js';
 import { DKIM_WORKER_KIND, dkimWorker } from '../savesphere/mail/dkim-worker.js';
@@ -39,6 +40,9 @@ import type { WorkerJobImplementations } from './job-worker-host.js';
  * 32-SS4 (Milestone 986): `ocr.render-pdf-page`, ONE PDF page to a PNG (pdf.js; a scanned page from its decoded pixels, any other page on `@napi-rs/canvas`, which this child loads itself from a directory the Hub names).
  * A different child from the OCR one, so the canvas is released before Tesseract starts. Not a queue kind either: the `ocr.page` job runs in the Hub and hands the PDF to this implementation
  * (`savesphere/recognition/pdf-page-renderer.ts`).
+ *
+ * 32-SS4 (Milestone 987): `samsung.recover-pdf-page`, the vector ink of ONE PDF page recovered into strokes (the pdf.js operator list, no canvas, bounded: `savesphere/recognition/samsung/ink-recoverer.ts`). Not a queue kind either: the
+ * `samsung.recover-ink` job runs in the Hub and hands the PDF to this implementation through the worker pool.
  */
 export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [READABLE_WORKER_KIND]: readableExtractWorker,
@@ -49,4 +53,5 @@ export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [EXPORT_WORKER_KIND]: pdfExportWorker,
   [OCR_WORKER_KIND]: ocrWorker,
   [PDF_RENDER_WORKER_KIND]: pdfRenderWorker,
+  [INK_RECOVERY_WORKER_KIND]: inkRecoveryWorker,
 };
