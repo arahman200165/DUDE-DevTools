@@ -11,7 +11,7 @@
   ],
   "classificationCounts": {
     "device-doc": 37,
-    "regex-heuristic (review flag)": 94,
+    "regex-heuristic (review flag)": 96,
     "agent-table": 46,
     "hub-table": 34,
     "mobile-table": 28,
@@ -251,6 +251,22 @@
       "key": null,
       "heuristicScope": "local-only",
       "reviewed": "Recognition spec fixture (Milestone 973): InkStore.add writes pen strokes into an in-memory Y.Doc built for a spec; not app state."
+    },
+    {
+      "source": "apps/hub/src/savesphere/recognition/tesseract-session.ts",
+      "line": 93,
+      "namespace": null,
+      "key": "./eng.traineddata",
+      "heuristicScope": "local-only",
+      "reviewed": "The Tesseract core's in-memory (emscripten) file system inside an OCR worker child process (Milestone 985, PD-229): the model and the one image being read are written into WebAssembly memory, never to disk, and vanish when the child exits after at most 10 pages; not app state."
+    },
+    {
+      "source": "apps/hub/src/savesphere/recognition/tesseract-session.ts",
+      "line": 105,
+      "namespace": null,
+      "key": "/input",
+      "heuristicScope": "local-only",
+      "reviewed": "The Tesseract core's in-memory (emscripten) file system inside an OCR worker child process (Milestone 985, PD-229): the model and the one image being read are written into WebAssembly memory, never to disk, and vanish when the child exits after at most 10 pages; not app state."
     },
     {
       "source": "apps/hub/src/savesphere/vault/machine-key.ts",
@@ -2892,6 +2908,34 @@
       "key": null,
       "storage": "store",
       "storageLocation": "store.add(penStroke(id, i + 1, i * 40))",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/hub/src/savesphere/recognition/tesseract-session.ts",
+      "line": 93,
+      "operation": "mod.FS.writeFile('./eng.traineddata', await options.loadModel())",
+      "namespace": null,
+      "key": "./eng.traineddata",
+      "storage": "mod.FS",
+      "storageLocation": "mod.FS.writeFile('./eng.traineddata', await options.loadModel())",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/hub/src/savesphere/recognition/tesseract-session.ts",
+      "line": 105,
+      "operation": "mod.FS.writeFile('/input', image)",
+      "namespace": null,
+      "key": "/input",
+      "storage": "mod.FS",
+      "storageLocation": "mod.FS.writeFile('/input', image)",
       "retention": "owned by the referenced backend; no policy change",
       "scope": "local-only",
       "sensitivity": "sensitive",

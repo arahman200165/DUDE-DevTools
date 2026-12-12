@@ -12,12 +12,14 @@ import { createCloudSlot } from './cloud-slot.js';
 import type { CloudRecognitionProvider, CloudSlot } from './cloud-slot.js';
 import { createInkEngineRegistry } from './engine.js';
 import type { InkEngineRegistry } from './engine.js';
-import { availabilityOf, createOcrEngineRegistry } from './ocr-engine.js';
-import type { OcrEngineRegistry } from './ocr-engine.js';
+import { IMAGE_LIMITS } from './image-limits.js';
+import { OcrEngineError, availabilityOf, createOcrEngineRegistry } from './ocr-engine.js';
+import type { OcrEngine, OcrEngineRegistry } from './ocr-engine.js';
 import {
-  ACTIVE_INK_REASON_FALLBACK, ACTIVE_INK_REASON_WINDOWS, ACTIVE_OCR_REASON, KNOWN_PROCESSORS, NO_ENGINE_REASON, processorId,
+  ACTIVE_INK_REASON_FALLBACK, ACTIVE_INK_REASON_WINDOWS, ACTIVE_OCR_REASON, KNOWN_PROCESSORS, NO_ENGINE_REASON, RECOGNITION_PIPELINE_VERSION, clipVersion, processorId, recognitionParamsHash,
 } from './processors.js';
-import { createRecognitionArtifacts } from './recognition-artifacts.js';
+import type { RecognitionProvenance } from './processors.js';
+import { RECOGNIZED_TEXT_KIND, createRecognitionArtifacts } from './recognition-artifacts.js';
 import type { RecognitionArtifacts } from './recognition-artifacts.js';
 import { readRecognitionSettings, writeRecognitionSettings } from './recognition-settings.js';
 import { isVaultItem } from './vault-guard.js';
@@ -27,8 +29,8 @@ import { isVaultItem } from './vault-guard.js';
  * with its provenance, the queue entries for recognition work and the owner-triggered "Re-run recognition". It GROWS the Milestone 973 ink seam (`engine.ts`, `ink-recognition-service.ts`) rather than replacing
  * it: the ink registry is the same instance the `ink.recognize` job uses.
  *
- * **No engine exists yet.** Milestone 984 registers the Windows ink recognizer, 985 registers Tesseract, 986 adds the coverage and the backfill, 987 the Samsung recovery. Until then the four new queue kinds
- * (`ocr.page`, `ocr.image`, `samsung.recover-ink`, `recognition.backfill`) have handlers that are honest no-ops: they validate their payload, skip a vault item and otherwise FAIL with a typed
+ * **Engines.** Milestone 984 registers the Windows ink recognizer, 985 Tesseract (and `ocr.image` is real: one image, one artifact), 986 adds the page coverage and the backfill, 987 the Samsung recovery. Until each exists its queue kinds
+ * (`ocr.page`, `samsung.recover-ink`, `recognition.backfill`) have handlers that are honest no-ops: they validate their payload, skip a vault item and otherwise FAIL with a typed
  * `RecognitionUnavailableError` whose code is in the job's error (`engine-unavailable`, `not-wired`), so a queued job is visibly unfinished rather than silently "done".
  *
  * **Vault exclusion.** Every entry point (`enqueueOcrImage`, `enqueueOcrPage`, `runJob`, the artifact writer, the cloud slot, the re-run's counts) refuses or skips a vault item through the one test in `vault-guard.ts`.
@@ -115,7 +117,7 @@ export const RERUN_DIGEST_VERSION = 'savesphere.recognition-rerun/v1';
 export interface RecognitionFrameworkDeps {
   ctx: SaveSphereContext;
   /** Where a result's text blob is stored; without it `artifacts.record` refuses and the rest works. */
-  blobs?: Pick<BlobStore, 'put'>;
+  blobs?: Pick<BlobStore, 'put' | 'open'>;
   /** The ink registry the `ink.recognize` job also uses; a fresh empty one when absent. */
   ink?: InkEngineRegistry;
   ocr?: OcrEngineRegistry;
@@ -171,6 +173,14 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     unavailable: 'Installed, but not usable on this Hub right now.',
   };
 
+  /** One sentence for the engine row: its state and whether it is in use, then the engine's own fixed note (what it reads, its limits, or why it is not usable). At most 200 characters (the contract). */
+  function reasonOf(engine: { statusNote?(): string | undefined }, state: SaveSphereRecognitionEngineState, active: boolean): string {
+    let note: string | undefined;
+    try { note = engine.statusNote?.(); } catch { note = undefined; }
+    const lead = active ? 'In use.' : state === 'ready' ? 'Ready, not in use: a preferred engine is active.' : REASONS[state];
+    return (note === undefined || note.length === 0 ? lead : `${lead} ${note}`).slice(0, 200);
+  }
+
   async function status(): Promise<SaveSphereRecognitionStatus> {
     const selectedOcr = await ocr.select();
     const selectedInk = await ink.select();
@@ -186,14 +196,14 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
       }
       const state = stateOf(await availabilityOf(registered));
       const active = selected !== undefined && selected.id === registered.id;
-      engines.push({ id: processor.id, family: processor.family, label: processor.label, state, version: registered.version, active, reason: active ? 'In use.' : state === 'ready' ? 'Ready, not in use: a preferred engine is active.' : REASONS[state] });
+      engines.push({ id: processor.id, family: processor.family, label: processor.label, state, version: registered.version, active, reason: reasonOf(registered, state, active) });
     }
     // An engine registered under a kind this list does not name is still reported, so nothing usable is hidden.
     for (const registered of ocr.list()) {
       const id = processorId('ocr', registered.kind);
       if (known.has(id)) continue;
       const state = stateOf(await availabilityOf(registered));
-      engines.push({ id, family: 'ocr', label: registered.id, state, version: registered.version, active: selectedOcr?.engine.id === registered.id, reason: REASONS[state] });
+      engines.push({ id, family: 'ocr', label: registered.id, state, version: registered.version, active: selectedOcr?.engine.id === registered.id, reason: reasonOf(registered, state, selectedOcr?.engine.id === registered.id) });
     }
     const awaiting = db.prepare(
       `SELECT COUNT(DISTINCT item_id) AS n FROM derived_artifacts WHERE kind = 'awaiting-text-recognition' AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = derived_artifacts.item_id)`,
@@ -247,6 +257,58 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     } catch { /* auditing never changes what the job did */ }
   }
 
+  /**
+   * `ocr.image` (Milestone 985): reads ONE image attachment with the selected OCR engine and records the result as a derived artifact with provenance (`recognition-artifacts.ts`). The identity
+   * is (item, SHA-256 of the image, processor, version), so the job is idempotent: a source that already has a result from this engine build, or a recorded failure from it, does nothing (a failure is not
+   * retried until the version changes). The size is checked from the attachment row before any byte is read, the PD-236 header check (and the Tesseract 25 MP cap) runs in the engine adapter before the image
+   * reaches a worker, and a vault item never gets this far (refused above and again by the artifact writer). Passages, PDF pages, note-attachment coverage and the backfill are Milestone 986.
+   */
+  async function recognizeImage(payload: OcrImagePayload, engine: OcrEngine, signal: AbortSignal): Promise<JobResult> {
+    const row = db.prepare(
+      `SELECT a.blob_sha256 AS sha, a.size AS size FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id = ? AND a.item_id = ? AND a.trashed_at IS NULL AND i.trashed_at IS NULL`,
+    ).get(payload.attachmentId, payload.itemId) as { sha: string; size: number } | undefined;
+    if (row === undefined) return skipped('The image is gone.', { outcome: 'gone' });
+    const settings = readRecognitionSettings(db);
+    const processor = processorId('ocr', engine.kind);
+    const provenance = (at: number): RecognitionProvenance => ({
+      processor, processorVersion: clipVersion(engine.version), engine: engine.id, sourceSha256: row.sha, at: new Date(at).toISOString(),
+      paramsHash: recognitionParamsHash({ language: settings.language, threshold: settings.confidenceThreshold, pipeline: RECOGNITION_PIPELINE_VERSION, ...(engine.parameters ?? {}) }),
+    });
+    const existing = db.prepare('SELECT state, processor, processor_version FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ?')
+      .all(payload.itemId, row.sha, RECOGNIZED_TEXT_KIND) as unknown as Array<{ state: string; processor: string; processor_version: string }>;
+    const same = existing.find((a) => a.processor === processor && a.processor_version === clipVersion(engine.version));
+    if (same !== undefined) return skipped('This image was already recognized by this engine.', { outcome: same.state === 'ok' ? 'unchanged' : 'already-failed' });
+    // Text from ANOTHER engine or version stays until the owner's "Re-run recognition" replaces it (PD-229): a new engine never re-reads what is already read.
+    if (existing.some((a) => a.state === 'ok')) return skipped('This image already has text from another engine or version.', { outcome: 'other-engine' });
+    const actor: SaveSphereActor = { kind: 'system' };
+    const fail = (code: string): JobResult => {
+      artifacts.recordFailure({ itemId: payload.itemId, provenance: provenance(ctx.now()), code, family: 'ocr', actor });
+      return skipped('The image could not be read.', { outcome: 'failed', reason: code });
+    };
+    if (row.size > IMAGE_LIMITS.maxBytes) return fail('too-many-bytes');
+    if (deps.blobs === undefined) throw new RecognitionUnavailableError('not-wired', 'Recognition results cannot be stored on this Hub.');
+    const chunks: Buffer[] = [];
+    let length = 0;
+    const stream = await deps.blobs.open(row.sha);
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      length += chunk.length;
+      if (length > IMAGE_LIMITS.maxBytes) { stream.destroy(); return fail('too-many-bytes'); }
+      chunks.push(chunk);
+    }
+    const bytes = Buffer.concat(chunks, length);
+    let page;
+    try {
+      page = await engine.recognize({ bytes, mediaType: 'application/octet-stream', page: 0, language: settings.language }, signal);
+    } catch (error) {
+      if (error instanceof OcrEngineError && !error.retryable) return fail(error.code);
+      auditOcrFailure(payload.itemId, OCR_IMAGE_KIND, 'engine-unavailable');
+      throw new RecognitionUnavailableError('engine-unavailable', 'The recognition worker stopped unexpectedly; the image was not read.');
+    }
+    const recorded = await artifacts.record({ itemId: payload.itemId, provenance: provenance(ctx.now()), pages: [page], threshold: settings.confidenceThreshold, family: 'ocr', actor });
+    if (recorded.state === 'recorded') return { summary: 'The image was recognized.', data: { outcome: 'recorded', artifactId: recorded.artifactId, pages: recorded.pages, lowConfidence: recorded.lowConfidence, empty: recorded.empty, replaced: recorded.replaced } };
+    return skipped(recorded.state === 'gone' ? 'The image is gone.' : 'This image was already recognized by this engine.', { outcome: recorded.state === 'gone' ? 'gone' : 'unchanged' });
+  }
+
   async function runJob(kind: RecognitionJobKind, payloadValue: unknown, _attempt: number, signal: AbortSignal): Promise<JobResult> {
     if (signal.aborted) throw new Error('The recognition run was cancelled.');
     if (kind === OCR_IMAGE_KIND || kind === OCR_PAGE_KIND) {
@@ -257,8 +319,9 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
         auditOcrFailure(payload.itemId, kind, 'engine-unavailable');
         throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
       }
+      if (kind === OCR_IMAGE_KIND) return recognizeImage(payload, selected.engine, signal);
       auditOcrFailure(payload.itemId, kind, 'not-wired');
-      throw new RecognitionUnavailableError('not-wired', `The ${selected.identity} engine is registered, but reading ${kind === OCR_PAGE_KIND ? 'a page' : 'an image'} is not built yet.`);
+      throw new RecognitionUnavailableError('not-wired', `The ${selected.identity} engine is registered, but reading a page is not built yet.`);
     }
     if (kind === SAMSUNG_RECOVER_INK_KIND) {
       const payload = parseOcrImagePayload(payloadValue);

@@ -33,6 +33,7 @@
     "pdfjs-dist": "6.5.438",
     "postal-mime": "4.2.1",
     "saxes": "6.0.0",
+    "tesseract.js-core": "7.0.0",
     "ws": "^8.21.3",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"

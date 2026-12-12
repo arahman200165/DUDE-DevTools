@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 
 /** The processors the Hub knows by name. An engine registered under any other family-and-engine pair is still accepted (its id is derived), but these are the ones the settings screen lists. */
 export const KNOWN_PROCESSORS = [
-  { id: 'ocr.tesseract', family: 'ocr', engine: 'tesseract', label: 'Tesseract (images, scans and pages)', milestone: 985 },
+  { id: 'ocr.tesseract', family: 'ocr', engine: 'tesseract', label: 'Tesseract (default): images, scans and pages', milestone: 985 },
   { id: 'ink.windows-ink', family: 'ink', engine: 'windows-ink', label: 'Windows ink recognizer (handwriting)', milestone: 984 },
   { id: 'ink.tesseract', family: 'ink', engine: 'tesseract', label: 'Tesseract on rendered strokes (handwriting fallback)', milestone: 985 },
 ] as const;

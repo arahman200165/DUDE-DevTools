@@ -32,6 +32,7 @@ for(const app of ['web','desktop','collab-relay','device-agent','hub']){
    if(name==='@dude-devtools/savesphere-pdf'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-pdf (${imp.text})`);
    if(imp.text.startsWith('@dude-devtools/savesphere-pdf/')&&/^@dude-devtools\/savesphere-pdf\/(viewer|\*)(\/|$)/.test(imp.text)&&app!=='web')failures.push(`${file}: only web may import the browser-only @dude-devtools/savesphere-pdf/viewer entry (${imp.text})`);
    if(name==='@cantoo/pdf-lib'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/pdf-export/')))failures.push(`${file}: @cantoo/pdf-lib (the annotated-copy export, Milestone 980) may be imported only by apps/hub/src/savesphere/pdf-export/`);
+   if(name==='tesseract.js-core'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/recognition/')))failures.push(`${file}: tesseract.js-core (the Tesseract OCR core, Milestone 985) may be imported only by apps/hub/src/savesphere/recognition/`);
    if(name==='@dude-devtools/savesphere-editor'&&app!=='web')failures.push(`${file}: only web may import browser-only @dude-devtools/savesphere-editor (${imp.text})`);
   }
  }
@@ -56,6 +57,7 @@ for(const pkg of readdirSync('packages',{withFileTypes:true}).filter(entry=>entr
    if(pkg!=='savesphere-doc'&&pkg!=='savesphere-editor'&&pkg!=='savesphere-pdf'&&s.startsWith('@dude-devtools/savesphere-ink'))failures.push(`${file}: package imports app-only ${s}`);
    if(pkg!=='savesphere-pdf'&&pkg!=='savesphere-editor'&&s.startsWith('@dude-devtools/savesphere-pdf'))failures.push(`${file}: package imports app-only ${s}`);
    if(s==='@cantoo/pdf-lib'||s.startsWith('@cantoo/pdf-lib/'))failures.push(`${file}: a portable package imports the Hub-only @cantoo/pdf-lib`);
+   if(s==='tesseract.js-core'||s.startsWith('tesseract.js-core/')||s==='tesseract.js')failures.push(`${file}: a portable package imports the Hub-only Tesseract OCR core`);
    if(pkg!=='savesphere-editor'&&s.startsWith('@dude-devtools/savesphere-editor'))failures.push(`${file}: package imports browser-only ${s}`);
    if(pkg==='tool-registry'&&/^@dude-devtools\/(tool-engine|collab-protocol|sqlite-store|agent-pipe|web|desktop)/.test(s))failures.push(`${file}: registry imports implementation ${s}`);
   }

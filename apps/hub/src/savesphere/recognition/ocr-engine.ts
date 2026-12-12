@@ -3,7 +3,7 @@ import type { PageRecognition } from './processors.js';
 
 /**
  * The Hub's OCR engine seam (32-SS4, Milestone 983; PD-229, PD-230, PD-236). It mirrors the ink seam in `engine.ts`: an engine has a stable `id`, a `version`, the `language`, `available()` and `recognize`, and a
- * registry selects the one to use. **No engine is registered in this milestone**: Milestone 985 registers Tesseract (`tesseract.js-core` 7.0.0, the `simd-lstm` build, `tessdata_fast` English, run by the worker
+ * registry selects the one to use. Milestone 985 registers Tesseract (`tesseract-engine.ts`: `tesseract.js-core` 7.0.0, the `simd-lstm` build, `tessdata_fast` English, run by the worker
  * pool). `Windows.Media.Ocr` stays a recorded alternative (kind `windows-ocr`): it may be registered, but it is never preferred over Tesseract (PD-229), whatever the registration order, so a Windows Hub and a
  * Docker Hub return the same search results.
  *
@@ -27,6 +27,17 @@ export interface OcrImageInput {
   language: string;
 }
 
+/**
+ * An OCR run that did not produce a result. `code` is a closed word (`too-many-pixels`, `unreadable`, `degraded`, `timeout`, `crashed`, ...) that goes into the failed artifact row and the audit trail, never an image
+ * detail. A refusal or a degraded run is a property of the image (`retryable: false`: recorded, not retried); a crashed worker is a property of the process (`retryable: true`: the queue may try again).
+ */
+export class OcrEngineError extends Error {
+  override readonly name = 'OcrEngineError';
+  constructor(readonly code: string, readonly retryable: boolean) {
+    super(`ocr-failed: ${code}`);
+  }
+}
+
 export interface OcrEngine {
   readonly id: string;
   readonly kind: OcrEngineKind;
@@ -34,6 +45,10 @@ export interface OcrEngine {
   readonly language: string;
   readonly source: 'hub';
   available(): Promise<InkRecognizerAvailability>;
+  /** One fixed sentence Settings shows beside the engine (what it reads, its limits, or why it is not usable right now). Never a path, a stderr line or any content. */
+  statusNote?(): string | undefined;
+  /** The engine-specific parameters that shape its output (the core, the model); they go into the provenance's parameter hash next to the language and the pipeline version. */
+  readonly parameters?: Readonly<Record<string, string | number | boolean>>;
   recognize(input: OcrImageInput, signal: AbortSignal): Promise<PageRecognition>;
 }
 

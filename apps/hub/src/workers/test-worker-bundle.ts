@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { HUB_BUNDLE_LOADERS } from './bundle-loaders.js';
 import { internalWorkerArgs } from './worker-mode.js';
 import type { InternalWorkerCommand } from './worker-mode.js';
 
@@ -16,7 +17,7 @@ export function buildTestWorkerBundle(): Promise<string> {
     const outfile = path.join(mkdtempSync(path.join(os.tmpdir(), 'dude-test-worker-')), 'test-worker.cjs');
     await build({
       entryPoints: [path.join(import.meta.dirname, 'test-worker-entry.ts')],
-      bundle: true, platform: 'node', format: 'cjs', target: 'node24', outfile, logLevel: 'silent',
+      bundle: true, platform: 'node', format: 'cjs', target: 'node24', outfile, loader: HUB_BUNDLE_LOADERS, logLevel: 'silent',
     });
     return outfile;
   })();

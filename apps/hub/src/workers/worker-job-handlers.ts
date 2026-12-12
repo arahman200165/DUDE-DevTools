@@ -1,3 +1,4 @@
+import { OCR_WORKER_KIND, ocrWorker } from '../savesphere/recognition/ocr-worker.js';
 import { IMPORT_PARSE_WORKER_KIND, importParseWorker } from '../savesphere/import/import-parse-worker.js';
 import { DKIM_WORKER_KIND, dkimWorker } from '../savesphere/mail/dkim-worker.js';
 import { MAIL_WORKER_KIND, mailParseWorker } from '../savesphere/mail/mail-worker.js';
@@ -29,6 +30,10 @@ import type { WorkerJobImplementations } from './job-worker-host.js';
  *
  * 32-SS4 (Milestone 980): `pdf.export-document`, the annotated copy of ONE PDF (`@cantoo/pdf-lib`, the only place it runs: `savesphere/pdf-export/export-engine.ts`). Not a queue kind either: the `pdf.export-annotated` job runs in the Hub
  * (it needs the database, the blob store and the document store), builds the plan from the annotation layer and hands the original and the plan to this implementation through the worker pool (`savesphere/pdf-export/export-runner.ts`).
+ *
+ * 32-SS4 (Milestone 985): `ocr.recognize-images`, Tesseract on up to 10 images in ONE child (`tesseract.js-core` `simd-lstm` with the `tessdata_fast` English model, both embedded in the bundle and loaded only in this child). The 512 MB worker class: it sets
+ * `--wasm-max-mem-pages` before the core starts and ends after at most 10 pages (`savesphere/recognition/ocr-worker.ts`). Not a queue kind either: the `ocr.image` job runs in the Hub (it needs the database and the blob store) and hands the image to
+ * this implementation through the worker pool (`savesphere/recognition/ocr-runner.ts`).
  */
 export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [READABLE_WORKER_KIND]: readableExtractWorker,
@@ -37,4 +42,5 @@ export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [DKIM_WORKER_KIND]: dkimWorker,
   [IMPORT_PARSE_WORKER_KIND]: importParseWorker,
   [EXPORT_WORKER_KIND]: pdfExportWorker,
+  [OCR_WORKER_KIND]: ocrWorker,
 };

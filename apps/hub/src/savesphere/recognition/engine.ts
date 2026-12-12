@@ -20,6 +20,8 @@ const KIND_RANK: Readonly<Record<InkEngineKind, number>> = { 'windows-ink': 0, t
 export interface InkRecognitionEngine extends InkRecognizer {
   readonly source: 'hub';
   readonly kind: InkEngineKind;
+  /** One fixed sentence Settings shows beside the engine (what it is, or why it is not usable right now). Never a path, a stderr line or any content. */
+  statusNote?(): string | undefined;
 }
 
 /** An engine that answered `ready`, with the identity the record carries. */

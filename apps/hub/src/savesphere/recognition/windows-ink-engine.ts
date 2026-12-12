@@ -171,6 +171,23 @@ const hex = (code: number): string => `0x${(code >>> 0).toString(16).toUpperCase
 
 // ---- the engine --------------------------------------------------------------------------------------------------------------------------------------------------
 
+/** The fixed sentences Settings shows for the Windows ink recognizer (Milestone 985): what the startup check found, or the closed reason it is not usable. Never a path, an exit code or stderr. */
+const WINDOWS_INK_NOTES: Readonly<Record<string, string>> = {
+  'handwriting-language-feature-missing': 'Windows has no handwriting recognizer installed: add the English handwriting language feature in Windows Settings.',
+  'english-recognizer-missing': 'Windows has handwriting recognizers, but not an English one.',
+  platform: 'The Windows ink recognizer exists only on a Windows Hub.',
+  'helper-missing': 'The recognizer helper was not found beside the Hub.',
+  'helper-timeout': 'The recognizer helper did not answer in time.',
+  'helper-exit': 'The recognizer helper stopped unexpectedly (checked again in a few minutes).',
+  'spawn-failed': 'The recognizer helper could not be started.',
+};
+
+export function windowsInkStatusNote(cached: { availability: InkRecognizerAvailability; reason?: string } | undefined): string {
+  if (cached === undefined) return 'Not checked yet; the check runs when the engine is first needed.';
+  if (cached.availability === 'ready') return 'An English handwriting recognizer was found by the startup check; Tesseract on rendered strokes is the fallback.';
+  return (cached.reason !== undefined ? WINDOWS_INK_NOTES[cached.reason] : undefined) ?? 'The recognizer helper is not usable right now (checked again in a few minutes).';
+}
+
 export function createWindowsInkEngine(options: WindowsInkEngineOptions): WindowsInkEngine {
   const platform = options.platform ?? process.platform;
   const exists = options.exists ?? existsSync;
@@ -275,6 +292,7 @@ export function createWindowsInkEngine(options: WindowsInkEngineOptions): Window
     source: 'hub',
     kind: 'windows-ink',
     lastUnavailableReason: () => (cached?.availability === 'unavailable' ? cached.reason : undefined),
+    statusNote: () => windowsInkStatusNote(cached),
     reset() { cached = undefined; },
 
     async available() {

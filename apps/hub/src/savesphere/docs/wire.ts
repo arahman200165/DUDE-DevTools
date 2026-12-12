@@ -166,7 +166,7 @@ export interface HubSaveSphereOptions extends Omit<DocServicesOptions, 'ctx' | '
     /** The OCR engine registry of the recognition framework (Milestone 983); a fresh empty one when absent (Milestone 985 registers Tesseract into it). */
     ocrEngines?: OcrEngineRegistry;
     /** Where a recognition result's text blob is stored (Milestone 983); without it a result cannot be recorded (the writer refuses) but everything else works. */
-    blobs?: Pick<BlobStore, 'put'>;
+    blobs?: Pick<BlobStore, 'put' | 'open'>;
   };
   /**
    * "Export annotated copy" (Milestone 980, PD-227): `blobs` reads the original and stores the copy, `export` is the child-process exporter (`createPdfExporter`) and `enqueue` the durable queue's. Without it there is no

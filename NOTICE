@@ -17,3 +17,13 @@ Hershey fonts (Hershey Script, test fixtures only)
   for any purpose provided its acknowledgements are distributed with it and it is not converted to the NTIS format; that copy
   stays under docs/delivery/spikes/ss4/ink/font with its HERSHEY-NOTICE.txt and is never shipped. The package tests generate
   their strokes programmatically.
+
+Tesseract OCR (Apache License 2.0)
+  https://github.com/naptha/tesseract.js-core (tesseract.js-core 7.0.0, the Tesseract OCR engine and Leptonica compiled to WebAssembly)
+  https://github.com/tesseract-ocr/tessdata_fast (the English LSTM model, eng.traineddata, 4.1 MB, SHA-256
+  7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2)
+  Copyright the Tesseract OCR authors and Google LLC; Leptonica is under its own BSD-style licence, carried in the core.
+  Used by: apps/hub (the `simd-lstm` `.wasm.js` core, which carries the WebAssembly inline, is bundled into the Hub with esbuild; the
+  model is committed at apps/hub/assets/tessdata/eng.traineddata and embedded with esbuild's binary loader) for the default text
+  recognition engine of SaveSphere (Milestone 985). The licence text ships in node_modules/tesseract.js-core/LICENSE.
+  Licensed under the Apache License, Version 2.0; you may obtain a copy at http://www.apache.org/licenses/LICENSE-2.0.

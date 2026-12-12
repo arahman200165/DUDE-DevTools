@@ -12,8 +12,8 @@ const PAGE_CAP_MAX = 100_000;
 type RerunState = { type: 'idle' } | { type: 'working' } | { type: 'preview'; preview: SaveSphereRecognitionRerunPreview };
 
 /**
- * Settings > SaveSphere > Text recognition (32-SS4, Milestone 983; PD-229, PD-235). Hub-served web only, owner session. It reports which recognition engines this Hub has (every one reads "Not installed yet" until the
- * engines of Milestones 984-988 land), which engine is in use and why, the recognition language, the confidence threshold (pages below it are marked "low confidence"), the cloud-provider slot (always "none":
+ * Settings > SaveSphere > Text recognition (32-SS4, Milestone 983; PD-229, PD-235). Hub-served web only, owner session. It reports which recognition engines this Hub has (each row shows the Hub's own sentence: "In use. English, tessdata_fast, ..." for Tesseract, the default engine since Milestone 985, and the Windows ink recognizer's startup-check result since Milestone 984; an engine that is
+ * not registered reads "Not installed yet"), which engine is in use and why, the recognition language, the confidence threshold (pages below it are marked "low confidence"), the cloud-provider slot (always "none":
  * nothing leaves the Hub) with its monthly page cap, and "Re-run recognition". The re-run is two-step like every destructive Hub action: "Re-run recognition..." asks the Hub for a preview (which needs the
  * password; the adapter prompts and retries) that changes nothing and shows how many items and pages hold text from another engine; only "Re-run" with that preview's single-use token queues the run. A new engine
  * never re-runs anything by itself.

@@ -5,6 +5,10 @@
 # The Hub serves HTTPS with a self-signed certificate it creates under /data/config/tls;
 # only publish the port beyond loopback deliberately (container bind mode listens on all interfaces).
 #
+# Text recognition (Milestone 985, PD-229): Tesseract (tesseract.js-core and the tessdata_fast English model) is inside dude-devtools-hub.cjs, so the image needs nothing else for OCR. An OCR child is a 512 MB class
+# (it caps WebAssembly memory at 384 MB and reads at most 25 megapixels): give the container at least 1 GB (--memory 1g) so one child fits beside the Hub. The runtime user below has a passwd entry (adduser), which
+# the PDF page renderer's native canvas loader (Milestone 986) needs: without one it fails with uv_os_homedir ENOENT.
+#
 # Multi-stage: the build stage compiles the Hub and the Angular hub web build; the runtime stage carries only
 # dude-devtools-hub.cjs and service/web, which the entrypoint serves through --web-root (the Hub's default web root lives under the data volume).
 #
