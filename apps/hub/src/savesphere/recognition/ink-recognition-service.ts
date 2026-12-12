@@ -9,6 +9,7 @@ import { PermanentJobError } from '../../queue/job-error.js';
 import type { JobResult } from '../../queue/job-kinds.js';
 import type { EnqueueInput } from '../../queue/job-queue.js';
 import { DocError } from '../docs/doc-store.js';
+import type { CoverageSweepResult } from './ocr-coverage.js';
 import type { DocStore } from '../docs/doc-store.js';
 import { createInkEngineRegistry } from './engine.js';
 import type { InkEngineRegistry } from './engine.js';
@@ -77,6 +78,8 @@ export interface RecognitionSweepResult {
   engineChanged: boolean;
   /** The scan reached the newest document (otherwise the next run continues from the cursor). */
   complete: boolean;
+  /** The OCR coverage's part of the same run (Milestone 986): lost extraction and recognition jobs re-queued, orphaned text removed. Absent when the coverage did not run. */
+  ocr?: CoverageSweepResult;
 }
 
 export interface InkRecognitionServiceDeps {

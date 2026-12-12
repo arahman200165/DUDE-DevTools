@@ -16,7 +16,7 @@ describe('the savesphere-trash-mark job', () => {
 
   it('is in the closed job list and runs daily after an initial delay', () => {
     expect(HUB_JOB_IDS).toContain('savesphere-trash-mark');
-    expect(HUB_JOB_IDS).toHaveLength(18);
+    expect(HUB_JOB_IDS).toHaveLength(19);
     expect(TRASH_MARK_INTERVAL_MS).toBe(24 * 3600_000);
     expect(TRASH_MARK_INITIAL_DELAY_MS).toBeGreaterThan(0);
   });

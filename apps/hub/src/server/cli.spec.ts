@@ -79,7 +79,7 @@ describe('dude-devtools-hub bundle', () => {
       const list = (parsed as HubJobsResponse).jobs;
       expect(list.map((j) => j.id)).toEqual([...HUB_JOB_IDS]);
       // The queue's jobs and the history thinning (32-SS2) register only on a Hub whose savesphere.db exists (32-SS1); this one never provisioned SaveSphere.
-      const queueJobs = ['queue-runner', 'blobs-verify', 'blobs-staging-sweep', 'uploads-expire', 'savesphere-history-thin', 'savesphere-trash-mark', 'savesphere-import-staging-sweep', 'savesphere-recognition-sweep'];
+      const queueJobs = ['queue-runner', 'blobs-verify', 'blobs-staging-sweep', 'uploads-expire', 'savesphere-history-thin', 'savesphere-trash-mark', 'savesphere-import-staging-sweep', 'savesphere-recognition-sweep', 'savesphere-recognition-backfill'];
       for (const job of list) {
         if (queueJobs.includes(job.id)) expect(job.intervalMs).toBe(0);
         else expect(job.intervalMs, `${job.id} has no registered timer`).toBeGreaterThan(0);

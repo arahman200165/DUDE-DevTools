@@ -25,7 +25,8 @@ export const HUB_JOB_NAMES: Readonly<Record<HubJobId, string>> = {
   'savesphere-history-thin': 'Note history thinning',
   'savesphere-trash-mark': 'Trash expiry marking',
   'savesphere-import-staging-sweep': 'Import staging cleanup',
-  'savesphere-recognition-sweep': 'Handwriting recognition sweep',
+  'savesphere-recognition-sweep': 'Handwriting and text recognition sweep',
+  'savesphere-recognition-backfill': 'Text recognition backfill',
 };
 
 interface OutcomeView {

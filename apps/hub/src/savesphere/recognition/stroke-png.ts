@@ -76,20 +76,24 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return out;
 }
 
-/** An 8-bit grayscale PNG of `pixels` (row-major, `width` x `height`). */
-export function encodeGrayPng(pixels: Uint8Array, width: number, height: number): Buffer {
-  const raw = Buffer.alloc((width + 1) * height);
+/** An 8-bit grayscale (1 channel) or RGB (3 channels) PNG of `pixels` (row-major, `width` x `height`), deflated at `level` (the page renderer uses 1: 40 ms for a Letter scan at 300 DPI). */
+export function encodePng(pixels: Uint8Array, width: number, height: number, channels: 1 | 3, level = 6): Buffer {
+  const stride = width * channels;
+  const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y += 1) {
-    raw[y * (width + 1)] = 0; // filter: none
-    raw.set(pixels.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
+    raw[y * (stride + 1)] = 0; // filter: none
+    raw.set(pixels.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
   }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
   header[8] = 8; // bit depth
-  header[9] = 0; // grayscale
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw, { level: 6 })), chunk('IEND', new Uint8Array(0))]);
+  header[9] = channels === 1 ? 0 : 2; // grayscale or truecolour
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw, { level })), chunk('IEND', new Uint8Array(0))]);
 }
+
+/** An 8-bit grayscale PNG of `pixels` (row-major, `width` x `height`). */
+export const encodeGrayPng = (pixels: Uint8Array, width: number, height: number): Buffer => encodePng(pixels, width, height, 1);
 
 const finite = (value: number): boolean => Number.isFinite(value);
 

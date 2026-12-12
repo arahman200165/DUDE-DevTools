@@ -33,6 +33,9 @@ describe('SaveSphere view model', () => {
     const flags = itemFlags(item('a', { pinned: true, archived: true, trashedAt: '2026-12-05T00:00:00.000Z', purgeEligible: true, needsReview: true, conflictOf: 'b', deletedEdit: true }));
     expect(flags).toEqual(['Pinned', 'Archived', 'In trash, eligible for purge', 'Needs review', 'Conflict copy', 'Edited after deletion']);
     expect(itemFlags(item('a', { type: 'file', awaitingTextRecognition: true }))).toEqual(['Awaiting text recognition']);
+    expect(itemFlags(item('a', { type: 'file', awaitingTextRecognition: true, awaitingReason: 'page-not-rendered' }))).toEqual(['Awaiting text recognition: page not rendered, needs the rendering component']);
+    expect(itemFlags(item('a', { type: 'file', awaitingTextRecognition: true, awaitingReason: 'nothing-recognized', lowConfidenceRecognition: true }))).toEqual(['Awaiting text recognition: nothing could be read on some pages', 'Low-confidence text recognition']);
+    expect(itemFlags(item('a', { type: 'file', lowConfidenceRecognition: true }))).toEqual(['Low-confidence text recognition']);
     expect(itemFlags(item('a', { type: 'file' }))).toEqual([]);
     expect(toItemRow(item('a', { type: 'file', tags: ['x'] }), NOW)).toMatchObject({ typeLabel: 'File', tags: ['x'], trashed: false, updated: '5 d ago' });
   });

@@ -1,16 +1,22 @@
 import type { JobHandle } from '../../jobs/job-status.js';
 import type { InkRecognitionService, RecognitionSweepResult } from './ink-recognition-service.js';
 
-/** The `savesphere-recognition-sweep` job runs every five minutes (32-SS4, Milestone 973, PD-224, PD-235). */
+/** The `savesphere-recognition-sweep` job runs every five minutes (32-SS4, Milestone 973, PD-224, PD-235); since Milestone 986 the same run also re-queues lost text extraction and recognition jobs (PD-230). */
 export const RECOGNITION_SWEEP_INTERVAL_MS = 5 * 60_000;
 /** The first run waits this long after start so it never competes with the start-up catch-up. */
 export const RECOGNITION_SWEEP_INITIAL_DELAY_MS = 3 * 60_000;
 
 export function recognitionSweepSummary(result: RecognitionSweepResult): string {
-  if (result.state === 'no-engine') return 'No handwriting recognition engine is available on this Hub, so nothing was scanned.';
+  const ocr = result.ocr;
+  const coverage = ocr === undefined ? '' : [
+    ocr.extractionQueued > 0 ? ` Queued ${ocr.extractionQueued} lost text extraction job${ocr.extractionQueued === 1 ? '' : 's'}.` : '',
+    ocr.recognitionQueued > 0 ? ` Queued ${ocr.recognitionQueued} lost text recognition job${ocr.recognitionQueued === 1 ? '' : 's'}.` : '',
+    ocr.pruned > 0 ? ` Removed the text of ${ocr.pruned} file${ocr.pruned === 1 ? '' : 's'} no longer attached.` : '',
+  ].join('');
+  if (result.state === 'no-engine') return `No handwriting recognition engine is available on this Hub, so nothing was scanned.${coverage}`;
   const scanned = `${result.documents} document${result.documents === 1 ? '' : 's'}`;
-  if (result.queued === 0) return result.documents === 0 ? 'No updated document had ink to recognize.' : `Checked ${scanned}; no handwriting needed recognizing.`;
-  return `Queued ${result.queued} handwriting recognition job${result.queued === 1 ? '' : 's'} from ${scanned}.`;
+  if (result.queued === 0) return `${result.documents === 0 ? 'No updated document had ink to recognize.' : `Checked ${scanned}; no handwriting needed recognizing.`}${coverage}`;
+  return `Queued ${result.queued} handwriting recognition job${result.queued === 1 ? '' : 's'} from ${scanned}.${coverage}`;
 }
 
 /**

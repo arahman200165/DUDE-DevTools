@@ -8,7 +8,7 @@ describe('HubJobsResponse', () => {
 
   it('names the path and a closed, ordered job list', () => {
     expect(HUB_JOBS_PATH).toBe('/api/v1/jobs');
-    expect([...HUB_JOB_IDS]).toEqual(['leaf-renewal', 'acme-renewal', 'backup-schedule', 'restore-drill', 'power-policy', 'sync-compaction', 'address-watch', 'audit-prune', 'collab-history-prune', 'collab-maintenance', 'queue-runner', 'blobs-verify', 'blobs-staging-sweep', 'uploads-expire', 'savesphere-history-thin', 'savesphere-trash-mark', 'savesphere-import-staging-sweep', 'savesphere-recognition-sweep']);
+    expect([...HUB_JOB_IDS]).toEqual(['leaf-renewal', 'acme-renewal', 'backup-schedule', 'restore-drill', 'power-policy', 'sync-compaction', 'address-watch', 'audit-prune', 'collab-history-prune', 'collab-maintenance', 'queue-runner', 'blobs-verify', 'blobs-staging-sweep', 'uploads-expire', 'savesphere-history-thin', 'savesphere-trash-mark', 'savesphere-import-staging-sweep', 'savesphere-recognition-sweep', 'savesphere-recognition-backfill']);
   });
 
   it('accepts a never-run job, a finished job and a running job', () => {

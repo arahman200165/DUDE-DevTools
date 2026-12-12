@@ -160,6 +160,13 @@ export const SaveSphereItem = Type.Object({
    * otherwise; recognition itself is 32-SS4.
    */
   awaitingTextRecognition: Type.Optional(Type.Boolean()),
+  /**
+   * Present with `awaitingTextRecognition` (Milestone 986, PD-230): why recognition has not produced text for the pages it tried: `nothing-recognized` (the engine read nothing), `page-not-rendered` (the rendering component is
+   * not installed) or `not-readable` (a page that could not be read). Omitted while the pages are simply waiting for their turn.
+   */
+  awaitingReason: Type.Optional(strEnum(['nothing-recognized', 'page-not-rendered', 'not-readable'] as const)),
+  /** Present (true) when at least one recognized page is below the owner's confidence threshold (Milestone 986, PD-230): the list shows "Low-confidence text recognition". Omitted otherwise. */
+  lowConfidenceRecognition: Type.Optional(Type.Boolean()),
 });
 export type SaveSphereItem = Static<typeof SaveSphereItem>;
 

@@ -40,6 +40,20 @@ export function formatBytes(size: number): string {
   return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
 }
 
+/** What "awaiting text recognition" says when the pages that were tried gave a reason, and the low-confidence flag (Milestone 986, PD-230). Text labels: colour is never the only cue. */
+const AWAITING_REASON_WORDS: Readonly<Record<NonNullable<SaveSphereItem['awaitingReason']>, string>> = {
+  'nothing-recognized': 'Awaiting text recognition: nothing could be read on some pages',
+  'page-not-rendered': 'Awaiting text recognition: page not rendered, needs the rendering component',
+  'not-readable': 'Awaiting text recognition: some pages could not be read',
+};
+
+export function recognitionFlags(item: SaveSphereItem): readonly string[] {
+  const flags: string[] = [];
+  if (item.awaitingTextRecognition === true) flags.push(item.awaitingReason === undefined ? 'Awaiting text recognition' : AWAITING_REASON_WORDS[item.awaitingReason]);
+  if (item.lowConfidenceRecognition === true) flags.push('Low-confidence text recognition');
+  return flags;
+}
+
 /** The badges a row shows, each a text label (color is never the only cue). */
 export function itemFlags(item: SaveSphereItem): readonly string[] {
   const flags: string[] = [];
@@ -49,7 +63,7 @@ export function itemFlags(item: SaveSphereItem): readonly string[] {
   if (item.needsReview) flags.push('Needs review');
   if (item.conflictOf !== null) flags.push('Conflict copy');
   if (item.deletedEdit) flags.push('Edited after deletion');
-  if (item.awaitingTextRecognition === true) flags.push('Awaiting text recognition');
+  flags.push(...recognitionFlags(item));
   return flags;
 }
 

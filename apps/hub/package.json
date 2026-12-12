@@ -21,6 +21,7 @@
     "@fastify/type-provider-typebox": "6.1.0",
     "@fastify/websocket": "11.3.1",
     "@mozilla/readability": "^0.6.0",
+    "@napi-rs/canvas": "1.2.1",
     "@noble/ciphers": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "fastify": "5.12.5",

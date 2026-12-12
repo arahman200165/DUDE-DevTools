@@ -1,10 +1,12 @@
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { addBlobRef, recordBlob, removeBlobRef } from '../../blobs/registry.js';
+import { PASSAGE_TOTAL_MAX_CHARS, deleteDerivedPassages, plainTextToPassages, replaceOcrPagePassages } from '../processing/derived-passages.js';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { AWAITING_RECOGNITION_KIND } from '../processing/extract-text-service.js';
 import { MAX_PAGE_TEXT_CHARS, meanConfidence, pageState, sanitizePageRecognition } from './processors.js';
 import type { PageRecognition, PageState, RecognitionProvenance } from './processors.js';
+import { pendingPages, readBlobHead, removeAwaitingMarker } from './recognition-pages.js';
 import { isVaultItem } from './vault-guard.js';
 
 /**
@@ -17,10 +19,19 @@ import { isVaultItem } from './vault-guard.js';
  *   then are the old artifact, its pages, its blob reference and (for the same processor family) its passages replaced, in one transaction.
  * - **A failed run is recorded** (`state = 'failed'`, one closed code) so it is not retried until the version changes (the 32-SS3 rule), and audited as `savesphere.ocr-failed` (ids, the processor and the code).
  * - **The badge.** A recorded result removes the item's `awaiting-text-recognition` marker for that source ("recognized", "low confidence" and "nothing found, with a reason" all leave the badge: PD-230, PD-231).
- * - **Vault items are refused** (`vault-type`) before anything is read or written (PD-138). Passages (the searchable `ocr` rows) arrive with Milestone 986, which owns the coverage; this module does not touch the index.
+ * - **Vault items are refused** (`vault-type`) before anything is read or written (PD-138).
+ * - **Passages (Milestone 986, PD-232).** A recorded page's text becomes `ocr` passages in `doc_blocks` through the derived-passages mechanism (page anchor `p<page>.<artifact>`, `img.<artifact>` for an image), text only and bounded;
+ *   they are written, replaced and removed in the same transaction as the artifact and its page rows, so the index never holds text the artifact does not.
+ * - **PDF pages (`recordPage`).** A scanned PDF is read one page at a time (`ocr.page`), so its artifact grows page by page: one artifact per (item, PDF, processor, version), rewritten as each page lands (one blob, the
+ *   old one released in the same transaction), under a lock so two page jobs never lose each other's page. A page is `recognized`, `low-confidence`, `empty`, `failed` (a closed reason) or `skipped` (the rendering
+ *   component is missing: not settled, the next run takes it again).
+ * - **The badge (Milestone 986).** The awaiting marker leaves when every expected page of the source is settled and at least one page was read ("successful recognition", PD-230); a source that read nothing at all keeps it, and
+ *   the page rows keep the reason.
  * - Audit rows carry ids, counts and codes only: never the text, a name or a title.
  */
 export const RECOGNIZED_TEXT_KIND = 'recognized-text';
+/** The states a page row can hold in the stored file (the engine results plus the two the job decides). */
+export type StoredPageState = PageState | 'failed' | 'skipped';
 const BLOB_MAX_BYTES = MAX_PAGE_TEXT_CHARS * 4 + 256 * 1024;
 
 export interface RecordRecognitionInput {
@@ -49,27 +60,85 @@ export interface RecordFailureInput {
   actor: SaveSphereActor;
 }
 
+/** What one page of a PDF came to: an engine result, a closed failure reason, or "not rendered" (skipped: the rendering component is missing). */
+export type PageResult =
+  | { kind: 'recognized'; recognition: PageRecognition }
+  | { kind: 'failed'; reason: string }
+  | { kind: 'skipped'; reason: string };
+
+export interface RecordPageInput {
+  itemId: string;
+  provenance: RecognitionProvenance;
+  /** The page number from 1. */
+  page: number;
+  result: PageResult;
+  /** The pages of this source that need recognition (the extraction's flags), so the badge knows when the source is settled. */
+  expectedPages: readonly number[];
+  threshold: number;
+  actor: SaveSphereActor;
+}
+
+export type RecordPageOutcome =
+  | { state: 'recorded'; artifactId: string; page: number; pageState: StoredPageState; settled: boolean; badgeRemoved: boolean }
+  | { state: 'unchanged'; artifactId: string }
+  | { state: 'gone' };
+
+/** One page as the stored file lists it. */
+export interface StoredPage { page: number; state: StoredPageState; confidence: number | null; reducedResolution: boolean; reason: string | undefined; text: string }
+
+/** Reads the pages of a stored `recognized-text` file (the inverse of `recognizedTextFile`). Lines that do not parse are ignored; text and page lines pair up in order. */
+export function parseRecognizedTextFile(file: string): StoredPage[] {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(file);
+  if (match === null) return [];
+  const head = match[1]!;
+  const body = file.slice(match[0].length);
+  const entries: Array<Omit<StoredPage, 'text'>> = [];
+  for (const line of head.split(/\r?\n/)) {
+    const raw = /^page: (".*")$/.exec(line)?.[1];
+    if (raw === undefined) continue;
+    let value: unknown;
+    try { value = JSON.parse(raw); } catch { continue; }
+    if (typeof value !== 'string') continue;
+    const [pageText, state, confidence, ...rest] = value.split(':');
+    const page = Number(pageText);
+    if (!Number.isInteger(page) || page < 0 || state === undefined || !['recognized', 'low-confidence', 'empty', 'failed', 'skipped'].includes(state)) continue;
+    entries.push({
+      page, state: state as StoredPageState, confidence: confidence === undefined || confidence === '-' ? null : Number(confidence), reducedResolution: rest.includes('reduced'),
+      reason: rest.find((part) => part.startsWith('reason='))?.slice(7),
+    });
+  }
+  const texts = body.split('\f');
+  return entries.map((entry, i) => ({ ...entry, text: texts[i] ?? '' }));
+}
+
 export interface RecognitionArtifacts {
   record(input: RecordRecognitionInput): Promise<RecordRecognitionOutcome>;
+  /** Adds one PDF page's result to the source's artifact (created on the first page), with its passages, and resolves the badge. Serialised: concurrent calls queue. */
+  recordPage(input: RecordPageInput): Promise<RecordPageOutcome>;
   recordFailure(input: RecordFailureInput): { state: 'recorded' | 'unchanged' | 'gone' };
+}
+
+/** The whole of a stored result file (bounded by the blob ceiling). */
+async function readWhole(blobs: Pick<BlobStore, 'open'>, sha256: string): Promise<string | undefined> {
+  return readBlobHead(blobs, sha256, BLOB_MAX_BYTES);
 }
 
 const quoted = (value: string): string => JSON.stringify(value).replace(/</g, '\\u003c');
 
 /** The artifact's file: provenance as a front-matter block of JSON-quoted values (valid YAML, no raw `<`), one line per page, then the text of each page after a form feed. */
-export function recognizedTextFile(provenance: RecognitionProvenance, pages: ReadonlyArray<{ page: number; text: string; state: PageState; confidence: number | null; reducedResolution?: boolean }>): string {
+export function recognizedTextFile(provenance: RecognitionProvenance, pages: ReadonlyArray<{ page: number; text: string; state: StoredPageState; confidence: number | null; reducedResolution?: boolean; reason?: string }>): string {
   const lines = [
     '---', `processor: ${quoted(provenance.processor)}`, `processorVersion: ${quoted(provenance.processorVersion)}`, `engine: ${quoted(provenance.engine)}`, `paramsHash: ${quoted(provenance.paramsHash)}`,
     `sourceSha256: ${quoted(provenance.sourceSha256)}`, `recognizedAt: ${quoted(provenance.at)}`, `pageCount: ${pages.length}`,
   ];
   for (const p of pages) {
-    lines.push(`page: ${quoted(`${p.page}:${p.state}:${p.confidence === null ? '-' : p.confidence.toFixed(3)}${p.reducedResolution === true ? ':reduced' : ''}`)}`);
+    lines.push(`page: ${quoted(`${p.page}:${p.state}:${p.confidence === null ? '-' : p.confidence.toFixed(3)}${p.reducedResolution === true ? ':reduced' : ''}${p.reason === undefined ? '' : `:reason=${p.reason}`}`)}`);
   }
   lines.push('---', '');
   return `${lines.join('\n')}${pages.map((p) => p.text).join('\f')}`;
 }
 
-export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs?: Pick<BlobStore, 'put'> }): RecognitionArtifacts {
+export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs?: Pick<BlobStore, 'put' | 'open'> }): RecognitionArtifacts {
   const { db } = ctx;
 
   const identityRow = (itemId: string, source: string, processor: string, version: string): { id: string; state: string } | undefined =>
@@ -81,6 +150,7 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
       `SELECT id, output_sha256 FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ? AND NOT (processor = ? AND processor_version = ?)`,
     ).all(itemId, source, RECOGNIZED_TEXT_KIND, processor, version) as unknown as Array<{ id: string; output_sha256: string | null }>;
     for (const row of rows) {
+      deleteDerivedPassages(db, itemId, row.id);
       if (row.output_sha256 !== null) removeBlobRef(db, { sha256: row.output_sha256, ownerKind: 'derived-artifact', ownerId: row.id, now: at });
       db.prepare('DELETE FROM derived_artifacts WHERE id = ?').run(row.id);
     }
@@ -128,8 +198,11 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
         const state = states[i]!;
         insertPage.run(artifactId, page.page, input.itemId, state, provenance.engine, provenance.processorVersion, page.confidence, page.reducedResolution === true ? 1 : 0, state === 'empty' ? 'nothing-recognized' : null, provenance.at);
       });
-      // The badge: a recorded result (readable, low confidence or "nothing found, with a reason") ends "awaiting text recognition" for this source.
-      db.prepare('DELETE FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ?').run(input.itemId, provenance.sourceSha256, AWAITING_RECOGNITION_KIND);
+      // The badge (PD-230): a result that read something ends "awaiting text recognition" for this source; a source that read nothing keeps it, and its page rows keep the reason.
+      if (states.some((state) => state !== 'empty')) removeAwaitingMarker(db, input.itemId, provenance.sourceSha256);
+      if (input.family === 'ocr') {
+        cleaned.forEach((page, i) => replaceOcrPagePassages(db, input.itemId, artifactId, page.page, states[i] === 'empty' ? [] : plainTextToPassages(page.text)));
+      }
       const lowConfidence = states.filter((s) => s === 'low-confidence').length;
       const empty = states.filter((s) => s === 'empty').length;
       if (input.family === 'ocr') {
@@ -141,6 +214,106 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
       return { state: 'recorded', artifactId, pages: cleaned.length, lowConfidence, empty, replaced };
     });
     return outcome;
+  }
+
+  // ---- PDF pages -----------------------------------------------------------------------------------------------------------------------------------------------------
+
+  let pageLock: Promise<unknown> = Promise.resolve();
+
+  async function recordPageLocked(input: RecordPageInput): Promise<RecordPageOutcome> {
+    refuseVault(input.itemId);
+    const { provenance } = input;
+    if (!itemLive(input.itemId)) return { state: 'gone' };
+    if (deps.blobs === undefined) throw new SaveSphereError('invalid', 'Recognition results cannot be stored on this Hub.');
+    const existing = identityRow(input.itemId, provenance.sourceSha256, provenance.processor, provenance.processorVersion);
+    let kept: StoredPage[] = [];
+    if (existing !== undefined && existing.state === 'ok') {
+      const row = db.prepare('SELECT output_sha256 FROM derived_artifacts WHERE id = ?').get(existing.id) as { output_sha256: string | null };
+      const head = row.output_sha256 === null ? undefined : await readWhole(deps.blobs, row.output_sha256);
+      kept = head === undefined ? [] : parseRecognizedTextFile(head);
+      const already = kept.find((p) => p.page === input.page);
+      if (already !== undefined && already.state !== 'skipped') return { state: 'unchanged', artifactId: existing.id };
+    }
+    const sanitized = input.result.kind === 'recognized' ? sanitizePageRecognition({ ...input.result.recognition, page: input.page }) : undefined;
+    const budget = Math.max(0, PASSAGE_TOTAL_MAX_CHARS - kept.filter((p) => p.page !== input.page).reduce((sum, p) => sum + p.text.length, 0));
+    let state: StoredPageState;
+    let reason: string | undefined;
+    let text = '';
+    let confidence: number | null = null;
+    if (sanitized !== undefined) {
+      text = sanitized.text.slice(0, budget);
+      confidence = sanitized.confidence;
+      // The artifact's text budget (2 MiB, the PD-204 ceiling) is spent: a page that read text but has no room for it is a recorded failure, not a retry.
+      state = sanitized.text.replace(/\s+/g, '').length >= 3 && text.replace(/\s+/g, '').length < 3 ? 'failed' : pageState({ text, confidence }, input.threshold);
+      if (state === 'failed') reason = 'text-limit';
+      else if (state === 'empty') reason = 'nothing-recognized';
+    } else {
+      state = input.result.kind === 'failed' ? 'failed' : 'skipped';
+      reason = (input.result as { reason: string }).reason.slice(0, 64);
+    }
+    const reduced = sanitized?.reducedResolution === true;
+    const pages: StoredPage[] = [...kept.filter((p) => p.page !== input.page), { page: input.page, state, confidence, reducedResolution: reduced, reason, text }].sort((a, b) => a.page - b.page);
+    const file = Buffer.from(recognizedTextFile(provenance, pages.map((p) => ({ page: p.page, text: p.text, state: p.state, confidence: p.confidence, ...(p.reducedResolution ? { reducedResolution: true } : {}), ...(p.reason === undefined ? {} : { reason: p.reason }) }))), 'utf8');
+    const stored = await deps.blobs.put(file, { maxBytes: BLOB_MAX_BYTES });
+    const passages = state === 'recognized' || state === 'low-confidence' ? plainTextToPassages(text) : [];
+    return commit(ctx, (): RecordPageOutcome => {
+      if (!itemLive(input.itemId)) return { state: 'gone' };
+      const at = ctx.now();
+      let artifactId: string;
+      const current = identityRow(input.itemId, provenance.sourceSha256, provenance.processor, provenance.processorVersion);
+      recordBlob(db, { sha256: stored.sha256, size: stored.size, now: at, created: stored.created });
+      if (current !== undefined && current.state === 'ok') {
+        artifactId = current.id;
+        const old = db.prepare('SELECT output_sha256 FROM derived_artifacts WHERE id = ?').get(artifactId) as { output_sha256: string | null };
+        if (old.output_sha256 !== null && old.output_sha256 !== stored.sha256) removeBlobRef(db, { sha256: old.output_sha256, ownerKind: 'derived-artifact', ownerId: artifactId, now: at });
+        db.prepare('UPDATE derived_artifacts SET output_sha256 = ?, output_size = ?, params_hash = ? WHERE id = ?').run(stored.sha256, stored.size, provenance.paramsHash, artifactId);
+        addBlobRef(db, { sha256: stored.sha256, ownerKind: 'derived-artifact', ownerId: artifactId, now: at });
+      } else {
+        if (current !== undefined) db.prepare('DELETE FROM derived_artifacts WHERE id = ?').run(current.id);
+        artifactId = ctx.newId();
+        db.prepare(
+          `INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, error, output_sha256, output_size, created_at)
+           VALUES(?, ?, ?, ?, ?, ?, ?, 'ok', NULL, ?, ?, ?)`,
+        ).run(artifactId, input.itemId, RECOGNIZED_TEXT_KIND, provenance.sourceSha256, provenance.processor, provenance.processorVersion, provenance.paramsHash, stored.sha256, stored.size, provenance.at);
+        addBlobRef(db, { sha256: stored.sha256, ownerKind: 'derived-artifact', ownerId: artifactId, now: at });
+      }
+      db.prepare(
+        `INSERT OR REPLACE INTO recognition_pages(artifact_id, page, item_id, state, engine, engine_version, confidence, reduced_resolution, reason, recognized_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(artifactId, input.page, input.itemId, state, provenance.engine, provenance.processorVersion, confidence, reduced ? 1 : 0, reason ?? null, provenance.at);
+      replaceOcrPagePassages(db, input.itemId, artifactId, input.page, passages);
+      const pending = pendingPages(db, input.itemId, provenance.sourceSha256, input.expectedPages);
+      const settled = pending.length === 0;
+      const read = Number((db.prepare(`SELECT COUNT(*) AS n FROM recognition_pages WHERE artifact_id = ? AND state IN ('recognized', 'low-confidence')`).get(artifactId) as { n: number }).n);
+      let badgeRemoved = false;
+      if (settled && read > 0) {
+        const marker = db.prepare('SELECT 1 AS x FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ?').get(input.itemId, provenance.sourceSha256, AWAITING_RECOGNITION_KIND);
+        removeAwaitingMarker(db, input.itemId, provenance.sourceSha256);
+        badgeRemoved = marker !== undefined;
+      }
+      if (state === 'failed') {
+        auditEvent(ctx, {
+          event: 'savesphere.ocr-failed', outcome: 'failure', actor: input.actor, at, dedupeKey: `ocr.failed:${artifactId}:${input.page}`,
+          detail: { itemId: input.itemId, processor: provenance.processor, version: provenance.processorVersion, page: input.page, reason: reason ?? 'engine-failed' },
+        });
+      }
+      if (settled) {
+        const rows = db.prepare('SELECT state, confidence FROM recognition_pages WHERE artifact_id = ?').all(artifactId) as unknown as Array<{ state: string; confidence: number | null }>;
+        auditEvent(ctx, {
+          event: 'savesphere.ocr-completed', actor: input.actor, at, dedupeKey: `ocr.completed:${artifactId}`,
+          detail: {
+            itemId: input.itemId, artifactId, processor: provenance.processor, version: provenance.processorVersion, pages: rows.length, lowConfidence: rows.filter((r) => r.state === 'low-confidence').length,
+            empty: rows.filter((r) => r.state === 'empty').length, failed: rows.filter((r) => r.state === 'failed').length, confidence: Math.round((meanConfidence(rows.map((r) => (r.confidence === null ? null : Number(r.confidence)))) ?? 0) * 100) / 100,
+          },
+        });
+      }
+      return { state: 'recorded', artifactId, page: input.page, pageState: state, settled, badgeRemoved };
+    });
+  }
+
+  function recordPage(input: RecordPageInput): Promise<RecordPageOutcome> {
+    const run = pageLock.then(() => recordPageLocked(input));
+    pageLock = run.catch(() => undefined);
+    return run;
   }
 
   function recordFailure(input: RecordFailureInput): { state: 'recorded' | 'unchanged' | 'gone' } {
@@ -167,5 +340,5 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
     });
   }
 
-  return { record, recordFailure };
+  return { record, recordPage, recordFailure };
 }

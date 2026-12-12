@@ -4,7 +4,7 @@ import { HUB_DEFAULT_PORT } from '@dude-devtools/contracts/hub';
 import { ensureLayout } from '../config/data-dir.js';
 import { loadOrCreateHubConfig, writeHubConfig } from '../config/hub-config.js';
 import {
-  CLOUDFLARED_EXE, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, HUB_EXE, RECOGNIZER_EXE, SERVICE_ACCOUNT, SERVICE_NAME, SQLITE_VEC_DLL, WRAPPER_EXE, WRAPPER_XML,
+  CLOUDFLARED_EXE, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, HUB_EXE, PDF_CANVAS_DIR, RECOGNIZER_EXE, SERVICE_ACCOUNT, SERVICE_NAME, SQLITE_VEC_DLL, WRAPPER_EXE, WRAPPER_XML,
   addFirewallRule, defaultInstallDir, json, requireElevated, resolveDeps, serviceDataDir, serviceState, waitForHello,
 } from './common.js';
 import type { ExecResult, ResolvedDeps, ServiceDeps } from './common.js';
@@ -40,6 +40,13 @@ export function copyStagedFiles(sourceDir: string, installDir: string, options: 
   if (existsSync(path.join(source, SQLITE_VEC_DLL))) replace(SQLITE_VEC_DLL);
   // Ink recognition: the helper is built from source in the same build as the Hub, so it has no pin; it is copied like the Hub and found only from beside dude-devtools-hub.exe.
   if (existsSync(path.join(source, RECOGNIZER_EXE))) replace(RECOGNIZER_EXE);
+  // The PDF page renderer's native canvas (Milestone 986): a directory (the package and the platform addon), replaced as a whole; the render worker loads it only from beside dude-devtools-hub.exe.
+  const canvas = path.join(source, PDF_CANVAS_DIR);
+  if (existsSync(canvas)) {
+    rmSync(path.join(target, PDF_CANVAS_DIR), { recursive: true, force: true });
+    cpSync(canvas, path.join(target, PDF_CANVAS_DIR), { recursive: true });
+    copied.push(PDF_CANVAS_DIR);
+  }
   const web = path.join(source, 'service', 'web');
   if (existsSync(web)) {
     rmSync(path.join(target, 'service', 'web'), { recursive: true, force: true });

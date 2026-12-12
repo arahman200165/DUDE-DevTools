@@ -87,6 +87,11 @@ export interface AttachmentsService {
    * transaction that stored it, so what it queues is undone with it, and a listener that throws never fails the storing (the error is swallowed). The text-extraction job is queued through it.
    */
   onOriginalStored(listener: (event: { itemId: string; attachmentId: string; sha256: string }) => void): void;
+  /**
+   * Registers a listener for every `attachment` stored on a NOTE (32-SS4, Milestone 986, PD-230 amending PD-198): a file added to a note, a scan, a mail attachment. Same rules as `onOriginalStored`: it runs inside the
+   * transaction that stored it and a listener that throws never fails the storing. The text-extraction job (and through it recognition) is queued through it.
+   */
+  onNoteAttachmentStored(listener: (event: { itemId: string; attachmentId: string; sha256: string }) => void): void;
   /** Soft remove (an `original` is refused). Already trashed is a no-op. */
   trash(itemId: string, attachmentId: string, actor: SaveSphereActor): AttachmentRecord;
   /** Undo a trash. Not trashed is a no-op. */
@@ -127,9 +132,11 @@ export function createAttachmentsService(ctx: SaveSphereContext, deps: { items: 
   const { db } = ctx;
   const { items } = deps;
   const originalListeners: Array<(event: { itemId: string; attachmentId: string; sha256: string }) => void> = [];
+  const noteAttachmentListeners: Array<(event: { itemId: string; attachmentId: string; sha256: string }) => void> = [];
   function originalStored(itemType: string, role: AttachmentRole, itemId: string, attachmentId: string, sha256: string): void {
-    if (role !== 'original' || itemType !== 'file') return;
-    for (const listener of originalListeners) {
+    const listeners = role === 'original' && itemType === 'file' ? originalListeners : role === 'attachment' && itemType === 'note' ? noteAttachmentListeners : undefined;
+    if (listeners === undefined) return;
+    for (const listener of listeners) {
       try { listener({ itemId, attachmentId, sha256 }); } catch { /* a hook never fails the storing */ }
     }
   }
@@ -296,6 +303,7 @@ export function createAttachmentsService(ctx: SaveSphereContext, deps: { items: 
     },
 
     onOriginalStored(listener) { originalListeners.push(listener); },
+    onNoteAttachmentStored(listener) { noteAttachmentListeners.push(listener); },
 
     trash: (itemId, attachmentId, actor) => setTrashed(itemId, attachmentId, true, actor),
     restore: (itemId, attachmentId, actor) => setTrashed(itemId, attachmentId, false, actor),

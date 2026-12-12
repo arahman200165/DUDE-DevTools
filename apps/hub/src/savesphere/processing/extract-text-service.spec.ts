@@ -208,7 +208,7 @@ describe('the other types and the refusals', () => {
     expect(await readBlob(h, kinds.find((k) => k.item_id === code.itemId)!.output_sha256)).toContain('language: "ts"');
   }, 120_000);
 
-  it('skips images, audio, video, ZIP and binary files by their bytes and records nothing', async () => {
+  it('skips images, audio, video, ZIP and binary files by their bytes: only an image the OCR engine reads gets the awaiting marker (Milestone 986), the rest record nothing', async () => {
     const h = start();
     const png = await fileOf(h, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]), 'photo.pdf');
     const zip = await fileOf(h, Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(40, 1)]), 'report.docx');
@@ -219,7 +219,9 @@ describe('the other types and the refusals', () => {
       { state: 'skipped', code: 'image' }, { state: 'skipped', code: 'zip' }, { state: 'skipped', code: 'binary' }, { state: 'skipped', code: 'video' },
     ]);
     expect(h.extracted).toHaveLength(0);
-    for (const file of [png, zip, bin, video]) expect(artifacts(h, file.itemId)).toEqual([]);
+    for (const file of [zip, bin, video]) expect(artifacts(h, file.itemId)).toEqual([]);
+    expect(artifacts(h, png.itemId)).toMatchObject([{ kind: 'awaiting-text-recognition', state: 'ok', output_sha256: null }]);
+    expect(h.fx.items.get(png.itemId)).toMatchObject({ awaitingTextRecognition: true });
   });
 
   it('records a refused file (a bomb, a truncated PDF, too many pages) as a failed artifact with a closed code, and does not retry it', async () => {

@@ -14,11 +14,16 @@ import { createInkEngineRegistry } from './engine.js';
 import type { InkEngineRegistry } from './engine.js';
 import { IMAGE_LIMITS } from './image-limits.js';
 import { OcrEngineError, availabilityOf, createOcrEngineRegistry } from './ocr-engine.js';
+import { ocrProvenance } from './ocr-provenance.js';
 import type { OcrEngine, OcrEngineRegistry } from './ocr-engine.js';
 import {
   ACTIVE_INK_REASON_FALLBACK, ACTIVE_INK_REASON_WINDOWS, ACTIVE_OCR_REASON, KNOWN_PROCESSORS, NO_ENGINE_REASON, RECOGNITION_PIPELINE_VERSION, clipVersion, processorId, recognitionParamsHash,
 } from './processors.js';
 import type { RecognitionProvenance } from './processors.js';
+import { createOcrCoverage } from './ocr-coverage.js';
+import type { OcrCoverage, OcrCoverageDeps } from './ocr-coverage.js';
+import { createOcrPageJob } from './ocr-page-job.js';
+import type { PdfPageRenderer } from './pdf-page-renderer.js';
 import { RECOGNIZED_TEXT_KIND, createRecognitionArtifacts } from './recognition-artifacts.js';
 import type { RecognitionArtifacts } from './recognition-artifacts.js';
 import { readRecognitionSettings, writeRecognitionSettings } from './recognition-settings.js';
@@ -125,6 +130,10 @@ export interface RecognitionFrameworkDeps {
   cloudProviders?: readonly CloudRecognitionProvider[];
   /** Adds a job to the durable queue; without it the enqueue methods report `unavailable`. */
   enqueue?: (input: EnqueueInput) => { id: string; created: boolean };
+  /** The PDF page renderer (Milestone 986). Without it every page that is not a scan is recorded as "needs the rendering component". */
+  renderer?: PdfPageRenderer;
+  /** Specs: pacing and limits of the coverage's backfill and sweep. */
+  coverage?: Partial<Pick<OcrCoverageDeps, 'pauseMs' | 'stepItems' | 'queueCeiling' | 'budgetMs' | 'graceMs' | 'dwellMs'>>;
 }
 
 export interface RecognitionFramework {
@@ -132,6 +141,8 @@ export interface RecognitionFramework {
   readonly ocr: OcrEngineRegistry;
   readonly cloud: CloudSlot;
   readonly artifacts: RecognitionArtifacts;
+  /** The OCR coverage's backfill and sweep (Milestone 986). */
+  readonly coverage: OcrCoverage;
   status(): Promise<SaveSphereRecognitionStatus>;
   settings(): SaveSphereRecognitionSettings;
   updateSettings(input: unknown, actor: SaveSphereActor): SaveSphereRecognitionSettings;
@@ -159,6 +170,7 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
   const artifacts = createRecognitionArtifacts(ctx, { ...(deps.blobs === undefined ? {} : { blobs: deps.blobs }) });
   const cloud = createCloudSlot({ db, pageCap: () => readRecognitionSettings(db).cloudMonthlyPageCap, now: ctx.now, ...(deps.cloudProviders === undefined ? {} : { providers: deps.cloudProviders }) });
   const audit = (spec: Parameters<typeof auditEvent>[1]): void => commit(ctx, () => auditEvent(ctx, spec));
+  const pageJob = createOcrPageJob({ db, blobs: { open: (sha, range) => (deps.blobs === undefined ? Promise.reject(new Error('no blob store')) : deps.blobs.open(sha, range)) }, artifacts, renderer: deps.renderer, settings: () => readRecognitionSettings(db), now: ctx.now });
 
   // ---- status --------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -270,10 +282,7 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     if (row === undefined) return skipped('The image is gone.', { outcome: 'gone' });
     const settings = readRecognitionSettings(db);
     const processor = processorId('ocr', engine.kind);
-    const provenance = (at: number): RecognitionProvenance => ({
-      processor, processorVersion: clipVersion(engine.version), engine: engine.id, sourceSha256: row.sha, at: new Date(at).toISOString(),
-      paramsHash: recognitionParamsHash({ language: settings.language, threshold: settings.confidenceThreshold, pipeline: RECOGNITION_PIPELINE_VERSION, ...(engine.parameters ?? {}) }),
-    });
+    const provenance = (at: number): RecognitionProvenance => ocrProvenance(engine, settings, row.sha, at);
     const existing = db.prepare('SELECT state, processor, processor_version FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ?')
       .all(payload.itemId, row.sha, RECOGNIZED_TEXT_KIND) as unknown as Array<{ state: string; processor: string; processor_version: string }>;
     const same = existing.find((a) => a.processor === processor && a.processor_version === clipVersion(engine.version));
@@ -320,17 +329,22 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
         throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
       }
       if (kind === OCR_IMAGE_KIND) return recognizeImage(payload, selected.engine, signal);
-      auditOcrFailure(payload.itemId, kind, 'not-wired');
-      throw new RecognitionUnavailableError('not-wired', `The ${selected.identity} engine is registered, but reading a page is not built yet.`);
+      if (deps.blobs === undefined) throw new RecognitionUnavailableError('not-wired', 'Recognition results cannot be stored on this Hub.');
+      const outcome = await pageJob.recognizePage(payload as OcrPagePayload, selected.engine, signal);
+      if ('result' in outcome) return outcome.result;
+      // A crashed render child or OCR worker is not a property of the page: nothing was recorded, the job fails and the sweep queues the page again.
+      auditOcrFailure(payload.itemId, kind, 'engine-unavailable');
+      throw new RecognitionUnavailableError('engine-unavailable', outcome.crash === 'renderer' ? 'The page renderer stopped unexpectedly; the page was not read.' : 'The recognition worker stopped unexpectedly; the page was not read.');
     }
     if (kind === SAMSUNG_RECOVER_INK_KIND) {
       const payload = parseOcrImagePayload(payloadValue);
       if (isVaultItem(db, payload.itemId)) return skipped('A vault item is never recognized on the Hub.', { outcome: 'vault-skipped' });
       throw new RecognitionUnavailableError('not-wired', 'Recovering ink from a Samsung Notes PDF is not built yet.');
     }
-    parseBackfillPayload(payloadValue);
+    const backfill = parseBackfillPayload(payloadValue);
     if ((await ocr.select()) === undefined) throw new RecognitionUnavailableError('engine-unavailable', 'No text recognition engine is installed on this Hub yet.');
-    throw new RecognitionUnavailableError('not-wired', 'Re-running or back-filling recognition is not built yet.');
+    if (backfill.mode === 'backfill') return coverage.runBackfill(signal);
+    throw new RecognitionUnavailableError('not-wired', 'Re-running recognition (replacing text from another engine) is not built yet; the owner\'s re-run is a later milestone.');
   }
 
   // ---- the engine set ------------------------------------------------------------------------------------------------------------------------------------------------
@@ -388,8 +402,13 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     audit({ event: phase === 'started' ? 'savesphere.recognition-backfill-started' : 'savesphere.recognition-backfill-completed', actor, at: ctx.now(), dedupeKey: `recognition.backfill.${phase}:${ctx.newId()}`, detail });
   }
 
+  const coverage = createOcrCoverage({
+    ctx, blobs: { open: (sha) => (deps.blobs === undefined ? Promise.reject(new Error('no blob store')) : deps.blobs.open(sha)) }, ocr, enqueueImage: enqueueOcrImage, enqueuePage: enqueueOcrPage,
+    ...(deps.enqueue === undefined ? {} : { enqueue: deps.enqueue }), rendererAvailable: () => deps.renderer !== undefined, auditBackfill, ...deps.coverage,
+  });
+
   return {
-    ink, ocr, cloud, artifacts,
+    ink, ocr, cloud, artifacts, coverage,
     status,
     settings: () => readRecognitionSettings(db),
     updateSettings: (input, actor) => writeRecognitionSettings(ctx, input, actor),

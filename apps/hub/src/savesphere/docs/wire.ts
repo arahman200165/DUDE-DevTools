@@ -33,6 +33,7 @@ import type { ArchiveDeps, ArchiveService } from '../archive/archive-service.js'
 import { createReadableTextService } from '../processing/readable-text-service.js';
 import type { ReadableTextDeps, ReadableTextService } from '../processing/readable-text-service.js';
 import { createExtractTextService, extractTextJob } from '../processing/extract-text-service.js';
+import type { ExtractRecognitionHooks } from '../processing/extract-text-service.js';
 import { createPdfExportService } from '../pdf-export/export-service.js';
 import type { PdfExportDeps, PdfExportService } from '../pdf-export/export-service.js';
 import type { ExtractTextDeps, ExtractTextService } from '../processing/extract-text-service.js';
@@ -46,12 +47,13 @@ import type { ShortLinkDeps } from '../import/import-short-links.js';
 import { defaultImporterRegistry } from '../import/importers.js';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { createInkRecognitionService } from '../recognition/ink-recognition-service.js';
-import type { InkRecognitionService, InkRecognitionServiceDeps } from '../recognition/ink-recognition-service.js';
+import type { InkRecognitionService, InkRecognitionServiceDeps, RecognitionSweepResult } from '../recognition/ink-recognition-service.js';
+import type { PdfPageRenderer } from '../recognition/pdf-page-renderer.js';
 import { createInkEngineRegistry } from '../recognition/engine.js';
 import { createOcrEngineRegistry } from '../recognition/ocr-engine.js';
 import type { OcrEngineRegistry } from '../recognition/ocr-engine.js';
 import { createRecognitionFramework } from '../recognition/recognition-framework.js';
-import type { RecognitionFramework } from '../recognition/recognition-framework.js';
+import type { RecognitionFramework, RecognitionFrameworkDeps } from '../recognition/recognition-framework.js';
 import type { HistoryService } from '../history-service.js';
 import { createDocStore } from './doc-store.js';
 import type { DocStore, DocStoreOptions } from './doc-store.js';
@@ -167,6 +169,10 @@ export interface HubSaveSphereOptions extends Omit<DocServicesOptions, 'ctx' | '
     ocrEngines?: OcrEngineRegistry;
     /** Where a recognition result's text blob is stored (Milestone 983); without it a result cannot be recorded (the writer refuses) but everything else works. */
     blobs?: Pick<BlobStore, 'put' | 'open'>;
+    /** The PDF page renderer (Milestone 986); without it every page that is not a scan is recorded as "needs the rendering component". */
+    renderer?: PdfPageRenderer;
+    /** Specs: the coverage's pacing and limits. */
+    coverage?: RecognitionFrameworkDeps['coverage'];
   };
   /**
    * "Export annotated copy" (Milestone 980, PD-227): `blobs` reads the original and stores the copy, `export` is the child-process exporter (`createPdfExporter`) and `enqueue` the durable queue's. Without it there is no
@@ -214,6 +220,8 @@ export interface HubSaveSphere {
   recognition: InkRecognitionService | undefined;
   /** The recognition framework (Milestone 983, PD-229): engines, settings, the cloud slot, provenance, the queue entries for `ocr.*` and the owner's re-run; present whenever `recognition` is. */
   recognitionFramework: RecognitionFramework | undefined;
+  /** The one run of the `savesphere-recognition-sweep` timer: the handwriting sweep plus the OCR coverage's sweep (Milestone 986); present whenever `recognition` is. */
+  recognitionSweep: { sweep(): Promise<RecognitionSweepResult> } | undefined;
   /** The annotated-copy export's request, status and job logic (Milestone 980, PD-227); absent unless `pdfExport` was supplied. */
   pdfExport: PdfExportService | undefined;
 }
@@ -254,10 +262,14 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   const capture = createCaptureService(notes.ctx, { items: notes.items, attachments: notes.attachments, docs, onBookmarkCreated: (itemId) => linkFetch?.onBookmarkCreated(itemId) });
   linkFetch = createLinkFetchService(notes.ctx, { items: notes.items, capture, ...linkFetchOptions });
   const readableText = readableTextOptions === undefined ? undefined : createReadableTextService(notes.ctx, { ...readableTextOptions, settings: () => linkFetch.getSettings() });
-  const extractText = extractTextOptions === undefined ? undefined : createExtractTextService(notes.ctx, { blobs: extractTextOptions.blobs, ...(extractTextOptions.extract === undefined ? {} : { extract: extractTextOptions.extract }) });
+  // The recognition framework is built after this service (it needs the engines); the extraction job asks for it when it runs.
+  let recognitionHooks: ExtractRecognitionHooks | undefined;
+  const extractText = extractTextOptions === undefined ? undefined : createExtractTextService(notes.ctx, { blobs: extractTextOptions.blobs, recognition: () => recognitionHooks, ...(extractTextOptions.extract === undefined ? {} : { extract: extractTextOptions.extract }) });
   if (extractText !== undefined && extractTextOptions?.enqueue !== undefined) {
     const enqueue = extractTextOptions.enqueue;
     notes.attachments.onOriginalStored((event) => { enqueue(extractTextJob(event.attachmentId)); });
+    // Note attachments are extracted and recognized too (Milestone 986, PD-230 amending PD-198).
+    notes.attachments.onNoteAttachmentStored((event) => { enqueue(extractTextJob(event.attachmentId)); });
   }
   const archive = archiveOptions === undefined ? undefined : createArchiveService(notes.ctx, { ...archiveOptions, attachments: notes.attachments, linkFetch });
   const vault = machineKeys === undefined ? undefined : createVaultService(notes.ctx, { machineKeys, ...(vaultIdleMs === undefined ? {} : { idleMs: vaultIdleMs }) });
@@ -296,7 +308,17 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     ...(recognitionOptions.blobs === undefined ? {} : { blobs: recognitionOptions.blobs }),
     ocr: recognitionOptions.ocrEngines ?? createOcrEngineRegistry(),
     ...(recognitionOptions.enqueue === undefined ? {} : { enqueue: recognitionOptions.enqueue }),
+    ...(recognitionOptions.renderer === undefined ? {} : { renderer: recognitionOptions.renderer }),
+    ...(recognitionOptions.coverage === undefined ? {} : { coverage: recognitionOptions.coverage }),
   });
+  // The extraction job queues recognition through the framework (Milestone 986): an engine must be ready, and the entries are idempotent.
+  if (recognitionFramework !== undefined) {
+    recognitionHooks = {
+      ready: async () => (await recognitionFramework.ocr.select()) !== undefined,
+      enqueueImage: (itemId, attachmentId) => { recognitionFramework.enqueueOcrImage(itemId, attachmentId); },
+      enqueuePage: (itemId, attachmentId, page) => { recognitionFramework.enqueueOcrPage(itemId, attachmentId, page); },
+    };
+  }
   const recognition = recognitionOptions === undefined ? undefined : createInkRecognitionService({
     db, docs, audit: auditWriter, ...(now ? { now } : {}),
     ...(recognitionOptions.enqueue === undefined ? {} : { enqueue: recognitionOptions.enqueue }),
@@ -304,10 +326,17 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     ...(recognitionFramework === undefined ? {} : { observeEngines: async () => { await recognitionFramework.observeEngines(); } }),
     ...(recognitionOptions.engineTimeoutMs === undefined ? {} : { engineTimeoutMs: recognitionOptions.engineTimeoutMs }),
   });
+  // The `savesphere-recognition-sweep` timer runs the handwriting sweep and the OCR coverage's sweep (lost extraction and recognition jobs, orphaned text) in one run.
+  const recognitionSweep = recognition === undefined || recognitionFramework === undefined ? undefined : {
+    async sweep(): Promise<RecognitionSweepResult> {
+      const ink = await recognition.sweep();
+      try { return { ...ink, ocr: await recognitionFramework.coverage.sweep() }; } catch { return ink; }
+    },
+  };
   const pdfExport = pdfExportOptions === undefined ? undefined : createPdfExportService(notes.ctx, {
     docs, items: notes.items, attachments: notes.attachments, blobs: pdfExportOptions.blobs,
     ...(pdfExportOptions.enqueue === undefined ? {} : { enqueue: pdfExportOptions.enqueue }),
     ...(pdfExportOptions.export === undefined ? {} : { export: pdfExportOptions.export }),
   });
-  return { notes, docs, history, purge, capture, linkFetch, readableText, extractText, archive, vault, exports, imports, mail, mailIngest, gmail, graph, imap, importRuns, recognition, recognitionFramework, pdfExport };
+  return { notes, docs, history, purge, capture, linkFetch, readableText, extractText, archive, vault, exports, imports, mail, mailIngest, gmail, graph, imap, importRuns, recognition, recognitionFramework, recognitionSweep, pdfExport };
 }

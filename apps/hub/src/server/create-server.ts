@@ -131,6 +131,8 @@ import type { ImportRunService } from '../savesphere/import/import-run-service.j
 import { IMPORT_SWEEP_INTERVAL_MS, startImportSweep } from '../savesphere/import/import-sweep-job.js';
 import type { InkRecognitionService } from '../savesphere/recognition/ink-recognition-service.js';
 import { RECOGNITION_SWEEP_INTERVAL_MS, startRecognitionSweep } from '../savesphere/recognition/ink-recognition-job.js';
+import { RECOGNITION_BACKFILL_INTERVAL_MS, startRecognitionBackfill } from '../savesphere/recognition/recognition-backfill-job.js';
+import type { OcrCoverage } from '../savesphere/recognition/ocr-coverage.js';
 import type { RealtimeTimings } from '../realtime/realtime.js';
 import type { HubLoggerOptions } from './logger.js';
 import { AUDIT_PRUNE_INTERVAL_MS, audit, startAuditPruning } from '../security/audit.js';
@@ -283,6 +285,11 @@ export interface CreateHubServerOptions {
    * (it only queues `ink.recognize` jobs; the queue runs them). `sweepIntervalMs` and `sweepInitialDelayMs` are for specs.
    */
   saveSphereRecognition?: { service: Pick<InkRecognitionService, 'sweep'>; sweepIntervalMs?: number; sweepInitialDelayMs?: number };
+  /**
+   * The one-time OCR backfill's timer (32-SS4, Milestone 986, PD-230): `run` supplies the coverage of the recognition framework. With it the `savesphere-recognition-backfill` job exists; each tick queues the throttled, resumable
+   * `recognition.backfill` queue job while an engine is available and the walk is not finished. `intervalMs` and `initialDelayMs` are for specs.
+   */
+  saveSphereRecognitionBackfill?: { service: Pick<OcrCoverage, 'backfillTick'>; intervalMs?: number; initialDelayMs?: number };
   /** The recognition framework (32-SS4, Milestone 983, PD-229): `run` supplies the one built with the SaveSphere services. Its `/api/v1/savesphere/recognition` routes answer 409 `unavailable` without it. */
   saveSphereRecognitionFramework?: { service: RecognitionFramework };
   /** SaveSphere provisioning read model (32-SS1, Milestone 835): `run` supplies it; without it `GET /api/v1/provisioning` reports not provisioned. */
@@ -584,6 +591,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   let stopTrashMarking = (): void => undefined;
   let stopImportSweep = (): void => undefined;
   let stopRecognitionSweep = (): void => undefined;
+  let stopRecognitionBackfill = (): void => undefined;
   // Note history thinning (PD-165): registered only when SaveSphere storage exists; the first run waits for start-up to settle, then it runs daily.
   if (options.saveSphereHistory) jobs.register('savesphere-history-thin', options.saveSphereHistory.thinIntervalMs ?? HISTORY_THIN_INTERVAL_MS);
   // Trash expiry marking (PD-167): the same rule. The job only marks items purge-eligible; deletion is the owner's previewed, step-up purge.
@@ -592,6 +600,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   if (options.saveSphereImportRuns) jobs.register('savesphere-import-staging-sweep', options.saveSphereImportRuns.sweepIntervalMs ?? IMPORT_SWEEP_INTERVAL_MS);
   // Handwriting recognition sweep (PD-224): the same rule. It queues bounded, deduplicated `ink.recognize` jobs and deletes nothing.
   if (options.saveSphereRecognition) jobs.register('savesphere-recognition-sweep', options.saveSphereRecognition.sweepIntervalMs ?? RECOGNITION_SWEEP_INTERVAL_MS);
+  // The one-time OCR backfill (PD-230): the same rule. It queues one deduplicated job and deletes nothing.
+  if (options.saveSphereRecognitionBackfill) jobs.register('savesphere-recognition-backfill', options.saveSphereRecognitionBackfill.intervalMs ?? RECOGNITION_BACKFILL_INTERVAL_MS);
   app.addHook('onReady', async () => {
     if (options.saveSphereDocs) {
       stopDocSweeps = startDocSweeps(options.saveSphereDocs.store, {
@@ -631,6 +641,14 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
         onError: () => app.log.warn('The SaveSphere handwriting recognition sweep failed; it runs again at the next interval.'),
       });
     }
+    if (options.saveSphereRecognitionBackfill) {
+      stopRecognitionBackfill = startRecognitionBackfill(options.saveSphereRecognitionBackfill.service, {
+        ...(options.saveSphereRecognitionBackfill.intervalMs === undefined ? {} : { intervalMs: options.saveSphereRecognitionBackfill.intervalMs }),
+        ...(options.saveSphereRecognitionBackfill.initialDelayMs === undefined ? {} : { initialDelayMs: options.saveSphereRecognitionBackfill.initialDelayMs }),
+        job: jobs.handle('savesphere-recognition-backfill'),
+        onError: () => app.log.warn('The SaveSphere recognition backfill tick failed; it runs again at the next interval.'),
+      });
+    }
     stopCollabMaintenance = startCollabMaintenance({ db: options.hub.db, registry: collab, log: app.log, intervalMs: collabMaintenanceMs, job: jobs.handle('collab-maintenance') });
   });
   const stopObservingCommits = observeCanonicalCommits(options.hub.db, (event) => {
@@ -648,6 +666,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     stopTrashMarking();
     stopImportSweep();
     stopRecognitionSweep();
+    stopRecognitionBackfill();
     try { options.saveSphereDocs?.store.materializer.flush(); } catch { /* the start-up catch-up finishes what a failed flush left */ }
     app.hubEvents.off('environment-cleared', onEnvironmentCleared);
     collab.dispose();

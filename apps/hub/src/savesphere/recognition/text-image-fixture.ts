@@ -1,3 +1,5 @@
+import { deflateSync } from 'node:zlib';
+import { assemble } from '../processing/pdf-fixtures.js';
 import { encodeGrayPng } from './stroke-png.js';
 
 /**
@@ -44,9 +46,16 @@ const GLYPHS: Readonly<Record<string, readonly string[]>> = {
 };
 
 export interface TextImage { png: Buffer; width: number; height: number }
+export interface TextGray { pixels: Uint8Array; width: number; height: number }
 
 /** Renders `text` (A-Z, 0-9, space; other characters are drawn as blanks) at `scale` pixels per font pixel, black on white, with a margin of 3 glyph cells. */
 export function renderTextPng(text: string, scale = 7): TextImage {
+  const { pixels, width, height } = renderTextGray(text, scale);
+  return { png: encodeGrayPng(pixels, width, height), width, height };
+}
+
+/** The same picture as raw 8-bit gray pixels (a scanned PDF's image is built from them). */
+export function renderTextGray(text: string, scale = 7): TextGray {
   const lines = text.split('\n');
   const cell = 6 * scale;
   const margin = 3 * cell;
@@ -71,7 +80,7 @@ export function renderTextPng(text: string, scale = 7): TextImage {
   });
   // Blocky pixel-font squares read badly; two box blurs round the corners the way a scanned printout does.
   const smooth = blur(blur(pixels, width, height, Math.round(scale * 0.5)), width, height, Math.round(scale * 0.5));
-  return { png: encodeGrayPng(smooth, width, height), width, height };
+  return { pixels: smooth, width, height };
 }
 
 /** A separable box blur of radius `r` (both directions). */
@@ -161,4 +170,27 @@ export function strokesForText(text: string, height = 48): FixtureStroke[] {
     }
   });
   return strokes;
+}
+
+/**
+ * A PDF whose every page is one 8-bit gray image drawn over the whole page (a scan): the shape the scanned-page fast path reads without rendering (32-SS4, Milestone 986). `pageWidth` and `pageHeight` are in points.
+ * Built in code so no binary fixture is committed.
+ */
+export function buildScannedPdf(pages: readonly TextGray[], options: { pageWidth?: number; pageHeight?: number; coverage?: number } = {}): Buffer {
+  const pageWidth = options.pageWidth ?? 612;
+  const pageHeight = options.pageHeight ?? 792;
+  const fraction = options.coverage ?? 1;
+  const latin1 = (text: string): Buffer => Buffer.from(text, 'latin1');
+  const stream = (dict: string, data: Buffer): Buffer => Buffer.concat([latin1(`<< ${dict} /Length ${data.length} >>\nstream\n`), data, latin1('\nendstream')]);
+  const objects: Buffer[] = [Buffer.alloc(0), Buffer.alloc(0)];
+  const pageIds: number[] = [];
+  for (const [index, page] of pages.entries()) {
+    const imageId = objects.push(stream(`/Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, deflateSync(Buffer.from(page.pixels)))) ;
+    const content = latin1(`q ${pageWidth * fraction} 0 0 ${pageHeight * fraction} 0 0 cm /Im${index} Do Q\n`);
+    const contentId = objects.push(stream('', content));
+    pageIds.push(objects.push(latin1(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im${index} ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`)));
+  }
+  objects[0] = latin1('<< /Type /Catalog /Pages 2 0 R >>');
+  objects[1] = latin1(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>`);
+  return assemble(objects, 1);
 }

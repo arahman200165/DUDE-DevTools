@@ -31,6 +31,10 @@ export interface ItemView extends ItemRecord {
   snoozedUntil: string | null;
   /** Set (true) only when a text-extraction artifact says some pages await text recognition (Milestone 917, PD-198); omitted otherwise. */
   awaitingTextRecognition?: boolean;
+  /** With `awaitingTextRecognition` (Milestone 986, PD-230): why recognition has not produced text for the pages it tried. Omitted while the pages are only waiting. */
+  awaitingReason?: 'nothing-recognized' | 'page-not-rendered' | 'not-readable';
+  /** Set (true) only when a recognized page is below the owner's confidence threshold (Milestone 986, PD-230); omitted otherwise. */
+  lowConfidenceRecognition?: boolean;
 }
 
 export interface CreateItemInput {
@@ -283,6 +287,18 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       (collections.get(row.item_id) ?? collections.set(row.item_id, []).get(row.item_id)!).push(row.collection_id);
     }
     const awaiting = new Set((db.prepare(`SELECT DISTINCT item_id FROM derived_artifacts WHERE item_id IN (${marks}) AND kind = 'awaiting-text-recognition' AND state = 'ok'`).all(...ids) as unknown as { item_id: string }[]).map((row) => row.item_id));
+    // Recognition (Milestone 986): the low-confidence pages, and for an item still awaiting, the reason its tried pages gave (a page that needs the rendering component outranks a failure, which outranks an empty read).
+    const lowConfidence = new Set((db.prepare(`SELECT DISTINCT item_id FROM recognition_pages WHERE item_id IN (${marks}) AND state = 'low-confidence'`).all(...ids) as unknown as { item_id: string }[]).map((row) => row.item_id));
+    const reasons = new Map<string, NonNullable<ItemView['awaitingReason']>>();
+    if (awaiting.size > 0) {
+      const rank = { 'nothing-recognized': 1, 'not-readable': 2, 'page-not-rendered': 3 } as const;
+      for (const row of db.prepare(`SELECT item_id, state, reason FROM recognition_pages WHERE item_id IN (${marks}) AND state IN ('empty', 'failed', 'skipped')`).all(...ids) as unknown as { item_id: string; state: string; reason: string | null }[]) {
+        if (!awaiting.has(row.item_id)) continue;
+        const reason = row.state === 'skipped' ? (row.reason === 'needs-renderer' ? 'page-not-rendered' : undefined) : row.state === 'failed' ? 'not-readable' : 'nothing-recognized';
+        const prior = reasons.get(row.item_id);
+        if (reason !== undefined && (prior === undefined || rank[reason] > rank[prior])) reasons.set(row.item_id, reason);
+      }
+    }
     return rows.map((row) => ({
       id: row.id,
       type: row.type as ItemType,
@@ -304,6 +320,8 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       inboxReason: row.inbox_reason as InboxReason | null,
       snoozedUntil: row.snoozed_until,
       ...(awaiting.has(row.id) ? { awaitingTextRecognition: true } : {}),
+      ...(reasons.has(row.id) ? { awaitingReason: reasons.get(row.id)! } : {}),
+      ...(lowConfidence.has(row.id) ? { lowConfidenceRecognition: true } : {}),
     }));
   }
 

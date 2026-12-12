@@ -29,7 +29,11 @@ import type { DocumentExtraction } from './document-extract.js';
  * not retried until the version changes). An item holds at most one ok artifact (a new original replaces the old text, its passages and its blob reference in one transaction); a failed run on a NEW
  * original keeps the earlier text.
  *
- * Pages of a PDF with no text layer are flagged `awaiting-text-recognition` (recognition itself is 32-SS4). When at least one page is, a second row (kind `awaiting-text-recognition`, processor
+ * **Note attachments (32-SS4, Milestone 986, PD-230 amending PD-198).** The job also runs for a note's attachments (`onNoteAttachmentStored`): each source has its own artifacts (a note holds many files, so storing one never
+ * drops another's text), and an attachment whose item is a note is read exactly like a file item's original. After the text layer is read the job queues recognition (`ExtractRecognitionHooks`, idempotent, only when an engine is
+ * ready: the backfill and the sweep take the rest): a PDF's pages without a text layer go to `ocr.page`, an image (PNG, JPEG, BMP or GIF by its bytes) gets the awaiting marker and `ocr.image`. A failed enqueue never fails the job.
+ *
+ * Pages of a PDF with no text layer are flagged `awaiting-text-recognition` (recognition itself is 32-SS4: `savesphere/recognition/`). When at least one page is, a second row (kind `awaiting-text-recognition`, processor
  * `text-extract-pending`, no output) is the item-level flag the list shows as "awaiting text recognition"; recognition will resolve and remove it. It has the same lifetime as the text artifact.
  *
  * Outcomes are neutral and closed (the job result and `derived_artifacts.error` carry a code, never a message, a name or text).
@@ -55,8 +59,17 @@ export function extractTextJob(attachmentId: string): EnqueueInput {
   return { kind: EXTRACT_TEXT_KIND, payload: { attachmentId }, idempotencyKey: `${EXTRACT_TEXT_KIND}:${attachmentId}`, priority: 0, maxAttempts: EXTRACT_TEXT_MAX_ATTEMPTS };
 }
 
+/** What the extraction job needs of the recognition framework (Milestone 986): whether an engine is ready, and the idempotent queue entries. Every method may throw; the job never fails because of it. */
+export interface ExtractRecognitionHooks {
+  ready(): Promise<boolean>;
+  enqueueImage(itemId: string, attachmentId: string): void;
+  enqueuePage(itemId: string, attachmentId: string, page: number): void;
+}
+
 export interface ExtractTextDeps {
   blobs: Pick<BlobStore, 'put' | 'open'>;
+  /** The recognition framework's queue entries, a function because the framework is built after this service. Without it nothing is queued here (the sweep and the backfill still find the work). */
+  recognition?: () => ExtractRecognitionHooks | undefined;
   /** The child-process extractor (`createDocumentExtractor`). Without it the job reports that extraction is not set up. */
   extract?: DocumentExtractor;
 }
@@ -74,12 +87,19 @@ interface AttachmentRow {
   size: number;
   trashed_at: string | null;
   item_trashed_at: string | null;
+  item_type: string;
 }
 
 interface ArtifactRow {
   id: string;
   state: 'ok' | 'failed';
   output_sha256: string | null;
+}
+
+/** PNG, JPEG, BMP or GIF by the first bytes: the formats the OCR engine's header check reads. */
+function isReadableImage(b: Buffer): boolean {
+  return (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
+    || (b.length >= 15 && b[0] === 0x42 && b[1] === 0x4d && b[6] === 0 && b[7] === 0 && b[8] === 0 && b[9] === 0) || /^GIF8[79]a/.test(b.toString('latin1', 0, 6));
 }
 
 const sha256Hex = (data: Uint8Array | string): string => createHash('sha256').update(data).digest('hex');
@@ -145,18 +165,50 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
     }
   }
 
-  function recordFailure(itemId: string, source: string, code: DocumentFailureReason): void {
+  function recordFailure(itemId: string, source: string, code: DocumentFailureReason, itemType: string): void {
     commit(ctx, () => {
       if (db.prepare('SELECT 1 AS x FROM items WHERE id = ?').get(itemId) === undefined) return;
-      // A failed row of an older original goes; the earlier ok text (and its flag) stays until a new original succeeds.
-      for (const row of db.prepare('SELECT id FROM derived_artifacts WHERE item_id = ? AND processor = ? AND state = ?').all(itemId, TEXT_EXTRACT_PROCESSOR, 'failed') as unknown as Array<{ id: string }>) {
-        db.prepare('DELETE FROM derived_artifacts WHERE id = ?').run(row.id);
+      // A failed row of an older original goes; the earlier ok text (and its flag) stays until a new original succeeds. A note keeps the failed rows of its other files.
+      if (itemType !== 'note') {
+        for (const row of db.prepare('SELECT id FROM derived_artifacts WHERE item_id = ? AND processor = ? AND state = ?').all(itemId, TEXT_EXTRACT_PROCESSOR, 'failed') as unknown as Array<{ id: string }>) {
+          db.prepare('DELETE FROM derived_artifacts WHERE id = ?').run(row.id);
+        }
       }
       db.prepare(
         `INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, error, output_sha256, output_size, created_at)
          VALUES(?, ?, ?, ?, ?, ?, ?, 'failed', ?, NULL, NULL, ?)`,
       ).run(ctx.newId(), itemId, TEXT_EXTRACT_ARTIFACT_KIND, source, TEXT_EXTRACT_PROCESSOR, TEXT_EXTRACT_PROCESSOR_VERSION, paramsHash, code, iso(ctx.now()));
     });
+  }
+
+  const hooks = (): ExtractRecognitionHooks | undefined => { try { return deps.recognition?.(); } catch { return undefined; } };
+
+  /** The marker and the OCR job for an image attachment. Never throws. */
+  async function markImage(row: AttachmentRow): Promise<void> {
+    try {
+      const source = row.blob_sha256;
+      if (db.prepare("SELECT 1 AS x FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = 'recognized-text'").get(row.item_id, source) !== undefined) return; // read already (or failed): nothing is awaiting
+      if (db.prepare('SELECT 1 AS x FROM derived_artifacts WHERE item_id = ? AND source_sha256 = ? AND kind = ?').get(row.item_id, source, AWAITING_RECOGNITION_KIND) === undefined) {
+        commit(ctx, () => {
+          if (db.prepare('SELECT 1 AS x FROM attachments WHERE id = ? AND blob_sha256 = ? AND trashed_at IS NULL').get(row.id, source) === undefined) return;
+          db.prepare(
+            `INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, error, output_sha256, output_size, created_at)
+             VALUES(?, ?, ?, ?, ?, ?, ?, 'ok', NULL, NULL, NULL, ?)`,
+          ).run(ctx.newId(), row.item_id, AWAITING_RECOGNITION_KIND, source, AWAITING_RECOGNITION_PROCESSOR, TEXT_EXTRACT_PROCESSOR_VERSION, paramsHash, iso(ctx.now()));
+        });
+      }
+      const recognition = hooks();
+      if (recognition !== undefined && await recognition.ready()) recognition.enqueueImage(row.item_id, row.id);
+    } catch { /* the backfill and the sweep find it */ }
+  }
+
+  /** Queues `ocr.page` for each flagged page of a PDF. Never throws. */
+  async function queuePages(row: AttachmentRow, flags: readonly string[] | null): Promise<void> {
+    try {
+      const recognition = hooks();
+      if (recognition === undefined || flags === null || !(await recognition.ready())) return;
+      flags.forEach((flag, index) => { if (flag === 'awaiting-text-recognition') { try { recognition.enqueuePage(row.item_id, row.id, index + 1); } catch { /* the sweep tries again */ } } });
+    } catch { /* the backfill and the sweep find it */ }
   }
 
   const result = (state: 'done' | 'unchanged' | 'failed' | 'skipped' | 'gone', summary: string, data: Record<string, unknown> = {}): JobResult => ({ summary, data: { state, ...data } });
@@ -167,7 +219,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
     if (typeof attachmentId !== 'string' || attachmentId.length === 0 || attachmentId.length > 64) throw new PermanentJobError('The job payload "attachmentId" must be an attachment id.');
     if (deps.extract === undefined) return result('skipped', 'Text extraction is not set up on this Hub.', { code: 'unavailable' });
     const row = db.prepare(
-      `SELECT a.id AS id, a.item_id AS item_id, a.blob_sha256 AS blob_sha256, a.name AS name, a.size AS size, a.trashed_at AS trashed_at, i.trashed_at AS item_trashed_at
+      `SELECT a.id AS id, a.item_id AS item_id, a.blob_sha256 AS blob_sha256, a.name AS name, a.size AS size, a.trashed_at AS trashed_at, i.trashed_at AS item_trashed_at, i.type AS item_type
        FROM attachments a JOIN items i ON i.id = a.item_id WHERE a.id = ?`,
     ).get(attachmentId) as AttachmentRow | undefined;
     if (row === undefined || row.trashed_at !== null || row.item_trashed_at !== null) return result('gone', 'The file is gone; nothing to read.');
@@ -182,7 +234,11 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
       return result('failed', 'The file could not be read from storage.', { code: 'blob-missing' });
     }
     const detected = detectContentType(head, row.name, Number(row.size) > head.length);
-    if (detected.kind === 'no-text') return result('skipped', 'The file has no text to extract.', { code: detected.media });
+    if (detected.kind === 'no-text') {
+      // An image of a type the OCR engine reads (by its bytes) is "awaiting text recognition" from now on, and is queued when an engine is ready (Milestone 986).
+      if (detected.media === 'image' && isReadableImage(head)) await markImage(row);
+      return result('skipped', 'The file has no text to extract.', { code: detected.media });
+    }
     if (detected.kind === 'unsupported') return result('skipped', 'The file type is not supported.', { code: detected.reason });
     if (signal?.aborted === true) throw new Error('The job was interrupted; it will be retried.');
 
@@ -190,7 +246,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
     const extraction = await deps.extract({ open: (range) => deps.blobs.open(source, range), size: Number(row.size), type, ...(signal === undefined ? {} : { signal }) });
     if (!extraction.ok) {
       if (extraction.retryable && attempt < EXTRACT_TEXT_MAX_ATTEMPTS) throw new Error(`The file could not be processed (${extraction.reason}); it will be retried.`);
-      recordFailure(row.item_id, source, extraction.reason);
+      recordFailure(row.item_id, source, extraction.reason, row.item_type);
       return result('failed', `The text was not extracted (${extraction.reason}).`, { code: extraction.reason });
     }
 
@@ -209,7 +265,8 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
       const still = db.prepare('SELECT 1 AS x FROM attachments WHERE id = ? AND blob_sha256 = ?').get(row.id, source);
       if (still === undefined) return false;
       const now = ctx.now();
-      dropArtifacts(row.item_id, now, false);
+      // A file item holds one text at a time (a new original replaces the old); a note holds many files, each with its own text (Milestone 986).
+      if (row.item_type !== 'note') dropArtifacts(row.item_id, now, false);
       recordBlob(db, { sha256: stored.sha256, size: stored.size, now, created: stored.created });
       db.prepare(
         `INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, error, output_sha256, output_size, created_at)
@@ -226,6 +283,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
       return true;
     });
     if (!written) return result('gone', 'The file was removed while its text was read.');
+    if (awaiting > 0) await queuePages(row, document.pageFlags);
     return result('done', 'Saved the text of the file.', { artifact: artifactId, type: document.kind, passages: passages.length, truncated, size: stored.size, pages: document.pageCount, awaitingPages: awaiting });
   }
 

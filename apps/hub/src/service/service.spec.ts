@@ -91,6 +91,7 @@ describe('service install', () => {
     expect(readFileSync(path.join(f.installDir, 'vec0.dll'), 'utf8')).toBe('sqlite-vec-library'); // and so does the pinned sqlite-vec library, the only place the Hub loads it from (Milestone 854)
     expect(readFileSync(path.join(f.installDir, 'dude-recognizer.exe'), 'utf8')).toBe('ink-recognizer-helper'); // and the ink-recognizer helper, the only place the Hub looks for it (Milestone 984)
     expect(existsSync(path.join(f.installDir, 'service', 'web', 'index.html'))).toBe(true);
+    expect(readFileSync(path.join(f.installDir, 'pdf-canvas', 'node_modules', '@napi-rs', 'canvas', 'package.json'), 'utf8')).toBe('{"name":"@napi-rs/canvas"}'); // the PDF page renderer's native canvas side folder (Milestone 986)
     expect(readFileSync(path.join(f.installDir, 'DudeDevToolsHub.xml'), 'utf8')).toContain(`run --data-dir`);
     const paths = hubPaths(f.dataDir);
     expect(JSON.parse(readFileSync(paths.configFile, 'utf8'))).toEqual({ port: 48123, bind: 'loopback', webRoot: path.join(f.installDir, 'service', 'web') });
@@ -166,6 +167,7 @@ describe('service lifecycle', () => {
     expect(existsSync(path.join(f.installDir, 'cloudflared.exe'))).toBe(false);
     expect(existsSync(path.join(f.installDir, 'vec0.dll'))).toBe(false);
     expect(existsSync(path.join(f.installDir, 'dude-recognizer.exe'))).toBe(false);
+    expect(existsSync(path.join(f.installDir, 'pdf-canvas'))).toBe(false);
     expect(existsSync(hubPaths(f.dataDir).configFile)).toBe(true);
     expect(JSON.parse(f.out.join(''))).toMatchObject({ uninstalled: true, dataKept: true, dataDir: f.dataDir, registeredDevices: 3 });
     expect(f.err.join('')).toMatch(/3 registered devices/);

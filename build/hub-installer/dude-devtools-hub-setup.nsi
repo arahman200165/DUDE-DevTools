@@ -366,6 +366,7 @@ Section "Uninstall"
   Delete "$INSTDIR\DudeDevToolsHub.xml"
   Delete "$INSTDIR\DudeDevToolsHub.wrapper.log"
   RMDir /r "$INSTDIR\service"
+  RMDir /r "$INSTDIR\pdf-canvas"
   Delete "$INSTDIR\Uninstall DUDE-DevTools Hub.exe"
   RMDir "$INSTDIR"
 

@@ -27,3 +27,11 @@ Tesseract OCR (Apache License 2.0)
   model is committed at apps/hub/assets/tessdata/eng.traineddata and embedded with esbuild's binary loader) for the default text
   recognition engine of SaveSphere (Milestone 985). The licence text ships in node_modules/tesseract.js-core/LICENSE.
   Licensed under the Apache License, Version 2.0; you may obtain a copy at http://www.apache.org/licenses/LICENSE-2.0.
+
+Skia and @napi-rs/canvas (MIT; Skia under the BSD 3-Clause licence)
+  https://github.com/Brooooooklyn/canvas (@napi-rs/canvas 1.2.1, a Node-API binding of the Skia 2D graphics library, prebuilt per platform)
+  Copyright Brooooooklyn and the @napi-rs/canvas contributors; Skia is Copyright the Skia Authors and Google LLC.
+  Used by: apps/hub (the PDF page renderer of SaveSphere text recognition, Milestone 986). It is a native addon, so it cannot go inside
+  the single-executable Hub: the installer stages it as a per-platform side folder (pdf-canvas/node_modules/@napi-rs/canvas and the
+  platform package) beside the executable, like cloudflared and sqlite-vec, and the render worker loads it itself. Pages that are one
+  scanned image never touch it. The licence texts ship in node_modules/@napi-rs/canvas/LICENSE and the platform packages.

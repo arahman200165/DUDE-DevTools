@@ -2,7 +2,7 @@ import type {
   SaveSphereInboxBulkResponse, SaveSphereInboxCount, SaveSphereInboxEntry, SaveSphereInboxListOptions, SaveSphereInboxTab, SaveSphereInboxTriageRequest,
 } from '@dude-devtools/contracts/hub';
 import type { CaptureChannel } from '@dude-devtools/savesphere/capture';
-import { formatRelativeTime, itemTitle, TYPE_LABELS } from './savesphere-view-model';
+import { formatRelativeTime, itemTitle, recognitionFlags, TYPE_LABELS } from './savesphere-view-model';
 
 /**
  * The inbox's pure view model (32-SS3, Milestone 899, PD-183, PD-185): the tabs and filters and how they become a list query, a row for the list, the wording of a triage or snooze
@@ -111,7 +111,7 @@ export function toInboxRow(entry: SaveSphereInboxEntry, now: number): InboxRowMo
   const flags: string[] = [];
   if (item.trashedAt !== null && item.deletedEdit) flags.push('Edited after deletion');
   if (item.conflictOf !== null) flags.push('Conflict copy');
-  if (item.awaitingTextRecognition === true) flags.push('Awaiting text recognition');
+  flags.push(...recognitionFlags(item));
   const snoozed = item.snoozedUntil !== undefined && item.snoozedUntil !== null && Date.parse(item.snoozedUntil) > now ? item.snoozedUntil : null;
   return {
     id: item.id,
