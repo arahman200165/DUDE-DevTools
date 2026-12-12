@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "Portable SaveSphere infinite-canvas core: the element model on a nested-Y.Map element store (ink, text, shape, connector, image, card and frame elements), fractional z-order with a deterministic (z, ID) total order, the limits and their closed error codes, frames, connector bindings, affine transform and bounds helpers, and an rbush spatial index for culling and hit testing. No DOM; the renderer and the interaction layer live in the web app",
+  "description": "Portable SaveSphere infinite-canvas core: the element model on a nested-Y.Map element store (ink, text, shape, connector, image, card and frame elements), fractional z-order with a deterministic (z, ID) total order, the limits and their closed error codes, frames, connector bindings, affine transform and bounds helpers, and an rbush spatial index for culling and hit testing. No DOM at the package root; the browser renderer (tile layer, transient drag layer, DOM layer, pan and zoom) is the separate ./engine entry point",
   "files": [
     "dist"
   ],
@@ -13,6 +13,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./engine": {
+      "types": "./dist/engine/index.d.ts",
+      "import": "./dist/engine/index.js",
+      "default": "./dist/engine/index.js"
     },
     "./*": {
       "types": "./dist/*.d.ts",

@@ -8,7 +8,7 @@ const nodeOnly=new Set(['collab-protocol','sqlite-store','agent-pipe']);
 // Browser-only packages: may use document/window (the editor), but never Node built-ins, and only apps/web (and the mobile WebView bundle) may consume them.
 const browserOnly=new Set(['savesphere-editor']);
 // Browser-only directories inside an otherwise portable package: DOM allowed (never Node built-ins); no other file of the package may import them, so Node code that takes the package never pulls the DOM or pdf.js (Milestone 977).
-const browserOnlyDirs=[['savesphere-pdf','src/viewer/']];
+const browserOnlyDirs=[['savesphere-pdf','src/viewer/'],['savesphere-canvas','src/engine/']];
 const inBrowserOnlyDir=(pkg,file)=>browserOnlyDirs.some(([p,d])=>p===pkg&&file.replaceAll('\\','/').includes(`packages/${p}/${d}`));
 for(const app of ['web','desktop','collab-relay','device-agent','hub']){
  const manifest=JSON.parse(readFileSync(`apps/${app}/package.json`,'utf8'));
@@ -32,6 +32,7 @@ for(const app of ['web','desktop','collab-relay','device-agent','hub']){
    if(name==='@dude-devtools/savesphere-canvas'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-canvas (${imp.text})`);
    if(name==='@dude-devtools/savesphere-pdf'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-pdf (${imp.text})`);
    if(imp.text.startsWith('@dude-devtools/savesphere-pdf/')&&/^@dude-devtools\/savesphere-pdf\/(viewer|\*)(\/|$)/.test(imp.text)&&app!=='web')failures.push(`${file}: only web may import the browser-only @dude-devtools/savesphere-pdf/viewer entry (${imp.text})`);
+   if(imp.text.startsWith('@dude-devtools/savesphere-canvas/')&&/^@dude-devtools\/savesphere-canvas\/engine(\/|$)/.test(imp.text)&&app!=='web')failures.push(`${file}: only web may import the browser-only @dude-devtools/savesphere-canvas/engine entry (${imp.text})`);
    if(name==='@cantoo/pdf-lib'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/pdf-export/')))failures.push(`${file}: @cantoo/pdf-lib (the annotated-copy export, Milestone 980) may be imported only by apps/hub/src/savesphere/pdf-export/`);
    if(name==='tesseract.js-core'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/recognition/')))failures.push(`${file}: tesseract.js-core (the Tesseract OCR core, Milestone 985) may be imported only by apps/hub/src/savesphere/recognition/`);
    if(name==='@napi-rs/canvas'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/recognition/')))failures.push(`${file}: @napi-rs/canvas (the native canvas of the PDF page renderer, Milestone 986) may be loaded only by apps/hub/src/savesphere/recognition/`);

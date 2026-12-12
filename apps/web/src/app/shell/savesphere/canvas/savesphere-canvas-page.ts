@@ -1,0 +1,49 @@
+import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { itemTitle } from '../../../core/savesphere/savesphere-view-model';
+import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
+import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
+
+/**
+ * `/savesphere/:itemId/canvas` -- the canvas page (32-SS4, Milestone 991 part A, PD-233; inside shell exception #15, under the SaveSphere destination). A `canvas` item opens here: the page reads the item through `SaveSphereStore`
+ * like the detail and the PDF page do, says so when it is not a canvas, and hands the item to the lazy, read-only canvas view, which opens the item's document over the Hub document socket. Nothing here creates a
+ * canvas or offers one in a New menu (Milestone 994).
+ */
+@Component({
+  selector: 'app-savesphere-canvas-page',
+  imports: [RouterLink, SaveSphereCanvasViewComponent],
+  templateUrl: './savesphere-canvas-page.html',
+})
+export class SaveSphereCanvasPage {
+  protected readonly store = inject(SaveSphereStore);
+  private readonly route = inject(ActivatedRoute);
+
+  protected readonly itemId = toSignal(this.route.paramMap.pipe(map((params) => params.get('itemId'))), { initialValue: this.route.snapshot.paramMap.get('itemId') });
+
+  protected readonly title = computed(() => {
+    const item = this.store.detailItem();
+    return item === null ? 'Canvas' : itemTitle(item);
+  });
+  protected readonly itemLoaded = computed(() => this.store.detailItem()?.id === this.itemId() && this.store.detailStatus() === 'loaded');
+  /** What the page says instead of the canvas: still loading, an error, or an item that is not a canvas. */
+  protected readonly blocked = computed(() => {
+    if (this.store.detailStatus() === 'error') return { kind: 'error' as const, text: this.store.detailError()?.message ?? 'The item could not be loaded.' };
+    if (!this.itemLoaded()) return { kind: 'loading' as const, text: 'Loading the canvas…' };
+    if (this.store.detailItem()?.type !== 'canvas') return { kind: 'not-canvas' as const, text: 'This item is not a canvas.' };
+    return null;
+  });
+
+  constructor() {
+    effect(() => {
+      const id = this.itemId();
+      if (id !== null) untracked(() => { if (this.store.detailItem()?.id !== id || this.store.detailStatus() === 'error') void this.store.openItem(id); });
+    });
+  }
+
+  protected reloadItem(): void {
+    const id = this.itemId();
+    if (id !== null) void this.store.openItem(id);
+  }
+}

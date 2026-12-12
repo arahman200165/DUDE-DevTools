@@ -26,6 +26,7 @@
     "@dude-devtools/domain": "*",
     "@dude-devtools/persistence": "*",
     "@dude-devtools/savesphere": "*",
+    "@dude-devtools/savesphere-canvas": "*",
     "@dude-devtools/savesphere-doc": "*",
     "@dude-devtools/savesphere-editor": "*",
     "@dude-devtools/savesphere-ink": "*",

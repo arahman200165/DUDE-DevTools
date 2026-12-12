@@ -1,0 +1,33 @@
+<section class="flex h-full flex-col" aria-labelledby="savesphere-canvas-heading" data-testid="savesphere-canvas-page">
+  <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-border px-3 py-2">
+    <div class="min-w-0">
+      @if (itemId(); as id) {
+        <a [routerLink]="['/savesphere', id]" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-canvas-back">&larr; Back to the item</a>
+      }
+      <h1 id="savesphere-canvas-heading" class="truncate text-sm font-semibold tracking-wide text-text">{{ title() }}</h1>
+    </div>
+  </header>
+
+  <div class="min-h-0 flex-1">
+    @if (blocked(); as b) {
+      <div class="p-3 text-ui" [class]="b.kind === 'loading' ? 'text-text-muted' : b.kind === 'error' ? 'text-error' : 'text-text'" [attr.role]="b.kind === 'loading' ? 'status' : 'alert'" data-testid="savesphere-canvas-blocked" [attr.data-kind]="b.kind">
+        <p>{{ b.text }}</p>
+        @if (b.kind === 'error') {
+          <button type="button" class="dude-chip dude-chip-on mt-1" (click)="reloadItem()">Retry</button>
+        }
+      </div>
+    } @else {
+      @if (itemId(); as id) {
+        @defer (on immediate) {
+          <app-savesphere-canvas-view [itemId]="id" />
+        } @placeholder {
+          <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-canvas-loading">Loading the canvas…</p>
+        } @loading {
+          <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-canvas-loading">Loading the canvas…</p>
+        } @error {
+          <p class="p-3 text-ui text-error" role="alert" data-testid="savesphere-canvas-load-error">The canvas viewer could not be loaded. Check your connection, then reload the page.</p>
+        }
+      }
+    }
+  </div>
+</section>

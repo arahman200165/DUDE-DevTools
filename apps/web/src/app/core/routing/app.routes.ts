@@ -102,6 +102,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch],
         loadComponent: withLoadFallback('SaveSpherePdfPage', () => import('../../shell/savesphere/savesphere-pdf-page/savesphere-pdf-page').then((m) => m.SaveSpherePdfPage)),
       },
+      // The canvas page (Milestone 991, PD-233): a lazy, read-only page under the item. Reached by direct route only until a canvas can be created from a New menu (Milestone 994).
+      {
+        path: 'savesphere/:itemId/canvas',
+        canMatch: [saveSphereAvailableMatch],
+        loadComponent: withLoadFallback('SaveSphereCanvasPage', () => import('../../shell/savesphere/canvas/savesphere-canvas-page').then((m) => m.SaveSphereCanvasPage)),
+      },
       {
         path: 'savesphere/:itemId',
         canMatch: [saveSphereAvailableMatch],
