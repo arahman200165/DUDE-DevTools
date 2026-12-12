@@ -1,5 +1,5 @@
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSphereReplicaOpResult, SaveSphereTag,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereTag,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind } from '@dude-devtools/savesphere/doc-kinds';
 import type { PassageFieldKind } from '@dude-devtools/savesphere/item';
@@ -48,7 +48,7 @@ export interface ReplicaItem {
 }
 
 /** What the Hub returns for the feed's entity references (`POST /replica/entities`; refs it cannot return are `missing` and simply absent here). */
-export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark';
+export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages';
 export interface ReplicaEntityRef {
   kind: ReplicaEntityKind;
   id: string;
@@ -61,6 +61,8 @@ export interface ReplicaEntities {
   attachments?: readonly SaveSphereAttachment[];
   /** Bookmark rows keyed by `itemId`; the Hub sends the list only when a `bookmark` reference was asked for (Milestone 898). */
   bookmarks?: readonly SaveSphereBookmark[];
+  /** The derived passages of the `passages` references asked for (Milestone 988, PD-232); an item with none left is absent (the Hub answers it `missing`); absent when none was asked. */
+  passages?: readonly SaveSphereReplicaItemPassages[];
 }
 
 /** The URL fields of a bookmark item as the Hub holds them (a replica mirror of the `bookmarks` row). */
@@ -68,7 +70,7 @@ export type ReplicaBookmark = SaveSphereBookmark;
 
 export interface ReplicaFeedEntry {
   seq: number;
-  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark';
+  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages';
   entityId: string;
   op: 'upsert' | 'delete';
   revision: number;
@@ -176,7 +178,8 @@ export interface SearchHit {
   item: ReplicaItem;
   score: number;
   titleRanges: Array<{ start: number; end: number }>;
-  snippet: { blockId: string; kind: string; text: string; ranges: Array<{ start: number; end: number }> } | null;
+  /** `attachmentId`: for a derived passage (`ocr`, `annotation`) the Hub fed, the PDF or image the text was found in, when known (PD-232). */
+  snippet: { blockId: string; kind: string; text: string; ranges: Array<{ start: number; end: number }>; attachmentId?: string } | null;
 }
 
 export interface SearchPage {

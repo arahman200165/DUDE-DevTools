@@ -41,9 +41,9 @@ const insertItem = (db: NodeSql, id: string, over: { type?: string; title?: stri
 };
 
 describe('mobile migration 3 (Milestone 898): bookmark type, inbox fields, bookmarks', () => {
-  it('is the third migration (the schema is now at version 4, see migration 4 below)', () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(4);
-    expect(MOBILE_MIGRATIONS).toHaveLength(4);
+  it('is the third migration (the schema is now at version 5, see migrations 4 and 5 below)', () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(5);
+    expect(MOBILE_MIGRATIONS).toHaveLength(5);
   });
 
   it('rebuilds items keeping every row, rid, column value, index, FTS entry and trigger', async () => {
@@ -158,12 +158,12 @@ describe('mobile migration 4 (Milestone 967, PD-218): document kinds, doc_id and
     return db;
   };
 
-  it('raises the version to 4 and is the fourth migration', async () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(4);
-    expect(MOBILE_MIGRATIONS).toHaveLength(4);
+  it('raises the version to 5 (migration 4 is the fourth, migration 5 adds derived passages) and is the fourth migration', async () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(5);
+    expect(MOBILE_MIGRATIONS).toHaveLength(5);
     const db = seedVersion3();
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(4);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
     expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
   });
 
@@ -235,5 +235,23 @@ describe('mobile migration 4 (Milestone 967, PD-218): document kinds, doc_id and
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(3);
     expect(await db.all("SELECT item_id FROM docs ORDER BY item_id")).toEqual([{ item_id: 'n1' }, { item_id: 'n2' }]);
     expect(await db.all("SELECT sql FROM sqlite_master WHERE name = 'items'")).toEqual([expect.objectContaining({ sql: expect.stringMatching(/IN \('note', 'file', 'bookmark'\)/) })]);
+  });
+});
+
+describe('mobile migration 5 (Milestone 988, PD-232): derived passages', () => {
+  it('adds origin, page and attachment_id to passages, keeps existing rows as note-derived and keeps the index finding them', async () => {
+    const db = new NodeSql(); opened.push(db);
+    for (const sql of MOBILE_MIGRATIONS.slice(0, 4)) db.db.exec(sql);
+    db.db.exec('PRAGMA user_version=4');
+    insertItem(db, 'n1', { title: 'Alpha note' });
+    db.db.prepare("INSERT INTO passages(item_id, block_id, kind, text) VALUES('n1', 'b1', 'paragraph', 'pelican census')").run();
+    await migrateMobileDatabase(db);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
+    expect(await db.all('SELECT block_id, origin, page, attachment_id FROM passages')).toEqual([{ block_id: 'b1', origin: 'doc', page: 0, attachment_id: null }]);
+    expect(await db.all("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'pelican'")).toHaveLength(1);
+    await db.run("INSERT INTO passages(item_id, block_id, kind, text, origin, page, attachment_id) VALUES('n1', 'p4.art1', 'ocr', 'osprey tally', 'feed', 4, 'att1')");
+    expect(await db.all("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'osprey'")).toHaveLength(1);
+    await expect(db.run("INSERT INTO passages(item_id, block_id, kind, text, origin) VALUES('n1', 'x', 'ocr', 't', 'other')")).rejects.toThrow(/CHECK/);
+    expect(await db.all("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'passages_item_origin'")).toHaveLength(1);
   });
 });

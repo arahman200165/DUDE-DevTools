@@ -1,6 +1,7 @@
 import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_OFFSET, SEARCH_QUERY_MAX } from './query';
 import { itemTitle, itemFlags, TYPE_LABELS } from './item-model';
 import type { SearchHit, SearchOptions, SearchPage } from './types';
+import { passageWhereLabel } from '@dude-devtools/savesphere/derived-passages';
 
 /**
  * The Android search box (32-SS2, Milestone 880): input to a replica query, hits to rows with structured highlights. FTS5 runs on this device (`MobileReplica.search`), so
@@ -60,7 +61,12 @@ export interface SearchRowModel {
 /** The passage kinds that say where a hit is (PD-232); text kinds (paragraph, heading, ...) need no label. Closed: any other kind is not shown. */
 const WHERE_LABELS: ReadonlyMap<string, string> = new Map([['ink', 'in handwriting'], ['ocr', 'in a scan'], ['annotation', 'in an annotation']]);
 
-export const whereLabel = (kind: string): string | null => WHERE_LABELS.get(kind) ?? null;
+/** `in a scan, page 4` / `in an annotation, page 2` for a derived passage whose block ID names a page (the portable `passageWhereLabel`, Milestone 988); the plain labels otherwise. */
+export function whereLabel(kind: string, blockId?: string): string | null {
+  const plain = WHERE_LABELS.get(kind) ?? null;
+  if (plain === null || blockId === undefined || (kind !== 'ocr' && kind !== 'annotation')) return plain;
+  return `in ${passageWhereLabel(kind, blockId)}`;
+}
 
 export function toSearchRow(hit: SearchHit): SearchRowModel {
   const plainTitle = itemTitle(hit.item);
@@ -68,7 +74,7 @@ export function toSearchRow(hit: SearchHit): SearchRowModel {
   const title = hit.item.title.trim() === '' ? [{ text: plainTitle, match: false }] : segments(hit.item.title, hit.titleRanges);
   const snippet = hit.snippet === null ? null : segments(hit.snippet.text, hit.snippet.ranges);
   const flags = itemFlags(hit.item);
-  const where = hit.snippet === null ? null : whereLabel(hit.snippet.kind);
+  const where = hit.snippet === null ? null : whereLabel(hit.snippet.kind, hit.snippet.blockId);
   const spoken = [plainTitle, TYPE_LABELS[hit.item.type], ...flags, ...(hit.snippet === null ? [] : [`match${where === null ? '' : ' ' + where}: ${hit.snippet.text}`])];
   return { id: hit.item.id, title, typeLabel: TYPE_LABELS[hit.item.type], flags, snippet, where, blockId: hit.snippet?.blockId ?? null, accessibilityLabel: spoken.join(', ') };
 }

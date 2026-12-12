@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '@dude-devtools/sqlite-store';
+import { noteDerivedPassagesChanged } from '../replica-passages.js';
 
 /**
  * Derived passages in the full-text index (32-SS3, Milestone 896 part B, PD-190, PD-198). The text a processor extracts from an item's original (here: the readable text of a bookmark's page)
@@ -92,10 +93,14 @@ export function replaceDerivedPassages(db: Db, itemId: string, artifactId: strin
 
 /** Removes the derived passages of one artifact: its snapshot passages (`block_id` the artifact) and its `ocr` passages (`block_id` ends with `.<artifactId>`). */
 export function deleteDerivedPassages(db: Db, itemId: string, artifactId: string): void {
+  const hadOcr = db.prepare(`SELECT 1 AS x FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ? AND kind = ? AND substr(block_id, instr(block_id, '.') + 1) = ?`)
+    .get(itemId, DERIVED_ORDINAL_BASE, ANNOTATION_ORDINAL_BASE, OCR_PASSAGE_KIND, artifactId) !== undefined;
   db.prepare(
     `DELETE FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ?
        AND (block_id = ? OR (kind = ? AND substr(block_id, instr(block_id, '.') + 1) = ?))`,
   ).run(itemId, DERIVED_ORDINAL_BASE, ANNOTATION_ORDINAL_BASE, artifactId, OCR_PASSAGE_KIND, artifactId);
+  // A replica is fed `ocr` passages only (PD-232): removing a snapshot artifact's rows is not a feed event.
+  if (hadOcr) noteDerivedPassagesChanged(db, itemId);
 }
 
 /** The page anchor of an `ocr` passage: `p<page>.<artifactId>` for a PDF page (numbered from 1), `img.<artifactId>` for a single image (page 0). */
@@ -104,9 +109,11 @@ export const ocrPassageBlockId = (artifactId: string, page: number): string => (
 /** Replaces the `ocr` passages of ONE page of an artifact with `passages` (text only). Run inside the transaction that records the page. */
 export function replaceOcrPagePassages(db: Db, itemId: string, artifactId: string, page: number, passages: readonly string[]): void {
   const blockId = ocrPassageBlockId(artifactId, page);
-  db.prepare('DELETE FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ? AND kind = ? AND block_id = ?').run(itemId, DERIVED_ORDINAL_BASE, ANNOTATION_ORDINAL_BASE, OCR_PASSAGE_KIND, blockId);
+  const removed = Number(db.prepare('DELETE FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ? AND kind = ? AND block_id = ?').run(itemId, DERIVED_ORDINAL_BASE, ANNOTATION_ORDINAL_BASE, OCR_PASSAGE_KIND, blockId).changes);
   const last = db.prepare('SELECT MAX(ordinal) AS m FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ?').get(itemId, DERIVED_ORDINAL_BASE, ANNOTATION_ORDINAL_BASE) as { m: number | null };
   const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
   let ordinal = last.m === null ? DERIVED_ORDINAL_BASE : Number(last.m) + 1;
   for (const text of passages) insert.run(itemId, ordinal++, blockId, OCR_PASSAGE_KIND, text, sha256Hex(text));
+  // One `passages` feed row per change (PD-232), none when the page had nothing before and has nothing now.
+  if (removed > 0 || passages.length > 0) noteDerivedPassagesChanged(db, itemId);
 }

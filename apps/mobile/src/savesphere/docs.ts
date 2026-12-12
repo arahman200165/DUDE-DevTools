@@ -76,7 +76,8 @@ export async function appendLocalUpdate(ctx: ReplicaContext, target: DocTarget, 
 
 async function writeDerived(c: SqlConnection, ctx: ReplicaContext, itemId: string, derived: DerivedData): Promise<void> {
   if (derived.passages.length > DERIVED_LIMITS.passages || derived.links.length > DERIVED_LIMITS.links) throw new ReplicaError('limit', 'Too many passages or links for one document.');
-  await c.run('DELETE FROM passages WHERE item_id = ?', itemId);
+  // Only the rows this device derived from the body: the Hub-fed derived passages (`origin = 'feed'`, Milestone 988) belong to the feed.
+  await c.run("DELETE FROM passages WHERE item_id = ? AND origin = 'doc'", itemId);
   for (const p of derived.passages) {
     if (typeof p.text !== 'string' || p.text.length > DERIVED_LIMITS.passageChars || p.text.length === 0) continue;
     await c.run('INSERT INTO passages(item_id, block_id, kind, text) VALUES(?, ?, ?, ?)', itemId, p.blockId, p.kind, p.text);

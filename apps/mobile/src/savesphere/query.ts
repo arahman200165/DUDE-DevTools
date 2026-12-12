@@ -135,12 +135,15 @@ export async function searchItems(db: SqlConnection, q: string, options: SearchO
     if (item === undefined) continue;
     let snippet: SearchHit['snippet'] = null;
     if (hit.passageId !== null) {
-      const row = await db.first<{ block_id: string; kind: string; s: string }>(
-        `SELECT p.block_id AS block_id, p.kind AS kind, snippet(passages_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
+      const row = await db.first<{ block_id: string; kind: string; attachment_id: string | null; s: string }>(
+        `SELECT p.block_id AS block_id, p.kind AS kind, p.attachment_id AS attachment_id, snippet(passages_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
          FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid WHERE passages_fts MATCH ? AND passages_fts.rowid = CAST(? AS INTEGER)`,
         match, hit.passageId,
       );
-      if (row !== null) { const parsed = parseHighlighted(row.s); snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges }; }
+      if (row !== null) {
+        const parsed = parseHighlighted(row.s);
+        snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges, ...(row.attachment_id === null ? {} : { attachmentId: row.attachment_id }) };
+      }
     }
     const rid = (await db.first<{ rid: number }>('SELECT rid FROM items WHERE item_id = ?', hit.itemId))?.rid;
     const title = rid === undefined ? null : await db.first<{ h: string }>(`SELECT highlight(items_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}') AS h FROM items_fts WHERE items_fts MATCH ? AND rowid = CAST(? AS INTEGER)`, match, rid);
@@ -298,6 +301,6 @@ export interface PassageRow {
  * (Milestone 881): native code never decodes the Yjs bytes. Insertion order is block order because `replaceDerived` writes a document's passages in one pass.
  */
 export async function listPassages(db: SqlConnection, itemId: string): Promise<PassageRow[]> {
-  return (await db.all<{ block_id: string; kind: string; text: string }>('SELECT block_id, kind, text FROM passages WHERE item_id = ? ORDER BY id', itemId))
+  return (await db.all<{ block_id: string; kind: string; text: string }>("SELECT block_id, kind, text FROM passages WHERE item_id = ? AND origin = 'doc' ORDER BY id", itemId))
     .map((r) => ({ blockId: r.block_id, kind: r.kind, text: r.text }));
 }

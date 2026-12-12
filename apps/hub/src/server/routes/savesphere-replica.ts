@@ -15,6 +15,7 @@ import type { BlobStore } from '../../blobs/blob-store.js';
 import { deviceConsents } from '../../collab/collab-consent.js';
 import { loadBookmarks } from '../../savesphere/capture/bookmark-rows.js';
 import { readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
+import { loadReplicaPassages } from '../../savesphere/replica-passages.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import { docRefOf } from '../../savesphere/docs/doc-store.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
@@ -263,7 +264,7 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
     async (request, reply) => guarded(reply, () => {
       const notes = options.notes();
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
-      const wanted: Record<SaveSphereReplicaEntityRef['kind'], string[]> = { item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [] };
+      const wanted: Record<SaveSphereReplicaEntityRef['kind'], string[]> = { item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [] };
       for (const ref of request.body.refs) if (!wanted[ref.kind].includes(ref.id)) wanted[ref.kind].push(ref.id);
       const body: EntitiesResponse = { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] };
       const gone = (kind: SaveSphereReplicaEntityRef['kind'], id: string): void => void body.missing.push({ kind, id });
@@ -298,6 +299,12 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
         const rows = loadBookmarks(notes.ctx, wanted.bookmark);
         body.bookmarks = [];
         for (const id of wanted.bookmark) { const v = rows.get(id); if (v === undefined || !replicable(id)) gone('bookmark', id); else body.bookmarks.push(v); }
+      }
+      // The derived passages of an item (Milestone 988, PD-232): its CURRENT bounded `ocr` and `annotation` text, only for an item a replica may hold (a vault id has no `items` row, so it is missing like an unknown one).
+      if (wanted.passages.length > 0) {
+        const { found, missing } = loadReplicaPassages(notes.ctx.db, wanted.passages);
+        body.passages = found;
+        for (const id of missing) gone('passages', id);
       }
       return reply.code(200).send(body);
     }),

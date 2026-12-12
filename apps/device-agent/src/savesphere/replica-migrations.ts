@@ -24,6 +24,10 @@ import type { Migration } from '@dude-devtools/sqlite-store';
  * rebuilds `docs`, `doc_updates` and `doc_pending` keyed by `doc_id` with a closed `kind` (`note-body`, `canvas`, `pdf-annotations`). Every existing row becomes a `note-body` whose `doc_id` is
  * `'note-body:' || item_id` (`noteBodyDocId` in `@dude-devtools/savesphere` is the one TypeScript statement of the rule; the migration spec pins them together). `item_id` stays on all three
  * tables (the owning item, for item purge and the save-state tally); on `docs` it is NULL only for a `pdf-annotations` document whose attachment this replica has not received yet.
+ *
+ * Migration 4 (32-SS4, Milestone 988, PD-232): derived passages. `passages` gains `origin` (`doc`: derived on this device from a note body, replaced by every local derive; `feed`: fed by the Hub, kinds `ocr` and
+ * `annotation` only, replaced wholesale per item by the `passages` feed kind), `page` (1-based, 0 for a single image or a note passage) and `attachment_id` (the PDF or image the text was found in, or NULL). The FTS table and its
+ * triggers are untouched: the new columns are not indexed, so a feed passage is found by the same `passages_fts` as note text. Existing rows are `doc` rows.
  */
 export const REPLICA_MIGRATIONS: readonly Migration[] = [
   {
@@ -392,6 +396,18 @@ INSERT INTO doc_pending_v3(doc_id, item_id, local_id, op_id, bytes, state, reaso
 DROP TABLE doc_pending;
 ALTER TABLE doc_pending_v3 RENAME TO doc_pending;
 CREATE INDEX doc_pending_item ON doc_pending (item_id);
+`,
+  },
+  {
+    version: 4,
+    name: 'replica-derived-passages',
+    // A build that only knows version 3 would let a local note derive delete the fed passages (it replaces every row of the item) and could not label a hit: it must not open this database.
+    minReaderVersion: 4,
+    sql: `
+ALTER TABLE passages ADD COLUMN origin TEXT NOT NULL DEFAULT 'doc' CHECK (origin IN ('doc', 'feed'));
+ALTER TABLE passages ADD COLUMN page INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE passages ADD COLUMN attachment_id TEXT;
+CREATE INDEX passages_item_origin ON passages (item_id, origin);
 `,
   },
 ];

@@ -75,7 +75,10 @@ export function filterTrashed<T extends { readonly trashedAt: string | null }>(r
 
 export const localToHit = (hit: SaveSphereLocalSearchHit): SaveSphereSearchHit => ({
   item: localToItem(hit.item), score: hit.score, titleRanges: hit.titleRanges.map((r) => ({ start: r.start, end: r.end })),
-  snippet: hit.snippet === null ? null : { blockId: hit.snippet.blockId, kind: hit.snippet.kind, text: hit.snippet.text, ranges: hit.snippet.ranges.map((r) => ({ start: r.start, end: r.end })) },
+  snippet: hit.snippet === null ? null : {
+    blockId: hit.snippet.blockId, kind: hit.snippet.kind, text: hit.snippet.text, ranges: hit.snippet.ranges.map((r) => ({ start: r.start, end: r.end })),
+    ...(hit.snippet.attachmentId === undefined ? {} : { attachmentId: hit.snippet.attachmentId }),
+  },
 });
 
 export const DEFAULT_LIST_LIMIT = 50;

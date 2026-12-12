@@ -132,7 +132,7 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
   const byId = new Map(hydrateItems(db, rows).map((it) => [it.id, it]));
 
   const snippetStmt = db.prepare(
-    `SELECT p.block_id AS block_id, p.kind AS kind, snippet(passages_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
+    `SELECT p.block_id AS block_id, p.kind AS kind, p.attachment_id AS attachment_id, snippet(passages_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
      FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid WHERE passages_fts MATCH ? AND passages_fts.rowid = CAST(? AS INTEGER)`,
   );
   const titleStmt = db.prepare(`SELECT highlight(items_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}') AS h FROM items_fts WHERE items_fts MATCH ? AND rowid = CAST(? AS INTEGER)`);
@@ -144,8 +144,11 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
     if (item === undefined) continue;
     let snippet: SearchHit['snippet'] = null;
     if (hit.passageId !== null) {
-      const row = snippetStmt.get(match, hit.passageId) as { block_id: string; kind: string; s: string } | undefined;
-      if (row !== undefined) { const parsed = parseHighlighted(row.s); snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges }; }
+      const row = snippetStmt.get(match, hit.passageId) as { block_id: string; kind: string; attachment_id: string | null; s: string } | undefined;
+      if (row !== undefined) {
+        const parsed = parseHighlighted(row.s);
+        snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges, ...(row.attachment_id === null ? {} : { attachmentId: row.attachment_id }) };
+      }
     }
     const rid = (rowid.get(hit.itemId) as { rid: number } | undefined)?.rid;
     const title = rid === undefined ? undefined : (titleStmt.get(match, rid) as { h: string } | undefined);

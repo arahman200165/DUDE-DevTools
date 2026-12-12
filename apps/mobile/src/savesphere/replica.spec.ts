@@ -56,13 +56,13 @@ async function seed(replica: MobileReplica, items: SaveSphereItem[]): Promise<vo
   await replica.applyFeedPage(page(items.map((it, i) => entry(i + 1, 'item', it.id))), { items });
 }
 
-describe('migration 2, 3 and 4', () => {
+describe('migration 2, 3, 4 and 5', () => {
   it('applies on a fresh database, re-applies without change and refuses a downgrade', async () => {
     const { db } = await setup();
-    expect(MOBILE_SCHEMA_VERSION).toBe(4);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(4);
+    expect(MOBILE_SCHEMA_VERSION).toBe(5);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(4);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
     const names = "'bookmarks','replica_state','items','collections','item_collections','tags','item_tags','links','attachments','blobs','docs','doc_updates','doc_pending','outbox_ops','passages','passages_fts','items_fts'";
     expect(await db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${names})`)).toHaveLength(17);
     expect(await db.first('SELECT budget_bytes FROM replica_state WHERE id = 1')).toEqual({ budget_bytes: 2 * 1024 * 1024 * 1024 });
@@ -77,7 +77,7 @@ describe('migration 2, 3 and 4', () => {
     for (const t of ['bookmarks', 'passages_fts', 'items_fts', 'passages', 'items', 'replica_state', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops']) await db.exec(`DROP TABLE ${t}`);
     await db.exec('PRAGMA user_version=1');
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(4);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
     expect(await store.favoriteRepository(context.id).list()).toHaveLength(1);
     expect(await db.first('SELECT COUNT(*) AS n FROM items')).toEqual({ n: 0 });
   });
@@ -657,5 +657,52 @@ describe('bookmarks and the inbox (Milestone 898)', () => {
     await replica.applyFeedPage(page([entry(1, 'item', 'b1'), entry(2, 'bookmark', 'b1')]), { items: [hubItem('b1', { type: 'bookmark' })], bookmarks: [bookmark('b1')] });
     await replica.reset({ discardPending: true });
     expect(await db.first('SELECT COUNT(*) AS n FROM bookmarks')).toEqual({ n: 0 });
+  });
+});
+
+describe('derived passages in the feed (Milestone 988, PD-232)', () => {
+  const passage = (kind: 'ocr' | 'annotation', blockId: string, text: string, page: number, attachmentId: string | null = 'att1') => ({ kind, blockId, text, page, attachmentId });
+  const fed = (itemId: string, ...passages: ReturnType<typeof passage>[]) => ({ itemId, passages, truncated: false });
+
+  it('asks for the passages of an item, applies them wholesale and finds scan and annotation text offline with kind, page anchor and attachment', async () => {
+    const { replica } = await setup();
+    await seed(replica, [hubItem('f1', { type: 'file', title: 'Folder' })]);
+    const p = page([entry(2, 'passages', 'f1')]);
+    expect(await replica.feedRefs(p.entries, 1)).toEqual([{ kind: 'passages', id: 'f1' }]);
+    await replica.applyFeedPage(p, { passages: [fed('f1', passage('annotation', 'p1.c9', 'pelican nest', 2), passage('ocr', 'p4.art1', 'osprey tally', 4))] });
+    const ocr = (await replica.search('osprey')).results[0];
+    expect(ocr?.item.id).toBe('f1');
+    expect(ocr?.snippet).toMatchObject({ blockId: 'p4.art1', kind: 'ocr', attachmentId: 'att1' });
+    expect((await replica.search('pelican')).results[0]?.snippet).toMatchObject({ kind: 'annotation', blockId: 'p1.c9' });
+    // A later answer replaces the whole set, and a delete row removes it.
+    await replica.applyFeedPage(page([entry(3, 'passages', 'f1', 'upsert', 2)]), { passages: [fed('f1', passage('ocr', 'p4.art1', 'heron count', 4))] });
+    expect((await replica.search('osprey')).results).toEqual([]);
+    expect((await replica.search('heron')).results).toHaveLength(1);
+    await replica.applyFeedPage(page([entry(4, 'passages', 'f1', 'delete', 3)]), {});
+    expect((await replica.search('heron')).results).toEqual([]);
+  });
+
+  it('keeps passages the note derive wrote, drops an unknown item, an unmatched kind and anything over the bounds, and removes them with the item', async () => {
+    const { replica, db } = await setup();
+    await seed(replica, [hubItem('n1', { title: 'Note' })]);
+    await replica.applyFeedPage(page([entry(2, 'passages', 'n1'), entry(3, 'passages', 'ghost')]), {
+      passages: [fed('n1', passage('ocr', 'p1.art1', 'scanned words', 1), passage('ocr', 'bogus', 'bad anchor', 1)), fed('ghost', passage('ocr', 'p1.art1', 'ghost words', 1))],
+    });
+    expect((await replica.search('scanned')).results).toHaveLength(1);
+    expect((await replica.search('ghost')).results).toEqual([]);
+    expect((await replica.search('bad')).results).toEqual([]);
+    expect(await db.first("SELECT COUNT(*) AS n FROM passages WHERE origin = 'feed'")).toEqual({ n: 1 });
+    // The doc-derived rows are a separate origin: a feed replace never removes them.
+    await db.run("INSERT INTO passages(item_id, block_id, kind, text) VALUES('n1', 'b1', 'paragraph', 'body text')");
+    await replica.applyFeedPage(page([entry(4, 'passages', 'n1', 'upsert', 2)]), { passages: [fed('n1', passage('ocr', 'p2.art1', 'second scan', 2))] });
+    expect(await db.all("SELECT block_id, origin FROM passages ORDER BY block_id")).toEqual([{ block_id: 'b1', origin: 'doc' }, { block_id: 'p2.art1', origin: 'feed' }]);
+    // Hostile bounds: a passage over the per-passage cap is dropped whole, and no more than the passage cap is kept.
+    const many = [passage('ocr', 'p1.huge', 'x'.repeat(5000), 1), ...Array.from({ length: 450 }, (_, i) => passage('ocr', `p${i + 1}.art1`, `w${i}`, i + 1))];
+    await replica.applyFeedPage(page([entry(5, 'passages', 'n1', 'upsert', 3)]), { passages: [fed('n1', ...many)] });
+    expect(await db.first("SELECT COUNT(*) AS n FROM passages WHERE origin = 'feed'")).toEqual({ n: 400 });
+    expect(await db.first("SELECT COUNT(*) AS n FROM passages WHERE block_id = 'p1.huge'")).toEqual({ n: 0 });
+    // A purge removes everything.
+    await replica.applyFeedPage(page([entry(6, 'item', 'n1', 'delete')]), {});
+    expect(await db.first('SELECT COUNT(*) AS n FROM passages')).toEqual({ n: 0 });
   });
 });

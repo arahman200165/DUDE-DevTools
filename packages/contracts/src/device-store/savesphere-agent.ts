@@ -74,7 +74,8 @@ export interface SaveSphereLocalAttachment {
 export interface SaveSphereLocalRange { start: number; end: number }
 export interface SaveSphereLocalSearchHit {
   item: SaveSphereLocalItem; score: number; titleRanges: SaveSphereLocalRange[];
-  snippet: { blockId: string; kind: string; text: string; ranges: SaveSphereLocalRange[] } | null;
+  /** `attachmentId` (Milestone 988, PD-232): for an `ocr` or `annotation` passage the Hub fed, the PDF or image the text was found in, when known. */
+  snippet: { blockId: string; kind: string; text: string; ranges: SaveSphereLocalRange[]; attachmentId?: string } | null;
 }
 export interface SaveSphereLocalSearchPage { results: SaveSphereLocalSearchHit[]; nextOffset: number | null }
 

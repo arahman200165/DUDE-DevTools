@@ -82,6 +82,11 @@ export const SaveSphereSearchSnippet = Type.Object({
   kind: Type.String({ minLength: 1, maxLength: 32 }),
   text: Type.String(),
   ranges: Type.Array(SaveSphereHighlightRange),
+  /**
+   * For a passage of kind `ocr` or `annotation` (Milestone 988, PD-232): the PDF or image attachment the text was found in, so a result can open it at the page the `blockId` names
+   * (`passageAnchor` in `@dude-devtools/savesphere`). Absent for every other kind, and absent (not null) when the Hub could not tell which attachment (an annotation of an item with several PDF layers).
+   */
+  attachmentId: Type.Optional(Type.String({ pattern: SAVESPHERE_ID_PATTERN })),
 });
 export type SaveSphereSearchSnippet = Static<typeof SaveSphereSearchSnippet>;
 

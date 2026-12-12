@@ -88,8 +88,11 @@ export type SaveSphereUpdateStatus = (typeof SAVESPHERE_UPDATE_STATUSES)[number]
  * A `bookmark` row (32-SS3, Milestone 898, PD-182) is an upsert of a bookmark item's URL fields: its id is the ITEM's id and its `revision` the item's revision at that time (the
  * bookmark has none of its own, and a fetch or archive state change does not move the item). It is written when the bookmark is created and whenever a Hub job changes its
  * row; a replica reads the body through `POST /replica/entities` with kind `bookmark`. It carries no tombstone: the item's own tombstone (a purge) removes the bookmark row.
+ * A `passages` row (32-SS4, Milestone 988, PD-232) says an item's DERIVED passages moved (the `ocr` text a recognition engine read, the `annotation` text of its PDF layers): its id is the ITEM's id and its
+ * `revision` counts the item's passage changes. An `upsert` means "read them again" through `POST /replica/entities` with kind `passages`, which answers the whole current bounded set (a replica replaces
+ * what it holds); a `delete` means the item has none left. Never written for the vault. A purge needs no row of its own: the item's tombstone removes the passages.
  */
-export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark'] as const;
+export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages'] as const;
 export type SaveSphereFeedEntityKind = (typeof SAVESPHERE_FEED_ENTITY_KINDS)[number];
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { OWNER_PRINCIPAL } from '../attachments-fixture.js';
+import { readFeed } from '../change-feed.js';
+import { loadReplicaPassages } from '../replica-passages.js';
 import { OWNER } from '../notes-fixture.js';
 import { extractDocumentText } from '../processing/document-extract.js';
 import type { DocumentExtractor, DocumentRequest } from '../processing/document-extractor.js';
@@ -171,6 +173,23 @@ describe('what OCR covers: every source type ends as searchable ocr passages (Mi
     expect(pageRows(w, itemId).map((r) => r.state)).toEqual(['recognized', 'recognized', 'recognized']);
     expect(markers(w, itemId)).toBe(0);
     expect(events(w, 'ocr-completed')).toHaveLength(1);
+  }, 60_000);
+
+  it('each OCR path feeds the replica (Milestone 988, PD-232): an image and a scanned PDF page become passages rows and a bounded answer with the page and the attachment', async () => {
+    const w = start({ renderer: inProcessRenderer({ n: 0 }) });
+    const image = await w.h.file(renderTextPng('HARBOUR LEDGER 1984', 5).png, 'scan.png');
+    const scan = await w.h.file(buildScannedPdf([renderTextGray('ONE', 4), renderTextGray('TWO', 4)]), 'scan.pdf');
+    await w.drain();
+    const fed = (itemId: string) => readFeed(w.h.fx.db, 0, 1000).entries.filter((e) => e.entityKind === 'passages' && e.entityId === itemId);
+    expect(fed(image.itemId).map((e) => e.op)).toEqual(['upsert']);
+    expect(fed(scan.itemId).map((e) => e.op)).toEqual(['upsert', 'upsert']);
+    const answer = loadReplicaPassages(w.h.fx.db, [image.itemId, scan.itemId]);
+    expect(answer.missing).toEqual([]);
+    const byItem = new Map(answer.found.map((f) => [f.itemId, f.passages]));
+    expect(byItem.get(image.itemId)).toMatchObject([{ kind: 'ocr', page: 0, attachmentId: image.attachmentId, text: expect.stringContaining('quokka') }]);
+    expect(byItem.get(scan.itemId)!.map((p) => [p.kind, p.page, p.attachmentId])).toEqual([['ocr', 1, scan.attachmentId], ['ocr', 2, scan.attachmentId]]);
+    // The Hub search agrees: the hit names the same attachment for the jump.
+    expect(w.h.fx.search.search({ q: 'charlie' }).results[0]!.snippet).toMatchObject({ kind: 'ocr', blockId: expect.stringMatching(/^p2\./), attachmentId: scan.attachmentId });
   }, 60_000);
 
   it('the pages of a PDF attachment of a note', async () => {

@@ -189,10 +189,37 @@ export type SaveSphereReplicaFeedResponse = Static<typeof SaveSphereReplicaFeedR
 export const SAVESPHERE_REPLICA_ENTITIES_MAX = 100;
 /**
  * The kinds a feed row can ask for bodies of. A `member` or `item-tag` row is read through its item (the item row carries both sets); a `doc` row through the document routes.
- * A `bookmark` row (Milestone 898) names the bookmark item's id and is answered in `bookmarks`.
+ * A `bookmark` row (Milestone 898) names the bookmark item's id and is answered in `bookmarks`. A `passages` row (Milestone 988) names an item's id and is answered in `passages`.
  */
-export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark'] as const;
+export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages'] as const;
 export type SaveSphereReplicaEntityKind = (typeof SAVESPHERE_REPLICA_ENTITY_KINDS)[number];
+
+/** The derived passage kinds a replica is fed (PD-232): recognized text of scans and images, and annotation text. `ink` is derived on the replica, never fed. */
+export const SAVESPHERE_REPLICA_PASSAGE_KINDS = ['ocr', 'annotation'] as const;
+
+/**
+ * One fed passage: text only, with its anchor. `page` is 1-based (0 for a single image); `attachmentId` names the PDF or image the text was found in, or null when the Hub could not tell
+ * (an annotation of an item with several PDF layers: the viewer opens the item's PDF). No region: the engines report none yet.
+ */
+export const SaveSphereReplicaPassage = Type.Object({
+  kind: strEnum(SAVESPHERE_REPLICA_PASSAGE_KINDS),
+  blockId: Type.String({ minLength: 1, maxLength: 64 }),
+  text: Type.String({ minLength: 1, maxLength: 4000 }),
+  page: Type.Integer({ minimum: 0, maximum: 100_000 }),
+  attachmentId: Type.Union([Id, Type.Null()]),
+}, { additionalProperties: false });
+export type SaveSphereReplicaPassage = Static<typeof SaveSphereReplicaPassage>;
+
+/**
+ * The CURRENT derived passages of one item, bounded (at most 400 passages and 262,144 characters; `truncated` says something was left out). A replica replaces what it holds for the item with this
+ * list. Annotation passages come first, then scan passages by page.
+ */
+export const SaveSphereReplicaItemPassages = Type.Object({
+  itemId: Id,
+  passages: Type.Array(SaveSphereReplicaPassage, { maxItems: 400 }),
+  truncated: Type.Boolean(),
+}, { additionalProperties: false });
+export type SaveSphereReplicaItemPassages = Static<typeof SaveSphereReplicaItemPassages>;
 
 export const SaveSphereReplicaEntityRef = Type.Object({ kind: strEnum(SAVESPHERE_REPLICA_ENTITY_KINDS), id: Id }, { additionalProperties: false });
 export type SaveSphereReplicaEntityRef = Static<typeof SaveSphereReplicaEntityRef>;
@@ -221,6 +248,11 @@ export const SaveSphereReplicaEntitiesResponse = Type.Object({
    * for one still parses the answer. A bookmark whose item is gone, or that is not a bookmark, is in `missing`; a bookmark of a trashed item is returned (its item row carries `trashedAt`).
    */
   bookmarks: Type.Optional(Type.Array(SaveSphereBookmark)),
+  /**
+   * The derived passages asked for with kind `passages` (Milestone 988, PD-232), one entry per item that has some. Present ONLY when at least one `passages` reference was sent. An item with no
+   * derived passages left, an id that is gone and any vault id are in `missing` (a replica then removes what it holds).
+   */
+  passages: Type.Optional(Type.Array(SaveSphereReplicaItemPassages)),
   missing: Type.Array(SaveSphereReplicaEntityRef),
 }, { additionalProperties: false });
 export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaEntitiesResponse>;

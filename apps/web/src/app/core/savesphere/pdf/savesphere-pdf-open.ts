@@ -15,3 +15,23 @@ export const pdfViewerRoute = (itemId: string, attachmentId: string): string[] =
  */
 export const canOpenInPdfViewer = (row: Pick<AttachmentRowModel, 'mediaType' | 'trashed' | 'local' | 'downloadHref'>): boolean =>
   isPdfMediaType(row.mediaType) && !row.trashed && (row.local === null ? row.downloadHref !== null : row.local.canOpen);
+
+/** Where a search result opens the viewer (Milestone 988, PD-232): a 1-based page and, for an annotation hit, the annotation to select (outline) once the layer is open. */
+export interface PdfJump {
+  readonly page: number;
+  readonly annotationId: string | null;
+}
+
+const JUMP_PAGE_RE = /^[1-9][0-9]{0,4}$/;
+const JUMP_ANNOTATION_RE = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** The viewer URL's query for a jump: `?page=<n>` and `&annotation=<id>`. Never carries text, only a number and an opaque ID. */
+export const pdfJumpQuery = (jump: PdfJump): Record<string, string> => ({ page: String(jump.page), ...(jump.annotationId === null ? {} : { annotation: jump.annotationId }) });
+
+/** Reads a jump from the viewer URL's query, strictly: a page that is not a plain whole number from 1 and an annotation ID that is not a plain identifier are ignored (the PDF just opens at its start). */
+export function pdfJumpFromQuery(get: (name: string) => string | null): PdfJump | null {
+  const page = get('page');
+  if (page === null || !JUMP_PAGE_RE.test(page)) return null;
+  const annotation = get('annotation');
+  return { page: Number(page), annotationId: annotation !== null && JUMP_ANNOTATION_RE.test(annotation) ? annotation : null };
+}

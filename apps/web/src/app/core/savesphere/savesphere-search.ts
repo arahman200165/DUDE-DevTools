@@ -1,4 +1,6 @@
 import type { SaveSphereHighlightRange, SaveSphereSearchHit, SaveSphereSearchOptions } from '@dude-devtools/contracts/hub';
+import { passageJump, passageWhereLabel } from '@dude-devtools/savesphere';
+import { pdfJumpQuery, pdfViewerRoute } from './pdf/savesphere-pdf-open';
 import type { SaveSphereFilters } from './savesphere-filters';
 import { UNTITLED, toItemRow, type ItemRowModel } from './savesphere-view-model';
 
@@ -80,8 +82,17 @@ export interface SearchSnippetModel {
   readonly segments: readonly TextSegment[];
   /** The block that holds the passage; it travels as the link fragment, and the editor scrolls to it and marks it when the note opens (`blockIdFromUrl`). */
   readonly blockId: string;
-  /** Where in the note the passage is (`heading`, `code`, ...), or null for plain paragraphs. */
+  /** Where the passage is (`heading`, `code`, ...; `handwriting`; `a scan, page 4`; `an annotation, page 2`), or null for plain paragraphs. The template shows it as "in <label>". */
   readonly kindLabel: string | null;
+}
+
+/** Where a result link goes: the item (at a block, as before) or, for a scan or annotation hit with a known PDF, the viewer at the page (Milestone 988, PD-232). */
+export interface SearchHitLink {
+  readonly commands: readonly string[];
+  readonly queryParams: Readonly<Record<string, string>> | null;
+  readonly fragment: string | null;
+  /** True when the link opens the PDF viewer at a page. */
+  readonly opensPdf: boolean;
 }
 
 export interface SearchHitRowModel {
@@ -92,13 +103,16 @@ export interface SearchHitRowModel {
   readonly snippet: SearchSnippetModel | null;
   /** The block anchor of a passage hit, or null for a title hit. */
   readonly fragment: string | null;
+  readonly link: SearchHitLink;
 }
 
 /** Closed passage kinds that read better than their identifier (the label is shown as "in <label>"): handwriting, and the derived-text kinds PD-232 adds. */
 const KIND_LABELS: ReadonlyMap<string, string> = new Map([['ink', 'handwriting'], ['ocr', 'a scan'], ['annotation', 'an annotation']]);
 
 /** The passage kinds that are worth naming; a paragraph is the default and needs no label. */
-export function snippetKindLabel(kind: string): string | null {
+export function snippetKindLabel(kind: string, blockId?: string): string | null {
+  // A scan or an annotation says its page when the block ID carries one ("a scan, page 4").
+  if (blockId !== undefined && (kind === 'ocr' || kind === 'annotation')) return passageWhereLabel(kind, blockId);
   const named = KIND_LABELS.get(kind);
   if (named !== undefined) return named;
   const clean = kind.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
@@ -110,10 +124,23 @@ export function toSearchHitRow(hit: SaveSphereSearchHit, now: number): SearchHit
   const titleSegments: readonly TextSegment[] = hit.item.title.trim() === '' ? [{ text: UNTITLED, mark: false }] : textSegments(hit.item.title, hit.titleRanges);
   const snippet: SearchSnippetModel | null = hit.snippet === null
     ? null
-    : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind) };
+    : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind, hit.snippet.blockId) };
   const titleHit = hit.titleRanges.length > 0;
   const match: MatchKind = titleHit && snippet !== null ? 'both' : snippet !== null ? 'body' : 'title';
-  return { item: row, titleSegments, match, matchLabel: MATCH_LABELS[match], snippet, fragment: snippet?.blockId ?? null };
+  return { item: row, titleSegments, match, matchLabel: MATCH_LABELS[match], snippet, fragment: snippet?.blockId ?? null, link: hitLink(hit) };
+}
+
+/**
+ * Where a result opens. A note passage, a handwriting block and a title hit open the item (the note scrolls to the block). A scan or annotation passage of a PDF the Hub named opens the viewer at the page, with
+ * the annotation selected for an annotation hit; a single image (no page) and an annotation of an item with several PDF layers (no attachment named) open the item, which still shows the file.
+ */
+export function hitLink(hit: SaveSphereSearchHit): SearchHitLink {
+  const snippet = hit.snippet;
+  const itemLink: SearchHitLink = { commands: ['/savesphere', hit.item.id], queryParams: null, fragment: snippet?.blockId ?? null, opensPdf: false };
+  if (snippet === null) return itemLink;
+  const jump = passageJump(snippet.kind, snippet.blockId, snippet.attachmentId);
+  if (jump === null || jump.attachmentId === null || jump.page < 1) return itemLink;
+  return { commands: pdfViewerRoute(hit.item.id, jump.attachmentId), queryParams: pdfJumpQuery({ page: jump.page, annotationId: jump.annotationId }), fragment: null, opensPdf: true };
 }
 
 /** The block ID a result link jumps to: the fragment of an in-app URL (`/savesphere/<id>#<blockId>`), or null when there is none or it is not decodable text. */

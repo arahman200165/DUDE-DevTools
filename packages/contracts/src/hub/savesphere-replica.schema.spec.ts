@@ -4,7 +4,7 @@ import { HUB_AUDIT_EVENTS } from './audit.js';
 import {
   HUB_SAVESPHERE_REPLICA_PATH, HUB_SAVESPHERE_REPLICA_PATHS, SAVESPHERE_REPLICA_BUDGET_LIMITS, SAVESPHERE_REPLICA_CATEGORY, SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES,
   SAVESPHERE_REPLICA_OPS_MAX, SAVESPHERE_REPLICA_REJECT_REASONS, SaveSphereReplicaBudget, SaveSphereReplicaBudgetRequest, SaveSphereReplicaConfirmRequest,
-  SAVESPHERE_REPLICA_ENTITIES_MAX, SAVESPHERE_REPLICA_ENTITY_KINDS, SaveSphereReplicaEmptyRequest, SaveSphereReplicaEntitiesRequest, SaveSphereReplicaEntitiesResponse, SaveSphereReplicaFeedQuery, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpResult, SaveSphereReplicaOpsRequest,
+  SAVESPHERE_REPLICA_ENTITIES_MAX, SAVESPHERE_REPLICA_ENTITY_KINDS, SaveSphereReplicaEmptyRequest, SaveSphereReplicaEntitiesRequest, SaveSphereReplicaItemPassages, SaveSphereReplicaPassage, SaveSphereReplicaEntitiesResponse, SaveSphereReplicaFeedQuery, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpResult, SaveSphereReplicaOpsRequest,
   SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaPreviewQuery, SaveSphereReplicaState, saveSphereReplicaBlobPath, saveSphereReplicaItemDocPath,
   saveSphereReplicaItemDocUpdatesPath,
 } from './savesphere-replica.schema.js';
@@ -119,5 +119,19 @@ describe('SaveSphere replica contracts (Milestone 876)', () => {
     }
     expect(Value.Check(SaveSphereReplicaEntitiesResponse, { items: [], collections: [], tags: [], links: [], attachments: [], missing: [ref('item'), ref('link')] })).toBe(true);
     expect(Value.Check(SaveSphereReplicaEntitiesResponse, { items: [], collections: [], tags: [], links: [], attachments: [] })).toBe(false);
+  });
+  it('answers derived passages (Milestone 988, PD-232): text only, the closed ocr and annotation kinds, a page and an attachment', () => {
+    const passage = { kind: 'ocr', blockId: 'p4.art', text: 'scanned words', page: 4, attachmentId: ID };
+    expect(Value.Check(SaveSphereReplicaPassage, passage)).toBe(true);
+    expect(Value.Check(SaveSphereReplicaPassage, { ...passage, kind: 'annotation', attachmentId: null })).toBe(true);
+    for (const bad of [{ ...passage, kind: 'ink' }, { ...passage, kind: 'snapshot' }, { ...passage, text: '' }, { ...passage, page: -1 }, { ...passage, region: [0, 0, 1, 1] }, { ...passage, blockId: 'x'.repeat(65) }]) {
+      expect(Value.Check(SaveSphereReplicaPassage, bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(Value.Check(SaveSphereReplicaItemPassages, { itemId: ID, passages: [passage], truncated: false })).toBe(true);
+    expect(Value.Check(SaveSphereReplicaItemPassages, { itemId: ID, passages: Array.from({ length: 401 }, () => passage), truncated: true })).toBe(false);
+    const base = { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] };
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, base)).toBe(true);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, { ...base, passages: [{ itemId: ID, passages: [passage], truncated: false }] })).toBe(true);
+    expect(Value.Check(SaveSphereReplicaEntitiesRequest, { refs: [{ kind: 'passages', id: ID }] })).toBe(true);
   });
 });

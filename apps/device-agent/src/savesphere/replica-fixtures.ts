@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { HubApiError } from '@dude-devtools/api-client';
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSphereReplicaOpResult,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult,
+  SaveSphereReplicaPassage,
 } from '@dude-devtools/contracts/hub';
 import { createMemoryBlobStore } from './blob-store.js';
 import { openReplicaDatabase } from './replica-db.js';
@@ -61,6 +62,8 @@ export class FakeHub implements SaveSphereHubPort {
   attachments = new Map<string, SaveSphereAttachment>();
   /** Bookmark rows by item id (Milestone 898). */
   bookmarks = new Map<string, SaveSphereBookmark>();
+  /** The derived passages by item id (Milestone 988): what `passages` references are answered with; a missing or empty entry is `missing`. */
+  passages = new Map<string, SaveSphereReplicaPassage[]>();
   blobBytes = new Map<string, Uint8Array>();
   feed: Array<ReplicaFeedEntry & { at: string; deviceId: null }> = [];
   docs = new Map<string, { baseSeq: number; entries: Array<{ seq: number; bytes: Uint8Array }>; lastSeq: number }>();
@@ -124,6 +127,12 @@ export class FakeHub implements SaveSphereHubPort {
     this.push('item', id, 'delete', 0);
   }
 
+  /** The Hub's derived passages of an item changed: stores them and writes the `passages` feed row (an empty list is the delete row). */
+  setPassages(itemId: string, passages: SaveSphereReplicaPassage[]): void {
+    if (passages.length === 0) this.passages.delete(itemId); else this.passages.set(itemId, passages);
+    this.push('passages', itemId, passages.length === 0 ? 'delete' : 'upsert', this.feed.filter((e) => e.entityKind === 'passages' && e.entityId === itemId).length + 1);
+  }
+
   addAttachment(attachment: SaveSphereAttachment, bytes: Uint8Array): void {
     this.attachments.set(attachment.id, attachment);
     this.blobBytes.set(attachment.sha256, bytes);
@@ -172,12 +181,13 @@ export class FakeHub implements SaveSphereHubPort {
     return async (refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities> => {
       this.enter('readEntities');
       this.readEntitiesSizes.push(refs.length);
-      const out: Required<ReplicaEntities> = { items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [] };
+      const out: Required<ReplicaEntities> = { items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [] };
       for (const ref of refs) {
         if (ref.kind === 'item') { const v = this.items.get(ref.id); if (v) (out.items as SaveSphereItem[]).push(v); }
         if (ref.kind === 'collection') { const v = this.collections.get(ref.id); if (v) (out.collections as SaveSphereCollection[]).push(v); }
         if (ref.kind === 'link') { const v = this.links.get(ref.id); if (v) (out.links as SaveSphereLink[]).push(v); }
         if (ref.kind === 'bookmark') { const v = this.bookmarks.get(ref.id); if (v) (out.bookmarks as SaveSphereBookmark[]).push(v); }
+        if (ref.kind === 'passages') { const v = this.passages.get(ref.id); if (v !== undefined && this.items.has(ref.id)) (out.passages as SaveSphereReplicaItemPassages[]).push({ itemId: ref.id, passages: v, truncated: false }); }
         if (ref.kind === 'attachment') { const v = this.attachments.get(ref.id); if (v) (out.attachments as SaveSphereAttachment[]).push(v); }
       }
       return out;

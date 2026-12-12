@@ -1,6 +1,6 @@
-import type { SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereTag } from '@dude-devtools/contracts/hub';
+import type { SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereReplicaItemPassages, SaveSphereTag } from '@dude-devtools/contracts/hub';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
-import { docKindOfId, isVaultItemType, noteBodyDocId, normalizeTagName } from '@dude-devtools/savesphere';
+import { boundReplicaPassages, docKindOfId, isVaultItemType, noteBodyDocId, normalizeTagName, passageAnchor } from '@dude-devtools/savesphere';
 import type { ReplicaContext } from './replica-context.js';
 import { hasLiveOps, itemRow, isoNow } from './replica-context.js';
 import { removeOrphanBlobs } from './replica-blobs.js';
@@ -17,6 +17,9 @@ import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEnt
  * elements) are never applied one by one: any of them, upsert or delete, re-reads the item they belong to, whose rows carry the whole sets.
  * `bookmark` rows (Milestone 898) are keyed by the ITEM id and are upsert only: they re-read the bookmark's URL fields (`bookmarks`) and never touch the item row, because a fetch or
  * archive state change does not bump the item's revision. A bookmark row for an item this replica does not hold is dropped (the item's own feed row creates it).
+ * `passages` rows (Milestone 988, PD-232) are keyed by the ITEM id: an upsert re-reads the item's derived passages (`ocr` and `annotation` text the Hub produced) and REPLACES every `origin = 'feed'` row of the item with the
+ * answer (bounded again here, whatever the Hub sent); an item the Hub answers as missing, or a delete row, removes them. The rows a local note derive wrote (`origin = 'doc'`) are never touched, and a passages row for an item this
+ * replica does not hold is dropped. A purge removes them with the item.
  * `doc` rows only raise the document's remote sequence (the driver pulls the updates). Their entity id is the ITEM id for a note body (the stable alias, PD-218) and the `doc_id` itself
  * (it contains a colon) for every other kind; both are keyed here by `doc_id`. A `pdf-annotations` row for an attachment this replica does not hold yet is kept ownerless (`item_id` NULL)
  * and resolved by the document plan once the attachment arrives. Tombstones remove the entity; an item tombstone (a purge) removes
@@ -35,6 +38,8 @@ interface Collapsed {
   attachments: Set<string>;
   attachmentDeletes: Set<string>;
   bookmarks: Set<string>;
+  passages: Set<string>;
+  passageDeletes: Set<string>;
   docs: Map<string, number>;
   fresh: number;
 }
@@ -44,7 +49,7 @@ const leftOf = (entityId: string): string => entityId.split(':')[0] ?? entityId;
 function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collapsed {
   const out: Collapsed = {
     items: new Set(), itemDeletes: new Set(), collections: new Set(), collectionDeletes: new Set(), tags: new Set(), tagDeletes: new Set(),
-    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), docs: new Map(), fresh: 0,
+    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), fresh: 0,
   };
   const set = (kind: 'items' | 'collections' | 'tags' | 'links' | 'attachments', id: string, op: 'upsert' | 'delete'): void => {
     const live = out[kind];
@@ -62,6 +67,8 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
       case 'attachment': set('attachments', entry.entityId, entry.op); break;
       // Upsert only on the Hub; a delete (never sent) is ignored, because the item's tombstone removes the row.
       case 'bookmark': if (entry.op === 'upsert') out.bookmarks.add(entry.entityId); break;
+      // The last row per item wins: an upsert asks for the current set (the Hub answers a missing item when none is left), a delete clears it without asking.
+      case 'passages': if (entry.op === 'upsert') { out.passageDeletes.delete(entry.entityId); out.passages.add(entry.entityId); } else { out.passages.delete(entry.entityId); out.passageDeletes.add(entry.entityId); } break;
       case 'member': case 'item-tag': {
         const item = leftOf(entry.entityId);
         if (!out.itemDeletes.has(item)) out.items.add(item);
@@ -88,6 +95,7 @@ export function feedRefs(entries: readonly ReplicaFeedEntry[], cursor: number): 
     ...[...c.links].map((id) => ({ kind: 'link' as const, id })),
     ...[...c.attachments].map((id) => ({ kind: 'attachment' as const, id })),
     ...[...c.bookmarks].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'bookmark' as const, id })),
+    ...[...c.passages].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'passages' as const, id })),
   ];
 }
 
@@ -174,6 +182,16 @@ function upsertBookmark(ctx: ReplicaContext, b: SaveSphereBookmark): void {
   ).run(b.itemId, b.url, b.normalizedUrl, b.finalUrl, b.siteName, b.description, b.iconSha256, b.imageSha256, b.fetchState, b.fetchError, b.fetchedAt, b.archiveState, b.archiveError);
 }
 
+/** Replaces the Hub-fed passages of an item with `fed` (null or empty: removes them). Bounded again here, and a passage whose kind and block ID do not agree is dropped, so a hostile Hub cannot grow or confuse the index. */
+function replaceFedPassages(ctx: ReplicaContext, itemId: string, fed: SaveSphereReplicaItemPassages | undefined): void {
+  const { db } = ctx;
+  db.prepare("DELETE FROM passages WHERE item_id = ? AND origin = 'feed'").run(itemId);
+  if (fed === undefined) return;
+  const insert = db.prepare("INSERT INTO passages(item_id, block_id, kind, text, origin, page, attachment_id) VALUES(?, ?, ?, ?, 'feed', ?, ?)");
+  const checked = fed.passages.filter((p) => passageAnchor(p.kind, p.blockId) !== null);
+  for (const p of boundReplicaPassages(checked).passages) insert.run(itemId, p.blockId, p.kind, p.text, p.page, p.attachmentId);
+}
+
 function upsertCollection(ctx: ReplicaContext, c: SaveSphereCollection): void {
   ctx.db.prepare(
     `INSERT INTO collections(collection_id, kind, name, parent_id, sort, revision, created_at, updated_at, trashed_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -245,6 +263,13 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
       if (itemRow(db, bookmark.itemId)?.type !== 'bookmark') continue;
       upsertBookmark(ctx, bookmark);
       itemIds.add(bookmark.itemId);
+    }
+    // The derived passages (Milestone 988): after the items, so an item that arrived on this page can hold them; for an item this replica does not hold there is nothing to attach them to.
+    const fedPassages = new Map((entities.passages ?? []).map((p) => [p.itemId, p]));
+    for (const id of [...c.passages, ...c.passageDeletes]) {
+      if (c.itemDeletes.has(id) || itemRow(db, id) === undefined) continue;
+      replaceFedPassages(ctx, id, c.passages.has(id) ? fedPassages.get(id) : undefined);
+      itemIds.add(id);
     }
     for (const id of c.collectionDeletes) {
       tombstones++;

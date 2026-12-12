@@ -11,8 +11,10 @@ import { iso } from './context.js';
  * An `attachment` row (Milestone 868) is an upsert of the attachment's own record at its revision (1 when added, one more for each trash and restore);
  * an attachment is never deleted before the purge of Milestone 874, so it has no tombstone yet. A `bookmark` row (32-SS3, Milestone 898) is an upsert of a bookmark item's URL fields: its id is the item's and
  * its `revision` the item's revision at that time (the bookmark has none of its own; a Hub job that changes its row does not move the item). It has no tombstone, because the item's own one removes it.
+ * A `passages` row (32-SS4, Milestone 988, `replica-passages.ts`) says an item's derived `ocr` and `annotation` passages changed: its id is the item's and its `revision` counts that item's passage changes; a `delete` (with a
+ * tombstone, add-wins) means none is left. It is never written for a vault id, and an item purge needs no row of its own.
  */
-export const FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark'] as const;
+export const FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages'] as const;
 export type FeedEntityKind = (typeof FEED_ENTITY_KINDS)[number];
 export type FeedOp = 'upsert' | 'delete';
 

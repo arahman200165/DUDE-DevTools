@@ -104,7 +104,8 @@ export function appendLocalUpdate(ctx: ReplicaContext, ref: string, bytes: Uint8
 function writeDerived(ctx: ReplicaContext, itemId: string, docId: string, derived: DerivedData): void {
   const { db } = ctx;
   if (derived.passages.length > DERIVED_LIMITS.passages || derived.links.length > DERIVED_LIMITS.links) throw new ReplicaError('limit', 'Too many passages or links for one document.');
-  db.prepare('DELETE FROM passages WHERE item_id = ?').run(itemId);
+  // Only the rows this device derived from the body: the Hub-fed derived passages (`origin = 'feed'`, Milestone 988) belong to the feed.
+  db.prepare("DELETE FROM passages WHERE item_id = ? AND origin = 'doc'").run(itemId);
   const insert = db.prepare('INSERT INTO passages(item_id, block_id, kind, text) VALUES(?, ?, ?, ?)');
   for (const p of derived.passages) {
     if (typeof p.text !== 'string' || p.text.length > DERIVED_LIMITS.passageChars || p.text.length === 0) continue;

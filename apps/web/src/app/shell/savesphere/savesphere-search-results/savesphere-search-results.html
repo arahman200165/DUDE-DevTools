@@ -26,8 +26,10 @@
                 <div class="flex flex-wrap items-center gap-1.5">
                   <a
                     data-result-link
-                    [routerLink]="['/savesphere', row.item.id]"
-                    [fragment]="row.fragment ?? undefined"
+                    [routerLink]="row.link.commands"
+                    [queryParams]="row.link.queryParams"
+                    [fragment]="row.link.fragment ?? undefined"
+                    [attr.data-opens-pdf]="row.link.opensPdf ? 'true' : null"
                     class="text-ui font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                   ><app-savesphere-highlight [segments]="row.titleSegments" /></a>
                   <span class="shrink-0 rounded-sm border border-border px-1 text-ui-xs text-text">{{ row.item.typeLabel }}</span>

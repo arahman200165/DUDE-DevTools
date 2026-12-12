@@ -8,6 +8,7 @@ import {
   toSearchOptions, validateDateRange,
 } from './savesphere-search';
 import { hit, item } from './testing/fake-savesphere-port';
+import { pdfJumpFromQuery, pdfJumpQuery } from './pdf/savesphere-pdf-open';
 
 const filters = (patch: Partial<SaveSphereFilters> = {}): SaveSphereFilters => ({ ...DEFAULT_SAVESPHERE_FILTERS, ...patch });
 
@@ -122,6 +123,43 @@ describe('toSearchHitRow', () => {
     expect(row.match).toBe('body');
     // The jump target: the link fragment is the block ID of the ink block.
     expect(row.fragment).toBe('ink1');
+  });
+});
+
+describe('where a derived-text result was found and where it opens (Milestone 988, PD-232)', () => {
+  const NOW = Date.parse('2026-12-02T10:00:00.000Z');
+  const snippet = (kind: string, blockId: string, attachmentId?: string) => ({ snippet: { blockId, kind, text: 'pelican census', ranges: [{ start: 0, end: 7 }], ...(attachmentId === undefined ? {} : { attachmentId }) } });
+  const open = (kind: string, blockId: string, attachmentId?: string) => toSearchHitRow(hit(item('f1', { title: 'Folder' }), snippet(kind, blockId, attachmentId)), NOW);
+
+  it('says "a scan, page 4" and "an annotation, page 2" and keeps the plain words where there is no page', () => {
+    expect(open('ocr', 'p4.art1', 'att1').snippet?.kindLabel).toBe('a scan, page 4');
+    expect(open('annotation', 'p1.c9', 'att1').snippet?.kindLabel).toBe('an annotation, page 2');
+    expect(open('ocr', 'img.art1', 'att1').snippet?.kindLabel).toBe('a scan');
+    expect(open('ink', 'ink1').snippet?.kindLabel).toBe('handwriting');
+    expect(snippetKindLabel('ocr', 'weird')).toBe('a scan');
+    expect(snippetKindLabel('paragraph', 'p4.a')).toBeNull();
+  });
+
+  it('opens the PDF viewer at the page for a scan, and selects the annotation for an annotation hit', () => {
+    expect(open('ocr', 'p4.art1', 'att1').link).toEqual({ commands: ['/savesphere', 'f1', 'pdf', 'att1'], queryParams: { page: '4' }, fragment: null, opensPdf: true });
+    expect(open('annotation', 'p1.c9', 'att1').link).toEqual({ commands: ['/savesphere', 'f1', 'pdf', 'att1'], queryParams: { page: '2', annotation: 'c9' }, fragment: null, opensPdf: true });
+    expect(open('annotation', 'p0.ink', 'att1').link.queryParams).toEqual({ page: '1' });
+  });
+
+  it('opens the item (at the block) when there is nothing to open at a page: a single image, no attachment named, handwriting, a note paragraph, a title hit', () => {
+    expect(open('ocr', 'img.art1', 'att1').link).toEqual({ commands: ['/savesphere', 'f1'], queryParams: null, fragment: 'img.art1', opensPdf: false });
+    expect(open('annotation', 'p1.c9').link.opensPdf).toBe(false);
+    expect(open('ink', 'ink1', 'att1').link).toEqual({ commands: ['/savesphere', 'f1'], queryParams: null, fragment: 'ink1', opensPdf: false });
+    expect(open('paragraph', 'blk', 'att1').link.opensPdf).toBe(false);
+    expect(toSearchHitRow(hit(item('f1')), NOW).link).toEqual({ commands: ['/savesphere', 'f1'], queryParams: null, fragment: null, opensPdf: false });
+  });
+
+  it('reads the jump back from the viewer URL strictly', () => {
+    const read = (q: Record<string, string>) => pdfJumpFromQuery((name) => q[name] ?? null);
+    expect(read(pdfJumpQuery({ page: 4, annotationId: 'c9' }))).toEqual({ page: 4, annotationId: 'c9' });
+    expect(read({ page: '12' })).toEqual({ page: 12, annotationId: null });
+    for (const bad of [{} as Record<string, string>, { page: '0' }, { page: '-1' }, { page: '4.5' }, { page: '04' }, { page: '100000' }, { page: 'x' }, { annotation: 'c9' }]) expect(read(bad), JSON.stringify(bad)).toBeNull();
+    expect(read({ page: '3', annotation: '<script>' })).toEqual({ page: 3, annotationId: null });
   });
 });
 

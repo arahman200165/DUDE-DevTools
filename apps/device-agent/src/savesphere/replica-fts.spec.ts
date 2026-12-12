@@ -10,7 +10,7 @@ function openReplica(): Db {
   const db = openSqliteDatabase(':memory:');
   dbs.push(db);
   const result = runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: () => new Date('2026-10-31T00:00:00Z') });
-  expect(result).toEqual({ status: 'ready', from: 0, to: 3 });
+  expect(result).toEqual({ status: 'ready', from: 0, to: 4 });
   return db;
 }
 
@@ -42,9 +42,9 @@ describe('FTS5 in the Agent SQLite', () => {
     const version = (db.prepare('SELECT sqlite_version() AS v').get() as { v: string }).v;
     console.log(`[863] node ${process.version}, sqlite ${version}, ENABLE_FTS5=${options.includes('ENABLE_FTS5')}`);
     expect(options).toContain('ENABLE_FTS5');
-    expect(getMeta(db, 'schema_version')).toBe('3');
+    expect(getMeta(db, 'schema_version')).toBe('4');
     const rerun = runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: () => new Date() });
-    expect(rerun).toEqual({ status: 'ready', from: 3, to: 3 });
+    expect(rerun).toEqual({ status: 'ready', from: 4, to: 4 });
   });
 
   it('ranks by bm25: the denser and shorter match comes first', () => {

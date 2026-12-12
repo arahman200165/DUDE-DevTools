@@ -7,7 +7,7 @@ import { toAttachmentRow, type AttachmentRowModel } from '../../../core/savesphe
 import { formatBytes, itemTitle } from '../../../core/savesphere/savesphere-view-model';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { PdfBytesError, PDF_BYTES_MESSAGES, SaveSpherePdfBytes, type PdfBytesProgress } from '../../../core/savesphere/pdf/savesphere-pdf-bytes';
-import { isPdfMediaType } from '../../../core/savesphere/pdf/savesphere-pdf-open';
+import { isPdfMediaType, pdfJumpFromQuery } from '../../../core/savesphere/pdf/savesphere-pdf-open';
 import { SaveSpherePdfReader } from '../savesphere-pdf-reader/savesphere-pdf-reader';
 import { SaveSpherePdfExport } from './savesphere-pdf-export';
 
@@ -36,6 +36,9 @@ export class SaveSpherePdfPage {
 
   protected readonly itemId = toSignal(this.route.paramMap.pipe(map((params) => params.get('itemId'))), { initialValue: this.route.snapshot.paramMap.get('itemId') });
   protected readonly attachmentId = toSignal(this.route.paramMap.pipe(map((params) => params.get('attachmentId'))), { initialValue: this.route.snapshot.paramMap.get('attachmentId') });
+
+  /** Where a search result opened this page (`?page=4&annotation=<id>`, Milestone 988), read strictly: anything else opens the PDF at its start. */
+  protected readonly jump = toSignal(this.route.queryParamMap.pipe(map((params) => pdfJumpFromQuery((name) => params.get(name)))), { initialValue: pdfJumpFromQuery((name) => this.route.snapshot.queryParamMap.get(name)) });
 
   protected readonly attachment = computed(() => {
     const id = this.attachmentId();

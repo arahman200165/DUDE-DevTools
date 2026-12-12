@@ -36,7 +36,7 @@
           @let state = bytes();
           @if (state.status === 'ready') {
             @defer (on immediate) {
-              <app-savesphere-pdf-reader [bytes]="state.bytes" [fileName]="row()?.name ?? 'document.pdf'" [itemId]="itemId()" [attachmentId]="attachmentId()" />
+              <app-savesphere-pdf-reader [bytes]="state.bytes" [fileName]="row()?.name ?? 'document.pdf'" [itemId]="itemId()" [attachmentId]="attachmentId()" [jump]="jump()" />
             } @placeholder {
               <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-pdf-reader-loading">Loading the viewer…</p>
             } @loading {

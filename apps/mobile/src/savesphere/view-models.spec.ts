@@ -184,6 +184,14 @@ describe('search mapping', () => {
     expect(whereLabel('ocr')).toBe('in a scan');
     expect(whereLabel('annotation')).toBe('in an annotation');
     expect(whereLabel('constructor')).toBeNull();
+    // Milestone 988: a scan or an annotation says its page; a single image and handwriting keep the plain words.
+    expect(whereLabel('ocr', 'p4.art1')).toBe('in a scan, page 4');
+    expect(whereLabel('annotation', 'p1.c9')).toBe('in an annotation, page 2');
+    expect(whereLabel('ocr', 'img.art1')).toBe('in a scan');
+    expect(whereLabel('ink', 'p1.ink')).toBe('in handwriting');
+    const scan = toSearchRow({ ...ink, snippet: { ...ink.snippet!, kind: 'ocr', blockId: 'p4.art1', attachmentId: 'att1' } });
+    expect(scan.where).toBe('in a scan, page 4');
+    expect(scan.accessibilityLabel).toBe('Sketchbook, Note, match in a scan, page 4: buy milk');
     const titleOnly = toSearchRow({ item: item('t'), score: 0, titleRanges: [{ start: 0, end: 1 }], snippet: null });
     expect([titleOnly.where, titleOnly.blockId]).toEqual([null, null]);
   });

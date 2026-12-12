@@ -6,6 +6,7 @@ import {
 } from '@dude-devtools/savesphere-pdf/viewer';
 import type { PreviewBackground } from '@dude-devtools/tool-engine/shared/components/preview-background/preview-background-style';
 import { PDF_RUNTIME_LOADER, type PdfRuntime } from '../../../core/savesphere/pdf/savesphere-pdf-runtime';
+import type { PdfJump } from '../../../core/savesphere/pdf/savesphere-pdf-open';
 import { createPdfInkSurfaceFactory } from '../../../core/savesphere/pdf/pdf-ink-surface';
 import { SaveSphereAnnotationSession, type AnnotationAvailability } from '../../../core/savesphere/pdf/savesphere-pdf-annotation-session';
 import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-doc.token';
@@ -38,6 +39,8 @@ export class SaveSpherePdfReader {
   /** The item and attachment the PDF is, so its annotation layer can be opened (Milestone 978). Without them (or without a Hub) the PDF is read-only. */
   readonly itemId = input<string | null>(null);
   readonly attachmentId = input<string | null>(null);
+  /** Where a search result opened the viewer (Milestone 988, PD-232): the page to show and, for an annotation hit, the annotation to select once its layer is open. Absent: the PDF opens at its start. */
+  readonly jump = input<PdfJump | null>(null);
 
   private readonly loader = inject(PDF_RUNTIME_LOADER);
   private readonly injector = inject(Injector);
@@ -93,6 +96,7 @@ export class SaveSpherePdfReader {
   private findTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
   private stopTools: (() => void) | null = null;
+  private jumpRevealed = false;
 
   constructor() {
     afterNextRender(() => void this.start(), { injector: this.injector });
@@ -104,6 +108,15 @@ export class SaveSpherePdfReader {
       untracked(() => {
         if (ready && availability.kind === 'ready' && session !== null && this.tools() === null) this.startTools(session);
       });
+    });
+    // A search result's annotation is selected (outlined) once the tools exist; a layer that does not hold it just shows the page.
+    effect(() => {
+      const tools = this.tools();
+      const jump = untracked(() => this.jump());
+      if (tools !== null && jump !== null && jump.annotationId !== null && !this.jumpRevealed) {
+        this.jumpRevealed = true;
+        tools.reveal(jump.page - 1, jump.annotationId);
+      }
     });
     // The layer is writable only while the Hub link is live.
     effect(() => {
@@ -146,6 +159,9 @@ export class SaveSpherePdfReader {
     viewer.on('documentloaded', ({ numPages }) => {
       this.pages.set(numPages);
       this.phase.set('ready');
+      // Opened from a search result: show the page the text was found on (the page is clamped to the document; a number that is out of range is the last page).
+      const jump = this.jump();
+      if (jump !== null && numPages > 0) viewer.scrollToPage(Math.min(jump.page, numPages) - 1);
       void viewer.getOutline().then((nodes) => { if (!this.destroyed) this.outline.set(nodes); });
     });
     viewer.on('pagechange', ({ pageIndex }) => this.page.set(pageIndex));

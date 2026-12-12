@@ -4,6 +4,7 @@ import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { ANNOTATION_PASSAGE_KIND, annotationPassageBlockId, annotationPassages } from '@dude-devtools/savesphere-pdf/annotations';
 import { ANNOTATION_ORDINAL_BASE } from '../processing/derived-passages.js';
+import { noteDerivedPassagesChanged } from '../replica-passages.js';
 import { MATERIALIZE_MAX_WAIT_MS, MATERIALIZE_QUIET_MS, MATERIALIZE_RETRY_MS, realScheduler } from './materializer.js';
 import type { Scheduler } from './materializer.js';
 
@@ -88,6 +89,8 @@ export function createAnnotationIndexer(options: AnnotationIndexerOptions): Anno
         db.prepare('DELETE FROM doc_blocks WHERE item_id = ? AND ordinal >= ?').run(itemId, ANNOTATION_ORDINAL_BASE);
         const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
         rows.forEach((r, i) => insert.run(itemId, ANNOTATION_ORDINAL_BASE + i, r.blockId, ANNOTATION_PASSAGE_KIND, r.text, r.hash));
+        // The replicas are fed the annotation text too (Milestone 988, PD-232): one `passages` feed row per changed pass (none for a vault item, which has no `items` row).
+        noteDerivedPassagesChanged(db, itemId, now());
       }
       for (const { docId, seq } of reflected) db.prepare('UPDATE doc_state SET materialized_seq = ? WHERE doc_id = ?').run(seq, docId);
       return rows.length;

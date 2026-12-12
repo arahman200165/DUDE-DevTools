@@ -1,6 +1,6 @@
 import type { SqlDatabase } from './sql';
 
-export const MOBILE_SCHEMA_VERSION = 4;
+export const MOBILE_SCHEMA_VERSION = 5;
 
 /**
  * Migration 2 (32-SS2, Milestone 880, PD-169, PD-174): the SaveSphere replica tables. The Android replica lives in `dude-devtools-mobile.db` rather than its own file: unlike the
@@ -377,6 +377,18 @@ DROP TABLE doc_pending;
 ALTER TABLE doc_pending_new RENAME TO doc_pending;
 CREATE INDEX doc_pending_item ON doc_pending (item_id);
 `;
+/**
+ * Migration 5 (32-SS4, Milestone 988, PD-232): derived passages, the mirror of the Agent's replica migration 4. `passages` gains `origin` (`doc`: derived on this device from a note body and replaced by every local
+ * derive; `feed`: fed by the Hub, kinds `ocr` and `annotation` only, replaced wholesale per item by the `passages` feed kind), `page` (1-based, 0 for a single image or a note passage) and `attachment_id` (the PDF or
+ * image the text was found in, or NULL). The FTS table and its triggers are untouched (the new columns are not indexed), so a fed passage is found by the same `passages_fts` as note text, offline. Existing rows are `doc` rows.
+ */
+const DERIVED_PASSAGES_MIGRATION = `
+ALTER TABLE passages ADD COLUMN origin TEXT NOT NULL DEFAULT 'doc' CHECK (origin IN ('doc', 'feed'));
+ALTER TABLE passages ADD COLUMN page INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE passages ADD COLUMN attachment_id TEXT;
+CREATE INDEX passages_item_origin ON passages (item_id, origin);
+`;
+
 const MIGRATIONS = [
   `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
    CREATE TABLE contexts (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('standalone','environment','archive')),
@@ -403,6 +415,7 @@ const MIGRATIONS = [
   REPLICA_MIGRATION,
   INBOX_BOOKMARKS_MIGRATION,
   DOCUMENT_KINDS_MIGRATION,
+  DERIVED_PASSAGES_MIGRATION,
 ] as const;
 /** The ordered migrations (exported so a specification can stop at an older version and seed it). */
 export const MOBILE_MIGRATIONS: readonly string[] = MIGRATIONS;

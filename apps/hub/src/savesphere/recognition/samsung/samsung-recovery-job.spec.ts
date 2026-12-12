@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readFeed } from '../../change-feed.js';
+import { loadReplicaPassages } from '../../replica-passages.js';
 import { DERIVED_ORDINAL_BASE, OCR_PASSAGE_KIND } from '../../processing/derived-passages.js';
 import { createExtractTextService, extractTextJob } from '../../processing/extract-text-service.js';
 import type { ExtractRecognitionHooks } from '../../processing/extract-text-service.js';
@@ -145,6 +147,15 @@ describe('Samsung Notes ink recovery (Milestone 987, PD-231)', () => {
     const stored: Buffer[] = [];
     for await (const c of await r.h.fx.blobs.open(before)) stored.push(Buffer.from(c));
     expect(createHash('sha256').update(Buffer.concat(stored)).digest('hex')).toBe(before);
+  }, 120_000);
+
+  it('a recovered page feeds the replica like any scan (Milestone 988, PD-232): passages rows, and an answer with each page anchored to the PDF attachment', async () => {
+    const r = start();
+    const { itemId, attachmentId } = await r.note(vectorInkNotePdf('filled-ruled', 2));
+    await r.drain();
+    expect(readFeed(r.h.fx.db, 0, 1000).entries.filter((e) => e.entityKind === 'passages' && e.entityId === itemId).map((e) => e.op)).toEqual(['upsert', 'upsert']);
+    const fed = loadReplicaPassages(r.h.fx.db, [itemId]).found[0]!;
+    expect(fed.passages.map((p) => [p.kind, p.page, p.attachmentId, p.text])).toEqual([['ocr', 1, attachmentId, 'green apple table'], ['ocr', 2, attachmentId, 'green apple table']]);
   }, 120_000);
 
   it('the trigger is Samsung-origin: any other PDF with pages and no text still takes the ocr.page path', async () => {

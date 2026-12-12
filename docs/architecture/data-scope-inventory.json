@@ -1562,7 +1562,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 114,
+      "line": 118,
       "operation": "CREATE TABLE attachments",
       "namespace": null,
       "key": "attachments",
@@ -1577,7 +1577,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 129,
+      "line": 133,
       "operation": "CREATE TABLE blobs",
       "namespace": null,
       "key": "blobs",
@@ -1592,7 +1592,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 277,
+      "line": 281,
       "operation": "CREATE TABLE bookmarks",
       "namespace": null,
       "key": "bookmarks",
@@ -1607,7 +1607,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 74,
+      "line": 78,
       "operation": "CREATE TABLE collections",
       "namespace": null,
       "key": "collections",
@@ -1622,7 +1622,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 152,
+      "line": 156,
       "operation": "CREATE TABLE doc_pending",
       "namespace": null,
       "key": "doc_pending",
@@ -1637,7 +1637,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 379,
+      "line": 383,
       "operation": "CREATE TABLE doc_pending_v3",
       "namespace": null,
       "key": "doc_pending_v3",
@@ -1652,7 +1652,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 148,
+      "line": 152,
       "operation": "CREATE TABLE doc_updates",
       "namespace": null,
       "key": "doc_updates",
@@ -1667,7 +1667,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 370,
+      "line": 374,
       "operation": "CREATE TABLE doc_updates_v3",
       "namespace": null,
       "key": "doc_updates_v3",
@@ -1682,7 +1682,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 138,
+      "line": 142,
       "operation": "CREATE TABLE docs",
       "namespace": null,
       "key": "docs",
@@ -1697,7 +1697,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 351,
+      "line": 355,
       "operation": "CREATE TABLE docs_v3",
       "namespace": null,
       "key": "docs_v3",
@@ -1712,7 +1712,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 85,
+      "line": 89,
       "operation": "CREATE TABLE item_collections",
       "namespace": null,
       "key": "item_collections",
@@ -1727,7 +1727,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 92,
+      "line": 96,
       "operation": "CREATE TABLE item_tags",
       "namespace": null,
       "key": "item_tags",
@@ -1742,7 +1742,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 51,
+      "line": 55,
       "operation": "CREATE TABLE items",
       "namespace": null,
       "key": "items",
@@ -1757,7 +1757,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 224,
+      "line": 228,
       "operation": "CREATE TABLE items_v2",
       "namespace": null,
       "key": "items_v2",
@@ -1772,7 +1772,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 303,
+      "line": 307,
       "operation": "CREATE TABLE items_v3",
       "namespace": null,
       "key": "items_v3",
@@ -1787,7 +1787,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 98,
+      "line": 102,
       "operation": "CREATE TABLE links",
       "namespace": null,
       "key": "links",
@@ -1802,7 +1802,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 34,
+      "line": 38,
       "operation": "CREATE TABLE meta",
       "namespace": null,
       "key": "meta",
@@ -1817,7 +1817,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 163,
+      "line": 167,
       "operation": "CREATE TABLE outbox_ops",
       "namespace": null,
       "key": "outbox_ops",
@@ -1832,7 +1832,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 182,
+      "line": 186,
       "operation": "CREATE TABLE passages",
       "namespace": null,
       "key": "passages",
@@ -1847,7 +1847,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 37,
+      "line": 41,
       "operation": "CREATE TABLE replica_state",
       "namespace": null,
       "key": "replica_state",
@@ -1862,7 +1862,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 35,
+      "line": 39,
       "operation": "CREATE TABLE schema_migrations",
       "namespace": null,
       "key": "schema_migrations",
@@ -1877,7 +1877,7 @@
     },
     {
       "source": "apps/device-agent/src/savesphere/replica-migrations.ts",
-      "line": 91,
+      "line": 95,
       "operation": "CREATE TABLE tags",
       "namespace": null,
       "key": "tags",
@@ -3172,7 +3172,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 382,
+      "line": 394,
       "operation": "CREATE TABLE contexts",
       "namespace": null,
       "key": "contexts",
@@ -3352,7 +3352,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 391,
+      "line": 403,
       "operation": "CREATE TABLE kv",
       "namespace": null,
       "key": "kv",
@@ -3382,7 +3382,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 381,
+      "line": 393,
       "operation": "CREATE TABLE metadata",
       "namespace": null,
       "key": "metadata",
@@ -3397,7 +3397,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 393,
+      "line": 405,
       "operation": "CREATE TABLE outbox",
       "namespace": null,
       "key": "outbox",
@@ -3442,7 +3442,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 388,
+      "line": 400,
       "operation": "CREATE TABLE records",
       "namespace": null,
       "key": "records",
@@ -3457,7 +3457,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 401,
+      "line": 413,
       "operation": "CREATE TABLE recovery_copies",
       "namespace": null,
       "key": "recovery_copies",
@@ -3487,7 +3487,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 399,
+      "line": 411,
       "operation": "CREATE TABLE snapshot_records",
       "namespace": null,
       "key": "snapshot_records",
@@ -3502,7 +3502,7 @@
     },
     {
       "source": "apps/mobile/src/storage/migrations.ts",
-      "line": 397,
+      "line": 409,
       "operation": "CREATE TABLE snapshots",
       "namespace": null,
       "key": "snapshots",

@@ -10,6 +10,8 @@ import {
 } from '@dude-devtools/contracts/hub';
 import { createNoteDoc, updateFromBase64, updateToBase64 } from '@dude-devtools/savesphere-doc';
 import { addParagraph, replica } from '../savesphere/docs/doc-test-helpers.js';
+import { deleteDerivedPassages, replaceOcrPagePassages } from '../savesphere/processing/derived-passages.js';
+import { transaction } from '@dude-devtools/sqlite-store';
 import { SAVESPHERE_REPLICA_REFUSED_AUDIT_INTERVAL_MS } from './routes/savesphere-replica.js';
 import { enrolled, newDevice } from './device-test-helpers.js';
 import { newId } from '../util/ids.js';
@@ -1029,6 +1031,45 @@ describe('bookmarks and the inbox on the replica wire (Milestone 898)', () => {
     expect((await push(`done-${nonce()}`, { inboxAt: null }, now)).status).toBe('applied');
     expect(await ownerOk('GET', `${B}/items/${id}`)).toMatchObject({ inboxAt: null, inboxReason: null, snoozedUntil: null });
     expect((await push(`bad-${nonce()}`, { inboxAt: now }, now))).toMatchObject({ status: 'rejected', reason: 'invalid' }); // an entry needs its reason
+  }, 30_000);
+});
+
+describe('derived passages on the replica wire (Milestone 988, PD-232)', () => {
+  it('feeds a passages row, serves the bounded text with its page and attachment through entities, tombstones a removed artifact and never answers a vault id', async () => {
+    const dev = await confirmed();
+    const note = await newNote('Scanned folder');
+    const sha = sha256Hex(Buffer.from(`scan-${nonce()}`));
+    const now = new Date().toISOString();
+    const db = hub.sdb.db;
+    db.prepare('INSERT INTO blobs(sha256, size, created_at) VALUES(?, 3, ?)').run(sha, now);
+    db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, 'scan.pdf', 'application/pdf', 3, 'attachment', ?)").run(`att-${note.id}`, note.id, sha, now);
+    db.prepare("INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, created_at) VALUES(?, ?, 'recognized-text', ?, 'ocr.tesseract', '7', '', 'ok', ?)").run(`art-${note.id}`, note.id, sha, now);
+    const before = (await dev.call('GET', `${R}/feed?limit=1000`)).json.headSeq as number;
+    transaction(db, () => replaceOcrPagePassages(db, note.id, `art-${note.id}`, 4, ['harbour pelican census']));
+
+    const feed = (await dev.call('GET', `${R}/feed?afterSeq=${before}`)).json;
+    expect(Value.Check(SaveSphereReplicaFeedResponse, feed)).toBe(true);
+    expect(feed.entries.map((e: { entityKind: string; entityId: string; op: string }) => [e.entityKind, e.entityId, e.op])).toEqual([['passages', note.id, 'upsert']]);
+
+    const vault = `vault-${nonce()}`;
+    db.prepare("INSERT INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), ?, ?)").run(vault, now, now);
+    const answer = await dev.call('POST', `${R}/entities`, { refs: [{ kind: 'passages', id: note.id }, { kind: 'passages', id: vault }, { kind: 'passages', id: 'nothing-here' }] });
+    expect(answer.status, answer.raw.body).toBe(200);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, answer.json)).toBe(true);
+    expect(answer.json.passages).toEqual([{ itemId: note.id, truncated: false, passages: [{ kind: 'ocr', blockId: `p4.art-${note.id}`, text: 'harbour pelican census', page: 4, attachmentId: `att-${note.id}` }] }]);
+    expect(answer.json.missing).toEqual([{ kind: 'passages', id: vault }, { kind: 'passages', id: 'nothing-here' }]);
+    // The key is absent for a client that never asks, so an older one still parses the answer.
+    expect('passages' in (await dev.call('POST', `${R}/entities`, { refs: [{ kind: 'item', id: note.id }] })).json).toBe(false);
+
+    // A trashed item keeps its passages (the replica hides it by the item's own flag); a removed artifact is a delete row and then missing.
+    await ownerOk('POST', `${B}/items/${note.id}/trash`);
+    expect((await dev.call('POST', `${R}/entities`, { refs: [{ kind: 'passages', id: note.id }] })).json.passages).toHaveLength(1);
+    const mid = (await dev.call('GET', `${R}/feed?limit=1000`)).json.headSeq as number;
+    transaction(db, () => deleteDerivedPassages(db, note.id, `art-${note.id}`));
+    const after = (await dev.call('GET', `${R}/feed?afterSeq=${mid}`)).json.entries as Array<{ entityKind: string; op: string }>;
+    expect(after.map((e) => `${e.entityKind}:${e.op}`)).toEqual(['passages:delete']);
+    expect((await dev.call('POST', `${R}/entities`, { refs: [{ kind: 'passages', id: note.id }] })).json).toMatchObject({ passages: [], missing: [{ kind: 'passages', id: note.id }] });
+    expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE entity_kind = 'passages' AND entity_id = ?", vault)).toBe(0);
   }, 30_000);
 });
 

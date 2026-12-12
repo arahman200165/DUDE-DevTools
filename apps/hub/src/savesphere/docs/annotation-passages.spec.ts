@@ -4,6 +4,8 @@ import { captureUpdates } from '@dude-devtools/savesphere-doc';
 import { AnnotationLayer, annotationBlockId, parseAnnotationBlockId } from '@dude-devtools/savesphere-pdf/annotations';
 import { pdfAnnotationsDocId } from '@dude-devtools/savesphere';
 import { createNotesServices } from '../index.js';
+import { readFeed } from '../change-feed.js';
+import { loadReplicaPassages } from '../replica-passages.js';
 import { ANNOTATION_ORDINAL_BASE, DERIVED_ORDINAL_BASE, replaceDerivedPassages } from '../processing/derived-passages.js';
 import { MATERIALIZE_QUIET_MS } from './materializer.js';
 import { T0, addParagraph, docFixture, replica } from './doc-test-helpers.js';
@@ -74,6 +76,27 @@ describe('annotation passages on the Hub (PD-226, PD-232)', () => {
     f.scheduler.advance(MATERIALIZE_QUIET_MS);
     expect(annotationRows(f, item)).toEqual([]);
     services.search.checkIndex();
+  });
+
+  it('feeds the replicas (Milestone 988, PD-232): one passages row per changed pass, the answer anchors the page and the attachment, and a deleted comment ends in a tombstone', () => {
+    const f = make();
+    const item = f.note('f1', 'file');
+    pdf(f, item, 'at1');
+    const ref = { itemId: item, docId: f.store.ensurePdfAnnotationLayer(item, 'at1').docId };
+    const c = client();
+    const feed = () => readFeed(f.db, 0, 1000).entries.filter((e) => e.entityKind === 'passages').map((e) => [e.entityId, e.op, e.revision]);
+    f.store.applyUpdate(ref, c.edit((l) => { l.addComment({ pageIndex: 3, target: { point: [10, 10] }, text: 'ask about the warranty' }); })[0]!, 'dev-1');
+    f.scheduler.advance(MATERIALIZE_QUIET_MS);
+    expect(feed()).toEqual([[item, 'upsert', 1]]);
+    expect(loadReplicaPassages(f.db, [item]).found).toEqual([{ itemId: item, truncated: false, passages: [{ kind: 'annotation', blockId: 'p3.c1', text: 'ask about the warranty', page: 4, attachmentId: 'at1' }] }]);
+    // An unchanged pass writes nothing; a change does.
+    f.store.applyUpdate(ref, c.edit((l) => { l.setText(3, 'c1', 'ask about the receipt'); })[0]!, 'dev-1');
+    f.scheduler.advance(MATERIALIZE_QUIET_MS);
+    expect(feed()).toEqual([[item, 'upsert', 1], [item, 'upsert', 2]]);
+    f.store.applyUpdate(ref, c.edit((l) => { l.delete(3, 'c1'); })[0]!, 'dev-1');
+    f.scheduler.advance(MATERIALIZE_QUIET_MS);
+    expect(feed()).toEqual([[item, 'upsert', 1], [item, 'upsert', 2], [item, 'delete', 3]]);
+    expect(loadReplicaPassages(f.db, [item])).toEqual({ found: [], missing: [item] });
   });
 
   it('never trusts what a writer says about the document: it indexes only what the merged Yjs state holds', () => {

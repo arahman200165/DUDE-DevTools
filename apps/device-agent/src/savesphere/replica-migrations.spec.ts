@@ -25,7 +25,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     dbs.push(opened.db);
     expect(path.basename(opened.path)).toBe(REPLICA_DB_FILE);
     expect(REPLICA_DB_FILE).not.toBe('dude-devtools-device.db');
-    expect(opened.schemaVersion).toBe(3);
+    expect(opened.schemaVersion).toBe(4);
     const names = allRows<{ name: string }>(opened.db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table') AND name NOT LIKE '%_fts_%' ORDER BY name")).map((r) => r.name);
     for (const table of ['items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'passages', 'replica_state', 'passages_fts', 'items_fts']) {
       expect(names).toContain(table);
@@ -46,9 +46,9 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     const second = openReplicaDatabase(dir, { now: NOW });
     if (second.status !== 'ready') throw new Error(second.message);
     dbs.push(second.db);
-    expect(second.schemaVersion).toBe(3);
+    expect(second.schemaVersion).toBe(4);
     expect(second.db.prepare('SELECT title FROM items').get()).toEqual({ title: 'Kept' });
-    expect(runMigrations(second.db, REPLICA_MIGRATIONS, { backupDir: path.join(dir, 'b'), now: NOW })).toEqual({ status: 'ready', from: 3, to: 3 });
+    expect(runMigrations(second.db, REPLICA_MIGRATIONS, { backupDir: path.join(dir, 'b'), now: NOW })).toEqual({ status: 'ready', from: 4, to: 4 });
   });
 
   it('refuses a migration that changed after it was applied (checksum tamper)', () => {
@@ -65,13 +65,13 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     const first = openReplicaDatabase(dir, { now: NOW });
     if (first.status !== 'ready') throw new Error(first.message);
     first.db.close();
-    const next = [...REPLICA_MIGRATIONS, { version: 4, name: 'test-next', minReaderVersion: 1, sql: 'CREATE TABLE extra (x INTEGER) STRICT;' }];
+    const next = [...REPLICA_MIGRATIONS, { version: 5, name: 'test-next', minReaderVersion: 1, sql: 'CREATE TABLE extra (x INTEGER) STRICT;' }];
     const upgraded = openReplicaDatabase(dir, { now: NOW, migrations: next });
     if (upgraded.status !== 'ready') throw new Error(upgraded.message);
     dbs.push(upgraded.db);
-    expect(upgraded.schemaVersion).toBe(4);
-    expect(getMeta(upgraded.db, 'schema_version')).toBe('4');
-    expect(readdirSync(path.join(dir, 'backups-replica')).filter((f) => /^pre-v3-.*\.db$/.test(f))).toHaveLength(1);
+    expect(upgraded.schemaVersion).toBe(5);
+    expect(getMeta(upgraded.db, 'schema_version')).toBe('5');
+    expect(readdirSync(path.join(dir, 'backups-replica')).filter((f) => /^pre-v4-.*\.db$/.test(f))).toHaveLength(1);
   });
 
   it('reports a database a newer build wrote as incompatible, without touching it', () => {
@@ -79,7 +79,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     dbs.push(db);
     runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: NOW });
     db.prepare("UPDATE meta SET value = '99' WHERE key = 'min_reader_version'").run();
-    expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: NOW })).toEqual({ status: 'incompatible', storeVersion: 3, minReaderVersion: 99, supported: 3 });
+    expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: NOW })).toEqual({ status: 'incompatible', storeVersion: 4, minReaderVersion: 99, supported: 4 });
   });
 
   it('cannot hold a vault item type, even through a direct insert (PD-176)', () => {
@@ -108,7 +108,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     it('rebuilds items in place: rows, rids, sets, passages and both search indexes survive', () => {
       const db = seedV1();
       const rids = allRows<{ item_id: string; rid: number }>(db.prepare('SELECT item_id, rid FROM items ORDER BY rid'));
-      expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 1, to: 3 });
+      expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 1, to: 4 });
       expect(allRows<{ item_id: string; rid: number }>(db.prepare('SELECT item_id, rid FROM items ORDER BY rid'))).toEqual(rids);
       const n1 = db.prepare("SELECT title, revision, sync_state, updated_at, inbox_at, inbox_reason, snoozed_until FROM items WHERE item_id = 'n1'").get();
       expect(n1).toEqual({ title: 'Quarterly plan', revision: 3, sync_state: 'synced', updated_at: 'u1', inbox_at: null, inbox_reason: null, snoozed_until: null });
@@ -174,7 +174,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
 
     it('turns every existing document into a note-body with the derived doc_id, keeping every column, update and pending row', () => {
       const db = seedV2();
-      expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 2, to: 3 });
+      expect(runMigrations(db, REPLICA_MIGRATIONS.slice(0, 3), { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 2, to: 3 });
       expect(getMeta(db, 'min_reader_version')).toBe('3');
       const rows = allRows<Record<string, unknown>>(db.prepare('SELECT doc_id, item_id, kind, base_seq, last_seq, remote_seq, derived_stale, last_error, updated_at, hex(snapshot) AS snapshot FROM docs ORDER BY doc_id'));
       expect(rows).toEqual([
@@ -223,6 +223,28 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
       // doc_updates and doc_pending are numbered per document, not per item.
       db.prepare("INSERT INTO doc_updates(doc_id, item_id, seq, bytes) VALUES('canvas:c1', 'c1', 3, x'01')").run();
       expect(() => db.prepare("INSERT INTO doc_updates(doc_id, item_id, seq, bytes) VALUES('note-body:n1', 'n1', 3, x'01')").run()).toThrow(/UNIQUE|PRIMARY/);
+    });
+  });
+  describe('version 4: derived passages (PD-232, Milestone 988)', () => {
+    const seedV3 = (): Db => {
+      const db = openSqliteDatabase(':memory:');
+      dbs.push(db);
+      expect(runMigrations(db, REPLICA_MIGRATIONS.slice(0, 3), { backupDir: '', now: NOW })).toEqual({ status: 'ready', from: 0, to: 3 });
+      db.prepare("INSERT INTO items(item_id, type, title, created_at, updated_at) VALUES('n1', 'note', 'Quarterly plan', 't', 't')").run();
+      db.prepare("INSERT INTO passages(item_id, block_id, kind, text) VALUES('n1', 'b1', 'paragraph', 'budget forecast')").run();
+      return db;
+    };
+
+    it('adds origin, page and attachment_id: existing passages become doc rows, still found by the same index, and a reader of version 3 is refused', () => {
+      const db = seedV3();
+      expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 3, to: 4 });
+      expect(getMeta(db, 'min_reader_version')).toBe('4');
+      expect(db.prepare('SELECT block_id, kind, origin, page, attachment_id FROM passages').get()).toEqual({ block_id: 'b1', kind: 'paragraph', origin: 'doc', page: 0, attachment_id: null });
+      expect(allRows(db.prepare("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'budget'"))).toHaveLength(1);
+      db.prepare("INSERT INTO passages(item_id, block_id, kind, text, origin, page, attachment_id) VALUES('n1', 'p4.art', 'ocr', 'scanned pelican census', 'feed', 4, 'att1')").run();
+      expect(allRows(db.prepare("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'pelican'"))).toHaveLength(1);
+      expect(() => db.prepare("INSERT INTO passages(item_id, block_id, kind, text, origin) VALUES('n1', 'x', 'ocr', 'y', 'elsewhere')").run()).toThrow(/CHECK/);
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
     });
   });
 });

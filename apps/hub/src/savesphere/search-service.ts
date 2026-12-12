@@ -5,6 +5,7 @@ import { SaveSphereError, clampLimit } from './context.js';
 import type { SaveSphereContext } from './context.js';
 import type { ItemView, ItemsService } from './items-service.js';
 import { checkSearchIndex, rebuildSearchIndex } from '../savesphere-db/search-index.js';
+import { resolvePassageAttachment } from './replica-passages.js';
 
 /**
  * Full-text search (32-SS2, Milestone 869, PD-168, PD-176) over the two external-content FTS5 indexes of migration 0010: `doc_blocks_fts` (the passages
@@ -57,6 +58,8 @@ export interface SearchSnippet {
   kind: string;
   text: string;
   ranges: HighlightRange[];
+  /** For an `ocr` or `annotation` passage (Milestone 988, PD-232): the PDF or image attachment the text was found in, when the Hub can tell. The page is in `blockId` (`passageAnchor`). */
+  attachmentId?: string;
 }
 
 export interface SearchHit {
@@ -150,12 +153,18 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
   const itemRowid = db.prepare('SELECT rowid FROM items WHERE id = ?');
   const titleStmt = db.prepare(`SELECT highlight(items_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}') AS h FROM items_fts WHERE items_fts MATCH ? AND rowid = CAST(? AS INTEGER)`);
 
-  const excerpt = (match: string, passageRowid: number | null): SearchSnippet | null => {
+  const excerpt = (match: string, passageRowid: number | null, itemId: string): SearchSnippet | null => {
     if (passageRowid === null) return null;
     const passage = snippetStmt.get(match, passageRowid) as { block_id: string; kind: string; s: string } | undefined;
     if (passage === undefined) return null;
     const parsed = parseHighlighted(passage.s);
-    return { blockId: passage.block_id, kind: passage.kind, text: parsed.text, ranges: parsed.ranges };
+    const snippet: SearchSnippet = { blockId: passage.block_id, kind: passage.kind, text: parsed.text, ranges: parsed.ranges };
+    // A derived passage says which attachment it was found in, so the result can open the PDF at the page its block ID names (PD-232).
+    if (passage.kind === 'ocr' || passage.kind === 'annotation') {
+      const attachmentId = resolvePassageAttachment(db, itemId, passage.kind, passage.block_id);
+      if (attachmentId !== null) snippet.attachmentId = attachmentId;
+    }
+    return snippet;
   };
 
   function search(query: SearchQuery): SearchPage {
@@ -258,7 +267,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
       if (item === undefined) continue;
       const irow = (itemRowid.get(row.id) as { rowid: number } | undefined)?.rowid;
       const title = irow === undefined ? undefined : titleStmt.get(match, irow) as { h: string } | undefined;
-      const snippet = excerpt(match, row.passage);
+      const snippet = excerpt(match, row.passage, row.id);
       // The ranges of a title are offsets into `item.title`; `highlight()` returns the whole title with markers, so the text is the title itself.
       const titleRanges = title === undefined ? [] : parseHighlighted(title.h).ranges;
       results.push({ item, score: row.score, titleRanges, snippet });
