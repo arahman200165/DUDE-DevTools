@@ -5,7 +5,7 @@ import { CanvasStore } from '../store.js';
 import type { ElementInit, Matrix } from '../types.js';
 import { FakePath, FakeSurface, RecordingContext, fakePathFactory } from './__fixtures__/recording-context.js';
 import { ink, shape } from '../__fixtures__/scene.js';
-import { CanvasView, type CanvasViewOptions, type CanvasViewPorts } from './canvas-view.js';
+import { CanvasView, pointerDetail, type CanvasViewOptions, type CanvasViewPorts } from './canvas-view.js';
 import type { PointerSample } from './gestures.js';
 import type { ThemeColors } from './element-painters.js';
 
@@ -566,3 +566,30 @@ describe('the frame loop', () => {
   });
 });
 
+
+describe('pointerDetail (Milestone 992)', () => {
+  const ev = (over: Record<string, unknown>): PointerEvent => ({ isPrimary: true, pressure: 0.4, tiltX: 10, tiltY: -5, twist: 3, clientX: 110, clientY: 70, timeStamp: 100, ...over }) as unknown as PointerEvent;
+  const root = { getBoundingClientRect: () => ({ left: 10, top: 20 }) } as unknown as HTMLElement;
+
+  it('reports the event itself when the browser coalesced nothing, in view-local pixels', () => {
+    const d = pointerDetail(ev({}), root);
+    expect(d.pressure).toBe(0.4);
+    expect(d.isPrimary).toBe(true);
+    expect(d.coalesced()).toEqual([{ x: 100, y: 50, pressure: 0.4, tiltX: 10, tiltY: -5, twist: 3, time: 100 }]);
+    expect(d.predicted()).toEqual([]);
+  });
+
+  it('reports every coalesced event and the predicted tail', () => {
+    const a = ev({ clientX: 60, clientY: 40, timeStamp: 90, pressure: 0.2 });
+    const b = ev({ clientX: 80, clientY: 50, timeStamp: 95, pressure: 0.3 });
+    const p = ev({ clientX: 130, clientY: 90, timeStamp: 110 });
+    const d = pointerDetail(ev({ getCoalescedEvents: () => [a, b], getPredictedEvents: () => [p] }), root);
+    expect(d.coalesced().map((f) => [f.x, f.y, f.time])).toEqual([[50, 20, 90], [70, 30, 95]]);
+    expect(d.predicted().map((f) => [f.x, f.y])).toEqual([[120, 70]]);
+  });
+
+  it('defaults tilt and twist for a device that reports none', () => {
+    const d = pointerDetail(ev({ tiltX: undefined, tiltY: undefined, twist: undefined }), root);
+    expect([d.tiltX, d.tiltY, d.twist]).toEqual([0, 0, 0]);
+  });
+});

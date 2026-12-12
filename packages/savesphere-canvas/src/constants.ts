@@ -35,6 +35,10 @@ export const ENTRY_KEYS = {
   /** connector free end points `[x, y]`, used while an end is unbound or its target is gone */
   pointA: 'pa',
   pointB: 'pb',
+  /** ink: the shape a snapped stroke was fitted to (`line`, `arrow`, `rectangle`, `ellipse`, `triangle`), as `h` in the ink store (Milestone 992, additive) */
+  shapeHint: 'h',
+  /** ink: the ID of the `image` element this stroke annotates (its overlay): it moves, scales and is deleted with that image (Milestone 992, additive) */
+  overlay: 'o',
 } as const;
 
 export const CANVAS_LIMITS = {

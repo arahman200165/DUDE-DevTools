@@ -79,6 +79,9 @@ describe('the interaction host', () => {
 
   it('converts a sample, defaulting the modifiers to off', () => {
     expect(toInteractionPointer({ type: 'down', id: 3, kind: 'pen', x: 1, y: 2, button: 0, buttons: 1, time: 5 })).toMatchObject({ shift: false, mod: false, alt: false, id: 3, kind: 'pen' });
+    const detail = { isPrimary: true, pressure: 0.7, tiltX: 1, tiltY: 2, twist: 0, coalesced: () => [], predicted: () => [] };
+    expect(toInteractionPointer({ type: 'move', id: 3, kind: 'pen', x: 1, y: 2, button: 0, buttons: 1, time: 5, detail }).detail).toBe(detail);
+    expect('detail' in toInteractionPointer({ type: 'move', id: 3, kind: 'mouse', x: 1, y: 2, button: 0, buttons: 1, time: 5 })).toBe(false);
   });
 });
 

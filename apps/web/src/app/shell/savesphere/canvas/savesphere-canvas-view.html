@@ -29,6 +29,10 @@
           >
             @if (b.swatch) {
               <span class="inline-block h-3 w-3 rounded-full border border-border" [class]="b.swatch" aria-hidden="true"></span>
+            } @else if (b.inkAuto) {
+              <span class="inline-block h-3 w-3 rounded-full border border-border bg-panel-elevated text-center text-text leading-none" aria-hidden="true">A</span>
+            } @else if (b.inkColor) {
+              <span class="inline-block h-3 w-3 rounded-full border border-border" [style.background-color]="b.inkColor" aria-hidden="true"></span>
             } @else if (b.none) {
               <span class="inline-block h-3 w-3 rounded-full border border-border text-center text-text-muted leading-none" aria-hidden="true">&times;</span>
             }
@@ -40,6 +44,8 @@
       </span>
     }
   </div>
+
+  <input #fileInput type="file" class="sr-only" tabindex="-1" aria-hidden="true" multiple [accept]="imageAccept" data-testid="savesphere-canvas-image-input" (change)="onFilesPicked($event)" />
 
   <div class="flex flex-wrap items-center gap-x-3 border-b border-border bg-panel px-2 py-0.5 text-ui-xs text-text-muted">
     <span [id]="hintId" data-testid="savesphere-canvas-hint">{{ mode().hint }}</span>

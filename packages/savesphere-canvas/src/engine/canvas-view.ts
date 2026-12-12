@@ -11,6 +11,7 @@
  * order of `commit, then endTransient()` are the caller's. Colours come from the injected `ThemeColors` provider (call `refreshColors()` when the theme changes), with no hex in this package.
  * Pan and zoom input only: wheel, ctrl-wheel pinch, two-finger touch, middle-button or space-drag; a pen never pans.
  */
+import type { PointerDetail, PointerFrame } from '../interaction/types.js';
 import { CanvasIndex, cullDetail } from '../spatial-index.js';
 import { compareZ } from '../order.js';
 import type { CanvasStore } from '../store.js';
@@ -106,8 +107,8 @@ export interface CanvasViewOptions {
   maxTiles?: number;
   tileBudgetMs?: number;
   maxDomNodes?: number;
-  /** One finger pans (a read-only canvas). Default false. */
-  oneFingerPan?: boolean;
+  /** One finger pans (a read-only canvas). Default false. A function is asked at each touch-down (the ink tool's palm rejection: false while a pen is down or hovering). */
+  oneFingerPan?: boolean | (() => boolean);
   /** Pan, zoom and pinch input handlers (default true; a host that does its own turns them off). */
   input?: boolean;
 }
@@ -270,7 +271,7 @@ export class CanvasView {
   }
 
   /** One finger pans (the PD-221 finger toggle, or a read-only canvas); off, one finger is left to the tools. Two fingers always pan and pinch. */
-  setOneFingerPan(on: boolean): void {
+  setOneFingerPan(on: boolean | (() => boolean)): void {
     this.gestures.setOneFingerPan(on);
   }
 
@@ -781,7 +782,7 @@ export class CanvasView {
     const kindOf = (t: string): PointerKind => (t === 'pen' ? 'pen' : t === 'touch' ? 'touch' : 'mouse');
     const sampleOf = (type: PointerSample['type'], e: PointerEvent): PointerSample => {
       const [x, y] = local(e);
-      return { type, id: e.pointerId, kind: kindOf(e.pointerType), x, y, button: e.button, buttons: e.buttons, time: e.timeStamp, shift: e.shiftKey, mod: e.ctrlKey || e.metaKey, alt: e.altKey };
+      return { type, id: e.pointerId, kind: kindOf(e.pointerType), x, y, button: e.button, buttons: e.buttons, time: e.timeStamp, shift: e.shiftKey, mod: e.ctrlKey || e.metaKey, alt: e.altKey, detail: pointerDetail(e, root) };
     };
     // a text editor (or any form field) inside the view owns its own pointer and key input
     const editable = (t: EventTarget | null): boolean => !!(t as Element | null)?.closest?.('[contenteditable=""], [contenteditable="true"], input, textarea, select');
@@ -857,4 +858,32 @@ export class CanvasView {
       root.removeEventListener('blur', onBlur);
     };
   }
+}
+
+/**
+ * The raw data of a pointer event for a pen tool (PD-221): pressure and tilt of the event, and lazily every event the browser coalesced into it and its predicted tail, in the view's CSS pixels.
+ * The view's rect is read once per event and only when the tail is asked for; nothing is allocated for a tool that never asks.
+ */
+export function pointerDetail(e: PointerEvent, root: HTMLElement): PointerDetail {
+  const frame = (ev: PointerEvent, left: number, top: number): PointerFrame => ({ x: ev.clientX - left, y: ev.clientY - top, pressure: ev.pressure, tiltX: ev.tiltX ?? 0, tiltY: ev.tiltY ?? 0, twist: ev.twist ?? 0, time: ev.timeStamp });
+  const origin = (): { left: number; top: number } => {
+    const r = root.getBoundingClientRect();
+    return { left: r.left, top: r.top };
+  };
+  return {
+    isPrimary: e.isPrimary,
+    pressure: e.pressure,
+    tiltX: e.tiltX ?? 0,
+    tiltY: e.tiltY ?? 0,
+    twist: e.twist ?? 0,
+    coalesced: () => {
+      const { left, top } = origin();
+      const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+      return (list.length > 0 ? list : [e]).map((ev) => frame(ev, left, top));
+    },
+    predicted: () => {
+      const { left, top } = origin();
+      return (typeof e.getPredictedEvents === 'function' ? e.getPredictedEvents() : []).map((ev) => frame(ev, left, top));
+    },
+  };
 }

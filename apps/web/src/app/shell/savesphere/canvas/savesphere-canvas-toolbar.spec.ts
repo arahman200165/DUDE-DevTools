@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DRAW_STYLE, keyToAction } from '@dude-devtools/savesphere-canvas';
-import { TOOL_DEFS, buildToolbar, flatButtons, modeView, nextStop, resolveStop, shortcutGroups, type ToolbarState } from './savesphere-canvas-toolbar';
+import { CONVERT_NO_ENGINE_HINT, INK_SUB_TOOLS, TOOL_DEFS, buildToolbar, convertHintFor, flatButtons, inkSwatchesFor, modeView, nextStop, resolveStop, shortcutGroups, type InkToolbarState, type ToolbarState } from './savesphere-canvas-toolbar';
 
 const state = (over: Partial<ToolbarState> = {}): ToolbarState => ({
   writable: true,
@@ -122,5 +122,110 @@ describe('the mode sentence', () => {
     expect(groups.map((g) => g.group)).toContain('Tools');
     expect(groups.map((g) => g.group)).toContain('Keyboard access');
     expect(groups.reduce((n, g) => n + g.items.length, 0)).toBeGreaterThan(20);
+  });
+});
+
+const inkState = (over: Partial<InkToolbarState> = {}): InkToolbarState => ({
+  tool: 'pen',
+  widthIndex: 1,
+  color: 'auto',
+  shapeSnapping: true,
+  hasInkSelection: false,
+  convert: { enabled: false, hint: 'Select some ink first' },
+  replace: false,
+  ...over,
+});
+
+describe('the ink tool in the toolbar (Milestone 992)', () => {
+  it('offers the Ink tool with its shortcut, and no ink controls while another tool is current', () => {
+    expect(find(state(), 'tool:ink')!.label).toBe('Ink (pen, highlighter, erasers, lasso) (P)');
+    const all = ids(state({ ink: inkState() }));
+    expect(all.filter((id) => id.startsWith('ink'))).toEqual([]);
+    expect(all).toContain('width:2');
+  });
+
+  it('shows the sub-tools, widths, colours, shape snapping and convert while Ink is current, in place of the shape style groups', () => {
+    const s = state({ tool: 'ink', ink: inkState() });
+    const all = ids(s);
+    for (const t of INK_SUB_TOOLS) expect(all).toContain(`ink:${t.tool}`);
+    for (const id of ['ink-width:0', 'ink-width:1', 'ink-width:2', 'ink-color:auto', 'ink:snap', 'ink:convert', 'ink:replace']) expect(all).toContain(id);
+    for (const id of ['stroke:fg', 'fill:none', 'width:2']) expect(all).not.toContain(id);
+    expect(find(s, 'tool:ink')!.pressed).toBe(true);
+    expect(find(s, 'ink:pen')!.pressed).toBe(true);
+    expect(find(s, 'ink-width:1')!.pressed).toBe(true);
+    expect(find(s, 'ink-color:auto')!.pressed).toBe(true);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('the highlighter has its own colours, and the erasers and the lasso have no width or colour', () => {
+    expect(ids(state({ tool: 'ink', ink: inkState({ tool: 'highlighter', color: '#ffe60066' }) }))).toContain('ink-color:#ffe60066');
+    expect(find(state({ tool: 'ink', ink: inkState({ tool: 'highlighter', color: '#ffe60066' }) }), 'ink-color:#ffe60066')!.pressed).toBe(true);
+    for (const tool of ['eraser', 'partial-eraser', 'lasso'] as const) {
+      const all = ids(state({ tool: 'ink', ink: inkState({ tool }) }));
+      expect(all.filter((id) => id.startsWith('ink-width') || id.startsWith('ink-color'))).toEqual([]);
+      expect(all).toContain('ink:convert');
+    }
+    expect(inkSwatchesFor('pen')[0]!.color).toBe('auto');
+  });
+
+  it('ink colours are content data (inline), never a theme utility; auto is its own mark', () => {
+    const buttons = flatButtons(buildToolbar(state({ tool: 'ink', ink: inkState() }))).filter((b) => b.id.startsWith('ink-color:'));
+    expect(buttons.length).toBeGreaterThan(3);
+    for (const b of buttons) {
+      expect(b.swatch).toBeUndefined();
+      expect(b.inkAuto === true || /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(b.inkColor ?? '')).toBe(true);
+    }
+    expect(buttons.find((b) => b.id === 'ink-color:auto')!.inkAuto).toBe(true);
+  });
+
+  it('buttons do what they say, and a view-only canvas offers no ink at all', () => {
+    const s = state({ tool: 'ink', ink: inkState() });
+    expect(find(s, 'ink:eraser')!.action).toEqual({ kind: 'ink-tool', tool: 'eraser' });
+    expect(find(s, 'ink-width:2')!.action).toEqual({ kind: 'ink-width', index: 2 });
+    expect(find(s, 'ink:snap')!.action).toEqual({ kind: 'ink-snap' });
+    expect(find(s, 'ink:convert')!.action).toEqual({ kind: 'ink-convert' });
+    expect(find(s, 'ink:replace')!.action).toEqual({ kind: 'ink-replace' });
+    const ro = ids(state({ writable: false, tool: 'ink', ink: inkState() }));
+    expect(ro.filter((id) => id.startsWith('ink') || id.startsWith('image'))).toEqual([]);
+    expect(ro.filter((id) => id.startsWith('tool:'))).toEqual(['tool:select', 'tool:hand']);
+  });
+
+  it('Convert to text is disabled with its reason until there is ink and a ready engine, and Replace and Shapes show their state', () => {
+    const off = find(state({ tool: 'ink', ink: inkState() }), 'ink:convert')!;
+    expect(off.disabled).toBe(true);
+    expect(off.label).toMatch(/Select some ink/);
+    const on = find(state({ tool: 'ink', ink: inkState({ convert: { enabled: true, hint: 'go' } }) }), 'ink:convert')!;
+    expect(on.disabled).toBe(false);
+    expect(find(state({ tool: 'ink', ink: inkState({ replace: true, shapeSnapping: false }) }), 'ink:replace')!.pressed).toBe(true);
+    expect(find(state({ tool: 'ink', ink: inkState({ replace: true, shapeSnapping: false }) }), 'ink:snap')!.pressed).toBe(false);
+  });
+
+  it('Add image is offered with the input controls, disabled when this copy cannot upload, and absent when the host does not say', () => {
+    expect(ids(state())).not.toContain('image:add');
+    expect(find(state({ canAddImage: true }), 'image:add')!.disabled).toBe(false);
+    expect(find(state({ canAddImage: false }), 'image:add')!.disabled).toBe(true);
+    expect(find(state({ canAddImage: true }), 'image:add')!.action).toEqual({ kind: 'add-image' });
+  });
+
+  it('the finger toggle now says it covers the mouse and that Ink needs a pen without it', () => {
+    expect(find(state(), 'finger')!.label).toMatch(/finger or mouse/);
+    expect(find(state(), 'finger')!.label).toMatch(/Ink then needs a pen|the Ink tool then needs a pen/);
+  });
+});
+
+describe('the convert-to-text hint', () => {
+  const base = { writable: true, inkSelected: 2, converting: false, engine: 'ready' as const };
+  it('is enabled only for selected ink and a ready engine', () => {
+    expect(convertHintFor(base).enabled).toBe(true);
+    expect(convertHintFor({ ...base, inkSelected: 0 }).enabled).toBe(false);
+    expect(convertHintFor({ ...base, writable: false }).enabled).toBe(false);
+    expect(convertHintFor({ ...base, converting: true }).enabled).toBe(false);
+    expect(convertHintFor({ ...base, engine: 'checking' }).enabled).toBe(false);
+    expect(convertHintFor({ ...base, engine: 'not-ready' }).enabled).toBe(false);
+  });
+  it('says why when there is no engine here (Hub web and PWA): recognition never starts silently and is not offered as a dead promise', () => {
+    const none = convertHintFor({ ...base, engine: 'none' });
+    expect(none.enabled).toBe(false);
+    expect(none.hint).toBe(CONVERT_NO_ENGINE_HINT);
   });
 });

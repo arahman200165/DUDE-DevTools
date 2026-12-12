@@ -19,7 +19,7 @@ const decodedCache = new WeakMap<Uint8Array, PlacedStroke | null>();
  * The stroke an ink element holds, with its colour and transform, or `undefined` when the element is not ink or its blob is
  * corrupt. The result is cached per blob, so an unchanged element returns the same `points` array every time.
  */
-export function decodeInkElement(el: Pick<CanvasElement, 'id' | 'kind' | 'data' | 'color' | 'transform'>): PlacedStroke | undefined {
+export function decodeInkElement(el: Pick<CanvasElement, 'id' | 'kind' | 'data' | 'color' | 'transform' | 'hint'>): PlacedStroke | undefined {
   if (el.kind !== 'ink' || !(el.data instanceof Uint8Array)) return undefined;
   let base = decodedCache.get(el.data);
   if (base === undefined) {
@@ -34,6 +34,7 @@ export function decodeInkElement(el: Pick<CanvasElement, 'id' | 'kind' | 'data' 
   if (base === null) return undefined;
   const out: PlacedStroke = { ...base, id: el.id, color: el.color ?? 'auto' };
   if (el.transform) out.transform = el.transform as Matrix;
+  if (el.hint) out.shape = el.hint;
   return out;
 }
 
@@ -41,6 +42,8 @@ export interface InkElementOptions {
   /** The z key of the (first) element; the store assigns one above the top when absent. */
   z?: string;
   parent?: string;
+  /** The `image` element this stroke annotates (an overlay). */
+  overlayOf?: string;
   transform?: Matrix;
   /** Names the extra pieces of a stroke over the point limit. Without it such a stroke is refused (`stroke-too-long`). */
   newId?: () => string;
@@ -67,6 +70,9 @@ export function inkElements(stroke: Stroke | PlacedStroke, opt: InkElementOption
     if (p.color && p.color !== 'auto') init.color = p.color;
     if (transform) init.transform = transform;
     if (opt.parent) init.parent = opt.parent;
+    if (opt.overlayOf) init.overlayOf = opt.overlayOf;
+    // a snapped stroke keeps its shape hint on the first piece only (as the ink store does); a cut piece is no longer that shape
+    if (i === 0 && placed.shape) init.hint = placed.shape;
     if (opt.z !== undefined) init.z = i === 0 ? opt.z : later[i - 1];
     return init;
   });

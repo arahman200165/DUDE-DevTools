@@ -1,14 +1,33 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { CLIPBOARD_MIME, CanvasHistory, InteractionController, type ControllerEvent, type DrawStyle, type SnapSettings, type ToolId } from '@dude-devtools/savesphere-canvas';
+import {
+  CLIPBOARD_MIME,
+  CanvasHistory,
+  InteractionController,
+  canvasErrorMessage,
+  convertSelectedInk,
+  type CanvasRecognizer,
+  type ControllerEvent,
+  type DrawStyle,
+  type SnapSettings,
+  type ToolId,
+} from '@dude-devtools/savesphere-canvas';
 import { CanvasView, DEFAULT_RENDERERS, attachInteraction, createInteractionHost, createTextRenderer, type ThemeColors } from '@dude-devtools/savesphere-canvas/engine';
+import type { CanvasInkTool, InkToolSettings, InkToolState } from '@dude-devtools/savesphere-editor/canvas-ink';
+import { IMAGE_FILE_ACCEPT, IMAGE_HEADER_BYTES, sniffImageHeader } from '@dude-devtools/savesphere/image-file';
 import { saveStateLabel } from '@dude-devtools/savesphere/save-state';
 import { AppearanceService } from '../../../core/appearance/appearance.service';
 import { SaveSphereCanvasSession, canvasConnectionNotice } from '../../../core/savesphere/canvas/savesphere-canvas-session';
+import { SAVESPHERE_INK_RECOGNIZER } from '../../../core/savesphere/savesphere-ink-recognizer.token';
+import { SaveSphereImages } from '../../../core/savesphere/savesphere-images.service';
+import type { ImageUrlCache } from '../../../core/savesphere/savesphere-image-cache';
+import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import type { SaveSphereDocConnection } from '../../../core/savesphere/doc-session';
 import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-doc.token';
 import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
+import { createInkToolState } from '../editor/ink-tool-state.factory';
+import { CanvasBitmapCache, checkDecodedSize, imageFilesFrom, placedSizeFor, placementFor, transferHasText, type DecodedBitmap } from './canvas-image-intake';
 import { CanvasTextEditing, type TextEditorFactory } from './canvas-text-editing';
-import { GRID_SIZE, NOTICE_MS, buildToolbar, flatButtons, modeView, nextStop, resolveStop, shortcutGroups, type ToolbarButton } from './savesphere-canvas-toolbar';
+import { GRID_SIZE, NOTICE_MS, buildToolbar, convertHintFor, flatButtons, modeView, nextStop, resolveStop, shortcutGroups, type InkSubTool, type ToolbarButton } from './savesphere-canvas-toolbar';
 
 /** The design tokens the canvas draws with, read from the document root (each is a CSS custom property of the active theme). A missing token falls back to the system text colour, never a literal. */
 const TOKENS = { fg: '--color-text', muted: '--color-text-muted', accent: '--color-accent', bg: '--color-bg', surface: '--color-panel-elevated', border: '--color-border' } as const;
@@ -20,6 +39,47 @@ export function readCanvasColors(root: HTMLElement = document.documentElement): 
 }
 
 let nextInstance = 0;
+
+/** The theme foreground as `#rrggbb`, for the wet stroke (an `auto` ink colour follows the theme, and the 2D context needs a parseable colour: a token may be `oklch()`). */
+export function inkAutoColor(fg: string, doc: Document = document): string {
+  try {
+    const ctx = doc.createElement('canvas').getContext('2d');
+    if (ctx === null) return '#000000';
+    ctx.fillStyle = '#000000';
+    ctx.fillStyle = fg;
+    const v = String(ctx.fillStyle);
+    if (/^#[0-9a-f]{6}$/i.test(v)) return v;
+    const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(v);
+    return m ? '#' + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('') : '#000000';
+  } catch {
+    return '#000000';
+  }
+}
+
+/** Decode an image URL to a bitmap with its EXIF orientation applied, checking the decoded size before the bitmap is made. */
+async function decodeImageUrl(url: string): Promise<DecodedBitmap> {
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  await img.decode();
+  const verdict = checkDecodedSize(img.naturalWidth, img.naturalHeight);
+  if (!verdict.ok) throw new Error(verdict.reason);
+  const bitmap = await createImageBitmap(img);
+  return { bitmap, width: bitmap.width, height: bitmap.height };
+}
+
+/** The oriented pixel size of an image file (a rotated photo reports its upright size), from a decode, else from the header. */
+async function naturalSizeOf(file: File): Promise<{ width: number; height: number } | null> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size;
+  } catch {
+    const header = sniffImageHeader(new Uint8Array(await file.slice(0, IMAGE_HEADER_BYTES).arrayBuffer()));
+    return header ? { width: header.width, height: header.height } : null;
+  }
+}
 
 const isEditableTarget = (t: EventTarget | null): boolean => !!(t as Element | null)?.closest?.('[contenteditable=""], [contenteditable="true"], input, textarea, select');
 
@@ -43,9 +103,13 @@ export class SaveSphereCanvasViewComponent {
   private readonly transport = inject(SAVESPHERE_DOC_TRANSPORT);
   private readonly appearance = inject(AppearanceService);
   private readonly inkSettings = inject(SaveSphereInkSettings);
+  private readonly images = inject(SaveSphereImages);
+  private readonly inkRecognizer = inject(SAVESPHERE_INK_RECOGNIZER);
   private readonly injector = inject(Injector);
   private readonly host = viewChild<ElementRef<HTMLElement>>('host');
   private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
+  private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+  protected readonly imageAccept = IMAGE_FILE_ACCEPT;
 
   private readonly instance = nextInstance++;
   protected readonly listId = `savesphere-canvas-a11y-${this.instance}`;
@@ -57,6 +121,11 @@ export class SaveSphereCanvasViewComponent {
   private controller: InteractionController | null = null;
   private history: CanvasHistory | null = null;
   private editing: CanvasTextEditing | null = null;
+  private inkTool: CanvasInkTool | null = null;
+  private inkState: InkToolState | null = null;
+  private urlCache: ImageUrlCache | null = null;
+  private bitmaps: CanvasBitmapCache | null = null;
+  private convertAbort: AbortController | null = null;
   private teardowns: (() => void)[] = [];
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPointer: { x: number; y: number } | null = null;
@@ -80,6 +149,15 @@ export class SaveSphereCanvasViewComponent {
   protected readonly editingId = signal<string | null>(null);
   protected readonly remoteHeld = signal(0);
   protected readonly saveText = signal('');
+  /** The ink tool state of this canvas (the shared `InkToolState`), as a snapshot signal the toolbar reads. */
+  protected readonly inkSnapshot = signal<InkToolSettings | null>(null);
+  /** How many ink elements the selection holds (Convert to text needs at least one). */
+  protected readonly selectionInk = signal(0);
+  protected readonly replaceInk = signal(false);
+  protected readonly converting = signal(false);
+  /** The handwriting engine's state on this device: none (the Hub web and the PWA have no engine), or what `available()` last said. */
+  protected readonly engineState = signal<'none' | 'checking' | 'ready' | 'not-ready'>(this.inkRecognizer === null ? 'none' : 'checking');
+  protected readonly imagesBusy = signal(0);
   protected readonly a11yItems = signal<readonly { id: string; label: string; position: number }[]>([]);
   protected readonly a11yTotal = signal(0);
   protected readonly activeDescendant = signal<string | null>(null);
@@ -101,6 +179,8 @@ export class SaveSphereCanvasViewComponent {
       canRedo: this.canRedo(),
       finger: this.inkSettings.drawWithFingerOrMouse(),
       zoomPercent: this.zoomPercent(),
+      canAddImage: this.images.canAdd && this.imagesBusy() === 0,
+      ...this.inkToolbarState(),
     }),
   );
   protected readonly stop = computed(() => resolveStop(this.toolbarGroups(), this.activeStop()));
@@ -122,7 +202,9 @@ export class SaveSphereCanvasViewComponent {
       const writable = this.writable();
       const finger = this.inkSettings.drawWithFingerOrMouse();
       untracked(() => {
-        this.view?.setOneFingerPan(!writable || !finger);
+        void writable;
+        void finger;
+        if (this.view) this.view.setOneFingerPan(this.oneFingerPan);
         if (!writable) {
           this.controller?.cancelGesture();
           this.editing?.end({ focusCanvas: false });
@@ -134,15 +216,54 @@ export class SaveSphereCanvasViewComponent {
     inject(DestroyRef).onDestroy(() => this.teardown());
   }
 
+  /**
+   * One finger pans unless this device edits with a finger or mouse (PD-221) -- and never while the Ink tool is current and a pen is down or hovering: a touch then is a palm, which neither pans nor
+   * draws (the ink tool drops it). Two fingers always pan and pinch, whatever this says.
+   */
+  private readonly oneFingerPan = (): boolean => {
+    if (!this.writable()) return true;
+    if (this.inkSettings.drawWithFingerOrMouse()) return false;
+    return !(this.tool() === 'ink' && (this.inkState?.penTracker.isActive() ?? false));
+  };
+
+  private inkToolbarState(): { ink?: NonNullable<Parameters<typeof buildToolbar>[0]['ink']> } {
+    const snap = this.inkSnapshot();
+    if (snap === null) return {};
+    const sub = snap.tool as InkSubTool;
+    const brush = sub === 'pen' || sub === 'highlighter' ? snap[sub] : null;
+    const widthIndex = brush === null ? -1 : (this.inkState?.widthIndex(sub as 'pen' | 'highlighter') ?? -1);
+    return {
+      ink: {
+        tool: sub,
+        widthIndex,
+        color: brush?.color ?? 'auto',
+        shapeSnapping: snap.shapeSnapping,
+        hasInkSelection: this.selectionInk() > 0,
+        convert: convertHintFor({ writable: this.writable(), inkSelected: this.selectionInk(), converting: this.converting(), engine: this.engineState() }),
+        replace: this.replaceInk(),
+      },
+    };
+  }
+
   private start(): void {
     const host = this.host()?.nativeElement;
     if (host === undefined) return;
     const session = new SaveSphereCanvasSession({ itemId: this.itemId(), transport: this.transport });
     this.session = session;
+    // Images: attachments of this canvas item by SHA-256, as object URLs for this session, decoded to bitmaps for the painter (Milestone 992)
+    const urlCache = this.images.createUrlCache(this.itemId());
+    this.urlCache = urlCache;
+    const bitmaps = new CanvasBitmapCache({
+      resolveUrl: (sha) => urlCache.resolve(sha),
+      decode: decodeImageUrl,
+      onChange: (sha) => this.view?.invalidateImages(sha),
+    });
+    this.bitmaps = bitmaps;
     const view = new CanvasView({
       store: session.store,
       colors: () => readCanvasColors(),
-      oneFingerPan: true,
+      images: (sha) => bitmaps.resolve(sha),
+      oneFingerPan: this.oneFingerPan,
       domRenderers: {
         ...DEFAULT_RENDERERS,
         text: createTextRenderer({ isEditing: (id) => this.editing?.isEditing(id) ?? false, onUnmount: (id) => queueMicrotask(() => this.editing?.nodeGone(id)) }),
@@ -161,6 +282,7 @@ export class SaveSphereCanvasViewComponent {
     });
     this.controller = controller;
     this.teardowns.push(attachInteraction(view, controller));
+    void this.startInk(view, controller, history);
     this.editing = new CanvasTextEditing({
       store: session.store,
       controller,
@@ -206,6 +328,8 @@ export class SaveSphereCanvasViewComponent {
         this.lastPointer = { x: (e as PointerEvent).clientX - r.left, y: (e as PointerEvent).clientY - r.top };
       }),
       this.listen(host, 'pointerleave', () => (this.lastPointer = null)),
+      this.listen(host, 'dragover', (e) => this.onDragOver(e as DragEvent)),
+      this.listen(host, 'drop', (e) => this.onDrop(e as DragEvent)),
     );
     this.started.set(true);
     this.queueA11y();
@@ -238,12 +362,53 @@ export class SaveSphereCanvasViewComponent {
     this.teardowns.push(() => watch.destroy());
   }
 
+  /** The ink tool: loaded with its own small chunk (the shared ink tool state, the wet layer and the pen tracker), registered on the controller like any tool. */
+  private async startInk(view: CanvasView, controller: InteractionController, history: CanvasHistory): Promise<void> {
+    const { CanvasInkTool } = await import('@dude-devtools/savesphere-editor/canvas-ink');
+    if (this.view !== view || this.controller !== controller) return;
+    const { toolState, dispose } = createInkToolState(this.inkSettings);
+    this.teardowns.push(dispose);
+    this.inkState = toolState;
+    this.inkSnapshot.set(toolState.get());
+    this.teardowns.push(toolState.subscribe((next) => this.inkSnapshot.set(next)));
+    const root = view.element!;
+    const tool = new CanvasInkTool({
+      container: root,
+      toolState,
+      history,
+      camera: () => view.camera,
+      autoColor: () => inkAutoColor(readCanvasColors().fg),
+      accentColor: () => readCanvasColors().accent,
+      isPainted: () => !view.hasPendingTiles,
+      requestDraw: () => view.requestRender(),
+      onNotice: (n) => this.showNotice(n.text, n.continueInNewCanvas),
+      pixelRatio: () => view.pixelRatio,
+      zIndex: '4',
+    });
+    this.inkTool = tool;
+    controller.registerTool(tool);
+    this.teardowns.push(() => tool.destroy());
+    void this.probeEngine();
+  }
+
+  /** Ask this device's handwriting engine whether it is ready (a check, never a recognition). */
+  private async probeEngine(): Promise<void> {
+    const engine = this.inkRecognizer;
+    if (engine === null) return;
+    try {
+      this.engineState.set((await engine.available()) === 'ready' ? 'ready' : 'not-ready');
+    } catch {
+      this.engineState.set('not-ready');
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------------- controller events
 
   private onControllerEvent(e: ControllerEvent): void {
     switch (e.type) {
       case 'selection':
         this.selectionCount.set(e.ids.length);
+        this.selectionInk.set(this.session ? e.ids.filter((id) => this.session!.store.get(id)?.kind === 'ink').length : 0);
         this.queueA11y();
         return;
       case 'tool':
@@ -349,11 +514,148 @@ export class SaveSphereCanvasViewComponent {
     const c = this.controller;
     const view = this.view;
     if (!c || !view || isEditableTarget(e.target) || !e.clipboardData || !this.writable()) return;
+    // a picture on the clipboard (a screenshot) is an image element, unless real text came with it: then the text paste wins, as it does in a note
+    const pictures = imageFilesFrom(e.clipboardData);
+    if (pictures.length > 0 && !transferHasText(e.clipboardData)) {
+      e.preventDefault();
+      void this.addImages(pictures, this.pointerWorld());
+      return;
+    }
     const text = e.clipboardData.getData(CLIPBOARD_MIME) || e.clipboardData.getData('text/plain');
     const size = view.viewSize;
     const p = this.lastPointer;
     const at = p && p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height ? view.screenToWorld(p.x, p.y) : undefined;
     if (c.paste(text, at)) e.preventDefault();
+  }
+
+  // ---------------------------------------------------------------------------------------------------- images (Milestone 992)
+
+  /** The world point of the pointer when it is over the canvas, else the centre of what is shown. */
+  private pointerWorld(): [number, number] {
+    const view = this.view!;
+    const size = view.viewSize;
+    const p = this.lastPointer;
+    const screen: [number, number] = p && p.x >= 0 && p.y >= 0 && p.x <= size.width && p.y <= size.height ? [p.x, p.y] : [size.width / 2, size.height / 2];
+    const w = view.screenToWorld(screen[0], screen[1]);
+    return [w[0], w[1]];
+  }
+
+  private onDragOver(e: DragEvent): void {
+    if (!this.writable() || !(e.dataTransfer?.types ?? []).includes('Files')) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+
+  private onDrop(e: DragEvent): void {
+    const files = imageFilesFrom(e.dataTransfer);
+    if (files.length === 0 || !this.writable() || !this.view) return;
+    e.preventDefault();
+    const host = this.host()?.nativeElement;
+    const r = host?.getBoundingClientRect();
+    const at = r ? this.view.screenToWorld(e.clientX - r.left, e.clientY - r.top) : this.pointerWorld();
+    void this.addImages(files, [at[0], at[1]]);
+  }
+
+  protected onFilesPicked(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const files = imageFilesFrom({ files: input.files });
+    input.value = '';
+    if (files.length > 0 && this.view) void this.addImages(files, this.pointerWorld());
+  }
+
+  /**
+   * Add images as `image` elements by attachment SHA-256: each file goes through the note pipeline (`SaveSphereImages.addImage`: type, 50 MiB, 10,000 px a side, 40 megapixels from its own header, resumable upload,
+   * attach to THIS canvas item), then one element is added in one undo step at the point, in the frame under it. A refusal or a failed upload leaves no element (an uploaded file nobody uses stays an ordinary attachment).
+   */
+  private async addImages(files: readonly File[], at: readonly [number, number]): Promise<void> {
+    const session = this.session;
+    const history = this.history;
+    const controller = this.controller;
+    if (!session || !history || !controller || !this.writable()) return;
+    if (!this.images.canAdd) {
+      this.showNotice('Adding an image needs your Hub. This copy of the canvas can show images but not add them.', false);
+      return;
+    }
+    this.imagesBusy.update((n) => n + 1);
+    try {
+      let index = 0;
+      for (const file of files) {
+        this.showNotice(files.length > 1 ? `Adding image ${index + 1} of ${files.length}...` : 'Adding the image...', false);
+        let sha: string;
+        try {
+          sha = (await this.images.addImage(this.itemId(), file)).attachment.sha256;
+        } catch (error) {
+          this.showNotice(error instanceof SaveSphereError ? error.message : 'The image could not be added.', false);
+          return;
+        }
+        if (this.session !== session) return; // the canvas was closed while the file went up
+        const natural = await naturalSizeOf(file);
+        const size = natural === null ? null : placedSizeFor(natural.width, natural.height);
+        if (size === null) {
+          this.showNotice('That image could not be read.', false);
+          return;
+        }
+        const [x, y] = placementFor(size, at, index++);
+        const id = globalThis.crypto.randomUUID();
+        const parent = this.frameAt([x + size.w / 2, y + size.h / 2]);
+        try {
+          history.group(() => session.store.add({ id, kind: 'image', transform: [x, y], w: size.w, h: size.h, data: { sha }, ...(parent ? { parent } : {}) }));
+        } catch (error) {
+          const n = canvasErrorMessage(error);
+          this.showNotice(n.text, n.limit);
+          return;
+        }
+        controller.selection.set([id]);
+        this.view?.requestRender();
+        this.announcement.set('Image added.');
+        this.dismissNotice();
+      }
+    } finally {
+      this.imagesBusy.update((n) => n - 1);
+    }
+  }
+
+  private frameAt(point: [number, number]): string | undefined {
+    return this.controller?.frameAt(point);
+  }
+
+  // ---------------------------------------------------------------------------------------------------- convert to text (Milestone 992)
+
+  /**
+   * "Convert to text" for the selected ink: runs only because the user pressed the button (never on a selection, a timer or a change). It reads this device's engine (on the Hub web and the PWA there is none: the Hub
+   * reads canvas ink with Milestone 994), reuses the record of this exact ink when there is one, and creates a text element at the selection in one undo step; the ink stays unless Replace is on.
+   */
+  protected async convertInk(): Promise<void> {
+    const session = this.session;
+    const history = this.history;
+    const controller = this.controller;
+    if (!session || !history || !controller || this.converting() || !this.writable()) return;
+    const ids = [...controller.selection.list()];
+    this.converting.set(true);
+    const abort = new AbortController();
+    this.convertAbort = abort;
+    try {
+      const result = await convertSelectedInk(session.store, history, {
+        ids,
+        recognizer: this.inkRecognizer as CanvasRecognizer | null,
+        replace: this.replaceInk(),
+        newId: () => globalThis.crypto.randomUUID(),
+        signal: abort.signal,
+      });
+      if (this.session !== session) return;
+      if (result.ok) {
+        controller.selection.set([result.textId]);
+        this.view?.requestRender();
+        this.announcement.set(result.replaced > 0 ? 'Converted the ink to text and removed the ink.' : 'Converted the ink to text. The ink was kept.');
+        this.dismissNotice();
+      } else {
+        this.showNotice(result.message, false);
+        if (result.reason === 'engine-unavailable') void this.probeEngine();
+      }
+    } finally {
+      this.converting.set(false);
+      if (this.convertAbort === abort) this.convertAbort = null;
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------- toolbar
@@ -394,6 +696,31 @@ export class SaveSphereCanvasViewComponent {
       case 'finger':
         this.inkSettings.drawWithFingerOrMouse.set(!this.inkSettings.drawWithFingerOrMouse());
         return;
+      case 'ink-tool':
+        this.inkState?.setTool(a.tool);
+        return;
+      case 'ink-width': {
+        const sub = this.inkState?.get().tool;
+        if (sub === 'pen' || sub === 'highlighter') this.inkState?.setWidthIndex(sub, a.index);
+        return;
+      }
+      case 'ink-color': {
+        const sub = this.inkState?.get().tool;
+        if (sub === 'pen' || sub === 'highlighter') this.inkState?.setColor(sub, a.color);
+        return;
+      }
+      case 'ink-snap':
+        this.inkState?.setShapeSnapping(!(this.inkState?.get().shapeSnapping ?? true));
+        return;
+      case 'ink-convert':
+        void this.convertInk();
+        return;
+      case 'ink-replace':
+        this.replaceInk.update((on) => !on);
+        return;
+      case 'add-image':
+        this.fileInput()?.nativeElement.click();
+        return;
     }
   }
 
@@ -417,6 +744,8 @@ export class SaveSphereCanvasViewComponent {
 
   private teardown(): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.convertAbort?.abort();
+    this.convertAbort = null;
     this.editing?.dispose();
     this.editing = null;
     for (const off of this.teardowns.splice(0).reverse()) off();
@@ -426,6 +755,13 @@ export class SaveSphereCanvasViewComponent {
     this.history = null;
     this.view?.destroy();
     this.view = null;
+    this.inkTool = null;
+    this.inkState = null;
+    // the bitmaps and then the object URLs (every URL this canvas made is revoked)
+    this.bitmaps?.destroy();
+    this.bitmaps = null;
+    this.urlCache?.destroy();
+    this.urlCache = null;
     this.session?.destroy();
     this.session = null;
   }

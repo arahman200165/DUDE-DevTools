@@ -8,7 +8,7 @@
  */
 import { elementBounds } from '../element-geometry.js';
 import { boundsCenter, translation } from '../geometry.js';
-import { CanvasError, isCanvasLimitError } from '../errors.js';
+import { canvasErrorMessage } from '../errors.js';
 import type { ReorderMove } from '../order.js';
 import type { Bounds, CanvasElement, ElementStyle, Matrix, Vec } from '../types.js';
 import { boxOfElement, handleDirection, handleSpots, hitHandle, pointerAngle, resizeBox, rotateBox, selectionFrame, transformBox, type HandleId, type OrientedBox, type ResizeHandle, type SelectionFrame } from './box.js';
@@ -67,13 +67,8 @@ const IDENT: Matrix = [1, 0, 0, 1, 0, 0];
 
 /** The friendly sentence for a store refusal. */
 export function noticeForError(e: unknown): { text: string; limit: boolean } {
-  if (isCanvasLimitError(e)) return { text: 'This canvas is full. Continue in a new canvas.', limit: true };
-  if (e instanceof CanvasError) {
-    if (e.code === 'batch-too-large') return { text: 'That is too many elements to add at once (300 at most).', limit: false };
-    return { text: 'That change was refused.', limit: false };
-  }
   if (e instanceof PasteError || e instanceof ClipboardError) return { text: e.code === 'empty' ? 'Nothing is selected.' : 'That is too many elements to copy or paste at once (300 at most).', limit: false };
-  return { text: 'That change could not be made.', limit: false };
+  return canvasErrorMessage(e);
 }
 
 const WRITE_ACTIONS: ReadonlySet<CanvasAction['type']> = new Set(['nudge', 'delete', 'duplicate', 'cut', 'paste', 'undo', 'redo', 'edit', 'reorder']);
@@ -316,9 +311,10 @@ export class InteractionController implements ToolHost {
 
   private down(p: InteractionPointer): boolean {
     if (this.gesture) return false; // a second pointer while one is in flight is the view's (a pinch)
-    if (p.button === 2) return false;
+    const current = this.currentTool === 'select' ? undefined : this.tools.get(this.currentTool);
+    if (p.button === 2 && current?.acceptsSecondary !== true) return false;
     if (this.currentTool !== 'select') {
-      const tool = this.tools.get(this.currentTool);
+      const tool = current;
       if (!tool || (tool.writes && !this.canWrite())) return false;
       if (!tool.pointerDown(this, p)) return false;
       this.gesture = { kind: 'tool', pointerId: p.id, tool };
@@ -573,7 +569,12 @@ export class InteractionController implements ToolHost {
     if (!g.moved) return;
     try {
       this.commitStep(() => {
-        if (g.frame.single && commitBoxResize(this.host.store, this.history, g.ids[0]!, g.matrix)) return;
+        if (g.frame.single && commitBoxResize(this.host.store, this.history, g.ids[0]!, g.matrix)) {
+          // the ink drawn on a resized image scales with it (the image's own size is in w and h, so its overlay takes the matrix)
+          const overlay = this.host.store.overlaysOf([g.ids[0]!]);
+          if (overlay.length > 0) commitMatrix(this.host.store, this.history, overlay, g.matrix);
+          return;
+        }
         commitMatrix(this.host.store, this.history, g.ids, g.matrix);
       });
     } finally {
@@ -608,7 +609,9 @@ export class InteractionController implements ToolHost {
 
   private hover(p: InteractionPointer): void {
     if (this.currentTool !== 'select') {
-      this.setCursorFor(this.tools.get(this.currentTool)?.cursor ?? 'default');
+      const tool = this.tools.get(this.currentTool);
+      this.setCursorFor(tool?.cursor ?? 'default');
+      tool?.hover?.(this, p);
       return;
     }
     if (p.kind === 'touch') return;
@@ -762,8 +765,10 @@ export class InteractionController implements ToolHost {
   }
 
   reorder(move: ReorderMove): boolean {
-    const ids = [...this.selection.list()];
-    if (ids.length === 0 || !this.canWrite()) return false;
+    const picked = [...this.selection.list()];
+    if (picked.length === 0 || !this.canWrite()) return false;
+    // an image keeps the ink drawn on it just above it
+    const ids = [...new Set([...picked, ...this.host.store.overlaysOf(picked.filter((id) => this.host.store.get(id)?.kind === 'image'))])];
     this.commitStep(() => commitReorder(this.host.store, this.history, ids, move));
     return true;
   }

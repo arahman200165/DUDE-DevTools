@@ -92,6 +92,25 @@ describe('touch', () => {
     expect(g.handle(s('move', 1, 'touch', 60, 60), cam).consumed).toBe(false);
   });
 
+  it('asks a function at each touch-down: palm rejection while a pen is near (Milestone 992)', () => {
+    let penNear = true;
+    const g = new GestureTracker({ oneFingerPan: () => !penNear });
+    expect(g.handle(s('down', 1, 'touch', 10, 10), cam).consumed).toBe(false); // a palm beside the pen neither pans nor is taken
+    g.handle(s('up', 1, 'touch', 10, 10), cam);
+    penNear = false;
+    expect(g.handle(s('down', 2, 'touch', 10, 10), cam).consumed).toBe(true);
+    g.handle(s('up', 2, 'touch', 10, 10), cam);
+    g.setOneFingerPan(true);
+    expect(g.handle(s('down', 3, 'touch', 10, 10), cam).consumed).toBe(true);
+  });
+
+  it('two fingers still pan and pinch while the one-finger setting says no', () => {
+    const g = new GestureTracker({ oneFingerPan: () => false });
+    g.handle(s('down', 1, 'touch', 100, 100), cam);
+    g.handle(s('down', 2, 'touch', 200, 100), cam);
+    expect(g.pinching).toBe(true);
+  });
+
   it('pans with one finger when the host allows it (a read-only canvas)', () => {
     const g = new GestureTracker({ oneFingerPan: true });
     expect(g.handle(s('down', 1, 'touch', 10, 10), cam).consumed).toBe(true);

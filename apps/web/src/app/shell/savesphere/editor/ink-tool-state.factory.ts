@@ -1,4 +1,4 @@
-import { InkToolState, type BrushedTool } from '@dude-devtools/savesphere-editor';
+import { InkToolState, type BrushedTool } from '@dude-devtools/savesphere-editor/canvas-ink';
 import type { InkWidthIndex } from '@dude-devtools/persistence';
 import type { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
 

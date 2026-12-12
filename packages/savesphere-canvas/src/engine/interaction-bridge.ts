@@ -32,7 +32,7 @@ export function createInteractionHost(view: CanvasView): InteractionHost {
 
 /** A pan-and-pinch sample as the controller's pointer (the modifier keys default to off). */
 export function toInteractionPointer(s: PointerSample): InteractionPointer {
-  return { type: s.type, id: s.id, kind: s.kind, x: s.x, y: s.y, button: s.button, buttons: s.buttons, time: s.time, shift: s.shift ?? false, mod: s.mod ?? false, alt: s.alt ?? false };
+  return { type: s.type, id: s.id, kind: s.kind, x: s.x, y: s.y, button: s.button, buttons: s.buttons, time: s.time, shift: s.shift ?? false, mod: s.mod ?? false, alt: s.alt ?? false, ...(s.detail ? { detail: s.detail } : {}) };
 }
 
 /**

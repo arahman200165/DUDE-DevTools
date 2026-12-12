@@ -24,6 +24,7 @@ import { fillFragment, fillFragmentRuns, fragmentText } from './text.js';
 import {
   ANCHOR_SIDES,
   CANVAS_SHAPES,
+  INK_SHAPE_HINTS,
   type AnchorSide,
   type Binding,
   type Bounds,
@@ -35,6 +36,7 @@ import {
   type ElementKind,
   type ElementStyle,
   type Matrix,
+  type ShapeKind,
   type Vec,
 } from './types.js';
 
@@ -216,6 +218,12 @@ export class CanvasStore {
     if (typeof c === 'string') out.color = c;
     const p = e.get(K.parent);
     if (typeof p === 'string' && p) out.parent = p;
+    if (kind === 'ink') {
+      const h = e.get(K.shapeHint);
+      if (typeof h === 'string' && (INK_SHAPE_HINTS as readonly string[]).includes(h)) out.hint = h as ShapeKind;
+      const o = e.get(K.overlay);
+      if (typeof o === 'string' && o) out.overlayOf = o;
+    }
     if (kind === 'connector') {
       const readBinding = (v: unknown): Binding | null | undefined => {
         if (v === null) return null;
@@ -334,6 +342,22 @@ export class CanvasStore {
     return out;
   }
 
+  /**
+   * The ink elements that annotate the given images (their overlays), in no particular order. An overlay whose image is gone is not returned for it (it is ordinary ink again). Not recursive:
+   * an overlay is ink, and ink has no overlay.
+   */
+  overlaysOf(imageIds: Iterable<string>): string[] {
+    const wanted = new Set(imageIds);
+    if (wanted.size === 0) return [];
+    const out: string[] = [];
+    this.map.forEach((e, id) => {
+      if (e.get(K.kind) !== 'ink') return;
+      const o = e.get(K.overlay);
+      if (typeof o === 'string' && wanted.has(o) && this.map.get(o)?.get(K.kind) === 'image') out.push(id);
+    });
+    return out;
+  }
+
   /** The connectors with an end bound to `id`. */
   connectorsBoundTo(id: string): CanvasElement[] {
     const out: CanvasElement[] = [];
@@ -412,6 +436,8 @@ export class CanvasStore {
       if (shape !== undefined && !CANVAS_SHAPES.includes(shape as never)) bad('unknown shape');
     }
     if (init.color !== undefined && !isInkColor(init.color)) bad('colour must be auto, #rrggbb or #rrggbbaa');
+    if (init.hint !== undefined && (init.kind !== 'ink' || !INK_SHAPE_HINTS.includes(init.hint))) bad('only an ink element has a shape hint, and it must be a known shape');
+    if (init.overlayOf !== undefined && (init.kind !== 'ink' || typeof init.overlayOf !== 'string' || init.overlayOf.length === 0 || init.overlayOf.length > CANVAS_LIMITS.maxIdLength || init.overlayOf === init.id)) bad('only an ink element has an overlay target, and it must be an element id');
     if (init.parent !== undefined && (typeof init.parent !== 'string' || !init.parent)) bad('parent must be a frame id');
     if (init.text !== undefined && (init.kind !== 'text' || typeof init.text !== 'string')) bad('only a text element has text');
     if (init.richText !== undefined && (init.kind !== 'text' || !Array.isArray(init.richText))) bad('only a text element has rich text');
@@ -432,6 +458,8 @@ export class CanvasStore {
     if (init.style) e.set(K.style, { ...init.style });
     if (init.data !== undefined) e.set(K.data, init.data instanceof Uint8Array ? init.data : { ...init.data });
     if (init.color && init.color !== 'auto') e.set(K.color, init.color);
+    if (init.hint) e.set(K.shapeHint, init.hint);
+    if (init.overlayOf) e.set(K.overlay, init.overlayOf);
     if (init.parent) e.set(K.parent, init.parent);
     const ba = toBinding(init.bindA);
     const bb = toBinding(init.bindB);
@@ -478,6 +506,7 @@ export class CanvasStore {
     for (const init of inits) if (init.kind === 'ink') inkBytes += (init.data as Uint8Array).length + CANVAS_LIMITS.inkByteOverhead;
     if (usage.inkBytes + inkBytes > CANVAS_LIMITS.maxEncodedInkBytes) throw new CanvasError('too-much-encoded-ink', `canvas: a canvas holds at most ${CANVAS_LIMITS.maxEncodedInkBytes} bytes of encoded ink`);
     this.checkParents(inits);
+    this.checkOverlays(inits);
     const missing = inits.filter((i) => i.z === undefined).length;
     const fresh = missing > 0 ? keysAfter(this.topZ(), missing) : [];
     let next = 0;
@@ -524,6 +553,16 @@ export class CanvasStore {
     }
   }
 
+  /** An ink element's `overlayOf` must name an image element that exists or is in the same batch. */
+  private checkOverlays(inits: readonly ElementInit[]): void {
+    const inBatch = new Map(inits.map((i) => [i.id, i]));
+    for (const init of inits) {
+      if (init.overlayOf === undefined) continue;
+      const kind = inBatch.get(init.overlayOf)?.kind ?? this.map.get(init.overlayOf)?.get(K.kind);
+      if (kind !== 'image') throw new CanvasError('invalid-parent', `canvas: element ${init.id}: the overlay target ${init.overlayOf} is not an image`);
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------------- changing
 
   private write(fn: () => void): void {
@@ -536,6 +575,8 @@ export class CanvasStore {
     if (withChildren) {
       const frames = [...set].filter((id) => this.map.get(id)?.get(K.kind) === 'frame');
       if (frames.length > 0) for (const d of this.descendantsOf(frames)) set.add(d);
+      const images = [...set].filter((id) => this.map.get(id)?.get(K.kind) === 'image');
+      if (images.length > 0) for (const d of this.overlaysOf(images)) set.add(d);
     }
     return [...set];
   }
@@ -761,6 +802,9 @@ export class CanvasStore {
   remove(ids: readonly string[], options: RemoveOptions = {}): string[] {
     const gone = new Set(this.expand(ids, options.deleteChildren ?? false));
     if (gone.size === 0) return [];
+    // an image's overlay ink is the image's own and leaves with it
+    const images = [...gone].filter((id) => this.map.get(id)?.get(K.kind) === 'image');
+    if (images.length > 0) for (const o of this.overlaysOf(images)) gone.add(o);
     // the places of connector ends that lose their target, read before the deletion
     const refree: { id: string; a?: Vec; b?: Vec }[] = [];
     const orphans: string[] = [];

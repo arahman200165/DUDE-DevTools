@@ -54,7 +54,7 @@ export interface KeyContext {
 export const NUDGE_STEP = 1;
 export const NUDGE_STEP_LARGE = 10;
 
-const TOOL_KEYS: Readonly<Record<string, ToolId>> = { v: 'select', h: 'hand', r: 'rectangle', o: 'ellipse', d: 'diamond', g: 'triangle', l: 'line', c: 'connector', f: 'frame', t: 'text' };
+const TOOL_KEYS: Readonly<Record<string, ToolId>> = { v: 'select', h: 'hand', r: 'rectangle', o: 'ellipse', d: 'diamond', g: 'triangle', l: 'line', c: 'connector', f: 'frame', t: 'text', p: 'ink' };
 
 /**
  * The canvas action for a key press, or `undefined` when the key is not the canvas's. While a text element is edited only Escape is the canvas's; in a toolbar text field nothing is. A key that is
@@ -156,6 +156,7 @@ export const CANVAS_SHORTCUTS: readonly ShortcutHelp[] = [
   { keys: 'C', does: 'Connector', group: 'Tools' },
   { keys: 'F', does: 'Frame', group: 'Tools' },
   { keys: 'T', does: 'Text', group: 'Tools' },
+  { keys: 'P', does: 'Ink (pen, highlighter, erasers, lasso)', group: 'Tools' },
   { keys: 'Ctrl+A', does: 'Select all', group: 'Selection' },
   { keys: 'Ctrl+Shift+A', does: 'Select everything inside the selected frame', group: 'Selection' },
   { keys: 'Escape', does: 'Deselect, or leave text editing', group: 'Selection' },

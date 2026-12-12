@@ -3,6 +3,7 @@
  * says so (a read-only view), and a pen never pans, so hovering with a pen or drawing with it is left to the tools. The wheel (and a trackpad pinch, which arrives as ctrl plus wheel) is
  * `wheelGesture` in `viewport.ts`. Releasing a pan reports the release velocity; the view decides whether to fling (reduced motion does not).
  */
+import type { PointerDetail } from '../interaction/types.js';
 import { applyPinch, pinchState, panBy, VelocityTracker, type Camera, type Fling, type PinchState } from './viewport.js';
 
 export type PointerKind = 'mouse' | 'pen' | 'touch';
@@ -25,11 +26,13 @@ export interface PointerSample {
   /** Control, or Command on a Mac. */
   mod?: boolean;
   alt?: boolean;
+  /** The raw pointer data (pressure, tilt, coalesced and predicted events) for a pen tool; the tracker ignores it. */
+  detail?: PointerDetail;
 }
 
 export interface GestureOptions {
-  /** One finger pans (a read-only canvas). Default false: one finger is left to the tools, two fingers always pan and pinch. */
-  oneFingerPan?: boolean;
+  /** One finger pans (a read-only canvas). Default false: one finger is left to the tools, two fingers always pan and pinch. A function is asked at each touch-down (palm rejection: false while a pen is near). */
+  oneFingerPan?: boolean | (() => boolean);
 }
 
 export interface GestureOutcome {
@@ -53,15 +56,20 @@ export class GestureTracker {
   private readonly velocity = new VelocityTracker();
   spaceHeld = false;
 
-  private oneFingerPan: boolean;
+  private oneFingerPanSetting: boolean | (() => boolean);
 
   constructor(options: GestureOptions = {}) {
-    this.oneFingerPan = options.oneFingerPan ?? false;
+    this.oneFingerPanSetting = options.oneFingerPan ?? false;
   }
 
-  /** One finger pans (the PD-221 finger/mouse toggle, or a read-only view). Takes effect from the next touch. */
-  setOneFingerPan(on: boolean): void {
-    this.oneFingerPan = on;
+  private get oneFingerPan(): boolean {
+    const v = this.oneFingerPanSetting;
+    return typeof v === 'function' ? v() : v;
+  }
+
+  /** One finger pans (the PD-221 finger/mouse toggle, or a read-only view). Takes effect from the next touch. A function is asked at each touch-down. */
+  setOneFingerPan(on: boolean | (() => boolean)): void {
+    this.oneFingerPanSetting = on;
   }
 
   get panning(): boolean {

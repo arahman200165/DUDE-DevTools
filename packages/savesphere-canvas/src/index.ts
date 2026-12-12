@@ -11,4 +11,8 @@ export * from './element-geometry.js';
 export * from './store.js';
 export * from './spatial-index.js';
 export * from './export-svg.js';
+export * from './wet-layer-mapping.js';
+export * from './ink-tool-model.js';
+export * from './convert-to-text.js';
+export * from './canvas-ink-recognition.js';
 export * from './interaction/index.js';

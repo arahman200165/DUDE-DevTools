@@ -4,6 +4,7 @@ import type { CanvasStore } from '../store.js';
 import type { Bounds, CanvasShape, Matrix, Vec } from '../types.js';
 import type { OrientedBox, HandleSpot, PointerKind } from './box.js';
 import type { SnapGuide } from './snap.js';
+import type { SelectionModel } from './selection.js';
 import type { ToolId } from './keyboard.js';
 
 export type { PointerKind };
@@ -24,6 +25,33 @@ export interface InteractionPointer {
   /** Control, or Command on a Mac. */
   mod: boolean;
   alt: boolean;
+  /** What a pen tool needs beyond the position: pressure, tilt and the events the browser folded into this one. Absent for samples that did not come from a DOM pointer event. */
+  detail?: PointerDetail;
+}
+
+/** One pointer sample in screen pixels of the view, as the ink tool reads it. */
+export interface PointerFrame {
+  x: number;
+  y: number;
+  pressure: number;
+  tiltX: number;
+  tiltY: number;
+  twist: number;
+  time: number;
+}
+
+/**
+ * The raw pointer data of one event (PD-221): `coalesced()` is every event Chromium folded into this move (read on every move, always: it coalesces only when the main thread is behind the input) or
+ * the event itself, `predicted()` the browser's predicted tail (for the wet stroke only, never stored). Lazy, so a tool that needs neither pays nothing.
+ */
+export interface PointerDetail {
+  readonly isPrimary: boolean;
+  readonly pressure: number;
+  readonly tiltX: number;
+  readonly tiltY: number;
+  readonly twist: number;
+  coalesced(): readonly PointerFrame[];
+  predicted(): readonly PointerFrame[];
 }
 
 /** What the controller needs from the renderer. `CanvasView` provides all of it (through `createInteractionHost` in the engine). */
@@ -102,6 +130,8 @@ export interface ToolHost {
   readonly host: InteractionHost;
   readonly style: Readonly<DrawStyle>;
   readonly snap: Readonly<SnapSettings>;
+  /** The selection (a tool that annotates the selected image, or selects what it draws around, reads and sets it). */
+  readonly selection: SelectionModel;
   /** The screen to world conversion, and the tolerance in world units for a pointer kind. */
   world(p: { x: number; y: number }): Vec;
   tolerance(kind: PointerKind): number;
@@ -128,8 +158,12 @@ export interface CanvasTool {
   readonly cursor: string;
   /** A tool that needs write access (all but hand) is not offered on a read-only canvas. */
   readonly writes: boolean;
+  /** The tool takes a press of the secondary button (a pen's barrel button is the ink tool's temporary eraser). Default false: the controller leaves it to the browser. */
+  readonly acceptsSecondary?: boolean;
   pointerDown(host: ToolHost, p: InteractionPointer): boolean;
   pointerMove(host: ToolHost, p: InteractionPointer): void;
   pointerUp(host: ToolHost, p: InteractionPointer): void;
   cancel(host: ToolHost): void;
+  /** A pointer moved over the canvas with no button down while this tool is current (a pen hovering: the ink tool keeps its frame loop warm). */
+  hover?(host: ToolHost, p: InteractionPointer): void;
 }

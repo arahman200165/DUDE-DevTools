@@ -58,6 +58,22 @@ export class CanvasHistory {
   }
 
   /**
+   * Open a step that stays open across calls: every `group` and `groupChunked` until the returned closer runs lands in ONE undo step. For a gesture that writes as the pointer moves (the erasers of
+   * the ink tool, Milestone 992), where `step` (synchronous) cannot span the pointer events. Closing twice is harmless; a nested open joins the outer step.
+   */
+  openStep(): () => void {
+    if (this.stepDepth === 0) this.manager.stopCapturing();
+    this.stepDepth++;
+    let closed = false;
+    return () => {
+      if (closed) return;
+      closed = true;
+      this.stepDepth--;
+      if (this.stepDepth === 0) this.manager.stopCapturing();
+    };
+  }
+
+  /**
    * Run `fn` as ONE undo step without opening a transaction itself: every `group` and `groupChunked` inside it (each its own Yjs transaction, or several for a large selection) lands in the same
    * stack item. For a gesture whose writes are several transactions (the chunks of a big move, then frame membership). A nested step joins the outer one.
    */

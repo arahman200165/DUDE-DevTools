@@ -146,9 +146,9 @@ export function selectWithinFrame(store: Pick<CanvasStore, 'descendantsOf' | 'li
 }
 
 /**
- * The elements a drag really moves: the selection, plus the descendants of every selected frame (a frame carries its children). Connectors are not added here; the transient layer follows them.
+ * The elements a drag really moves: the selection, plus the descendants of every selected frame (a frame carries its children) and the overlay ink of every selected or carried image. Connectors are not added here; the transient layer follows them.
  */
-export function movingSet(store: Pick<CanvasStore, 'descendantsOf' | 'get' | 'has'>, ids: Iterable<string>): string[] {
+export function movingSet(store: Pick<CanvasStore, 'descendantsOf' | 'get' | 'has'> & Partial<Pick<CanvasStore, 'overlaysOf'>>, ids: Iterable<string>): string[] {
   const set = new Set<string>();
   const frames: string[] = [];
   for (const id of ids) {
@@ -157,5 +157,10 @@ export function movingSet(store: Pick<CanvasStore, 'descendantsOf' | 'get' | 'ha
     if (store.get(id)?.kind === 'frame') frames.push(id);
   }
   if (frames.length > 0) for (const d of store.descendantsOf(frames)) set.add(d);
+  // an image carries the ink drawn on it (Milestone 992), also when it sits inside a dragged frame
+  if (store.overlaysOf) {
+    const images = [...set].filter((id) => store.get(id)?.kind === 'image');
+    if (images.length > 0) for (const o of store.overlaysOf(images)) set.add(o);
+  }
   return [...set];
 }

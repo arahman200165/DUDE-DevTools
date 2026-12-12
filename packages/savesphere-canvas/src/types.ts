@@ -1,9 +1,12 @@
 /** The element model of a canvas (PD-233), as read from the store. */
-import type { Matrix, Vec } from '@dude-devtools/savesphere-ink';
+import type { Matrix, ShapeKind, Vec } from '@dude-devtools/savesphere-ink';
 import type { ELEMENT_KINDS } from './constants.js';
 import type { RichText } from './text.js';
 
-export type { Matrix, Vec };
+export type { Matrix, ShapeKind, Vec };
+
+/** The shape hints an ink element may carry (a snapped stroke), as in the ink store. */
+export const INK_SHAPE_HINTS: readonly ShapeKind[] = ['line', 'arrow', 'rectangle', 'ellipse', 'triangle'];
 
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
@@ -52,6 +55,10 @@ export interface CanvasElement {
   data?: Uint8Array | Record<string, unknown>;
   /** Ink colour (`auto` when absent). */
   color?: string;
+  /** Ink: the shape this stroke was snapped to (PD-223); the points are the fitted outline. */
+  hint?: ShapeKind;
+  /** Ink: the `image` element this stroke annotates. It moves, scales and is deleted with that image; when the image is gone the stroke is ordinary ink. */
+  overlayOf?: string;
   /** The frame this element belongs to. May name a frame that no longer exists; use `CanvasStore.parentOf` for a validated parent. */
   parent?: string;
   bindA?: Binding | null;
@@ -71,6 +78,10 @@ export interface ElementInit {
   style?: ElementStyle;
   data?: Uint8Array | Record<string, unknown>;
   color?: string;
+  /** Ink: the shape hint of a snapped stroke. */
+  hint?: ShapeKind;
+  /** Ink: the image this stroke annotates (it need not exist yet in the same batch, but must be an `image` element when it does). */
+  overlayOf?: string;
   parent?: string;
   text?: string;
   /** The content of a `text` element as formatted runs (marks bold, italic, strike, code and link): used by paste and duplicate. Wins over `text`. */

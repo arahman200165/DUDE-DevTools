@@ -74,7 +74,7 @@ describe('the shortcut map', () => {
 
   it('every documented shortcut is real: the help list names keys the map answers', () => {
     const probes: Record<string, KeyInput[]> = {
-      'V': [key('v')], 'H': [key('h')], 'R': [key('r')], 'O': [key('o')], 'D': [key('d')], 'G': [key('g')], 'L': [key('l')], 'C': [key('c')], 'F': [key('f')], 'T': [key('t')],
+      'V': [key('v')], 'H': [key('h')], 'R': [key('r')], 'O': [key('o')], 'D': [key('d')], 'G': [key('g')], 'L': [key('l')], 'C': [key('c')], 'F': [key('f')], 'T': [key('t')], 'P': [key('p')],
       'Ctrl+A': [key('a', { mod: true })], 'Ctrl+Shift+A': [key('a', { mod: true, shift: true })], 'Escape': [key('Escape')],
       'Ctrl+Z': [key('z', { mod: true })], 'Ctrl+Shift+Z or Ctrl+Y': [key('z', { mod: true, shift: true }), key('y', { mod: true })],
       'Ctrl+C, Ctrl+X, Ctrl+V': [key('c', { mod: true }), key('x', { mod: true }), key('v', { mod: true })], 'Ctrl+D': [key('d', { mod: true })],
