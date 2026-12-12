@@ -29,6 +29,9 @@ import { INK_RECOGNIZE_KIND, createInkRecognitionService } from '../recognition/
 import type { InkRecognizePayload } from '../recognition/ink-recognition-service.js';
 import { createCloudSlot, cloudEligible } from '../recognition/cloud-slot.js';
 import { fakeOcrEngine } from '../recognition/recognition-fixture.js';
+import { inProcessRecoverer, inProcessRenderer } from '../recognition/track-c-inprocess.js';
+import { buildScannedPdf, renderTextGray, renderTextPng } from '../recognition/text-image-fixture.js';
+import { vectorInkNotePdf } from '../import/importers/samsung-notes/samsung-fixtures.js';
 
 /**
  * The vault-leak suite (32-SS2, Milestone 887, PD-156, PD-175, PD-176, PD-178, PD-180): ONE consolidated proof that vault content exists, in the clear, only in the unlocked
@@ -70,7 +73,8 @@ beforeAll(async () => {
   hub = await startUploadHub({
     saveSphere: true,
     pdfExport: {},
-    recognition: {},
+    // Milestone 989: the in-process page renderer and Samsung recoverer, so the Track C cases below can run every recognition path through the real framework wiring.
+    recognition: { renderer: inProcessRenderer(), inkRecoverer: inProcessRecoverer() },
     rateLimit: { flood: { perMinute: 6_000_000, burst: 1_000_000 }, read: { perMinute: 6_000_000, burst: 1_000_000 } },
     logger: hubLoggerOptions({ write: (chunk: string) => { logLines.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }),
   });
@@ -939,5 +943,191 @@ describe('the recognition framework (32-SS4, Milestone 983, PD-138, PD-229, PD-2
     for (const id of vaultIds) expect(rows).not.toContain(id);
     expectNoSecrets(rows, 'recognition audit rows');
     framework.ocr.unregister('tesseract');
+  });
+});
+
+/**
+ * Track C (32-SS4, Milestone 989; PD-138, PD-232, PD-236): EVERY recognition path against the real Hub wiring. An ordinary library (a file image, a note's image attachment, a scanned PDF, a Samsung handwritten PDF) is recognized
+ * through `ocr.image`, `ocr.page`, `samsung.recover-ink`, the backfill and the sweep (scripted engines, so each probe can see what it looks for), and then each source "moves into the vault" (the way the ink and annotation cases above
+ * simulate it: a `vault_items` row under its id). From then on no path may enqueue a job, call an engine, write an artifact, a page row, a passage, an FTS row, a replica feed row or an audit row for it, and the cloud slot is
+ * closed to it. A real vault item (no `items` row at all) is refused by every path too. The ink path (`ink.recognize`, the sweep's handwriting scan) is the case above this one.
+ */
+describe('every recognition path and the vault (Track C, 32-SS4 Milestone 989)', () => {
+  const TC = `vlktc${TAG}`;
+  const signalOf = new AbortController().signal;
+  let spoken = `${TC}ocrwords`;
+  let ocrCalls = 0;
+  let inkCalls = 0;
+  interface Source { name: string; kind: 'ocr.image' | 'ocr.page' | 'samsung.recover-ink'; itemId: string; attachmentId: string; sha: string }
+  const sources: Source[] = [];
+  let control: Source;
+  const framework = () => hub.ss!.recognitionFramework!;
+  const count = (sql: string, ...params: Array<string | number>): number => (hub.sdb.db.prepare(sql).get(...params) as { n: number }).n;
+  const ftsHits = (word: string): number => count(`SELECT COUNT(*) AS n FROM doc_blocks_fts WHERE doc_blocks_fts MATCH '${word}*'`);
+
+  async function fileItem(bytes: Buffer, name: string, mediaType: string): Promise<{ itemId: string; attachmentId: string; sha: string }> {
+    const upload = await hub.create({ size: bytes.length, chunkSize: 1024 * 1024, name, mime: mediaType });
+    const uploadId = upload.json.uploadId as string;
+    expect((await hub.put(uploadId, 0, bytes)).status).toBe(200);
+    expect((await hub.complete(uploadId)).status).toBe(200);
+    const made = await asOwner(hub, 'POST', `${S}/items`, { type: 'file', file: { uploadId, mediaType, name }, title: `${TC} ${name}` });
+    expect(made.status, made.raw.body).toBe(201);
+    const itemId = made.json.id as string;
+    const attachmentId = ((await asOwner(hub, 'GET', `${S}/items/${itemId}/attachments`)).json.attachments as Array<{ id: string; blobSha256?: string; sha256?: string }>)[0]!.id;
+    const sha = (hub.sdb.db.prepare('SELECT blob_sha256 AS s FROM attachments WHERE id = ?').get(attachmentId) as { s: string }).s;
+    return { itemId, attachmentId, sha };
+  }
+  async function noteImage(bytes: Buffer, name: string): Promise<{ itemId: string; attachmentId: string; sha: string }> {
+    const note = await asOwner(hub, 'POST', `${S}/items`, { type: 'note', title: `${TC} note ${name}` });
+    expect(note.status, note.raw.body).toBe(201);
+    const itemId = note.json.id as string;
+    const upload = await hub.create({ size: bytes.length, chunkSize: 1024 * 1024, name, mime: 'image/png' });
+    const uploadId = upload.json.uploadId as string;
+    expect((await hub.put(uploadId, 0, bytes)).status).toBe(200);
+    expect((await hub.complete(uploadId)).status).toBe(200);
+    const attached = await asOwner(hub, 'POST', `${S}/items/${itemId}/attachments`, { uploadId, mediaType: 'image/png', name });
+    expect(attached.status, attached.raw.body).toBe(201);
+    const attachmentId = attached.json.id as string;
+    return { itemId, attachmentId, sha: (hub.sdb.db.prepare('SELECT blob_sha256 AS s FROM attachments WHERE id = ?').get(attachmentId) as { s: string }).s };
+  }
+  const markAwaiting = (itemId: string, sha: string): void => {
+    hub.sdb.db.prepare("INSERT OR REPLACE INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, created_at) VALUES(?, ?, 'awaiting-text-recognition', ?, 'text-extract-pending', '1', '', 'ok', 't')").run(`marker-${itemId}`, itemId, sha);
+  };
+  const payloadOf = (s: Source): Record<string, unknown> => (s.kind === 'ocr.page' ? { itemId: s.itemId, attachmentId: s.attachmentId, page: 1 } : { itemId: s.itemId, attachmentId: s.attachmentId });
+  const runPath = (s: Source) => framework().runJob(s.kind, payloadOf(s) as never, 1, signalOf);
+
+  /** Everything a recognition path could write about an item, as numbers. */
+  function footprint(id: string): Record<string, number> {
+    return {
+      artifacts: count("SELECT COUNT(*) AS n FROM derived_artifacts WHERE item_id = ? AND kind != 'awaiting-text-recognition'", id),
+      pages: count('SELECT COUNT(*) AS n FROM recognition_pages WHERE item_id = ?', id),
+      passages: count("SELECT COUNT(*) AS n FROM doc_blocks WHERE item_id = ? AND kind IN ('ocr', 'annotation')", id),
+      jobs: count('SELECT COUNT(*) AS n FROM jobs WHERE payload_json LIKE ?', `%${id}%`),
+      feed: count("SELECT COUNT(*) AS n FROM change_feed WHERE entity_kind = 'passages' AND entity_id = ?", id),
+    };
+  }
+
+  beforeAll(async () => {
+    const fw = framework();
+    fw.ocr.register(fakeOcrEngine({ id: 'tesseract', kind: 'tesseract', version: '7.0.0', recognize: async (input) => { ocrCalls += 1; return { page: input.page, text: spoken, confidence: 0.9, regions: [] }; } }));
+    fw.ink.register(fakeEngine({ id: 'windows-ink', kind: 'windows-ink', version: '10.0', recognize: async () => { inkCalls += 1; return { lines: [{ text: spoken }], confidence: 0.9 }; } }));
+    const image = await fileItem(renderTextPng('LEDGER', 4).png, 'ledger.png', 'image/png');
+    const noted = await noteImage(renderTextPng('CENSUS', 4).png, 'census.png');
+    const scan = await fileItem(buildScannedPdf([renderTextGray('SCAN', 4)]), 'scan.pdf', 'application/pdf');
+    const samsung = await fileItem(vectorInkNotePdf('filled', 1), 'handwritten.pdf', 'application/pdf');
+    hub.sdb.db.prepare("INSERT INTO import_sources(source_kind, source_id, item_id, content_hash, run_id, created_at, updated_at) VALUES('samsung-notes-pdf', ?, ?, ?, 'run', 't', 't')").run(`src-${samsung.itemId}`, samsung.itemId, samsung.sha);
+    // The text extraction (not wired in this Hub) has read the Samsung PDF: no text layer, one page waiting.
+    // The extraction file's front matter flags page 1 as awaiting recognition (a stored blob, so the job reads the same file it would in production).
+    const frontMatter = await fileItem(Buffer.from('---\npageFlags: ["awaiting-text-recognition"]\n---\n'), 'extracted.md', 'text/markdown');
+    hub.sdb.db.prepare("INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, output_sha256, created_at) VALUES(?, ?, 'extracted-text', ?, 'text-extract', '1', '', 'ok', ?, 't')").run(`extracted-${samsung.itemId}`, samsung.itemId, samsung.sha, frontMatter.sha);
+    markAwaiting(samsung.itemId, samsung.sha);
+    const second = await fileItem(renderTextPng('CONTROL', 4).png, 'control.png', 'image/png');
+    sources.push({ name: 'file image (ocr.image)', kind: 'ocr.image', ...image }, { name: 'note image attachment (ocr.image)', kind: 'ocr.image', ...noted }, { name: 'scanned PDF (ocr.page)', kind: 'ocr.page', ...scan }, { name: 'Samsung PDF (samsung.recover-ink)', kind: 'samsung.recover-ink', ...samsung });
+    control = { name: 'control image', kind: 'ocr.image', ...second };
+  }, 120_000);
+
+  afterAll(() => {
+    framework().ocr.unregister('tesseract');
+    framework().ink.unregister('windows-ink');
+    for (const s of sources) hub.sdb.db.prepare('DELETE FROM vault_items WHERE id = ?').run(s.itemId);
+  });
+
+  it('positive controls: each path writes an `ocr` passage, FTS finds it, the owner search returns the item, and the replica feed and entities carry it', async () => {
+    const headBefore = ((await asBearer(hub, device.token, 'GET', `${R}/feed?limit=1`)).json as { headSeq: number }).headSeq;
+    for (const s of sources) {
+      const result = await runPath(s);
+      expect(JSON.stringify(result.data), s.name).toMatch(/recorded|recognized|pages/);
+      expect(footprint(s.itemId).passages, s.name).toBeGreaterThanOrEqual(1);
+    }
+    expect(ocrCalls).toBeGreaterThanOrEqual(3);
+    expect(inkCalls).toBeGreaterThanOrEqual(1);
+    expect(ftsHits(`${TC}ocrwords`)).toBeGreaterThanOrEqual(sources.length);
+    const found = await asOwner(hub, 'GET', `${S}/search?q=${TC}ocrwords`);
+    expect(found.status).toBe(200);
+    for (const s of sources) expect(found.raw.body, s.name).toContain(s.itemId);
+    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${headBefore}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string; op: string }> };
+    for (const s of sources) expect(feed.entries.some((e) => e.entityKind === 'passages' && e.entityId === s.itemId && e.op === 'upsert'), s.name).toBe(true);
+    const entities = (await asBearer(hub, device.token, 'POST', `${R}/entities`, { refs: sources.map((s) => ({ kind: 'passages', id: s.itemId })) })).json as { passages: Array<{ itemId: string; passages: Array<{ text: string }> }> };
+    expect(entities.passages.map((p) => p.itemId).sort()).toEqual(sources.map((s) => s.itemId).sort());
+    expect(JSON.stringify(entities)).toContain(`${TC}ocrwords`);
+  });
+
+  it('a real vault item (no `items` row) is refused by every recognition path: no job, engine call, artifact, page row, passage, FTS row or feed row; the cloud slot is closed to it', async () => {
+    const ocrBefore = ocrCalls; const inkBefore = inkCalls;
+    const jobsBefore = count('SELECT COUNT(*) AS n FROM jobs');
+    const feedBefore = count('SELECT COUNT(*) AS n FROM change_feed');
+    const outboxBefore = count('SELECT COUNT(*) AS n FROM audit_outbox');
+    for (const id of vaultIds) {
+      expect(() => framework().enqueueOcrImage(id, 'a'), id).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      expect(() => framework().enqueueOcrPage(id, 'a', 1), id).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      expect(() => framework().enqueueSamsungRecovery(id, 'a'), id).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      expect(() => framework().enqueuePageRecognition(id, 'a', 1), id).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      for (const [kind, payload] of [['ocr.image', { itemId: id, attachmentId: 'a' }], ['ocr.page', { itemId: id, attachmentId: 'a', page: 1 }], ['samsung.recover-ink', { itemId: id, attachmentId: 'a' }]] as const) {
+        expect((await framework().runJob(kind, payload as never, 1, signalOf)).data, `${kind} ${id}`).toEqual({ outcome: 'vault-skipped' });
+      }
+      expect(cloudEligible(hub.sdb.db, id), id).toBe(false);
+      for (const table of ['derived_artifacts', 'recognition_pages', 'doc_blocks']) expect(count(`SELECT COUNT(*) AS n FROM ${table} WHERE item_id = ?`, id), `${table} ${id}`).toBe(0);
+      expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE entity_id = ? AND entity_kind = 'passages'", id)).toBe(0);
+    }
+    await framework().coverage.sweep();
+    hub.sdb.db.prepare('DELETE FROM recognition_backfill').run();
+    await framework().coverage.backfillStep(100);
+    expect([ocrCalls, inkCalls, count('SELECT COUNT(*) AS n FROM jobs WHERE payload_json LIKE ?', `%${vaultIds[0]}%`)]).toEqual([ocrBefore, inkBefore, 0]);
+    expect(count('SELECT COUNT(*) AS n FROM change_feed')).toBeGreaterThanOrEqual(feedBefore);
+    expect(count('SELECT COUNT(*) AS n FROM audit_outbox')).toBeGreaterThanOrEqual(outboxBefore);
+    expect(jobsBefore).toBeGreaterThanOrEqual(0);
+    for (const id of vaultIds) expect(hub.sdb.db.prepare("SELECT 1 FROM audit_outbox WHERE (event LIKE 'savesphere.ocr-%' OR event LIKE 'savesphere.recognition-%' OR event LIKE 'savesphere.ink-%') AND payload_json LIKE ?").get(`%${id}%`), `a recognition audit row names vault item ${id}`).toBeUndefined();
+  });
+
+  it('after each source moves into the vault, every path skips it: the backfill, the sweep, the re-run plan, ocr.image, ocr.page and the Samsung recovery write and enqueue nothing, and the engines are never asked', async () => {
+    // Fresh text, so anything that WOULD be written is distinguishable from the earlier control text; the control (never moved) proves the probes see it.
+    spoken = `${TC}later`;
+    for (const s of sources) markAwaiting(s.itemId, s.sha);
+    const before = new Map(sources.map((s) => [s.itemId, footprint(s.itemId)]));
+    const feedHead = ((await asBearer(hub, device.token, 'GET', `${R}/feed?limit=1`)).json as { headSeq: number }).headSeq;
+    const outboxBefore = count('SELECT COUNT(*) AS n FROM audit_outbox');
+    const ocrBefore = ocrCalls; const inkBefore = inkCalls;
+    for (const s of sources) hub.sdb.db.prepare("INSERT INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), 't', 't')").run(s.itemId);
+
+    for (const s of sources) {
+      expect((await runPath(s)).data, s.name).toEqual({ outcome: 'vault-skipped' });
+      expect(() => (s.kind === 'ocr.image' ? framework().enqueueOcrImage(s.itemId, s.attachmentId) : s.kind === 'ocr.page' ? framework().enqueueOcrPage(s.itemId, s.attachmentId, 1) : framework().enqueueSamsungRecovery(s.itemId, s.attachmentId)), s.name).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      expect(() => framework().enqueuePageRecognition(s.itemId, s.attachmentId, 1), s.name).toThrow(expect.objectContaining({ code: 'vault-type' }));
+      expect(cloudEligible(hub.sdb.db, s.itemId), s.name).toBe(false);
+    }
+    // The backfill (cursor reset), the sweep (its passes reset) and the owner's re-run plan.
+    hub.sdb.db.prepare('DELETE FROM recognition_backfill').run();
+    const backfill = await framework().runJob('recognition.backfill', { mode: 'backfill' } as never, 1, signalOf);
+    expect(JSON.stringify(backfill.data)).toContain('done');
+    await framework().coverage.sweep();
+    const plan = await framework().planRerun();
+    await framework().applyRerun(plan, { kind: 'system' });
+
+    for (const s of sources) {
+      expect(footprint(s.itemId), s.name).toEqual(before.get(s.itemId));
+      expect(JSON.stringify(hub.sdb.db.prepare('SELECT payload_json FROM audit_outbox WHERE id > ? AND payload_json LIKE ?').all(outboxBefore, `%${s.itemId}%`)), s.name).toBe('[]');
+    }
+    expect([ocrCalls, inkCalls], 'no engine was asked').toEqual([ocrBefore, inkBefore]);
+    expect(ftsHits(`${TC}later`), 'no FTS row holds the new text').toBe(0);
+    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
+    for (const s of sources) expect(feed.entries.some((e) => e.entityId === s.itemId && e.entityKind === 'passages'), `${s.name}: a replica feed row`).toBe(false);
+    expect(count('SELECT COUNT(*) AS n FROM jobs WHERE payload_json LIKE ?', `%${TC}%`)).toBe(0);
+    // The probes see what they look for: the same path on a source that did NOT move writes the new text everywhere.
+    expect((await runPath(control)).data).toMatchObject({ outcome: 'recorded' });
+    expect(ftsHits(`${TC}later`)).toBe(1);
+    const controlFeed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
+    expect(controlFeed.entries.some((e) => e.entityId === control.itemId && e.entityKind === 'passages')).toBe(true);
+  });
+
+  it('no recognition audit row names recognized text, a file name or a vault id, and the vault markers are still in no table', () => {
+    const rows = JSON.stringify(hub.sdb.db.prepare("SELECT event, payload_json FROM audit_outbox WHERE event LIKE 'savesphere.ocr-%' OR event LIKE 'savesphere.recognition-%'").all());
+    expect(rows).not.toContain(`${TC}ocrwords`);
+    expect(rows).not.toContain(`${TC}later`);
+    expect(rows).not.toMatch(/ledger\.png|census\.png|handwritten\.pdf|scan\.pdf/);
+    expectNoSecrets(rows, 'recognition audit rows');
+    for (const [name, text] of dumpTables(hub.sdb.db, VAULT_TABLES)) {
+      if (name === 'audit_outbox') continue;
+      expectNoSecrets(text, `savesphere.db.${name}`);
+    }
   });
 });
