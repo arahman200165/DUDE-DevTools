@@ -378,11 +378,16 @@ describe('the ink.recognize job', () => {
   });
 
   it('refuses a record that would break a PD-161 ceiling and leaves the document as it was', async () => {
+    // A Yjs state holds the writer's random client ID as a variable-length integer (1 to 5 bytes, a few times over), so two independently built copies of the same note differ by a handful of bytes (167 against 171 was the
+    // flake). The ceiling is therefore the measured size plus a slack that covers every possible client ID and is far smaller than the record (about a hundred bytes), and the document is compared with ITSELF, never
+    // with the other fixture's size.
+    const SLACK = 24;
     const measure = open();
-    const noteBytes = (() => { measure.inkNote('n1'); return measure.f.store.getState('n1').bytes; })();
-    const tight = open({ engines: [fakeEngine()], docLimits: { stateBytes: noteBytes } });
+    const measured = (() => { measure.inkNote('n1'); return measure.f.store.getState('n1').bytes; })();
+    const tight = open({ engines: [fakeEngine()], docLimits: { stateBytes: measured + SLACK } });
     tight.inkNote('n1');
-    expect(tight.f.store.getState('n1').bytes).toBe(noteBytes);
+    const noteBytes = tight.f.store.getState('n1').bytes;
+    expect(Math.abs(noteBytes - measured), 'two builds of the note differ only by their client IDs').toBeLessThanOrEqual(SLACK);
     const seq = seqOf(tight, 'n1');
     expect(outcomeOf(await tight.service.run(tight.payloadOf('n1', 'ink1'), 1, signal()))).toBe('too-large');
     expect(seqOf(tight, 'n1')).toBe(seq);

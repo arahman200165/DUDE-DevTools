@@ -57,6 +57,7 @@ export function recognitionFlags(item: SaveSphereItem): readonly string[] {
   const flags: string[] = [];
   if (item.awaitingTextRecognition === true) flags.push(item.awaitingReason === undefined ? 'Awaiting text recognition' : AWAITING_REASON_WORDS[item.awaitingReason]);
   if (item.lowConfidenceRecognition === true) flags.push('Low-confidence text recognition');
+  if (item.notRecognizableReason !== undefined) flags.push(NOT_RECOGNIZABLE_WORDS[item.notRecognizableReason]);
   return flags;
 }
 

@@ -77,8 +77,8 @@ describe('the PDF page renderer (a real worker child)', () => {
 
   it('locates the side folder beside the executable in the installed Hub and the repository root from a build, and nothing when it is not there', () => {
     const present = (file: string): boolean => file.includes(`pdf-canvas${path.sep}node_modules`);
-    expect(locatePdfCanvasRoot({ sea: true, execPath: path.join('C:', 'Hub', 'dude-hub.exe'), exists: present })).toBe(path.join('C:', 'Hub', 'pdf-canvas'));
-    expect(locatePdfCanvasRoot({ sea: true, execPath: path.join('C:', 'Hub', 'dude-hub.exe'), exists: () => false })).toBeUndefined();
+    expect(locatePdfCanvasRoot({ sea: true, execPath: path.join('C:', 'Hub', 'dude-devtools-hub.exe'), exists: present })).toBe(path.join('C:', 'Hub', 'pdf-canvas'));
+    expect(locatePdfCanvasRoot({ sea: true, execPath: path.join('C:', 'Hub', 'dude-devtools-hub.exe'), exists: () => false })).toBeUndefined();
     expect(locatePdfCanvasRoot({ sea: false, scriptPath: path.join(ROOT, 'dist', 'hub', 'main.js'), exists: () => true })).toBe(ROOT);
   });
 });
