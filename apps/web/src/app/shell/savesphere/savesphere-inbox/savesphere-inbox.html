@@ -95,8 +95,36 @@
           }
         </select>
       }
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-move-type" aria-controls="savesphere-inbox-move" [attr.aria-expanded]="moveOpen()" [disabled]="store.busy()" (click)="toggleMove()">Move to type…</button>
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-set-property" aria-controls="savesphere-inbox-set-property-panel" [attr.aria-expanded]="propertyOpen()" [disabled]="store.busy()" (click)="toggleProperty()">Set property…</button>
       <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="store.clearSelection()">Clear selection</button>
     </div>
+    @if (propertyOpen()) {
+      <div id="savesphere-inbox-set-property-panel" class="border-b border-border px-3 py-1.5">
+        @defer (on immediate) {
+          <app-savesphere-bulk-property-panel [items]="selectedItems()" (closed)="propertyOpen.set(false)" />
+        } @loading {
+          <p class="text-ui text-text-muted" role="status">Loading…</p>
+        } @error {
+          <p class="text-ui text-error" role="alert">The property editor could not be loaded. Reload the page and try again.</p>
+        }
+      </div>
+    }
+    @if (moveOpen()) {
+      <div id="savesphere-inbox-move" class="border-b border-border px-3 py-1.5">
+        @if (moveSource(); as source) {
+          @if (source.ok) {
+            @defer (on immediate) {
+              <app-savesphere-move-items-panel [fromTypeId]="source.fromTypeId" [itemIds]="moveItemIds()" (closed)="moveOpen.set(false)" />
+            } @loading {
+              <p class="text-ui text-text-muted" role="status">Loading…</p>
+            }
+          } @else {
+            <p class="text-ui text-text-muted" data-testid="savesphere-inbox-move-refused">{{ source.text }}</p>
+          }
+        }
+      </div>
+    }
   }
 
   <div

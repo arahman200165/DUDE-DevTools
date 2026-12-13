@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaveSphereInboxEntry, SaveSphereInboxTab } from '@dude-devtools/contracts/hub';
 import {
@@ -13,6 +13,9 @@ import { SaveSphereDropZone } from '../savesphere-drop-zone/savesphere-drop-zone
 import { SaveSphereCaptureQueue } from '../savesphere-capture-queue/savesphere-capture-queue';
 import { SaveSphereInboxRow } from '../savesphere-inbox-row/savesphere-inbox-row';
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
+import { SaveSphereMoveItemsPanel } from '../types/savesphere-move-items-panel/savesphere-move-items-panel';
+import { sourceOfSelection } from '../types/move-model';
+import { SaveSphereBulkPropertyPanel } from '../properties/savesphere-bulk-property-panel/savesphere-bulk-property-panel';
 
 /**
  * `/savesphere/inbox` -- the SaveSphere inbox (32-SS3, Milestone 899; shell exception #15, `shell/AGENTS.md`; PD-183, PD-185): everything captured and not yet triaged, newest first, with the
@@ -22,7 +25,7 @@ import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
  */
 @Component({
   selector: 'app-savesphere-inbox',
-  imports: [RouterLink, StatusGlyph, SaveSphereCaptureBox, SaveSphereDropZone, SaveSphereCaptureQueue, SaveSphereInboxRow, SaveSphereNotice],
+  imports: [RouterLink, StatusGlyph, SaveSphereCaptureBox, SaveSphereDropZone, SaveSphereCaptureQueue, SaveSphereInboxRow, SaveSphereNotice, SaveSphereMoveItemsPanel, SaveSphereBulkPropertyPanel],
   templateUrl: './savesphere-inbox.html',
 })
 export class SaveSphereInbox {
@@ -45,12 +48,38 @@ export class SaveSphereInbox {
   private readonly tablist = viewChild<ElementRef<HTMLElement>>('tablist');
 
   protected readonly selectedCount = computed(() => this.store.selected().size);
+  /** "Move to type..." (32-SS5, Milestone 1009): a two-step preview and confirm over the selected items, in a deferred, lazy panel. */
+  protected readonly moveOpen = signal(false);
+  /** "Set property..." (Milestone 1010): a two-step read-preview and confirm over the selected items of one type, in a deferred, lazy panel. Only one of the two panels is open at a time. */
+  protected readonly propertyOpen = signal(false);
+  protected readonly selectedItems = computed(() => this.store.entries().filter((entry) => this.store.selected().has(entry.item.id)).map((entry) => entry.item));
+  protected readonly moveSource = computed(() => sourceOfSelection(this.selectedItems()));
+  protected readonly moveItemIds = computed(() => this.selectedItems().map((item) => item.id));
 
   constructor() {
+    // The move panel closes with the selection it was opened for.
+    effect(() => {
+      if (this.selectedCount() === 0) {
+        untracked(() => {
+          this.moveOpen.set(false);
+          this.propertyOpen.set(false);
+        });
+      }
+    });
     if (!this.store.available) return;
     void this.store.load();
     void this.store.refreshCount();
     void this.library.loadFacets({ silent: true });
+  }
+
+  protected toggleMove(): void {
+    this.propertyOpen.set(false);
+    this.moveOpen.update((open) => !open);
+  }
+
+  protected toggleProperty(): void {
+    this.moveOpen.set(false);
+    this.propertyOpen.update((open) => !open);
   }
 
   // ---- Filters -----------------------------------------------------------------------------------------------------------------------------------------

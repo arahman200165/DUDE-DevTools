@@ -1,0 +1,80 @@
+<div class="flex flex-col gap-1 border-b border-border py-1.5 last:border-b-0" [attr.data-property-id]="def().id" data-testid="savesphere-property-field">
+  <div class="flex flex-wrap items-baseline gap-x-1.5">
+    <span [id]="labelId" class="text-ui-xs font-semibold text-text">{{ def().name }}</span>
+    <span class="text-ui-xs text-text-muted">{{ kindLabel() }}{{ stored() ? '' : ', computed' }}</span>
+    @if (state().status === 'saving') {
+      <span class="text-ui-xs text-text-muted" data-testid="savesphere-property-saving">Saving…</span>
+    }
+    @if (canClear()) {
+      <button type="button" class="ml-auto text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-property-clear" (click)="clear()">
+        <span class="sr-only">Clear {{ def().name }}</span><span aria-hidden="true">Clear</span>
+      </button>
+    }
+  </div>
+
+  @if (stored()) {
+    <app-savesphere-property-input
+      [def]="def()"
+      [value]="value()"
+      [disabled]="!editable()"
+      [labelId]="labelId"
+      [describedBy]="validation() === null ? null : errorId"
+      [invalid]="validation() !== null"
+      [selfItemId]="itemId()"
+      (commit)="onCommit($event)"
+    />
+  } @else {
+    <div data-testid="savesphere-property-computed" aria-live="polite">
+      @let view = computedView();
+      @if (view === undefined) {
+        <p class="text-ui text-text-muted">{{ store.computing() ? 'Computing…' : emptyText }}</p>
+      } @else if (view.status === 'value') {
+        <p class="break-words text-ui text-text" data-testid="savesphere-computed-value">{{ view.text }}</p>
+      } @else if (view.status === 'error') {
+        <p class="flex items-start gap-1.5 text-ui text-error" data-testid="savesphere-computed-error">
+          <app-status-glyph class="mt-0.5" kind="error" />
+          <span><span class="font-semibold">{{ view.label }}</span> <span class="text-ui-xs">({{ view.code }})</span>. {{ view.message }}</span>
+        </p>
+      } @else {
+        <p class="text-ui text-text-muted" data-testid="savesphere-computed-incomplete">{{ view.text }}</p>
+      }
+      <p class="text-ui-xs text-text-muted">Computed from the other properties; it is never stored and cannot be edited here.</p>
+    </div>
+  }
+
+  @if (validation(); as message) {
+    <p [id]="errorId" class="flex items-start gap-1.5 text-ui-xs text-error" role="alert" data-testid="savesphere-property-validation"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  <div role="status" aria-live="polite" data-testid="savesphere-property-status">
+    @if (state().status === 'failed') {
+      <div class="flex flex-wrap items-center gap-1.5 text-ui-xs text-error" data-testid="savesphere-property-failed">
+        <app-status-glyph kind="error" />
+        <span>{{ state().error }}</span>
+        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-property-retry" (click)="store.retry(def().id)">Retry</button>
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-property-discard" (click)="store.discard(def().id)">Discard my edit</button>
+      </div>
+    }
+    @if (state().outcome; as outcome) {
+      <div class="flex flex-col gap-0.5 rounded-sm border border-border bg-panel-elevated px-1.5 py-1 text-ui-xs text-text" data-testid="savesphere-property-outcome" [attr.data-tone]="outcome.tone">
+        <p class="flex items-start gap-1.5"><app-status-glyph class="mt-0.5" [kind]="outcome.tone === 'conflict' ? 'warning' : 'info'" /><span>{{ outcome.message }}</span></p>
+        <p>Now: <span class="font-medium" data-testid="savesphere-outcome-now">{{ outcome.nowShows }}</span></p>
+        @if (outcome.notKept !== null) {
+          <p>Not kept: <span class="font-medium" data-testid="savesphere-outcome-lost">{{ outcome.notKept }}</span></p>
+        }
+        @if (outcome.yourAdditions.length > 0) {
+          <p>You added: <span class="font-medium">{{ outcome.yourAdditions.join(', ') }}</span></p>
+        }
+        @if (outcome.elsewhereAdditions.length > 0) {
+          <p>Added elsewhere: <span class="font-medium">{{ outcome.elsewhereAdditions.join(', ') }}</span></p>
+        }
+        <div class="flex flex-wrap gap-1.5">
+          @if (outcome.restoreValue !== null && editable()) {
+            <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-property-restore" (click)="store.restoreLost(def().id)">Use the other value</button>
+          }
+          <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-property-dismiss" (click)="store.dismissOutcome(def().id)">Dismiss</button>
+        </div>
+      </div>
+    }
+  </div>
+</div>

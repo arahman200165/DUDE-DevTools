@@ -1,0 +1,19 @@
+import type {
+  SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
+} from '@dude-devtools/contracts/hub';
+
+/**
+ * The item property port (32-SS5, Milestone 1010; PD-244): one item's stored property values and the write of them, over the typed `saveSphereGetItemProperties` and `saveSphereUpdateItemProperties`
+ * methods of Milestone 1007 with the credential taken out (the owner cookie plus CSRF on Hub web). A sibling of `SAVESPHERE_STRUCTURE`, kept under `/savesphere`'s lazy `properties/` folder so nothing here
+ * reaches the eager bundle (PD-262). Only Hub web answers; every other host rejects with a `SaveSphereError` of kind `unavailable`. Every method rejects with a `SaveSphereError`, never a raw client error.
+ */
+export interface SaveSphereItemPropertiesPort {
+  readonly kind: 'hub-web' | 'unavailable';
+  readonly available: boolean;
+  /** The stored values of the item's type, and the read-only `source_meta` block. A formula or rollup is not here: it is computed where it is read (PD-245). */
+  getItemProperties(itemId: string): Promise<SaveSphereItemPropertiesResponse>;
+  /** Sets or clears values (`null` clears), each at the revision the editor saw; the Hub merges a stale one and says so in the result. All or nothing. */
+  updateItemProperties(itemId: string, body: SaveSphereItemPropertiesPatchRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
+}
+
+export const ITEM_PROPERTIES_NEED_HUB = 'Properties need the Hub: open DUDE-DevTools from your Hub in a browser.';

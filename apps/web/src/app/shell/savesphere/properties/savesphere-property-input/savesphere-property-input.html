@@ -1,0 +1,165 @@
+@switch (kind()) {
+  @case ('text') {
+    <textarea
+      class="dude-input w-full"
+      rows="2"
+      maxlength="10000"
+      data-testid="savesphere-property-text"
+      [attr.aria-labelledby]="labelId()"
+      [attr.aria-describedby]="describedBy()"
+      [attr.aria-invalid]="invalid() ? 'true' : null"
+      [value]="text()"
+      [disabled]="disabled()"
+      (blur)="commitBox($event)"
+      (keydown)="onTextKeydown($event, true)"
+    ></textarea>
+  }
+  @case ('number') {
+    <input
+      type="text"
+      inputmode="decimal"
+      autocomplete="off"
+      class="dude-input w-full"
+      data-testid="savesphere-property-number"
+      [attr.aria-labelledby]="labelId()"
+      [attr.aria-describedby]="describedBy()"
+      [attr.aria-invalid]="invalid() ? 'true' : null"
+      [value]="text()"
+      [disabled]="disabled()"
+      (blur)="commitBox($event)"
+      (keydown)="onTextKeydown($event, false)"
+    />
+  }
+  @case ('checkbox') {
+    <input
+      type="checkbox"
+      data-testid="savesphere-property-checkbox"
+      [attr.aria-labelledby]="labelId()"
+      [attr.aria-describedby]="describedBy()"
+      [checked]="checked()"
+      [disabled]="disabled()"
+      (change)="onCheckbox($event)"
+    />
+  }
+  @case ('date') {
+    <input
+      [type]="includeTime() ? 'datetime-local' : 'date'"
+      class="dude-input"
+      data-testid="savesphere-property-date"
+      [attr.aria-labelledby]="labelId()"
+      [attr.aria-describedby]="describedBy()"
+      [attr.aria-invalid]="invalid() ? 'true' : null"
+      [value]="dateText()"
+      [disabled]="disabled()"
+      (change)="onDate($event)"
+    />
+  }
+  @case ('select') {
+    <select
+      class="dude-input w-full"
+      data-testid="savesphere-property-select"
+      [attr.aria-labelledby]="labelId()"
+      [attr.aria-describedby]="describedBy()"
+      [disabled]="disabled()"
+      (change)="onSelect($event)"
+    >
+      <option value="" [selected]="text() === ''">None</option>
+      @if (text() !== '' && !options().some(o => o.id === text())) {
+        <option [value]="text()" selected>Removed option</option>
+      }
+      @for (option of options(); track option.id) {
+        <option [value]="option.id" [selected]="text() === option.id">{{ option.name }}</option>
+      }
+    </select>
+  }
+  @case ('multi-select') {
+    <div class="flex flex-col gap-1" role="group" [attr.aria-labelledby]="labelId()" data-testid="savesphere-property-multi">
+      <ul class="flex flex-wrap gap-1" aria-label="Chosen options">
+        @for (id of list(); track id) {
+          <li class="flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs text-text">
+            @if (dotClass(id); as dot) {
+              <span class="inline-block size-2 rounded-full" [class]="dot" aria-hidden="true"></span>
+            }
+            <span>{{ optionLabel(id) }}</span>
+            <button
+              type="button"
+              class="text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+              [disabled]="disabled()"
+              [attr.aria-label]="'Remove ' + optionLabel(id)"
+              (click)="removeEntry(id)"
+            >&times;</button>
+          </li>
+        } @empty {
+          <li class="text-ui-xs text-text-muted">None chosen.</li>
+        }
+      </ul>
+      @if (unselected().length > 0) {
+        <select class="dude-input w-full" aria-label="Add an option" [disabled]="disabled()" (change)="addOption($event)">
+          <option value="">Add an option…</option>
+          @for (option of unselected(); track option.id) {
+            <option [value]="option.id">{{ option.name }}</option>
+          }
+        </select>
+      }
+    </div>
+  }
+  @case ('url') {
+    <div class="flex flex-col gap-0.5">
+      <input
+        type="text"
+        inputmode="url"
+        autocomplete="off"
+        spellcheck="false"
+        class="dude-input w-full"
+        data-testid="savesphere-property-url"
+        [attr.aria-labelledby]="labelId()"
+        [attr.aria-describedby]="describedBy()"
+        [attr.aria-invalid]="invalid() ? 'true' : null"
+        [value]="text()"
+        [disabled]="disabled()"
+        (blur)="commitBox($event)"
+        (keydown)="onTextKeydown($event, false)"
+      />
+      @if (href(); as link) {
+        <a [href]="link" target="_blank" rel="noopener noreferrer" class="w-fit text-ui-xs text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-property-url-open">Open the link in a new tab</a>
+      }
+    </div>
+  }
+  @case ('relation') {
+    <div class="flex flex-col gap-1" role="group" [attr.aria-labelledby]="labelId()" data-testid="savesphere-property-relation">
+      <ul class="flex flex-wrap gap-1" aria-label="Related items">
+        @for (id of list(); track id) {
+          <li class="flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs" [class.border-dashed]="isDeleted(id)" data-testid="savesphere-relation-chip">
+            @if (isDeleted(id)) {
+              <span class="text-text-muted" data-testid="savesphere-relation-tombstone">{{ deletedText }}</span>
+            } @else {
+              <a [routerLink]="['/savesphere', id]" class="text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">{{ relationName(id) }}</a>
+            }
+            <button
+              type="button"
+              class="text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+              [disabled]="disabled()"
+              [attr.aria-label]="'Remove ' + relationName(id)"
+              (click)="removeEntry(id)"
+            >&times;</button>
+          </li>
+        } @empty {
+          <li class="text-ui-xs text-text-muted">No related items.</li>
+        }
+      </ul>
+      @if (pickerOpen()) {
+        <app-savesphere-relation-picker
+          [targetTypeId]="targetTypeId()"
+          [excludeIds]="excluded()"
+          [count]="list().length"
+          (picked)="onPicked($event)"
+          (closed)="pickerOpen.set(false)"
+        />
+      } @else {
+        <button type="button" class="dude-chip dude-chip-off w-fit" data-testid="savesphere-relation-add" [disabled]="disabled() || relationFull()" (click)="pickerOpen.set(true)">
+          {{ relationFull() ? 'Relation full (' + relationLimit + ')' : 'Add an item…' }}
+        </button>
+      }
+    </div>
+  }
+}

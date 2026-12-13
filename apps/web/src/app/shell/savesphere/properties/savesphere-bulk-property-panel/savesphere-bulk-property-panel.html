@@ -1,0 +1,135 @@
+<section class="space-y-2 rounded-sm border border-warning bg-panel p-2 text-ui" aria-labelledby="bulk-property-title" data-testid="savesphere-bulk-property-panel" [attr.aria-busy]="working()">
+  <h4 id="bulk-property-title" #heading tabindex="-1" class="flex items-center gap-1.5 text-ui font-semibold text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">
+    <app-status-glyph kind="warning" />
+    <span>Set a property on the selected items</span>
+  </h4>
+
+  @if (!available) {
+    <p class="text-text-muted" data-testid="savesphere-bulk-needs-hub">Properties need the Hub: open DUDE-DevTools from your Hub in a browser.</p>
+  } @else if (refusal(); as refused) {
+    <p class="text-text-muted" data-testid="savesphere-bulk-refused">{{ refused }}</p>
+  } @else {
+    <p class="text-ui-xs text-text-muted">
+      Preview reads the property of {{ items().length }} selected item{{ items().length === 1 ? '' : 's' }} and changes nothing; the property is set only after you confirm the preview. At most {{ maxItems }} items at a time.
+    </p>
+
+    @if (defs().length === 0) {
+      <p class="text-text-muted" data-testid="savesphere-bulk-no-property">This type has no property that can be set. Formulas and rollups are computed, so they are not offered. Add properties on the Types page.</p>
+    } @else {
+      <div class="grid gap-2 sm:grid-cols-2">
+        <div>
+          <label for="bulk-property-choice" class="block text-ui-xs text-text-muted">Property</label>
+          <select id="bulk-property-choice" class="dude-input w-full" data-testid="savesphere-bulk-property" [disabled]="working()" (change)="onProperty($event)">
+            @for (candidate of defs(); track candidate.id) {
+              <option [value]="candidate.id" [selected]="def()?.id === candidate.id">{{ candidate.name }} ({{ kindLabels[candidate.kind] }})</option>
+            }
+          </select>
+        </div>
+        <div>
+          <span id="bulk-property-label" class="block text-ui-xs text-text-muted">New value</span>
+          @if (def(); as current) {
+            @if (!clearValues()) {
+              <app-savesphere-property-input
+                [def]="current"
+                [value]="value()"
+                [disabled]="working()"
+                labelId="bulk-property-label"
+                [describedBy]="valueError() === null ? null : 'bulk-property-error'"
+                [invalid]="valueError() !== null"
+                [selfItemId]="null"
+                (commit)="onValue($event)"
+              />
+            } @else {
+              <p class="text-ui text-text-muted">The property will be cleared.</p>
+            }
+          }
+        </div>
+      </div>
+      @if (valueError(); as message) {
+        <p id="bulk-property-error" class="flex items-start gap-1.5 text-ui-xs text-error" role="alert" data-testid="savesphere-bulk-validation"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+      }
+      <label class="flex items-center gap-2 text-ui-xs text-text">
+        <input type="checkbox" data-testid="savesphere-bulk-clear" [checked]="clearValues()" [disabled]="working()" (change)="onClear($event)" />
+        <span>Clear this property instead of setting a value</span>
+      </label>
+      <div>
+        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-bulk-preview" [disabled]="working() || flow().phase === 'ready' || !hasValue() || valueError() !== null" (click)="runPreview()">
+          {{ flow().phase === 'previewing' ? 'Reading…' : 'Preview' }}
+        </button>
+        @if (!hasValue()) {
+          <span class="ml-1 text-ui-xs text-text-muted">Choose a value (or tick Clear) to preview.</span>
+        }
+      </div>
+    }
+
+    @if (skipped() > 0) {
+      <p class="text-ui-xs text-text-muted">{{ skipped() }} selected item{{ skipped() === 1 ? ' is' : 's are' }} in the trash and left out.</p>
+    }
+
+    <div role="status" aria-live="polite" data-testid="savesphere-bulk-status">
+      @switch (flow().phase) {
+        @case ('previewing') {
+          <p class="text-text-muted">Reading the selected items. Nothing is changed yet…</p>
+        }
+        @case ('applying') {
+          <p class="text-text-muted">Setting the property…</p>
+        }
+        @case ('done') {
+          <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-bulk-result"><app-status-glyph class="mt-0.5" [kind]="summary()!.failures.length > 0 ? 'warning' : 'success'" /><span>{{ resultText() }}</span></p>
+        }
+      }
+    </div>
+
+    @if (summary(); as done) {
+      @if (done.failures.length > 0) {
+        <ul class="text-ui-xs text-error" aria-label="Items that failed" data-testid="savesphere-bulk-failures">
+          @for (failure of done.failures; track failure.itemId) {
+            <li><span class="font-medium">{{ titles().get(failure.itemId) }}</span>: {{ failure.message }}</li>
+          }
+        </ul>
+      }
+    }
+
+    @if (preview() && (flow().phase === 'ready' || flow().phase === 'applying')) {
+      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="savesphere-bulk-rows">
+        @for (row of rows(); track row.label) {
+          <dt class="text-text-muted">{{ row.label }}</dt>
+          <dd class="text-text">{{ row.value }}</dd>
+        }
+      </dl>
+      @if (preview()!.unreadable.length > 0) {
+        <ul class="text-ui-xs text-error" aria-label="Items that could not be read" data-testid="savesphere-bulk-unreadable">
+          @for (entry of preview()!.unreadable; track entry.itemId) {
+            <li><span class="font-medium">{{ titles().get(entry.itemId) }}</span>: {{ entry.message }}</li>
+          }
+        </ul>
+        <p class="text-ui-xs text-text-muted">Items that could not be read are left out of this change.</p>
+      }
+      @if (needsAck()) {
+        <label class="flex items-start gap-2 text-text">
+          <input type="checkbox" class="mt-0.5" data-testid="savesphere-bulk-ack" [checked]="flow().acknowledged" [disabled]="flow().phase === 'applying'" (change)="acknowledge($event)" />
+          <span>{{ acknowledgement() }}</span>
+        </label>
+      }
+      <p class="text-ui-xs text-text-muted">This preview is valid for 60 seconds, then you preview again. A value changed elsewhere in the meantime is merged, never overwritten blindly.</p>
+    }
+  }
+
+  <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+    @if ((flow().phase === 'ready' || flow().phase === 'applying') && preview() && preview()!.changes.length > 0) {
+      <button
+        type="button"
+        class="rounded-sm border border-warning px-2 py-1 text-ui font-semibold text-warning hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+        data-testid="savesphere-bulk-confirm"
+        [disabled]="!confirmable()"
+        (click)="confirm()"
+      >
+        {{ flow().phase === 'applying' ? 'Setting…' : 'Set on ' + preview()!.changes.length + ' item' + (preview()!.changes.length === 1 ? '' : 's') }}
+      </button>
+    }
+    @if ((flow().phase === 'ready') && preview() && preview()!.changes.length === 0) {
+      <p class="text-ui-xs text-text-muted" data-testid="savesphere-bulk-nothing">Nothing to change: every readable item already holds this value.</p>
+    }
+    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-bulk-close" [disabled]="flow().phase === 'applying'" (click)="close()">{{ flow().phase === 'done' ? 'Close' : 'Cancel' }}</button>
+  </div>
+</section>

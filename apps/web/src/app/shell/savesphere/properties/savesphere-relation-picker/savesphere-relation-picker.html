@@ -1,0 +1,59 @@
+<div class="relative" data-testid="savesphere-relation-picker">
+  <label [for]="inputId" class="sr-only">{{ label() }}</label>
+  <input
+    #field
+    [id]="inputId"
+    type="text"
+    role="combobox"
+    maxlength="256"
+    autocomplete="off"
+    aria-autocomplete="list"
+    class="dude-input w-full"
+    placeholder="Find an item by title"
+    aria-expanded="true"
+    [attr.aria-controls]="listId"
+    [attr.aria-activedescendant]="activeId()"
+    [attr.aria-describedby]="inputId + '-status'"
+    [value]="query()"
+    [disabled]="full()"
+    (input)="onInput($event)"
+    (keydown)="onKeydown($event)"
+  />
+  <ul
+    [id]="listId"
+    role="listbox"
+    aria-label="Matching items"
+    class="mt-0.5 max-h-48 overflow-y-auto rounded-sm border border-border bg-panel-elevated"
+    [class.hidden]="results().length === 0"
+  >
+    @for (candidate of results(); track candidate.id; let index = $index) {
+      <li
+        role="option"
+        [id]="optionId(index)"
+        class="cursor-pointer truncate px-1.5 py-0.5 text-ui text-text"
+        [class.bg-panel]="index === active()"
+        [class.ring-1]="index === active()"
+        [class.ring-inset]="index === active()"
+        [class.ring-accent]="index === active()"
+        [class.font-semibold]="index === active()"
+        [attr.aria-selected]="index === active()"
+        data-testid="savesphere-relation-option"
+        (mousedown)="$event.preventDefault(); choose(candidate)"
+      >{{ candidate.title }}</li>
+    }
+  </ul>
+  <p [id]="inputId + '-status'" class="mt-0.5 min-h-4 text-ui-xs" role="status" aria-live="polite" [class]="status() === 'error' ? 'text-error' : 'text-text-muted'">
+    @switch (status()) {
+      @case ('loading') {
+        Searching…
+      }
+      @case ('error') {
+        {{ error() }}
+      }
+      @case ('ready') {
+        {{ results().length === 0 ? emptyText() : results().length + (results().length === 1 ? ' item found. ' : ' items found. ') }}{{ limitText() }}
+      }
+    }
+  </p>
+  <button type="button" class="dude-chip dude-chip-off" (click)="closed.emit()">Done</button>
+</div>

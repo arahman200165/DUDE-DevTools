@@ -161,6 +161,14 @@
           </div>
 
           <div class="flex min-w-0 flex-col gap-3">
+            @defer (on immediate) {
+              <app-savesphere-property-panel [itemId]="item.id" [editable]="store.detailEditable()" />
+            } @placeholder {
+              <p class="text-ui-xs text-text-muted" role="status" data-testid="savesphere-properties-placeholder">Loading properties…</p>
+            } @error {
+              <p class="text-ui-xs text-error" role="alert" data-testid="savesphere-properties-load-error">The properties panel could not be loaded. Reload the page and try again.</p>
+            }
+
             <section aria-labelledby="savesphere-tags-heading">
               <h2 id="savesphere-tags-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Tags</h2>
               <app-savesphere-tag-input class="mt-1 block" [tags]="item.tags" [known]="store.tags()" [disabled]="!store.detailEditable()" (tagsChange)="setTags($event)" />

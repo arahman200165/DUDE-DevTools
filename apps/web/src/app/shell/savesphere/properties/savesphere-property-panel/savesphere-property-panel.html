@@ -1,0 +1,58 @@
+<section aria-labelledby="savesphere-properties-heading" data-testid="savesphere-property-panel" [attr.aria-busy]="store.status() === 'loading'">
+  <h2 id="savesphere-properties-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Properties</h2>
+
+  @if (!store.available) {
+    <p class="mt-1 text-ui-xs text-text-muted" data-testid="savesphere-properties-needs-hub">{{ needsHub }}</p>
+  } @else {
+    @switch (store.status()) {
+      @case ('error') {
+        <div class="mt-1"><app-savesphere-notice [error]="store.error()!" (retry)="retry()" /></div>
+      }
+      @case ('loaded') {
+        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-ui-xs text-text-muted">
+          <span>Type:</span>
+          <span class="font-medium text-text" data-testid="savesphere-property-type">{{ typeLabel() ?? 'Loading…' }}</span>
+          <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-property-change-type" aria-controls="savesphere-property-change" [attr.aria-expanded]="changeOpen()" [disabled]="!editable()" (click)="changeOpen.set(!changeOpen())">Change type…</button>
+        </div>
+        @if (changeOpen() && store.typeRowId(); as from) {
+          <div id="savesphere-property-change" class="mt-1">
+            <app-savesphere-move-items-panel [fromTypeId]="from" [itemIds]="selected()" (closed)="changeOpen.set(false)" />
+          </div>
+        }
+
+        @if (!store.defsReady()) {
+          <p class="mt-1 text-ui text-text-muted" role="status">Loading properties…</p>
+        } @else {
+          <div class="mt-1" data-testid="savesphere-property-list">
+            @for (def of store.defs(); track def.id) {
+              <app-savesphere-property-field [def]="def" [itemId]="itemId()" [editable]="editable()" />
+            } @empty {
+              <p class="text-ui-xs text-text-muted" data-testid="savesphere-properties-empty">This type has no properties yet. Add some on the Types page.</p>
+            }
+          </div>
+        }
+
+        @if (meta(); as block) {
+          @if (block.rows.length > 0) {
+            <section class="mt-2" aria-labelledby="savesphere-source-meta-heading" data-testid="savesphere-source-meta">
+              <h3 id="savesphere-source-meta-heading" class="text-ui-xs font-semibold text-text-muted">Imported metadata</h3>
+              <p class="text-ui-xs text-text-muted">Read-only. This came in with the item and no property holds it yet.{{ block.promoted > 0 ? ' ' + block.promoted + (block.promoted === 1 ? ' other key is' : ' other keys are') + ' already held by a property.' : '' }}</p>
+              <dl class="mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-ui-xs">
+                @for (row of block.rows; track row.key) {
+                  <dt class="break-all text-text-muted">{{ row.key }}</dt>
+                  <dd class="break-words text-text">{{ row.value }}</dd>
+                }
+              </dl>
+              @if (block.more > 0) {
+                <p class="text-ui-xs text-text-muted">And {{ block.more }} more.</p>
+              }
+            </section>
+          }
+        }
+      }
+      @default {
+        <p class="mt-1 text-ui-xs text-text-muted" role="status" data-testid="savesphere-properties-loading">Loading properties…</p>
+      }
+    }
+  }
+</section>
