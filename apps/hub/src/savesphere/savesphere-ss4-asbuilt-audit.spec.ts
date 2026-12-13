@@ -271,7 +271,8 @@ function auditBundleLazy(): void {
   const angular = JSON.parse(read('angular.json')) as { projects: Record<string, { architect: { build: { configurations: { production: { budgets: Array<{ type: string; maximumWarning?: string; maximumError?: string }> } } } } }> };
   const budgets = Object.values(angular.projects)[0]!.architect.build.configurations.production.budgets;
   expect(budgets.find((b) => b.type === 'initial')).toMatchObject({ maximumWarning: '1.4MB', maximumError: '1.5MB' });
-  expect(read('scripts/check-cache-budget.mjs')).toMatch(/PREFETCH_BUDGET_BYTES = 800 \* 1024/);
+  // 800 kB until Milestone 999, which raised it to 1600 kB with the Angular 22.3 update (the builder folds the shared initial chunks into main; the initial total and transfer size did not grow).
+  expect(read('scripts/check-cache-budget.mjs')).toMatch(/PREFETCH_BUDGET_BYTES = 1600 \* 1024/);
   expect(JSON.parse(read('package.json')).scripts.postbuild).toContain('scripts/check-savesphere-bundle-budgets.mjs');
   const script = read('scripts/check-savesphere-bundle-budgets.mjs');
   for (const id of ['canvas-engine', 'pdfjs-library', 'pdfjs-worker', 'ink-engine', 'pdf-reader']) expect(script, id).toContain(`id: '${id}'`);
