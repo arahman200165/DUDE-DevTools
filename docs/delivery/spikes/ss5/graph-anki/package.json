@@ -1,0 +1,15 @@
+{
+  "name": "ss5-graph-anki-spike",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "32-SS5 graph and Anki spike (Milestone 1005). Not part of the workspace. fflate, linkedom, esbuild and playwright come from the repo root node_modules; node:sqlite and node:zlib (zstd) are Node 24 built-ins.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test graph/layouts.test.mjs anki/anki.test.mjs",
+    "bench:graph": "node build.mjs && node graph/run-chromium.mjs",
+    "bench:layout": "node graph/layout-bench.mjs",
+    "hostile": "node build.mjs && node anki/hostile-run.mjs"
+  },
+  "dependencies": { "d3-force": "3.0.1" }
+}

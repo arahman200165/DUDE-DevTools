@@ -1,0 +1,7 @@
+node_modules/
+out/
+build/
+*.log
+.tmp/
+*.apkg-big
+*.big

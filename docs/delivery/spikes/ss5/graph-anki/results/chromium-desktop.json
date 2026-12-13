@@ -1,0 +1,900 @@
+{
+  "when": "2026-12-13T15:13:57.676Z",
+  "browser": "153.0.8010.12",
+  "playwright": "1.63.0",
+  "profile": "desktop",
+  "viewport": {
+    "width": 1620,
+    "height": 920
+  },
+  "dpr": 1,
+  "throttle": 1,
+  "sync": false,
+  "host": {
+    "cpus": 24,
+    "model": "AMD Ryzen 9 5900X 12-Core Processor            ",
+    "platform": "win32 10.0.26300"
+  },
+  "info": {
+    "genMs5k": 15.4,
+    "stats5k": {
+      "nodes": 5000,
+      "edges": 20000,
+      "collections": 40,
+      "orphans": 359,
+      "orphanPct": 7.18,
+      "intraCollectionEdgePct": 72.6,
+      "degreeMean": 8,
+      "degreeMedian": 4,
+      "degreeP99": 74,
+      "degreeMax": 593,
+      "degreeLogLogSlope": -1.55,
+      "largestCollection": 680,
+      "smallestCollection": 33
+    },
+    "genMs12k": 36.3,
+    "stats12k": {
+      "nodes": 12000,
+      "edges": 48000,
+      "collections": 80,
+      "orphans": 824,
+      "orphanPct": 6.87,
+      "intraCollectionEdgePct": 73.3,
+      "degreeMean": 8,
+      "degreeMedian": 4,
+      "degreeP99": 67,
+      "degreeMax": 948,
+      "degreeLogLogSlope": -1.63,
+      "largestCollection": 1199,
+      "smallestCollection": 44
+    },
+    "baseLayout5k": {
+      "engine": "bh",
+      "ticks": 300,
+      "computeMs": 1835.9,
+      "wallMs": 1858.8
+    },
+    "viewport": {
+      "cssW": 1620,
+      "cssH": 920,
+      "dpr": 1,
+      "canvasPx": [
+        1620,
+        920
+      ],
+      "fitZoom": 0.19
+    },
+    "aggregateMs": 11,
+    "aggregated": {
+      "aggregated": true,
+      "nodes": 80,
+      "edges": 2305,
+      "banner": "This graph has 12,000 items and 48,000 links, over the 5,000 / 20,000 limit, so items are grouped by collection. Open a collection to see its items."
+    },
+    "aggLayoutMs": 21.7,
+    "baseLayout12k": {
+      "engine": "bh",
+      "ticks": 300,
+      "computeMs": 4473.2,
+      "wallMs": 4505.9
+    },
+    "draw": {},
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+    "hw": 24,
+    "nodeTypes": [
+      "note",
+      "bookmark",
+      "file",
+      "task",
+      "flashcard",
+      "person",
+      "event",
+      "journal"
+    ]
+  },
+  "runs": [
+    {
+      "run": 1,
+      "cpuLoadBefore": 13.9,
+      "scenarios": [
+        {
+          "scenario": "g5:pan-fit",
+          "sync": false,
+          "frames": 361,
+          "seconds": 6.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.7,
+          "workMsP95": 1,
+          "workMsMax": 1.4,
+          "drawMsP95": 1,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 4980,
+            "edgesDrawn": 10002,
+            "labels": 0,
+            "edgePx": 700501,
+            "avgStride": 2
+          },
+          "heapDeltaMB": 0.5,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:pan-mid",
+          "sync": false,
+          "frames": 358,
+          "seconds": 6.02,
+          "fps": 59.5,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 33.4,
+          "over33msPct": 0.3,
+          "over25msPct": 0.8,
+          "workMsMedian": 1.1,
+          "workMsP95": 1.6,
+          "workMsMax": 3.3,
+          "drawMsP95": 1.6,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 3811,
+            "edgesDrawn": 4524,
+            "labels": 0,
+            "edgePx": 973999,
+            "avgStride": 3.97
+          },
+          "heapDeltaMB": -2.74,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:pan-labels",
+          "sync": false,
+          "frames": 361,
+          "seconds": 6.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.7,
+          "workMsP95": 1,
+          "workMsMax": 1.1,
+          "drawMsP95": 1,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 1367,
+            "edgesDrawn": 1427,
+            "labels": 120,
+            "edgePx": 1118248,
+            "avgStride": 7.02
+          },
+          "heapDeltaMB": -1.76,
+          "labelZoomK": 1.6,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:zoom-sweep",
+          "sync": false,
+          "frames": 600,
+          "seconds": 10.02,
+          "fps": 59.9,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 33.3,
+          "over33msPct": 0,
+          "over25msPct": 0.2,
+          "workMsMedian": 0.7,
+          "workMsP95": 1.2,
+          "workMsMax": 1.7,
+          "drawMsP95": 1.2,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 2830,
+            "edgesDrawn": 5724,
+            "labels": 50,
+            "edgePx": 1017175,
+            "avgStride": 3.98
+          },
+          "heapDeltaMB": -23.81,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:drag-static",
+          "sync": false,
+          "frames": 356,
+          "seconds": 6.02,
+          "fps": 59.17,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 33.4,
+          "frameMsMax": 33.5,
+          "over33msPct": 1.1,
+          "over25msPct": 1.4,
+          "workMsMedian": 1.1,
+          "workMsP95": 1.6,
+          "workMsMax": 2,
+          "drawMsP95": 1.6,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 4241,
+            "edgesDrawn": 4862,
+            "labels": 0,
+            "edgePx": 1021681,
+            "avgStride": 4
+          },
+          "heapDeltaMB": 0.39,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:drag-live-bh",
+          "sync": false,
+          "frames": 315,
+          "seconds": 6.03,
+          "fps": 52.21,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 33.4,
+          "frameMsP99": 33.4,
+          "frameMsMax": 33.5,
+          "over33msPct": 5.1,
+          "over25msPct": 14.9,
+          "workMsMedian": 1.5,
+          "workMsP95": 1.7,
+          "workMsMax": 2,
+          "drawMsP95": 1.6,
+          "fpsFromP95": 29.94,
+          "drawn": {
+            "nodesDrawn": 4256,
+            "edgesDrawn": 4852,
+            "labels": 0,
+            "edgePx": 1023448,
+            "avgStride": 4
+          },
+          "heapDeltaMB": 15.21,
+          "workerMsgs": 668,
+          "msgHandlerMsTotal": 5.7,
+          "msgHandlerMsPerMsg": 0.01,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:drag-live-d3",
+          "sync": false,
+          "frames": 305,
+          "seconds": 6.02,
+          "fps": 50.69,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 33.4,
+          "frameMsP99": 33.4,
+          "frameMsMax": 33.4,
+          "over33msPct": 5.9,
+          "over25msPct": 18.4,
+          "workMsMedian": 1.6,
+          "workMsP95": 1.8,
+          "workMsMax": 2,
+          "drawMsP95": 1.7,
+          "fpsFromP95": 29.94,
+          "drawn": {
+            "nodesDrawn": 4249,
+            "edgesDrawn": 4848,
+            "labels": 0,
+            "edgePx": 1021825,
+            "avgStride": 4
+          },
+          "heapDeltaMB": 8.27,
+          "workerMsgs": 253,
+          "msgHandlerMsTotal": 5.1,
+          "msgHandlerMsPerMsg": 0.02,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:layout-worker-bh",
+          "sync": false,
+          "frames": 136,
+          "seconds": 2.27,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 1.1,
+          "workMsP95": 1.4,
+          "workMsMax": 1.6,
+          "drawMsP95": 1.4,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 5000,
+            "edgesDrawn": 10002,
+            "labels": 0,
+            "edgePx": 701793,
+            "avgStride": 2
+          },
+          "heapDeltaMB": 2.56,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          },
+          "engine": "bh",
+          "ticks": 300,
+          "layoutComputeMs": 2802.2,
+          "layoutWallMs": 3310.5,
+          "mainThreadMsgHandlerMsTotal": 2.3,
+          "messages": 77
+        },
+        {
+          "scenario": "g5:layout-worker-d3",
+          "sync": false,
+          "frames": 550,
+          "seconds": 9.17,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 1.1,
+          "workMsP95": 1.5,
+          "workMsMax": 2.5,
+          "drawMsP95": 1.4,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 5000,
+            "edgesDrawn": 10002,
+            "labels": 0,
+            "edgePx": 704413,
+            "avgStride": 2
+          },
+          "heapDeltaMB": -0.13,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          },
+          "engine": "d3",
+          "ticks": 300,
+          "layoutComputeMs": 9744.7,
+          "layoutWallMs": 10345.6,
+          "mainThreadMsgHandlerMsTotal": 5.9,
+          "messages": 213
+        },
+        {
+          "scenario": "g5:layout-main-bh",
+          "engine": "bh",
+          "mainThreadBlockMs": 2597.8,
+          "maxSingleTickMs": 14.7,
+          "noFrameForMs": 2590.4,
+          "note": "one synchronous task of 300 ticks; no rAF can run while it executes"
+        },
+        {
+          "scenario": "g5:layout-main-d3",
+          "engine": "d3",
+          "mainThreadBlockMs": 7525.4,
+          "maxSingleTickMs": 43.1,
+          "noFrameForMs": 7530.3,
+          "note": "one synchronous task of 300 ticks; no rAF can run while it executes"
+        },
+        {
+          "scenario": "agg:pan-fit",
+          "sync": false,
+          "frames": 361,
+          "seconds": 6.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.2,
+          "workMsP95": 0.4,
+          "workMsMax": 0.5,
+          "drawMsP95": 0.4,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 79,
+            "edgesDrawn": 2305,
+            "labels": 77,
+            "edgePx": 1112349,
+            "avgStride": 1
+          },
+          "heapDeltaMB": 4.83,
+          "graph": {
+            "nodes": 80,
+            "edges": 2305
+          }
+        },
+        {
+          "scenario": "agg:zoom-sweep",
+          "sync": false,
+          "frames": 601,
+          "seconds": 10.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.2,
+          "workMsP95": 0.4,
+          "workMsMax": 0.6,
+          "drawMsP95": 0.4,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 80,
+            "edgesDrawn": 2305,
+            "labels": 78,
+            "edgePx": 848416,
+            "avgStride": 1
+          },
+          "heapDeltaMB": -47.46,
+          "graph": {
+            "nodes": 80,
+            "edges": 2305
+          }
+        },
+        {
+          "scenario": "g12:pan-fit",
+          "sync": false,
+          "frames": 341,
+          "seconds": 6.02,
+          "fps": 56.68,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 33.3,
+          "frameMsP99": 33.4,
+          "frameMsMax": 33.4,
+          "over33msPct": 1.2,
+          "over25msPct": 5.9,
+          "workMsMedian": 1.5,
+          "workMsP95": 2.1,
+          "workMsMax": 2.3,
+          "drawMsP95": 2.1,
+          "fpsFromP95": 30.03,
+          "drawn": {
+            "nodesDrawn": 11950,
+            "edgesDrawn": 16001,
+            "labels": 0,
+            "edgePx": 1070230,
+            "avgStride": 3
+          },
+          "heapDeltaMB": 0.26,
+          "graph": {
+            "nodes": 12000,
+            "edges": 48000
+          }
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "cpuLoadBefore": 13.3,
+      "scenarios": [
+        {
+          "scenario": "g5:pan-fit",
+          "sync": false,
+          "frames": 361,
+          "seconds": 6.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.7,
+          "workMsP95": 1.1,
+          "workMsMax": 1.4,
+          "drawMsP95": 1,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 4980,
+            "edgesDrawn": 10002,
+            "labels": 0,
+            "edgePx": 699789,
+            "avgStride": 2
+          },
+          "heapDeltaMB": 0.28,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:pan-mid",
+          "sync": false,
+          "frames": 359,
+          "seconds": 6.02,
+          "fps": 59.67,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 33.4,
+          "over33msPct": 0,
+          "over25msPct": 0.6,
+          "workMsMedian": 1,
+          "workMsP95": 1.5,
+          "workMsMax": 1.7,
+          "drawMsP95": 1.5,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 3812,
+            "edgesDrawn": 4530,
+            "labels": 0,
+            "edgePx": 974921,
+            "avgStride": 3.97
+          },
+          "heapDeltaMB": 0.28,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:pan-labels",
+          "sync": false,
+          "frames": 361,
+          "seconds": 6.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.7,
+          "workMsP95": 1,
+          "workMsMax": 1.2,
+          "drawMsP95": 1,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 1370,
+            "edgesDrawn": 1424,
+            "labels": 120,
+            "edgePx": 1116414,
+            "avgStride": 7.03
+          },
+          "heapDeltaMB": -0.2,
+          "labelZoomK": 1.6,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:zoom-sweep",
+          "sync": false,
+          "frames": 596,
+          "seconds": 10.02,
+          "fps": 59.5,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 16.8,
+          "frameMsMax": 33.3,
+          "over33msPct": 0,
+          "over25msPct": 0.8,
+          "workMsMedian": 0.7,
+          "workMsP95": 1.4,
+          "workMsMax": 1.9,
+          "drawMsP95": 1.4,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 2818,
+            "edgesDrawn": 5746,
+            "labels": 50,
+            "edgePx": 1013040,
+            "avgStride": 3.96
+          },
+          "heapDeltaMB": -0.4,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:drag-static",
+          "sync": false,
+          "frames": 354,
+          "seconds": 6.02,
+          "fps": 58.84,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 33.3,
+          "frameMsMax": 33.4,
+          "over33msPct": 0,
+          "over25msPct": 2,
+          "workMsMedian": 1.2,
+          "workMsP95": 1.7,
+          "workMsMax": 2,
+          "drawMsP95": 1.6,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 4249,
+            "edgesDrawn": 4850,
+            "labels": 0,
+            "edgePx": 1019498,
+            "avgStride": 4
+          },
+          "heapDeltaMB": 0.32,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:drag-live-bh",
+          "sync": false,
+          "frames": 325,
+          "seconds": 6.02,
+          "fps": 54.02,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 33.3,
+          "frameMsP99": 33.4,
+          "frameMsMax": 33.4,
+          "over33msPct": 0.3,
+          "over25msPct": 11.1,
+          "workMsMedian": 1.5,
+          "workMsP95": 1.7,
+          "workMsMax": 1.9,
+          "drawMsP95": 1.7,
+          "fpsFromP95": 30.03,
+          "drawn": {
+            "nodesDrawn": 4256,
+            "edgesDrawn": 4852,
+            "labels": 0,
+            "edgePx": 1023552,
+            "avgStride": 4
+          },
+          "heapDeltaMB": 7.03,
+          "workerMsgs": 714,
+          "msgHandlerMsTotal": 24.1,
+          "msgHandlerMsPerMsg": 0.03,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:drag-live-d3",
+          "sync": false,
+          "frames": 310,
+          "seconds": 6.02,
+          "fps": 51.53,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 33.4,
+          "frameMsP99": 33.4,
+          "frameMsMax": 33.5,
+          "over33msPct": 1.9,
+          "over25msPct": 16.5,
+          "workMsMedian": 1.6,
+          "workMsP95": 1.7,
+          "workMsMax": 2.1,
+          "drawMsP95": 1.7,
+          "fpsFromP95": 29.94,
+          "drawn": {
+            "nodesDrawn": 4249,
+            "edgesDrawn": 4849,
+            "labels": 0,
+            "edgePx": 1021771,
+            "avgStride": 4
+          },
+          "heapDeltaMB": -13.34,
+          "workerMsgs": 253,
+          "msgHandlerMsTotal": 9.2,
+          "msgHandlerMsPerMsg": 0.04,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          }
+        },
+        {
+          "scenario": "g5:layout-worker-bh",
+          "sync": false,
+          "frames": 99,
+          "seconds": 1.65,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.9,
+          "workMsP95": 1,
+          "workMsMax": 1.1,
+          "drawMsP95": 1,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 5000,
+            "edgesDrawn": 10002,
+            "labels": 0,
+            "edgePx": 701533,
+            "avgStride": 2
+          },
+          "heapDeltaMB": 1.93,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          },
+          "engine": "bh",
+          "ticks": 300,
+          "layoutComputeMs": 2180.9,
+          "layoutWallMs": 2629.5,
+          "mainThreadMsgHandlerMsTotal": 0.8,
+          "messages": 61
+        },
+        {
+          "scenario": "g5:layout-worker-d3",
+          "sync": false,
+          "frames": 407,
+          "seconds": 6.78,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.9,
+          "workMsP95": 1.1,
+          "workMsMax": 1.7,
+          "drawMsP95": 1.1,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 5000,
+            "edgesDrawn": 10002,
+            "labels": 0,
+            "edgePx": 703574,
+            "avgStride": 2
+          },
+          "heapDeltaMB": -3.13,
+          "graph": {
+            "nodes": 5000,
+            "edges": 20000
+          },
+          "engine": "d3",
+          "ticks": 300,
+          "layoutComputeMs": 7340.7,
+          "layoutWallMs": 7717.4,
+          "mainThreadMsgHandlerMsTotal": 2.6,
+          "messages": 151
+        },
+        {
+          "scenario": "g5:layout-main-bh",
+          "engine": "bh",
+          "mainThreadBlockMs": 2333,
+          "maxSingleTickMs": 16.2,
+          "noFrameForMs": 2323.6,
+          "note": "one synchronous task of 300 ticks; no rAF can run while it executes"
+        },
+        {
+          "scenario": "g5:layout-main-d3",
+          "engine": "d3",
+          "mainThreadBlockMs": 6169.2,
+          "maxSingleTickMs": 32.1,
+          "noFrameForMs": 6164.5,
+          "note": "one synchronous task of 300 ticks; no rAF can run while it executes"
+        },
+        {
+          "scenario": "agg:pan-fit",
+          "sync": false,
+          "frames": 361,
+          "seconds": 6.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.2,
+          "workMsP95": 0.3,
+          "workMsMax": 0.5,
+          "drawMsP95": 0.3,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 79,
+            "edgesDrawn": 2305,
+            "labels": 77,
+            "edgePx": 1112350,
+            "avgStride": 1
+          },
+          "heapDeltaMB": 0.97,
+          "graph": {
+            "nodes": 80,
+            "edges": 2305
+          }
+        },
+        {
+          "scenario": "agg:zoom-sweep",
+          "sync": false,
+          "frames": 601,
+          "seconds": 10.02,
+          "fps": 60,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.7,
+          "frameMsP99": 16.8,
+          "frameMsMax": 16.8,
+          "over33msPct": 0,
+          "over25msPct": 0,
+          "workMsMedian": 0.2,
+          "workMsP95": 0.4,
+          "workMsMax": 0.6,
+          "drawMsP95": 0.4,
+          "fpsFromP95": 59.88,
+          "drawn": {
+            "nodesDrawn": 80,
+            "edgesDrawn": 2305,
+            "labels": 78,
+            "edgePx": 848416,
+            "avgStride": 1
+          },
+          "heapDeltaMB": -2.65,
+          "graph": {
+            "nodes": 80,
+            "edges": 2305
+          }
+        },
+        {
+          "scenario": "g12:pan-fit",
+          "sync": false,
+          "frames": 351,
+          "seconds": 6.03,
+          "fps": 58.18,
+          "frameMsMedian": 16.7,
+          "frameMsP95": 16.8,
+          "frameMsP99": 33.3,
+          "frameMsMax": 33.4,
+          "over33msPct": 0,
+          "over25msPct": 3.1,
+          "workMsMedian": 1.4,
+          "workMsP95": 2.1,
+          "workMsMax": 2.3,
+          "drawMsP95": 2.1,
+          "fpsFromP95": 59.52,
+          "drawn": {
+            "nodesDrawn": 11948,
+            "edgesDrawn": 16001,
+            "labels": 0,
+            "edgePx": 1070230,
+            "avgStride": 3
+          },
+          "heapDeltaMB": 0.28,
+          "graph": {
+            "nodes": 12000,
+            "edges": 48000
+          }
+        }
+      ]
+    }
+  ]
+}

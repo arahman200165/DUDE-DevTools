@@ -1,0 +1,14 @@
+{
+ "d3-force engine (createD3Layout + d3-force/dispatch/quadtree/timer)": {
+  "minBytes": 14872,
+  "gzipBytes": 5687
+ },
+ "in-house grid Barnes-Hut engine (createBHLayout)": {
+  "minBytes": 3483,
+  "gzipBytes": 1692
+ },
+ "renderer (GraphView)": {
+  "minBytes": 4889,
+  "gzipBytes": 2189
+ }
+}

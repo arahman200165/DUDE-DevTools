@@ -1,0 +1,6 @@
+
+import { createRequire } from 'node:module'; import { gzipSync } from 'node:zlib'; import { resolve, dirname } from 'node:path'; import { fileURLToPath } from 'node:url'; import { writeFileSync } from 'node:fs';
+const here = dirname(fileURLToPath(import.meta.url)); const require = createRequire(resolve(here, '../../../../../../package.json')); const esbuild = require('esbuild');
+const one = async (code) => { const r = await esbuild.build({ stdin: { contents: code, resolveDir: here, loader: 'js' }, bundle: true, minify: true, write: false, format: 'esm', platform: 'browser', logLevel: 'silent' }); const b = r.outputFiles[0].contents; return { minBytes: b.length, gzipBytes: gzipSync(b).length }; };
+const out = { 'd3-force engine (createD3Layout + d3-force/dispatch/quadtree/timer)': await one("import {createD3Layout} from './layouts.mjs'; globalThis.x=createD3Layout;"), 'in-house grid Barnes-Hut engine (createBHLayout)': await one("import {createBHLayout} from './layouts.mjs'; globalThis.x=createBHLayout;"), 'renderer (GraphView)': await one("import {GraphView} from './renderer.mjs'; globalThis.x=GraphView;") };
+console.log(JSON.stringify(out, null, 1)); writeFileSync(resolve(here, '../results/sizes.json'), JSON.stringify(out, null, 1));

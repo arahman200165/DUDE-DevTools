@@ -1,0 +1,175 @@
+{
+  "when": "2026-12-13T14:54:08.219Z",
+  "node": "v24.21.0",
+  "runs": 3,
+  "graphs": {
+    "5k/20k": {
+      "nodes": 5000,
+      "edges": 20000,
+      "collections": 40,
+      "orphans": 359,
+      "orphanPct": 7.18,
+      "intraCollectionEdgePct": 72.6,
+      "degreeMean": 8,
+      "degreeMedian": 4,
+      "degreeP99": 74,
+      "degreeMax": 593,
+      "degreeLogLogSlope": -1.55,
+      "largestCollection": 680,
+      "smallestCollection": 33
+    },
+    "12k/48k": {
+      "nodes": 12000,
+      "edges": 48000,
+      "collections": 80,
+      "orphans": 824,
+      "orphanPct": 6.87,
+      "intraCollectionEdgePct": 73.3,
+      "degreeMean": 8,
+      "degreeMedian": 4,
+      "degreeP99": 67,
+      "degreeMax": 948,
+      "degreeLogLogSlope": -1.63,
+      "largestCollection": 1199,
+      "smallestCollection": 44
+    }
+  },
+  "cases": [
+    {
+      "graph": "5k/20k",
+      "engine": "d3",
+      "ticks": 300,
+      "settleMsMedian": 6523.4,
+      "settleMsAll": [
+        6523.4,
+        6516.3,
+        6554
+      ],
+      "tickMsMedian": 22.09,
+      "tickMsP95": 47.56,
+      "tickMsMax": 67.45,
+      "quality": {
+        "edgeLenMedian": 210,
+        "edgeLenP95": 808.3,
+        "separationRatio": 0.509,
+        "overlapShare2u": 0,
+        "radius95": 2167
+      },
+      "stability": {
+        "deterministicHashes": [
+          "d4402a68",
+          "d4402a68",
+          "d4402a68"
+        ],
+        "deterministic": true,
+        "residualMeanDispLast10Ticks": 0.054,
+        "residualMaxDispLast10Ticks": 0.41,
+        "add1pctNodesReheat100TicksMeanDisp": 55.82,
+        "add1pctMaxDisp": 3045.8,
+        "add1pctReheatMs": 2413.1
+      }
+    },
+    {
+      "graph": "5k/20k",
+      "engine": "bh",
+      "ticks": 300,
+      "settleMsMedian": 1878.1,
+      "settleMsAll": [
+        1878.1,
+        2034,
+        1873.9
+      ],
+      "tickMsMedian": 6.22,
+      "tickMsP95": 8.32,
+      "tickMsMax": 9.93,
+      "quality": {
+        "edgeLenMedian": 210.1,
+        "edgeLenP95": 807.8,
+        "separationRatio": 0.508,
+        "overlapShare2u": 0,
+        "radius95": 2167
+      },
+      "stability": {
+        "deterministicHashes": [
+          "82f7f5af",
+          "82f7f5af",
+          "82f7f5af"
+        ],
+        "deterministic": true,
+        "residualMeanDispLast10Ticks": 0.055,
+        "residualMaxDispLast10Ticks": 0.4,
+        "add1pctNodesReheat100TicksMeanDisp": 57.2,
+        "add1pctMaxDisp": 3049.2,
+        "add1pctReheatMs": 622.5
+      }
+    },
+    {
+      "graph": "12k/48k",
+      "engine": "d3",
+      "ticks": 300,
+      "settleMsMedian": 23836.3,
+      "settleMsAll": [
+        18731.9,
+        23836.3,
+        26986.4
+      ],
+      "tickMsMedian": 80.51,
+      "tickMsP95": 137.05,
+      "tickMsMax": 176.5,
+      "quality": {
+        "edgeLenMedian": 299.5,
+        "edgeLenP95": 1253.1,
+        "separationRatio": 0.504,
+        "overlapShare2u": 0,
+        "radius95": 3362
+      },
+      "stability": {
+        "deterministicHashes": [
+          "281e9ef5",
+          "281e9ef5",
+          "281e9ef5"
+        ],
+        "deterministic": true,
+        "residualMeanDispLast10Ticks": 0.081,
+        "residualMaxDispLast10Ticks": 0.61,
+        "add1pctNodesReheat100TicksMeanDisp": 93.98,
+        "add1pctMaxDisp": 4526.7,
+        "add1pctReheatMs": 8616.1
+      }
+    },
+    {
+      "graph": "12k/48k",
+      "engine": "bh",
+      "ticks": 300,
+      "settleMsMedian": 5287.4,
+      "settleMsAll": [
+        5199.7,
+        5287.4,
+        5317.9
+      ],
+      "tickMsMedian": 15.85,
+      "tickMsP95": 19.71,
+      "tickMsMax": 24.82,
+      "quality": {
+        "edgeLenMedian": 299.5,
+        "edgeLenP95": 1255.5,
+        "separationRatio": 0.504,
+        "overlapShare2u": 0,
+        "radius95": 3358
+      },
+      "stability": {
+        "deterministicHashes": [
+          "2fc15407",
+          "2fc15407",
+          "2fc15407"
+        ],
+        "deterministic": true,
+        "residualMeanDispLast10Ticks": 0.08,
+        "residualMaxDispLast10Ticks": 0.74,
+        "add1pctNodesReheat100TicksMeanDisp": 93.96,
+        "add1pctMaxDisp": 4533.3,
+        "add1pctReheatMs": 1825.8
+      }
+    }
+  ]
+}
