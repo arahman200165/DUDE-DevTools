@@ -31,7 +31,7 @@
     "jose": "^6.2.12",
     "lib0": "^0.2.117",
     "linkedom": "^0.18.15",
-    "mailauth": "8.2.0",
+    "mailauth": "8.2.1",
     "pdfjs-dist": "6.5.438",
     "postal-mime": "4.2.1",
     "saxes": "6.0.0",
