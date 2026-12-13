@@ -11,6 +11,8 @@ paths-ignore:
   - 'tests/**'
   - 'e2e/**'
   - 'docs/delivery/spikes/**'
+  # Repository tooling that runs on our own files at build or audit time (prerender check, PRD link audit, the backup benchmark); none of it ships or handles outside input.
+  - 'scripts/**'
   # Minified, generated editor bundle copied into the Android app (built from packages/savesphere-editor).
   - 'apps/mobile/assets/**'
   # Test-only fixtures and stubs that are not imported by production code.
