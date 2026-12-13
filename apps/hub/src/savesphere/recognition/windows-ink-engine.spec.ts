@@ -192,8 +192,8 @@ describe('locating and registering the helper', () => {
   it('looks beside the executable in the SEA, in build/ from a bundle, and nowhere off Windows', () => {
     const seen: string[] = [];
     const exists = (file: string): boolean => { seen.push(file); return true; };
-    expect(findRecognizerHelper({ platform: 'win32', sea: true, execPath: 'C:\\Hub\\dude-devtools-hub.exe', exists })).toBe(path.join('C:\\Hub', 'dude-recognizer.exe'));
-    expect(findRecognizerHelper({ platform: 'win32', sea: false, scriptPath: path.join('C:\\repo', 'dist', 'hub', 'index.js'), exists })).toBe(path.resolve('C:\\repo', 'build', 'dude-recognizer.exe'));
+    expect(findRecognizerHelper({ platform: 'win32', sea: true, execPath: 'C:\\Hub\\dude-devtools-hub.exe', exists })).toBe(path.win32.join('C:\\Hub', 'dude-recognizer.exe'));
+    expect(findRecognizerHelper({ platform: 'win32', sea: false, scriptPath: path.win32.join('C:\\repo', 'dist', 'hub', 'index.js'), exists })).toBe(path.win32.resolve('C:\\repo', 'build', 'dude-recognizer.exe'));
     expect(findRecognizerHelper({ platform: 'linux', sea: true, execPath: '/opt/hub', exists })).toBeUndefined();
     expect(findRecognizerHelper({ platform: 'win32', sea: true, execPath: 'C:\\Hub\\x.exe', exists: () => false })).toBeUndefined();
     expect(seen).toHaveLength(2);

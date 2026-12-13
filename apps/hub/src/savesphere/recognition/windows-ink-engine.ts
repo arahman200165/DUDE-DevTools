@@ -338,8 +338,8 @@ export function findRecognizerHelper(deps: { platform?: NodeJS.Platform; exists?
   if ((deps.platform ?? process.platform) !== 'win32') return undefined;
   const exists = deps.exists ?? existsSync;
   const candidate = (deps.sea ?? isSea())
-    ? path.join(path.dirname(deps.execPath ?? process.execPath), DUDE_RECOGNIZER_EXE)
-    : path.resolve(path.dirname(deps.scriptPath ?? process.argv[1] ?? '.'), '..', '..', 'build', DUDE_RECOGNIZER_EXE);
+    ? path.win32.join(path.win32.dirname(deps.execPath ?? process.execPath), DUDE_RECOGNIZER_EXE)
+    : path.win32.resolve(path.win32.dirname(deps.scriptPath ?? process.argv[1] ?? '.'), '..', '..', 'build', DUDE_RECOGNIZER_EXE);
   return exists(candidate) ? candidate : undefined;
 }
 
