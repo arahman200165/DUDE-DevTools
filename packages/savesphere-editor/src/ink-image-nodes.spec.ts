@@ -103,10 +103,10 @@ describe('inkBlock node', () => {
     const remote = collectBlocks(contentFragment(b)).find(x => x.element.nodeName === 'inkBlock')!.element;
     expect([remote.getAttribute('height'), remote.getAttribute('paper')]).toEqual([320, 'grid']);
     const blockId = blockIdOf(remote)!;
-    new InkStore(a, { container: inkMapName(blockId) }).add(stroke('s1'));
-    expect(Array.from(b.getMap(inkMapName(blockId)).keys())).toEqual(['s1']);
-    // The strokes are outside the XmlFragment, so the text fragment holds no ink data.
-    expect(contentFragment(b).toString()).not.toContain('s1');
+    new InkStore(a, { container: inkMapName(blockId) }).add(stroke('stroke:1'));
+    expect(Array.from(b.getMap(inkMapName(blockId)).keys())).toEqual(['stroke:1']);
+    // The strokes are outside the XmlFragment, so the text fragment holds no ink data. The id has a colon: block IDs are random base36, so a plain 's1' can occur in one by chance.
+    expect(contentFragment(b).toString()).not.toContain('stroke:1');
   });
 
   it('sets paper and height by block ID or on the selected block, and refuses bad values', async () => {
