@@ -3,7 +3,7 @@ import { getMeta, setMeta } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { RECOGNITION_LANGUAGE, isBlockId, sanitizeRecognizedInk } from '@dude-devtools/savesphere';
 import type { InkRecognitionRecord } from '@dude-devtools/savesphere';
-import { createNoteDoc, currentStrokeHash, recognitionInputOf, staleContainers, writeRecord } from '@dude-devtools/savesphere-doc';
+import { createNoteDoc, currentStrokeHash, readRecord, recognitionInputOf, staleContainers, writeRecord } from '@dude-devtools/savesphere-doc';
 import type { AuditInput } from '../../security/audit.js';
 import { PermanentJobError } from '../../queue/job-error.js';
 import type { JobResult } from '../../queue/job-kinds.js';
@@ -52,6 +52,8 @@ export const INK_RECOGNIZE_OUTCOMES = [
   'written',
   /** The strokes changed (before the engine ran or while it ran), so the record would not cover them. Nothing was written; no retry. */
   'superseded',
+  /** A record already covers exactly these strokes (the job was delivered again after the first run wrote it): the engine is not asked and no second update is written. Milestone 996. */
+  'already-recognized',
   /** The container (or the whole document or item) is gone. */
   'container-gone',
   /** The container has no strokes now (the engine never receives an empty set). */
@@ -190,14 +192,17 @@ export function createInkRecognitionService(deps: InkRecognitionServiceDeps): In
     const scratch = scratchOf(payload.docId, payload.itemId);
     if (scratch === undefined) return outcomeResult('container-gone', 'The document is gone.');
     let input: ReturnType<typeof recognitionInputOf>;
+    let covered = false;
     try {
       if (scratch.kind !== 'note-body') return outcomeResult('unsupported', 'Only a note body holds ink blocks.');
       input = recognitionInputOf(scratch.doc, payload.blockId);
+      covered = input !== undefined && readRecord(scratch.doc, payload.blockId)?.strokeHash === input.strokeHash;
     } finally {
       scratch.doc.destroy();
     }
     if (input === undefined) return outcomeResult('container-gone', 'The ink container is gone.');
     if (input.strokeHash !== payload.strokeHash) return outcomeResult('superseded', 'The strokes changed since this job was queued.');
+    if (covered) return outcomeResult('already-recognized', 'A record already covers these strokes.');
     if (input.strokes.strokes.length === 0) return outcomeResult('empty', 'The container has no strokes.');
     const selected = await engines.select();
     if (selected === undefined) return outcomeResult('no-engine', 'No recognition engine is available on this Hub.');

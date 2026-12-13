@@ -115,3 +115,83 @@ export const EXTRA_REPLAY_PATHS = {
     ],
   },
 } as const satisfies Readonly<Record<string, ReplayRow>>;
+
+// ---- 32-SS4 (Milestone 996, PD-237): ink, annotations, scans, canvas and recognition -------------------------------------------------------------------------------
+
+/**
+ * The 32-SS4 half of the offline-replay matrix. 32-SS4 added no capture channel (a scan is a `share-android` file capture and a note's pages go through the attachment route), so its rows are the
+ * PATHS an offline device, a crash or a duplicate delivery can reach: a document update (ink in a note, ink on an image overlay, a PDF annotation layer, a canvas), the annotated-copy export
+ * job, a scanner-created PDF or page set, and the recognition jobs. Each row lists the specs that prove its client side and its merge (cited like the 32-SS3 rows) and names the Hub-half kind
+ * `savesphere-ss4-replay-matrix.spec.ts` REPLAYS through the real Hub: every operation is sent twice, and once more after a simulated crash, and must leave no extra item, document update, passage,
+ * artifact, job or blob reference.
+ */
+export interface Ss4ReplayRow {
+  readonly evidence: readonly ReplayEvidence[];
+  /** The Hub-half kind the 32-SS4 spec replays: a document update, a queued job, a file capture or an attachment placement. */
+  readonly hubReplay: 'doc' | 'job' | 'capture';
+}
+
+const ev = (spec: string, config: SpecConfig, mentions: string, asserts: string): ReplayEvidence => ({ spec, config, mentions, asserts });
+const MERGE_DOC = 'Offline edits from three replicas merge in every order with duplicate deliveries and the result has no lost and no doubled element, stroke or block.';
+
+export const SS4_REPLAY_PATHS: Readonly<Record<string, Ss4ReplayRow>> = {
+  'ink-note': {
+    hubReplay: 'doc',
+    evidence: [
+      ev('apps/hub/src/savesphere/docs/ink-merge-matrix.spec.ts', 'hub', 'replays? are duplicates|duplicate', MERGE_DOC),
+      ev('packages/savesphere-doc/src/ink-merge-matrix.spec.ts', 'packages', 'duplicate|again|twice', MERGE_DOC),
+      ev('packages/savesphere-editor/src/ink-merge-matrix.spec.ts', 'packages', 'duplicate|again|twice|echo', 'The Android WebView host merges remote ink updates in both orders and never echoes the update it received.'),
+      ev('apps/web/src/app/core/savesphere/ink-merge-matrix.spec.ts', 'web', 'duplicate|again|twice|every order', 'The desktop replica applier merges the same offline ink edits in every order.'),
+    ],
+  },
+  'ink-image-overlay': {
+    hubReplay: 'doc',
+    evidence: [
+      ev('apps/hub/src/savesphere/savesphere-ss4-replay-matrix.spec.ts', 'hub', 'image overlay', 'Ink on an image overlay sent twice and once more after a crash writes no second update, passage or job.'),
+      ev('packages/savesphere-doc/src/ink-merge-matrix.spec.ts', 'packages', 'image', 'The portable merge matrix includes the image atom.'),
+    ],
+  },
+  'pdf-annotations': {
+    hubReplay: 'doc',
+    evidence: [
+      ev('apps/hub/src/savesphere/docs/annotation-merge-matrix.spec.ts', 'hub', 'duplicate delivery', 'Agent and Android replicas edit every annotation kind offline; any order, with duplicates, ends in one document and the log a replica pulls rebuilds it.'),
+      ev('packages/savesphere-pdf/src/annotation-merge-matrix.spec.ts', 'packages', 'duplicate|twice|again', MERGE_DOC),
+      ev('apps/device-agent/src/savesphere/replica-annotation-replay.spec.ts', 'electron', 'replay', 'The Device Agent replica replays a queued annotation update after a crash and after a lost acknowledgement without doubling it.'),
+      ev('apps/mobile/src/savesphere/replica-annotation-replay.spec.ts', 'mobile', 'replay', 'The Android replica does the same over its own SQLite store.'),
+    ],
+  },
+  'annotated-copy-export': {
+    hubReplay: 'job',
+    evidence: [
+      ev('apps/hub/src/server/savesphere-pdf-export-routes.spec.ts', 'hub', 'idempotent', 'The same layer and flag answers the existing copy and queues nothing; a second request while queued is the same job.'),
+      ev('apps/hub/src/savesphere/pdf-export/export-runner.spec.ts', 'hub', 'worker-failed', 'A crashed or hung child is `worker-failed` or `timeout`, retried by the queue, and leaves no file behind.'),
+    ],
+  },
+  'scanner-captures': {
+    hubReplay: 'capture',
+    evidence: [
+      ev('apps/mobile/src/savesphere/scanner/scanner-replay-matrix.spec.ts', 'mobile', 'twice', 'A scan delivered twice (in a row or at once) queues one capture; a kill between the copy and the queue or the queue and the cleanup replays nothing twice.'),
+      ev('apps/mobile/src/savesphere/scanner/scanner-replay-resume.spec.ts', 'mobile', 'attach', 'Pages of a scan placed in a note upload once each across kills, partial failures and an offline start; a resume pass run twice or three times at once attaches each page once.'),
+      ev('apps/mobile/src/savesphere/scanner/scanner-replay-safety.spec.ts', 'mobile', 'pending', 'A hostile or truncated pending record is refused and no path escapes the scan directory.'),
+      ev('apps/hub/src/server/savesphere-capture-replay.spec.ts', 'hub', 'files', 'A file capture: a crash between the upload and the capture post reuses the finished upload, a replay is a no-op and the same bytes under another key create no item and no orphan blob.'),
+    ],
+  },
+  'canvas-edits': {
+    hubReplay: 'doc',
+    evidence: [
+      ev('apps/hub/src/savesphere/docs/canvas-merge-matrix.spec.ts', 'hub', 'pull', 'Three clients push a canvas to a real Hub in all six orders; the document, the card links and the passages are equal in every order and each client converges after a pull.'),
+      ev('packages/savesphere-canvas/src/merge-matrix.spec.ts', 'packages', 'twice|duplicate|again', 'Three replicas, six bundle orders, shuffled updates each delivered twice: one document, no lost and no doubled element.'),
+      ev('apps/web/src/app/core/savesphere/canvas-merge-matrix.spec.ts', 'web', 'order', 'The Agent leg through the real replica document applier: pending edits already stored on open merge once.'),
+      ev('packages/savesphere-editor/src/canvas-merge-matrix.spec.ts', 'packages', 'echo|order', 'The Android leg through the real canvas host and bridge frames: no echo in the update frames.'),
+    ],
+  },
+  'recognition-jobs': {
+    hubReplay: 'job',
+    evidence: [
+      ev('apps/hub/src/savesphere/recognition/ocr-image-job.spec.ts', 'hub', 'idempotent', 'The same image with the same engine build is read once however often the job runs; a crashed worker records nothing, so a later run still reads the image.'),
+      ev('apps/hub/src/savesphere/recognition/recognition-paths.spec.ts', 'hub', 'idempotent', 'An interrupted backfill resumes from its cursor; run again, and the sweep, no job, passage, artifact or engine call is added.'),
+      ev('apps/hub/src/savesphere/recognition/recognition-artifacts.spec.ts', 'hub', 'idempotent', 'An artifact is idempotent on (item, source, processor, version).'),
+      ev('apps/hub/src/savesphere/recognition/ink-recognition-service.spec.ts', 'hub', 'sweep', 'The handwriting sweep queues one job per container with an idempotency key and a record that covers the strokes is never queued again.'),
+    ],
+  },
+};

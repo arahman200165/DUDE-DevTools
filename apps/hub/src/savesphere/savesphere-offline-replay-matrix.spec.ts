@@ -12,7 +12,7 @@ import type { UploadHub } from '../server/uploads-test-helpers.js';
 import { MAIL_CHANNELS, mailState, msg, openMailChannels, rawOf } from './mail/mail-suite-kit.js';
 import type { MailChannels } from './mail/mail-suite-kit.js';
 import { IMPORTER_FIXTURES, openSuiteRig } from './import/import-suite-kit.js';
-import { CHANNEL_REPLAY_MATRIX, EXTRA_REPLAY_PATHS } from './offline-replay-matrix.js';
+import { CHANNEL_REPLAY_MATRIX, EXTRA_REPLAY_PATHS, SS4_REPLAY_PATHS } from './offline-replay-matrix.js';
 import type { ReplayEvidence, ReplayRow, SpecConfig } from './offline-replay-matrix.js';
 
 /**
@@ -65,7 +65,7 @@ function isPickedUp(evidence: ReplayEvidence): boolean {
   return INCLUDES[evidence.config].some((glob) => globToRegExp(glob).test(evidence.spec));
 }
 
-const ALL_ROWS: Array<[string, ReplayRow]> = [...Object.entries(CHANNEL_REPLAY_MATRIX), ...Object.entries(EXTRA_REPLAY_PATHS)];
+const ALL_ROWS: Array<[string, { evidence: readonly ReplayEvidence[] }]> = [...Object.entries(CHANNEL_REPLAY_MATRIX), ...Object.entries(EXTRA_REPLAY_PATHS), ...Object.entries(SS4_REPLAY_PATHS).map(([name, row]) => [`32-SS4 ${name}`, row] as [string, { evidence: readonly ReplayEvidence[] }])];
 
 describe('the matrix covers every capture channel and every path of the exit gate', () => {
   it('has a row for EVERY member of the capture-channel enum and no row for a channel that does not exist', () => {
@@ -75,6 +75,12 @@ describe('the matrix covers every capture channel and every path of the exit gat
 
   it('names the non-channel paths of PD-201: the web queue, the desktop Agent queue, the Android file queue, the WorkManager job, the importers and the mirror', () => {
     expect(Object.keys(EXTRA_REPLAY_PATHS).sort()).toEqual(['android-file-queue', 'android-workmanager-job', 'desktop-agent-queue', 'importer-rerun', 'mirror-catchup', 'web-queue']);
+  });
+
+  it('names the 32-SS4 paths (Milestone 996): ink in notes and on images, PDF annotations, the annotated-copy export, scanner captures, canvas edits and the recognition jobs, each with a Hub half the 32-SS4 replay spec runs', () => {
+    expect(Object.keys(SS4_REPLAY_PATHS).sort()).toEqual(['annotated-copy-export', 'canvas-edits', 'ink-image-overlay', 'ink-note', 'pdf-annotations', 'recognition-jobs', 'scanner-captures']);
+    expect(new Set(Object.values(SS4_REPLAY_PATHS).map((row) => row.hubReplay))).toEqual(new Set(['doc', 'job', 'capture']));
+    expect(existsSync(path.join(ROOT, 'apps/hub/src/savesphere/savesphere-ss4-replay-matrix.spec.ts'))).toBe(true);
   });
 
   it('reads real include globs from every config it relies on (a parser that found nothing would pass everything)', () => {

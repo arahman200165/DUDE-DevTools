@@ -1295,3 +1295,157 @@ describe('canvas cards and the vault (Track D, 32-SS4 Milestone 995, PD-138, PD-
     for (const [name, text] of dumpTables(hub.sdb.db, VAULT_TABLES)) expectNoSecrets(text, `savesphere.db.${name}`);
   });
 });
+
+// ---- the 32-SS4 exit pass -----------------------------------------------------------------------------------------------------------------------------------------------
+
+describe('the 32-SS4 exit pass (Milestone 996): backups, raw bytes, the data directory, the log and the audit trail after EVERY new surface has run', () => {
+  /** A table whose Yjs bytes may hold a vault item id (a canvas card stores the id and nothing else, PD-233). Every other table must hold no vault id. */
+  const DOC_BINARY_TABLES = new Set(['doc_state', 'doc_updates', 'doc_snapshots']);
+  const count = (sql: string): number => (hub.sdb.db.prepare(sql).get() as { n: number }).n;
+  /** Content made of this suite's own text carries the run tag: the markers, the control note and the canvas words all do. */
+  const noTag = (text: string, label: string): void => { expect(text.includes(TAG), `${label} holds suite content (${TAG})`).toBe(false); };
+
+  it('positive controls: the blocks above left every 32-SS4 table populated (a probe over an empty table proves nothing)', () => {
+    expect(count("SELECT COUNT(*) AS n FROM doc_state WHERE kind = 'canvas'")).toBeGreaterThan(0);
+    expect(count("SELECT COUNT(*) AS n FROM doc_state WHERE kind = 'pdf-annotations'")).toBeGreaterThan(0);
+    expect(count('SELECT COUNT(*) AS n FROM pdf_annotation_layers')).toBeGreaterThan(0);
+    expect(count('SELECT COUNT(*) AS n FROM derived_artifacts')).toBeGreaterThan(0);
+    expect(count('SELECT COUNT(*) AS n FROM recognition_pages')).toBeGreaterThan(0);
+    // The annotation passages are gone by now on purpose: the annotated PDF moved into the vault in its block (its own positive control is above).
+    for (const kind of ['ink', 'ocr']) expect(count(`SELECT COUNT(*) AS n FROM doc_blocks WHERE kind = '${kind}'`), `${kind} passages`).toBeGreaterThan(0);
+  });
+
+  it('ink on an IMAGE overlay (the `image` node, not an `inkBlock`) follows the same vault rules: an ordinary note is recognized, and once the note is in the vault the sweep and a forged job write, queue and audit nothing for it; a canvas document is never recognized by the Hub', async () => {
+    const IMG_CTL = `imgovl${TAG}`;
+    const calls: string[] = [];
+    const audits: unknown[] = [];
+    const queue = createJobQueue({ db: hub.sdb.db, now: () => NOW_MS + 5 * HOUR });
+    const engines = createInkEngineRegistry([fakeEngine({ recognize: async (set) => { calls.push(set.strokes.map((s) => s.id).join(',')); return { lines: [{ text: `${IMG_CTL} hubreading`, strokeIds: [set.strokes[0]!.id] }] }; } })]);
+    const service = createInkRecognitionService({ db: hub.sdb.db, docs: hub.ss!.docs, engines, enqueue: (input) => queue.enqueue(input), audit: (input) => { audits.push(input); audit(hub.hub.hub.db, input); }, now: () => NOW_MS + 5 * HOUR });
+    const signal = new AbortController().signal;
+    const imageNote = async (title: string, blockId: string): Promise<string> => {
+      const made = await asOwner(hub, 'POST', `${S}/items`, { type: 'note', title });
+      expect(made.status, made.raw.body).toBe(201);
+      const writer = replica();
+      writer.edit((frag) => { const el = new Y.XmlElement('image'); frag.insert(frag.length, [el]); el.setAttribute('blockId', blockId); });
+      const store = new InkStore(writer.doc, { container: `ink:${blockId}` });
+      store.add({ id: 'o1', tool: 'pen', brush: 'pressure-pen', size: 2.4, color: 'auto', startTime: 1, points: Array.from({ length: 6 }, (_, k) => ({ x: k * 5, y: k * 3, t: k * 8, pressure: 0.5, tilt: 0, orientation: 0 })) });
+      hub.ss!.docs.applyUpdate(made.json.id as string, Y.encodeStateAsUpdate(writer.doc), null);
+      hub.ss!.docs.materializer.flush();
+      return made.json.id as string;
+    };
+    const ordinary = await imageNote(`${IMG_CTL} ordinary image note`, 'imgo1');
+    const moving = await imageNote(`${IMG_CTL} moving image note`, 'imgo2');
+    const payloadOf = (itemId: string, blockId: string): InkRecognizePayload => {
+      const rows = hub.sdb.db.prepare('SELECT payload_json FROM jobs WHERE kind = ?').all(INK_RECOGNIZE_KIND) as Array<{ payload_json: string }>;
+      const found = rows.map((r) => JSON.parse(r.payload_json) as InkRecognizePayload).find((p) => p.itemId === itemId && p.blockId === blockId);
+      expect(found, `a job for ${itemId}`).toBeDefined();
+      return found!;
+    };
+    // Positive control: the sweep queues the overlay of an ordinary note and the Hub's engine reads it into an `ink` passage.
+    await service.sweep();
+    expect(JSON.stringify(await service.run(payloadOf(ordinary, 'imgo1'), 1, signal))).toContain('written');
+    hub.ss!.docs.materializer.flush();
+    expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks WHERE kind = 'ink' AND item_id = ? AND text LIKE '%hubreading%'`).get(ordinary)).toEqual({ n: 1 });
+    const jobsBefore = count("SELECT COUNT(*) AS n FROM jobs WHERE kind = 'ink.recognize'");
+    // The note moves into the vault while its job waits.
+    hub.sdb.db.prepare("INSERT INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), 't', 't')").run(moving);
+    const queued = payloadOf(moving, 'imgo2');
+    expect(JSON.stringify(await service.run(queued, 1, signal))).toContain('vault-skipped');
+    hub.sdb.db.prepare("DELETE FROM meta WHERE key = 'recognition_sweep:state'").run();
+    expect((await service.sweep()).queued).toBe(0);
+    expect(count("SELECT COUNT(*) AS n FROM jobs WHERE kind = 'ink.recognize'")).toBe(jobsBefore);
+    for (const id of [...vaultIds, moving]) expect(JSON.stringify(await service.run({ itemId: id, docId: `note-body:${id}`, blockId: 'imgo2', strokeHash: 'a'.repeat(16) }, 1, signal)), id).toContain('vault-skipped');
+    expect(calls, 'the engine saw the ordinary overlay only').toEqual(['o1']);
+    expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks WHERE item_id = ? AND kind = 'ink' AND text != ''`).get(moving)).toEqual({ n: 0 });
+    expect(JSON.stringify(audits)).not.toContain(moving);
+    expect(JSON.stringify(audits)).not.toContain('hubreading');
+    // A canvas document is not a note body: the Hub never reads its ink (the device does, at write time), whatever the item.
+    const canvas = await asOwner(hub, 'POST', `${S}/canvases`, { title: `${IMG_CTL} canvas` });
+    expect(canvas.status, canvas.raw.body).toBe(201);
+    const canvasId = canvas.json.id as string;
+    const result = JSON.stringify(await service.run({ itemId: canvasId, docId: canvasDocId(canvasId), blockId: 'imgo1', strokeHash: 'a'.repeat(16) }, 1, signal));
+    expect(result).not.toContain('written');
+    expect(calls).toEqual(['o1']);
+  });
+
+  it('a plaintext savesphere.db snapshot keeps the new tables and no vault text: no marker anywhere outside the vault tables, a vault id only in the canvas document bytes, and the backfill table scrubbed', async () => {
+    const snapshot = await createScrubbedSnapshotFile(hub.sdb.db, work, SAVESPHERE_SNAPSHOT_SPEC);
+    try {
+      const text = fileText(snapshot.file);
+      expectNoSecrets(text, 'savesphere snapshot after the 32-SS4 surfaces');
+      const copy = new DatabaseSync(snapshot.file);
+      try {
+        for (const table of ['pdf_annotation_layers', 'recognition_pages', 'recognition_item_flags', 'derived_artifacts', 'doc_blocks']) expect(SAVESPHERE_KEPT_TABLES as readonly string[], table).toContain(table);
+        for (const table of ['pdf_annotation_layers', 'recognition_pages', 'derived_artifacts']) {
+          expect((copy.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, `${table} is kept`).toBe(count(`SELECT COUNT(*) AS n FROM ${table}`));
+        }
+        expect(SAVESPHERE_SCRUBBED_TABLES as readonly string[]).toContain('recognition_backfill');
+        expect(copy.prepare('SELECT COUNT(*) AS n FROM recognition_backfill').get()).toEqual({ n: 0 });
+        for (const [name, dump] of dumpTables(copy, VAULT_TABLES)) {
+          expectNoSecrets(dump, `snapshot table ${name}`);
+          if (!DOC_BINARY_TABLES.has(name)) for (const id of vaultIds) expect(dump.includes(id), `snapshot table ${name} names vault item ${id}`).toBe(false);
+        }
+        // Nothing in a kept 32-SS4 table is the text of a vault item or of the cards that point at one.
+        for (const id of vaultIds) {
+          for (const table of ['pdf_annotation_layers', 'recognition_pages', 'recognition_item_flags', 'derived_artifacts', 'doc_blocks']) {
+            expect((copy.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE item_id = ?`).get(id) as { n: number }).n, `${table} has a row for vault item ${id}`).toBe(0);
+          }
+        }
+      } finally { copy.close(); }
+    } finally { snapshot.dispose(); }
+  });
+
+  it('every table of the live database is classified, the new ones included, and a vault item has a row in none of them (items, layers, pages, artifacts, passages, links, feed)', () => {
+    const tables = (hub.sdb.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>).map((r) => r.name);
+    const classified = new Set<string>([...SAVESPHERE_KEPT_TABLES, ...SAVESPHERE_SCRUBBED_TABLES, ...SAVESPHERE_FTS_TABLES.flatMap((t) => [t])]);
+    for (const name of tables) if (!name.includes('_fts')) expect(classified.has(name), `${name} is classified`).toBe(true);
+    for (const id of vaultIds) {
+      for (const [table, column] of [['items', 'id'], ['attachments', 'item_id'], ['pdf_annotation_layers', 'item_id'], ['recognition_pages', 'item_id'], ['recognition_item_flags', 'item_id'], ['derived_artifacts', 'item_id'], ['doc_blocks', 'item_id'], ['doc_state', 'item_id'], ['change_feed', 'entity_id'], ['links', 'from_item_id'], ['links', 'to_item_id']] as const) {
+        expect(count(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = '${id}'`), `${table}.${column} for ${id}`).toBe(0);
+      }
+    }
+  });
+
+  it('the raw bytes of both databases and their write-ahead logs, and every file of the data directory, hold no marker, key or passphrase after all 32-SS4 surfaces ran (the blobs of images, scans and exports included)', () => {
+    for (const db of [hub.sdb.db, hub.hub.hub.db]) db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    for (const file of [dbFile(hub.sdb.db), dbFile(hub.hub.hub.db)]) for (const suffix of ['', '-wal']) expectNoSecrets(fileText(file + suffix), `${path.basename(file)}${suffix}`);
+    const hits: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { walk(full); continue; }
+        if (statSync(full).size > 64 * 1024 * 1024) continue;
+        const text = readFileSync(full).toString('latin1');
+        for (const secret of SECRETS()) if (text.includes(secret)) hits.push(`${path.relative(hub.hub.paths.dataDir, full)}: ${secret === recoveryKey ? 'recovery key' : secret}`);
+      }
+    };
+    walk(hub.hub.paths.dataDir);
+    walk(work);
+    expect(hits).toEqual([]);
+  });
+
+  it('the Hub log, after every canvas, annotation, recognition, scan and export call of the suite, names no vault marker and no suite content at all (routes, statuses and ids only)', () => {
+    const log = logLines.join('');
+    expect(log.length).toBeGreaterThan(5000);
+    expectNoSecrets(log, 'the Hub log');
+    noTag(log, 'the Hub log');
+    expect(log).not.toContain(hub.owner.cookie);
+    expect(log).not.toMatch(/inktext|"strokes"|recognizedText|ocrText/);
+  });
+
+  it('no audit row of either database names a title, a recognized word, a comment or a marker: ids, counts and short codes only, for the ink, annotation, recognition, OCR, canvas and export events', () => {
+    const hubRows = hub.hub.hub.db.prepare('SELECT event, detail_json FROM audit_events').all() as Array<{ event: string; detail_json: string }>;
+    const outbox = hub.sdb.db.prepare('SELECT event, payload_json FROM audit_outbox').all() as Array<{ event: string; payload_json: string }>;
+    const NEW_SURFACES = /^savesphere\.(ink|annotation|ocr|recognition|canvas|pdf|samsung|export)/;
+    const seen = new Set<string>();
+    for (const row of [...hubRows.map((r) => ({ event: r.event, text: r.detail_json })), ...outbox.map((r) => ({ event: r.event, text: r.payload_json }))]) {
+      if (!NEW_SURFACES.test(row.event)) continue;
+      seen.add(row.event);
+      noTag(row.text, `audit ${row.event}`);
+      expectNoSecrets(row.text, `audit ${row.event}`);
+    }
+    // The pass looked at real rows of the new surfaces (a filter that matched nothing would pass).
+    expect(seen.size, [...seen].join(', ')).toBeGreaterThanOrEqual(3);
+  });
+});

@@ -15,7 +15,7 @@
     "prestart": "npm run generate:registry && npm run build:packages",
     "start": "concurrently -k \"npm run watch:packages\" \"ng serve\"",
     "build": "ng build --configuration production,pages",
-    "postbuild": "node scripts/write-spa-fallbacks.mjs && node scripts/generate-offline-map.mjs && node scripts/check-cache-budget.mjs && node scripts/check-prerender.mjs",
+    "postbuild": "node scripts/write-spa-fallbacks.mjs && node scripts/generate-offline-map.mjs && node scripts/check-cache-budget.mjs && node scripts/check-savesphere-bundle-budgets.mjs && node scripts/check-prerender.mjs",
     "watch": "concurrently -k \"npm run watch:packages\" \"ng build --watch --configuration development\"",
     "pretest": "npm run generate:registry && npm run build:packages",
     "test": "npm run test:packages && ng test",
