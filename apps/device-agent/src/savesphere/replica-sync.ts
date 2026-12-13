@@ -228,7 +228,9 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
     if (hub.readEntities === undefined) {
       throw new SyncStop('entities-unavailable', 'This Hub connection cannot read the rows a feed page names, so this replica cannot apply it.', 'entities-unavailable', false);
     }
-    const merged: Required<ReplicaEntities> = { items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [] };
+    const merged: Required<ReplicaEntities> = {
+      items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [],
+    };
     for (let at = 0; at < refs.length; at += REF_CHUNK) {
       const part = await hub.readEntities(refs.slice(at, at + REF_CHUNK));
       for (const key of Object.keys(merged) as Array<keyof Required<ReplicaEntities>>) (merged[key] as unknown[]).push(...(part[key] ?? []));

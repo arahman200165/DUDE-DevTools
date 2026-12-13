@@ -29,10 +29,15 @@ export const SAVESPHERE_CHANGE_ITEMS_MAX = 200;
 /** The closed save-state vocabulary of PD-164 (`SAVE_STATES` in `@dude-devtools/savesphere`; the Agent asserts they agree). */
 export type SaveSphereLocalSaveState = 'locally-saved' | 'pending-upload' | 'saved-to-hub' | 'failed';
 
+/** The base kinds a replica holds (PD-243: the four SS1-SS4 kinds plus the five SS5 built-ins; the vault types never reach a replica). */
+export type SaveSphereLocalItemType = 'note' | 'file' | 'bookmark' | 'canvas' | 'task' | 'journal' | 'flashcard' | 'person' | 'event';
+
 export interface SaveSphereLocalItem {
   id: string;
   /** `bookmark` from Milestone 898 (replica version 2). */
-  type: 'note' | 'file' | 'bookmark' | 'canvas';
+  type: SaveSphereLocalItemType;
+  /** The owner-defined type row (PD-243, replica version 5); null means the built-in type of the base kind. */
+  typeId?: string | null;
   title: string;
   pinned: boolean;
   archived: boolean;
@@ -167,7 +172,7 @@ export interface SaveSphereLocalItemFilter {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file' | 'bookmark' | 'canvas';
+  type?: SaveSphereLocalItemType;
   pinned?: boolean;
   archived?: boolean | 'any';
   trashed?: boolean | 'any';
@@ -181,7 +186,7 @@ export interface SaveSphereLocalSearchOptions {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file' | 'bookmark' | 'canvas';
+  type?: SaveSphereLocalItemType;
   archived?: boolean | 'any';
   trashed?: boolean | 'any';
   from?: string;
@@ -358,6 +363,8 @@ function parsePatch(v: unknown): SaveSphereLocalItemPatch | null {
 
 const TRI = (v: unknown): v is boolean | 'any' => v === 'any' || isBool(v);
 
+const LOCAL_ITEM_TYPES: readonly SaveSphereLocalItemType[] = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event'];
+
 function parseFilter(v: unknown, keys: readonly string[], search: boolean): Record<string, unknown> | null {
   const o = closed(v, keys);
   if (o === null) return null;
@@ -368,7 +375,7 @@ function parseFilter(v: unknown, keys: readonly string[], search: boolean): Reco
       case 'collectionId': if (!isId(value)) return null; break;
       case 'includeDescendants': case 'pinned': case 'needsReview': if (!isBool(value)) return null; break;
       case 'tag': if (typeof value !== 'string' || value.length === 0 || value.length > TAG_MAX) return null; break;
-      case 'type': if (value !== 'note' && value !== 'file' && value !== 'bookmark' && value !== 'canvas') return null; break;
+      case 'type': if (typeof value !== 'string' || !LOCAL_ITEM_TYPES.includes(value as SaveSphereLocalItemType)) return null; break;
       case 'archived': case 'trashed': if (!TRI(value)) return null; break;
       case 'sort': if (value !== 'updated' && value !== 'created' && value !== 'title' && value !== 'trashed') return null; break;
       case 'direction': if (value !== 'asc' && value !== 'desc') return null; break;

@@ -1,5 +1,6 @@
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereTag,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSpherePropertyDef,
+  SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind, PassageFieldKind } from '@dude-devtools/savesphere';
 
@@ -18,10 +19,15 @@ export class ReplicaError extends Error {
   }
 }
 
+/** Every item type a replica holds: the base kinds (the vault types never reach a replica, PD-176). */
+export type ReplicaItemType = 'note' | 'file' | 'bookmark' | 'canvas' | 'task' | 'journal' | 'flashcard' | 'person' | 'event';
+
 /** A replica item row as the services return it. */
 export interface ReplicaItem {
   id: string;
-  type: 'note' | 'file' | 'bookmark' | 'canvas';
+  type: ReplicaItemType;
+  /** The owner-defined type row (PD-243); null is the built-in type of the base kind. Only a `note` carries one. */
+  typeId: string | null;
   title: string;
   pinned: boolean;
   archived: boolean;
@@ -45,7 +51,11 @@ export interface ReplicaItem {
 }
 
 /** What the Hub returns for the feed's entity references (`POST /replica/entities`; refs it cannot return are `missing` and simply absent here). */
-export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages';
+/**
+ * The 32-SS5 structure kinds (Milestone 1006) are read like the others; an `item-property` ref's id is the feed's `<itemId>:<propertyId>`. The Hub's `POST /replica/entities` answers them from Milestone 1007;
+ * until then the Hub writes none of these kinds to the feed, so no such ref is ever sent.
+ */
+export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property';
 export interface ReplicaEntityRef {
   kind: ReplicaEntityKind;
   id: string;
@@ -60,11 +70,18 @@ export interface ReplicaEntities {
   bookmarks?: readonly SaveSphereBookmark[];
   /** The derived passages of the `passages` references asked for (Milestone 988, PD-232); an item with none left is simply absent (the Hub answers it `missing`); absent when none was asked. */
   passages?: readonly SaveSphereReplicaItemPassages[];
+  /** The structure rows (Milestone 1006) of the `item-type`, `property-def`, `view`, `saved-search` and `item-property` references asked for. */
+  itemTypes?: readonly SaveSphereItemTypeDef[];
+  propertyDefs?: readonly SaveSpherePropertyDef[];
+  itemProperties?: readonly SaveSphereItemProperty[];
+  views?: readonly SaveSphereView[];
+  savedSearches?: readonly SaveSphereSavedSearch[];
 }
 
 export interface ReplicaFeedEntry {
   seq: number;
-  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages';
+  // The 32-SS5 structure kinds (Milestone 1006) are applied by `replica-structure.ts` (replica version 5).
+  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property';
   entityId: string;
   op: 'upsert' | 'delete';
   revision: number;
@@ -142,7 +159,7 @@ export interface ItemFilter {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file' | 'bookmark' | 'canvas';
+  type?: ReplicaItemType;
   pinned?: boolean;
   archived?: boolean | 'any';
   /** Default false (the trash is hidden); `any` lists both. */

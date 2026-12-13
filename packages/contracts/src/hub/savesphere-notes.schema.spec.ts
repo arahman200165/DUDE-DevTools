@@ -44,7 +44,7 @@ describe('SaveSphere notes contracts', () => {
     expect(Value.Check(SaveSphereItem, { ...item, title: 'x'.repeat(301) })).toBe(false);
     const { deletedEdit: _unused, ...incomplete } = item;
     expect(Value.Check(SaveSphereItem, incomplete)).toBe(false);
-    expect([...SAVESPHERE_ITEM_TYPES]).toEqual(['note', 'file', 'bookmark', 'canvas', 'secure-note', 'credential', 'id-record']);
+    expect([...SAVESPHERE_ITEM_TYPES]).toEqual(['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event', 'secure-note', 'credential', 'id-record']);
   });
 
   it('carries the inbox fields (Milestone 895) as optional, closed-reason fields', () => {
@@ -117,6 +117,7 @@ describe('SaveSphere notes contracts', () => {
   it('describes the change feed, with a doc kind and a cursor', () => {
     expect(SAVESPHERE_FEED_ENTITY_KINDS).toContain('doc');
     expect(SAVESPHERE_FEED_ENTITY_KINDS).toContain('attachment');
+    expect(SAVESPHERE_FEED_ENTITY_KINDS.slice(-5)).toEqual(['item-type', 'property-def', 'view', 'saved-search', 'item-property']); // 32-SS5, Milestone 1006
     const entry = { seq: 1, entityKind: 'doc', entityId: ID, op: 'upsert', revision: 4, at: T, deviceId: null };
     expect(Value.Check(SaveSphereFeedResponse, { entries: [entry], nextSeq: 1, hasMore: false })).toBe(true);
     expect(Value.Check(SaveSphereFeedResponse, { entries: [{ ...entry, entityKind: 'vault' }], nextSeq: 1, hasMore: false })).toBe(false);

@@ -35,6 +35,17 @@ const pdf = (f: DocFixture, itemId: string, attachmentId: string, sha = SHA, med
 };
 
 describe('document kinds in the doc store (PD-218)', () => {
+  it('gives the five 32-SS5 kinds the same note body as a note, and a file or a canvas none (Milestone 1006, PD-243)', () => {
+    const f = make();
+    const [update] = replica().edit((frag) => { addParagraph(frag, 'b1', 'hello'); });
+    for (const kind of ['task', 'journal', 'flashcard', 'person', 'event']) {
+      const id = f.note(`k-${kind}`, kind);
+      expect(f.store.applyUpdate(id, update!, null), kind).toEqual({ seq: 1, duplicate: false });
+      expect(f.store.getState(id)).toMatchObject({ docId: noteBodyDocId(id), kind: 'note-body', seq: 1 });
+    }
+    expect(refusal(() => f.store.applyUpdate(f.note('plain-file', 'file'), update!, null)).code).toBe('unsupported-type');
+  });
+
   it('keeps the item-keyed forms as aliases for the note body and names the document in the state', () => {
     const f = make();
     const id = f.note('n1');

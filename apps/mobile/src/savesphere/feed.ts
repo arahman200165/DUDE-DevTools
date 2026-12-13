@@ -2,11 +2,13 @@ import type { SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, Sa
 import { boundReplicaPassages, passageAnchor } from '@dude-devtools/savesphere/derived-passages';
 import type { DocKind } from '@dude-devtools/savesphere/doc-kinds';
 import { docKindOfId, noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
-import { isVaultItemType, normalizeTagName } from '@dude-devtools/savesphere/item';
+import { isNoteLikeItemType, isVaultItemType, normalizeTagName } from '@dude-devtools/savesphere/item';
+import { isItemTypeId, isPropertyDefId, isSavedSearchId, isViewId, parseItemPropertyKey } from '@dude-devtools/savesphere/structure';
 import type { SqlConnection } from '../storage/sql';
 import { removeOrphanBlobs } from './blobs';
 import type { ReplicaContext } from './context';
 import { hasLiveOps, inTransaction, isoNow, itemRow } from './context';
+import * as structure from './structure';
 import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEntry } from './types';
 
 /**
@@ -20,6 +22,8 @@ import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEnt
  * `passages` rows (Milestone 988, PD-232) are keyed by the ITEM id: an upsert re-reads the item's derived passages (`ocr` and `annotation` text the Hub produced) and REPLACES every `origin = 'feed'` row of the item with
  * the answer (bounded again here, whatever the Hub sent); an item the Hub answers as missing, or a delete row, removes them. The rows a local note derive wrote (`origin = 'doc'`) are never touched, and a passages row for an
  * item this replica does not hold is dropped. A purge removes them with the item.
+ * The structure rows (32-SS5, Milestone 1006; `structure.ts`): `item-type`, `property-def`, `view` and `saved-search` rows are keyed by the entity's own id and name the whole record (a soft delete is an upsert with `deletedAt`, a
+ * purge is a `delete`); an `item-property` row is FIELD-LEVEL, its id `<itemId>:<propertyId>` (split at the first colon): an upsert reads that one value again, a delete clears it. A row whose id is malformed is ignored.
  * `doc` rows only raise the document's remote sequence (the driver pulls the updates); their entity id is the ITEM id for a note body and the `doc_id` (which contains `:`) for a canvas or an
  * annotation layer (PD-218), see `feedDocOf`. Tombstones remove the entity; an item tombstone (a purge) removes
  * everything the replica holds for the item, its blobs included.
@@ -41,6 +45,17 @@ interface Collapsed {
   /** Item ids whose derived passages must be read again (the last row per item was an upsert) and those whose last row was a delete. */
   passages: Set<string>;
   passageDeletes: Set<string>;
+  /** The structure entities (Milestone 1006): the last row per entity decides, as above. `itemProperties` are `<itemId>:<propertyId>` keys. */
+  itemTypes: Set<string>;
+  itemTypeDeletes: Set<string>;
+  propertyDefs: Set<string>;
+  propertyDefDeletes: Set<string>;
+  views: Set<string>;
+  viewDeletes: Set<string>;
+  savedSearches: Set<string>;
+  savedSearchDeletes: Set<string>;
+  itemProperties: Set<string>;
+  itemPropertyDeletes: Set<string>;
   /** Document rows by `doc_id`, with the highest revision the page carries. */
   docs: Map<string, { revision: number; kind: DocKind; owner: string }>;
   fresh: number;
@@ -65,6 +80,11 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
   const out: Collapsed = {
     items: new Set(), itemDeletes: new Set(), collections: new Set(), collectionDeletes: new Set(), tags: new Set(), tagDeletes: new Set(),
     links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), fresh: 0,
+    itemTypes: new Set(), itemTypeDeletes: new Set(), propertyDefs: new Set(), propertyDefDeletes: new Set(), views: new Set(), viewDeletes: new Set(), savedSearches: new Set(), savedSearchDeletes: new Set(),
+    itemProperties: new Set(), itemPropertyDeletes: new Set(),
+  };
+  const setIn = (live: Set<string>, dead: Set<string>, id: string, op: 'upsert' | 'delete'): void => {
+    if (op === 'delete') { live.delete(id); dead.add(id); } else { dead.delete(id); live.add(id); }
   };
   const set = (kind: 'items' | 'collections' | 'tags' | 'links' | 'attachments', id: string, op: 'upsert' | 'delete'): void => {
     const live = out[kind];
@@ -84,6 +104,11 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
       case 'passages':
         if (entry.op === 'upsert') { out.passageDeletes.delete(entry.entityId); out.passages.add(entry.entityId); } else { out.passages.delete(entry.entityId); out.passageDeletes.add(entry.entityId); }
         break;
+      case 'item-type': if (isItemTypeId(entry.entityId)) setIn(out.itemTypes, out.itemTypeDeletes, entry.entityId, entry.op); break;
+      case 'property-def': if (isPropertyDefId(entry.entityId)) setIn(out.propertyDefs, out.propertyDefDeletes, entry.entityId, entry.op); break;
+      case 'view': if (isViewId(entry.entityId)) setIn(out.views, out.viewDeletes, entry.entityId, entry.op); break;
+      case 'saved-search': if (isSavedSearchId(entry.entityId)) setIn(out.savedSearches, out.savedSearchDeletes, entry.entityId, entry.op); break;
+      case 'item-property': if (parseItemPropertyKey(entry.entityId) !== null) setIn(out.itemProperties, out.itemPropertyDeletes, entry.entityId, entry.op); break;
       case 'member': case 'item-tag': {
         const item = leftOf(entry.entityId);
         if (!out.itemDeletes.has(item)) out.items.add(item);
@@ -110,6 +135,11 @@ export function feedRefs(entries: readonly ReplicaFeedEntry[], cursor: number): 
     ...[...c.attachments].map((id) => ({ kind: 'attachment' as const, id })),
     ...[...c.bookmarks].map((id) => ({ kind: 'bookmark' as const, id })),
     ...[...c.passages].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'passages' as const, id })),
+    ...[...c.itemTypes].map((id) => ({ kind: 'item-type' as const, id })),
+    ...[...c.propertyDefs].map((id) => ({ kind: 'property-def' as const, id })),
+    ...[...c.views].map((id) => ({ kind: 'view' as const, id })),
+    ...[...c.savedSearches].map((id) => ({ kind: 'saved-search' as const, id })),
+    ...[...c.itemProperties].map((id) => ({ kind: 'item-property' as const, id })),
   ];
 }
 
@@ -126,6 +156,7 @@ export async function removeItem(c: SqlConnection, ctx: ReplicaContext, itemId: 
   // Finished history (acknowledged and conflict records) keeps the operation's envelope, which carries the item's title and tags: a permanent delete must not leave it behind.
   await c.run("DELETE FROM outbox_ops WHERE item_id = ? AND state IN ('acked', 'conflict')", itemId);
   await c.run('DELETE FROM bookmarks WHERE item_id = ?', itemId);
+  await structure.deleteItemProperties(c, itemId);
   await c.run('DELETE FROM items WHERE item_id = ?', itemId);
   return removeOrphanBlobs(c, shas);
 }
@@ -153,17 +184,30 @@ function inboxOf(item: SaveSphereItem): { at: string | null; reason: string | nu
   return at === null ? { at: null, reason: null, until: null } : { at, reason: item.inboxReason ?? null, until: item.snoozedUntil ?? null };
 }
 
+/** The item types this replica stores: every base kind but the vault's (32-SS5 added `task`, `journal`, `flashcard`, `person` and `event`; a type a newer Hub adds is refused until a replica version knows it). */
+const REPLICA_ITEM_TYPES: ReadonlySet<string> = new Set(['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event']);
+
+/**
+ * The owner-defined type of a Hub item (PD-243): its `type_id`, kept only for base kind `note` (the table's CHECK, and the Hub's rule) and only when it is a well-formed type id. A malformed value is stored as NULL (the
+ * built-in type of the base kind) rather than failing the page.
+ */
+function typeIdOf(item: SaveSphereItem): string | null {
+  const id = item.typeId ?? null;
+  return id !== null && item.type === 'note' && isItemTypeId(id) ? id : null;
+}
+
 /** Returns false when the item was refused (a vault type, or a type this replica does not know). */
 async function upsertItem(c: SqlConnection, item: SaveSphereItem): Promise<boolean> {
-  if (isVaultItemType(item.type) || (item.type !== 'note' && item.type !== 'file' && item.type !== 'bookmark' && item.type !== 'canvas')) return false;
+  if (isVaultItemType(item.type) || !REPLICA_ITEM_TYPES.has(item.type)) return false;
   const inbox = inboxOf(item);
+  const typeId = typeIdOf(item);
   const existing = await itemRow(c, item.id);
   const local = existing !== null && (existing.sync_state !== 'synced' || await hasLiveOps(c, item.id));
   if (existing === null) {
     await c.run(
-      `INSERT INTO items(item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state, inbox_at, inbox_reason, snoozed_until)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)`,
-      item.id, item.type, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
+      `INSERT INTO items(item_id, type, type_id, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state, inbox_at, inbox_reason, snoozed_until)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)`,
+      item.id, item.type, typeId, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
       inbox.at, inbox.reason, inbox.until,
     );
     await replaceSets(c, item);
@@ -180,9 +224,9 @@ async function upsertItem(c: SqlConnection, item: SaveSphereItem): Promise<boole
     return true;
   }
   await c.run(
-    `UPDATE items SET title = ?, pinned = ?, archived = ?, needs_review = ?, trashed_at = ?, purge_eligible = ?, revision = ?, created_at = ?, updated_at = ?,
+    `UPDATE items SET type_id = ?, title = ?, pinned = ?, archived = ?, needs_review = ?, trashed_at = ?, purge_eligible = ?, revision = ?, created_at = ?, updated_at = ?,
        deleted_edit = ?, conflict_of = ?, created_by_device = ?, sync_state = 'synced', base_json = NULL, inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?`,
-    item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
+    typeId, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
     inbox.at, inbox.reason, inbox.until, item.id,
   );
   await replaceSets(c, item);
@@ -280,6 +324,25 @@ export async function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entitie
     for (const id of co.linkDeletes) { tombstones++; await c.run('DELETE FROM links WHERE link_id = ?', id); }
     for (const link of entities.links ?? []) if (co.links.has(link.id)) await upsertLink(c, link);
 
+    // The structure entities (Milestone 1006): after the items they describe, definitions before the values that need them. Purges first, like every kind above.
+    for (const id of co.itemTypeDeletes) { tombstones++; await structure.deleteItemType(c, id); }
+    for (const t of entities.itemTypes ?? []) if (co.itemTypes.has(t.id)) await structure.upsertItemType(c, t);
+    for (const id of co.propertyDefDeletes) { tombstones++; await structure.deletePropertyDef(c, id); }
+    for (const d of entities.propertyDefs ?? []) if (co.propertyDefs.has(d.id)) await structure.upsertPropertyDef(c, d);
+    for (const id of co.viewDeletes) { tombstones++; await structure.deleteView(c, id); }
+    for (const v of entities.views ?? []) if (co.views.has(v.id)) await structure.upsertView(c, v);
+    for (const id of co.savedSearchDeletes) { tombstones++; await structure.deleteSavedSearch(c, id); }
+    for (const s of entities.savedSearches ?? []) if (co.savedSearches.has(s.id)) await structure.upsertSavedSearch(c, s);
+    for (const key of co.itemPropertyDeletes) {
+      tombstones++;
+      const parsed = parseItemPropertyKey(key);
+      if (parsed !== null) { await structure.deleteItemProperty(c, parsed.itemId, parsed.propertyId); itemIds.add(parsed.itemId); }
+    }
+    for (const value of entities.itemProperties ?? []) {
+      if (!co.itemProperties.has(`${value.itemId}:${value.propertyId}`)) continue;
+      if (await structure.upsertItemProperty(c, value)) itemIds.add(value.itemId);
+    }
+
     const touchedShas: string[] = [];
     for (const id of co.attachmentDeletes) {
       tombstones++;
@@ -318,7 +381,7 @@ export async function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entitie
       const itemId = kind === 'pdf-annotations' ? (await c.first<{ item_id: string }>('SELECT item_id FROM attachments WHERE attachment_id = ?', owner))?.item_id : owner;
       if (itemId === undefined) continue;
       const item = await itemRow(c, itemId);
-      if (item === null || (kind === 'note-body' && item.type !== 'note') || (kind === 'canvas' && item.type !== 'canvas')) continue;
+      if (item === null || (kind === 'note-body' && !isNoteLikeItemType(item.type)) || (kind === 'canvas' && item.type !== 'canvas')) continue;
       await c.run(
         `INSERT INTO docs(doc_id, item_id, kind, remote_seq, updated_at) VALUES(?, ?, ?, ?, ?)
          ON CONFLICT(doc_id) DO UPDATE SET remote_seq = MAX(remote_seq, excluded.remote_seq)`,

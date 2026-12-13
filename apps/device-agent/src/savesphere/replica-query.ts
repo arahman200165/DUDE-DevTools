@@ -1,5 +1,5 @@
 import type { SaveSphereBookmark } from '@dude-devtools/contracts/hub';
-import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, normalizeTagName, parseHighlighted, toFtsQuery } from '@dude-devtools/savesphere';
+import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, isItemBaseKind, normalizeTagName, parseHighlighted, toFtsQuery } from '@dude-devtools/savesphere';
 import { allRows, getRow } from '@dude-devtools/sqlite-store';
 import type { Db, SqlValue } from '@dude-devtools/sqlite-store';
 import type { ItemRow } from './replica-context.js';
@@ -47,7 +47,7 @@ function itemWhere(f: Pick<ItemFilter, 'collectionId' | 'includeDescendants' | '
   let withClause = '';
   const withParams: SqlValue[] = [];
   if (f.type !== undefined) {
-    if (f.type !== 'note' && f.type !== 'file' && f.type !== 'bookmark' && f.type !== 'canvas') throw new ReplicaError('vault-type', 'Only notes, files, bookmarks and canvases exist on a replica.');
+    if (!isItemBaseKind(f.type)) throw new ReplicaError('vault-type', 'Only the base kinds exist on a replica (a vault type never does).');
     parts.push('i.type = ?'); params.push(f.type);
   }
   const trashed = f.trashed ?? false;
@@ -213,7 +213,7 @@ export function listTags(db: Db): Array<{ name: string; id: string | null; itemC
 
 export function countItems(db: Db): { items: number; notes: number; files: number; trashed: number } {
   const row = getRow<{ items: number; notes: number; files: number; trashed: number }>(
-    db.prepare("SELECT COUNT(*) AS items, COALESCE(SUM(type = 'note'), 0) AS notes, COALESCE(SUM(type = 'file'), 0) AS files, COALESCE(SUM(trashed_at IS NOT NULL), 0) AS trashed FROM items"),
+    db.prepare("SELECT COUNT(*) AS items, COALESCE(SUM(type IN ('note', 'task', 'journal', 'flashcard', 'person', 'event')), 0) AS notes, COALESCE(SUM(type = 'file'), 0) AS files, COALESCE(SUM(trashed_at IS NOT NULL), 0) AS trashed FROM items"),
   );
   return row ?? { items: 0, notes: 0, files: 0, trashed: 0 };
 }

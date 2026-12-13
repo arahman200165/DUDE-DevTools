@@ -15,7 +15,8 @@ export const UNTITLED = 'Untitled';
 export const itemTitle = (item: Pick<SaveSphereItem, 'title'>): string => (item.title.trim() === '' ? UNTITLED : item.title);
 
 export const TYPE_LABELS: Readonly<Record<SaveSphereItem['type'], string>> = {
-  note: 'Note', file: 'File', bookmark: 'Bookmark', canvas: 'Canvas', 'secure-note': 'Secure note', credential: 'Credential', 'id-record': 'ID record',
+  note: 'Note', file: 'File', bookmark: 'Bookmark', canvas: 'Canvas', task: 'Task', journal: 'Journal', flashcard: 'Flashcard', person: 'Person', event: 'Event',
+  'secure-note': 'Secure note', credential: 'Credential', 'id-record': 'ID record',
 };
 
 /** "just now", "5 min ago", "2 h ago", "3 d ago", then the date. A future or unparsable instant reads as the date text itself. */
@@ -215,7 +216,7 @@ export function flattenCollections(tree: readonly SaveSphereCollectionNode[], de
 export const collectionLabel = (options: readonly CollectionOption[], id: string): string => options.find((option) => option.id === id)?.path ?? 'Trashed collection';
 
 export const LINK_KIND_LABELS: Readonly<Record<SaveSphereLink['kind'], string>> = {
-  wikilink: 'Wikilink', related: 'Related', source: 'Source', 'conflict-of': 'Conflict copy of', 'derived-from': 'Derived from',
+  wikilink: 'Wikilink', related: 'Related', source: 'Source', 'conflict-of': 'Conflict copy of', 'derived-from': 'Derived from', property: 'Property',
 };
 
 export interface LinkRowModel {

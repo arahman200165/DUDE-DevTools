@@ -13,7 +13,9 @@ import type { ReplicaItem } from './types';
 
 export const UNTITLED = 'Untitled';
 export const itemTitle = (item: Pick<ReplicaItem, 'title'>): string => (item.title.trim() === '' ? UNTITLED : item.title);
-export const TYPE_LABELS: Readonly<Record<ReplicaItem['type'], string>> = { note: 'Note', file: 'File', bookmark: 'Bookmark', canvas: 'Canvas' };
+export const TYPE_LABELS: Readonly<Record<ReplicaItem['type'], string>> = {
+  note: 'Note', file: 'File', bookmark: 'Bookmark', canvas: 'Canvas', task: 'Task', journal: 'Journal', flashcard: 'Flashcard', person: 'Person', event: 'Event',
+};
 
 export function itemFlags(item: ReplicaItem): readonly string[] {
   const flags: string[] = [];

@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { transaction } from '@dude-devtools/sqlite-store';
-import { DEFAULT_TIER_SETTINGS, MS_PER_DAY, TIER_LIMITS, diffLines, noteBodyDocId, planThinning, validateTierSettings } from '@dude-devtools/savesphere';
+import { DEFAULT_TIER_SETTINGS, MS_PER_DAY, TIER_LIMITS, diffLines, noteBodyDocId, planThinning, validateTierSettings, isNoteLikeItemType } from '@dude-devtools/savesphere';
 import type { HistorySnapshot, TierSettings } from '@dude-devtools/savesphere';
 import { createNoteDoc, extractPassages } from '@dude-devtools/savesphere-doc';
 import type {
@@ -104,7 +104,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     const limit = clampLimit(query.limit, SAVESPHERE_HISTORY_DEFAULT_LIMIT, SAVESPHERE_HISTORY_MAX_LIMIT);
     const cursor = decodeCursor(query.cursor, isCursor);
     const entries: Array<{ at: string; key: string; version: SaveSphereHistoryVersion }> = [];
-    if (item.type === 'note') {
+    if (isNoteLikeItemType(item.type)) {
       // The version history is the note body's (PD-218): the snapshots of an item's other documents (a canvas, an annotation layer) are not listed here.
       const docId = noteBodyDocId(itemId);
       const rows = (cursor === undefined
@@ -165,7 +165,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     const sources = [from, to].filter((ref) => ref !== 'current').map((ref) => parseVersion(ref).source);
     const source: SaveSphereHistorySource = sources[0] ?? 'document';
     if (sources.some((s) => s !== source)) throw new SaveSphereError('invalid', 'Compare two document versions or two metadata versions, not one of each.');
-    if (source === 'document' && item.type !== 'note') throw new SaveSphereError('not-found', 'That version does not exist.');
+    if (source === 'document' && !isNoteLikeItemType(item.type)) throw new SaveSphereError('not-found', 'That version does not exist.');
     const left = resolve(itemId, from, source);
     const right = resolve(itemId, to, source);
     const diff = diffLines(left.text, right.text);
@@ -179,7 +179,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     let preRestoreVersionId: string | null = null;
     let seq: number | null = null;
     if (parsed.source === 'document') {
-      if (item.type !== 'note' || snapshotRow(itemId, parsed.key) === undefined) throw new SaveSphereError('not-found', 'That version does not exist.');
+      if (!isNoteLikeItemType(item.type) || snapshotRow(itemId, parsed.key) === undefined) throw new SaveSphereError('not-found', 'That version does not exist.');
       const result = docs.restoreSnapshot(itemId, parsed.key);
       changed = result.changed;
       preRestoreVersionId = result.preRestoreId === null ? null : `doc.${result.preRestoreId}`;

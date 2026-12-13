@@ -56,15 +56,15 @@ async function seed(replica: MobileReplica, items: SaveSphereItem[]): Promise<vo
   await replica.applyFeedPage(page(items.map((it, i) => entry(i + 1, 'item', it.id))), { items });
 }
 
-describe('migration 2, 3, 4 and 5', () => {
+describe('migration 2, 3, 4, 5 and 6', () => {
   it('applies on a fresh database, re-applies without change and refuses a downgrade', async () => {
     const { db } = await setup();
-    expect(MOBILE_SCHEMA_VERSION).toBe(5);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
+    expect(MOBILE_SCHEMA_VERSION).toBe(6);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
-    const names = "'bookmarks','replica_state','items','collections','item_collections','tags','item_tags','links','attachments','blobs','docs','doc_updates','doc_pending','outbox_ops','passages','passages_fts','items_fts'";
-    expect(await db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${names})`)).toHaveLength(17);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
+    const names = "'bookmarks','replica_state','items','collections','item_collections','tags','item_tags','links','attachments','blobs','docs','doc_updates','doc_pending','outbox_ops','passages','passages_fts','items_fts','item_types','property_defs','item_properties','views','saved_searches'";
+    expect(await db.all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${names})`)).toHaveLength(22);
     expect(await db.first('SELECT budget_bytes FROM replica_state WHERE id = 1')).toEqual({ budget_bytes: 2 * 1024 * 1024 * 1024 });
     await db.exec('PRAGMA user_version=99');
     await expect(migrateMobileDatabase(db)).rejects.toThrow('downgrade');
@@ -74,10 +74,10 @@ describe('migration 2, 3, 4 and 5', () => {
     const store = await MobileStore.open(db, { deviceId: 'phone', id: () => 'ctx-1', now: () => 1000 });
     const context = await store.activeContext();
     await store.favoriteRepository(context.id).upsert({ id: 'tool:json', kind: 'tool', targetId: 'json', order: 0 });
-    for (const t of ['bookmarks', 'passages_fts', 'items_fts', 'passages', 'items', 'replica_state', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops']) await db.exec(`DROP TABLE ${t}`);
+    for (const t of ['bookmarks', 'passages_fts', 'items_fts', 'passages', 'items', 'replica_state', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches']) await db.exec(`DROP TABLE ${t}`);
     await db.exec('PRAGMA user_version=1');
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     expect(await store.favoriteRepository(context.id).list()).toHaveLength(1);
     expect(await db.first('SELECT COUNT(*) AS n FROM items')).toEqual({ n: 0 });
   });

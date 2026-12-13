@@ -1,6 +1,8 @@
 import type { SaveSphereItemPatch, SaveSphereMetadataOp } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan } from '@dude-devtools/savesphere/budget';
 import { createUuidv7Generator } from '@dude-devtools/savesphere/ids';
+import { BUILTIN_ITEM_TYPES, BUILTIN_ITEM_TYPE_SEEDED_AT } from '@dude-devtools/savesphere/structure';
+import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, ViewRecord } from '@dude-devtools/savesphere/structure';
 import type { SqlConnection, SqlDatabase } from '../storage/sql';
 import * as blobs from './blobs';
 import type { ReplicaBlobFiles, ReplicaContext } from './context';
@@ -10,6 +12,7 @@ import * as feed from './feed';
 import * as outbox from './outbox';
 import * as query from './query';
 import * as saves from './save-state';
+import * as structure from './structure';
 import { ReplicaError } from './types';
 import type {
   ApplyFeedResult, DerivedData, DocRef, DocTarget, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaBookmark, ReplicaChange, ReplicaEntities, ReplicaEntityRef,
@@ -99,6 +102,15 @@ export interface MobileReplica {
   hasPendingChanges(): Promise<boolean>;
   listCollections(options?: { includeTrashed?: boolean }): Promise<query.CollectionRow[]>;
   listTags(): ReturnType<typeof query.listTags>;
+  // -- structure (32-SS5, Milestone 1006: read-only here; the Hub is canonical)
+  /** Every item type in `position` order: the nine seeded `builtin:*` rows and the owner types (soft-deleted ones only with `includeDeleted`). */
+  listItemTypes(options?: structure.StructureListOptions): Promise<ItemTypeRecord[]>;
+  /** The property definitions of one type row, in `position` order. */
+  listPropertyDefs(typeId: string, options?: structure.StructureListOptions): Promise<PropertyDefRecord[]>;
+  /** The stored property values of the given items (computed values are never stored; a value whose definition is not on this device is left out). */
+  listItemProperties(itemIds: readonly string[]): Promise<ItemPropertyRecord[]>;
+  listViews(options?: structure.StructureListOptions): Promise<ViewRecord[]>;
+  listSavedSearches(options?: structure.StructureListOptions): Promise<SavedSearchRecord[]>;
   counts(): ReturnType<typeof query.countItems>;
   // -- blobs and the budget
   usage(): Promise<ReplicaUsage>;
@@ -117,7 +129,10 @@ interface StateRow {
   last_synced_at: string | null; last_error: string | null; failure_count: number;
 }
 
-const TABLES_TO_CLEAR = ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks'] as const;
+const TABLES_TO_CLEAR = [
+  'passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks',
+  'item_properties', 'property_defs', 'item_types', 'views', 'saved_searches',
+] as const;
 
 function defaultNewId(now: () => Date): () => string {
   const random = (length: number): Uint8Array => {
@@ -178,6 +193,13 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
       const shas = (await db.all<{ sha256: string }>('SELECT sha256 FROM blobs')).map((r) => r.sha256);
       await inTransaction(ctx, async (tx) => {
         for (const table of TABLES_TO_CLEAR) await tx.exec(`DELETE FROM ${table}`);
+        // The seeded built-in types come back exactly as migration 6 wrote them (an edited one returns with the feed rebase).
+        for (const t of BUILTIN_ITEM_TYPES) {
+          await tx.run(
+            'INSERT INTO item_types(id, name, icon, base_kind, builtin, position, revision, created_at, updated_at) VALUES(?, ?, ?, ?, 1, ?, 1, ?, ?)',
+            t.id, t.name, t.icon, t.baseKind, t.position, BUILTIN_ITEM_TYPE_SEEDED_AT, BUILTIN_ITEM_TYPE_SEEDED_AT,
+          );
+        }
         await tx.exec("INSERT INTO passages_fts(passages_fts) VALUES('rebuild')");
         await tx.exec("INSERT INTO items_fts(items_fts) VALUES('rebuild')");
         await tx.exec('UPDATE replica_state SET enabled = 0, confirmed = 0, confirmed_at = NULL, feed_seq = 0, head_seq = 0, last_synced_at = NULL, last_error = NULL, failure_count = 0 WHERE id = 1');
@@ -234,6 +256,11 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     hasPendingChanges: () => outbox.hasPendingChanges(db),
     listCollections: (o) => query.listCollections(db, o),
     listTags: () => query.listTags(db),
+    listItemTypes: (o) => structure.listItemTypes(db, o),
+    listPropertyDefs: (typeId, o) => structure.listPropertyDefs(db, typeId, o),
+    listItemProperties: (itemIds) => structure.listItemProperties(db, itemIds),
+    listViews: (o) => structure.listViews(db, o),
+    listSavedSearches: (o) => structure.listSavedSearches(db, o),
     counts: () => query.countItems(db),
     usage: async () => blobs.usage(db, await budget()),
     planBlobFetches: async () => blobs.planBlobFetches(ctx, await budget()),

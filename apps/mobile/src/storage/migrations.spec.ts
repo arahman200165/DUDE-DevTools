@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
+import { BUILTIN_ITEM_TYPES, BUILTIN_ITEM_TYPE_SEEDED_AT } from '@dude-devtools/savesphere/structure';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MOBILE_MIGRATIONS, MOBILE_SCHEMA_VERSION, migrateMobileDatabase } from './migrations';
 import type { SqlConnection, SqlDatabase, SqlValue } from './sql';
@@ -41,9 +42,9 @@ const insertItem = (db: NodeSql, id: string, over: { type?: string; title?: stri
 };
 
 describe('mobile migration 3 (Milestone 898): bookmark type, inbox fields, bookmarks', () => {
-  it('is the third migration (the schema is now at version 5, see migrations 4 and 5 below)', () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(5);
-    expect(MOBILE_MIGRATIONS).toHaveLength(5);
+  it('is the third migration (the schema is now at version 6, see migrations 4, 5 and 6 below)', () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(6);
+    expect(MOBILE_MIGRATIONS).toHaveLength(6);
   });
 
   it('rebuilds items keeping every row, rid, column value, index, FTS entry and trigger', async () => {
@@ -78,7 +79,7 @@ describe('mobile migration 3 (Milestone 898): bookmark type, inbox fields, bookm
     expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'omega'")).toHaveLength(1);
     expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
     expect((await db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE tbl_name = 'items' AND name LIKE 'items\\_%' ESCAPE '\\' ORDER BY name")).map((r) => r.name)).toEqual(
-      ['items_fts_ad', 'items_fts_ai', 'items_fts_au', 'items_inbox', 'items_review', 'items_trashed', 'items_updated']);
+      ['items_fts_ad', 'items_fts_ai', 'items_fts_au', 'items_inbox', 'items_review', 'items_trashed', 'items_type_id', 'items_updated']);
     expect(await db.all("SELECT name FROM sqlite_master WHERE name = 'items_new'")).toEqual([]);
   });
 
@@ -158,12 +159,12 @@ describe('mobile migration 4 (Milestone 967, PD-218): document kinds, doc_id and
     return db;
   };
 
-  it('raises the version to 5 (migration 4 is the fourth, migration 5 adds derived passages) and is the fourth migration', async () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(5);
-    expect(MOBILE_MIGRATIONS).toHaveLength(5);
+  it('raises the version to 6 (migration 4 is the fourth, migrations 5 and 6 follow) and is the fourth migration', async () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(6);
+    expect(MOBILE_MIGRATIONS).toHaveLength(6);
     const db = seedVersion3();
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
   });
 
@@ -181,7 +182,7 @@ describe('mobile migration 4 (Milestone 967, PD-218): document kinds, doc_id and
     await db.run("UPDATE items SET title = 'Board' WHERE item_id = 'c1'");
     expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'whiteboard'")).toEqual([]);
     expect((await db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE tbl_name = 'items' AND name LIKE 'items\\_%' ESCAPE '\\' ORDER BY name")).map((r) => r.name)).toEqual(
-      ['items_fts_ad', 'items_fts_ai', 'items_fts_au', 'items_inbox', 'items_review', 'items_trashed', 'items_updated']);
+      ['items_fts_ad', 'items_fts_ai', 'items_fts_au', 'items_inbox', 'items_review', 'items_trashed', 'items_type_id', 'items_updated']);
   });
 
   it('turns every existing document row into a note-body with the doc_id the portable package derives, keeping each column', async () => {
@@ -246,12 +247,117 @@ describe('mobile migration 5 (Milestone 988, PD-232): derived passages', () => {
     insertItem(db, 'n1', { title: 'Alpha note' });
     db.db.prepare("INSERT INTO passages(item_id, block_id, kind, text) VALUES('n1', 'b1', 'paragraph', 'pelican census')").run();
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(5);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     expect(await db.all('SELECT block_id, origin, page, attachment_id FROM passages')).toEqual([{ block_id: 'b1', origin: 'doc', page: 0, attachment_id: null }]);
     expect(await db.all("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'pelican'")).toHaveLength(1);
     await db.run("INSERT INTO passages(item_id, block_id, kind, text, origin, page, attachment_id) VALUES('n1', 'p4.art1', 'ocr', 'osprey tally', 'feed', 4, 'att1')");
     expect(await db.all("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'osprey'")).toHaveLength(1);
     await expect(db.run("INSERT INTO passages(item_id, block_id, kind, text, origin) VALUES('n1', 'x', 'ocr', 't', 'other')")).rejects.toThrow(/CHECK/);
     expect(await db.all("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'passages_item_origin'")).toHaveLength(1);
+  });
+});
+
+/** A database exactly as the app at schema 5 (Milestone 988 to 1005) left it. */
+function atVersion5(): NodeSql {
+  const db = new NodeSql(); opened.push(db);
+  for (const sql of MOBILE_MIGRATIONS.slice(0, 5)) db.db.exec(sql);
+  db.db.exec('PRAGMA user_version=5');
+  return db;
+}
+
+describe('mobile migration 6 (Milestone 1006, PD-243 to PD-246): structure', () => {
+  const seedVersion5 = (): NodeSql => {
+    const db = atVersion5();
+    insertItem(db, 'n1', { title: 'Alpha note' });
+    insertItem(db, 'b1', { type: 'bookmark', title: 'Link' });
+    insertItem(db, 'c1', { type: 'canvas', title: 'Board' });
+    insertItem(db, 'n2', { title: 'Gamma', syncState: 'pending', needsReview: 1 });
+    db.db.prepare("UPDATE items SET inbox_at = ?, inbox_reason = 'capture', snoozed_until = ? WHERE item_id = 'b1'").run(T, `${T}-s`);
+    db.db.prepare("INSERT INTO item_tags(item_id, name) VALUES('n1', 'tag')").run();
+    db.db.prepare("INSERT INTO docs(doc_id, item_id, kind, updated_at) VALUES('note-body:n1', 'n1', 'note-body', ?)").run(T);
+    db.db.prepare("INSERT INTO passages(item_id, block_id, kind, text, origin, page) VALUES('n1', 'b1', 'paragraph', 'pelican census', 'feed', 3)").run();
+    return db;
+  };
+  const cols = 'rid, item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state, base_json, inbox_at, inbox_reason, snoozed_until';
+
+  it('raises the version to 6 and is the sixth migration', async () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(6);
+    expect(MOBILE_MIGRATIONS).toHaveLength(6);
+    const db = seedVersion5();
+    await migrateMobileDatabase(db);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(6);
+    expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
+  });
+
+  it('rebuilds items from version 5 keeping every row, rid and value, with a NULL type_id, the FTS index and the other tables intact', async () => {
+    const db = seedVersion5();
+    const before = db.db.prepare(`SELECT ${cols} FROM items ORDER BY rid`).all();
+    expect(before).toHaveLength(4);
+    await migrateMobileDatabase(db);
+    expect(await db.all(`SELECT ${cols} FROM items ORDER BY rid`)).toEqual(before);
+    expect(await db.all('SELECT type_id FROM items WHERE type_id IS NOT NULL')).toEqual([]);
+    expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'alpha'")).toEqual([{ rowid: (before[0] as { rid: number }).rid }]);
+    expect(await db.all('SELECT item_id, name FROM item_tags')).toEqual([{ item_id: 'n1', name: 'tag' }]);
+    expect(await db.all('SELECT doc_id FROM docs')).toEqual([{ doc_id: 'note-body:n1' }]);
+    expect(await db.all("SELECT rowid FROM passages_fts WHERE passages_fts MATCH 'pelican'")).toHaveLength(1);
+    expect(await db.all("SELECT name FROM sqlite_master WHERE name = 'items_new'")).toEqual([]);
+    // The recreated triggers keep the external-content index current.
+    await db.run("UPDATE items SET title = 'Delta' WHERE item_id = 'n1'");
+    expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'alpha'")).toEqual([]);
+    expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'delta'")).toHaveLength(1);
+    await db.run("DELETE FROM items WHERE item_id = 'n2'");
+    expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'gamma'")).toEqual([]);
+    expect((await db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE tbl_name = 'items' AND name LIKE 'items\\_%' ESCAPE '\\' ORDER BY name")).map((r) => r.name)).toEqual(
+      ['items_fts_ad', 'items_fts_ai', 'items_fts_au', 'items_inbox', 'items_review', 'items_trashed', 'items_type_id', 'items_updated']);
+  });
+
+  it('admits the five new kinds with FTS titles, a type_id only on a note, and still refuses a vault type', async () => {
+    const db = seedVersion5();
+    await migrateMobileDatabase(db);
+    for (const type of ['task', 'journal', 'flashcard', 'person', 'event']) {
+      await db.run('INSERT INTO items(item_id, type, title, created_at, updated_at) VALUES(?, ?, ?, ?, ?)', `${type}-1`, type, `Findable ${type}`, T, T);
+    }
+    expect(await db.all("SELECT rowid FROM items_fts WHERE items_fts MATCH 'findable'")).toHaveLength(5);
+    await db.run("INSERT INTO items(item_id, type, type_id, title, created_at, updated_at) VALUES('typed', 'note', 'type-1', 't', ?, ?)", T, T);
+    await expect(db.run("INSERT INTO items(item_id, type, type_id, title, created_at, updated_at) VALUES('bad', 'task', 'type-1', 't', ?, ?)", T, T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("INSERT INTO items(item_id, type, title, created_at, updated_at) VALUES('v', 'credential', 't', ?, ?)", T, T)).rejects.toThrow(/CHECK/);
+  });
+
+  it('seeds the nine builtin item types identically to the portable package and the Hub (fixed timestamps, revision 1)', async () => {
+    const db = seedVersion5();
+    await migrateMobileDatabase(db);
+    expect(await db.all('SELECT id, name, icon, base_kind, builtin, position, revision, created_at, updated_at, deleted_at, body_template, default_notebook_id FROM item_types ORDER BY position')).toEqual(
+      BUILTIN_ITEM_TYPES.map((t) => ({
+        id: t.id, name: t.name, icon: t.icon, base_kind: t.baseKind, builtin: 1, position: t.position, revision: 1, created_at: BUILTIN_ITEM_TYPE_SEEDED_AT, updated_at: BUILTIN_ITEM_TYPE_SEEDED_AT,
+        deleted_at: null, body_template: null, default_notebook_id: null,
+      })));
+    expect(await db.all('SELECT * FROM property_defs')).toEqual([]);
+    expect(await db.all('SELECT * FROM item_properties')).toEqual([]);
+    expect(await db.all('SELECT * FROM views')).toEqual([]);
+    expect(await db.all('SELECT * FROM saved_searches')).toEqual([]);
+  });
+
+  it('creates the four structure tables with the Hub column names and its single-column CHECKs (one value column per stored value)', async () => {
+    const db = new NodeSql(); opened.push(db);
+    await migrateMobileDatabase(db);
+    const columns = async (table: string): Promise<string[]> => (await db.all<{ name: string }>(`SELECT name FROM pragma_table_info('${table}') ORDER BY cid`)).map((r) => r.name);
+    expect(await columns('property_defs')).toEqual(['id', 'type_id', 'name', 'kind', 'config', 'builtin', 'position', 'revision', 'created_at', 'updated_at', 'deleted_at', 'needs_review', 'conflict_of']);
+    expect(await columns('item_properties')).toEqual(['item_id', 'property_id', 'value_text', 'value_number', 'value_bool', 'value_date', 'value_json', 'base', 'revision', 'updated_at']);
+    expect(await columns('views')).toEqual(['id', 'name', 'kind', 'source', 'query', 'visible_properties', 'page_size', 'position', 'revision', 'created_at', 'updated_at', 'deleted_at', 'needs_review', 'conflict_of']);
+    expect(await columns('saved_searches')).toEqual(['id', 'name', 'query', 'smart_collection_of', 'position', 'revision', 'created_at', 'updated_at', 'deleted_at', 'needs_review', 'conflict_of']);
+    await db.run("INSERT INTO item_properties(item_id, property_id, value_text, revision, updated_at) VALUES('a', 'p', 'x', 1, ?)", T);
+    await expect(db.run("INSERT INTO item_properties(item_id, property_id, value_text, value_bool, revision, updated_at) VALUES('a', 'q', 'x', 1, 1, ?)", T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("INSERT INTO item_properties(item_id, property_id, revision, updated_at) VALUES('a', 'r', 1, ?)", T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("INSERT INTO views(id, name, kind, source, created_at, updated_at) VALUES('v', 'n', 'map', '{}', ?, ?)", T, T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("INSERT INTO property_defs(id, type_id, name, kind, created_at, updated_at) VALUES('d', 'builtin:note', 'n', 'formula2', ?, ?)", T, T)).rejects.toThrow(/CHECK/);
+    // A cache declares no foreign key: a value, a definition and a view of something this replica does not hold are not an error here.
+    await db.run("INSERT INTO property_defs(id, type_id, name, kind, created_at, updated_at) VALUES('d', 'not-held', 'n', 'text', ?, ?)", T, T);
+  });
+
+  it('is idempotent on a fresh database', async () => {
+    const db = new NodeSql(); opened.push(db);
+    await migrateMobileDatabase(db);
+    await migrateMobileDatabase(db);
+    expect(await db.first('SELECT COUNT(*) AS n FROM item_types')).toEqual({ n: 9 });
   });
 });

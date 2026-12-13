@@ -1,4 +1,4 @@
-import { REPLICA_PASSAGE_KINDS, boundReplicaPassages, isReplicaPassageKind, ocrArtifactIdOf, passageAnchor } from '@dude-devtools/savesphere';
+import { REPLICA_PASSAGE_KINDS, boundReplicaPassages, isReplicaPassageKind, ocrArtifactIdOf, passageAnchor, NOTE_LIKE_ITEM_TYPES } from '@dude-devtools/savesphere';
 import type { ReplicaPassage } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { appendFeed } from './change-feed.js';
@@ -54,12 +54,15 @@ export interface ReplicaItemPassages {
   truncated: boolean;
 }
 
+/** The item types whose passages a replica may read: files, bookmarks and every note-like type (the five 32-SS5 kinds are note-like, PD-243). A canvas and the vault are not. */
+const PASSAGE_ITEM_TYPE_LIST = [...NOTE_LIKE_ITEM_TYPES, 'file', 'bookmark'].map((type) => `'${type}'`).join(', ');
+
 /** The current bounded derived passages of each item that is a replicable item and has any; every other id is in `missing`. */
 export function loadReplicaPassages(db: Db, itemIds: readonly string[]): { found: ReplicaItemPassages[]; missing: string[] } {
   const found: ReplicaItemPassages[] = [];
   const missing: string[] = [];
   for (const itemId of itemIds) {
-    if (db.prepare("SELECT 1 AS x FROM items WHERE id = ? AND type IN ('note', 'file', 'bookmark')").get(itemId) === undefined) { missing.push(itemId); continue; }
+    if (db.prepare(`SELECT 1 AS x FROM items WHERE id = ? AND type IN (${PASSAGE_ITEM_TYPE_LIST})`).get(itemId) === undefined) { missing.push(itemId); continue; }
     const rows = db.prepare(`SELECT block_id, kind, text FROM doc_blocks WHERE item_id = ? AND kind IN (${KIND_LIST}) ORDER BY ordinal`).all(itemId) as Array<{ block_id: string; kind: string; text: string }>;
     const cache = new Map<string, string | null>();
     const all: Array<ReplicaPassage & { order: number }> = [];

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import * as Y from 'yjs';
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
-import { canvasDocId, createUuidv7Generator, docKindOfId, noteBodyDocId, pdfAnnotationsDocId, shouldSnapshot } from '@dude-devtools/savesphere';
+import { canvasDocId, createUuidv7Generator, docKindOfId, noteBodyDocId, pdfAnnotationsDocId, shouldSnapshot, isNoteLikeItemType } from '@dude-devtools/savesphere';
 import type { DocKind } from '@dude-devtools/savesphere';
 import { DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES, RESTORE_ORIGIN, RESTORE_TRANSACTION_BYTES, collectOrphanedInk, createNoteDoc, repairDuplicateBlockIds, restoreAsBatchedForwardEdit } from '@dude-devtools/savesphere-doc';
 import { createAnnotationIndexer } from './annotation-passages.js';
@@ -315,7 +315,8 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     const row = db.prepare('SELECT type FROM items WHERE id = ?').get(itemId) as { type: string } | undefined;
     if (row === undefined) throw new DocError('not-found', 'That item does not exist.');
     // A bookmark has a body of its own for the owner's notes (PD-182); a file and a vault item have none.
-    if (row.type !== 'note' && row.type !== 'bookmark') throw new DocError('unsupported-type', 'Only a note or a bookmark has a document body.');
+    // The five 32-SS5 kinds (task, journal, flashcard, person, event) are note-like: they have the same body (PD-243).
+    if (!isNoteLikeItemType(row.type) && row.type !== 'bookmark') throw new DocError('unsupported-type', 'Only a note, a note-like item or a bookmark has a document body.');
   }
 
   function requireCanvas(itemId: string): void {

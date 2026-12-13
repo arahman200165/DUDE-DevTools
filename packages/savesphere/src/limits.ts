@@ -32,3 +32,41 @@ export const CAPTURE_FILES_MAX = 50;
 export const CAPTURE_KEY_MIN_LENGTH = 8;
 export const CAPTURE_KEY_MAX_LENGTH = 128;
 export const CAPTURE_SOURCE_FIELD_MAX_LENGTH = 512;
+
+/**
+ * Structure limits (32-SS5, Milestone 1006, PD-243, PD-244, PD-246). The Hub validates with them on every write path (route, replica apply, import), replicas and clients check them before queueing an
+ * operation, and the merge refuses to grow past them. Counts are per owner unless a name says otherwise.
+ */
+export const OWNER_ITEM_TYPES_MAX = 100;
+export const PROPERTIES_PER_TYPE_MAX = 64;
+export const VIEWS_MAX = 200;
+export const SAVED_SEARCHES_MAX = 100;
+/** Options of one `select` or `multi-select` property. */
+export const SELECT_OPTIONS_MAX = 100;
+/** A `text` (and a `url`) property value, in characters. */
+export const PROPERTY_TEXT_MAX_LENGTH = 10_000;
+/** Items one `relation` property value holds (PD-244; a rollup reads up to 1,000 related items through the reverse side, PD-245). */
+export const RELATIONS_PER_PROPERTY_MAX = 100;
+export const ITEM_TYPE_NAME_MAX_LENGTH = 80;
+export const PROPERTY_NAME_MAX_LENGTH = 80;
+export const SELECT_OPTION_NAME_MAX_LENGTH = 80;
+export const VIEW_NAME_MAX_LENGTH = 120;
+export const SAVED_SEARCH_NAME_MAX_LENGTH = 120;
+/** A type's Markdown body template, in characters. */
+export const ITEM_TYPE_TEMPLATE_MAX_LENGTH = 20_000;
+/** Source of one formula, in characters (PD-245). */
+export const FORMULA_SOURCE_MAX_LENGTH = 1000;
+/** A view page (PD-246): 200 rows with a cursor; the default is 50. */
+export const VIEW_PAGE_SIZE_MAX = 200;
+export const VIEW_PAGE_SIZE_DEFAULT = 50;
+/** Filter groups and sorts of one view or saved search (PD-246). */
+export const VIEW_FILTER_GROUPS_MAX = 10;
+export const VIEW_SORTS_MAX = 5;
+/** Properties one view shows. */
+export const VIEW_VISIBLE_PROPERTIES_MAX = 64;
+/** A `url` property value, in characters (PD-244, Milestone 1007). */
+export const PROPERTY_URL_MAX_LENGTH = 2048;
+/** The longest property passage text kept for the search index (the value is cut, never refused). */
+export const PROPERTY_PASSAGE_MAX_LENGTH = 1000;
+/** Property changes one `PATCH /items/:id/properties` request carries (one per property of a type). */
+export const PROPERTY_WRITES_PER_REQUEST_MAX = PROPERTIES_PER_TYPE_MAX;

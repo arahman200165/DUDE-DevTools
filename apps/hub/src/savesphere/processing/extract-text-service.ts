@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isNoteLikeItemType } from '@dude-devtools/savesphere';
 import type { Readable } from 'node:stream';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { addBlobRef, recordBlob, removeBlobRef } from '../../blobs/registry.js';
@@ -169,7 +170,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
     commit(ctx, () => {
       if (db.prepare('SELECT 1 AS x FROM items WHERE id = ?').get(itemId) === undefined) return;
       // A failed row of an older original goes; the earlier ok text (and its flag) stays until a new original succeeds. A note keeps the failed rows of its other files.
-      if (itemType !== 'note') {
+      if (!isNoteLikeItemType(itemType)) {
         for (const row of db.prepare('SELECT id FROM derived_artifacts WHERE item_id = ? AND processor = ? AND state = ?').all(itemId, TEXT_EXTRACT_PROCESSOR, 'failed') as unknown as Array<{ id: string }>) {
           db.prepare('DELETE FROM derived_artifacts WHERE id = ?').run(row.id);
         }
@@ -266,7 +267,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
       if (still === undefined) return false;
       const now = ctx.now();
       // A file item holds one text at a time (a new original replaces the old); a note holds many files, each with its own text (Milestone 986).
-      if (row.item_type !== 'note') dropArtifacts(row.item_id, now, false);
+      if (!isNoteLikeItemType(row.item_type)) dropArtifacts(row.item_id, now, false);
       recordBlob(db, { sha256: stored.sha256, size: stored.size, now, created: stored.created });
       db.prepare(
         `INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, error, output_sha256, output_size, created_at)

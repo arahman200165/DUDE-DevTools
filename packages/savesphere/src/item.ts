@@ -2,15 +2,32 @@ import { COLLECTIONS_PER_ITEM_MAX, COLLECTION_NAME_MAX_LENGTH, LINK_LABEL_MAX_LE
 import { isBlockId, isCollectionId } from './ids.js';
 
 /**
- * PD-156, amended by PD-182 (32-SS3): exactly seven built-in item types, closed (`canvas` joined at 32-SS4, PD-218; it stays out of the New menus until Track D). The type is immutable after creation. `bookmark` keeps its URL fields in the Hub's `bookmarks`
- * table and has an ordinary note body of its own; conversations and email threads are notes, not types.
+ * PD-156, amended by PD-182 (32-SS3) and PD-243 (32-SS5, Milestone 1006): the closed item BASE KIND set (`canvas` joined at 32-SS4, PD-218; `task`, `journal`, `flashcard`, `person` and `event` at 32-SS5, PD-243). The type is
+ * immutable after creation. `bookmark` keeps its URL fields in the Hub's `bookmarks` table and has an ordinary note body of its own; conversations and email threads are notes, not types. The five 32-SS5 kinds are note-like text
+ * documents (`NOTE_LIKE_ITEM_TYPES`: a Yjs body, FTS-indexed title, attachments as a note); an OWNER-DEFINED type (PD-243) is never an enum value: its items are base kind `note` with `items.type_id` naming an `item_types` row.
  */
-export const ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'secure-note', 'credential', 'id-record'] as const;
+export const ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event', 'secure-note', 'credential', 'id-record'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 /** The vault-only types (PD-175, PD-176): encrypted whole records, never in the change feed, FTS or a replica. */
 export const VAULT_ITEM_TYPES = ['secure-note', 'credential', 'id-record'] as const;
 export type VaultItemType = (typeof VAULT_ITEM_TYPES)[number];
+
+/** The base kinds an `items` row (and an `item_types` row) can carry: every item type but the vault's. Types, properties, views and formulas attach only to these (PD-264). */
+export const ITEM_BASE_KINDS = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event'] as const;
+export type ItemBaseKind = (typeof ITEM_BASE_KINDS)[number];
+
+/** The base kinds that behave as `note` everywhere a note's body matters (Milestone 1006): the note itself and the five 32-SS5 built-ins. */
+export const NOTE_LIKE_ITEM_TYPES = ['note', 'task', 'journal', 'flashcard', 'person', 'event'] as const;
+export type NoteLikeItemType = (typeof NOTE_LIKE_ITEM_TYPES)[number];
+
+export function isItemBaseKind(value: unknown): value is ItemBaseKind {
+  return typeof value === 'string' && (ITEM_BASE_KINDS as readonly string[]).includes(value);
+}
+
+export function isNoteLikeItemType(value: unknown): value is NoteLikeItemType {
+  return typeof value === 'string' && (NOTE_LIKE_ITEM_TYPES as readonly string[]).includes(value);
+}
 
 export function isItemType(value: unknown): value is ItemType {
   return typeof value === 'string' && (ITEM_TYPES as readonly string[]).includes(value);
@@ -23,9 +40,10 @@ export function isVaultItemType(value: unknown): value is VaultItemType {
 /**
  * PD-128 and PD-159: a closed set of link kinds. `wikilink` links are derived from the document body by its writer and
  * recomputed with it; `related` and `source` are owner-authored; `conflict-of` is system-authored, from a conflict copy
- * to the item it forked from (PD-159); `derived-from` points a copy (a restore fork, an import) at what it came from.
+ * to the item it forked from (PD-159); `derived-from` points a copy (a restore fork, an import) at what it came from; `property` (32-SS5, PD-244) is
+ * system-authored from the value of a `relation` property, so backlinks, the graph and live cards see it.
  */
-export const LINK_KINDS = ['wikilink', 'related', 'source', 'conflict-of', 'derived-from'] as const;
+export const LINK_KINDS = ['wikilink', 'related', 'source', 'conflict-of', 'derived-from', 'property'] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
 
 export function isLinkKind(value: unknown): value is LinkKind {
@@ -33,7 +51,7 @@ export function isLinkKind(value: unknown): value is LinkKind {
 }
 
 /** Link kinds only the system writes. */
-export const SYSTEM_LINK_KINDS: readonly LinkKind[] = ['wikilink', 'conflict-of', 'derived-from'];
+export const SYSTEM_LINK_KINDS: readonly LinkKind[] = ['wikilink', 'conflict-of', 'derived-from', 'property'];
 
 /** Notebooks and collections hold items by reference, so one item can appear in several (PD-128). */
 export const COLLECTION_KINDS = ['notebook', 'collection'] as const;

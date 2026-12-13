@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { SaveSphereBookmark, SaveSphereItemPatch, SaveSphereMetadataOp } from '@dude-devtools/contracts/hub';
+import type {
+  SaveSphereBookmark, SaveSphereItemPatch, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereMetadataOp, SaveSpherePropertyDef, SaveSphereSavedSearch, SaveSphereView,
+} from '@dude-devtools/contracts/hub';
 import type { EvictionPlan } from '@dude-devtools/savesphere';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
@@ -12,6 +14,7 @@ import * as feed from './replica-feed.js';
 import * as outbox from './replica-outbox.js';
 import * as query from './replica-query.js';
 import * as saves from './replica-save-state.js';
+import * as structure from './replica-structure.js';
 import { ReplicaError } from './replica-types.js';
 import type {
   ApplyFeedResult, DerivedData, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaChange, ReplicaEntities, ReplicaEntityRef,
@@ -96,6 +99,15 @@ export interface SaveSphereReplica {
   /** True while operations or document updates have not reached the Hub. */
   hasPendingChanges(): boolean;
   listCollections(options?: { includeTrashed?: boolean }): query.CollectionRow[];
+  // -- structure (32-SS5, Milestone 1006): read-only; the replica holds what the Hub feeds, the nine `builtin:*` types included
+  /** The item types in display order (the built-ins first); soft-deleted ones only with `includeDeleted`. */
+  listItemTypes(options?: structure.StructureListOptions): SaveSphereItemTypeDef[];
+  /** The property definitions of one type row (`builtin:<kind>` or an owner type id), in display order. */
+  listPropertyDefs(typeId: string, options?: structure.StructureListOptions): SaveSpherePropertyDef[];
+  /** The stored values of the given items (a cleared or computed value has none). */
+  itemProperties(itemIds: readonly string[]): SaveSphereItemProperty[];
+  listViews(options?: structure.StructureListOptions): SaveSphereView[];
+  listSavedSearches(options?: structure.StructureListOptions): SaveSphereSavedSearch[];
   listTags(): ReturnType<typeof query.listTags>;
   counts(): ReturnType<typeof query.countItems>;
   // -- blobs and the budget
@@ -165,9 +177,10 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
       }
       const shas = db.prepare('SELECT sha256 FROM blobs').all() as Array<{ sha256: string }>;
       transaction(db, () => {
-        for (const table of ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks']) {
+        for (const table of ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks', 'item_properties', 'property_defs', 'views', 'saved_searches', 'item_types']) {
           db.exec(`DELETE FROM ${table}`);
         }
+        structure.seedBuiltinItemTypes(db);
         db.exec("INSERT INTO passages_fts(passages_fts) VALUES('rebuild')");
         db.exec("INSERT INTO items_fts(items_fts) VALUES('rebuild')");
         db.exec('UPDATE replica_state SET enabled = 0, confirmed = 0, confirmed_at = NULL, feed_seq = 0, head_seq = 0, last_synced_at = NULL, last_error = NULL, failure_count = 0 WHERE id = 1');
@@ -223,6 +236,11 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     saveSummary: () => saves.saveSummary(db),
     hasPendingChanges: () => outbox.hasPendingChanges(ctx),
     listCollections: (o) => query.listCollections(db, o),
+    listItemTypes: (o) => structure.listItemTypes(db, o),
+    listPropertyDefs: (typeId, o) => structure.listPropertyDefs(db, typeId, o),
+    itemProperties: (itemIds) => structure.itemProperties(db, itemIds),
+    listViews: (o) => structure.listViews(db, o),
+    listSavedSearches: (o) => structure.listSavedSearches(db, o),
     listTags: () => query.listTags(db),
     counts: () => query.countItems(db),
     usage: () => blobs.usage(ctx, budget()),

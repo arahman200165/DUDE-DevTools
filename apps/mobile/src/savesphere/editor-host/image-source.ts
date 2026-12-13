@@ -1,4 +1,5 @@
 import { BRIDGE_IMAGE_CHUNK_BYTES, BRIDGE_IMAGE_MAX_BYTES, bytesToBase64, type BridgeImageError, type BridgeImageType, type ToEditorMessage } from '@dude-devtools/savesphere/bridge/index';
+import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 import { sniffImageHeader, validateImageFile } from '@dude-devtools/savesphere/image-file';
 import type { AttachmentRow } from '../query';
 import type { ReplicaItem } from '../types';
@@ -50,7 +51,7 @@ export async function loadNoteImage(deps: ImageSourceDeps, itemId: string, sha25
     if (!SHA256.test(sha256)) return refuse('not-attached');
     const item = await deps.replica.getItem(itemId);
     // an `image` node lives in a note, an `image` element on a canvas (Milestone 994 part B): both are attachments of the open item
-    if (item === null || (item.type !== 'note' && item.type !== 'canvas')) return refuse('not-attached');
+    if (item === null || (!isNoteLikeItemType(item.type) && item.type !== 'canvas')) return refuse('not-attached');
     const attachment = (await deps.replica.listAttachments(itemId)).find(a => a.itemId === itemId && a.sha256 === sha256 && a.trashedAt === null);
     if (attachment === undefined) return refuse('not-attached');
     if (!Number.isSafeInteger(attachment.size) || attachment.size < 1) return refuse('type');

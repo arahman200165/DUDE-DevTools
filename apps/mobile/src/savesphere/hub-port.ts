@@ -3,7 +3,8 @@ import type {
   SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereMetadataOpEnvelope, SaveSphereReplicaBudget, SaveSphereReplicaFeedResponse,
   SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
 } from '@dude-devtools/contracts/hub';
-import type { ReplicaEntities, ReplicaEntityRef } from './types';
+import type { ReplicaEntities, ReplicaEntityRef, StructureEntityKind } from './types';
+import { isStructureEntityKind } from './types';
 
 /**
  * The Hub calls of the Android replica (32-SS2, Milestone 880, PD-171, PD-174): a port that matches the typed `saveSphereReplica*` methods of `@dude-devtools/api-client`, so the sync
@@ -48,7 +49,11 @@ export function createMobileReplicaHubPort(session: MobileDeviceCaller): MobileR
   const call = <T>(fn: (api: HubClient, token: string) => Promise<T>): Promise<T> => session.withToken(fn, { authRetryOn403: false });
   return {
     readFeed: (query) => call((api, token) => api.saveSphereReplicaReadFeed(token, query)),
-    readEntities: (refs) => call((api, token) => api.saveSphereReplicaReadEntities(token, refs)),
+    readEntities: async (refs) => {
+      // The Hub answers the structure kinds from Milestone 1007 (its entity contract does not list them yet): until then they are not sent, so a feed that names one never fails the whole page.
+      const sendable = refs.filter((ref): ref is { kind: Exclude<ReplicaEntityRef['kind'], StructureEntityKind>; id: string } => !isStructureEntityKind(ref.kind));
+      return sendable.length === 0 ? {} : call((api, token) => api.saveSphereReplicaReadEntities(token, sendable));
+    },
     pushOps: (ops) => call((api, token) => api.saveSphereReplicaPushOps(token, ops)),
     getDoc: (itemId, docId) => call((api, token) => api.saveSphereReplicaGetDoc(token, itemId, docId)),
     pushDocUpdates: (itemId, updates, docId) => call((api, token) => api.saveSphereReplicaPushDocUpdates(token, itemId, updates, docId)),

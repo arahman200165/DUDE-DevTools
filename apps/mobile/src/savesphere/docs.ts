@@ -1,6 +1,6 @@
 import type { DocKind } from '@dude-devtools/savesphere/doc-kinds';
 import { docKindOfId, noteBodyDocId, canvasDocId } from '@dude-devtools/savesphere/doc-kinds';
-import { isVaultItemType } from '@dude-devtools/savesphere/item';
+import { isNoteLikeItemType, isVaultItemType } from '@dude-devtools/savesphere/item';
 import type { SqlConnection } from '../storage/sql';
 import { DOC_PUSH_BATCH_BYTES, DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES } from './constants';
 import type { ReplicaContext } from './context';
@@ -36,7 +36,7 @@ async function requireOwner(c: SqlConnection, ref: DocRef): Promise<void> {
   const row = await itemRow(c, ref.itemId);
   if (row === null) throw new ReplicaError('unknown-item', 'This item is not on this device.');
   if (isVaultItemType(row.type)) throw new ReplicaError('not-a-note', 'A vault item has no document here.');
-  if (ref.kind === 'note-body' && row.type !== 'note') throw new ReplicaError('not-a-note', 'Only a note has a document.');
+  if (ref.kind === 'note-body' && !isNoteLikeItemType(row.type)) throw new ReplicaError('not-a-note', 'Only a note has a document.');
   if (ref.kind === 'canvas' && row.type !== 'canvas') throw new ReplicaError('not-a-canvas', 'Only a canvas has a canvas document.');
 }
 
@@ -257,9 +257,9 @@ export async function planDocPulls(c: SqlConnection, limit = 200): Promise<DocPu
     limit,
   )).map((r) => ({ docId: r.doc_id, itemId: r.item_id, kind: r.kind, afterSeq: r.last_seq }));
   const snapshot = (await c.all<{ item_id: string; type: string }>(
-    `SELECT i.item_id, i.type FROM items i LEFT JOIN docs d ON d.item_id = i.item_id AND d.kind = CASE i.type WHEN 'note' THEN 'note-body' ELSE 'canvas' END
-      WHERE i.type IN ('note', 'canvas') AND i.sync_state = 'synced' AND d.doc_id IS NULL ORDER BY i.created_at, i.item_id LIMIT ?`,
+    `SELECT i.item_id, i.type FROM items i LEFT JOIN docs d ON d.item_id = i.item_id AND d.kind = CASE i.type WHEN 'canvas' THEN 'canvas' ELSE 'note-body' END
+      WHERE i.type IN ('note', 'task', 'journal', 'flashcard', 'person', 'event', 'canvas') AND i.sync_state = 'synced' AND d.doc_id IS NULL ORDER BY i.created_at, i.item_id LIMIT ?`,
     limit,
-  )).map((r): DocRef => (r.type === 'note' ? { itemId: r.item_id, docId: noteBodyDocId(r.item_id), kind: 'note-body' } : { itemId: r.item_id, docId: canvasDocId(r.item_id), kind: 'canvas' }));
+  )).map((r): DocRef => (r.type === 'canvas' ? { itemId: r.item_id, docId: canvasDocId(r.item_id), kind: 'canvas' } : { itemId: r.item_id, docId: noteBodyDocId(r.item_id), kind: 'note-body' }));
   return { pull, snapshot };
 }

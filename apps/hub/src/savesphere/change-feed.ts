@@ -13,8 +13,14 @@ import { iso } from './context.js';
  * its `revision` the item's revision at that time (the bookmark has none of its own; a Hub job that changes its row does not move the item). It has no tombstone, because the item's own one removes it.
  * A `passages` row (32-SS4, Milestone 988, `replica-passages.ts`) says an item's derived `ocr` and `annotation` passages changed: its id is the item's and its `revision` counts that item's passage changes; a `delete` (with a
  * tombstone, add-wins) means none is left. It is never written for a vault id, and an item purge needs no row of its own.
+ * The structure kinds (32-SS5, Milestone 1006, PD-243 to PD-246; written from Milestone 1007): `item-type`, `property-def`, `view` and `saved-search` are upserts of the entity's own record at its `revision`
+ * (a soft delete is an upsert with `deleted_at` set; a purge is a `delete` with a tombstone; a seeded built-in `item_types` row is never written until the owner edits it). `item-property` is FIELD-LEVEL: its id is
+ * `pairKey(itemId, propertyId)` (the first colon splits it: an item id has none, a built-in property id has), its `revision` the value's own, an `upsert` means "read this one value again" and a `delete` (with a tombstone,
+ * add-wins) means the value was cleared. A computed value (a formula or a rollup) is never in the feed, and a vault id never writes a structure row.
  */
-export const FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages'] as const;
+export const FEED_ENTITY_KINDS = [
+  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property',
+] as const;
 export type FeedEntityKind = (typeof FEED_ENTITY_KINDS)[number];
 export type FeedOp = 'upsert' | 'delete';
 

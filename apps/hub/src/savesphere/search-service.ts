@@ -1,11 +1,14 @@
-import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, normalizeTagName, parseHighlighted, toFtsQuery } from '@dude-devtools/savesphere';
-import type { HighlightRange } from '@dude-devtools/savesphere';
+import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, normalizeTagName, parseHighlighted, toFtsQuery, isItemBaseKind, ITEM_BASE_KINDS } from '@dude-devtools/savesphere';
+import type { HighlightRange, ItemBaseKind } from '@dude-devtools/savesphere';
 import { transaction } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, clampLimit } from './context.js';
 import type { SaveSphereContext } from './context.js';
 import type { ItemView, ItemsService } from './items-service.js';
 import { checkSearchIndex, rebuildSearchIndex } from '../savesphere-db/search-index.js';
 import { resolvePassageAttachment } from './replica-passages.js';
+
+/** Every non-vault item type is searchable (note, file, bookmark, canvas and the five 32-SS5 kinds); the vault never is (PD-176). */
+const SEARCHABLE_TYPE_LIST = ITEM_BASE_KINDS.map((type) => `'${type}'`).join(', ');
 
 /**
  * Full-text search (32-SS2, Milestone 869, PD-168, PD-176) over the two external-content FTS5 indexes of migration 0010: `doc_blocks_fts` (the passages
@@ -39,7 +42,7 @@ const ELLIPSIS = '…';
 export interface SearchQuery {
   /** The user's raw input. */
   q: string;
-  type?: 'note' | 'file' | 'bookmark' | 'canvas';
+  type?: ItemBaseKind;
   /** A tag name in any case. */
   tag?: string;
   collectionId?: string;
@@ -175,7 +178,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     const limit = clampLimit(query.limit, SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT);
     const offset = query.offset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > SEARCH_MAX_OFFSET) throw new SaveSphereError('invalid', `The offset must be between 0 and ${SEARCH_MAX_OFFSET}.`);
-    if (query.type !== undefined && query.type !== 'note' && query.type !== 'file' && query.type !== 'bookmark' && query.type !== 'canvas') throw new SaveSphereError('invalid', 'Unknown item type.');
+    if (query.type !== undefined && !isItemBaseKind(query.type)) throw new SaveSphereError('invalid', 'Unknown item type.');
     const from = query.from === undefined ? undefined : instant(query.from, 'from');
     const to = query.to === undefined ? undefined : instant(query.to, 'to');
     if (from !== undefined && to !== undefined && from > to) throw new SaveSphereError('invalid', 'The from date is after the to date.');
@@ -184,7 +187,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     if (match === null) return empty;
 
     // Filters are plain SQL over `items`; the vault is refused here as well as in the index (PD-176).
-    const where: string[] = ["i.type IN ('note', 'file', 'bookmark', 'canvas')"];
+    const where: string[] = [`i.type IN (${SEARCHABLE_TYPE_LIST})`];
     const filterParams: (string | number)[] = [];
     let cte = '';
     const cteParams: (string | number)[] = [];

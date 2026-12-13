@@ -108,7 +108,7 @@ describe('savesphere.db migration 0010 search', () => {
     expect(titleHits(db, 'secret')).toEqual([]);
     for (const trigger of ['items_fts_ai', 'items_fts_ad', 'items_fts_au']) {
       const sql = (db.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(trigger) as { sql: string }).sql;
-      expect(sql, trigger).toContain("IN ('note', 'file', 'bookmark', 'canvas')"); // 0010 guarded note and file; 0015 recreates the triggers and adds bookmark; 0026 adds canvas
+      expect(sql, trigger).toContain("IN ('note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event')"); // 0010 guarded note and file; 0015 recreates the triggers and adds bookmark; 0026 adds canvas; 0028 the five 32-SS5 kinds
     }
     close();
   });

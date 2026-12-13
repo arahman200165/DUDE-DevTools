@@ -1,4 +1,4 @@
-import { normalizeTagName } from '@dude-devtools/savesphere/item';
+import { isItemBaseKind, normalizeTagName } from '@dude-devtools/savesphere/item';
 import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, parseHighlighted, toFtsQuery } from '@dude-devtools/savesphere/fts-query';
 import type { SqlConnection, SqlValue } from '../storage/sql';
 import type { ItemRow } from './context';
@@ -46,7 +46,7 @@ function itemWhere(f: Pick<ItemFilter, 'collectionId' | 'includeDescendants' | '
   let withClause = '';
   const withParams: SqlValue[] = [];
   if (f.type !== undefined) {
-    if (f.type !== 'note' && f.type !== 'file' && f.type !== 'bookmark' && f.type !== 'canvas') throw new ReplicaError('vault-type', 'Only notes, files, bookmarks and canvases exist on a replica.');
+    if (!isItemBaseKind(f.type)) throw new ReplicaError('vault-type', 'Only notes, files, bookmarks, canvases and the other base kinds exist on a replica.');
     parts.push('i.type = ?'); params.push(f.type);
   }
   const trashed = f.trashed ?? false;
@@ -208,7 +208,7 @@ export async function listTags(db: SqlConnection): Promise<Array<{ name: string;
 
 export async function countItems(db: SqlConnection): Promise<{ items: number; notes: number; files: number; bookmarks: number; trashed: number }> {
   const row = await db.first<{ items: number; notes: number; files: number; bookmarks: number; trashed: number }>(
-    "SELECT COUNT(*) AS items, COALESCE(SUM(type = 'note'), 0) AS notes, COALESCE(SUM(type = 'file'), 0) AS files, COALESCE(SUM(type = 'bookmark'), 0) AS bookmarks, COALESCE(SUM(trashed_at IS NOT NULL), 0) AS trashed FROM items",
+    "SELECT COUNT(*) AS items, COALESCE(SUM(type IN ('note', 'task', 'journal', 'flashcard', 'person', 'event')), 0) AS notes, COALESCE(SUM(type = 'file'), 0) AS files, COALESCE(SUM(type = 'bookmark'), 0) AS bookmarks, COALESCE(SUM(trashed_at IS NOT NULL), 0) AS trashed FROM items",
   );
   return row ?? { items: 0, notes: 0, files: 0, bookmarks: 0, trashed: 0 };
 }

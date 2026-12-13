@@ -1,6 +1,6 @@
 import type { SqlDatabase } from './sql';
 
-export const MOBILE_SCHEMA_VERSION = 5;
+export const MOBILE_SCHEMA_VERSION = 6;
 
 /**
  * Migration 2 (32-SS2, Milestone 880, PD-169, PD-174): the SaveSphere replica tables. The Android replica lives in `dude-devtools-mobile.db` rather than its own file: unlike the
@@ -388,6 +388,165 @@ ALTER TABLE passages ADD COLUMN page INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE passages ADD COLUMN attachment_id TEXT;
 CREATE INDEX passages_item_origin ON passages (item_id, origin);
 `;
+/**
+ * Migration 6 (32-SS5, Milestone 1006, PD-243 to PD-246): structure, the Android half of the Hub's 0028. `items` is rebuilt once more (the procedure of migrations 3 and 4: create `items_new`, copy every row with its
+ * `rid`, drop, rename, recreate the indexes and the FTS triggers; no replica table declares a foreign key, so nothing cascades and `items_fts` stays valid) so that its `type` CHECK admits the five 32-SS5 kinds `task`,
+ * `journal`, `flashcard`, `person` and `event`, and it gains the nullable `type_id` (the owner-defined type row of an item; NULL is the built-in type of its base kind). The CHECK `type_id IS NULL OR type = 'note'` is the
+ * Hub's: an owner type is always base kind `note`. Nothing is deleted and no row changes meaning.
+ *
+ * Five replica tables mirror the Hub's, with its column names and its single-column CHECKs: `item_types` (seeded with the nine `builtin:*` rows, identical to the Hub's seed and to `BUILTIN_ITEM_TYPES` in
+ * `@dude-devtools/savesphere`; a replica never sends them back unless the owner edits one), `property_defs`, `item_properties` (one typed value column set, a `base` for `merge3`), `views` and `saved_searches`.
+ * The replica is a cache, so, like every replica table, it declares NO foreign key and NO uniqueness index over names (the Hub enforces both and a page of the feed must never fail on a cross-row rule): the feed layer
+ * (`structure.ts`) validates what it stores and cascades a purge itself. The Hub's trigger that refuses a stored formula or rollup value is not mirrored for the same reason (the feed layer refuses it).
+ */
+const STRUCTURE_MIGRATION = `
+CREATE TABLE items_new (
+  rid INTEGER PRIMARY KEY,
+  item_id TEXT NOT NULL UNIQUE,
+  type TEXT NOT NULL CHECK (type IN ('note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event')),
+  type_id TEXT,
+  title TEXT NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  needs_review INTEGER NOT NULL DEFAULT 0,
+  trashed_at TEXT,
+  purge_eligible INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_edit INTEGER NOT NULL DEFAULT 0,
+  conflict_of TEXT,
+  created_by_device TEXT,
+  sync_state TEXT NOT NULL DEFAULT 'synced' CHECK (sync_state IN ('synced', 'pending', 'failed')),
+  base_json TEXT,
+  inbox_at TEXT,
+  inbox_reason TEXT CHECK (inbox_reason IS NULL OR inbox_reason IN ('capture', 'duplicate', 'needs-review', 'import-report')),
+  snoozed_until TEXT,
+  CHECK (inbox_reason IS NULL OR inbox_at IS NOT NULL),
+  CHECK (type_id IS NULL OR type = 'note')
+) STRICT;
+INSERT INTO items_new(rid, item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of,
+    created_by_device, sync_state, base_json, inbox_at, inbox_reason, snoozed_until)
+  SELECT rid, item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of,
+    created_by_device, sync_state, base_json, inbox_at, inbox_reason, snoozed_until
+  FROM items ORDER BY rid;
+DROP TABLE items;
+ALTER TABLE items_new RENAME TO items;
+CREATE INDEX items_updated ON items (updated_at);
+CREATE INDEX items_trashed ON items (trashed_at);
+CREATE INDEX items_review ON items (needs_review) WHERE needs_review = 1;
+CREATE INDEX items_inbox ON items (inbox_at DESC, item_id) WHERE inbox_at IS NOT NULL;
+CREATE INDEX items_type_id ON items (type_id, updated_at DESC, item_id) WHERE type_id IS NOT NULL;
+CREATE TRIGGER items_fts_ai AFTER INSERT ON items BEGIN
+  INSERT INTO items_fts(rowid, title) VALUES (new.rid, new.title);
+END;
+CREATE TRIGGER items_fts_ad AFTER DELETE ON items BEGIN
+  INSERT INTO items_fts(items_fts, rowid, title) VALUES ('delete', old.rid, old.title);
+END;
+CREATE TRIGGER items_fts_au AFTER UPDATE OF title ON items BEGIN
+  INSERT INTO items_fts(items_fts, rowid, title) VALUES ('delete', old.rid, old.title);
+  INSERT INTO items_fts(rowid, title) VALUES (new.rid, new.title);
+END;
+
+CREATE TABLE item_types (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80 AND length(trim(name)) >= 1),
+  icon TEXT NOT NULL DEFAULT '' CHECK (length(icon) <= 64),
+  base_kind TEXT NOT NULL CHECK (base_kind IN ('note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event')),
+  body_template TEXT CHECK (body_template IS NULL OR length(body_template) <= 20000),
+  default_notebook_id TEXT,
+  builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
+  position INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
+  conflict_of TEXT
+) STRICT;
+CREATE INDEX item_types_position ON item_types (position, id) WHERE deleted_at IS NULL;
+INSERT INTO item_types(id, name, icon, base_kind, builtin, position, revision, created_at, updated_at) VALUES
+  ('builtin:note', 'Note', 'note', 'note', 1, 0, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:file', 'File', 'file', 'file', 1, 1, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:bookmark', 'Bookmark', 'bookmark', 'bookmark', 1, 2, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:canvas', 'Canvas', 'canvas', 'canvas', 1, 3, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:task', 'Task', 'task', 'task', 1, 4, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:journal', 'Journal', 'journal', 'journal', 1, 5, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:flashcard', 'Flashcard', 'flashcard', 'flashcard', 1, 6, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:person', 'Person', 'person', 'person', 1, 7, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+  ('builtin:event', 'Event', 'event', 'event', 1, 8, 1, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z');
+
+CREATE TABLE property_defs (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  type_id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80 AND length(trim(name)) >= 1),
+  kind TEXT NOT NULL CHECK (kind IN ('text', 'number', 'checkbox', 'date', 'select', 'multi-select', 'url', 'relation', 'formula', 'rollup')),
+  config TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(config) AND json_type(config) = 'object' AND length(config) <= 65536),
+  builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
+  position INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
+  conflict_of TEXT
+) STRICT;
+CREATE INDEX property_defs_type ON property_defs (type_id, position, id) WHERE deleted_at IS NULL;
+
+CREATE TABLE item_properties (
+  item_id TEXT NOT NULL,
+  property_id TEXT NOT NULL,
+  value_text TEXT CHECK (value_text IS NULL OR length(value_text) <= 10000),
+  value_number REAL CHECK (value_number IS NULL OR value_number NOT IN (9e999, -9e999)),
+  value_bool INTEGER CHECK (value_bool IS NULL OR value_bool IN (0, 1)),
+  value_date TEXT CHECK (value_date IS NULL OR length(value_date) BETWEEN 10 AND 24),
+  value_json TEXT CHECK (value_json IS NULL OR (json_valid(value_json) AND length(value_json) <= 16384)),
+  base TEXT CHECK (base IS NULL OR (json_valid(base) AND length(base) <= 65536)),
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (item_id, property_id),
+  CHECK ((value_text IS NOT NULL) + (value_number IS NOT NULL) + (value_bool IS NOT NULL) + (value_date IS NOT NULL) + (value_json IS NOT NULL) = 1)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX item_properties_property ON item_properties (property_id, item_id);
+CREATE INDEX item_properties_text ON item_properties (property_id, value_text, item_id) WHERE value_text IS NOT NULL;
+CREATE INDEX item_properties_number ON item_properties (property_id, value_number, item_id) WHERE value_number IS NOT NULL;
+CREATE INDEX item_properties_bool ON item_properties (property_id, value_bool, item_id) WHERE value_bool IS NOT NULL;
+CREATE INDEX item_properties_date ON item_properties (property_id, value_date, item_id) WHERE value_date IS NOT NULL;
+
+CREATE TABLE views (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120 AND length(trim(name)) >= 1),
+  kind TEXT NOT NULL CHECK (kind IN ('list', 'table', 'board', 'calendar', 'gallery')),
+  source TEXT NOT NULL CHECK (json_valid(source) AND json_type(source) = 'object' AND length(source) <= 4096),
+  query TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(query) AND json_type(query) = 'object' AND length(query) <= 65536),
+  visible_properties TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(visible_properties) AND json_type(visible_properties) = 'array' AND json_array_length(visible_properties) <= 64),
+  page_size INTEGER NOT NULL DEFAULT 50 CHECK (page_size BETWEEN 1 AND 200),
+  position INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
+  conflict_of TEXT
+) STRICT;
+CREATE INDEX views_position ON views (position, id) WHERE deleted_at IS NULL;
+
+CREATE TABLE saved_searches (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120 AND length(trim(name)) >= 1),
+  query TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(query) AND json_type(query) = 'object' AND length(query) <= 65536),
+  smart_collection_of TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT,
+  needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
+  conflict_of TEXT
+) STRICT;
+CREATE INDEX saved_searches_position ON saved_searches (position, id) WHERE deleted_at IS NULL;
+CREATE INDEX saved_searches_smart ON saved_searches (smart_collection_of) WHERE smart_collection_of IS NOT NULL;
+`;
 
 const MIGRATIONS = [
   `CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -416,6 +575,7 @@ const MIGRATIONS = [
   INBOX_BOOKMARKS_MIGRATION,
   DOCUMENT_KINDS_MIGRATION,
   DERIVED_PASSAGES_MIGRATION,
+  STRUCTURE_MIGRATION,
 ] as const;
 /** The ordered migrations (exported so a specification can stop at an older version and seed it). */
 export const MOBILE_MIGRATIONS: readonly string[] = MIGRATIONS;

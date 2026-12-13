@@ -21,3 +21,4 @@ export * from './text-bytes.js';
 export * from './mirror/index.js';
 export * from './ink-recognition.js';
 export * from './derived-passages.js';
+export * from './structure.js';

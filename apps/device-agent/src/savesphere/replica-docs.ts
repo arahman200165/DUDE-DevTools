@@ -3,7 +3,7 @@ import { canvasDocId, docKindOfId, isVaultItemType, noteBodyDocId } from '@dude-
 import type { DocKind } from '@dude-devtools/savesphere';
 import { DOC_PUSH_BATCH_BYTES, DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES } from './ceilings.js';
 import type { ReplicaContext } from './replica-context.js';
-import { isoNow, itemRow } from './replica-context.js';
+import { hasNoteBody, isoNow, itemRow } from './replica-context.js';
 import { ReplicaError } from './replica-types.js';
 import type { DerivedData, MaterializedDoc } from './replica-types.js';
 
@@ -55,7 +55,7 @@ function requireDoc(ctx: ReplicaContext, address: DocAddress): string {
   const row = itemRow(ctx.db, itemId);
   if (row === undefined) throw new ReplicaError('unknown-item', 'This item is not on this device.');
   if (isVaultItemType(row.type)) throw new ReplicaError('vault-type', 'A vault item has no document on a replica.');
-  if (address.kind === 'note-body' && row.type !== 'note' && row.type !== 'bookmark') throw new ReplicaError('not-a-note', 'Only a note or a bookmark has a document.');
+  if (address.kind === 'note-body' && !hasNoteBody(row.type)) throw new ReplicaError('not-a-note', 'Only a note, a bookmark or a task, journal, flashcard, person or event has a document.');
   if (address.kind === 'canvas' && row.type !== 'canvas') throw new ReplicaError('not-a-note', 'Only a canvas has a canvas document.');
   return itemId;
 }
@@ -341,7 +341,7 @@ export function planDocPulls(ctx: ReplicaContext, limit = 200): DocPullPlan {
     db.prepare(
       `SELECT i.item_id, i.type FROM items i
        LEFT JOIN docs d ON d.item_id = i.item_id AND d.kind = CASE i.type WHEN 'canvas' THEN 'canvas' ELSE 'note-body' END
-       WHERE i.type IN ('note', 'bookmark', 'canvas') AND i.sync_state = 'synced' AND d.doc_id IS NULL ORDER BY i.created_at, i.item_id LIMIT ?`,
+       WHERE i.type IN ('note', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event') AND i.sync_state = 'synced' AND d.doc_id IS NULL ORDER BY i.created_at, i.item_id LIMIT ?`,
     ),
     limit,
   ).map((r) => (r.type === 'canvas'

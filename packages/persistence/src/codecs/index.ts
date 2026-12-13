@@ -22,6 +22,10 @@ export type { HomeLayoutCodecContext } from './home-layout.codec.js';
 export { settingCodec, settingEntityId, SETTING_ENTITY_TYPE } from './setting.codec.js';
 export type { SettingEntity } from './setting.codec.js';
 export { sanitizePanelTree } from './codec-helpers.js';
+export { itemTypeCodec, propertyDefCodec, itemPropertyCodec, viewCodec, savedSearchCodec, SAVESPHERE_STRUCTURE_CODECS } from './savesphere-structure.codec.js';
+export type {
+  ItemPropertyEntity, ItemPropertyValueEntity, ItemTypeEntity, PropertyDefEntity, SavedSearchEntity, StructureVersionFields, ViewEntity, ViewQueryEntity,
+} from './savesphere-structure.codec.js';
 
 export const ENTITY_CODECS: Readonly<Record<string, EntityCodec<any, any>>> = {
   [favoriteCodec.entityType]: favoriteCodec,

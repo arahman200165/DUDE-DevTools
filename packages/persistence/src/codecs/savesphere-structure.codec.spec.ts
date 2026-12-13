@@ -1,0 +1,78 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, viewCodec } from './index.js';
+
+const T = '2026-12-13T00:00:00.000Z';
+const ITEM = '01890000-0000-7000-8000-000000000001';
+const PROP = '01890000-0000-7000-8000-000000000002';
+const version = { revision: 1, createdAt: T, updatedAt: T, deletedAt: null, needsReview: false, conflictOf: null };
+const trip = <V>(codec: { decode(raw: unknown, ctx: void): V | null; encode(value: V): unknown }, value: V): V | null => codec.decode(JSON.parse(JSON.stringify(codec.encode(value))), undefined);
+
+describe('SaveSphere structure codecs (Milestone 1006)', () => {
+  it('are environment scoped, unjournaled, versioned, and not workbench entities', () => {
+    for (const codec of Object.values(SAVESPHERE_STRUCTURE_CODECS)) {
+      expect(codec).toMatchObject({ scope: 'environment', sensitivity: 'sensitive', journaled: false, schemaVersion: 1 });
+      expect(isKnownEntityType(codec.entityType)).toBe(false);
+      expect(Object.values(ENTITY_CODECS)).not.toContain(codec);
+    }
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-saved-search', 'savesphere-view']);
+  });
+
+  it('round-trips an owner type and a built-in type, and refuses a built-in that breaks its rules', () => {
+    const owner = { id: PROP, name: 'Meeting', icon: 'event', baseKind: 'note' as const, bodyTemplate: '# Agenda', defaultNotebookId: ITEM, builtin: false, position: 3, ...version };
+    expect(trip(itemTypeCodec, owner)).toEqual(owner);
+    expect(itemTypeCodec.idOf(owner)).toBe(PROP);
+    const builtin = { ...owner, id: 'builtin:task', name: 'Task', baseKind: 'task' as const, bodyTemplate: null, defaultNotebookId: null, builtin: true };
+    expect(trip(itemTypeCodec, builtin)).toEqual(builtin);
+    expect(itemTypeCodec.decode({ ...owner, baseKind: 'task' }, undefined)).toBeNull(); // an owner type is base kind note
+    expect(itemTypeCodec.decode({ ...owner, id: 'builtin:x' }, undefined)).toBeNull();
+    expect(itemTypeCodec.decode({ ...builtin, deletedAt: T }, undefined)).toBeNull(); // a built-in is never deleted
+    expect(itemTypeCodec.decode({ ...owner, name: '   ' }, undefined)).toBeNull();
+    expect(itemTypeCodec.decode({ ...owner, conflictOf: PROP }, undefined)).toBeNull();
+  });
+
+  it('round-trips a definition with its config and refuses an unknown kind or a prototype key', () => {
+    const def = { id: PROP, typeId: 'builtin:task', name: 'Status', kind: 'select' as const, config: { options: [{ id: 'todo', name: 'To do', color: null }] }, builtin: false, position: 0, ...version };
+    expect(trip(propertyDefCodec, def)).toEqual(def);
+    expect(propertyDefCodec.decode({ ...def, kind: 'matrix' }, undefined)).toBeNull();
+    expect(propertyDefCodec.decode({ ...def, config: JSON.parse('{"__proto__": {"x": 1}}') }, undefined)).toBeNull();
+    expect(propertyDefCodec.decode({ ...def, config: 'x' }, undefined)).toBeNull();
+  });
+
+  it('keys a value by item and property ID and holds one typed value with its merge base', () => {
+    const value = { itemId: ITEM, propertyId: 'builtin:task:status', value: 'doing', base: 'todo', revision: 2, updatedAt: T };
+    expect(trip(itemPropertyCodec, value)).toEqual(value);
+    expect(itemPropertyCodec.idOf(value)).toBe(`${ITEM}:builtin:task:status`);
+    for (const ok of [5, true, false, ['a', 'b'], 'x']) expect(itemPropertyCodec.decode({ ...value, value: ok, base: null }, undefined)).not.toBeNull();
+    for (const bad of [null, undefined, '', Number.NaN, [], [1], {}]) expect(itemPropertyCodec.decode({ ...value, value: bad }, undefined)).toBeNull();
+    expect(itemPropertyCodec.decode({ ...value, base: {} }, undefined)).toBeNull();
+    expect(itemPropertyCodec.decode({ ...value, itemId: 'a:b' }, undefined)).toBeNull();
+    expect(itemPropertyCodec.decode({ ...value, value: 'x'.repeat(10_001) }, undefined)).toBeNull();
+  });
+
+  it('round-trips views and saved searches and enforces the PD-246 bounds', () => {
+    const view = { id: PROP, name: 'Open tasks', kind: 'board' as const, source: { kind: 'type' as const, id: 'builtin:task' }, query: { filters: [{ property: 'x', op: 'is' }], groupBy: PROP }, visibleProperties: [PROP], pageSize: 100, position: 1, ...version };
+    expect(trip(viewCodec, view)).toEqual(view);
+    expect(trip(viewCodec, { ...view, source: { kind: 'all' as const } })).toMatchObject({ source: { kind: 'all' } });
+    expect(viewCodec.decode({ ...view, source: { kind: 'all', id: 'x' } }, undefined)).toBeNull();
+    expect(viewCodec.decode({ ...view, source: { kind: 'type' } }, undefined)).toBeNull();
+    expect(viewCodec.decode({ ...view, kind: 'timeline' }, undefined)).toBeNull();
+    expect(viewCodec.decode({ ...view, pageSize: 201 }, undefined)).toBeNull();
+    expect(viewCodec.decode({ ...view, query: { filters: Array.from({ length: 11 }, () => ({})) } }, undefined)).toBeNull();
+    expect(viewCodec.decode({ ...view, query: { sorts: Array.from({ length: 6 }, () => ({})) } }, undefined)).toBeNull();
+    const search = { id: PROP, name: 'Due soon', query: { text: 'due' }, smartCollectionOf: ITEM, position: 0, ...version };
+    expect(trip(savedSearchCodec, search)).toEqual(search);
+    expect(trip(savedSearchCodec, { ...search, smartCollectionOf: null })).toMatchObject({ smartCollectionOf: null });
+    expect(savedSearchCodec.decode({ ...search, name: '' }, undefined)).toBeNull();
+  });
+
+  it('never throws on garbage and yields null or a re-decodable value', () => {
+    fc.assert(fc.property(fc.anything(), (raw) => {
+      for (const codec of Object.values(SAVESPHERE_STRUCTURE_CODECS)) {
+        expect(() => codec.decode(raw, undefined)).not.toThrow();
+        const out = codec.decode(raw, undefined);
+        if (out !== null) expect(codec.decode(JSON.parse(JSON.stringify(codec.encode(out))), undefined)).toEqual(JSON.parse(JSON.stringify(out)));
+      }
+    }), { numRuns: 200 });
+  });
+});

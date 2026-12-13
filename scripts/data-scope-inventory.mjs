@@ -272,6 +272,7 @@ const replicaTables = {
   docs_v3: ['device', 'scratch table of the version 3 rebuild of docs (document kinds and doc_id, PD-218); renamed to docs inside the same migration'],
   doc_updates_v3: ['device', 'scratch table of the version 3 rebuild of doc_updates (doc_id, PD-218); renamed inside the same migration'],
   doc_pending_v3: ['device', 'scratch table of the version 3 rebuild of doc_pending (doc_id, PD-218); renamed inside the same migration'],
+  items_v5: ['device', 'scratch table of the version 5 rebuild of items (the task, journal, flashcard, person and event types and type_id, PD-243); renamed to items inside the same migration'],
   bookmarks: ['device', 'replica of the URL fields of bookmark items (PD-182); Hub-canonical, never edited locally'],
   collections: ['device', 'replica of Hub notebooks and collections'],
   item_collections: ['device', 'replica of item membership'],
@@ -285,6 +286,12 @@ const replicaTables = {
   doc_pending: ['device', 'local document updates the Hub has not numbered yet (document half of the outbox)'],
   outbox_ops: ['device', 'metadata operations awaiting or recording their Hub outcome; sent only with the savesphere category consent after enrollment, enable and confirmation'],
   passages: ['device', 'searchable text of replicated notes, supplied by the writer of each update'],
+  // 32-SS5 structure (Milestone 1006, PD-243 to PD-246): replicas of the Hub structure entities (Hub-canonical; the Agent writes them back only as metadata operations through the outbox).
+  item_types: ['device', 'replica of the Hub item types, the seeded built-ins and the owner-defined types (PD-243)'],
+  property_defs: ['device', 'replica of the Hub property definitions (PD-244)'],
+  item_properties: ['device', 'replica of the stored property values with their merge3 base (PD-244); computed values are never stored'],
+  views: ['device', 'replica of the Hub saved view definitions (PD-246)'],
+  saved_searches: ['device', 'replica of the Hub saved searches and smart-collection queries (PD-246)'],
 };
 const mobileTables = {
   metadata: ['device', 'Installation identity and opaque enrollment/pending receipt; no tokens, pairing codes, signing seeds or proof bodies.', 'sensitive'],
@@ -315,6 +322,12 @@ const mobileTables = {
   docs_new: ['device', 'Scratch table of the migration 4 rebuild of docs (document kinds and doc_id, PD-218); renamed to docs inside the same migration.', 'sensitive'],
   doc_updates_new: ['device', 'Scratch table of the migration 4 rebuild of doc_updates (document kinds and doc_id, PD-218); renamed to doc_updates inside the same migration.', 'sensitive'],
   doc_pending_new: ['device', 'Scratch table of the migration 4 rebuild of doc_pending (document kinds and doc_id, PD-218); renamed to doc_pending inside the same migration.', 'sensitive'],
+  // 32-SS5 structure (Milestone 1006, PD-243 to PD-246): replicas of the Hub structure entities (Hub-canonical; written back only as metadata operations through outbox_ops).
+  item_types: ['device', 'Replica of the Hub item types, the seeded built-ins and the owner-defined types (PD-243).', 'sensitive'],
+  property_defs: ['device', 'Replica of the Hub property definitions (PD-244).', 'sensitive'],
+  item_properties: ['device', 'Replica of the stored property values with their merge3 base (PD-244); computed values are never stored.', 'sensitive'],
+  views: ['device', 'Replica of the Hub saved view definitions (PD-246).', 'sensitive'],
+  saved_searches: ['device', 'Replica of the Hub saved searches and smart-collection queries (PD-246).', 'sensitive'],
 };
 const migrationSources = [
   { dir: 'apps/device-agent/src/store/migrations', tables: agentTables, label: 'device-agent', basis: 'agent-table', storage: 'Device Store (node:sqlite)', location: name => `userData/device-store/dude-devtools-device.db table ${name}` },

@@ -1,4 +1,4 @@
-import { enterInbox, isInboxReason, isItemId, isItemType, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX } from '@dude-devtools/savesphere';
+import { enterInbox, isInboxReason, isItemId, isItemType, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType } from '@dude-devtools/savesphere';
 import type { InboxReason, InboxState, ItemMeta, ItemRecord, ItemType } from '@dude-devtools/savesphere';
 import { appendFeed } from './change-feed.js';
 import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, deviceIdOf, encodeCursor, iso } from './context.js';
@@ -514,7 +514,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
           conflictCopyId, row.type as ItemType, { needsReview: true, conflictOf: id, inboxReason: 'needs-review' }, at, deviceId,
         );
         insertSystemLink(ctx, { kind: 'conflict-of', fromItemId: conflictCopyId, toItemId: id }, at, deviceId);
-        if (row.type === 'note') hooks.docs?.()?.copyDoc(id, conflictCopyId);
+        if (isNoteLikeItemType(row.type)) hooks.docs?.()?.copyDoc(id, conflictCopyId);
         else if (row.type === 'canvas') hooks.docs?.()?.copyDoc(id, conflictCopyId, 'canvas'); // Milestone 994: the copy is a canvas with the original's document
         auditEvent(ctx, { event: 'savesphere.item-conflict-copied', actor, at, dedupeKey: `item.conflict-copied:${conflictCopyId}`, detail: { itemId: id, copyId: conflictCopyId, revision } });
       }

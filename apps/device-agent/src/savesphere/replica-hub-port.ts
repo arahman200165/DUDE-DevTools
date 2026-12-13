@@ -1,3 +1,4 @@
+import type { SaveSphereReplicaEntityRef } from '@dude-devtools/contracts/hub';
 import type { HubConnectionManager } from '../hub/hub-client.js';
 import type { SaveSphereHubPort } from './replica-sync.js';
 
@@ -11,7 +12,9 @@ export function createManagerHubPort(manager: Pick<HubConnectionManager, 'device
   const call = <T>(fn: Parameters<HubConnectionManager['deviceCall']>[0]): Promise<T> => manager.deviceCall(fn, { authRetryOn403: false }) as Promise<T>;
   return {
     readFeed: (query) => call((api, token) => api.saveSphereReplicaReadFeed(token, query)),
-    readEntities: (refs) => call((api, token) => api.saveSphereReplicaReadEntities(token, refs)),
+    // The structure kinds (Milestone 1006) are not in the entities contract until Milestone 1007 widens it; the Hub writes none of them to the feed before then, and a Hub that did would answer 400 and stop the
+    // driver with an honest status rather than let a page's cursor move past rows the replica never read.
+    readEntities: (refs) => call((api, token) => api.saveSphereReplicaReadEntities(token, refs as readonly SaveSphereReplicaEntityRef[])),
     pushOps: (ops) => call((api, token) => api.saveSphereReplicaPushOps(token, ops)),
     getDoc: (itemId, docId) => call((api, token) => api.saveSphereReplicaGetDoc(token, itemId, docId)),
     pushDocUpdates: (itemId, updates, docId) => call((api, token) => api.saveSphereReplicaPushDocUpdates(token, itemId, updates, docId)),

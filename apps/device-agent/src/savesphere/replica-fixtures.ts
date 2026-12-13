@@ -181,7 +181,9 @@ export class FakeHub implements SaveSphereHubPort {
     return async (refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities> => {
       this.enter('readEntities');
       this.readEntitiesSizes.push(refs.length);
-      const out: Required<ReplicaEntities> = { items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [] };
+      const out: Required<ReplicaEntities> = {
+        items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [],
+      };
       for (const ref of refs) {
         if (ref.kind === 'item') { const v = this.items.get(ref.id); if (v) (out.items as SaveSphereItem[]).push(v); }
         if (ref.kind === 'collection') { const v = this.collections.get(ref.id); if (v) (out.collections as SaveSphereCollection[]).push(v); }

@@ -3,9 +3,10 @@ import {
   type BridgeCanvasCommand, type BridgeCanvasTool, type BridgeErrorCode, type BridgeInkBrush, type BridgeInkCommand, type BridgeInkPaper, type BridgeInkPointerPhase, type BridgeSaveState, type ToEditorMessage, type ToNativeMessage,
 } from '@dude-devtools/savesphere/bridge/index';
 import { canvasDocId, noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
+import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 import type { MobileReplica } from '../replica';
 import { ReplicaError } from '../types';
-import type { DocTarget, MaterializedDoc } from '../types';
+import type { DocTarget, MaterializedDoc, ReplicaItem } from '../types';
 import { editorAccess, type ReadOnlyReason } from './access';
 import { AUTO_COLOUR, hexOfArgb, drawsInk, wetStyle, type InkToolSettings, type WetStyle } from './ink-palette';
 import { changedItemIds, loadCardPreview, type CardPreviewDeps } from './card-previews';
@@ -296,6 +297,8 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   const isCanvas = containerKind === 'canvas';
   /** What this controller opens: a note (its body document) or a canvas (its `canvas:<itemId>` document). */
   const itemType = isCanvas ? 'canvas' : 'note';
+  /** A note body is held by a `note` and by the five note-like kinds (Milestone 1006); a canvas by a `canvas`. */
+  const isContainerItem = (type: ReplicaItem['type']): boolean => (isCanvas ? type === 'canvas' : isNoteLikeItemType(type));
   const target: DocTarget = isCanvas ? { itemId, docId: canvasDocId(itemId) } : itemId;
   const docId = isCanvas ? canvasDocId(itemId) : noteBodyDocId(itemId);
   let canvasView: CanvasInkView | null = null;
@@ -466,10 +469,10 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   /** (Re)opens the note in the editor from the replica. Runs on every `ready` (a reloaded page asks again) and on `discard`. */
   const open = async (): Promise<void> => {
     const item = await replica.getItem(itemId);
-    const doc: MaterializedDoc | null = item?.type === itemType ? await replica.materializeDoc(target) : null;
+    const doc: MaterializedDoc | null = item !== null && isContainerItem(item.type) ? await replica.materializeDoc(target) : null;
     let access = editorAccess(item, doc, itemType);
     if (doc?.snapshot && doc.snapshot.byteLength > BRIDGE_STATE_CEILING_BYTES) access = { editable: false, reason: 'too-large' };
-    if (item === null || item.type !== itemType || access.reason === 'text-not-downloaded' || access.reason === 'too-large') {
+    if (item === null || !isContainerItem(item.type) || access.reason === 'text-not-downloaded' || access.reason === 'too-large') {
       setStatus({ readOnlyReason: access.reason });
       return unavailable(access.reason ?? 'not-on-device');
     }

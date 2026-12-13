@@ -1,10 +1,12 @@
 import type { SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereReplicaItemPassages, SaveSphereTag } from '@dude-devtools/contracts/hub';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
-import { boundReplicaPassages, docKindOfId, isVaultItemType, noteBodyDocId, normalizeTagName, passageAnchor } from '@dude-devtools/savesphere';
+import { boundReplicaPassages, docKindOfId, isItemBaseKind, noteBodyDocId, normalizeTagName, passageAnchor } from '@dude-devtools/savesphere';
 import type { ReplicaContext } from './replica-context.js';
-import { hasLiveOps, itemRow, isoNow } from './replica-context.js';
+import { hasLiveOps, hasNoteBody, itemRow, isoNow } from './replica-context.js';
 import { removeOrphanBlobs } from './replica-blobs.js';
 import { encodeBase } from './replica-base.js';
+import { applyStructure, emptyStructureChanges, noteStructureEntry, onCollectionRemoved, onItemRemoved, structureRefs } from './replica-structure.js';
+import type { StructureChanges } from './replica-structure.js';
 import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEntry } from './replica-types.js';
 
 /**
@@ -20,6 +22,8 @@ import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEnt
  * `passages` rows (Milestone 988, PD-232) are keyed by the ITEM id: an upsert re-reads the item's derived passages (`ocr` and `annotation` text the Hub produced) and REPLACES every `origin = 'feed'` row of the item with the
  * answer (bounded again here, whatever the Hub sent); an item the Hub answers as missing, or a delete row, removes them. The rows a local note derive wrote (`origin = 'doc'`) are never touched, and a passages row for an item this
  * replica does not hold is dropped. A purge removes them with the item.
+ * The 32-SS5 structure kinds (Milestone 1006: `item-type`, `property-def`, `view`, `saved-search`, and the field-level `item-property` keyed `<itemId>:<propertyId>`) are collapsed the same way and applied by `replica-structure.ts`
+ * (upsert or tombstone, never regressing a newer revision, ignoring what is malformed or unknown). An item row carries `typeId` (PD-243).
  * `doc` rows only raise the document's remote sequence (the driver pulls the updates). Their entity id is the ITEM id for a note body (the stable alias, PD-218) and the `doc_id` itself
  * (it contains a colon) for every other kind; both are keyed here by `doc_id`. A `pdf-annotations` row for an attachment this replica does not hold yet is kept ownerless (`item_id` NULL)
  * and resolved by the document plan once the attachment arrives. Tombstones remove the entity; an item tombstone (a purge) removes
@@ -41,6 +45,7 @@ interface Collapsed {
   passages: Set<string>;
   passageDeletes: Set<string>;
   docs: Map<string, number>;
+  structure: StructureChanges;
   fresh: number;
 }
 
@@ -49,7 +54,7 @@ const leftOf = (entityId: string): string => entityId.split(':')[0] ?? entityId;
 function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collapsed {
   const out: Collapsed = {
     items: new Set(), itemDeletes: new Set(), collections: new Set(), collectionDeletes: new Set(), tags: new Set(), tagDeletes: new Set(),
-    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), fresh: 0,
+    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), structure: emptyStructureChanges(), fresh: 0,
   };
   const set = (kind: 'items' | 'collections' | 'tags' | 'links' | 'attachments', id: string, op: 'upsert' | 'delete'): void => {
     const live = out[kind];
@@ -74,6 +79,7 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
         if (!out.itemDeletes.has(item)) out.items.add(item);
         break;
       }
+      case 'item-type': case 'property-def': case 'view': case 'saved-search': case 'item-property': noteStructureEntry(out.structure, entry.entityKind, entry.entityId, entry.op); break;
       case 'doc': {
         if (entry.op !== 'upsert') break;
         const docId = entry.entityId.includes(':') ? entry.entityId : noteBodyDocId(entry.entityId);
@@ -96,6 +102,7 @@ export function feedRefs(entries: readonly ReplicaFeedEntry[], cursor: number): 
     ...[...c.attachments].map((id) => ({ kind: 'attachment' as const, id })),
     ...[...c.bookmarks].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'bookmark' as const, id })),
     ...[...c.passages].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'passages' as const, id })),
+    ...structureRefs(c.structure, c.itemDeletes),
   ];
 }
 
@@ -111,6 +118,7 @@ export function removeItem(ctx: ReplicaContext, itemId: string): string[] {
   }
   db.prepare('DELETE FROM passages WHERE item_id = ?').run(itemId);
   for (const table of ['docs', 'doc_updates', 'doc_pending', 'item_collections', 'item_tags', 'attachments', 'bookmarks']) db.prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(itemId);
+  onItemRemoved(db, itemId);
   db.prepare('DELETE FROM links WHERE from_item_id = ?').run(itemId);
   db.prepare('UPDATE links SET to_item_id = NULL, to_block_id = NULL WHERE to_item_id = ?').run(itemId);
   db.prepare("UPDATE outbox_ops SET state = 'rejected', reason = 'not-found', message = 'The item was removed on the Hub.', updated_at = ? WHERE item_id = ? AND state IN ('pending', 'inflight')").run(isoNow(ctx), itemId);
@@ -138,18 +146,20 @@ function replaceSets(ctx: ReplicaContext, item: SaveSphereItem): void {
   for (const name of item.tags) addTag.run(item.id, normalizeTagName(name) ?? name);
 }
 
-/** Returns false when the item was refused (not a note, file, bookmark or canvas). */
+/** Returns false when the item was refused (not one of the base kinds: a vault type never reaches a replica). */
 function upsertItem(ctx: ReplicaContext, item: SaveSphereItem): boolean {
   const { db } = ctx;
-  if (isVaultItemType(item.type) || (item.type !== 'note' && item.type !== 'file' && item.type !== 'bookmark' && item.type !== 'canvas')) return false;
+  if (!isItemBaseKind(item.type)) return false;
+  // Only a `note` carries an owner type (the table's CHECK); anything else is the built-in type of its base kind.
+  const typeId = item.type === 'note' ? item.typeId ?? null : null;
   const existing = itemRow(db, item.id);
   const local = existing !== undefined && (existing.sync_state !== 'synced' || hasLiveOps(db, item.id));
   if (existing === undefined) {
     db.prepare(
-      `INSERT INTO items(item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state,
+      `INSERT INTO items(item_id, type, type_id, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state,
          inbox_at, inbox_reason, snoozed_until)
-       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)`,
-    ).run(item.id, item.type, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)`,
+    ).run(item.id, item.type, typeId, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
       item.inboxAt ?? null, item.inboxAt == null ? null : item.inboxReason ?? null, item.inboxAt == null ? null : item.snoozedUntil ?? null);
     replaceSets(ctx, item);
     return true;
@@ -158,15 +168,15 @@ function upsertItem(ctx: ReplicaContext, item: SaveSphereItem): boolean {
   if (local) {
     // An unconfirmed local edit keeps its optimistic fields; the Hub's revision and metadata become the base the edit will be merged onto.
     db.prepare(
-      `UPDATE items SET revision = ?, base_json = ?, needs_review = ?, purge_eligible = ?, deleted_edit = ?, conflict_of = ?, created_by_device = ?, created_at = ?
+      `UPDATE items SET type_id = ?, revision = ?, base_json = ?, needs_review = ?, purge_eligible = ?, deleted_edit = ?, conflict_of = ?, created_by_device = ?, created_at = ?
        WHERE item_id = ?`,
-    ).run(Math.max(item.revision, existing.revision), metaOf(item), +item.needsReview, +item.purgeEligible, +item.deletedEdit, item.conflictOf, item.createdByDevice, item.createdAt, item.id);
+    ).run(typeId, Math.max(item.revision, existing.revision), metaOf(item), +item.needsReview, +item.purgeEligible, +item.deletedEdit, item.conflictOf, item.createdByDevice, item.createdAt, item.id);
     return true;
   }
   db.prepare(
-    `UPDATE items SET title = ?, pinned = ?, archived = ?, needs_review = ?, trashed_at = ?, purge_eligible = ?, revision = ?, created_at = ?, updated_at = ?,
+    `UPDATE items SET type_id = ?, title = ?, pinned = ?, archived = ?, needs_review = ?, trashed_at = ?, purge_eligible = ?, revision = ?, created_at = ?, updated_at = ?,
        deleted_edit = ?, conflict_of = ?, created_by_device = ?, sync_state = 'synced', base_json = NULL, inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?`,
-  ).run(item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
+  ).run(typeId, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
     item.inboxAt ?? null, item.inboxAt == null ? null : item.inboxReason ?? null, item.inboxAt == null ? null : item.snoozedUntil ?? null, item.id);
   replaceSets(ctx, item);
   return true;
@@ -275,6 +285,7 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
       tombstones++;
       db.prepare('DELETE FROM collections WHERE collection_id = ?').run(id);
       db.prepare('DELETE FROM item_collections WHERE collection_id = ?').run(id);
+      onCollectionRemoved(db, id);
     }
     for (const collection of entities.collections ?? []) if (c.collections.has(collection.id)) upsertCollection(ctx, collection);
     for (const id of c.tagDeletes) { tombstones++; db.prepare('DELETE FROM tags WHERE tag_id = ?').run(id); }
@@ -298,6 +309,11 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
     }
     removedBlobs.push(...removeOrphanBlobs(ctx, touchedShas));
 
+    // After the items (a value needs its item) and before the documents.
+    const structure = applyStructure(ctx, c.structure, entities);
+    tombstones += structure.tombstones;
+    for (const id of structure.itemIds) itemIds.add(id);
+
     for (const [docId, revision] of c.docs) {
       const kind = docKindOfId(docId);
       if (kind === null) continue;
@@ -310,8 +326,8 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
       }
       if (owner !== null) {
         const item = itemRow(db, owner);
-        if (item === undefined || isVaultItemType(item.type)) continue;
-        if (kind === 'note-body' && item.type !== 'note' && item.type !== 'bookmark') continue;
+        if (item === undefined) continue;
+        if (kind === 'note-body' && !hasNoteBody(item.type)) continue;
         if (kind === 'canvas' && item.type !== 'canvas') continue;
       }
       db.prepare(

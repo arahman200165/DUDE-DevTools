@@ -1,4 +1,5 @@
 import { BRIDGE_CARD_LIMITS, type ToEditorMessage } from '@dude-devtools/savesphere/bridge/index';
+import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 import type { PassageRow } from '../query';
 import type { ReplicaChange, ReplicaItem } from '../types';
 
@@ -42,6 +43,9 @@ export function firstLines(passages: readonly Pick<PassageRow, 'text'>[]): strin
   return clip(lines.join('\n'), BRIDGE_CARD_LIMITS.textChars);
 }
 
+/** The card bridge knows four item types (`BRIDGE_CARD_TYPES`); the five 32-SS5 kinds are note-like, so their cards read as a note's until the bridge learns them. */
+const bridgeCardType = (type: ReplicaItem['type']): 'note' | 'file' | 'bookmark' | 'canvas' => (type === 'file' || type === 'bookmark' || type === 'canvas' ? type : 'note');
+
 export async function loadCardPreview(deps: CardPreviewDeps, itemId: string): Promise<CardPreviewAnswer> {
   try {
     const item = await deps.replica.getItem(itemId);
@@ -49,11 +53,11 @@ export async function loadCardPreview(deps: CardPreviewDeps, itemId: string): Pr
     const words = {
       itemId,
       title: oneLine(item.title, BRIDGE_CARD_LIMITS.titleChars),
-      itemType: item.type,
+      itemType: bridgeCardType(item.type),
       tags: item.tags.map(tag => oneLine(tag, BRIDGE_CARD_LIMITS.tagChars)).filter(tag => tag !== '').slice(0, BRIDGE_CARD_LIMITS.maxTags),
     };
     if (item.trashedAt !== null) return { state: 'trashed', ...words };
-    if (item.type !== 'note') return { state: 'ready', ...words };
+    if (!isNoteLikeItemType(item.type)) return { state: 'ready', ...words };
     const text = firstLines(await deps.replica.listPassages(itemId));
     return { state: 'ready', ...words, ...(text === '' ? {} : { text }) };
   } catch {

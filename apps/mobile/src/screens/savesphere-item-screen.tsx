@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { shareFile } from '../kit/file-io';
 import { openAttachment } from '../savesphere/attachment-open';
@@ -135,7 +136,7 @@ export function SaveSphereItemScreen() {
       {reason.link !== null && <Button title={reason.link.label} onPress={() => router.push(`/savesphere/${reason.link!.itemId}`)} />}
       <Label muted>{MARK_REVIEWED_NEEDS_HUB}</Label>
     </Section>}
-    {item.type === 'note' && runtime !== null && editorFallback === null && <Section title="Text">
+    {isNoteLikeItemType(item.type) && runtime !== null && editorFallback === null && <Section title="Text">
       <SaveSphereEditorWebView key={item.id} itemId={item.id} focusBlockId={typeof block === 'string' && block !== '' ? block : undefined} replica={runtime.replica} openItem={openLinked} openAttachment={openFromEditor} images={images} onAttach={onAttach} onUnavailable={setEditorFallback} />
     </Section>}
     {item.type === 'canvas' && <Section title="Canvas">
@@ -145,7 +146,7 @@ export function SaveSphereItemScreen() {
       {body.caution !== null && <Label muted accessibilityLiveRegion="polite">{body.caution}</Label>}
       {body.blocks.map(entry => <Label key={entry.blockId + entry.text} selectable>{entry.text}</Label>)}
     </Section>}
-    {item.type === 'note' && (runtime === null || editorFallback !== null) && <Section title="Text">
+    {isNoteLikeItemType(item.type) && (runtime === null || editorFallback !== null) && <Section title="Text">
       <Label muted accessibilityLiveRegion="polite">{fallbackNote(editorFallback, EDITOR_UNAVAILABLE_NOTICE)}</Label>
       {body.caution !== null && <Label muted accessibilityLiveRegion="polite">{body.caution}</Label>}
       {body.blocks.map(block => <Label key={block.blockId} accessibilityRole={block.kind === 'heading' ? 'header' : undefined} selectable style={block.kind === 'heading' ? { fontWeight: '700', fontSize: theme.metrics.textUi + theme.metrics.spaceMicro } : undefined}>{block.text}</Label>)}

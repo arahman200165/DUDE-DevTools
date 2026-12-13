@@ -41,7 +41,7 @@ describe('savesphere.db migration 0027 annotation layers and recognition', () =>
     const before = openReady(SAVESPHERE_MIGRATIONS.slice(0, 26));
     seed(before.db);
     before.close();
-    const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
+    const after = openReady(SAVESPHERE_MIGRATIONS.slice(0, 27), before.dir);
     expect(getMeta(after.db, 'schema_version')).toBe('27');
     expect(getMeta(after.db, 'min_reader_version')).toBe('27');
     expect(count(after.db, 'items')).toBe(1);

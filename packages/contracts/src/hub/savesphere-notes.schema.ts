@@ -71,14 +71,15 @@ const Instant = Type.String({ minLength: 1, maxLength: 40 });
 const NullableInstant = Type.Union([Instant, Type.Null()]);
 const NullableId = Type.Union([Id, Type.Null()]);
 
-/** The seven built-in item types of PD-156, amended by PD-182 (`bookmark`) and PD-218 (`canvas`, hidden from the New menus until 32-SS4 Track D). The vault types are in the closed enum of the portable package but no route here creates or returns one. */
-export const SAVESPHERE_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'secure-note', 'credential', 'id-record'] as const;
+/** The built-in item types of PD-156, amended by PD-182 (`bookmark`), PD-218 (`canvas`, hidden from the New menus until 32-SS4 Track D) and PD-243 (`task`, `journal`, `flashcard`, `person` and `event`, 32-SS5 Milestone 1006: no route creates one until Milestone 1007). The vault types are in the closed enum of the portable package but no route here creates or returns one. */
+export const SAVESPHERE_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event', 'secure-note', 'credential', 'id-record'] as const;
 export type SaveSphereItemType = (typeof SAVESPHERE_ITEM_TYPES)[number];
 /** The types this route family handles (vault types are refused). `bookmark` joined at Milestone 895 (PD-182): a capture creates one and the list filters take it (a `canvas` item, PD-218, is in `SAVESPHERE_ITEM_TYPES` and so in every response, but no route creates one and no filter selects it until Track D). */
 export const SAVESPHERE_NOTES_ITEM_TYPES = ['note', 'file', 'bookmark'] as const;
 /** The types the item list and a collection's items can be filtered to (Milestone 994: a canvas is a listed item; the inbox stays notes, files and bookmarks). */
 export const SAVESPHERE_LIST_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas'] as const;
-export const SAVESPHERE_LINK_KINDS = ['wikilink', 'related', 'source', 'conflict-of', 'derived-from'] as const;
+/** `property` (32-SS5, PD-244) is written by the system from a `relation` property value, so it is not in `SAVESPHERE_MANUAL_LINK_KINDS`. */
+export const SAVESPHERE_LINK_KINDS = ['wikilink', 'related', 'source', 'conflict-of', 'derived-from', 'property'] as const;
 export type SaveSphereLinkKind = (typeof SAVESPHERE_LINK_KINDS)[number];
 /** The kinds an owner may author (the others are written by the system). */
 export const SAVESPHERE_MANUAL_LINK_KINDS = ['related', 'source'] as const;
@@ -95,8 +96,12 @@ export type SaveSphereUpdateStatus = (typeof SAVESPHERE_UPDATE_STATUSES)[number]
  * A `passages` row (32-SS4, Milestone 988, PD-232) says an item's DERIVED passages moved (the `ocr` text a recognition engine read, the `annotation` text of its PDF layers): its id is the ITEM's id and its
  * `revision` counts the item's passage changes. An `upsert` means "read them again" through `POST /replica/entities` with kind `passages`, which answers the whole current bounded set (a replica replaces
  * what it holds); a `delete` means the item has none left. Never written for the vault. A purge needs no row of its own: the item's tombstone removes the passages.
+ * The structure kinds (32-SS5, Milestone 1006, PD-243 to PD-246; shapes in `savesphere-structure.schema.ts`): `item-type`, `property-def`, `view` and `saved-search` are upserts of the entity's own record at its `revision`
+ * (a soft delete is an upsert with `deletedAt` set; a purge is a `delete` with a tombstone; a seeded built-in type row is never written until the owner edits it). `item-property` is FIELD-LEVEL: its ID is
+ * `<itemId>:<propertyId>` (the first colon splits it), its `revision` is the value's own, an `upsert` means "read this one value again" and a `delete` (with a tombstone, add-wins) means the value was cleared.
+ * A computed value (a formula or a rollup, PD-245) is never in the feed.
  */
-export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages'] as const;
+export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property'] as const;
 export type SaveSphereFeedEntityKind = (typeof SAVESPHERE_FEED_ENTITY_KINDS)[number];
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
@@ -127,6 +132,9 @@ export const SAVESPHERE_ERROR_REASONS = [
   'imap-auth-failed', 'imap-tls-failed', 'imap-host-unreachable', 'imap-folder-not-found', 'imap-rate-limited',
   // The import framework (Milestone 912): a run that is not in the state the request needs (a commit before the preview, a cancel after the end).
   'import-run-state',
+  // The structure routes (32-SS5, Milestone 1007, PD-243 to PD-245; the same set is `SAVESPHERE_STRUCTURE_ERROR_REASONS`): a name in use, a built-in that cannot change, a type that still has items, a config or formula that does not fit,
+  // a kind change that must be previewed, a property the item's type does not have, a write to a computed property, a value the validator refused.
+  'name-taken', 'builtin-protected', 'type-has-items', 'invalid-config', 'invalid-formula', 'kind-change-requires-preview', 'unknown-property', 'computed-property', 'invalid-value',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 
@@ -155,6 +163,8 @@ export const SaveSphereItem = Type.Object({
   /** The item this one is a conflict copy of; null once the original is purged. */
   conflictOf: NullableId,
   createdByDevice: Type.Union([Type.String(), Type.Null()]),
+  /** The owner-defined type row (PD-243, Milestone 1006); null or absent means the built-in type of the base kind. Always base kind `note` when set. */
+  typeId: Type.Optional(NullableId),
   /**
    * The inbox fields (PD-183, Milestone 895): `inboxAt` set means untriaged, `inboxReason` is only set with it and `snoozedUntil` hides the item from the inbox list until
    * that instant. The Hub always sends all three; they are optional on the type so a replica or a client that does not know the inbox yet still builds its own items.

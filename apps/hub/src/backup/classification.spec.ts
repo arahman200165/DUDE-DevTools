@@ -142,6 +142,14 @@ describe('backup scrub classification covers every table of both databases', () 
     expect(SAVESPHERE_KEPT_TABLES).not.toContain('recognition_backfill');
   });
 
+  it('keeps the structure tables (types, property definitions and values, views, saved searches) as owner content and scrubs none (32-SS5, Milestone 1006, PD-243 to PD-246, PD-264)', () => {
+    for (const table of ['item_types', 'property_defs', 'item_properties', 'views', 'saved_searches']) {
+      expect(saveSphereTables).toContain(table);
+      expect(SAVESPHERE_KEPT_TABLES).toContain(table);
+      expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain(table);
+    }
+  });
+
   it('scrubs the in-flight Graph import tables and keeps the Graph version memory (32-SS3, Milestone 918)', () => {
     for (const table of ['import_graph_runs', 'import_graph_items', 'import_graph_requests']) {
       expect(saveSphereTables).toContain(table);

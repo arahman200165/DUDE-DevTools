@@ -1,4 +1,5 @@
 import type { MaterializedDoc, ReplicaItem } from '../types';
+import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 
 /**
  * Why the editor is read-only for an item (PD-155, PD-159, PD-167, PD-174). The editor is offered only for a live note whose text is on this device; everything else opens the
@@ -36,7 +37,7 @@ export const READ_ONLY_CANVASES: Readonly<Record<ReadOnlyReason, string>> = {
 /** Pure: whether the item may be edited here, given its row and its materialized document (null: no document row yet). `kind` is the item type the page edits: a note (default) or a canvas. */
 export function editorAccess(item: Pick<ReplicaItem, 'type' | 'trashedAt' | 'syncState'> | null, doc: Pick<MaterializedDoc, 'snapshot'> | null, kind: 'note' | 'canvas' = 'note'): EditorAccess {
   if (item === null) return { editable: false, reason: 'not-on-device' };
-  if (item.type !== kind) return { editable: false, reason: kind === 'note' ? 'not-a-note' : 'not-a-canvas' };
+  if (kind === 'note' ? !isNoteLikeItemType(item.type) : item.type !== kind) return { editable: false, reason: kind === 'note' ? 'not-a-note' : 'not-a-canvas' };
   if (item.trashedAt !== null) return { editable: false, reason: 'trashed' };
   // A note the Hub knows but whose document has not been pulled would open empty, and typing into it would fork its first block: wait for the sync.
   if (doc === null && item.syncState === 'synced') return { editable: false, reason: 'text-not-downloaded' };

@@ -323,7 +323,9 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
 
   async function fetchEntities(refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities> {
     if (refs.length === 0) return {};
-    const merged: Required<ReplicaEntities> = { items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [] };
+    const merged: Required<ReplicaEntities> = {
+      items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [],
+    };
     for (let at = 0; at < refs.length; at += REF_CHUNK) {
       const part = await hub.readEntities(refs.slice(at, at + REF_CHUNK));
       for (const key of Object.keys(merged) as Array<keyof Required<ReplicaEntities>>) (merged[key] as unknown[]).push(...(part[key] ?? []));
