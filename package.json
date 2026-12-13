@@ -168,7 +168,7 @@
     "fast-json-patch": "^3.1.1",
     "fast-xml-parser": "^5.11.1",
     "fastest-levenshtein": "^1.0.16",
-    "fastify": "5.12.5",
+    "fastify": "5.12.9",
     "fflate": "^0.8.3",
     "figlet": "^1.11.4",
     "franc-min": "^6.2.0",
