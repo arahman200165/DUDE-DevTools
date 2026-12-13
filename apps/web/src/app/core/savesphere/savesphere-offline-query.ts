@@ -32,7 +32,7 @@ export function collectionScope(collections: readonly SaveSphereCollection[], co
 }
 
 interface ItemFilter {
-  readonly type?: 'note' | 'file' | undefined;
+  readonly type?: 'note' | 'file' | 'bookmark' | 'canvas' | undefined;
   readonly tag?: string | undefined;
   readonly collectionId?: string | undefined;
   readonly includeDescendants?: boolean | undefined;

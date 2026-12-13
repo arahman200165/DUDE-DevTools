@@ -64,16 +64,24 @@ describe('replica documents addressed by doc_id', () => {
     const { replica } = setup();
     replica.applyFeedPage(page([feedEntry(1, 'item', 'c1'), feedEntry(2, 'item', 'n1')]), { items: [hubItem('c1', { type: 'canvas' }), hubItem('n1')] });
     expect(() => replica.appendLocalUpdate('n1', bytesOf(1), { derived: { passages: [], links: [] } })).not.toThrow();
-    expect(() => replica.appendLocalUpdate(canvasDocId('c1'), bytesOf(1), { derived: { passages: [], links: [] } })).toThrow(expect.objectContaining({ code: 'invalid' }));
+    // A canvas derives passages (Milestone 994) but never links; a pdf-annotations layer derives nothing on a replica.
+    expect(() => replica.appendLocalUpdate(canvasDocId('c1'), bytesOf(1), { derived: { passages: [], links: [] } })).not.toThrow();
+    expect(() => replica.appendLocalUpdate(canvasDocId('c1'), bytesOf(9), { derived: { passages: [], links: [{ blockId: 'e1', targetItemId: 'n1' }] } })).toThrow(expect.objectContaining({ code: 'invalid' }));
     expect(() => replica.appendLocalUpdate(canvasDocId('n1'), bytesOf(1))).toThrow(expect.objectContaining({ code: 'not-a-note' }));
     expect(() => replica.appendLocalUpdate('c1', bytesOf(1))).toThrow(expect.objectContaining({ code: 'not-a-note' }));
     expect(() => replica.appendLocalUpdate('bogus:1', bytesOf(1))).toThrow(expect.objectContaining({ code: 'invalid' }));
     expect(() => replica.appendLocalUpdate(canvasDocId('gone'), bytesOf(1))).toThrow(expect.objectContaining({ code: 'unknown-item' }));
     expect(() => replica.appendLocalUpdate(PDF_DOC, bytesOf(1))).toThrow(expect.objectContaining({ code: 'unknown-item' }));
-    // Only a note body has passages: a canvas never marks itself stale, and replaceDerived refuses it.
+    // Only a note body and a canvas have passages: a canvas marks itself stale (listed by doc id) and re-derives; a pdf-annotations layer does neither.
     replica.applyPulledUpdates(canvasDocId('c1'), [{ seq: 1, bytes: bytesOf(1) }], 1);
+    expect(replica.staleDerivedDocs()).toEqual(['canvas:c1']);
+    expect(() => replica.replaceDerived(canvasDocId('c1'), { passages: [], links: [{ blockId: 'e1', targetItemId: 'n1' }] })).toThrow(expect.objectContaining({ code: 'invalid' }));
+    expect(() => replica.replaceDerived(canvasDocId('c1'), { passages: [], links: [] })).not.toThrow();
     expect(replica.staleDerivedDocs()).toEqual([]);
-    expect(() => replica.replaceDerived(canvasDocId('c1'), { passages: [], links: [] })).toThrow(expect.objectContaining({ code: 'invalid' }));
+    withPdf(replica, 20);
+    replica.applyPulledUpdates(PDF_DOC, [{ seq: 1, bytes: bytesOf(7) }], 1);
+    expect(replica.staleDerivedDocs()).toEqual([]);
+    expect(() => replica.replaceDerived(PDF_DOC, { passages: [], links: [] })).toThrow(expect.objectContaining({ code: 'invalid' }));
   });
 });
 

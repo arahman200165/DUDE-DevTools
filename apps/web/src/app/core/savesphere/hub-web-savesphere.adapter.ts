@@ -95,6 +95,7 @@ export function createHubWebSaveSphere(options: HubWebSaveSphereOptions): SaveSp
         return bytes;
       }),
     createItem: (body) => run((c) => c.saveSphereCreateItem(undefined, body)),
+    createCanvas: (body) => run((c) => c.saveSphereCreateCanvas(undefined, body)),
     updateItem: (id, body) => run((c) => c.saveSphereUpdateItem(undefined, id, body)),
     trashItem: (id) => run((c) => c.saveSphereTrashItem(undefined, id)),
     restoreItem: (id) => run((c) => c.saveSphereRestoreItem(undefined, id)),

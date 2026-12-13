@@ -15,5 +15,6 @@ export * from './wet-layer-mapping.js';
 export * from './ink-tool-model.js';
 export * from './convert-to-text.js';
 export * from './canvas-ink-recognition.js';
+export * from './canvas-passages.js';
 export * from './interaction/index.js';
 export * from './cards/index.js';

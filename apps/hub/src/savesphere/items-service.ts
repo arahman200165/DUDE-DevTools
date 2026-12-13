@@ -219,7 +219,7 @@ export interface ItemDocs {
   /** Creates the empty `canvas` document of a new canvas item (Milestone 990). Runs inside the creating transaction; absent, the document is created on first use. */
   ensureCanvasDoc?(itemId: string): number;
   /** Gives a conflict copy the body of its original (a note without a body yet gets an empty one). Runs inside the merging transaction. */
-  copyDoc(fromItemId: string, toItemId: string): void;
+  copyDoc(fromItemId: string, toItemId: string, kind?: 'note-body' | 'canvas'): void;
 }
 
 /** A client instant as the canonical ISO-8601 UTC text (so inbox instants compare as strings), or `invalid`. */
@@ -515,6 +515,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         );
         insertSystemLink(ctx, { kind: 'conflict-of', fromItemId: conflictCopyId, toItemId: id }, at, deviceId);
         if (row.type === 'note') hooks.docs?.()?.copyDoc(id, conflictCopyId);
+        else if (row.type === 'canvas') hooks.docs?.()?.copyDoc(id, conflictCopyId, 'canvas'); // Milestone 994: the copy is a canvas with the original's document
         auditEvent(ctx, { event: 'savesphere.item-conflict-copied', actor, at, dedupeKey: `item.conflict-copied:${conflictCopyId}`, detail: { itemId: id, copyId: conflictCopyId, revision } });
       }
       return { status: copyOf === undefined && changed === 0 ? 'unchanged' : status, item: viewOf(id), ...(conflictCopyId === undefined ? {} : { conflictCopyId }) };

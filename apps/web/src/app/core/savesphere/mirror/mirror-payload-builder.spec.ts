@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DesktopHubResult } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalAttachment, SaveSphereLocalCollection, SaveSphereLocalDoc, SaveSphereLocalItem } from '@dude-devtools/contracts';
 import { createNoteDoc, updateToBase64 } from '@dude-devtools/savesphere-doc';
-import { MirrorPayloadBuilder, notebookChains, replicaDocToBody, type MirrorReplicaPort } from './mirror-payload-builder';
+import { CanvasStore } from '@dude-devtools/savesphere-canvas';
+import { MirrorPayloadBuilder, notebookChains, replicaDocToBody, replicaDocToCanvas, type MirrorReplicaPort } from './mirror-payload-builder';
 
 const ok = <T>(result: T): Promise<DesktopHubResult<T>> => Promise.resolve({ ok: true, result });
 const NOW = '2026-12-09T10:00:00.000Z';
@@ -182,5 +183,41 @@ describe('MirrorPayloadBuilder: canvas items (Milestone 990)', () => {
 
   it('is not mirrored (null) while no canvas reader is wired, so the default build is unchanged', async () => {
     expect(await make(item({ type: 'canvas' as never }), false).builder.build('n1')).toBeNull();
+  });
+});
+
+describe('replicaDocToCanvas (Milestone 994: the default mirror wiring reads a canvas)', () => {
+  function storedCanvas(itemId: string): SaveSphereLocalDoc {
+    const store = new CanvasStore();
+    store.add({ id: 't1', kind: 'text', transform: [10, 10], w: 120, h: 30, text: 'Mirror me </text><script>x</script>' });
+    const snapshot = updateToBase64(Y.encodeStateAsUpdate(store.doc));
+    return { itemId, snapshot, updates: [], pending: [], baseSeq: 0, lastSeq: 0 };
+  }
+
+  it('reads the document BY its canvas doc id and writes the two read-only files (SVG and JSON), escaped', async () => {
+    const readDoc = vi.fn(() => ok(storedCanvas('c1')));
+    const files = await replicaDocToCanvas(() => ({ readDoc } as never))('c1');
+    expect(readDoc).toHaveBeenCalledWith({ itemId: 'c1', docId: 'canvas:c1' });
+    expect(files.svg.startsWith('<svg')).toBe(true);
+    expect(files.svg).toContain('Mirror me');
+    expect(files.svg).not.toContain('<script>');
+    const json = JSON.parse(files.json) as { format: string; readOnly: boolean };
+    expect(json).toMatchObject({ format: 'dude-savesphere-canvas-mirror', readOnly: true });
+  });
+
+  it('an empty or missing canvas document still mirrors as an empty canvas, and an unreadable replica rejects', async () => {
+    const files = await replicaDocToCanvas(() => ({ readDoc: () => ok(null) } as never))('c1');
+    expect(files.svg).toContain('<svg');
+    await expect(replicaDocToCanvas(() => ({ readDoc: () => Promise.resolve({ ok: false, error: { code: 'unavailable', message: 'x' } }) } as never))('c1')).rejects.toThrow('unavailable');
+    await expect(replicaDocToCanvas(() => undefined)('c1')).rejects.toThrow('unavailable');
+  });
+
+  it('the builder, given this reader, builds a canvas payload for a live canvas item and nothing for a trashed one', async () => {
+    const replica = (it: SaveSphereLocalItem) => ({ getItem: vi.fn(() => ok(it)), listCollections: vi.fn(() => ok([])), listAttachments: vi.fn(() => ok([])), readDoc: vi.fn(() => ok(storedCanvas('c1'))) });
+    const make = (it: SaveSphereLocalItem) => new MirrorPayloadBuilder({ replica: () => replica(it) as unknown as MirrorReplicaPort, docToBody: async () => 'never', docToCanvas: replicaDocToCanvas(() => replica(it) as never) });
+    const live = await make(item({ id: 'c1', type: 'canvas' as never })).build('c1');
+    expect(live).toMatchObject({ type: 'canvas', body: '' });
+    expect(live?.canvas?.svg).toContain('Mirror me');
+    expect((await make(item({ id: 'c1', type: 'canvas' as never, trashedAt: NOW })).build('c1'))?.canvas).toBeUndefined();
   });
 });

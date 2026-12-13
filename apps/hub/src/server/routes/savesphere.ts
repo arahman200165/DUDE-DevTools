@@ -130,7 +130,7 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
     if (notes.items.get(id) === undefined) throw new SaveSphereError('not-found', 'That item does not exist.');
   };
 
-  const listQuery = (query: { includeDescendants?: 'true' | 'false'; tag?: string; type?: 'note' | 'file' | 'bookmark'; pinned?: 'true' | 'false'; archived?: 'true' | 'false' | 'any'; trashed?: 'true' | 'false' | 'any'; needsReview?: 'true' | 'false'; sort?: ListItemsQuery['sort']; direction?: 'asc' | 'desc'; limit?: string; cursor?: string; collectionId?: string }): ListItemsQuery => {
+  const listQuery = (query: { includeDescendants?: 'true' | 'false'; tag?: string; type?: 'note' | 'file' | 'bookmark' | 'canvas'; pinned?: 'true' | 'false'; archived?: 'true' | 'false' | 'any'; trashed?: 'true' | 'false' | 'any'; needsReview?: 'true' | 'false'; sort?: ListItemsQuery['sort']; direction?: 'asc' | 'desc'; limit?: string; cursor?: string; collectionId?: string }): ListItemsQuery => {
     const out: ListItemsQuery = {};
     if (query.collectionId !== undefined) out.collectionId = query.collectionId;
     if (query.includeDescendants !== undefined) out.includeDescendants = query.includeDescendants === 'true';

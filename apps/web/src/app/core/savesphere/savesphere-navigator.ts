@@ -41,4 +41,17 @@ export class SaveSphereNavigator {
     if (item !== null) await this.router.navigate(['/savesphere', item.id]);
     else await this.router.navigate(['/savesphere']);
   }
+
+  /** The canvas page of a canvas item (Milestone 994). */
+  async openCanvas(id: string, query: { readonly element?: string } = {}): Promise<void> {
+    await this.router.navigate(['/savesphere', id, 'canvas'], query.element === undefined ? {} : { queryParams: { element: query.element } });
+  }
+
+  /** Creates an empty canvas (the owner chose the command) and opens it. A refusal is worded in the list's own notice. */
+  async createCanvas(): Promise<void> {
+    const store = await this.store();
+    const item = await store.createCanvas();
+    if (item !== null) await this.router.navigate(['/savesphere', item.id, 'canvas']);
+    else await this.router.navigate(['/savesphere']);
+  }
 }

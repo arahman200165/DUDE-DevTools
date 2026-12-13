@@ -5,14 +5,14 @@ import { MirrorDriver, type MirrorPayloadSource } from './mirror-driver';
 import { mergeText3 } from '@dude-devtools/sync';
 import { MirrorIncomingRunner, type IncomingDocs } from './mirror-incoming';
 import { replicaIncomingDocs } from './mirror-incoming-docs';
-import { MirrorPayloadBuilder, replicaDocToBody, replicaDocToSidecars } from './mirror-payload-builder';
+import { MirrorPayloadBuilder, replicaDocToBody, replicaDocToCanvas, replicaDocToSidecars } from './mirror-payload-builder';
 
 /** How the driver reads an item (a seam for specs; the default is the replica-backed builder, which loads Yjs and the document package on its first use). */
 export const MIRROR_PAYLOAD_SOURCE = new InjectionToken<() => MirrorPayloadSource>('DUDE-DevTools mirror payload source', {
   providedIn: 'root',
   factory: () => {
     const platform = inject(PLATFORM_BRIDGE);
-    return () => new MirrorPayloadBuilder({ replica: () => platform.get()?.savesphere, docToBody: replicaDocToBody(() => platform.get()?.savesphere), docToSidecars: replicaDocToSidecars(() => platform.get()?.savesphere) });
+    return () => new MirrorPayloadBuilder({ replica: () => platform.get()?.savesphere, docToBody: replicaDocToBody(() => platform.get()?.savesphere), docToSidecars: replicaDocToSidecars(() => platform.get()?.savesphere), docToCanvas: replicaDocToCanvas(() => platform.get()?.savesphere) });
   },
 });
 

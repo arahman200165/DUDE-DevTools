@@ -259,7 +259,7 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   notes.bindDocs({
     ensureDoc: (itemId) => docs.ensureDoc(itemId),
     ensureCanvasDoc: (itemId) => docs.ensureDoc({ itemId, docId: canvasDocId(itemId) }),
-    copyDoc: (from, to) => { docs.copyDoc(from, to); },
+    copyDoc: (from, to, kind) => { docs.copyDoc(from, to, kind); },
   });
   docs.onApplied((event) => {
     if (event.origin === 'hub-repair') return;

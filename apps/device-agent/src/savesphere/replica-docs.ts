@@ -76,13 +76,14 @@ export interface LocalUpdateResult {
 
 /**
  * Stores one local update (bytes the renderer produced) and queues it for the next push; `derived` replaces the item's passages and links in the same transaction.
- * Only a `note-body` has derived passages and links today (the Hub materializes no other kind's), so `derived` for another kind is refused.
+ * A `note-body` derives passages and links; a `canvas` (Milestone 994) derives passages only (see `writeDerived`). The Hub materializes no `pdf-annotations` passages from the renderer, so `derived`
+ * for that kind is refused.
  */
 export function appendLocalUpdate(ctx: ReplicaContext, ref: string, bytes: Uint8Array, options: { opId?: string; derived?: DerivedData } = {}): LocalUpdateResult {
   const { db } = ctx;
   const address = resolveDoc(ctx, ref);
   const itemId = requireDoc(ctx, address);
-  if (options.derived !== undefined && address.kind !== 'note-body') throw new ReplicaError('invalid', 'Only a note body has derived passages and links.');
+  if (options.derived !== undefined) checkDerivedKind(address, options.derived);
   if (bytes.byteLength > DOC_UPDATE_CEILING_BYTES) throw new ReplicaError('update-too-large', 'One update is at most 256 KiB; split a large change into smaller transactions.');
   if (bytes.byteLength === 0) throw new ReplicaError('invalid', 'An update has bytes.');
   const opId = options.opId ?? ctx.newId();
@@ -101,10 +102,18 @@ export function appendLocalUpdate(ctx: ReplicaContext, ref: string, bytes: Uint8
   return { opId, localId, duplicate: false };
 }
 
+/** The kinds whose passages this device derives from the document itself: a note body (passages and links) and a canvas (passages only). */
+function checkDerivedKind(address: DocAddress, derived: DerivedData): void {
+  if (address.kind !== 'note-body' && address.kind !== 'canvas') throw new ReplicaError('invalid', 'Only a note body or a canvas has derived passages.');
+  // A canvas has no wikilinks: the Hub materializes none for it, and its cards link by item through the Hub's link rows, so a replica never invents local links for one.
+  if (address.kind === 'canvas' && derived.links.length > 0) throw new ReplicaError('invalid', 'A canvas has derived passages only, no links.');
+}
+
 function writeDerived(ctx: ReplicaContext, itemId: string, docId: string, derived: DerivedData): void {
   const { db } = ctx;
   if (derived.passages.length > DERIVED_LIMITS.passages || derived.links.length > DERIVED_LIMITS.links) throw new ReplicaError('limit', 'Too many passages or links for one document.');
-  // Only the rows this device derived from the body: the Hub-fed derived passages (`origin = 'feed'`, Milestone 988) belong to the feed.
+  // Only the rows this device derived from the document: the Hub-fed derived passages (`origin = 'feed'`, Milestone 988) belong to the feed. A canvas has no note body, so for it every `doc`
+  // row of the item is the canvas's own (a note body and a canvas never share an item: the kind follows the item type).
   db.prepare("DELETE FROM passages WHERE item_id = ? AND origin = 'doc'").run(itemId);
   const insert = db.prepare('INSERT INTO passages(item_id, block_id, kind, text) VALUES(?, ?, ?, ?)');
   for (const p of derived.passages) {
@@ -121,18 +130,23 @@ function writeDerived(ctx: ReplicaContext, itemId: string, docId: string, derive
   db.prepare('UPDATE docs SET derived_stale = 0 WHERE doc_id = ?').run(docId);
 }
 
-/** The renderer re-derived the item's passages and links after applying remote updates (or opening the document). Note bodies only. */
+/** The renderer re-derived the item's passages (and, for a note body, links) after applying remote updates (or opening the document). Note bodies and canvases. */
 export function replaceDerived(ctx: ReplicaContext, ref: string, derived: DerivedData): void {
   const address = resolveDoc(ctx, ref);
-  if (address.kind !== 'note-body') throw new ReplicaError('invalid', 'Only a note body has derived passages and links.');
+  checkDerivedKind(address, derived);
   const itemId = requireDoc(ctx, address);
   transaction(ctx.db, () => writeDerived(ctx, itemId, address.docId, derived));
   ctx.emit({ kind: 'doc', itemId, docId: address.docId });
 }
 
-/** Notes whose log moved since anyone derived their passages (item ids: only a note body has passages). */
+/**
+ * Documents whose log moved since anyone derived their passages: a note body by its item id (the stable alias, unchanged) and a canvas by its `doc_id` (`canvas:<itemId>`, Milestone 994), which
+ * the renderer hands back as the `docId` of `setDerived`. Only these two kinds have passages derived on a replica.
+ */
 export function staleDerivedDocs(ctx: ReplicaContext): string[] {
-  return allRows<{ item_id: string }>(ctx.db.prepare("SELECT item_id FROM docs WHERE derived_stale = 1 AND kind = 'note-body' ORDER BY item_id")).map((r) => r.item_id);
+  return allRows<{ doc_id: string; item_id: string; kind: DocKind }>(
+    ctx.db.prepare("SELECT doc_id, item_id, kind FROM docs WHERE derived_stale = 1 AND kind IN ('note-body', 'canvas') AND item_id IS NOT NULL ORDER BY kind, item_id"),
+  ).map((r) => (r.kind === 'canvas' ? r.doc_id : r.item_id));
 }
 
 export interface PulledUpdate {
@@ -168,9 +182,9 @@ export function applyPulledUpdates(ctx: ReplicaContext, ref: string, updates: re
       out.appended++;
     }
     out.lastSeq = last;
-    // Only a note body has passages to re-derive.
+    // Only a note body and a canvas have passages to re-derive.
     db.prepare(
-      `UPDATE docs SET last_seq = ?, remote_seq = MAX(remote_seq, ?), derived_stale = CASE WHEN ? > 0 AND kind = 'note-body' THEN 1 ELSE derived_stale END, last_error = NULL, updated_at = ? WHERE doc_id = ?`,
+      `UPDATE docs SET last_seq = ?, remote_seq = MAX(remote_seq, ?), derived_stale = CASE WHEN ? > 0 AND kind IN ('note-body', 'canvas') THEN 1 ELSE derived_stale END, last_error = NULL, updated_at = ? WHERE doc_id = ?`,
     ).run(last, Math.max(last, hubLastSeq ?? 0), out.appended, isoNow(ctx), address.docId);
     return out;
   });
@@ -193,7 +207,7 @@ export function applyDocSnapshot(ctx: ReplicaContext, ref: string, bytes: Uint8A
     if (seq < doc.base_seq) throw new ReplicaError('stale-snapshot', 'The snapshot is older than this device\'s base.');
     db.prepare('DELETE FROM doc_updates WHERE doc_id = ? AND seq <= ?').run(address.docId, seq);
     const lastKept = getRow<{ s: number | null }>(db.prepare('SELECT MAX(seq) AS s FROM doc_updates WHERE doc_id = ?'), address.docId)?.s ?? null;
-    db.prepare('UPDATE docs SET base_seq = ?, snapshot = ?, last_seq = ?, remote_seq = MAX(remote_seq, ?), derived_stale = CASE WHEN kind = \'note-body\' THEN 1 ELSE derived_stale END, last_error = NULL, updated_at = ? WHERE doc_id = ?')
+    db.prepare('UPDATE docs SET base_seq = ?, snapshot = ?, last_seq = ?, remote_seq = MAX(remote_seq, ?), derived_stale = CASE WHEN kind IN (\'note-body\', \'canvas\') THEN 1 ELSE derived_stale END, last_error = NULL, updated_at = ? WHERE doc_id = ?')
       .run(seq, bytes, Math.max(seq, lastKept ?? 0), seq, isoNow(ctx), address.docId);
   });
   ctx.emit({ kind: 'doc', itemId, docId: address.docId });

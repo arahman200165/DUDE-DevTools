@@ -7,6 +7,7 @@ import {
   cardItemId,
   InteractionController,
   canvasErrorMessage,
+  canvasSnapshot,
   convertSelectedInk,
   type CanvasRecognizer,
   type ControllerEvent,
@@ -22,7 +23,22 @@ import { AppearanceService } from '../../../core/appearance/appearance.service';
 import { CanvasCardAdderRegistry } from '../../../core/savesphere/canvas/canvas-card-adder';
 import { ITEM_DRAG_MIME, decodeItemDrag, isItemDrag } from '../../../core/savesphere/canvas/card-drag';
 import { SaveSphereCanvasCards, type CardPreviewSession } from '../../../core/savesphere/canvas/savesphere-canvas-cards.service';
+import {
+  EXPORT_IMAGE_LIMITS,
+  buildCanvasPngRequest,
+  buildCanvasSvg,
+  bytesToBase64,
+  canvasExportFileName,
+  collectImageDataUris,
+  exportImageShas,
+  exportTargetOf,
+  rasterizeCanvasPng,
+  type CanvasExportFormat,
+  type CanvasExportInputs,
+  type CanvasExportTarget,
+} from '../../../core/savesphere/canvas/canvas-export';
 import { SaveSphereCanvasSession, canvasConnectionNotice } from '../../../core/savesphere/canvas/savesphere-canvas-session';
+import { downloadFile } from '../../../shared/utils/download-file';
 import { SaveSphereNavigator } from '../../../core/savesphere/savesphere-navigator';
 import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { SaveSphereItemPicker } from '../savesphere-item-picker/savesphere-item-picker';
@@ -109,6 +125,10 @@ export class SaveSphereCanvasViewComponent {
   readonly itemId = input.required<string>();
   /** The item is in the trash: the canvas is view only. */
   readonly trashed = input(false);
+  /** The item's title: the name of an exported file is made from it (sanitised). */
+  readonly title = input('');
+  /** A search result's jump (Milestone 994): the element to centre and select once the canvas has its state. Already read strictly by the page (`canvasJumpFromQuery`); never text. */
+  readonly jumpTo = input<string | null>(null);
 
   private readonly transport = inject(SAVESPHERE_DOC_TRANSPORT);
   private readonly appearance = inject(AppearanceService);
@@ -181,6 +201,10 @@ export class SaveSphereCanvasViewComponent {
   protected readonly activeDescendant = signal<string | null>(null);
   protected readonly activeStop = signal<string | null>(null);
   protected readonly shortcuts = shortcutGroups();
+  /** What the export buttons act on: the one selected frame, else the whole canvas (Milestone 994). */
+  protected readonly exportTarget = signal<CanvasExportTarget>({ frameId: null, frameTitle: null });
+  protected readonly exporting = signal<CanvasExportFormat | null>(null);
+  private jumpedTo: string | null = null;
 
   /** The canvas may be changed: the Hub link is live, nothing the Hub refused is waiting, and the item is not in the trash. */
   protected readonly writable = computed(() => this.writableState() && !this.trashed());
@@ -230,6 +254,13 @@ export class SaveSphereCanvasViewComponent {
           if (this.controller && this.controller.tool !== 'select' && this.controller.tool !== 'hand') this.controller.setTool('select');
         }
         this.view?.invalidateOverlay();
+      });
+    });
+    // A new jump (the same canvas opened from another search result) is applied once the canvas has its state
+    effect(() => {
+      this.jumpTo();
+      untracked(() => {
+        if (this.session?.synced()) this.applyJump();
       });
     });
     inject(DestroyRef).onDestroy(() => this.teardown());
@@ -400,12 +431,69 @@ export class SaveSphereCanvasViewComponent {
             fitted = true;
             view.fit();
           }
+          if (synced) this.applyJump();
         });
       },
       { injector: this.injector },
     );
     this.teardowns.push(() => watch.destroy());
   }
+
+  /** Centres and selects the element a search result named, once (again when the jump changes). A missing element says so and leaves the canvas fitted. */
+  private applyJump(): void {
+    const id = this.jumpTo();
+    const view = this.view;
+    const session = this.session;
+    const controller = this.controller;
+    if (id === null || id === this.jumpedTo || view === null || session === null || controller === null) return;
+    this.jumpedTo = id;
+    const bounds = session.store.bounds(id);
+    if (bounds === undefined) {
+      this.showNotice('That element is no longer on this canvas.', false);
+      return;
+    }
+    view.fitBounds(bounds, { padding: 96, maxZoom: 1.5 });
+    controller.select([id]);
+    this.announcement.set('Showing the matching element.');
+  }
+
+  // ---------------------------------------------------------------------------------------------------- export
+
+  private exportInputs(): CanvasExportInputs | null {
+    const session = this.session;
+    if (session === null) return null;
+    const cache = this.cardSession?.cache;
+    return { snapshot: canvasSnapshot(session.store), target: this.exportTarget(), ...(cache === undefined ? {} : { cardPreview: (_id: string, el: Parameters<typeof cache.peekCard>[0]) => cache.peekCard(el) }) };
+  }
+
+  /** Saves the canvas (or the selected frame) as an SVG or a PNG through the shared download. Nothing leaves the browser; the file is built from this canvas's own document. */
+  protected async exportAs(format: CanvasExportFormat): Promise<void> {
+    if (this.exporting() !== null) return;
+    const base = this.exportInputs();
+    if (base === null) return;
+    this.exporting.set(format);
+    try {
+      const shas = exportImageShas(base.snapshot, base.target);
+      const urls = this.urlCache;
+      const images = urls === null || shas.length === 0
+        ? undefined
+        : await collectImageDataUris(shas, async (sha) => (await fetch(await urls.resolve(sha))).blob(), bytesToBase64);
+      const inputs: CanvasExportInputs = images === undefined ? base : { ...base, images };
+      const name = canvasExportFileName(this.title(), format, inputs.target.frameTitle);
+      if (format === 'svg') downloadFile(new TextEncoder().encode(buildCanvasSvg(inputs)), name, 'image/svg+xml');
+      else {
+        const request = buildCanvasPngRequest(inputs);
+        downloadFile(await rasterizeCanvasPng(request), name, 'image/png');
+        if (request.reduced) this.showNotice('The PNG was made smaller than asked to stay within the size limit. The SVG has no limit.', false);
+      }
+    } catch (error) {
+      this.showNotice(error instanceof CanvasError ? canvasErrorMessage(error).text : format === 'png' ? 'The PNG could not be made here. Try Export SVG.' : 'The file could not be made.', false);
+    } finally {
+      this.exporting.set(null);
+    }
+  }
+
+  protected readonly exportLimitsNote = `Images over ${Math.round(EXPORT_IMAGE_LIMITS.perImageBytes / (1024 * 1024))} MiB stay placeholders in an export.`;
 
   /** The ink tool: loaded with its own small chunk (the shared ink tool state, the wet layer and the pen tracker), registered on the controller like any tool. */
   private async startInk(view: CanvasView, controller: InteractionController, history: CanvasHistory): Promise<void> {
@@ -453,6 +541,7 @@ export class SaveSphereCanvasViewComponent {
     switch (e.type) {
       case 'selection':
         this.selectionCount.set(e.ids.length);
+        this.exportTarget.set(this.session === null ? { frameId: null, frameTitle: null } : exportTargetOf(e.ids, (id) => this.session!.store.get(id), (el) => (typeof el.style?.title === 'string' && el.style.title !== '' ? el.style.title : null)));
         this.selectionInk.set(this.session ? e.ids.filter((id) => this.session!.store.get(id)?.kind === 'ink').length : 0);
         this.queueA11y();
         return;

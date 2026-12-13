@@ -19,6 +19,9 @@
         >
           New note
         </button>
+        @if (store.canCreateCanvas) {
+          <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-new-canvas" [disabled]="creating() || store.offline()" (click)="newCanvas()">New canvas</button>
+        }
         <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-new-file" [disabled]="store.offline() || !store.canUploadFiles" [attr.title]="store.canUploadFiles ? null : 'Adding files needs the Hub: open DUDE-DevTools from your Hub in a browser.'" (click)="fileInput.click()">New file item…</button>
         <input #fileInput type="file" multiple hidden tabindex="-1" aria-label="Choose files to create file items from" (change)="pickFiles($event)" />
       </div>
@@ -90,6 +93,7 @@
         <option value="any">All types</option>
         <option value="note">Notes</option>
         <option value="file">Files</option>
+        <option value="canvas">Canvases</option>
       </select>
 
       <select class="dude-input max-w-48" aria-label="Filter by tag" (change)="onTag($event)">

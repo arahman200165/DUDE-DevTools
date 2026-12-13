@@ -581,7 +581,7 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     'savesphere.items.trash': (p) => local(() => need().trashItem(p.itemId)),
     'savesphere.items.restore': (p) => local(() => need().restoreItem(p.itemId)),
     'savesphere.doc.read': (p) => {
-      const doc = need().materializeDoc(p.itemId);
+      const doc = need().materializeDoc(p.docId ?? p.itemId);
       if (doc === null) return null;
       let total = doc.snapshot?.byteLength ?? 0;
       for (const u of doc.updates) total += u.bytes.byteLength;
@@ -594,10 +594,10 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     },
     'savesphere.doc.append': (p) => {
       const r = need();
-      const stored = local(() => r.appendLocalUpdate(p.itemId, fromBase64(p.update), { opId: p.opId, derived: p.derived }));
+      const stored = local(() => r.appendLocalUpdate(p.docId ?? p.itemId, fromBase64(p.update), { opId: p.opId, derived: p.derived }));
       return { opId: stored.opId, duplicate: stored.duplicate, save: r.itemSaveStates([p.itemId])[0] };
     },
-    'savesphere.doc.setDerived': (p) => { local(() => need().replaceDerived(p.itemId, p.derived)); return { ok: true as const }; },
+    'savesphere.doc.setDerived': (p) => { local(() => need().replaceDerived(p.docId ?? p.itemId, p.derived)); return { ok: true as const }; },
     'savesphere.doc.stale': () => ({ itemIds: need().staleDerivedDocs() }),
     'savesphere.saveStates': (p) => need().itemSaveStates(p.itemIds),
     'savesphere.ops.list': (p) => need().listOps(p.states).map((o) => ({

@@ -45,13 +45,13 @@ const VALID = {
   editItem: { channel: 'dude:savesphere:items:edit', method: 'savesphere.items.edit', args: [{ itemId: 'n1', patch: { pinned: true } }], params: { itemId: 'n1', patch: { pinned: true } }, invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', patch: {} }], [{ itemId: 'n1', patch: { type: 'file' } }], [{ itemId: 'n1', patch: { title: 5 } }]] },
   trashItem: { channel: 'dude:savesphere:items:trash', method: 'savesphere.items.trash', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: '../x' }], [{ itemId: 'n1' }, 1]] },
   restoreItem: { channel: 'dude:savesphere:items:restore', method: 'savesphere.items.restore', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: '' }]] },
-  readDoc: { channel: 'dude:savesphere:doc:read', method: 'savesphere.doc.read', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: 'n1/../x' }]] },
+  readDoc: { channel: 'dude:savesphere:doc:read', method: 'savesphere.doc.read', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: 'n1/../x' }], [{ itemId: 'c1', docId: 'canvas:c2' }], [{ itemId: 'c1', docId: 'pdf-annotations:c1' }], [{ docId: 'canvas:c1' }]] },
   appendDocUpdate: {
     channel: 'dude:savesphere:doc:append', method: 'savesphere.doc.append', args: [{ itemId: 'n1', update: b64(10), opId: 'op-1' }], params: { itemId: 'n1', update: b64(10), opId: 'op-1' },
-    invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', update: '' }], [{ itemId: 'n1', update: 'not base64!' }], [{ itemId: 'n1', update: b64(256 * 1024 + 1) }], [{ itemId: 'n1', update: b64(1), opId: '../x' }],
+    invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', docId: 'note-body:n1', update: b64(1) }], [{ itemId: 'n1', update: '' }], [{ itemId: 'n1', update: 'not base64!' }], [{ itemId: 'n1', update: b64(256 * 1024 + 1) }], [{ itemId: 'n1', update: b64(1), opId: '../x' }],
       [{ itemId: 'n1', update: b64(1), derived: { passages: [], links: [{}] } }], [{ itemId: 'n1', update: b64(1), derived: { passages: Array.from({ length: 10_001 }, () => ({ blockId: 'b', kind: 'p', text: 't' })), links: [] } }]],
   },
-  setDerived: { channel: 'dude:savesphere:doc:setDerived', method: 'savesphere.doc.setDerived', args: [{ itemId: 'n1', derived: { passages: [], links: [] } }], params: { itemId: 'n1', derived: { passages: [], links: [] } }, invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', derived: {} }]] },
+  setDerived: { channel: 'dude:savesphere:doc:setDerived', method: 'savesphere.doc.setDerived', args: [{ itemId: 'n1', derived: { passages: [], links: [] } }], params: { itemId: 'n1', derived: { passages: [], links: [] } }, invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', derived: {} }], [{ itemId: 'n1', docId: 'canvas:n2', derived: { passages: [], links: [] } }]] },
   listStaleDerived: { channel: 'dude:savesphere:doc:stale', method: 'savesphere.doc.stale', args: [], params: {}, invalid: [[{}]] },
   getSaveStates: { channel: 'dude:savesphere:saveStates', method: 'savesphere.saveStates', args: [{ itemIds: ['n1'] }], params: { itemIds: ['n1'] }, invalid: [[], [{ itemIds: [] }], [{ itemIds: ['../x'] }], [{ itemIds: Array.from({ length: 201 }, (_, i) => `i${i}`) }]] },
   listOps: { channel: 'dude:savesphere:ops:list', method: 'savesphere.ops.list', args: [{ states: ['rejected'] }], params: { states: ['rejected'] }, invalid: [[], [{ states: [] }], [{ states: ['done'] }]] },
@@ -134,6 +134,17 @@ describe('savesphere bridge', () => {
     expect(ctx.calls).toHaveLength(1);
     expect(ctx.calls[0].method).toBe(v.method);
     expect(ctx.calls[0].params).toEqual(v.params);
+  });
+
+  it.each([
+    ['doc.read', 'dude:savesphere:doc:read', 'savesphere.doc.read', { itemId: 'c1', docId: 'canvas:c1' }],
+    ['doc.append', 'dude:savesphere:doc:append', 'savesphere.doc.append', { itemId: 'c1', docId: 'canvas:c1', update: b64(10), derived: { passages: [{ blockId: 'el1', kind: 'ink', text: 'hi' }], links: [] } }],
+    ['doc.setDerived', 'dude:savesphere:doc:setDerived', 'savesphere.doc.setDerived', { itemId: 'c1', docId: 'canvas:c1', derived: { passages: [], links: [] } }],
+  ])('%s forwards a canvas docId of the same item to the agent (Milestone 994)', async (_name, channel, method, payload) => {
+    expect(await call(channel, own, payload)).toEqual({ ok: true, result: { ok: true } });
+    expect(ctx.calls).toHaveLength(1);
+    expect(ctx.calls[0].method).toBe(method);
+    expect(ctx.calls[0].params).toEqual(payload);
   });
 
   it('gives the long methods a longer timeout than the default and leaves the rest alone', async () => {

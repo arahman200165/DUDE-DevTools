@@ -2,6 +2,7 @@ import type {
   DesktopHubResult, DesktopMirrorPushCanvas, DesktopMirrorPushInkSidecar, DesktopMirrorPushNotebook, DesktopMirrorPushPayload, DesktopSaveSphereBridge,
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalCollection } from '@dude-devtools/contracts';
+import { canvasDocId } from '@dude-devtools/savesphere';
 import type { MirrorPayloadSource } from './mirror-driver';
 import type { ReplicaDocIo } from '../replica-doc-applier';
 
@@ -23,8 +24,8 @@ export interface MirrorPayloadBuilderOptions {
   /** Optional: the SVG sidecars of a note. Without it a push carries none (the external-editor copy has no ink folder). */
   readonly docToSidecars?: MirrorDocToSidecars;
   /**
-   * Optional: the files of a canvas item. Without it a canvas is not mirrored (`build` answers null): the replica bridge does not hand the renderer a canvas document yet (`savesphere.doc.read` is by item, the note
-   * body; the canvas surfaces arrive with Milestone 994), so the default wiring leaves this out and a canvas appears in the mirror once a reader is supplied.
+   * Optional: the files of a canvas item. Without it a canvas is not mirrored (`build` answers null). The default wiring supplies `replicaDocToCanvas` (Milestone 994: the replica bridge reads a document by
+   * `docId`, so the renderer can rebuild a canvas), so a canvas now reaches the folder mirror as its two read-only files.
    */
   readonly docToCanvas?: MirrorDocToCanvas;
   /** The collection tree is read once and reused for this long, so a first pass over thousands of notes does not ask for it each time. Default 2000. */
@@ -113,6 +114,8 @@ export interface ReplicaDocLoaders {
   readonly applier: () => Promise<typeof import('../replica-doc-applier')>;
   readonly markdown: () => Promise<typeof import('@dude-devtools/savesphere-doc/markdown')>;
   readonly doc: () => Promise<typeof import('@dude-devtools/savesphere-doc/ink')>;
+  /** The portable canvas package (root entry: no DOM, no engine), loaded on demand with Yjs. */
+  readonly canvas: () => Promise<typeof import('@dude-devtools/savesphere-canvas')>;
 }
 
 /** The default `docToSidecars`: the same read-only rebuild as `replicaDocToBody`, rendered with `inkSidecarsOf` (savesphere-ink, loaded on demand with the document package). */
@@ -130,7 +133,29 @@ export function replicaDocToSidecars(io: () => ReplicaDocIo | undefined, loaders
   };
 }
 
+/**
+ * The default `docToCanvas` (Milestone 994): rebuilds the canvas's Y.Doc from the replica's opaque bytes BY `docId` (`canvas:<itemId>`, read-only: no repair, nothing appended) and writes the two mirror files with
+ * `canvasMirrorFiles` (an opaque white SVG and the versioned JSON sidecar; no ink bytes and no card titles in the JSON). Yjs and the canvas package load on the first call, in their own chunk.
+ */
+export function replicaDocToCanvas(io: () => ReplicaDocIo | undefined, loaders: ReplicaDocLoaders = DEFAULT_LOADERS): MirrorDocToCanvas {
+  return async (itemId) => {
+    const bridge = io();
+    if (bridge === undefined) throw new Error('unavailable');
+    const [{ ReplicaDocApplier }, { CanvasStore, canvasMirrorFiles, canvasSnapshot }] = await Promise.all([loaders.applier(), loaders.canvas()]);
+    const applier = await ReplicaDocApplier.open(bridge, itemId, { repair: false, docId: canvasDocId(itemId) });
+    const store = new CanvasStore(applier.doc);
+    try {
+      const files = canvasMirrorFiles(canvasSnapshot(store));
+      return { svg: files.svg, json: files.json };
+    } finally {
+      store.dispose();
+      applier.dispose();
+    }
+  };
+}
+
 const DEFAULT_LOADERS: ReplicaDocLoaders = {
+  canvas: () => import('@dude-devtools/savesphere-canvas'),
   applier: () => import('../replica-doc-applier'),
   markdown: () => import('@dude-devtools/savesphere-doc/markdown'),
   doc: () => import('@dude-devtools/savesphere-doc/ink'),

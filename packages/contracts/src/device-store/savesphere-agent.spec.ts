@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_METHODS, isAgentMethod, parseAgentEvent } from './agent-protocol.js';
 import {
-  SAVESPHERE_AGENT_METHODS, SAVESPHERE_CHANGE_ITEMS_MAX, SAVESPHERE_METHODS, SAVESPHERE_UPDATE_MAX_BYTES, isSaveSphereAgentMethod, saveSphereBase64Size,
+  SAVESPHERE_AGENT_METHODS, SAVESPHERE_CHANGE_ITEMS_MAX, isSaveSphereCanvasDocRef, SAVESPHERE_METHODS, SAVESPHERE_UPDATE_MAX_BYTES, isSaveSphereAgentMethod, saveSphereBase64Size,
 } from './savesphere-agent.js';
 import type { SaveSphereAgentMethod } from './savesphere-agent.js';
 
@@ -133,6 +133,90 @@ describe('strict parameters', () => {
     refused('savesphere.doc.setDerived', derived({ passages: [], links: [{ ...link, targetItemId: '../x' }] }));
     refused('savesphere.doc.setDerived', derived({ passages: [], links: [{ ...link, label: '' }] }));
     refused('savesphere.doc.append', { itemId: 'a', update: b64(3), derived: { passages: [], links: [{ blockId: 'b' }] } });
+  });
+});
+
+describe('the canvas type in list and search filters (Milestone 994)', () => {
+  it('accepts canvas beside note, file and bookmark, and still refuses a vault type', () => {
+    for (const type of ['note', 'file', 'bookmark', 'canvas']) {
+      expect(ok('savesphere.items.list', { filter: { type } })).toEqual({ filter: { type } });
+      expect(ok('savesphere.items.search', { q: 'x', options: { type } })).toEqual({ q: 'x', options: { type } });
+    }
+    for (const type of ['credential', 'secure-note', 'id-record', 'Canvas', '', 5]) {
+      refused('savesphere.items.list', { filter: { type } });
+      refused('savesphere.items.search', { q: 'x', options: { type } });
+    }
+  });
+});
+
+describe('the canvas doc id beside the item id (Milestone 994)', () => {
+  const update = b64(3);
+  const derived = { passages: [{ blockId: 'el1', kind: 'ink', text: 'hello' }], links: [] };
+  const goodCalls = (docId: unknown): Array<[SaveSphereAgentMethod, unknown]> => [
+    ['savesphere.doc.read', { itemId: 'c1', docId }],
+    ['savesphere.doc.append', { itemId: 'c1', docId, update, opId: 'op-1', derived }],
+    ['savesphere.doc.setDerived', { itemId: 'c1', docId, derived }],
+  ];
+
+  it('accepts canvas:<itemId> of the same item and passes it through; the item id alone is the note-body alias', () => {
+    for (const [method, value] of goodCalls('canvas:c1')) expect((ok(method, value) as { docId?: string }).docId).toBe('canvas:c1');
+    expect(ok('savesphere.doc.read', { itemId: 'c1' })).toEqual({ itemId: 'c1' });
+    expect(ok('savesphere.doc.read', { itemId: 'c1', docId: undefined })).toEqual({ itemId: 'c1' });
+    expect('docId' in (ok('savesphere.doc.setDerived', { itemId: 'c1', derived }) as object)).toBe(false);
+    expect('docId' in (ok('savesphere.doc.append', { itemId: 'c1', update }) as object)).toBe(false);
+    expect(ok('savesphere.doc.read', { itemId: 'a'.repeat(64), docId: `canvas:${'a'.repeat(64)}` })).toBeTruthy();
+  });
+
+  it.each([
+    ['another item', 'canvas:c2'], ['another kind', 'pdf-annotations:att1:abc'], ['a pdf-annotations id of the item', 'pdf-annotations:c1'], ['the note-body alias as a doc id', 'c1'],
+    ['a note-body prefix', 'note-body:c1'], ['an unknown kind', 'whiteboard:c1'], ['an empty id', ''], ['an empty item part', 'canvas:'], ['a prefix only', 'canvas'], ['upper-case kind', 'CANVAS:c1'],
+    ['a trailing colon', 'canvas:c1:'], ['a suffix', 'canvas:c1x'], ['a path', 'canvas:../c1'], ['a space', 'canvas: c1'], ['a NUL', 'canvas:c1\u0000'], ['a newline', 'canvas:c1\n'],
+    ['a long id', `canvas:${'c'.repeat(65)}`], ['a number', 5], ['null', null], ['an object', { toString: () => 'canvas:c1' }], ['an array', ['canvas:c1']], ['a boolean', true],
+  ])('refuses a docId that is %s', (_name, docId) => {
+    for (const [method, value] of goodCalls(docId)) refused(method, value);
+  });
+
+  it('refuses a docId without an item id, in any method that does not take one, and keeps the closed grammar', () => {
+    refused('savesphere.doc.read', { docId: 'canvas:c1' });
+    refused('savesphere.doc.read', { itemId: 'c1', docId: 'canvas:c1', extra: 1 });
+    refused('savesphere.doc.append', { docId: 'canvas:c1', update });
+    refused('savesphere.items.get', { itemId: 'c1', docId: 'canvas:c1' });
+    refused('savesphere.items.trash', { itemId: 'c1', docId: 'canvas:c1' });
+    refused('savesphere.doc.stale', { docId: 'canvas:c1' });
+    expect(isSaveSphereCanvasDocRef('c1', 'canvas:c1')).toBe(true);
+    expect(isSaveSphereCanvasDocRef('c1', 'canvas:c2')).toBe(false);
+  });
+
+  it('survives seeded mutation: a docId either parses as canvas:<itemId> or the call is refused, and nothing throws', () => {
+    let a = 0x994 >>> 0;
+    const rand = (): number => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pool: unknown[] = [
+      'canvas:c1', 'canvas:c2', 'c1', '', 'canvas:', ':c1', 'canvas::c1', 'canvas:c1/', 'canvas:' + 'x'.repeat(5000), 'pdf-annotations:c1:c1', 'CANVAS:c1', 'canvas:c1\u0000',
+      NaN, 0, -0, 1n, null, undefined, true, [], {}, ['canvas:c1'], Symbol('s'), () => 1, new Uint8Array(4), Object.create(null) as object, JSON.parse('{"__proto__":{"docId":"canvas:c1"}}') as object,
+    ];
+    const keys = ['docId', 'docid', 'doc_id', 'doc', 'itemId', 'update', 'opId', 'derived', '__proto__x', 'constructor'];
+    const methods: SaveSphereAgentMethod[] = ['savesphere.doc.read', 'savesphere.doc.append', 'savesphere.doc.setDerived'];
+    const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
+    for (let i = 0; i < 1500; i++) {
+      const method = pick(methods);
+      const base: Record<string, unknown> = { itemId: pick(['c1', 'c2', 'a'.repeat(64), '../x']), docId: pick(pool) };
+      if (method === 'savesphere.doc.append') base['update'] = pick([update, '', 'abc', b64(SAVESPHERE_UPDATE_MAX_BYTES + 1)]);
+      if (method !== 'savesphere.doc.read') base['derived'] = pick([derived, { passages: [], links: [] }, {}, null]);
+      for (let m = 0; m < Math.floor(rand() * 3); m++) base[pick(keys)] = pick(pool);
+      let result: { ok: boolean; params?: unknown } | undefined;
+      expect(() => { result = parse(method, base); }).not.toThrow();
+      if (result!.ok) {
+        const params = result!.params as { itemId: string; docId?: string };
+        expect(Object.keys(params).every((k) => ['itemId', 'docId', 'update', 'opId', 'derived'].includes(k))).toBe(true);
+        if (params.docId !== undefined) expect(params.docId).toBe(`canvas:${params.itemId}`);
+      }
+    }
+    expect(({} as Record<string, unknown>)['docId']).toBeUndefined();
   });
 });
 

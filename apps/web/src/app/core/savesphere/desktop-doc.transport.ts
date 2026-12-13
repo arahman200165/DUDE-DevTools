@@ -5,7 +5,7 @@ import { COLLAB_FRAME_SYNC, decodeFrame, encodeFrame } from '@dude-devtools/coll
 import type { SaveSphereDocErrorCode } from '@dude-devtools/contracts/hub';
 import type { DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalChange, SaveSphereLocalItemSave } from '@dude-devtools/contracts';
-import { ReplicaDocApplier, type ReplicaApplyFailure, type ReplicaDocIo } from './replica-doc-applier';
+import { ReplicaDocApplier, canvasDocIdOf, type ReplicaApplyFailure, type ReplicaDocIo } from './replica-doc-applier';
 import type { SaveSphereDocLink, SaveSphereDocLinkControl, SaveSphereDocLinkEvents, SaveSphereDocTransport } from './savesphere-doc-transport';
 import { saveStatusFromReplica } from './savesphere-replica-map';
 
@@ -59,12 +59,13 @@ class DesktopDocLink implements SaveSphereDocLink {
     if (this.stopped) return;
     if (message.type === 'open') {
       this.channel = message.channel;
-      // The replica holds an item's note body only: a `pdf-annotations` layer is refused here rather than opened as the wrong document (Milestone 978).
-      if (message.doc !== undefined) {
+      // The replica opens an item's note body and its canvas (`canvas:<itemId>` of the same item, Milestone 994). A `pdf-annotations` layer, a canvas id of another item and any other
+      // document id are refused here rather than opened as the wrong document (Milestone 978).
+      if (message.doc !== undefined && message.doc !== canvasDocIdOf(message.item)) {
         this.refuseOpen(message.channel, 'unavailable');
         return;
       }
-      void this.open(message.item);
+      void this.open(message.item, message.doc);
     } else {
       this.close();
     }
@@ -87,7 +88,7 @@ class DesktopDocLink implements SaveSphereDocLink {
 
   // ---- open and close ---------------------------------------------------------------------------------------------------------------------------------
 
-  private async open(itemId: string): Promise<void> {
+  private async open(itemId: string, docId?: string): Promise<void> {
     this.close();
     const ticket = ++this.opening;
     const bridge = this.deps.bridge();
@@ -101,11 +102,13 @@ class DesktopDocLink implements SaveSphereDocLink {
       if (ticket !== this.opening || this.stopped) return;
       if (!item.ok) return this.refuseOpen(channel, 'unavailable');
       if (item.result === null) return this.refuseOpen(channel, 'not-found');
-      if (item.result.type !== 'note' && item.result.type !== 'bookmark') return this.refuseOpen(channel, 'unsupported-type');
+      // A canvas document belongs to a canvas item (never a note, whose id with a canvas card is not this document) and a note body to a note or bookmark.
+      if (docId === undefined ? item.result.type !== 'note' && item.result.type !== 'bookmark' : item.result.type !== 'canvas') return this.refuseOpen(channel, 'unsupported-type');
       const io: ReplicaDocIo = bridge;
       const applier = await ReplicaDocApplier.open(io, itemId, {
-        // A trashed note is shown and never touched (PD-162 note: the repair would read as an edit to a deleted item).
+        // A trashed note is shown and never touched (PD-162 note: the repair would read as an edit to a deleted item). A canvas has no block-ID repair.
         repair: item.result.trashedAt === null,
+        ...(docId === undefined ? {} : { docId }),
         events: {
           remote: (update) => this.relay(update),
           saved: (save) => this.reportSave(save),
@@ -120,7 +123,7 @@ class DesktopDocLink implements SaveSphereDocLink {
       this.seq = applier.lastSeq;
       this.failed = false;
       this.unsubscribe = bridge.onChanged((change) => this.onChanged(change));
-      this.events.control({ type: 'opened', channel, item: itemId, seq: this.seq });
+      this.events.control({ type: 'opened', channel, item: itemId, ...(docId === undefined ? {} : { doc: docId }), seq: this.seq });
       this.events.frame(encodeFrame(channel, COLLAB_FRAME_SYNC, sync((encoder) => syncProtocol.writeSyncStep1(encoder, applier.doc))));
       void this.refreshSave();
     } catch {

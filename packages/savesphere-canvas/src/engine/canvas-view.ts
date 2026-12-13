@@ -390,6 +390,12 @@ export class CanvasView {
     this.setCamera(fitToContent(this.contentBounds(), this.size, opt));
   }
 
+  /** Centre and zoom on `bounds` (a search result's element, Milestone 994): the whole box in view with `padding`, zooming in at most to `maxZoom` (default 1). Never animated. */
+  fitBounds(bounds: Bounds, opt?: FitOptions): void {
+    this.stopFling();
+    this.setCamera(fitToContent(bounds, this.size, opt));
+  }
+
   screenToWorld(sx: number, sy: number): Vec {
     return screenToWorld(this.cam, sx, sy);
   }

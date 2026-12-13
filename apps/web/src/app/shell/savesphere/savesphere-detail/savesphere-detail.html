@@ -118,6 +118,13 @@
                   <p class="mt-1 text-ui text-error">The editor could not be loaded, so the body cannot be shown. Check your connection, then reload the page. The note on your Hub is untouched.</p>
                 </section>
               }
+            } @else if (item.type === 'canvas') {
+              <section aria-labelledby="savesphere-body-heading" class="rounded-sm border border-border bg-panel px-2 py-1.5" data-testid="savesphere-canvas-card">
+                <h2 id="savesphere-body-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Canvas</h2>
+                <p class="mt-1 text-ui text-text">An infinite canvas for ink, text, shapes, images and cards of your other items.</p>
+                <a [routerLink]="['/savesphere', item.id, 'canvas']" class="dude-chip dude-chip-on mt-1 inline-block" data-testid="savesphere-open-canvas">{{ item.trashedAt === null ? 'Open the canvas' : 'View the canvas' }}</a>
+                <p class="mt-1 text-ui-xs text-text-muted">The title, tags, collections and links above describe the canvas. It is edited on its own page and kept on your Hub.</p>
+              </section>
             } @else {
               <section aria-labelledby="savesphere-body-heading" class="rounded-sm border border-border bg-panel px-2 py-1.5" data-testid="savesphere-no-body">
                 <h2 id="savesphere-body-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">File</h2>
@@ -144,7 +151,9 @@
               </section>
             }
 
-            @if (store.historyAvailable) {
+            @if (item.type === 'canvas') {
+              <p class="text-ui-xs text-text-muted" data-testid="savesphere-history-canvas">Version history is for note text. A canvas keeps its current state on your Hub.</p>
+            } @else if (store.historyAvailable) {
               <app-savesphere-history-panel />
             } @else {
               <p class="text-ui-xs text-text-muted" data-testid="savesphere-history-needs-hub">Version history needs the Hub. Open DUDE-DevTools from your Hub in a browser to see and restore earlier versions.</p>

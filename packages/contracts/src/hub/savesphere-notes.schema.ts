@@ -76,6 +76,8 @@ export const SAVESPHERE_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'sec
 export type SaveSphereItemType = (typeof SAVESPHERE_ITEM_TYPES)[number];
 /** The types this route family handles (vault types are refused). `bookmark` joined at Milestone 895 (PD-182): a capture creates one and the list filters take it (a `canvas` item, PD-218, is in `SAVESPHERE_ITEM_TYPES` and so in every response, but no route creates one and no filter selects it until Track D). */
 export const SAVESPHERE_NOTES_ITEM_TYPES = ['note', 'file', 'bookmark'] as const;
+/** The types the item list and a collection's items can be filtered to (Milestone 994: a canvas is a listed item; the inbox stays notes, files and bookmarks). */
+export const SAVESPHERE_LIST_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas'] as const;
 export const SAVESPHERE_LINK_KINDS = ['wikilink', 'related', 'source', 'conflict-of', 'derived-from'] as const;
 export type SaveSphereLinkKind = (typeof SAVESPHERE_LINK_KINDS)[number];
 /** The kinds an owner may author (the others are written by the system). */
@@ -304,7 +306,7 @@ export const SaveSphereItemListQuery = Type.Object(
     collectionId: Type.Optional(Id),
     includeDescendants: Type.Optional(Bool),
     tag: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
-    type: Type.Optional(strEnum(SAVESPHERE_NOTES_ITEM_TYPES)),
+    type: Type.Optional(strEnum(SAVESPHERE_LIST_ITEM_TYPES)),
     pinned: Type.Optional(Bool),
     archived: Type.Optional(Type.Union([Bool, Type.Literal('any')])),
     trashed: Type.Optional(Type.Union([Bool, Type.Literal('any')])),
@@ -323,7 +325,7 @@ export interface SaveSphereItemListOptions {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file';
+  type?: 'note' | 'file' | 'canvas';
   pinned?: boolean;
   archived?: boolean | 'any';
   trashed?: boolean | 'any';
@@ -412,7 +414,7 @@ export const SaveSphereCollectionItemsQuery = Type.Object(
   {
     includeDescendants: Type.Optional(Bool),
     tag: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
-    type: Type.Optional(strEnum(SAVESPHERE_NOTES_ITEM_TYPES)),
+    type: Type.Optional(strEnum(SAVESPHERE_LIST_ITEM_TYPES)),
     pinned: Type.Optional(Bool),
     archived: Type.Optional(Type.Union([Bool, Type.Literal('any')])),
     trashed: Type.Optional(Type.Union([Bool, Type.Literal('any')])),

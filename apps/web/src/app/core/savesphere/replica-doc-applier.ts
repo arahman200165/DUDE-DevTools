@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import type { DesktopHubResult, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalDerived, SaveSphereLocalDoc, SaveSphereLocalItemSave } from '@dude-devtools/contracts';
+import { canvasPassages } from '@dude-devtools/savesphere-canvas';
 import { DOC_UPDATE_CEILING_BYTES, createNoteDoc, extractFromDoc, repairDuplicateBlockIds, updateFromBase64, updateToBase64 } from '@dude-devtools/savesphere-doc';
 
 /**
@@ -8,6 +9,10 @@ import { DOC_UPDATE_CEILING_BYTES, createNoteDoc, extractFromDoc, repairDuplicat
  * imports Yjs, so the renderer rebuilds the `Y.Doc`, applies what the Hub changed, and ships every local change back together with the passages and links it
  * derives from the document (the same `@dude-devtools/savesphere-doc` extraction the Hub materializer uses). This module imports Yjs: only lazy chunks (the editor, the derived
  * refresher) may import it, never the eager registry or `savesphere.token.ts`.
+ *
+ * A `canvas` document (Milestone 994, PD-218, PD-232) opens the same way by its `doc_id` (`canvas:<itemId>`): a plain `Y.Doc` (garbage collection on, like the canvas session's), no block-ID repair, and the derived data
+ * is the canvas's passages from `canvasPassages` (text elements as `paragraph`, recognized handwriting as `ink`, the block ID the element ID) and no links. It imports the canvas package ROOT only (DOM-free; never the
+ * `engine` entry, which is the shell's).
  */
 
 /** The slice of `window.dude.savesphere` the applier needs (the fake bridge satisfies it). */
@@ -23,6 +28,15 @@ export const REPLICA_SESSION_ORIGIN = Symbol('savesphere-replica-session');
 /** A passage over this is cut, a document over these counts is derived only in part: the Agent's `parseDerived` refuses the whole call otherwise. */
 export const DERIVED_LIMITS = { passages: 10_000, links: 10_000, passageChars: 64 * 1024, totalChars: 8 * 1024 * 1024 } as const;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const CANVAS_DOC_ID = /^canvas:([A-Za-z0-9_-]{1,64})$/;
+
+/** The `doc_id` of a canvas item's document. */
+export const canvasDocIdOf = (itemId: string): string => `canvas:${itemId}`;
+
+/** The note body's reference is the item id alone; a canvas is addressed by `{ itemId, docId: 'canvas:<itemId>' }`. */
+function docRef(itemId: string, docId: string | undefined): { itemId: string; docId?: string } {
+  return docId === undefined ? { itemId } : { itemId, docId };
+}
 
 /** The passages and resolved wikilinks of a document in the shape `savesphere.doc.append` and `setDerived` take (bounded so the Agent accepts it). */
 export function deriveFromDoc(doc: Y.Doc): SaveSphereLocalDerived {
@@ -46,6 +60,21 @@ export function deriveFromDoc(doc: Y.Doc): SaveSphereLocalDerived {
   return { passages, links };
 }
 
+/** The passages of a canvas document in the shape `savesphere.doc.append` and `setDerived` take (bounded so the Agent accepts it); a canvas has no links on a replica. */
+export function deriveFromCanvas(doc: Y.Doc): SaveSphereLocalDerived {
+  const passages: SaveSphereLocalDerived['passages'] = [];
+  let total = 0;
+  for (const passage of canvasPassages(doc)) {
+    if (passages.length >= DERIVED_LIMITS.passages || !ID.test(passage.blockId)) continue;
+    const text = passage.text.length > DERIVED_LIMITS.passageChars ? passage.text.slice(0, DERIVED_LIMITS.passageChars) : passage.text;
+    if (text.length === 0) continue;
+    if (total + text.length > DERIVED_LIMITS.totalChars) break;
+    total += text.length;
+    passages.push({ blockId: passage.blockId, kind: passage.kind, text });
+  }
+  return { passages, links: [] };
+}
+
 /** Why a local change did not reach the replica. `update-too-large` is the PD-161 frame ceiling (256 KiB); `unavailable` is any other refusal or a failed IPC call. */
 export type ReplicaApplyFailure = 'update-too-large' | 'unavailable';
 
@@ -59,8 +88,10 @@ export interface ReplicaApplierEvents {
 }
 
 export interface ReplicaOpenOptions {
-  /** PD-162: repair duplicate block IDs in a local-origin transaction (skip for a trashed note, which is never touched). */
-  readonly repair: boolean;
+  /** PD-162: repair duplicate block IDs in a local-origin transaction (skip for a trashed note, which is never touched). Ignored for a canvas. */
+  readonly repair?: boolean;
+  /** `canvas:<itemId>` opens that item's canvas document (the item must be a canvas; the Agent refuses anything else). Absent: the item's note body. */
+  readonly docId?: string;
   readonly events?: ReplicaApplierEvents;
 }
 
@@ -73,7 +104,7 @@ const unwrap = <T>(result: DesktopHubResult<T>): T => {
 export type SessionApplyResult = { readonly ok: true; readonly duplicate: boolean } | { readonly ok: false; readonly code: ReplicaApplyFailure };
 
 /**
- * One note's document as the replica holds it. `doc` is built from the stored snapshot, numbered updates and pending local updates (all opaque), is the server-side
+ * One note's (or canvas's) document as the replica holds it. `doc` is built from the stored snapshot, numbered updates and pending local updates (all opaque), is the server-side
  * copy the editor's own document syncs with (see `desktop-doc.transport.ts`) and appends every local transaction to the replica in order, one IPC call each, with the
  * derived passages and links computed from the document at that moment. A frame over the 256 KiB ceiling is refused (`failed('update-too-large')`) and never sent;
  * splitting a bulk insert into transactions of at most 64 KiB (PD-161) is the writer's job (the editor's paste handling, the Hub-side restore), so a single
@@ -86,7 +117,9 @@ export class ReplicaDocApplier {
   private queue: Promise<unknown> = Promise.resolve();
   private disposed = false;
 
-  private constructor(private readonly io: ReplicaDocIo, readonly itemId: string, doc: Y.Doc, lastSeq: number, private readonly events: ReplicaApplierEvents | undefined) {
+  private constructor(
+    private readonly io: ReplicaDocIo, readonly itemId: string, readonly docId: string | undefined, doc: Y.Doc, lastSeq: number, private readonly events: ReplicaApplierEvents | undefined,
+  ) {
     this.doc = doc;
     this.lastSeq = lastSeq;
     // Anything that is neither a load, the Hub's change nor a session frame is a change the applier or the host made itself (the PD-162 repair): append it.
@@ -94,12 +127,15 @@ export class ReplicaDocApplier {
   }
 
   /** Reads the replica's copy and builds the document. Rejects with the Agent's error code when the replica cannot be read. */
-  static async open(io: ReplicaDocIo, itemId: string, options: ReplicaOpenOptions): Promise<ReplicaDocApplier> {
-    const stored = unwrap(await io.readDoc({ itemId }));
-    const doc = createNoteDoc();
+  static async open(io: ReplicaDocIo, itemId: string, options: ReplicaOpenOptions = {}): Promise<ReplicaDocApplier> {
+    const { docId } = options;
+    if (docId !== undefined && docId !== canvasDocIdOf(itemId)) throw new Error('unsupported-doc');
+    const stored = unwrap(await io.readDoc(docRef(itemId, docId)));
+    // A canvas is a plain Y.Doc with garbage collection on, as the canvas session's own copy is; a note body carries the editor's schema.
+    const doc = docId === undefined ? createNoteDoc() : new Y.Doc();
     if (stored !== null) applyStored(doc, stored, LOAD_ORIGIN);
-    const applier = new ReplicaDocApplier(io, itemId, doc, stored?.lastSeq ?? 0, options.events);
-    if (options.repair) {
+    const applier = new ReplicaDocApplier(io, itemId, docId, doc, stored?.lastSeq ?? 0, options.events);
+    if (options.repair === true && docId === undefined) {
       repairDuplicateBlockIds(doc);
       await applier.idle();
     }
@@ -157,7 +193,7 @@ export class ReplicaDocApplier {
    * Returns whether the document changed.
    */
   async syncRemote(): Promise<boolean> {
-    const stored = unwrap(await this.io.readDoc({ itemId: this.itemId }));
+    const stored = unwrap(await this.io.readDoc(docRef(this.itemId, this.docId)));
     if (stored === null || this.disposed) return false;
     const before = Y.encodeStateVector(this.doc);
     applyStored(this.doc, stored, REPLICA_REMOTE_ORIGIN);
@@ -172,7 +208,7 @@ export class ReplicaDocApplier {
   async pushDerived(): Promise<void> {
     await this.enqueue(async () => {
       try {
-        unwrap(await this.io.setDerived({ itemId: this.itemId, derived: deriveFromDoc(this.doc) }));
+        unwrap(await this.io.setDerived({ ...docRef(this.itemId, this.docId), derived: this.derive() }));
       } catch {
         // The notes stay readable and the item stays listed as needing derivation (`savesphere.doc.stale`); the refresher tries again.
       }
@@ -208,11 +244,15 @@ export class ReplicaDocApplier {
     return next;
   }
 
+  private derive(): SaveSphereLocalDerived {
+    return this.docId === undefined ? deriveFromDoc(this.doc) : deriveFromCanvas(this.doc);
+  }
+
   /** One IPC append for one transaction; null on success. */
   private async append(update: Uint8Array): Promise<ReplicaApplyFailure | null> {
     if (update.byteLength > DOC_UPDATE_CEILING_BYTES) return 'update-too-large';
     try {
-      const result = await this.io.appendDocUpdate({ itemId: this.itemId, update: updateToBase64(update), derived: deriveFromDoc(this.doc) });
+      const result = await this.io.appendDocUpdate({ ...docRef(this.itemId, this.docId), update: updateToBase64(update), derived: this.derive() });
       if (!result.ok) return 'unavailable';
       this.events?.saved(result.result.save);
       return null;
@@ -231,9 +271,9 @@ function applyStored(doc: Y.Doc, stored: SaveSphereLocalDoc, origin: symbol): vo
   }, origin);
 }
 
-/** Re-derives one note's passages and links from the replica's stored bytes (no editor open): what a remote change or a fresh sync leaves stale. */
-export async function refreshDerivedFor(io: ReplicaDocIo, itemId: string): Promise<void> {
-  const applier = await ReplicaDocApplier.open(io, itemId, { repair: false });
+/** Re-derives one note's passages and links, or one canvas's passages, from the replica's stored bytes (no editor open): what a remote change or a fresh sync leaves stale. */
+export async function refreshDerivedFor(io: ReplicaDocIo, itemId: string, docId?: string): Promise<void> {
+  const applier = await ReplicaDocApplier.open(io, itemId, { repair: false, ...(docId === undefined ? {} : { docId }) });
   try {
     await applier.pushDerived();
   } finally {
@@ -241,14 +281,20 @@ export async function refreshDerivedFor(io: ReplicaDocIo, itemId: string): Promi
   }
 }
 
-/** Every note whose derived data is stale (`savesphere.doc.stale`), refreshed one at a time. Never throws; returns how many it refreshed. */
+/**
+ * Every note and canvas whose derived data is stale (`savesphere.doc.stale`: a note by its item id, a canvas by its `canvas:<itemId>` doc id), refreshed one at a time. Never throws; returns how many it
+ * refreshed. An entry that is neither an item id nor a canvas doc id is skipped.
+ */
 export async function refreshStaleDerived(io: ReplicaDocIo, limit = 50): Promise<number> {
   let done = 0;
   try {
     const { itemIds } = unwrap(await io.listStaleDerived());
     for (const id of itemIds.slice(0, limit)) {
       try {
-        await refreshDerivedFor(io, id);
+        const canvas = CANVAS_DOC_ID.exec(id);
+        if (canvas === null && !ID.test(id)) continue;
+        if (canvas === null) await refreshDerivedFor(io, id);
+        else await refreshDerivedFor(io, canvas[1]!, id);
         done += 1;
       } catch {
         // one unreadable note does not stop the rest

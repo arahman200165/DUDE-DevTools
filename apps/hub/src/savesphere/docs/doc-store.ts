@@ -154,7 +154,7 @@ export interface DocStore {
    * copy's first update (origin `restore`, no device) so a replica that pulls from 0 receives the whole body. A source without edits yields an
    * empty body. A copy that already has a body is left alone. The materializer's catch-up derives its passages and links.
    */
-  copyDoc(fromItemId: string, toItemId: string): void;
+  copyDoc(fromItemId: string, toItemId: string, kind?: 'note-body' | 'canvas'): void;
   /**
    * Gives a new note the EXACT Yjs state of an export package (Milestone 886, PD-179): it replaces the empty body `ensureDoc` made (a note that already has edits is refused with
    * `invalid-update`), checks that the bytes decode and fit the state ceiling (`doc-too-large`), stores them as the document's first update (origin
@@ -543,20 +543,26 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     return { changed: true, preRestoreId, updates: planned.updates.length, seq: load(d, false).seq };
   }
 
-  function copyDoc(fromItemId: string, toItemId: string): void {
+  function copyDoc(fromItemId: string, toItemId: string, kind: 'note-body' | 'canvas' = 'note-body'): void {
     transaction(db, () => {
-      const to = resolve(toItemId);
+      // A canvas conflict copy takes the original's canvas document (Milestone 994); a note takes its body
+      const to = resolve(kind === 'canvas' ? { itemId: toItemId, docId: canvasDocId(toItemId) } : toItemId);
       if (db.prepare('SELECT 1 AS x FROM doc_state WHERE doc_id = ?').get(to.docId) !== undefined) return;
-      const source = db.prepare('SELECT state, state_bytes, last_seq FROM doc_state WHERE doc_id = ?').get(noteBodyDocId(fromItemId)) as { state: Uint8Array; state_bytes: number; last_seq: number } | undefined;
+      const source = db.prepare('SELECT state, state_bytes, last_seq FROM doc_state WHERE doc_id = ?').get(kind === 'canvas' ? canvasDocId(fromItemId) : noteBodyDocId(fromItemId)) as { state: Uint8Array; state_bytes: number; last_seq: number } | undefined;
       if (source === undefined || source.last_seq === 0) {
         ensureDoc(to);
         return;
       }
       const stamp = iso(now());
       db.prepare('INSERT INTO doc_state(doc_id, item_id, kind, state, state_bytes, last_seq, last_edit_at, snapshotted_seq, materialized_seq, updated_at) VALUES(?, ?, ?, ?, ?, 1, ?, 0, 0, ?)')
-        .run(to.docId, toItemId, 'note-body', source.state, source.state_bytes, stamp, stamp);
+        .run(to.docId, toItemId, kind, source.state, source.state_bytes, stamp, stamp);
       db.prepare("INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at) VALUES(?, ?, 1, ?, ?, 'restore', NULL, ?)")
         .run(to.docId, toItemId, source.state, source.state_bytes, stamp);
+      if (kind === 'canvas') {
+        // a replica learns of the copy's document through the feed, and the copy's links and search passages are derived like any canvas's
+        options.host.appendDocFeed({ itemId: toItemId, docId: to.docId, seq: 1, at: now(), deviceId: null });
+        canvasCards.schedule(toItemId);
+      }
     });
   }
 

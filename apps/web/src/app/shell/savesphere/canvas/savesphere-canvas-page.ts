@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { canvasJumpFromQuery } from '../../../core/savesphere/canvas/canvas-jump';
 import { itemTitle } from '../../../core/savesphere/savesphere-view-model';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
@@ -9,7 +10,8 @@ import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
 /**
  * `/savesphere/:itemId/canvas` -- the canvas page (32-SS4, Milestone 991 part A, PD-233; inside shell exception #15, under the SaveSphere destination). A `canvas` item opens here: the page reads the item through `SaveSphereStore`
  * like the detail and the PDF page do, says so when it is not a canvas, and hands the item to the lazy canvas view, which opens the item's document over the Hub document socket and is editable while the Hub link is live
- * (view only for an item in the trash). Part B (Milestone 991) made it editable. Nothing here creates a canvas or offers one in a New menu (Milestone 994).
+ * (view only for an item in the trash). Part B (Milestone 991) made it editable. Milestone 994: a canvas is created from the New menus and linked from the item, a search result opens it at `?element=<id>`,
+ * and the view exports SVG and PNG.
  */
 @Component({
   selector: 'app-savesphere-canvas-page',
@@ -21,6 +23,9 @@ export class SaveSphereCanvasPage {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly itemId = toSignal(this.route.paramMap.pipe(map((params) => params.get('itemId'))), { initialValue: this.route.snapshot.paramMap.get('itemId') });
+
+  /** A search result's element (`?element=<id>`), read strictly: a plain identifier of 1 to 40 characters or nothing (Milestone 994). */
+  protected readonly jumpTo = toSignal(this.route.queryParamMap.pipe(map((params) => canvasJumpFromQuery((name) => params.get(name)))), { initialValue: canvasJumpFromQuery((name) => this.route.snapshot.queryParamMap.get(name)) });
 
   protected readonly title = computed(() => {
     const item = this.store.detailItem();

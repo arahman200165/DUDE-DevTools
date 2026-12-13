@@ -13,13 +13,16 @@ import { resolvePassageAttachment } from './replica-passages.js';
  * runs against both; an item's score is its BEST hit (BM25, lower is better, a title hit counts double), so a note is found by its title or by any single
  * block. Terms are ANDed within one title or one passage. The last bare term is a prefix match.
  *
- * Filters join in SQL: `items.type` (only `note`, `file` and `bookmark` are ever returned, the vault is never indexed), tag, collection (optionally its
+ * Filters join in SQL: `items.type` (only `note`, `file`, `bookmark` and `canvas` are ever returned, the vault is never indexed), tag, collection (optionally its
  * descendants), a date range on `updated_at` or `created_at`, `archived` and `trashed` (the trash is excluded by default; trash and restore therefore need no
  * index change). Results are items plus structured highlights: `snippet()` markers are parsed into plain text and ranges (`parseHighlighted`), never
  * returned as markup. Paging is by offset (at most `SEARCH_MAX_OFFSET`); `limit` is capped at `SEARCH_MAX_LIMIT`.
  *
  * Bookmarks (32-SS3, Milestone 896): a bookmark is searched by its title and by its own note passages like a note, and by the readable text of its page, which the `capture.readable-text`
  * job writes as derived passages into `doc_blocks` (`processing/derived-passages.ts`, kind `snapshot`), so a hit on the snapshot ranks and highlights like any other passage.
+ *
+ * Canvases (32-SS4, Milestone 994, PD-232): a canvas is searched by its title and by its passages, the text elements (kind `paragraph`) and the recognized handwriting (kind `ink`) that the canvas indexer
+ * (`docs/canvas-cards.ts`) writes into `doc_blocks`; the snippet's `blockId` is the element ID the result jumps to. The route schemas of `@dude-devtools/contracts/hub` still list only `note`, `file` and `bookmark` for the `type` filter.
  *
  * It is a read: no feed row, no audit row. The materializer, the items service and a purge's cascade keep the index current through the triggers of
  * migration 0010; `rebuildIndex` and `checkIndex` are the repair tools (a restore rebuilds in `backup/restore.ts`).
@@ -36,7 +39,7 @@ const ELLIPSIS = '…';
 export interface SearchQuery {
   /** The user's raw input. */
   q: string;
-  type?: 'note' | 'file' | 'bookmark';
+  type?: 'note' | 'file' | 'bookmark' | 'canvas';
   /** A tag name in any case. */
   tag?: string;
   collectionId?: string;
@@ -172,7 +175,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     const limit = clampLimit(query.limit, SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT);
     const offset = query.offset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > SEARCH_MAX_OFFSET) throw new SaveSphereError('invalid', `The offset must be between 0 and ${SEARCH_MAX_OFFSET}.`);
-    if (query.type !== undefined && query.type !== 'note' && query.type !== 'file' && query.type !== 'bookmark') throw new SaveSphereError('invalid', 'Unknown item type.');
+    if (query.type !== undefined && query.type !== 'note' && query.type !== 'file' && query.type !== 'bookmark' && query.type !== 'canvas') throw new SaveSphereError('invalid', 'Unknown item type.');
     const from = query.from === undefined ? undefined : instant(query.from, 'from');
     const to = query.to === undefined ? undefined : instant(query.to, 'to');
     if (from !== undefined && to !== undefined && from > to) throw new SaveSphereError('invalid', 'The from date is after the to date.');
@@ -181,7 +184,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     if (match === null) return empty;
 
     // Filters are plain SQL over `items`; the vault is refused here as well as in the index (PD-176).
-    const where: string[] = ["i.type IN ('note', 'file', 'bookmark')"];
+    const where: string[] = ["i.type IN ('note', 'file', 'bookmark', 'canvas')"];
     const filterParams: (string | number)[] = [];
     let cte = '';
     const cteParams: (string | number)[] = [];

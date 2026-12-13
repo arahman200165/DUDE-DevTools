@@ -32,8 +32,11 @@ export class SaveSphereCommandSource implements CommandSource {
     // Only while a canvas is open (Milestone 993): the command opens that canvas's own "Add item card" picker
     const adder = this.canvasCards.adder();
     const addCard = adder === null ? [] : [command('add-item-card', 'Add item card to canvas', ['canvas', 'card', 'item', 'note', 'file', 'savesphere', 'link'], async () => adder.openPicker(), 'Opens the item picker of the canvas you are on')];
+    // Hub web only (Milestone 994): a canvas is created on the Hub, so the entry is absent where the port has no `createCanvas`.
+    const newCanvas = this.port.createCanvas === undefined ? [] : [command('new-canvas', 'New canvas', ['create', 'add', 'draw', 'whiteboard', 'infinite', 'savesphere', 'canvas'], () => this.navigator.createCanvas(), 'Creates an empty canvas in SaveSphere and opens it')];
     return [
       command('new-note', 'New note', ['create', 'add', 'write', 'savesphere', 'notes'], () => this.navigator.createNote(), 'Creates an empty note in SaveSphere and opens it'),
+      ...newCanvas,
       command('open', 'Open SaveSphere', ['notes', 'knowledge', 'library', 'notebook'], () => this.navigator.openLibrary()),
       command('search', 'Search notes…', ['find', 'notes', 'savesphere', 'query'], () => this.navigator.openLibrary({}, { focusSearch: true })),
       command('needs-review', 'Needs review', ['conflict', 'conflicts', 'copies', 'savesphere', 'review'], () => this.navigator.openLibrary()),
@@ -57,7 +60,7 @@ export class SaveSphereCommandSource implements CommandSource {
       kind: 'savesphere' as const,
       title: itemTitle(hit.item),
       description: `${TYPE_LABELS[hit.item.type]} · updated ${formatRelativeTime(hit.item.updatedAt, now)}`,
-      execute: () => this.navigator.openItem(hit.item.id),
+      execute: () => (hit.item.type === 'canvas' ? this.navigator.openCanvas(hit.item.id) : this.navigator.openItem(hit.item.id)),
     }));
     return [
       {

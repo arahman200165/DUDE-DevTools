@@ -129,6 +129,19 @@ describe('desktop SaveSphere adapter (the port over the replica bridge)', () => 
   });
 });
 
+describe('desktop SaveSphere adapter: documents (Milestone 994)', () => {
+  it('exposes no document access of its own: a canvas document is opened only by the lazy doc link and the derived refresher, which hand the whole bridge to the applier', async () => {
+    const bridge = fakeSaveSphereBridge();
+    const refresh = vi.fn(async (_io: unknown) => 0);
+    const port = createDesktopSaveSphere({ bridge: () => bridge, loadApplier: async () => ({ refreshStaleDerived: refresh }) });
+    await port.ready;
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    for (const name of ['readDoc', 'appendDocUpdate', 'setDerived', 'listStaleDerived', 'docId']) expect(name in port, name).toBe(false);
+    // The refresher gets the bridge itself, so a `canvas:<itemId>` entry of `savesphere.doc.stale` reaches `setDerived` with its docId (see replica-doc-applier.spec.ts).
+    expect(refresh.mock.calls[0]![0]).toBe(bridge);
+  });
+});
+
 describe('desktop SaveSphere adapter: the replica facet', () => {
   it('forwards pushed changes and status changes to every subscriber until it unsubscribes', async () => {
     const { bridge, port } = setup();

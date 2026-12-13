@@ -436,6 +436,21 @@ describe('the camera', () => {
     expect(r.view.camera.zoom).toBeLessThan(1);
   });
 
+  it('fitBounds centres and zooms on one element (a search jump, Milestone 994), never past maxZoom', () => {
+    const r = rig([shape('a', 0, 0, { w: 100, h: 100, style: { sw: 0 } }), shape('far', 5000, 4000, { w: 40, h: 20, style: { sw: 0 } })]);
+    const b = r.view.index.boundsOf('far')!;
+    r.view.fitBounds(b, { padding: 96, maxZoom: 1.5 });
+    const vis = r.view.visibleBounds();
+    expect(vis.x0).toBeLessThan(b.x0);
+    expect(vis.x1).toBeGreaterThan(b.x1);
+    expect(vis.y0).toBeLessThan(b.y0);
+    expect(vis.y1).toBeGreaterThan(b.y1);
+    expect((vis.x0 + vis.x1) / 2).toBeCloseTo((b.x0 + b.x1) / 2, 3);
+    expect(r.view.camera.zoom).toBeLessThanOrEqual(1.5);
+    r.view.fitBounds(r.view.contentBounds()!, { maxZoom: 1.5 });
+    expect(r.view.camera.zoom).toBeLessThan(1);
+  });
+
   it('shows the origin of an empty canvas at the centre', () => {
     const r = rig([]);
     r.view.fit();

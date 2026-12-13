@@ -47,7 +47,7 @@ function itemWhere(f: Pick<ItemFilter, 'collectionId' | 'includeDescendants' | '
   let withClause = '';
   const withParams: SqlValue[] = [];
   if (f.type !== undefined) {
-    if (f.type !== 'note' && f.type !== 'file' && f.type !== 'bookmark') throw new ReplicaError('vault-type', 'Only notes, files and bookmarks exist on a replica.');
+    if (f.type !== 'note' && f.type !== 'file' && f.type !== 'bookmark' && f.type !== 'canvas') throw new ReplicaError('vault-type', 'Only notes, files, bookmarks and canvases exist on a replica.');
     parts.push('i.type = ?'); params.push(f.type);
   }
   const trashed = f.trashed ?? false;

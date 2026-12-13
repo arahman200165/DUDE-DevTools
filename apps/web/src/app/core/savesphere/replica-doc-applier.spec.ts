@@ -2,9 +2,10 @@ import * as Y from 'yjs';
 import { describe, expect, it, vi } from 'vitest';
 import { createNoteDoc, currentStrokeHash, extractFromDoc, findDuplicateBlockIds, isRecordStale, updateFromBase64, updateToBase64, writeRecord } from '@dude-devtools/savesphere-doc';
 import { InkStore } from '@dude-devtools/savesphere-ink';
+import { CanvasStore, writeRecognition, ELEMENTS_MAP, ENTRY_KEYS } from '@dude-devtools/savesphere-canvas';
 import type { PlacedStroke } from '@dude-devtools/savesphere-ink';
 import type { SaveSphereLocalDoc } from '@dude-devtools/contracts';
-import { DERIVED_LIMITS, REPLICA_SESSION_ORIGIN, ReplicaDocApplier, deriveFromDoc, refreshStaleDerived, type ReplicaDocIo } from './replica-doc-applier';
+import { DERIVED_LIMITS, REPLICA_SESSION_ORIGIN, ReplicaDocApplier, deriveFromCanvas, deriveFromDoc, refreshStaleDerived, type ReplicaDocIo } from './replica-doc-applier';
 
 const ok = <T>(result: T) => Promise.resolve({ ok: true as const, result });
 const SAVE = { itemId: 'n1', state: 'locally-saved' as const, outstanding: 1, conflict: false, error: null };
@@ -196,5 +197,101 @@ describe('ReplicaDocApplier', () => {
     expect(await refreshStaleDerived(io)).toBe(1);
     expect(io.setDerived).toHaveBeenCalledTimes(1);
     expect(io.appendDocUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReplicaDocApplier on a canvas document (Milestone 994)', () => {
+  const CANVAS = 'canvas:c1';
+  const canvasUpdates = (edit: (store: CanvasStore) => void, store = new CanvasStore()): Uint8Array[] => updatesOf(() => edit(store), store.doc);
+  const canvasStored = (updates: Uint8Array[], pending: Uint8Array[] = []): SaveSphereLocalDoc => ({ ...storedOf(null, updates, pending), itemId: 'c1' });
+  const text = (id: string, value: string) => (store: CanvasStore): void => { store.add({ id, kind: 'text', transform: [0, 0], w: 100, h: 30, text: value }); };
+  const inkEntry = (doc: Y.Doc, id: string): void => { const m = new Y.Map<unknown>(); m.set(ENTRY_KEYS.kind, 'ink'); doc.getMap<Y.Map<unknown>>(ELEMENTS_MAP).set(id, m); };
+
+  it('opens by doc id through the bridge with the same item, builds a plain doc and derives canvas passages (no links, no repair)', async () => {
+    const source = new CanvasStore();
+    const first = canvasUpdates(text('el1', 'quokka launch plan'), source);
+    const { io } = makeIo(canvasStored(first));
+    const applier = await ReplicaDocApplier.open(io, 'c1', { docId: CANVAS, repair: true });
+    expect(io.readDoc).toHaveBeenCalledWith({ itemId: 'c1', docId: CANVAS });
+    expect(deriveFromCanvas(applier.doc)).toEqual({ passages: [{ blockId: 'el1', kind: 'paragraph', text: 'quokka launch plan' }], links: [] });
+    expect(applier.doc.gc).toBe(true);
+    expect(applier.docId).toBe(CANVAS);
+    // The repair never ran: nothing was appended on open.
+    expect(io.appendDocUpdate).not.toHaveBeenCalled();
+    applier.dispose();
+  });
+
+  it('refuses a doc id that is not canvas:<itemId> of the same item, before reading anything', async () => {
+    const { io } = makeIo(null);
+    for (const docId of ['canvas:c2', 'pdf-annotations:att1:abc', 'note-body:c1', 'c1', '', 'canvas:']) {
+      await expect(ReplicaDocApplier.open(io, 'c1', { docId })).rejects.toThrow('unsupported-doc');
+    }
+    expect(io.readDoc).not.toHaveBeenCalled();
+  });
+
+  it('appends a local edit with docId and the canvas passages (hostile text stays plain text), never links', async () => {
+    const { io, appended } = makeIo(null);
+    const applier = await ReplicaDocApplier.open(io, 'c1', { docId: CANVAS });
+    const hostile = `<img src=x onerror=alert(1)> '); DROP TABLE passages; --`;
+    const edit = canvasUpdates(text('el1', hostile));
+    for (const update of edit) expect(await applier.applyFromSession(update)).toEqual({ ok: true, duplicate: false });
+    expect(io.appendDocUpdate).toHaveBeenCalledTimes(edit.length);
+    const last = appended.at(-1)! as typeof appended[number] & { docId?: string };
+    expect(last.itemId).toBe('c1');
+    expect(last.docId).toBe(CANVAS);
+    expect(last.derived).toEqual({ passages: [{ blockId: 'el1', kind: 'paragraph', text: hostile }], links: [] });
+    applier.dispose();
+  });
+
+  it('keeps the note flow untouched: no docId on any call for a note', async () => {
+    const { io, appended } = makeIo(null);
+    const applier = await ReplicaDocApplier.open(io, 'n1', { repair: false });
+    for (const update of updatesOf((d) => paragraph(d, 'note text', 'b1'), applier.doc)) void update;
+    await applier.idle();
+    await applier.pushDerived();
+    expect(io.readDoc).toHaveBeenCalledWith({ itemId: 'n1' });
+    expect(appended.every((a) => !('docId' in a))).toBe(true);
+    expect(io.setDerived.mock.calls.every(([p]) => !('docId' in p))).toBe(true);
+    applier.dispose();
+  });
+
+  it('re-derives after a remote sync: the new passages go out through setDerived with the docId, and a repeat changes nothing', async () => {
+    const source = new CanvasStore();
+    const first = canvasUpdates(text('el1', 'before'), source);
+    const { io, state } = makeIo(canvasStored(first));
+    const applier = await ReplicaDocApplier.open(io, 'c1', { docId: CANVAS });
+    const remote = canvasUpdates(text('el2', 'arrived from the hub'), source);
+    state.stored = canvasStored([...first, ...remote]);
+    expect(await applier.syncRemote()).toBe(true);
+    const [params] = io.setDerived.mock.calls.at(-1)! as unknown as [{ itemId: string; docId?: string; derived: { passages: Array<{ blockId: string }>; links: unknown[] } }];
+    expect(params).toMatchObject({ itemId: 'c1', docId: CANVAS });
+    expect(params.derived.passages.map((p) => p.blockId)).toEqual(['el1', 'el2']);
+    expect(params.derived.links).toEqual([]);
+    expect(await applier.syncRemote()).toBe(false);
+    expect(io.appendDocUpdate).not.toHaveBeenCalled();
+    applier.dispose();
+  });
+
+  it('derives ink passages from the recognition records, bounded, with element ids and nothing for an id the Agent would refuse', () => {
+    const doc = new Y.Doc();
+    inkEntry(doc, 's1');
+    writeRecognition(doc, 'k', { engine: 'fake', version: '1', language: 'en', source: 'device', at: 1, lines: [{ text: 'pelican census', strokeIds: ['s1'] }] });
+    expect(deriveFromCanvas(doc).passages).toEqual([{ blockId: 's1', kind: 'ink', text: 'pelican census' }]);
+    expect(deriveFromCanvas(new Y.Doc())).toEqual({ passages: [], links: [] });
+  });
+
+  it('refreshes a stale canvas by its doc id and a note by its item id in one run, and skips an entry that is neither', async () => {
+    const source = new CanvasStore();
+    const first = canvasUpdates(text('el1', 'canvas words'), source);
+    const noteSource = createNoteDoc();
+    const noteUpdates = updatesOf((d) => { paragraph(d, 'note words', 'b1'); }, noteSource);
+    const { io } = makeIo(null);
+    io.listStaleDerived.mockReturnValue(ok({ itemIds: [CANVAS, 'n1', 'canvas:../x', 'x/y', 'canvas:c1:extra'] }) as never);
+    io.readDoc.mockImplementation(((p: { itemId: string; docId?: string }) => ok(p.docId === undefined ? storedOf(null, [...noteUpdates]) : canvasStored(first))) as never);
+    expect(await refreshStaleDerived(io)).toBe(2);
+    const calls = io.setDerived.mock.calls as unknown as Array<[{ itemId: string; docId?: string; derived: { passages: Array<{ text: string; kind: string }> } }]>;
+    expect(calls.map(([p]) => [p.itemId, p.docId])).toEqual([['c1', CANVAS], ['n1', undefined]]);
+    expect(calls[0]![0].derived.passages).toEqual([{ blockId: 'el1', kind: 'paragraph', text: 'canvas words' }]);
+    expect(calls[1]![0].derived.passages[0]!.text).toBe('note words');
   });
 });

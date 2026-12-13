@@ -74,10 +74,27 @@ export function itemFlags(item: SaveSphereItem): readonly string[] {
   return flags;
 }
 
+export type ItemTypeIcon = 'note' | 'file' | 'bookmark' | 'canvas' | 'secure';
+
+/** The glyph for an item type (the vault types share one). */
+export function typeIconOf(type: SaveSphereItem['type']): ItemTypeIcon {
+  switch (type) {
+    case 'note': return 'note';
+    case 'file': return 'file';
+    case 'bookmark': return 'bookmark';
+    case 'canvas': return 'canvas';
+    default: return 'secure';
+  }
+}
+
 export interface ItemRowModel {
   readonly id: string;
   readonly title: string;
   readonly typeLabel: string;
+  /** Which small glyph the row draws beside the type word (Milestone 994): a closed set, never a user string. */
+  readonly typeIcon: ItemTypeIcon;
+  /** Router commands of the row's primary link: a canvas opens its page, everything else its detail. */
+  readonly link: readonly string[];
   readonly flags: readonly string[];
   readonly tags: readonly string[];
   readonly updated: string;
@@ -101,6 +118,8 @@ export function toItemRow(item: SaveSphereItem, now: number): ItemRowModel {
     id: item.id,
     title: itemTitle(item),
     typeLabel: TYPE_LABELS[item.type],
+    typeIcon: typeIconOf(item.type),
+    link: item.type === 'canvas' ? ['/savesphere', item.id, 'canvas'] : ['/savesphere', item.id],
     flags: itemFlags(item),
     tags: item.tags,
     updated: formatRelativeTime(item.updatedAt, now),

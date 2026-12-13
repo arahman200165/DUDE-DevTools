@@ -10,7 +10,7 @@
  *    record cannot grow the document; a malformed record reads as absent.
  *
  * Records are written OUTSIDE the undo history (a plain transaction with its own origin): converting is one undo step, recognising is not an edit. Searching canvas ink with these records (passages in the
- * library search) is Milestone 994 and is not built here.
+ * library search) is `canvas-passages.ts` (Milestone 994).
  */
 import * as Y from 'yjs';
 import type { CanvasElement } from './types.js';
@@ -125,6 +125,15 @@ export function boundRecognitionLines(lines: readonly { text: string; strokeIds?
 export function readRecognition(doc: Y.Doc, key: string): CanvasRecognitionRecord | undefined {
   const v = doc.getMap<unknown>(CANVAS_RECOGNITION_MAP).get(key);
   return isRecord(v) ? v : undefined;
+}
+
+/** Every well-formed record of the document (damaged ones are skipped), in map order. Used to index handwriting for search (Milestone 994). */
+export function readRecognitionRecords(doc: Y.Doc): CanvasRecognitionRecord[] {
+  const out: CanvasRecognitionRecord[] = [];
+  doc.getMap<unknown>(CANVAS_RECOGNITION_MAP).forEach((v) => {
+    if (isRecord(v)) out.push(v);
+  });
+  return out;
 }
 
 /** Store a record (replacing the one under the key), dropping the oldest records past the bound, in one transaction outside the undo history. */

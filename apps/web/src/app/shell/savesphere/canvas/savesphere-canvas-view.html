@@ -52,7 +52,11 @@
     @if (remoteHeld() > 0) {
       <span role="status" data-testid="savesphere-canvas-held">Edits from other devices are paused while you type.</span>
     }
-    <span class="ml-auto" data-testid="savesphere-canvas-save-state">{{ saveText() }}</span>
+    <span class="ml-auto flex items-center gap-1" role="group" aria-label="Export" data-testid="savesphere-canvas-export">
+      <button type="button" class="dude-chip dude-chip-off" [disabled]="!started() || exporting() !== null" [attr.title]="exportLimitsNote" [attr.aria-label]="exportTarget().frameId === null ? 'Export SVG' : 'Export the selected frame as SVG'" data-testid="savesphere-canvas-export-svg" (click)="exportAs('svg')">{{ exportTarget().frameId === null ? 'Export SVG' : 'Export frame SVG' }}</button>
+      <button type="button" class="dude-chip dude-chip-off" [disabled]="!started() || exporting() !== null" [attr.title]="exportLimitsNote" [attr.aria-label]="exportTarget().frameId === null ? 'Export PNG' : 'Export the selected frame as PNG'" data-testid="savesphere-canvas-export-png" (click)="exportAs('png')">{{ exportTarget().frameId === null ? 'Export PNG' : 'Export frame PNG' }}</button>
+    </span>
+    <span data-testid="savesphere-canvas-save-state">{{ saveText() }}</span>
   </div>
 
   @if (notice(); as text) {

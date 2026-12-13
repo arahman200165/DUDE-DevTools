@@ -66,6 +66,8 @@ export class SaveSphereStore {
   readonly hostKind = this.port.kind;
   /** Whether files can be added here (an upload is a Hub operation: the desktop copy views and saves attachments but cannot add them). */
   readonly canUploadFiles = this.port.replica === undefined;
+  /** Whether a canvas can be created here (a Hub operation, Milestone 994: the desktop copy opens and edits existing canvases but creates none). */
+  readonly canCreateCanvas = typeof this.port.createCanvas === 'function';
   /** Whether Mark reviewed can run here (a Hub route: the desktop copy shows a "needs the Hub" sentence instead). */
   readonly canMarkReviewed = this.port.capabilities.markReviewed;
   /** Whether the personal vault is offered (Hub web only; the vault itself is `SaveSphereVaultStore` and never shares state with this store). */
@@ -507,6 +509,28 @@ export class SaveSphereStore {
     this.noticeState.set(null);
     try {
       const item = await this.port.createItem({ type: 'note', title: title.slice(0, 300) });
+      this.syncIntoList(item);
+      return item;
+    } catch (error) {
+      this.noticeState.set({ kind: 'error', text: mapSaveSphereError(error).message });
+      return null;
+    }
+  }
+
+  /** Creates an empty canvas (Milestone 994) and returns it, or null with a notice when the Hub refused or this host cannot. */
+  async createCanvas(title = ''): Promise<SaveSphereItem | null> {
+    const create = this.port.createCanvas;
+    if (create === undefined) {
+      this.noticeState.set({ kind: 'error', text: 'Creating a canvas needs the Hub: open DUDE-DevTools from your Hub in a browser.' });
+      return null;
+    }
+    if (this.offline()) {
+      this.noticeState.set({ kind: 'error', text: OFFLINE_READ_ONLY });
+      return null;
+    }
+    this.noticeState.set(null);
+    try {
+      const item = await create.call(this.port, { title: title.slice(0, 300) });
       this.syncIntoList(item);
       return item;
     } catch (error) {

@@ -163,6 +163,17 @@ export class SaveSphereList {
     }
   }
 
+  protected async newCanvas(): Promise<void> {
+    if (this.creating()) return;
+    this.creating.set(true);
+    try {
+      const item = await this.store.createCanvas();
+      if (item !== null) await this.router.navigate(['/savesphere', item.id, 'canvas']);
+    } finally {
+      this.creating.set(false);
+    }
+  }
+
   /** A row that leaves the list takes the focused button with it; focus then moves to the list region instead of falling to the page. */
   protected async act(action: Promise<void>): Promise<void> {
     const before = document.activeElement;

@@ -167,7 +167,7 @@ export interface SaveSphereLocalItemFilter {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file' | 'bookmark';
+  type?: 'note' | 'file' | 'bookmark' | 'canvas';
   pinned?: boolean;
   archived?: boolean | 'any';
   trashed?: boolean | 'any';
@@ -181,7 +181,7 @@ export interface SaveSphereLocalSearchOptions {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file' | 'bookmark';
+  type?: 'note' | 'file' | 'bookmark' | 'canvas';
   archived?: boolean | 'any';
   trashed?: boolean | 'any';
   from?: string;
@@ -239,11 +239,16 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.items.trash': { params: { itemId: string }; result: SaveSphereLocalItem };
   'savesphere.items.restore': { params: { itemId: string }; result: SaveSphereLocalItem };
   /** Null when the replica holds no document for the item yet (a new note: the renderer seeds one and appends its first update). */
-  'savesphere.doc.read': { params: { itemId: string }; result: SaveSphereLocalDoc | null };
+  /**
+   * `docId` (Milestone 994, PD-218) addresses a canvas document: `canvas:<itemId>` with the same `itemId`. Absent, the call is the item's note-body alias as before. A `pdf-annotations`
+   * doc id is refused by the parser (the renderer opens no annotation document through the replica).
+   */
+  'savesphere.doc.read': { params: { itemId: string; docId?: string }; result: SaveSphereLocalDoc | null };
   /** `update` is one opaque Yjs update (at most 256 KiB decoded); `derived` replaces the item's passages and links in the same transaction. Repeating an `opId` stores nothing. */
-  'savesphere.doc.append': { params: { itemId: string; update: string; opId?: string; derived?: SaveSphereLocalDerived }; result: { opId: string; duplicate: boolean; save: SaveSphereLocalItemSave } };
+  'savesphere.doc.append': { params: { itemId: string; docId?: string; update: string; opId?: string; derived?: SaveSphereLocalDerived }; result: { opId: string; duplicate: boolean; save: SaveSphereLocalItemSave } };
   /** After applying remote updates (`savesphere.doc.stale` lists the notes that need it): replaces the item's passages and links. */
-  'savesphere.doc.setDerived': { params: { itemId: string; derived: SaveSphereLocalDerived }; result: { ok: true } };
+  'savesphere.doc.setDerived': { params: { itemId: string; docId?: string; derived: SaveSphereLocalDerived }; result: { ok: true } };
+  /** The documents that need it: a note's item id (its note-body alias) or a canvas's `canvas:<itemId>` doc id (Milestone 994); pass either back as the `itemId`/`docId` of `setDerived`. */
   'savesphere.doc.stale': { params: None; result: { itemIds: string[] } };
   /** Save state per item (PD-164). With `itemIds` (at most 200) one row each; without, every item that is not settled. */
   'savesphere.saveStates': { params: { itemIds?: string[] }; result: SaveSphereLocalItemSave[] };
@@ -305,6 +310,26 @@ const itemIdOnly: SaveSphereParser<{ itemId: string }> = (v) => {
   return o !== null && isId(o['itemId']) ? { ok: true, params: { itemId: o['itemId'] } } : bad('Expected { itemId }.');
 };
 
+/** The document ids the renderer RPC accepts beside an item id: `canvas:<itemId>` for that same item and nothing else (a note body is the item id alone). */
+export const SAVESPHERE_CANVAS_DOC_PREFIX = 'canvas:';
+export function isSaveSphereCanvasDocRef(itemId: string, docId: unknown): docId is string {
+  return typeof docId === 'string' && docId.length === SAVESPHERE_CANVAS_DOC_PREFIX.length + itemId.length && docId.startsWith(SAVESPHERE_CANVAS_DOC_PREFIX)
+    && docId.slice(SAVESPHERE_CANVAS_DOC_PREFIX.length) === itemId && SAVESPHERE_ID_RE.test(itemId);
+}
+/** `undefined` when absent, the doc id when it is a valid canvas doc id of `itemId`, `null` when it is present and not. */
+function optDocRef(itemId: string, v: unknown): string | undefined | null {
+  if (v === undefined) return undefined;
+  return isSaveSphereCanvasDocRef(itemId, v) ? v : null;
+}
+
+const itemAndDoc: SaveSphereParser<{ itemId: string; docId?: string }> = (v) => {
+  const o = closed(v, ['itemId', 'docId']);
+  if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, docId? }.');
+  const docId = optDocRef(o['itemId'], o['docId']);
+  if (docId === null) return bad('docId must be canvas:<itemId> of the same item.');
+  return { ok: true, params: docId === undefined ? { itemId: o['itemId'] } : { itemId: o['itemId'], docId } };
+};
+
 const TAG_MAX = 200;
 const TAGS_MAX = 50;
 const TITLE_MAX = 300;
@@ -343,7 +368,7 @@ function parseFilter(v: unknown, keys: readonly string[], search: boolean): Reco
       case 'collectionId': if (!isId(value)) return null; break;
       case 'includeDescendants': case 'pinned': case 'needsReview': if (!isBool(value)) return null; break;
       case 'tag': if (typeof value !== 'string' || value.length === 0 || value.length > TAG_MAX) return null; break;
-      case 'type': if (value !== 'note' && value !== 'file' && value !== 'bookmark') return null; break;
+      case 'type': if (value !== 'note' && value !== 'file' && value !== 'bookmark' && value !== 'canvas') return null; break;
       case 'archived': case 'trashed': if (!TRI(value)) return null; break;
       case 'sort': if (value !== 'updated' && value !== 'created' && value !== 'title' && value !== 'trashed') return null; break;
       case 'direction': if (value !== 'asc' && value !== 'desc') return null; break;
@@ -494,16 +519,19 @@ export const SAVESPHERE_METHODS = {
   },
   'savesphere.items.trash': { channel: 'dude:savesphere:items:trash', arity: 1, parse: itemIdOnly },
   'savesphere.items.restore': { channel: 'dude:savesphere:items:restore', arity: 1, parse: itemIdOnly },
-  'savesphere.doc.read': { channel: 'dude:savesphere:doc:read', arity: 1, parse: itemIdOnly },
+  'savesphere.doc.read': { channel: 'dude:savesphere:doc:read', arity: 1, parse: itemAndDoc },
   'savesphere.doc.append': {
     channel: 'dude:savesphere:doc:append', arity: 1,
     parse: (v) => {
-      const o = closed(v, ['itemId', 'update', 'opId', 'derived']);
-      if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, update, opId?, derived? }.');
+      const o = closed(v, ['itemId', 'docId', 'update', 'opId', 'derived']);
+      if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, docId?, update, opId?, derived? }.');
+      const docId = optDocRef(o['itemId'], o['docId']);
+      if (docId === null) return bad('docId must be canvas:<itemId> of the same item.');
       const size = saveSphereBase64Size(o['update']);
       if (size < 1 || size > SAVESPHERE_UPDATE_MAX_BYTES) return bad('update must be base64 of 1 byte to 256 KiB.');
       if (o['opId'] !== undefined && !isId(o['opId'])) return bad('opId is not a valid id.');
       const params: SaveSphereAgentMethodMap['savesphere.doc.append']['params'] = { itemId: o['itemId'], update: o['update'] as string };
+      if (docId !== undefined) params.docId = docId;
       if (o['opId'] !== undefined) params.opId = o['opId'] as string;
       if (o['derived'] !== undefined) {
         const derived = parseDerived(o['derived']);
@@ -516,10 +544,12 @@ export const SAVESPHERE_METHODS = {
   'savesphere.doc.setDerived': {
     channel: 'dude:savesphere:doc:setDerived', arity: 1,
     parse: (v) => {
-      const o = closed(v, ['itemId', 'derived']);
-      if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, derived }.');
+      const o = closed(v, ['itemId', 'docId', 'derived']);
+      if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, docId?, derived }.');
+      const docId = optDocRef(o['itemId'], o['docId']);
+      if (docId === null) return bad('docId must be canvas:<itemId> of the same item.');
       const derived = parseDerived(o['derived']);
-      return derived === null ? bad('derived is not valid.') : { ok: true, params: { itemId: o['itemId'], derived } };
+      return derived === null ? bad('derived is not valid.') : { ok: true, params: { itemId: o['itemId'], ...(docId === undefined ? {} : { docId }), derived } };
     },
   },
   'savesphere.doc.stale': { channel: 'dude:savesphere:doc:stale', arity: 0, parse: none },

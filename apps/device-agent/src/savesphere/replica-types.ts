@@ -142,7 +142,7 @@ export interface ItemFilter {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
-  type?: 'note' | 'file' | 'bookmark';
+  type?: 'note' | 'file' | 'bookmark' | 'canvas';
   pinned?: boolean;
   archived?: boolean | 'any';
   /** Default false (the trash is hidden); `any` lists both. */

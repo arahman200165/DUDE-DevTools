@@ -1,5 +1,6 @@
 import type { SaveSphereHighlightRange, SaveSphereSearchHit, SaveSphereSearchOptions } from '@dude-devtools/contracts/hub';
 import { passageJump, passageWhereLabel } from '@dude-devtools/savesphere';
+import { canvasJumpQuery, canvasRoute } from './canvas/canvas-jump';
 import { pdfJumpQuery, pdfViewerRoute } from './pdf/savesphere-pdf-open';
 import type { SaveSphereFilters } from './savesphere-filters';
 import { UNTITLED, toItemRow, type ItemRowModel } from './savesphere-view-model';
@@ -109,8 +110,9 @@ export interface SearchHitRowModel {
 /** Closed passage kinds that read better than their identifier (the label is shown as "in <label>"): handwriting, and the derived-text kinds PD-232 adds. */
 const KIND_LABELS: ReadonlyMap<string, string> = new Map([['ink', 'handwriting'], ['ocr', 'a scan'], ['annotation', 'an annotation']]);
 
-/** The passage kinds that are worth naming; a paragraph is the default and needs no label. */
-export function snippetKindLabel(kind: string, blockId?: string): string | null {
+/** The passage kinds that are worth naming; a paragraph is the default and needs no label. A hit on a canvas always says where ("in a canvas", "in handwriting on a canvas", Milestone 994). */
+export function snippetKindLabel(kind: string, blockId?: string, itemType?: string): string | null {
+  if (itemType === 'canvas') return kind === 'ink' ? 'handwriting on a canvas' : 'a canvas';
   // A scan or an annotation says its page when the block ID carries one ("a scan, page 4").
   if (blockId !== undefined && (kind === 'ocr' || kind === 'annotation')) return passageWhereLabel(kind, blockId);
   const named = KIND_LABELS.get(kind);
@@ -124,7 +126,7 @@ export function toSearchHitRow(hit: SaveSphereSearchHit, now: number): SearchHit
   const titleSegments: readonly TextSegment[] = hit.item.title.trim() === '' ? [{ text: UNTITLED, mark: false }] : textSegments(hit.item.title, hit.titleRanges);
   const snippet: SearchSnippetModel | null = hit.snippet === null
     ? null
-    : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind, hit.snippet.blockId) };
+    : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind, hit.snippet.blockId, hit.item.type) };
   const titleHit = hit.titleRanges.length > 0;
   const match: MatchKind = titleHit && snippet !== null ? 'both' : snippet !== null ? 'body' : 'title';
   return { item: row, titleSegments, match, matchLabel: MATCH_LABELS[match], snippet, fragment: snippet?.blockId ?? null, link: hitLink(hit) };
@@ -136,6 +138,11 @@ export function toSearchHitRow(hit: SaveSphereSearchHit, now: number): SearchHit
  */
 export function hitLink(hit: SaveSphereSearchHit): SearchHitLink {
   const snippet = hit.snippet;
+  // A canvas opens its page; a text or handwriting hit names the element, which the page centres and selects (Milestone 994).
+  if (hit.item.type === 'canvas') {
+    const query = snippet === null ? null : canvasJumpQuery(snippet.blockId);
+    return { commands: canvasRoute(hit.item.id), queryParams: query, fragment: null, opensPdf: false };
+  }
   const itemLink: SearchHitLink = { commands: ['/savesphere', hit.item.id], queryParams: null, fragment: snippet?.blockId ?? null, opensPdf: false };
   if (snippet === null) return itemLink;
   const jump = passageJump(snippet.kind, snippet.blockId, snippet.attachmentId);

@@ -9,7 +9,7 @@ export const SAVESPHERE_VIEWS: readonly { readonly id: SaveSphereView; readonly 
   { id: 'trash', label: 'Trash' },
 ];
 
-export type SaveSphereTypeFilter = 'any' | 'note' | 'file';
+export type SaveSphereTypeFilter = 'any' | 'note' | 'file' | 'canvas';
 
 /** The list filters of PD-160 and the plan: type, tag, collection, pinned, archived (as the view), needs review. */
 export interface SaveSphereFilters {

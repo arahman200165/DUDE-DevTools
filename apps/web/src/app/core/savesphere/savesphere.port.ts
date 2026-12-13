@@ -7,6 +7,7 @@ import type {
   SaveSphereBacklinksResponse,
   SaveSphereBookmark,
   SaveSphereBookmarkView,
+  SaveSphereCanvasCreateRequest,
   SaveSphereCaptureEnvelope,
   SaveSphereCaptureResponse,
   SaveSphereCollection,
@@ -192,6 +193,11 @@ export interface SaveSpherePort {
    */
   readNoteState?(id: string): Promise<Uint8Array>;
   createItem(body: SaveSphereItemCreateRequest): Promise<SaveSphereItem>;
+  /**
+   * Creates a canvas item and its empty document (32-SS4, Milestone 994, PD-218, PD-233; the Hub's `POST /canvases`). Hub web only: a canvas is created on the Hub, never queued from a replica, so an adapter without it
+   * (the desktop copy, Pages) leaves the New canvas entries out and says so. Opening and editing an existing canvas works offline on the desktop through its replica.
+   */
+  createCanvas?(body?: SaveSphereCanvasCreateRequest): Promise<SaveSphereItem>;
   /** Always answers with the merge outcome (`applied`, `merged`, `unchanged`, or `conflict-copied` for a past-the-limit union). */
   updateItem(id: string, body: SaveSphereItemUpdateRequest): Promise<SaveSphereUpdateOutcome>;
   trashItem(id: string): Promise<SaveSphereItem>;

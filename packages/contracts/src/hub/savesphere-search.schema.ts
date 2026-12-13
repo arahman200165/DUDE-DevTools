@@ -27,8 +27,8 @@ export const SAVESPHERE_SEARCH_MAX_LIMIT = 50;
 export const SAVESPHERE_SEARCH_MAX_OFFSET = 500;
 export const SAVESPHERE_SEARCH_DATE_FIELDS = ['updated', 'created'] as const;
 
-/** What the full-text index covers: notes, files and (Milestone 896, with the readable text of their page) bookmarks. */
-export const SAVESPHERE_SEARCH_ITEM_TYPES = ['note', 'file', 'bookmark'] as const;
+/** What the full-text index covers: notes, files, canvases (Milestone 994: text elements and recognized handwriting) and (Milestone 896, with the readable text of their page) bookmarks. */
+export const SAVESPHERE_SEARCH_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas'] as const;
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
 const Bool = Type.Union([Type.Literal('true'), Type.Literal('false')]);
@@ -58,7 +58,7 @@ export type SaveSphereSearchQuery = Static<typeof SaveSphereSearchQuery>;
 
 /** The typed form of the query a client passes (the client turns it into the string form). */
 export interface SaveSphereSearchOptions {
-  type?: 'note' | 'file';
+  type?: 'note' | 'file' | 'bookmark' | 'canvas';
   tag?: string;
   collectionId?: string;
   includeDescendants?: boolean;

@@ -29,6 +29,10 @@ describe('desktop replica: handwriting and the vault', () => {
       // The document id form of the reference (`note-body:<id>`) is refused the same way.
       expect(() => replica.appendLocalUpdate(`note-body:${id}`, bytesOf(1), { derived: { passages: [ink()], links: [] } })).toThrow(expect.objectContaining({ code: 'unknown-item' }));
       expect(replica.materializeDoc(id)).toBeNull();
+      // The canvas doc id (Milestone 994) and its derived passages are refused the same way: a vault item has no canvas document and no `ink` passage.
+      expect(() => replica.appendLocalUpdate(`canvas:${id}`, bytesOf(1), { derived: { passages: [ink()], links: [] } })).toThrow(expect.objectContaining({ code: 'unknown-item' }));
+      expect(() => replica.replaceDerived(`canvas:${id}`, { passages: [ink()], links: [] })).toThrow(expect.objectContaining({ code: 'unknown-item' }));
+      expect(replica.materializeDoc(`canvas:${id}`)).toBeNull();
     }
     expect(replica.search(MARK).results).toEqual([]);
     expect(replica.outbox().docUpdates.pending).toBe(0);
