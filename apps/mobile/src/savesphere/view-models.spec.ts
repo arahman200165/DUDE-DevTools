@@ -207,3 +207,32 @@ describe('search mapping', () => {
     expect(searchStatus('zz', { rows: state.rows, nextOffset: 20 })).toBe('3 matches, more available. Search works offline.');
   });
 });
+
+describe('canvases in the rows, the body and the search (Milestone 994 part B)', () => {
+  const canvas = (id: string, over: Partial<ReplicaItem> = {}): ReplicaItem => item(id, { type: 'canvas', title: 'Board', ...over });
+  it('labels a canvas row Canvas, carries its type for routing and speaks it', () => {
+    const row = toItemRow(canvas('cv', { tags: ['plan'], pinned: true }), undefined, NOW);
+    expect([row.type, row.typeLabel, row.title]).toEqual(['canvas', 'Canvas', 'Board']);
+    expect(row.accessibilityLabel).toMatch(/^Board, Canvas, Pinned, updated /);
+    expect(toItemRow(item('n'), undefined, NOW).type).toBe('note');
+  });
+  it('shows the text found on a canvas read-only, with its own words when there is none', () => {
+    const passages = [{ blockId: 'el_1', kind: 'paragraph', text: 'Plan the week', itemId: 'cv' }, { blockId: 'el_2', kind: 'ink', text: '  ', itemId: 'cv' }, { blockId: 'el_3', kind: 'ink', text: 'buy milk', itemId: 'cv' }] as never;
+    const body = toBody(canvas('cv'), passages, false);
+    expect(body.blocks.map(b => [b.blockId, b.text])).toEqual([['el_1', 'Plan the week'], ['el_3', 'buy milk']]);
+    expect(body.caution).toBeNull();
+    const empty = toBody(canvas('cv'), [], false);
+    expect(empty.blocks).toEqual([]);
+    expect(empty.caution).toMatch(/canvas/);
+    expect(empty.caution).not.toMatch(/\bnote\b/);
+  });
+  it('a canvas search hit names its element for the jump, in typed text and in handwriting', () => {
+    const typed = toSearchRow({ item: canvas('cv'), score: 1, titleRanges: [], snippet: { blockId: 'el_1', kind: 'paragraph', text: 'Plan the week', ranges: [{ start: 0, end: 4 }] } });
+    expect([typed.type, typed.typeLabel, typed.blockId, typed.where]).toEqual(['canvas', 'Canvas', 'el_1', null]);
+    const ink = toSearchRow({ item: canvas('cv'), score: 1, titleRanges: [], snippet: { blockId: 'el_9', kind: 'ink', text: 'buy milk', ranges: [] } });
+    expect([ink.blockId, ink.where]).toEqual(['el_9', 'in handwriting']);
+    expect(ink.accessibilityLabel).toBe('Board, Canvas, match in handwriting: buy milk');
+    const titleOnly = toSearchRow({ item: canvas('cv'), score: 1, titleRanges: [{ start: 0, end: 5 }], snippet: null });
+    expect(titleOnly.blockId).toBeNull();
+  });
+});

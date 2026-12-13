@@ -51,7 +51,7 @@ import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-do
 import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
 import { createInkToolState } from '../editor/ink-tool-state.factory';
 import { CanvasBitmapCache, checkDecodedSize, imageFilesFrom, placedSizeFor, placementFor, transferHasText, type DecodedBitmap } from './canvas-image-intake';
-import { CanvasTextEditing, type TextEditorFactory } from './canvas-text-editing';
+import { CanvasTextEditing, type TextEditorFactory } from '@dude-devtools/savesphere-editor/canvas-text-editing';
 import { GRID_SIZE, NOTICE_MS, buildToolbar, convertHintFor, flatButtons, modeView, nextStop, resolveStop, shortcutGroups, type InkSubTool, type ToolbarButton } from './savesphere-canvas-toolbar';
 
 /** The design tokens the canvas draws with, read from the document root (each is a CSS custom property of the active theme). A missing token falls back to the system text colour, never a literal. */

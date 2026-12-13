@@ -27,6 +27,8 @@
     "check:webview": "node build-webview.mjs --check",
     "build:pdf-webview": "node build-pdf-webview.mjs",
     "check:pdf-webview": "node build-pdf-webview.mjs --check",
+    "build:canvas-webview": "node build-canvas-webview.mjs",
+    "check:canvas-webview": "node build-canvas-webview.mjs --check",
     "test": "cd ../.. && npm run build:packages && vitest run --config vitest.packages.config.mts --passWithNoTests packages/savesphere-editor"
   },
   "dependencies": {

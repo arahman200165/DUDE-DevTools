@@ -414,6 +414,8 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
       const message = parsed.message;
       switch (message.type) {
         case 'init':
+          // A canvas has its own page (Milestone 994 part B: `canvas-host.ts`, its own bundle); this one edits notes
+          if (message.mode === 'canvas') return fail('init-failed', 'this page edits notes; a canvas opens in the canvas page');
           return open(message.itemId, message.readOnly, message.stateBase64);
         case 'remote-update':
           applyRemote([message.updateBase64]);

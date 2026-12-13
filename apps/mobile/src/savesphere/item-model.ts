@@ -55,6 +55,8 @@ export const rowChip = (row: Pick<ItemSaveRow, 'state' | 'outstanding' | 'confli
 
 export interface ItemRowModel {
   readonly id: string;
+  /** The item type: a row opens the note screen, or the canvas for a `canvas` (`item-route.ts`). */
+  readonly type: ReplicaItem['type'];
   readonly title: string;
   readonly typeLabel: string;
   readonly flags: readonly string[];
@@ -71,7 +73,7 @@ export function toItemRow(item: ReplicaItem, save: ItemSaveRow | undefined, now:
   const updated = formatRelativeTime(item.updatedAt, now);
   const title = itemTitle(item);
   const parts = [title, TYPE_LABELS[item.type], ...flags, ...(chip === null ? [] : [chip.label]), `updated ${updated}`];
-  return { id: item.id, title, typeLabel: TYPE_LABELS[item.type], flags, tags: item.tags, updated, chip, accessibilityLabel: parts.join(', ') };
+  return { id: item.id, type: item.type, title, typeLabel: TYPE_LABELS[item.type], flags, tags: item.tags, updated, chip, accessibilityLabel: parts.join(', ') };
 }
 
 // ---- Needs review reasons (PD-159, PD-160), ported from the web ------------------------------------------------------------------------------------
@@ -198,6 +200,8 @@ export interface BodyModel {
 export function toBody(item: Pick<ReplicaItem, 'type'>, passages: readonly PassageRow[], stale: boolean): BodyModel {
   const blocks = passages.filter((p) => p.text.trim() !== '').map((p): BodyBlock => ({ blockId: p.blockId, kind: p.kind === 'heading' ? 'heading' : 'paragraph', text: p.text }));
   if (item.type === 'file') return { blocks: [], caution: null, editingNote: EDITING_NOTE };
+  // A canvas (Milestone 994 part B): the text found on it (typed text and recognized handwriting, derived by the Hub and brought by the feed), read-only; the canvas itself opens in its own screen.
+  if (item.type === 'canvas') return { blocks, caution: blocks.length === 0 ? 'No text from this canvas is on this device. It may have none, or it has not synced yet.' : null, editingNote: EDITING_NOTE };
   if (blocks.length === 0) {
     return { blocks, caution: stale ? 'The text of this note has arrived but cannot be shown as plain text yet. It will appear with the editor.' : 'This note has no text on this device yet. It may be empty, or its text has not reached this device.', editingNote: EDITING_NOTE };
   }

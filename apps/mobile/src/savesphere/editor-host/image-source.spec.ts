@@ -78,7 +78,7 @@ describe('loadNoteImage', () => {
 
   it('refuses when the open item is missing, is not a note (a file, a canvas) or is a vault type', async () => {
     expect(await loadNoteImage(rig({ itemType: null }).deps, 'note-1', SHA)).toEqual({ ok: false, reason: 'not-attached' });
-    for (const type of ['file', 'canvas', 'bookmark', 'vault']) expect(await loadNoteImage(rig({ itemType: type }).deps, 'note-1', SHA), type).toEqual({ ok: false, reason: 'not-attached' });
+    for (const type of ['file', 'bookmark', 'vault']) expect(await loadNoteImage(rig({ itemType: type }).deps, 'note-1', SHA), type).toEqual({ ok: false, reason: 'not-attached' });
   });
 
   it('downloads a blob that is not on the phone through the sync path, then answers; offline or a failed download is not-cached', async () => {

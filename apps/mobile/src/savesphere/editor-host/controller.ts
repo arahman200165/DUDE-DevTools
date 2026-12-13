@@ -1,11 +1,11 @@
 import {
   BRIDGE_INK_MAX_POINTER_SAMPLES, BRIDGE_INK_MAX_POINTS, BRIDGE_MAX_BATCH_UPDATES, BRIDGE_PROTOCOL_VERSION, BRIDGE_STATE_CEILING_BYTES, BRIDGE_UPDATE_CEILING_BYTES, base64ToBytes, bytesToBase64, encodeToEditor, parseToNative,
-  type BridgeErrorCode, type BridgeInkBrush, type BridgeInkCommand, type BridgeInkPaper, type BridgeInkPointerPhase, type BridgeSaveState, type ToEditorMessage, type ToNativeMessage,
+  type BridgeCanvasCommand, type BridgeCanvasTool, type BridgeErrorCode, type BridgeInkBrush, type BridgeInkCommand, type BridgeInkPaper, type BridgeInkPointerPhase, type BridgeSaveState, type ToEditorMessage, type ToNativeMessage,
 } from '@dude-devtools/savesphere/bridge/index';
-import { noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
+import { canvasDocId, noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
 import type { MobileReplica } from '../replica';
 import { ReplicaError } from '../types';
-import type { MaterializedDoc } from '../types';
+import type { DocTarget, MaterializedDoc } from '../types';
 import { editorAccess, type ReadOnlyReason } from './access';
 import { AUTO_COLOUR, hexOfArgb, drawsInk, wetStyle, type InkToolSettings, type WetStyle } from './ink-palette';
 import { changedItemIds, loadCardPreview, type CardPreviewDeps } from './card-previews';
@@ -31,6 +31,9 @@ import { canvasInkViewOf, canvasStrokeMessage, canvasBrushSizeForZoom, type Canv
  *   is remembered; the WebView's `ink-ack` (after the dry stroke painted) becomes the native `ack`, its `ink-cancel` the native `cancel`, and an acknowledgement for a stroke this controller never
  *   forwarded is ignored. The side-button eraser samples go to the WebView as `ink-pointer`. The wet layer is enabled only while the note is open and writable, ink mode is on with a drawing tool
  *   and the WebView reported a visible rect; everything else leaves the pen as plain input.
+ * - The canvas (Milestone 994 part B): with `containerKind: 'canvas'` this controller opens the item's `canvas:<itemId>` document (`init.mode: 'canvas'`) in the canvas page instead of the note body: the same update,
+ *   acknowledge, sync and save-state flow, addressed to that document (`{ itemId, docId }`), with no derived passages (the Hub derives a canvas's, PD-232, and the feed brings them). The toolbar is native: `canvasCommand`
+ *   sends a tool or an action and `canvasState()` is what the page last reported (`canvas-state`). A tapped card is `open-link`, as a wikilink is.
  * - Images (Milestone 972, PD-223): the WebView keeps `connect-src 'none'`, so an `image` node asks for its picture with `image-request` (a SHA-256). `loadNoteImage` (`image-source.ts`) answers only
  *   from the attachments of THIS controller's item and re-types the bytes; the frames go back as `image-data` chunks or one `image-error`. `insertImage` tells the editor to put an `image` node for an
  *   attachment the owner just added (`insert-image`).
@@ -66,6 +69,19 @@ export interface EditorHostStatus {
   readonly lastSavedAt: string | null;
   readonly unavailable: string | null;
 }
+
+/** What the canvas page last reported for the native tool bar (`canvas-state`). */
+export interface CanvasToolbarState {
+  readonly tool: BridgeCanvasTool;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  /** How many elements are selected. */
+  readonly selection: number;
+  readonly zoom: number;
+}
+
+/** The commands that change the canvas: a read-only canvas is sent none of them (choosing the hand or select tool, fitting and zooming are only the view). */
+export const CANVAS_VIEW_COMMANDS: ReadonlySet<BridgeCanvasCommand> = new Set(['tool-select', 'tool-hand', 'fit', 'zoom-in', 'zoom-out']);
 
 export type EditorHostReplica = Pick<MobileReplica, 'getItem' | 'materializeDoc' | 'appendLocalUpdate' | 'replaceDerived' | 'itemSaveStates' | 'onChange'>;
 
@@ -163,6 +179,11 @@ export interface EditorHostController {
   nativeEraserGesture(event: NativeEraserEvent): void;
   /** Asks the editor to insert an `image` node for an attachment of this note, at its caret. False (nothing sent) while the note is not open and editable. */
   insertImage(sha256: string, alt?: string): boolean;
+  /** A tool bar action for the canvas page (canvas container only). Nothing is sent while the canvas is not open, and a writing command is not sent while it is read-only. */
+  canvasCommand(command: BridgeCanvasCommand): boolean;
+  /** The tool, history, selection and zoom the canvas page last reported (null before the first report, and for a note). */
+  canvasState(): CanvasToolbarState | null;
+  subscribeCanvas(listener: (state: CanvasToolbarState | null) => void): () => void;
 }
 
 const BATCH_BYTES = 1024 * 1024;
@@ -272,7 +293,19 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   const inkListeners = new Set<(state: EditorInkState) => void>();
   let inkRect: { readonly blockId: string; readonly rect: InkRect; readonly scale: number } | null = null;
   const containerKind = options.containerKind ?? 'note';
+  const isCanvas = containerKind === 'canvas';
+  /** What this controller opens: a note (its body document) or a canvas (its `canvas:<itemId>` document). */
+  const itemType = isCanvas ? 'canvas' : 'note';
+  const target: DocTarget = isCanvas ? { itemId, docId: canvasDocId(itemId) } : itemId;
+  const docId = isCanvas ? canvasDocId(itemId) : noteBodyDocId(itemId);
   let canvasView: CanvasInkView | null = null;
+  let canvasToolbar: CanvasToolbarState | null = null;
+  const canvasListeners = new Set<(state: CanvasToolbarState | null) => void>();
+  const setCanvasToolbar = (next: CanvasToolbarState | null): void => {
+    if (shallowEqual(next, canvasToolbar)) return;
+    canvasToolbar = next;
+    for (const listener of canvasListeners) { try { listener(next); } catch { /* a listener never breaks the controller */ } }
+  };
   let inkTool: InkToolSettings | null = null;
   /** Strokes forwarded to the editor and not yet acknowledged or cancelled, by stroke ID. */
   const forwarded = new Map<string, { readonly blockId: string; readonly timer: ReturnType<typeof setTimeout> | null; readonly kind: 'note' | 'canvas' }>();
@@ -315,6 +348,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     if ((Object.keys(next) as Array<keyof EditorHostStatus>).every(key => next[key] === current[key])) return;
     current = next;
     if (current.phase !== 'open' || !current.editable) { inkRect = null; canvasView = null; dropForwarded(); }
+    if (current.phase !== 'open') setCanvasToolbar(null);
     refreshInk();
     for (const listener of listeners) { try { listener(current); } catch { /* a listener never breaks the controller */ } }
     options.onStatus?.(current);
@@ -432,10 +466,10 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   /** (Re)opens the note in the editor from the replica. Runs on every `ready` (a reloaded page asks again) and on `discard`. */
   const open = async (): Promise<void> => {
     const item = await replica.getItem(itemId);
-    const doc: MaterializedDoc | null = item?.type === 'note' ? await replica.materializeDoc(itemId) : null;
-    let access = editorAccess(item, doc);
+    const doc: MaterializedDoc | null = item?.type === itemType ? await replica.materializeDoc(target) : null;
+    let access = editorAccess(item, doc, itemType);
     if (doc?.snapshot && doc.snapshot.byteLength > BRIDGE_STATE_CEILING_BYTES) access = { editable: false, reason: 'too-large' };
-    if (item === null || item.type !== 'note' || access.reason === 'text-not-downloaded' || access.reason === 'too-large') {
+    if (item === null || item.type !== itemType || access.reason === 'text-not-downloaded' || access.reason === 'too-large') {
       setStatus({ readOnlyReason: access.reason });
       return unavailable(access.reason ?? 'not-on-device');
     }
@@ -444,7 +478,8 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     known = new Set(doc?.pending.map(p => p.opId) ?? []);
     lastSentSaveState = null;
     setStatus({ phase: 'open', editable: access.editable, readOnlyReason: access.reason, banner: null, unavailable: null });
-    const sent = send({ type: 'init', itemId, readOnly: !access.editable, stateBase64: doc?.snapshot ? bytesToBase64(doc.snapshot) : '' }) && sendUpdates(parts);
+    setCanvasToolbar(null);
+    const sent = send({ type: 'init', itemId, readOnly: !access.editable, stateBase64: doc?.snapshot ? bytesToBase64(doc.snapshot) : '', ...(isCanvas ? { mode: 'canvas' as const } : {}) }) && sendUpdates(parts);
     if (!sent) return unavailable('init-failed');
     if (focusPending && options.focusBlockId) { focusPending = false; send({ type: 'scroll-to-block', blockId: options.focusBlockId }); }
     // A reloaded page has forgotten the tool and where its blocks are.
@@ -460,7 +495,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   const syncRemote = async (): Promise<void> => {
     syncQueued = false;
     if (current.phase !== 'open') return;
-    const doc = await replica.materializeDoc(itemId);
+    const doc = await replica.materializeDoc(target);
     if (doc === null) return;
     // A rebase beyond what the editor holds replaced the log it never saw with a snapshot: merge the snapshot first.
     if (doc.snapshot !== null && doc.baseSeq > appliedSeq) {
@@ -482,7 +517,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     if (current.phase !== 'open') return;
     const item = await replica.getItem(itemId);
     if (item === null) return unavailable('not-on-device');
-    const access = editorAccess(item, { snapshot: null });
+    const access = editorAccess(item, { snapshot: null }, itemType);
     const editable = access.editable && current.banner?.blocking !== true;
     if (editable !== current.editable || access.reason !== current.readOnlyReason) {
       setStatus({ editable, readOnlyReason: access.reason });
@@ -500,7 +535,8 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     let bytes: Uint8Array;
     try { bytes = base64ToBytes(message.updateBase64); } catch { return block('apply-failed'); }
     try {
-      const result = await replica.appendLocalUpdate(itemId, bytes, {
+      // A canvas stores no derived data here: the Hub derives its passages and the feed brings them (PD-232)
+      const result = await replica.appendLocalUpdate(target, bytes, isCanvas ? {} : {
         derived: { passages: message.passages.map(p => ({ blockId: p.blockId, kind: p.fieldKind, text: p.text })), links: message.links },
       });
       known.add(result.opId);
@@ -516,6 +552,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   };
 
   const onDerived = async (message: Extract<ToNativeMessage, { type: 'derived' | 'snapshot' }>): Promise<void> => {
+    if (isCanvas) return;
     try {
       await replica.replaceDerived(itemId, { passages: message.passages.map(p => ({ blockId: p.blockId, kind: p.fieldKind, text: p.text })), links: message.links });
     } catch { /* the note left the replica: nothing to derive for */ }
@@ -624,7 +661,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   const unsubscribe = replica.onChange(change => {
     if (disposed || current.phase !== 'open') return;
     // Only the note body is this editor's document: a canvas or an annotation layer of the same item (PD-218) changes without touching it. An absent `docId` is the body.
-    const mine = change.kind === 'doc' && change.itemId === itemId && (change.docId === undefined || change.docId === noteBodyDocId(itemId));
+    const mine = change.kind === 'doc' && change.itemId === itemId && (change.docId === undefined ? !isCanvas : change.docId === docId);
     if (mine && !syncQueued) { syncQueued = true; void enqueue(syncRemote); }
     if (change.kind === 'items' && (change.itemIds.length === 0 || change.itemIds.includes(itemId)) && !accessQueued) { accessQueued = true; void enqueue(refreshAccess); }
     if ((mine || change.kind === 'outbox' || change.kind === 'items' || change.kind === 'state') && !stateQueued) { stateQueued = true; void enqueue(async () => { stateQueued = false; await pushSaveState(); }); }
@@ -680,6 +717,10 @@ export function createEditorHostController(options: EditorHostControllerOptions)
         case 'ink-ack': onInkAck(message); return Promise.resolve();
         case 'ink-cancel': onInkCancel(message); return Promise.resolve();
         case 'canvas-ink-rect': onCanvasInkRect(message); return Promise.resolve();
+        case 'canvas-state':
+          // only a canvas page reports it, and only an open canvas shows it
+          if (isCanvas && current.phase === 'open') setCanvasToolbar({ tool: message.tool, canUndo: message.canUndo, canRedo: message.canRedo, selection: message.selection, zoom: message.zoom });
+          return Promise.resolve();
         case 'canvas-ink-ack':
         case 'canvas-ink-cancel': onCanvasInkDone(message); return Promise.resolve();
         // These two wait on the editor or the network, so they run beside the queue (an update behind them must still be stored).
@@ -763,8 +804,19 @@ export function createEditorHostController(options: EditorHostControllerOptions)
       if (disposed || current.phase !== 'open' || !current.editable) return false;
       return send(alt === undefined || alt === '' ? { type: 'insert-image', sha256 } : { type: 'insert-image', sha256, alt: alt.slice(0, 1000) });
     },
+    canvasCommand(command) {
+      if (!isCanvas || disposed || current.phase !== 'open') return false;
+      if (!current.editable && !CANVAS_VIEW_COMMANDS.has(command)) return false;
+      return send({ type: 'canvas-command', command });
+    },
+    canvasState: () => canvasToolbar,
+    subscribeCanvas(listener) {
+      canvasListeners.add(listener);
+      return () => { canvasListeners.delete(listener); };
+    },
     dispose() {
       disposed = true;
+      canvasListeners.clear();
       dropForwarded();
       inkListeners.clear();
       stopHandwriting?.();

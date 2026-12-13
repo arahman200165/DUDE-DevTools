@@ -1,3 +1,7 @@
+/**
+ * The edit of one canvas text element (Milestone 991 part B), shared by the web page and the Android canvas page (Milestone 994 part B). It is pure of Tiptap: the editor module is injected as `loadEditor`.
+ * It lives in the editor package because the Android WebView bundle cannot import application sources.
+ */
 import type * as Y from 'yjs';
 import type { CanvasStore, RemoteUpdateHold } from '@dude-devtools/savesphere-canvas';
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BRIDGE_CANVAS_COMMANDS,
+  BRIDGE_CANVAS_MAX_SELECTION,
+  BRIDGE_CANVAS_TOOLS,
   BRIDGE_CARD_STATES,
   BRIDGE_CARD_THUMB_KINDS,
   BRIDGE_CARD_TYPES,
@@ -95,6 +98,8 @@ const CASES: Case[] = [
   { type: 'recognize-request', dir: 'native', keys: ['requestId', 'blockId', 'strokes', 'width', 'height'], valid: () => ({ type: 'recognize-request', requestId: 'r1', blockId: 'ink1', strokes: [recStroke('s1', 12), recStroke('s2', 5)], width: 640, height: 240 }) },
   { type: 'recognizer-status-request', dir: 'native', keys: [], valid: () => ({ type: 'recognizer-status-request' }) },
   { type: 'card-preview-request', dir: 'native', keys: ['requestId', 'itemId'], valid: () => ({ type: 'card-preview-request', requestId: 'r1', itemId: 'item-1' }) },
+  { type: 'canvas-command', dir: 'editor', keys: ['command'], valid: () => ({ type: 'canvas-command', command: 'tool-rectangle' }) },
+  { type: 'canvas-state', dir: 'native', keys: ['tool', 'canUndo', 'canRedo', 'selection', 'zoom'], valid: () => ({ type: 'canvas-state', tool: 'select', canUndo: true, canRedo: false, selection: 3, zoom: 1.25 }) },
   { type: 'card-preview-response', dir: 'editor', keys: ['requestId', 'itemId', 'state', 'title', 'itemType', 'tags', 'text', 'thumbKind', 'thumbSha256'], valid: () => ({ type: 'card-preview-response', requestId: 'r1', itemId: 'item-1', state: 'ready', title: 'Plan', itemType: 'note', tags: ['a', 'b'], text: 'First line\nSecond' }) },
 ];
 
@@ -273,6 +278,8 @@ function oracle(m: Obj): string | null {
     case 'insert-image': return one(typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) && (m.alt === undefined || (typeof m.alt === 'string' && m.alt.length <= 1000)), 'insert-image');
     case 'scroll-to-block': return one(isId(m.blockId), 'scroll-to-block');
     case 'recognizer-status-request': return null;
+    case 'canvas-command': return one((BRIDGE_CANVAS_COMMANDS as readonly unknown[]).includes(m.command), 'canvas-command');
+    case 'canvas-state': return one((BRIDGE_CANVAS_TOOLS as readonly unknown[]).includes(m.tool) && typeof m.canUndo === 'boolean' && typeof m.canRedo === 'boolean' && whole(m.selection, 0, BRIDGE_CANVAS_MAX_SELECTION) && inRange(m.zoom, 0.1, 8), 'canvas-state');
     case 'card-preview-request': return one(isId(m.requestId) && isId(m.itemId), 'card-preview-request');
     case 'card-preview-response': {
       if (!(isId(m.requestId) && isId(m.itemId) && (BRIDGE_CARD_STATES as readonly unknown[]).includes(m.state))) return 'card-preview-response header';
@@ -371,9 +378,9 @@ describe(`bridge message fuzz (seed 0x${SEED.toString(16)}, ${CASES_PER_TYPE} mu
     });
   }
 
-  it('covers all twenty new message types (ink-cancel in both directions)', () => {
-    expect(new Set(CASES.map((c) => c.type)).size).toBe(20);
-    expect(CASES.length).toBe(21);
+  it('covers all twenty-two new message types (ink-cancel in both directions)', () => {
+    expect(new Set(CASES.map((c) => c.type)).size).toBe(22);
+    expect(CASES.length).toBe(23);
   });
 });
 

@@ -55,7 +55,8 @@ function fakeReplica(initial: Partial<FakeState> = {}) {
 const flush = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 0)); };
 
 function harness(initial: Partial<FakeState> = {}, extra: { ink?: InkNativeHandoff; foregroundHex?: () => string; inkAckTimeoutMs?: number; focusBlockId?: string; openItem?: (id: string, block?: string) => void; openAttachment?: (id: string) => Promise<{ ok: true; url: string } | { ok: false; reason: string }>; snapshotTimeoutMs?: number; images?: ImageSourceDeps; imageYieldMs?: number; containerKind?: 'note' | 'canvas'; handwriting?: NonNullable<EditorHostControllerOptions['handwriting']> } = {}) {
-  const fake = fakeReplica(initial);
+  // a canvas controller opens a canvas item (Milestone 994 part B)
+  const fake = fakeReplica(extra.containerKind === 'canvas' ? { item: item({ type: 'canvas' }), ...initial } : initial);
   const posted: ToEditorMessage[] = [];
   const controller = createEditorHostController({
     replica: fake.replica, itemId: 'note-1', now: () => new Date(T0), post: frame => {

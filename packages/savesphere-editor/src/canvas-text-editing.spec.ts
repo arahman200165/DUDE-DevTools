@@ -1,8 +1,10 @@
+// @vitest-environment jsdom
 import * as Y from 'yjs';
 import { describe, expect, it, vi } from 'vitest';
-import { CanvasStore, RemoteUpdateHold } from '@dude-devtools/savesphere-canvas';
-import { browserHoldClock } from '../../../core/savesphere/canvas/savesphere-canvas-session';
-import { CanvasTextEditing, MIN_TEXT_HEIGHT, type TextEditorFactory, type TextEditorHandle, type TextEditingDeps } from './canvas-text-editing';
+import { CanvasStore, RemoteUpdateHold, type HoldClock } from '@dude-devtools/savesphere-canvas';
+import { CanvasTextEditing, MIN_TEXT_HEIGHT, type TextEditorFactory, type TextEditorHandle, type TextEditingDeps } from './canvas-text-editing.js';
+
+const browserHoldClock: HoldClock = { setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms), clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>) };
 
 function setup(opt: { writable?: boolean; height?: number; empty?: boolean; loadFails?: boolean; noNode?: boolean } = {}) {
   const store = new CanvasStore();

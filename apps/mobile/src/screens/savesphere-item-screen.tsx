@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { shareFile } from '../kit/file-io';
 import { openAttachment } from '../savesphere/attachment-open';
+import { canvasRoute, elementParam, itemRoute } from '../savesphere/item-route';
 import { pdfNative } from '../savesphere/pdf-host/native';
 import { isViewablePdf } from '../savesphere/pdf-host/source';
 import { fallbackNote } from '../savesphere/editor-host/access';
@@ -106,7 +107,7 @@ export function SaveSphereItemScreen() {
     void resumeScanPages(runtime).then(uploaded => { if (uploaded > 0) void actions.syncNow().catch(() => undefined); });
   }, [runtime, connected, id, actions]);
 
-  const openLinked = useCallback((itemId: string) => { router.push(`/savesphere/${itemId}`); }, [router]);
+  const openLinked = useCallback((itemId: string) => { router.push(itemRoute(undefined, itemId)); }, [router]);
 
   if (loaded === undefined) return <Screen><Label muted accessibilityLiveRegion="polite">Loading…</Label></Screen>;
   if (loaded === null) return <Screen><Section title="Not on this device"><Label>This item is not on this device. It may have been removed, or it has not synced yet.</Label><Button title="Back to SaveSphere" onPress={() => router.back()} /></Section></Screen>;
@@ -136,6 +137,13 @@ export function SaveSphereItemScreen() {
     </Section>}
     {item.type === 'note' && runtime !== null && editorFallback === null && <Section title="Text">
       <SaveSphereEditorWebView key={item.id} itemId={item.id} focusBlockId={typeof block === 'string' && block !== '' ? block : undefined} replica={runtime.replica} openItem={openLinked} openAttachment={openFromEditor} images={images} onAttach={onAttach} onUnavailable={setEditorFallback} />
+    </Section>}
+    {item.type === 'canvas' && <Section title="Canvas">
+      <Label muted>The canvas opens full screen. It works offline and syncs with your other devices.</Label>
+      <Button title="Open the canvas" hint="Draw, write and arrange items on the canvas" onPress={() => router.push(canvasRoute(item.id, elementParam(block)))} />
+      {body.blocks.length > 0 && <Label accessibilityRole="header" style={{ fontWeight: '700' }}>Text on this canvas</Label>}
+      {body.caution !== null && <Label muted accessibilityLiveRegion="polite">{body.caution}</Label>}
+      {body.blocks.map(entry => <Label key={entry.blockId + entry.text} selectable>{entry.text}</Label>)}
     </Section>}
     {item.type === 'note' && (runtime === null || editorFallback !== null) && <Section title="Text">
       <Label muted accessibilityLiveRegion="polite">{fallbackNote(editorFallback, EDITOR_UNAVAILABLE_NOTICE)}</Label>

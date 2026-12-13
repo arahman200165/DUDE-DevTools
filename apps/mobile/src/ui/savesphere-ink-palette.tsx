@@ -19,9 +19,12 @@ export interface SaveSphereInkPaletteProps {
   readonly onColour: (colour: string) => void;
   readonly onPaper: (paper: BridgeInkPaper) => void;
   readonly onCommand: (command: BridgeInkCommand) => void;
+  /** `canvas` (Milestone 994 part B): no ink block to insert and no paper (the canvas tool bar has its own undo and redo). Default `note`. */
+  readonly variant?: 'note' | 'canvas';
 }
 
-export function SaveSphereInkPalette({ state, onTool, onStop, onWidth, onColour, onPaper, onCommand }: SaveSphereInkPaletteProps) {
+export function SaveSphereInkPalette({ state, onTool, onStop, onWidth, onColour, onPaper, onCommand, variant = 'note' }: SaveSphereInkPaletteProps) {
+  const canvas = variant === 'canvas';
   const { theme } = useWorkbench();
   const gap = theme.metrics.spaceMicro;
   const row = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap } as const;
@@ -30,7 +33,7 @@ export function SaveSphereInkPalette({ state, onTool, onStop, onWidth, onColour,
   return <View accessibilityLabel="Ink tools" style={{ gap, padding: theme.metrics.spaceNormal, backgroundColor: theme.colors.panel, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.metrics.radius }}>
     <View style={row}>
       {PALETTE_TOOLS.map(({ tool, label }) => <Button key={tool} title={label} selected={state.active && state.tool === tool} onPress={() => onTool(tool)} hint={tool === 'eraser' ? 'Removes whole strokes' : tool === 'lasso' ? 'Select, move and delete strokes' : undefined} />)}
-      <Button title="Type" selected={!state.active} onPress={onStop} hint="Ink off: the pen types and scrolls like a finger" />
+      {!canvas && <Button title="Type" selected={!state.active} onPress={onStop} hint="Ink off: the pen types and scrolls like a finger" />}
     </View>
     {state.active && drawsInk(state.tool) && <View style={row}>
       {WIDTH_LABELS.map((label, index) => <Button key={label} title={label} selected={state.widthIndex === index} onPress={() => onWidth(index as WidthIndex)} accessibilityLabel={`${label} line`} />)}
@@ -42,15 +45,16 @@ export function SaveSphereInkPalette({ state, onTool, onStop, onWidth, onColour,
         </Pressable>;
       })}
     </View>}
-    <View style={row}>
+    {!canvas && <View style={row}>
       <Button title="Undo" onPress={() => onCommand('undo')} />
       <Button title="Redo" onPress={() => onCommand('redo')} />
       {state.active && state.tool === 'lasso' && <Button title="Delete selection" onPress={() => onCommand('delete-selection')} />}
       <Button title="Insert ink block" onPress={() => onCommand('insert-block')} />
-    </View>
-    <View style={row}>
+    </View>}
+    {canvas && state.active && state.tool === 'lasso' && <View style={row}><Button title="Delete selection" onPress={() => onCommand('delete-selection')} /></View>}
+    {!canvas && <View style={row}>
       <Label muted>Paper</Label>
       {PAPERS.map(({ paper, label }) => <Button key={paper} title={label} selected={state.paper === paper} onPress={() => onPaper(paper)} accessibilityLabel={`Paper: ${label}`} />)}
-    </View>
+    </View>}
   </View>;
 }

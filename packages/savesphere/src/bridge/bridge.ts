@@ -104,6 +104,23 @@ export const BRIDGE_CANVAS_MAX_TRANSLATION = 1e7;
 /** A canvas ink frame carries the columns of one stroke and eight snapshot numbers. */
 export const MAX_CANVAS_INK_FRAME_CHARS = MAX_INK_COLUMNS_FRAME_CHARS;
 
+/**
+ * The canvas page's mode and its commands (Milestone 994 part B, PD-233). The canvas is its own bundled page (`assets/savesphere-canvas`, the PDF page's pattern: the Tiptap, KaTeX and canvas stacks together would
+ * pass the editor bundle's size budget), and the host says which page it expects in `init`: `mode: 'canvas'` (absent means a note, as before). A page that was loaded for the other mode refuses `init`
+ * with `init-failed`. The native toolbar drives the page with `canvas-command` (a tool, or an action of the interaction controller) and the page reports what the toolbar needs to show with `canvas-state`
+ * (the current tool, whether undo and redo have anything, how many elements are selected and the zoom). Both are additive strict types: protocol 2 is unchanged.
+ */
+export const BRIDGE_INIT_MODES = ['note', 'canvas'] as const;
+export type BridgeInitMode = (typeof BRIDGE_INIT_MODES)[number];
+/** The tools of the canvas controller the toolbar can choose (the controller's `ToolId`s that a native button reaches; `ink` is the canvas ink tool). */
+export const BRIDGE_CANVAS_TOOLS = ['select', 'hand', 'rectangle', 'ellipse', 'diamond', 'triangle', 'line', 'connector', 'frame', 'text', 'ink'] as const;
+export type BridgeCanvasTool = (typeof BRIDGE_CANVAS_TOOLS)[number];
+/** What `canvas-command` may ask: choose a tool, or act (undo, redo, delete or duplicate the selection, fit the whole canvas, zoom one step). */
+export const BRIDGE_CANVAS_COMMANDS = [...BRIDGE_CANVAS_TOOLS.map(tool => `tool-${tool}` as const), 'undo', 'redo', 'delete', 'duplicate', 'fit', 'zoom-in', 'zoom-out'] as const;
+export type BridgeCanvasCommand = (typeof BRIDGE_CANVAS_COMMANDS)[number];
+/** The most elements a `canvas-state` report may claim to have selected (the canvas holds at most 10,000). */
+export const BRIDGE_CANVAS_MAX_SELECTION = 10_000;
+
 /** Why a stroke was dropped before or after it reached the document. */
 export const BRIDGE_INK_CANCEL_REASONS = ['palm', 'gesture', 'limit', 'missing-block', 'invalid', 'read-only'] as const;
 export type BridgeInkCancelReason = (typeof BRIDGE_INK_CANCEL_REASONS)[number];
@@ -178,7 +195,7 @@ export const BRIDGE_CARD_LIMITS = { titleChars: 200, maxTags: 3, tagChars: 64, t
 
 export type ToEditorMessage =
   /** Open a note. `stateBase64` is the full Yjs state, or empty for a new note. */
-  | { type: 'init'; itemId: string; readOnly: boolean; stateBase64: string }
+  | { type: 'init'; itemId: string; readOnly: boolean; stateBase64: string; mode?: BridgeInitMode }
   /** A remote update (sync) the editor applies without echoing it back. */
   | { type: 'remote-update'; updateBase64: string }
   /** An ordered batch of updates (the numbered log, then the unsent local ones) applied without echo: how native, which cannot merge Yjs bytes, hands over a document. */
@@ -274,6 +291,8 @@ export type ToEditorMessage =
       thumbKind?: BridgeCardThumbKind;
       thumbSha256?: string;
     }
+  /** A toolbar action for the canvas page (Milestone 994 part B): choose a tool, undo, redo, delete or duplicate the selection, fit the canvas or zoom a step. Nothing writes while the canvas is read-only. */
+  | { type: 'canvas-command'; command: BridgeCanvasCommand }
   /** Native cannot give the bytes of an image. */
   | { type: 'image-error'; requestId: string; reason: BridgeImageError }
   /** Insert an `image` node for an attachment that now belongs to the open note (the Add image action, after the upload): at the caret, as one undoable step. `alt` is plain text. */
@@ -314,6 +333,8 @@ export type ToNativeMessage =
   | { type: 'recognize-request'; requestId: string; blockId: string; strokes: BridgeRecognitionStroke[]; width: number; height: number }
   /** Ask whether native can recognize handwriting now (answered by a `recognizer-status`). */
   | { type: 'recognizer-status-request' }
+  /** What the canvas toolbar shows (Milestone 994 part B): the current tool, whether undo and redo have anything to do, how many elements are selected and the zoom. Sent when any of them changes. */
+  | { type: 'canvas-state'; tool: BridgeCanvasTool; canUndo: boolean; canRedo: boolean; selection: number; zoom: number }
   /** A canvas card needs the preview of an item (answered by a `card-preview-response` with the same `requestId`). Never sent for a vault card. */
   | { type: 'card-preview-request'; requestId: string; itemId: string };
 
@@ -513,7 +534,7 @@ const update = (fields: Record<string, Check>): Shape => ({ fields, maxChars: MA
 const state = (fields: Record<string, Check>): Shape => ({ fields, maxChars: MAX_STATE_FRAME_CHARS });
 
 const TO_EDITOR: Record<string, Shape> = {
-  init: state({ itemId: idField, readOnly: boolField, stateBase64: bytesField(BRIDGE_STATE_CEILING_BYTES, true) }),
+  init: state({ itemId: idField, readOnly: boolField, stateBase64: bytesField(BRIDGE_STATE_CEILING_BYTES, true), mode: optional(enumField(BRIDGE_INIT_MODES)) }),
   'remote-update': update({ updateBase64: bytesField(BRIDGE_UPDATE_CEILING_BYTES, false) }),
   'remote-updates': state({ updates: bytesList(BRIDGE_UPDATE_CEILING_BYTES, BRIDGE_STATE_CEILING_BYTES, BRIDGE_MAX_BATCH_UPDATES) }),
   'remote-state': state({ stateBase64: bytesField(BRIDGE_STATE_CEILING_BYTES, false) }),
@@ -622,6 +643,7 @@ const TO_EDITOR: Record<string, Shape> = {
     strict: true,
     relate: cardPreviewRelation,
   },
+  'canvas-command': strictControl({ command: enumField(BRIDGE_CANVAS_COMMANDS) }),
   'image-error': strictControl({ requestId: idField, reason: enumField(BRIDGE_IMAGE_ERRORS) }),
   'insert-image': strictControl({ sha256: sha256Field, alt: optional(stringField(1000, true)) }),
   'scroll-to-block': strictControl({ blockId: idField }),
@@ -660,6 +682,7 @@ const TO_NATIVE: Record<string, Shape> = {
   },
   'recognizer-status-request': strictControl({}),
   'card-preview-request': strictControl({ requestId: idField, itemId: idField }),
+  'canvas-state': strictControl({ tool: enumField(BRIDGE_CANVAS_TOOLS), canUndo: boolField, canRedo: boolField, selection: wholeField(0, BRIDGE_CANVAS_MAX_SELECTION), zoom: cameraZoomField }),
 };
 
 function parseFrame<T>(raw: unknown, shapes: Record<string, Shape>): BridgeParse<T> {

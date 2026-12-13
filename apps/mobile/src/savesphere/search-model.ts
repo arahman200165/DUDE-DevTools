@@ -45,6 +45,8 @@ export function segments(text: string, ranges: readonly { start: number; end: nu
 
 export interface SearchRowModel {
   readonly id: string;
+  /** The item type: a canvas hit opens the canvas at the element the passage is in (`item-route.ts`). */
+  readonly type: SearchHit['item']['type'];
   /** The title with its matches marked; the plain title when only the body matched. */
   readonly title: readonly TextSegment[];
   readonly typeLabel: string;
@@ -76,7 +78,7 @@ export function toSearchRow(hit: SearchHit): SearchRowModel {
   const flags = itemFlags(hit.item);
   const where = hit.snippet === null ? null : whereLabel(hit.snippet.kind, hit.snippet.blockId);
   const spoken = [plainTitle, TYPE_LABELS[hit.item.type], ...flags, ...(hit.snippet === null ? [] : [`match${where === null ? '' : ' ' + where}: ${hit.snippet.text}`])];
-  return { id: hit.item.id, title, typeLabel: TYPE_LABELS[hit.item.type], flags, snippet, where, blockId: hit.snippet?.blockId ?? null, accessibilityLabel: spoken.join(', ') };
+  return { id: hit.item.id, type: hit.item.type, title, typeLabel: TYPE_LABELS[hit.item.type], flags, snippet, where, blockId: hit.snippet?.blockId ?? null, accessibilityLabel: spoken.join(', ') };
 }
 
 export interface SearchState {

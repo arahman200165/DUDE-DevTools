@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { toItemRow, reviewReason, type ItemRowModel } from '../savesphere/item-model';
+import { itemRoute } from '../savesphere/item-route';
 import { EMPTY_PAGE, LIST_PAGE_SIZE, LIST_VIEWS, appendPage, emptyMessage, itemFilterFor, notebookChoices, tagChoices, toggleFilter, type ListFilter, type ListPage, type NotebookChoice, type TagChoice } from '../savesphere/list-model';
 import { describeReplica } from '../savesphere/replica-settings';
 import { EMPTY_SEARCH, SEARCH_DEBOUNCE_MS, SEARCH_PAGE_SIZE, appendSearch, normalizeQuery, searchOptionsFor, searchStatus, type SearchState } from '../savesphere/search-model';
@@ -74,7 +75,7 @@ export function SaveSphereScreen() {
     setSearch(current => appendSearch(current, result));
   };
 
-  const open = (id: string, blockId?: string | null) => router.push(blockId ? `/savesphere/${id}?block=${encodeURIComponent(blockId)}` : `/savesphere/${id}`);
+  const open = (type: ItemRowModel['type'], id: string, blockId?: string | null) => router.push(itemRoute(type, id, blockId));
   const now = Date.now();
   const rows: readonly { readonly row: ItemRowModel; readonly reason?: string }[] = page.items.map(item => ({
     row: toItemRow(item, saves.get(item.id), now), reason: filter.view === 'needs-review' ? reviewReason(item).text : undefined,
@@ -104,9 +105,9 @@ export function SaveSphereScreen() {
     </>}
   </View>;
   if (searching) return <FlatList data={search.rows} keyExtractor={row => row.id} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }}
-    renderItem={({ item }) => <SearchRow row={item} onPress={() => open(item.id, item.blockId)} />} onEndReached={() => { void moreSearch(); }} onEndReachedThreshold={0.5} />;
+    renderItem={({ item }) => <SearchRow row={item} onPress={() => open(item.type, item.id, item.blockId)} />} onEndReached={() => { void moreSearch(); }} onEndReachedThreshold={0.5} />;
   return <FlatList data={rows} keyExtractor={entry => entry.row.id} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }}
-    renderItem={({ item }) => <ItemRow row={item.row} reason={item.reason} onPress={() => open(item.row.id)} />}
+    renderItem={({ item }) => <ItemRow row={item.row} reason={item.reason} onPress={() => open(item.row.type, item.row.id)} />}
     onEndReached={() => { if (!loading && !page.done && page.items.length >= LIST_PAGE_SIZE) void loadPage(page, false); }} onEndReachedThreshold={0.5}
     ListFooterComponent={loading ? <ActivityIndicator accessibilityLabel="Loading" color={theme.colors.accent} style={{ padding: theme.metrics.spacePanel }} /> : null}
     ListEmptyComponent={loading ? null : <View style={{ padding: theme.metrics.spacePanel }}><Label muted accessibilityRole={error ? 'alert' : undefined}>{error ?? emptyMessage(filter, total > 0)}</Label></View>} />;

@@ -9,7 +9,7 @@ import type { ReplicaItem } from '../types';
  *
  * The rules, in order, each a closed answer for the WebView (`BridgeImageError`):
  * - only an attachment of THE OPEN ITEM, live (not trashed), found by hash among that item's own attachments: a hash that names another item's blob, a vault item (the replica holds none and
- *   a note is the only item type an image node lives in) or no attachment at all is `not-attached`, whatever blob happens to be on the phone;
+ *   a note or a canvas is the only item type an image lives in) or no attachment at all is `not-attached`, whatever blob happens to be on the phone;
  * - the recorded size over the PD-236 50 MiB is `too-large` before anything is read;
  * - bytes not on this phone are fetched through the same resumable, hash-verified download the sync uses (`fetchAttachment`); when that cannot run (offline, no session) it is `not-cached`,
  *   which the page retries a few times later;
@@ -49,7 +49,8 @@ export async function loadNoteImage(deps: ImageSourceDeps, itemId: string, sha25
   try {
     if (!SHA256.test(sha256)) return refuse('not-attached');
     const item = await deps.replica.getItem(itemId);
-    if (item === null || item.type !== 'note') return refuse('not-attached');
+    // an `image` node lives in a note, an `image` element on a canvas (Milestone 994 part B): both are attachments of the open item
+    if (item === null || (item.type !== 'note' && item.type !== 'canvas')) return refuse('not-attached');
     const attachment = (await deps.replica.listAttachments(itemId)).find(a => a.itemId === itemId && a.sha256 === sha256 && a.trashedAt === null);
     if (attachment === undefined) return refuse('not-attached');
     if (!Number.isSafeInteger(attachment.size) || attachment.size < 1) return refuse('type');

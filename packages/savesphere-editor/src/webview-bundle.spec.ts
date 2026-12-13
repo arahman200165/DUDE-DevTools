@@ -126,6 +126,16 @@ describe('single-file WebView bundle (spike 862)', () => {
     expect(hostB.editor().getJSON()).toEqual(hostA.editor().getJSON());
   });
 
+  it('refuses a canvas init (Milestone 994 part B: the canvas has its own page) and keeps working as a note editor', () => {
+    const a = loadPage();
+    a.send({ type: 'init', itemId: 'canvas-1', readOnly: false, stateBase64: '', mode: 'canvas' });
+    expect(a.posted.at(-1)).toMatchObject({ type: 'error', code: 'init-failed' });
+    const host = (a.dom.window as unknown as { saveSphereHost: { editor(): unknown } }).saveSphereHost;
+    expect(host.editor()).toBeNull();
+    a.send({ type: 'init', itemId: 'note-1', readOnly: false, stateBase64: '', mode: 'note' });
+    expect(host.editor()).not.toBeNull();
+  });
+
   it('opens from a stored state, answers a snapshot request, and reports bad frames as errors', async () => {
     const a = loadPage();
     a.send({ type: 'init', itemId: 'item-1', readOnly: false, stateBase64: '' });

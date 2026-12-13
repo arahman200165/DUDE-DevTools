@@ -1,0 +1,57 @@
+# LIVE flow (Milestone 994 part B, stub): needs a paired phone with SaveSphere turned on and ONE canvas already synced to the device, titled "Maestro canvas" (create it on the web or the
+# desktop first: Android has no "New canvas" in this build, a canvas is made where it is made and synced here), like the other flows in this folder. It is NOT run by
+# `npm run test:e2e:mobile` or CI (scripts/mobile-e2e.mjs reads only .maestro/*.yaml and .maestro/tools/*.yaml) and it never calls clearState. WRITTEN, NOT RUN: authored without a device or an
+# emulator; tune the swipes and the selectors on the first device run. The canvas is drawn inside the locked-down WebView and has no native selector, so the flow asserts only what is native: the
+# tool bar, the zoom and selection label, the ink palette and the screen it returns to.
+#
+# Not covered by Maestro: stylus pressure, hover and tilt (Maestro sends finger-style swipes only), so the native wet layer over the canvas (the pen stroke becoming one ink element after the
+# camera moved) is a physical-pen pass owed to PD-237 (device run owed, see docs/delivery/PHASE32SS4_PLAN.md). The Finger edits toggle is not on the canvas tool bar; a finger swipe with the Hand or
+# Select tool pans the canvas, which is what the flow drives.
+#
+# Run (from the repository root; ANDROID_SERIAL selects the device)
+#   maestro --device "$ANDROID_SERIAL" test apps/mobile/.maestro/live/savesphere-canvas.yaml
+appId: top.dudetools.preview
+name: Canvas (open from the list, tool bar, pan, shapes, undo, ink palette, leave)
+---
+- launchApp
+- assertVisible: "This workbench"
+- tapOn: "SaveSphere.*"
+- tapOn: "Maestro canvas.*"
+
+# A canvas row opens the canvas screen (a Canvas type label on the row); the item screen's "Open the canvas" is the other way in.
+- assertVisible: "Canvas tools"
+- assertVisible: "Canvas"
+- assertVisible: "100% · .*"
+
+# View-only tools: hand and fit and the zoom steps.
+- tapOn: "Hand"
+- swipe:
+    start: "75%, 55%"
+    end: "25%, 55%"
+- tapOn: "Zoom in"
+- assertVisible: "1[2-9][0-9]% · .*"
+- tapOn: "Fit"
+- tapOn: "Select"
+
+# A rectangle by a finger drag, then undo and redo it.
+- tapOn: "Rectangle"
+- swipe:
+    start: "30%, 45%"
+    end: "60%, 65%"
+- tapOn: "Undo"
+- tapOn: "Redo"
+- assertVisible: "1 element selected"
+- tapOn: "Delete"
+- assertVisible: "Nothing selected"
+- tapOn: "Undo"
+
+# The ink tool turns the palette on, any other tool turns it off.
+- tapOn: "Ink"
+- assertVisible: "Ink tools"
+- tapOn: "Pen"
+- tapOn: "Select"
+- assertNotVisible: "Ink tools"
+
+# Leaving flushes the canvas document; the list shows the canvas again.
+- back
+- assertVisible: "Maestro canvas.*"
