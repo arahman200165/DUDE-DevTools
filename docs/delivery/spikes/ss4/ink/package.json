@@ -18,7 +18,7 @@
     "lib0": "^0.2.99"
   },
   "devDependencies": {
-    "hersheytext": "^1.0.0",
+    "hersheytext": "^2.0.0",
     "vitest": "^4.0.8"
   }
 }
