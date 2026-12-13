@@ -303,7 +303,7 @@ test('the ink module is a local autolinked module that declares no permission an
   const kotlinRoot = fileURLToPath(new URL('src/main/java/expo/modules/dudedevtoolsink/', inkModule));
   const kotlin = readdirSync(kotlinRoot).filter(name => name.endsWith('.kt')).sort();
   assert.deepEqual(kotlin, [
-    'DudeDevToolsInkModule.kt', 'DudeInkContainerView.kt', 'HandoffTracker.kt', 'HandwritingService.kt', 'InkContainerRegistry.kt', 'InkGeometry.kt', 'InkStyle.kt', 'LineSegmenter.kt', 'MiniJson.kt', 'MlKitInkBackend.kt', 'RecognitionInput.kt', 'StrokeRecorder.kt', 'TouchRouter.kt',
+    'CanvasWetMapping.kt', 'DudeDevToolsInkModule.kt', 'DudeInkContainerView.kt', 'HandoffTracker.kt', 'HandwritingService.kt', 'InkContainerRegistry.kt', 'InkGeometry.kt', 'InkStyle.kt', 'LineSegmenter.kt', 'MiniJson.kt', 'MlKitInkBackend.kt', 'RecognitionInput.kt', 'StrokeRecorder.kt', 'TouchRouter.kt',
   ]);
   // No spike hosts: no Activity, Service, BroadcastReceiver or ContentProvider subclass, no Intent, no assets folder.
   assert.ok(!existsSync(new URL('src/main/assets/', inkModule)));
@@ -319,6 +319,8 @@ test('the ink module is a local autolinked module that declares no permission an
   const view = withoutComments(readFileSync(path.join(kotlinRoot, 'DudeInkContainerView.kt'), 'utf8'));
   assert.ok(view.includes('PORTABLE_UNIT_CM') && view.includes('startStroke(input(s)'));
   assert.ok(!/startStroke\(ev|addToStroke\(ev|finishStroke\(ev/.test(view));
+  // Canvas mode (Milestone 992 part B): the wet brush is size times zoom from the plain-Kotlin mapping, and the pen-down mapping rides on the stroke.
+  assert.ok(view.includes('CanvasWetMapping') && view.includes('CanvasWet.wetBrushSize') && view.includes('sameAs'));
   assert.ok(withoutComments(readFileSync(path.join(kotlinRoot, 'InkGeometry.kt'), 'utf8')).includes('2.54f / 96f'));
 });
 

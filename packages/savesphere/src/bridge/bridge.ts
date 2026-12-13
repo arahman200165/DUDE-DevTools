@@ -35,6 +35,9 @@ export interface BridgeDerived {
  * Milestone 881, which re-exports it).
  */
 export const BRIDGE_PROTOCOL_VERSION = 2;
+// Milestone 992 part B added the four `canvas-ink-*` messages to version 2 WITHOUT a bump: they are new strict types (an older peer refuses them as `unknown-type`, nothing old changes meaning) and the
+// bundle ships inside the app, so page and app never disagree; protocol 2 has not shipped. The protocol version and `EDITOR_SCHEMA_VERSION` are bumped only for a change to an existing message's meaning or
+// required fields, or to what a document may contain; the "Update DUDE to edit this note." fallback (`update-required`, `editorCompatibility`) is therefore unchanged.
 // Version 2 (Milestone 969, PD-222, PD-223; Milestone 972 added the image messages) adds the ink messages, the image messages and `update-required`, and is bumped together with the editor schema version
 // (`EDITOR_SCHEMA_VERSION` of `@dude-devtools/savesphere-doc`): a page and an app that disagree on either refuse each other at `ready`.
 
@@ -80,6 +83,27 @@ export type BridgeInkCommand = (typeof BRIDGE_INK_COMMANDS)[number];
 /** The phases of a forwarded eraser gesture (the native module's `onEraserGesture` phases). */
 export const BRIDGE_INK_POINTER_PHASES = ['down', 'move', 'up', 'cancel'] as const;
 export type BridgeInkPointerPhase = (typeof BRIDGE_INK_POINTER_PHASES)[number];
+/**
+ * Ink on the infinite canvas (Milestone 992 part B, PD-222, PD-233). The canvas is a mode of the same WebView bundle, so its wet-layer messages live in this protocol beside the note's, with their own
+ * names (`canvas-ink-*`) because a canvas has no ink block to name and the stroke needs the viewport: the page reports the canvas view's rect AND its camera (`canvas-ink-rect`), native draws the wet
+ * stroke at screen scale (the brush is `size * zoom` CSS pixels) and, at pen-up, sends the stroke as columns in SCREEN space (CSS pixels from the rect's top-left corner) together with the rect, camera and
+ * pixel ratio it drew with, captured at pen-down (`canvas-ink-stroke`). The page converts through `canvasWetLayerMapping` of `@dude-devtools/savesphere-canvas` (one rounding rule for every platform), so Hermes
+ * and Kotlin never hold a canvas coordinate that is committed. The rule: a stroke uses the viewport captured at pen-down, and a gesture that changes the viewport cancels the wet stroke (native drops it when
+ * a new camera arrives mid-stroke, the page refuses a stroke whose snapshot is not its current camera with `canvas-ink-cancel` reason `gesture`). Two-finger gestures never reach the pen overlay: native palm
+ * rejection hands every finger to the WebView, and a finger while a stylus is down is dropped.
+ */
+export const BRIDGE_CANVAS_ZOOM_MIN = 0.1;
+export const BRIDGE_CANVAS_ZOOM_MAX = 8;
+/** The pixel ratio range of a canvas wet view (`MAX_WET_PIXEL_RATIO` of the canvas package; the editor spec pins them equal). */
+export const BRIDGE_CANVAS_MAX_PIXEL_RATIO = 8;
+/** The brush size range in canvas units (`MIN_CANVAS_BRUSH`, `MAX_CANVAS_BRUSH` of the canvas package; the editor spec pins them equal). */
+export const BRIDGE_CANVAS_BRUSH_MIN = 0.05;
+export const BRIDGE_CANVAS_BRUSH_MAX = 640;
+/** The largest camera translation, in CSS pixels (a damaged report is refused rather than turned into a canvas coordinate). */
+export const BRIDGE_CANVAS_MAX_TRANSLATION = 1e7;
+/** A canvas ink frame carries the columns of one stroke and eight snapshot numbers. */
+export const MAX_CANVAS_INK_FRAME_CHARS = MAX_INK_COLUMNS_FRAME_CHARS;
+
 /** Why a stroke was dropped before or after it reached the document. */
 export const BRIDGE_INK_CANCEL_REASONS = ['palm', 'gesture', 'limit', 'missing-block', 'invalid', 'read-only'] as const;
 export type BridgeInkCancelReason = (typeof BRIDGE_INK_CANCEL_REASONS)[number];
@@ -187,6 +211,36 @@ export type ToEditorMessage =
   | { type: 'ink-pointer'; blockId: string; phase: BridgeInkPointerPhase; x: number[]; y: number[] }
   /** A palette action for the active ink block: undo and redo (ink history first, then text), insert an ink block, set its paper (`paper` is required then and only then), delete the lasso selection. */
   | { type: 'ink-command'; command: BridgeInkCommand; paper?: BridgeInkPaper }
+  /**
+   * A finished wet stroke on the canvas (Milestone 992 part B): columns exactly as `ink-stroke-columns`, but x and y are SCREEN CSS pixels from the top-left corner of the rect native drew in, `size` is the brush
+   * size in canvas units, and the snapshot (`viewLeft`, `viewTop`, `viewWidth`, `viewHeight` = that rect in WebView CSS pixels; `pixelRatio`; `tx`, `ty`, `zoom` = the camera) is what native had at pen-down.
+   * The page converts with `canvasWetLayerMapping` and commits ONE ink element through the canvas ink tool's commit path, then answers `canvas-ink-ack` after two animation frames or `canvas-ink-cancel`.
+   */
+  | {
+      type: 'canvas-ink-stroke';
+      strokeId: string;
+      tool: 'pen' | 'highlighter';
+      brush: BridgeInkBrush;
+      size: number;
+      color?: string;
+      startTime: number;
+      count: number;
+      truncated?: boolean;
+      x: number[];
+      y: number[];
+      t: number[];
+      pressure: number[];
+      tilt: number[];
+      orientation: number[];
+      viewLeft: number;
+      viewTop: number;
+      viewWidth: number;
+      viewHeight: number;
+      pixelRatio: number;
+      tx: number;
+      ty: number;
+      zoom: number;
+    }
   /** One chunk of an image's bytes (see `BRIDGE_IMAGE_CHUNK_BYTES`), answering an `image-request`. Chunks arrive in order; every chunk but the last holds exactly the chunk size, and `totalBytes` is the whole image. */
   | { type: 'image-data'; requestId: string; sha256: string; mime: BridgeImageType; index: number; count: number; totalBytes: number; dataBase64: string }
   /** Native cannot give the bytes of an image. */
@@ -215,6 +269,12 @@ export type ToNativeMessage =
   | { type: 'ink-ack'; blockId: string; strokeId: string }
   /** The editor refused a committed stroke (a limit, a deleted block, a read-only note): native removes the wet copy. */
   | { type: 'ink-cancel'; blockId: string; strokeId: string; reason: BridgeInkCancelReason }
+  /** The canvas view's rect in WebView CSS pixels and its camera (a canvas point is at `canvas * zoom + (tx, ty)` from the rect's top-left corner), reported on every pan, zoom, scroll and layout change, rAF-throttled and only when the mapping changed. `scale` is the pixel ratio the wet view works in (device pixel ratio times page zoom). `visible: false` means the canvas is not under the pen or ink is off. */
+  | { type: 'canvas-ink-rect'; visible: boolean; x: number; y: number; width: number; height: number; scale: number; tx: number; ty: number; zoom: number }
+  /** The canvas stroke is committed and painted dry (two animation frames after the commit): native may remove its wet copy. */
+  | { type: 'canvas-ink-ack'; strokeId: string }
+  /** The page refused a canvas stroke (a limit, a read-only canvas, a camera that moved, a damaged snapshot): native removes the wet copy. */
+  | { type: 'canvas-ink-cancel'; strokeId: string; reason: BridgeInkCancelReason }
   /** The document was written by a newer editor schema than this one reads (PD-223): the page opened it read-only and left it untouched. */
   | { type: 'update-required'; documentVersion: number; supportedVersion: number }
   /** An `image` node needs the bytes of an attachment of the open note (answered by `image-data` frames or an `image-error` with the same `requestId`). */
@@ -311,6 +371,9 @@ const pointerColumn: Check = value => {
   if (value.length > BRIDGE_INK_MAX_POINTER_SAMPLES) return `holds more than ${BRIDGE_INK_MAX_POINTER_SAMPLES} values`;
   return value.every(item => typeof item === 'number' && Number.isFinite(item) && Math.abs(item) <= SAMPLE_LIMIT) ? null : `must hold numbers within +-${SAMPLE_LIMIT}`;
 };
+const cameraZoomField: Check = finiteField(BRIDGE_CANVAS_ZOOM_MIN, BRIDGE_CANVAS_ZOOM_MAX);
+const cameraShiftField: Check = finiteField(-BRIDGE_CANVAS_MAX_TRANSLATION, BRIDGE_CANVAS_MAX_TRANSLATION);
+const canvasPixelRatioField: Check = finiteField(0.1, BRIDGE_CANVAS_MAX_PIXEL_RATIO);
 const countField: Check = value => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= BRIDGE_INK_MAX_POINTS ? null : `must be a whole number from 1 to ${BRIDGE_INK_MAX_POINTS}`);
 
 const RECOGNITION_STROKE_KEYS = ['id', 'x', 'y', 't', 'startTime'];
@@ -450,6 +513,35 @@ const TO_EDITOR: Record<string, Shape> = {
     strict: true,
     relate: json => ((json.command === 'set-paper') === (json.paper !== undefined) ? null : '`paper` is required for set-paper and for nothing else'),
   },
+  'canvas-ink-stroke': {
+    fields: {
+      strokeId: idField,
+      tool: enumField(['pen', 'highlighter']),
+      brush: enumField(BRIDGE_INK_BRUSHES),
+      size: finiteField(BRIDGE_CANVAS_BRUSH_MIN, BRIDGE_CANVAS_BRUSH_MAX),
+      color: optional(inkColorField),
+      startTime: finiteField(0, 1e15),
+      count: countField,
+      truncated: optional(boolField),
+      x: columnField(-SAMPLE_LIMIT, SAMPLE_LIMIT),
+      y: columnField(-SAMPLE_LIMIT, SAMPLE_LIMIT),
+      t: columnField(0, 2 ** 31 - 1, 'time'),
+      pressure: columnField(0, 1),
+      tilt: columnField(0, 1.5709),
+      orientation: columnField(0, 6.2833),
+      viewLeft: finiteField(-1e6, 1e6),
+      viewTop: finiteField(-1e6, 1e6),
+      viewWidth: finiteField(1e-3, 1e6),
+      viewHeight: finiteField(1e-3, 1e6),
+      pixelRatio: canvasPixelRatioField,
+      tx: cameraShiftField,
+      ty: cameraShiftField,
+      zoom: cameraZoomField,
+    },
+    maxChars: MAX_CANVAS_INK_FRAME_CHARS,
+    strict: true,
+    relate: json => (['x', 'y', 't', 'pressure', 'tilt', 'orientation'] as const).every(name => (json[name] as unknown[]).length === json.count) ? null : 'every column must hold exactly `count` values',
+  },
   'image-data': {
     fields: {
       requestId: idField,
@@ -488,6 +580,11 @@ const TO_NATIVE: Record<string, Shape> = {
   'ink-rect': strictControl({ blockId: idField, visible: boolField, x: finiteField(-1e6, 1e6), y: finiteField(-1e6, 1e6), width: finiteField(0, 1e6), height: finiteField(0, 1e6), scale: finiteField(0.1, 16) }),
   'ink-ack': strictControl({ blockId: idField, strokeId: idField }),
   'ink-cancel': strictControl({ blockId: idField, strokeId: idField, reason: enumField(BRIDGE_INK_CANCEL_REASONS) }),
+  'canvas-ink-rect': strictControl({
+    visible: boolField, x: finiteField(-1e6, 1e6), y: finiteField(-1e6, 1e6), width: finiteField(0, 1e6), height: finiteField(0, 1e6), scale: canvasPixelRatioField, tx: cameraShiftField, ty: cameraShiftField, zoom: cameraZoomField,
+  }),
+  'canvas-ink-ack': strictControl({ strokeId: idField }),
+  'canvas-ink-cancel': strictControl({ strokeId: idField, reason: enumField(BRIDGE_INK_CANCEL_REASONS) }),
   'update-required': strictControl({ documentVersion: seqField, supportedVersion: seqField }),
   'image-request': strictControl({ requestId: idField, sha256: sha256Field }),
   'recognize-request': {

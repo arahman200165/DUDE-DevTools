@@ -7,7 +7,7 @@ import { ReplicaError } from '../types';
 import type { MaterializedDoc } from '../types';
 import { fallbackNote } from './access';
 import { EDITOR_UNAVAILABLE_NOTICE, createEditorHostController, eraserMessages, type EditorHostControllerOptions, strokeColumnsMessage, type EditorHostReplica, type InkNativeHandoff, type NativeStrokeEvent } from './controller';
-import { INITIAL_PALETTE, paletteToolSettings, selectColour, selectTool } from './ink-palette';
+import { INITIAL_PALETTE, nativeInkProps, paletteToolSettings, selectColour, selectTool } from './ink-palette';
 import type { AttachmentRow } from '../query';
 import type { ImageSourceDeps } from './image-source';
 
@@ -54,7 +54,7 @@ function fakeReplica(initial: Partial<FakeState> = {}) {
 
 const flush = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise(resolve => setTimeout(resolve, 0)); };
 
-function harness(initial: Partial<FakeState> = {}, extra: { ink?: InkNativeHandoff; foregroundHex?: () => string; inkAckTimeoutMs?: number; focusBlockId?: string; openItem?: (id: string, block?: string) => void; openAttachment?: (id: string) => Promise<{ ok: true; url: string } | { ok: false; reason: string }>; snapshotTimeoutMs?: number; images?: ImageSourceDeps; imageYieldMs?: number; handwriting?: NonNullable<EditorHostControllerOptions['handwriting']> } = {}) {
+function harness(initial: Partial<FakeState> = {}, extra: { ink?: InkNativeHandoff; foregroundHex?: () => string; inkAckTimeoutMs?: number; focusBlockId?: string; openItem?: (id: string, block?: string) => void; openAttachment?: (id: string) => Promise<{ ok: true; url: string } | { ok: false; reason: string }>; snapshotTimeoutMs?: number; images?: ImageSourceDeps; imageYieldMs?: number; containerKind?: 'note' | 'canvas'; handwriting?: NonNullable<EditorHostControllerOptions['handwriting']> } = {}) {
   const fake = fakeReplica(initial);
   const posted: ToEditorMessage[] = [];
   const controller = createEditorHostController({
@@ -705,6 +705,151 @@ describe('ink (Milestone 971, PD-222)', () => {
     expect(strokeColumnsMessage('b', 's', { ...good, brush: 'airbrush' }, undefined, null)).toBeNull();
     expect(strokeColumnsMessage('b', 's', { ...good, x: 'nope' }, undefined, null)).toBeNull();
     expect(strokeColumnsMessage('b', 's', { ...good, size: '3' }, undefined, null)).toBeNull();
+  });
+});
+
+describe('ink on the canvas (Milestone 992 part B, PD-222, PD-233)', () => {
+  const FOREGROUND = '#e6e6e6';
+  const AUTO_ARGB = 0xffe6e6e6;
+  const VIEW = { x: 0, y: 56, width: 400, height: 700, scale: 2.625, tx: -120.5, ty: 40, zoom: 1.5 };
+  function canvasHarness(kind: 'note' | 'canvas' = 'canvas') {
+    const calls: string[] = [];
+    const ink: InkNativeHandoff = { ack: id => calls.push(`ack:${id}`), cancel: id => calls.push(`cancel:${id}`) };
+    const h = harness({}, { ink, foregroundHex: () => FOREGROUND, inkAckTimeoutMs: 0, containerKind: kind });
+    const rect = (over: Partial<typeof VIEW> & { visible?: boolean } = {}) => h.toNative({ type: 'canvas-ink-rect', visible: true, ...VIEW, ...over });
+    const stroke = (over: Record<string, unknown> = {}): NativeStrokeEvent => ({
+      strokeId: 's1', tool: 'pen', brush: 'pressure-pen', size: 1.6, colour: AUTO_ARGB, startTime: 1_765_000_000_123, count: 3, truncated: false,
+      x: [10.123456, 11, 12], y: [20, 21.5, 22], t: [0, 8, 17], pressure: [0.5, 0.5, 0.2], tilt: [0.1, 0.1, 0.1], orientation: [1, 1, 1],
+      viewLeft: VIEW.x, viewTop: VIEW.y, viewWidth: VIEW.width, viewHeight: VIEW.height, pixelRatio: VIEW.scale, tx: VIEW.tx, ty: VIEW.ty, zoom: VIEW.zoom, ...over,
+    });
+    return { ...h, calls, rect, stroke };
+  }
+  const pen = () => paletteToolSettings(selectTool(INITIAL_PALETTE, 'pen'));
+
+  it('gives native the canvas rect, the camera and the brush in canvas units (the palette width divided by the zoom)', async () => {
+    const h = canvasHarness();
+    await h.ready();
+    h.controller.setInkTool(pen());
+    expect(h.controller.ink()).toMatchObject({ enabled: false, canvas: null });
+    await h.rect();
+    const state = h.controller.ink();
+    expect(state).toMatchObject({ enabled: true, rect: { x: 0, y: 56, width: 400, height: 700 }, scale: 2.625, blockId: null, canvas: { tx: -120.5, ty: 40, zoom: 1.5 } });
+    // the palette's medium pen is 2.4 screen px; at zoom 1.5 it is 1.6 canvas units, and native draws 1.6 * 1.5 = 2.4 px again
+    expect(state.wet?.size).toBe(Math.round(2.4 / 1.5 * 1024) / 1024);
+    expect(nativeInkProps(state, 3)).toMatchObject({ enabled: true, brushSize: Math.round(2.4 / 1.5 * 1024) / 1024, pixelRatio: 2.625, canvasView: { tx: -120.5, ty: 40, zoom: 1.5 } });
+    await h.rect({ zoom: 3 });
+    expect(h.controller.ink().wet?.size).toBe(Math.round(0.8 * 1024) / 1024);
+    await h.rect({ visible: false });
+    expect(h.controller.ink()).toMatchObject({ enabled: false, rect: null, canvas: null });
+  });
+
+  it('forwards a finished stroke once as canvas-ink-stroke with the pen-down snapshot, and acks only after the page does', async () => {
+    const h = canvasHarness();
+    await h.ready();
+    h.controller.setInkTool(pen());
+    await h.rect();
+    h.controller.nativeStrokeFinished(h.stroke());
+    h.controller.nativeStrokeFinished(h.stroke());
+    expect(h.ofType('canvas-ink-stroke')).toEqual([{
+      type: 'canvas-ink-stroke', strokeId: 's1', tool: 'pen', brush: 'pressure-pen', size: 1.6, startTime: 1_765_000_000_123, count: 3,
+      x: [10.123, 11, 12], y: [20, 21.5, 22], t: [0, 8, 17], pressure: [0.5, 0.5, 0.2], tilt: [0.1, 0.1, 0.1], orientation: [1, 1, 1],
+      viewLeft: 0, viewTop: 56, viewWidth: 400, viewHeight: 700, pixelRatio: 2.625, tx: -120.5, ty: 40, zoom: 1.5,
+    }]);
+    expect(h.ofType('ink-stroke-columns')).toEqual([]);
+    expect(h.calls).toEqual([]);
+    await h.toNative({ type: 'canvas-ink-ack', strokeId: 's1' });
+    await h.toNative({ type: 'canvas-ink-ack', strokeId: 's1' });
+    await h.toNative({ type: 'canvas-ink-ack', strokeId: 'unknown' });
+    expect(h.calls).toEqual(['ack:s1']);
+  });
+
+  it('cancels a stroke whose snapshot is not the current camera (a pan or zoom during the stroke) and never sends it', async () => {
+    const h = canvasHarness();
+    await h.ready();
+    h.controller.setInkTool(pen());
+    await h.rect();
+    const before = h.posted.length;
+    for (const over of [{ tx: -100 }, { zoom: 2 }, { viewWidth: 399 }, { pixelRatio: 3 }, { viewTop: 57 }]) h.controller.nativeStrokeFinished(h.stroke({ strokeId: `x${JSON.stringify(over)}`, ...over }));
+    expect(h.posted.length).toBe(before);
+    expect(h.calls).toHaveLength(5);
+    expect(h.calls.every(c => c.startsWith('cancel:'))).toBe(true);
+    // a camera the page moved on to after the stroke started
+    h.calls.length = 0;
+    await h.rect({ tx: -130 });
+    h.controller.nativeStrokeFinished(h.stroke({ strokeId: 'late' }));
+    expect(h.calls).toEqual(['cancel:late']);
+    expect(h.ofType('canvas-ink-stroke')).toEqual([]);
+  });
+
+  it('drops hostile strokes: a missing or damaged snapshot, a size outside the canvas range, bad columns, no view, a hidden view', async () => {
+    const h = canvasHarness();
+    await h.ready();
+    h.controller.setInkTool(pen());
+    const hostile: Array<Record<string, unknown>> = [
+      { zoom: undefined }, { tx: Number.NaN }, { zoom: Number.POSITIVE_INFINITY }, { viewWidth: '400' }, { size: 0.01 }, { size: 641 }, { size: Number.NaN }, { count: 4 }, { count: 0 }, { x: [1, 2] }, { tool: 'eraser' }, { strokeId: '' }, { colour: -1 },
+    ];
+    // no view reported yet: every stroke is dropped
+    h.controller.nativeStrokeFinished(h.stroke({ strokeId: 'no-view' }));
+    await h.rect();
+    for (const [i, over] of hostile.entries()) h.controller.nativeStrokeFinished(h.stroke({ strokeId: `h${i}`, ...over }));
+    await h.rect({ visible: false });
+    h.controller.nativeStrokeFinished(h.stroke({ strokeId: 'hidden' }));
+    expect(h.ofType('canvas-ink-stroke')).toEqual([]);
+    expect(h.calls.filter(c => c.startsWith('cancel:')).length).toBe(hostile.length - 1 + 2);
+  });
+
+  it('refuses a canvas report with an out-of-range zoom or camera even if it bypassed the parser, and keeps the previous view out of it', async () => {
+    const h = canvasHarness();
+    await h.ready();
+    h.controller.setInkTool(pen());
+    await h.rect();
+    for (const over of [{ zoom: 0.05 }, { zoom: 9 }, { zoom: Number.NaN }, { width: -5 }, { scale: 0 }, { scale: 99 }, { tx: 1e9 }]) {
+      // the parser refuses these frames, so the controller never sees them from the page; encode errors surface as thrown spec errors
+      await expect(h.rect(over)).rejects.toThrow();
+    }
+    expect(h.controller.ink().canvas).toEqual({ tx: -120.5, ty: 40, zoom: 1.5 });
+    // a report the parser lets through but that has no area hides the wet layer instead of handing native a view it cannot use
+    await h.rect({ height: 0 });
+    expect(h.controller.ink()).toMatchObject({ enabled: false, canvas: null, rect: null });
+  });
+
+  it('ignores the other container kind in both directions', async () => {
+    const note = canvasHarness('note');
+    await note.ready();
+    note.controller.setInkTool(pen());
+    await note.rect();
+    expect(note.controller.ink()).toMatchObject({ enabled: false, canvas: null, rect: null });
+    note.controller.nativeStrokeFinished(note.stroke());
+    expect(note.ofType('canvas-ink-stroke')).toEqual([]);
+    await note.toNative({ type: 'canvas-ink-ack', strokeId: 's1' });
+
+    const canvas = canvasHarness('canvas');
+    await canvas.ready();
+    canvas.controller.setInkTool(pen());
+    await canvas.toNative({ type: 'ink-rect', blockId: 'blk1', visible: true, x: 8, y: 120.5, width: 300, height: 240, scale: 2.625 });
+    expect(canvas.controller.ink()).toMatchObject({ enabled: false, rect: null });
+    await canvas.rect();
+    canvas.controller.nativeStrokeFinished(canvas.stroke({ strokeId: 'c1' }));
+    // a note acknowledgement or cancel for a canvas stroke does nothing, and the canvas one does
+    await canvas.toNative({ type: 'ink-ack', blockId: 'canvas', strokeId: 'c1' });
+    await canvas.toNative({ type: 'ink-cancel', blockId: 'canvas', strokeId: 'c1', reason: 'limit' });
+    expect(canvas.calls).toEqual([]);
+    await canvas.toNative({ type: 'canvas-ink-cancel', strokeId: 'c1', reason: 'gesture' });
+    expect(canvas.calls).toEqual(['cancel:c1']);
+  });
+
+  it('removes the wet copy of every forwarded stroke when the note closes or reloads, and clears the camera', async () => {
+    const h = canvasHarness();
+    await h.ready();
+    h.controller.setInkTool(pen());
+    await h.rect();
+    h.controller.nativeStrokeFinished(h.stroke({ strokeId: 'a' }));
+    await h.ready();
+    expect(h.calls).toEqual(['cancel:a']);
+    expect(h.controller.ink().canvas).toBeNull();
+    await h.rect();
+    h.controller.webViewFailed('error');
+    expect(h.controller.ink()).toMatchObject({ enabled: false, canvas: null });
   });
 });
 

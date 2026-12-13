@@ -16,6 +16,13 @@ class InkRectRecord : Record {
   @Field var height: Double = 0.0
 }
 
+/** `canvasView` as JavaScript passes it: the infinite canvas's camera (a canvas point is at `canvas * zoom + (tx, ty)` CSS pixels from the container rect's top-left corner). */
+class CanvasCameraRecord : Record {
+  @Field var tx: Double = 0.0
+  @Field var ty: Double = 0.0
+  @Field var zoom: Double = 1.0
+}
+
 /**
  * The Android wet layer (32-SS4, Milestone 971, PD-222): one native container view (`DudeInkContainerView`) that hosts the editor WebView and an `androidx.ink` overlay, plus `ack` and `cancel` for the
  * stroke handoff, and (Milestone 973, PD-224) the handwriting recognition functions over ML Kit Digital Ink Recognition. The module has no permission, no activity, no service and no receiver of its
@@ -56,6 +63,9 @@ class DudeDevToolsInkModule : Module() {
       Prop("brushSize") { view: DudeInkContainerView, value: Double? -> view.setBrushSize(value) }
       Prop("colour") { view: DudeInkContainerView, value: Double? -> view.setColour(value) }
       Prop("pixelRatio") { view: DudeInkContainerView, value: Double -> view.setPixelRatio(value) }
+      Prop("canvasView") { view: DudeInkContainerView, value: CanvasCameraRecord? ->
+        view.setCanvasView(value?.let { CanvasCamera(it.tx, it.ty, it.zoom) })
+      }
       Prop("inkRect") { view: DudeInkContainerView, value: InkRectRecord? ->
         view.setInkRect(value?.let { InkRect(it.x, it.y, it.width, it.height) })
       }

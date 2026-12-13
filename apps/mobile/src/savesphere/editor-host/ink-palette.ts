@@ -142,13 +142,15 @@ export interface NativeInkProps {
   readonly colour: number;
   readonly pixelRatio: number;
   readonly inkRect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+  /** Canvas mode (Milestone 992 part B): the infinite canvas's camera. `brushSize` is then in canvas units and native draws the wet brush `brushSize * zoom`. Absent for a note or a PDF container. */
+  readonly canvasView?: { readonly tx: number; readonly ty: number; readonly zoom: number };
 }
 
 /**
  * `pixelRatio` is the scale the WebView reported (device pixel ratio times the page zoom: view pixels per CSS pixel); before the first report it is the device's own ratio
  * (`PixelRatio.get()`, passed by the component). Without a wet style (no tool chosen yet) the container is disabled and draws the pen defaults.
  */
-export function nativeInkProps(ink: Pick<{ enabled: boolean; rect: NativeInkProps['inkRect']; scale: number | null; wet: WetStyle | null }, 'enabled' | 'rect' | 'scale' | 'wet'>, devicePixelRatio: number): NativeInkProps {
+export function nativeInkProps(ink: { enabled: boolean; rect: NativeInkProps['inkRect']; scale: number | null; wet: WetStyle | null; canvas?: NativeInkProps['canvasView'] | null }, devicePixelRatio: number): NativeInkProps {
   return {
     enabled: ink.enabled && ink.wet !== null && ink.rect !== null,
     tool: ink.wet?.tool ?? 'pen',
@@ -156,5 +158,6 @@ export function nativeInkProps(ink: Pick<{ enabled: boolean; rect: NativeInkProp
     colour: ink.wet?.argb ?? 0xff000000,
     pixelRatio: ink.scale !== null && ink.scale > 0 ? ink.scale : devicePixelRatio,
     inkRect: ink.rect,
+    ...(ink.canvas ? { canvasView: ink.canvas } : {}),
   };
 }

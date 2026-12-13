@@ -487,9 +487,7 @@ export class CanvasInkTool implements CanvasTool {
       points: g.snapped ? g.snapped.points : g.points,
       ...(g.snapped ? { shape: g.snapped.shape } : {}),
     };
-    const store = t.host.store;
-    // `commit` is one undo step and reports a full canvas as the controller's notice; a refusal leaves nothing behind
-    const written = t.commit(() => store.addInk(stroke, g.overlayOf ? { overlayOf: g.overlayOf } : {}));
+    const written = this.commitPlaced(t, stroke, g.overlayOf);
     if (written === undefined) {
       this.wet.clear();
       return;
@@ -500,6 +498,37 @@ export class CanvasInkTool implements CanvasTool {
     this.handoffAt = this.scheduler.now();
     this.options.requestDraw?.();
     this.loop.request();
+  }
+
+  /**
+   * The ONE commit path of an ink stroke on the canvas: `store.addInk` inside `ToolHost.commit` (one undo step; a stroke over 12,000 points becomes several elements in that step; a full canvas is
+   * reported as the controller's notice and leaves nothing behind). The pointer path (`finishDraw`) and the Android wet layer (`commitNativeStroke`) both end here. Undefined when refused.
+   */
+  private commitPlaced(t: ToolHost, stroke: PlacedStroke, overlayOf: string | undefined): unknown {
+    const store = t.host.store;
+    return t.commit(() => store.addInk(stroke, overlayOf ? { overlayOf } : {}));
+  }
+
+  /**
+   * A stroke the Android wet layer finished (Milestone 992 part B), already converted to canvas units by `nativeCanvasStrokeToPlaced`. It goes through the same refusals and the same commit as a pen stroke:
+   * a canvas that cannot take another element or more ink is refused up front with the closed message, a read-only canvas is refused, a stroke that starts on the selected image is that image's overlay, and the
+   * write is one undo step. `refused` carries the bridge cancel reason (`limit`, `read-only`, `invalid`); the notice for a limit has already been given.
+   */
+  commitNativeStroke(t: ToolHost, stroke: PlacedStroke): { ok: true } | { ok: false; reason: 'limit' | 'read-only' | 'invalid' } {
+    if (this.destroyed) return { ok: false, reason: 'invalid' };
+    if (!t.canWrite()) return { ok: false, reason: 'read-only' };
+    const first = stroke.points[0];
+    if (first === undefined) return { ok: false, reason: 'invalid' };
+    const refusal = inkStartRefusal(t.host.store);
+    if (refusal) {
+      this.options.onNotice?.(refusal);
+      return { ok: false, reason: 'limit' };
+    }
+    const overlayOf = overlayTargetAt(t.host.store, t.selection.list(), [first.x, first.y]);
+    const written = this.commitPlaced(t, stroke, overlayOf);
+    if (written === undefined) return { ok: false, reason: 'limit' };
+    this.options.requestDraw?.();
+    return { ok: true };
   }
 
   // ----- erasing ------------------------------------------------------------------------------------------------------------

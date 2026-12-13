@@ -29,6 +29,11 @@ import java.util.UUID
  * A finished stroke is reported as raw portable columns (`onStrokeFinished`); JavaScript packs them with `packStrokeData` (one codec, in TypeScript) and sends the bridge `ink-stroke`. The wet copy
  * stays until JavaScript calls `ack(strokeId)` AND the library reported the stroke finished, and is removed [WET_REMOVAL_DELAY_MS] later ([HandoffTracker]). Eraser and lasso gestures run in the WebView;
  * a stylus gesture with the side button held (or the eraser end) is reported as `onEraserGesture` samples instead of a stroke.
+ *
+ * Canvas mode (Milestone 992 part B): with the `canvasView` prop set (the camera of the infinite canvas) the container is a canvas ink container. The wet stroke is still built in the container's CSS pixels
+ * (screen space) but its brush is `brushSize * zoom` ([CanvasWet.wetBrushSize]; `brushSize` is in canvas units there), and the finished event carries the rect, camera and pixel ratio captured at pen-DOWN
+ * ([CanvasWetMapping]) next to the unchanged screen-space columns, with `size` in canvas units: the page converts with the shared TypeScript mapping. A camera that changes while a stroke is wet cancels
+ * the stroke (`gesture`), so a pan or zoom can never corrupt canvas coordinates; finger gestures (pinch, pan) are never taken by this view while no stylus is down, and are dropped while one is.
  */
 class DudeInkContainerView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val onStrokeFinished by EventDispatcher<Map<String, Any?>>()
@@ -47,10 +52,15 @@ class DudeInkContainerView(context: Context, appContext: AppContext) : ExpoView(
   private var inkEnabled = false
   private var toolKind = InkToolKind.PEN
   private var brushSize = DEFAULT_BRUSH_SIZE
+  /** The brush size as JavaScript passed it (canvas units in canvas mode: the library range clamp of [brushSize] does not apply to it). */
+  private var brushSizeRaw = DEFAULT_BRUSH_SIZE.toDouble()
+  private var canvasCamera: CanvasCamera? = null
+  private var canvasMapping: CanvasWetMapping? = null
   private var colourArgb = DEFAULT_WET_ARGB
   private var colourSet = false
 
-  private class Active(val id: String, val handle: InProgressStrokeId, val recorder: StrokeRecorder, val tool: InkToolKind, val size: Float, val argb: Int, val colourSet: Boolean, val startEpochMs: Long)
+  /** [size] is what is reported (container CSS pixels for a note, canvas units in canvas mode); [canvas] is the mapping captured at pen-down (null outside canvas mode). */
+  private class Active(val id: String, val handle: InProgressStrokeId, val recorder: StrokeRecorder, val tool: InkToolKind, val size: Double, val argb: Int, val colourSet: Boolean, val startEpochMs: Long, val canvas: CanvasWetMapping? = null)
 
   private var active: Active? = null
   private var activePointerId = -1
@@ -72,11 +82,23 @@ class DudeInkContainerView(context: Context, appContext: AppContext) : ExpoView(
   fun setPixelRatio(value: Double) { pixelRatio = value; refreshViewport() }
   fun setInkEnabled(value: Boolean) { inkEnabled = value; refreshViewport() }
   fun setTool(value: String?) { toolKind = InkToolKind.parse(value) }
-  fun setBrushSize(value: Double?) { brushSize = clampBrushSize(value) }
+  fun setBrushSize(value: Double?) { brushSize = clampBrushSize(value); brushSizeRaw = if (value != null && value.isFinite()) value else DEFAULT_BRUSH_SIZE.toDouble() }
+  /** The canvas camera (`tx`, `ty`, `zoom`); null leaves canvas mode (a note or PDF container). */
+  fun setCanvasView(value: CanvasCamera?) { canvasCamera = value; refreshViewport() }
   fun setColour(value: Double?) { colourSet = value != null && value.isFinite(); colourArgb = colourFromJs(value) }
 
   private fun refreshViewport() {
-    viewport = InkViewport.of(rect, pixelRatio)
+    val camera = canvasCamera
+    canvasMapping = if (camera == null) null else CanvasWetMapping.of(rect?.let { CanvasView(it, pixelRatio, camera.tx, camera.ty, camera.zoom) })
+    // In canvas mode there is no wet layer without a usable mapping (a damaged camera or ratio).
+    viewport = if (camera != null && canvasMapping == null) null else InkViewport.of(rect, pixelRatio)
+    // The pen-down rule: a stroke drawn under another camera is cancelled, never committed under the new one.
+    val running = active
+    if (running?.canvas != null && !running.canvas.sameAs(canvasMapping)) {
+      router.reset()
+      cancelActiveStroke("gesture")
+      activePointerId = -1
+    }
     router.viewport = viewport
     router.enabled = inkEnabled
     strokesView.maskPath = Path().also { path -> viewport?.let { path.addRect(it.leftPx, it.topPx, it.rightPx, it.bottomPx, Path.Direction.CW) } }
@@ -211,12 +233,17 @@ class DudeInkContainerView(context: Context, appContext: AppContext) : ExpoView(
 
   /** Starts a stroke from [r] with the current tool, colour and size; null when the sample is refused or the library throws. */
   private fun openStroke(r: Raw, vp: InkViewport): Active? {
+    // Canvas mode: the mapping at pen-down is the stroke's camera for good, and the pen-down point must lie on the canvas at all.
+    val mapping = canvasMapping
+    if (canvasCamera != null && (mapping == null || mapping.toCanvas(r.x.toDouble(), r.y.toDouble()) == null)) return null
     val recorder = StrokeRecorder()
     val s = recorder.add(r.x, r.y, r.timeMs, r.pressure, r.tilt, r.orientation) ?: return null
+    val wetSize = if (mapping != null) CanvasWet.wetBrushSize(brushSizeRaw, mapping.zoom) else brushSize
+    val reported = if (mapping != null) CanvasWet.committedSize(brushSizeRaw) else brushSize.toDouble()
     return try {
-      val handle = strokesView.startStroke(input(s), brushFor(toolKind, brushSize, colourArgb), strokeToView(vp))
+      val handle = strokesView.startStroke(input(s), brushFor(toolKind, wetSize, colourArgb), strokeToView(vp))
       val id = UUID.randomUUID().toString()
-      val a = Active(id, handle, recorder, toolKind, brushSize, colourArgb, colourSet, System.currentTimeMillis() - (SystemClock.uptimeMillis() - r.timeMs))
+      val a = Active(id, handle, recorder, toolKind, reported, colourArgb, colourSet, System.currentTimeMillis() - (SystemClock.uptimeMillis() - r.timeMs), mapping)
       tracker.started(id, handle)
       active = a
       a
@@ -298,17 +325,22 @@ class DudeInkContainerView(context: Context, appContext: AppContext) : ExpoView(
     strokesView.finishStroke(input(last), a.handle)
     tracker.lifted(a.id)
     val p = a.recorder.toPortable()
+    val event = mapOf(
+      "strokeId" to a.id,
+      "tool" to a.tool.portableTool,
+      "brush" to a.tool.portableBrush,
+      "size" to a.size,
+      "colour" to if (a.colourSet) colourToJs(a.argb) else null,
+      "startTime" to a.startEpochMs.toDouble(),
+      "count" to p.count,
+      "truncated" to truncated,
+      "x" to p.x, "y" to p.y, "t" to p.t, "pressure" to p.pressure, "tilt" to p.tilt, "orientation" to p.orientation,
+    )
+    val v = a.canvas?.view
     onStrokeFinished(
-      mapOf(
-        "strokeId" to a.id,
-        "tool" to a.tool.portableTool,
-        "brush" to a.tool.portableBrush,
-        "size" to a.size.toDouble(),
-        "colour" to if (a.colourSet) colourToJs(a.argb) else null,
-        "startTime" to a.startEpochMs.toDouble(),
-        "count" to p.count,
-        "truncated" to truncated,
-        "x" to p.x, "y" to p.y, "t" to p.t, "pressure" to p.pressure, "tilt" to p.tilt, "orientation" to p.orientation,
+      if (v == null) event else event + mapOf(
+        "viewLeft" to v.rect.x, "viewTop" to v.rect.y, "viewWidth" to v.rect.width, "viewHeight" to v.rect.height,
+        "pixelRatio" to v.pixelRatio, "tx" to v.tx, "ty" to v.ty, "zoom" to v.zoom,
       ),
     )
   }
