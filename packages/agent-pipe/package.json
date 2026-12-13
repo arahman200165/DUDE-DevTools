@@ -26,7 +26,7 @@
   },
   "description": "Node-only per-user named-pipe transport (length-prefixed JSON frames, HMAC handshake) between the desktop and the Device Agent",
   "devDependencies": {
-    "vitest": "^4.0.8"
+    "vitest": "^4.1.12"
   },
   "dependencies": {}
 }

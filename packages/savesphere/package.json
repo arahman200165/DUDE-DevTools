@@ -27,6 +27,6 @@
   },
   "devDependencies": {
     "@dude-devtools/sync": "*",
-    "vitest": "^4.0.8"
+    "vitest": "^4.1.12"
   }
 }

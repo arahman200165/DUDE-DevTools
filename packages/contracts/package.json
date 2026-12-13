@@ -37,6 +37,6 @@
     "@dude-devtools/tool-engine": "*",
     "@dude-devtools/validation": "*",
     "fast-check": "^4.10.2",
-    "vitest": "^4.0.8"
+    "vitest": "^4.1.12"
   }
 }

@@ -26,7 +26,7 @@
   },
   "description": "Node-only node:sqlite plumbing (open/pragmas, transactions, checksummed migrations) shared by the device agent and the Hub",
   "devDependencies": {
-    "vitest": "^4.0.8"
+    "vitest": "^4.1.12"
   },
   "dependencies": {}
 }
