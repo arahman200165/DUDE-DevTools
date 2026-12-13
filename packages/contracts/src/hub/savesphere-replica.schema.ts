@@ -5,6 +5,7 @@ import {
   HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN, SAVESPHERE_METADATA_OP_TYPES, SAVESPHERE_UPDATE_STATUSES, SaveSphereCollection, SaveSphereFeedEntry, SaveSphereItem, SaveSphereLink,
   SaveSphereMetadataOpEnvelope, SaveSphereTag,
 } from './savesphere-notes.schema.js';
+import { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from './savesphere-structure.schema.js';
 
 /**
  * The SaveSphere replica routes (32-SS2, Milestone 876, PD-158, PD-159, PD-169, PD-171, PD-174): how a device (the Device Agent on desktop, the Android app)
@@ -190,8 +191,10 @@ export const SAVESPHERE_REPLICA_ENTITIES_MAX = 100;
 /**
  * The kinds a feed row can ask for bodies of. A `member` or `item-tag` row is read through its item (the item row carries both sets); a `doc` row through the document routes.
  * A `bookmark` row (Milestone 898) names the bookmark item's id and is answered in `bookmarks`. A `passages` row (Milestone 988) names an item's id and is answered in `passages`.
+ * The five structure kinds (32-SS5, Milestone 1007) name the entity's own id and are answered in `itemTypes`, `propertyDefs`, `itemProperties`, `views` and `savedSearches`; an `item-property` row's id is
+ * `<itemId>:<propertyId>` (split at the first colon) and, because a seeded built-in type or property id has colons too, a reference id may hold colons (`SAVESPHERE_REPLICA_REF_ID_PATTERN`).
  */
-export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages'] as const;
+export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search'] as const;
 export type SaveSphereReplicaEntityKind = (typeof SAVESPHERE_REPLICA_ENTITY_KINDS)[number];
 
 /** The derived passage kinds a replica is fed (PD-232): recognized text of scans and images, and annotation text. `ink` is derived on the replica, never fed. */
@@ -221,7 +224,10 @@ export const SaveSphereReplicaItemPassages = Type.Object({
 }, { additionalProperties: false });
 export type SaveSphereReplicaItemPassages = Static<typeof SaveSphereReplicaItemPassages>;
 
-export const SaveSphereReplicaEntityRef = Type.Object({ kind: strEnum(SAVESPHERE_REPLICA_ENTITY_KINDS), id: Id }, { additionalProperties: false });
+/** An entity reference id: a writer-minted id, a seeded `builtin:` id, or an `item-property` key (`<itemId>:<propertyId>`, at most 64 + 1 + 64 characters). */
+export const SAVESPHERE_REPLICA_REF_ID_PATTERN = '^[A-Za-z0-9_:-]{1,129}$';
+const RefId = Type.String({ pattern: SAVESPHERE_REPLICA_REF_ID_PATTERN });
+export const SaveSphereReplicaEntityRef = Type.Object({ kind: strEnum(SAVESPHERE_REPLICA_ENTITY_KINDS), id: RefId }, { additionalProperties: false });
 export type SaveSphereReplicaEntityRef = Static<typeof SaveSphereReplicaEntityRef>;
 
 /** Duplicate references are answered once. */
@@ -253,6 +259,16 @@ export const SaveSphereReplicaEntitiesResponse = Type.Object({
    * derived passages left, an id that is gone and any vault id are in `missing` (a replica then removes what it holds).
    */
   passages: Type.Optional(Type.Array(SaveSphereReplicaItemPassages)),
+  /**
+   * The structure entities asked for with kinds `item-type`, `property-def`, `item-property`, `view` and `saved-search` (32-SS5, Milestone 1007, PD-243 to PD-246), each list present ONLY when at least one reference of
+   * its kind was sent (an older client that never asks still parses the answer). A soft-deleted type, definition, view or saved search is returned with `deletedAt` set; a stored value is returned for a live, stored
+   * (non-computed) definition of an item a replica may hold. Anything else, a vault id included, is in `missing`.
+   */
+  itemTypes: Type.Optional(Type.Array(SaveSphereItemTypeDef)),
+  propertyDefs: Type.Optional(Type.Array(SaveSpherePropertyDef)),
+  itemProperties: Type.Optional(Type.Array(SaveSphereItemProperty)),
+  views: Type.Optional(Type.Array(SaveSphereView)),
+  savedSearches: Type.Optional(Type.Array(SaveSphereSavedSearch)),
   missing: Type.Array(SaveSphereReplicaEntityRef),
 }, { additionalProperties: false });
 export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaEntitiesResponse>;

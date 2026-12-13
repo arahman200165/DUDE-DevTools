@@ -29,6 +29,8 @@ export interface ItemView extends ItemRecord {
   inboxAt: string | null;
   inboxReason: InboxReason | null;
   snoozedUntil: string | null;
+  /** The owner-defined type row (32-SS5, Milestone 1006); present only when set. Absent means the built-in type of the base kind. Always base kind `note`. */
+  typeId?: string;
   /** Set (true) only when a text-extraction artifact says some pages await text recognition (Milestone 917, PD-198); omitted otherwise. */
   awaitingTextRecognition?: boolean;
   /** With `awaitingTextRecognition` (Milestone 986, PD-230): why recognition has not produced text for the pages it tried. Omitted while the pages are only waiting. */
@@ -154,9 +156,10 @@ interface ItemRow {
   inbox_at: string | null;
   inbox_reason: string | null;
   snoozed_until: string | null;
+  type_id: string | null;
 }
 
-const COLUMNS = 'i.id, i.type, i.title, i.pinned, i.archived, i.needs_review, i.purge_eligible, i.deleted_edit, i.trashed_at, i.revision, i.created_at, i.updated_at, i.created_by_device, i.conflict_of, i.inbox_at, i.inbox_reason, i.snoozed_until';
+const COLUMNS = 'i.id, i.type, i.title, i.pinned, i.archived, i.needs_review, i.purge_eligible, i.deleted_edit, i.trashed_at, i.revision, i.created_at, i.updated_at, i.created_by_device, i.conflict_of, i.inbox_at, i.inbox_reason, i.snoozed_until, i.type_id';
 
 export interface ItemsService {
   /** Creates a note or a file (`vault-type` for a vault type, `invalid` for anything else). Resolves wikilinks that were waiting for this title. */
@@ -335,6 +338,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       inboxAt: row.inbox_at,
       inboxReason: row.inbox_reason as InboxReason | null,
       snoozedUntil: row.snoozed_until,
+      ...(row.type_id === null ? {} : { typeId: row.type_id }),
       ...(awaiting.has(row.id) ? { awaitingTextRecognition: true } : {}),
       ...(reasons.has(row.id) ? { awaitingReason: reasons.get(row.id)! } : {}),
       ...(lowConfidence.has(row.id) ? { lowConfidenceRecognition: true } : {}),

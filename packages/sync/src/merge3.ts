@@ -24,6 +24,16 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
 const UNRESOLVED = Symbol('unresolved');
 
+const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+
+/** The own value of `k`, or undefined: never reads through the prototype chain (`__proto__`, `constructor`, `toString`). */
+const own = (o: Record<string, unknown>, k: string): unknown => (hasOwn(o, k) ? o[k] : undefined);
+
+/** Sets an OWN data property on a normal object. `out[k] = v` with `k === '__proto__'` would swap the prototype (or be ignored) instead of keeping the key. */
+function setOwn(out: Record<string, unknown>, k: string, v: unknown): void {
+  Object.defineProperty(out, k, { value: v, enumerable: true, writable: true, configurable: true });
+}
+
 /** A both-sides change under a field rule, or UNRESOLVED when the rule does not apply or cannot settle it. */
 function resolveField(rule: FieldRule | undefined, base: unknown, inBase: boolean, lv: unknown, rv: unknown): unknown {
   if (rule === 'max-iso') return typeof lv === 'string' && typeof rv === 'string' ? (lv >= rv ? lv : rv) : UNRESOLVED;
@@ -74,6 +84,8 @@ function mergeKeyedList(base: unknown, lv: unknown, rv: unknown, key: string, te
  * Three-way merge over the top-level fields of plain objects. A field changed on one side only takes that side;
  * changed to equal values on both takes it; changed differently conflicts unless a field rule ('max-iso', 'text', keyed list) settles it.
  * A null base is treated as an empty object. Non-object values merge only when equal (conflict fields ['*']).
+ * Keys are read and written as OWN properties only (32-SS5, PD-244): a `__proto__` key (as `JSON.parse` makes one) survives the merge as a plain own key, the result keeps a normal prototype and
+ * `Object.prototype` is never touched; a field rule named like an inherited property (`constructor`, `__proto__`) is never looked up through the prototype chain.
  */
 export function merge3(
   base: unknown | null,
@@ -95,17 +107,20 @@ export function merge3(
     const inR = has(remote, k);
     const inB = has(b, k);
     let take: 'local' | 'remote' | 'conflict';
-    if (same(local[k], inL, remote[k], inR)) take = 'local';
-    else if (same(local[k], inL, b[k], inB)) take = 'remote';
-    else if (same(remote[k], inR, b[k], inB)) take = 'local';
+    const lv = own(local, k);
+    const rv = own(remote, k);
+    const bv = own(b, k);
+    if (same(lv, inL, rv, inR)) take = 'local';
+    else if (same(lv, inL, bv, inB)) take = 'remote';
+    else if (same(rv, inR, bv, inB)) take = 'local';
     else take = 'conflict';
     if (take === 'conflict') {
-      const resolved = resolveField(rules?.[k], b[k], inB, local[k], remote[k]);
+      const resolved = resolveField(rules === undefined ? undefined : (own(rules as Record<string, unknown>, k) as FieldRule | undefined), bv, inB, lv, rv);
       if (resolved === UNRESOLVED) conflicts.push(k);
-      else out[k] = resolved;
+      else setOwn(out, k, resolved);
       continue;
     }
-    if (take === 'local' ? inL : inR) out[k] = take === 'local' ? local[k] : remote[k];
+    if (take === 'local' ? inL : inR) setOwn(out, k, take === 'local' ? lv : rv);
   }
   return conflicts.length > 0 ? { kind: 'conflict', fields: conflicts } : { kind: 'merged', value: out };
 }

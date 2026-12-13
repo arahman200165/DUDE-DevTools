@@ -14,6 +14,8 @@ import { createMetadataOpApplier } from './metadata-ops.js';
 import type { MetadataOpApplier } from './metadata-ops.js';
 import { createSearchService } from './search-service.js';
 import type { SearchService } from './search-service.js';
+import { createStructureServices } from './structure/index.js';
+import type { StructureServices } from './structure/index.js';
 import { createTagsService } from './tags-service.js';
 import type { TagsService } from './tags-service.js';
 
@@ -26,6 +28,7 @@ export * from './items-service.js';
 export * from './links-service.js';
 export * from './metadata-ops.js';
 export * from './search-service.js';
+export * from './structure/index.js';
 export * from './tags-service.js';
 
 export interface NotesServices {
@@ -39,6 +42,8 @@ export interface NotesServices {
   attachments: AttachmentsService;
   search: SearchService;
   ops: MetadataOpApplier;
+  /** Types, property definitions and item property values (32-SS5, Milestone 1007). */
+  structure: StructureServices;
   /** Binds the document store once it exists (it needs `links` and `ctx` to be built): new notes then get their body and conflict copies a copy of it. */
   bindDocs(docs: ItemDocs): void;
 }
@@ -57,6 +62,7 @@ export function createNotesServices(options: SaveSphereContextOptions): NotesSer
     attachments: createAttachmentsService(ctx, { items }),
     search: createSearchService(ctx, { items }),
     ops: createMetadataOpApplier(ctx, { items, collections, tags, links }),
+    structure: createStructureServices(ctx),
     bindDocs: (bound) => { docs = bound; },
   };
 }

@@ -21,6 +21,8 @@ import { noteDerivedPassagesChanged } from '../replica-passages.js';
  */
 export const DERIVED_ORDINAL_BASE = 1_000_000_000;
 export const ANNOTATION_ORDINAL_BASE = 2_000_000_000;
+/** The property passages (32-SS5, Milestone 1007, PD-244, kind `property`, `structure/property-index.ts`) have a range of their own above the annotation range; the annotation writer stops below it. */
+export const PROPERTY_ORDINAL_BASE = 3_000_000_000;
 export const SNAPSHOT_PASSAGE_KIND = 'snapshot';
 export const OCR_PASSAGE_KIND = 'ocr';
 /** A passage is cut at a word boundary near this length: long enough to rank on context, short enough for `snippet()`. */

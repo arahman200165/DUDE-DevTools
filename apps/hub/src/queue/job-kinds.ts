@@ -7,7 +7,7 @@ import type { HubJobId } from '@dude-devtools/contracts/hub';
  * process runs). A kind with no handler fails permanently at claim time instead of looping, and `enqueue` refuses an unknown kind.
  * The queue runs Hub-internal work only: no route enqueues, and nothing here dispatches to a device.
  */
-export const JOB_KINDS = ['noop.echo', 'blobs.verify', 'blobs.staging-sweep', 'uploads.expire', 'capture.fetch-metadata', 'capture.readable-text', 'capture.extract-text', 'capture.archive-original', 'mail.poll', 'import.parse', 'import.commit', 'import.graph-fetch', 'import.resolve-links', 'ink.recognize', 'pdf.export-annotated', 'ocr.page', 'ocr.image', 'samsung.recover-ink', 'recognition.backfill'] as const;
+export const JOB_KINDS = ['noop.echo', 'blobs.verify', 'blobs.staging-sweep', 'uploads.expire', 'capture.fetch-metadata', 'capture.readable-text', 'capture.extract-text', 'capture.archive-original', 'mail.poll', 'import.parse', 'import.commit', 'import.graph-fetch', 'import.resolve-links', 'ink.recognize', 'pdf.export-annotated', 'ocr.page', 'ocr.image', 'samsung.recover-ink', 'recognition.backfill', 'structure.promote-source-meta'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 
 export type JobIsolation = 'inline' | 'worker';

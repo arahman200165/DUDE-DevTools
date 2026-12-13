@@ -135,3 +135,28 @@ describe('SaveSphere replica contracts (Milestone 876)', () => {
     expect(Value.Check(SaveSphereReplicaEntitiesRequest, { refs: [{ kind: 'passages', id: ID }] })).toBe(true);
   });
 });
+
+describe('SaveSphere replica structure entities (32-SS5, Milestone 1007)', () => {
+  const VERSION = { revision: 1, createdAt: T, updatedAt: T, deletedAt: null, needsReview: false, conflictOf: null };
+  const type = { id: 'builtin:task', name: 'Task', icon: 'task', baseKind: 'task', bodyTemplate: null, defaultNotebookId: null, builtin: true, position: 4, ...VERSION };
+  const def = { id: 'builtin:task:status', typeId: 'builtin:task', name: 'Status', kind: 'select', config: { options: [{ id: 'todo', name: 'To do', color: null }] }, builtin: true, position: 0, ...VERSION };
+  const value = { itemId: ID, propertyId: 'builtin:task:status', value: 'todo', base: null, revision: 1, updatedAt: T };
+  const base = { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] };
+
+  it('names the five structure kinds, and a reference id may hold the colons of a built-in id and of an item-property key', () => {
+    for (const kind of ['item-type', 'property-def', 'item-property', 'view', 'saved-search']) expect(SAVESPHERE_REPLICA_ENTITY_KINDS).toContain(kind);
+    for (const ref of [{ kind: 'item-type', id: 'builtin:task' }, { kind: 'property-def', id: 'builtin:task:status' }, { kind: 'item-property', id: `${ID}:builtin:task:status` }, { kind: 'item', id: ID }]) {
+      expect(Value.Check(SaveSphereReplicaEntitiesRequest, { refs: [ref] }), JSON.stringify(ref)).toBe(true);
+    }
+    for (const id of ['', 'a b', `${'x'.repeat(130)}`, 'a/b', 'a;b']) expect(Value.Check(SaveSphereReplicaEntitiesRequest, { refs: [{ kind: 'item-type', id }] }), id).toBe(false);
+    expect(Value.Check(SaveSphereReplicaEntitiesRequest, { refs: [{ kind: 'folder', id: ID }] })).toBe(false);
+  });
+
+  it('answers each structure list only when asked for (an older client still parses the plain answer)', () => {
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, base)).toBe(true);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, { ...base, itemTypes: [type], propertyDefs: [def], itemProperties: [value], views: [], savedSearches: [] })).toBe(true);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, { ...base, itemTypes: [{ ...type, baseKind: 'folder' }] })).toBe(false);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, { ...base, itemProperties: [{ ...value, value: null }] })).toBe(false);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, { ...base, missing: [{ kind: 'item-property', id: `${ID}:builtin:task:status` }] })).toBe(true);
+  });
+});

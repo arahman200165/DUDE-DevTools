@@ -262,4 +262,16 @@ describe('savesphere.db migration 0028 structure', () => {
     expect(() => db.prepare("INSERT INTO links(id, from_item_id, to_item_id, kind, source, created_at) VALUES('pl', 'x', 'y', 'property', 'manual', ?)").run(T)).not.toThrow();
     close();
   });
+  it('holds the undo log of the two bulk operations (Milestone 1007): closed kinds, JSON payload, indexed by entity', () => {
+    const { db, close } = openReady();
+    expect(columns(db, 'structure_revisions')).toEqual(['id', 'kind', 'entity_id', 'affected', 'payload', 'created_at', 'undone_at']);
+    expect(names(db, 'index', 'structure_revisions')).toEqual(['idx_structure_revisions_entity']);
+    const insert = db.prepare('INSERT INTO structure_revisions(id, kind, entity_id, affected, payload, created_at) VALUES(?, ?, ?, ?, ?, ?)');
+    expect(() => insert.run('a', 'property-kind-change', 'p', 3, '{"values":[]}', T)).not.toThrow();
+    expect(() => insert.run('b', 'type-move', 't', 0, '{}', T)).not.toThrow();
+    expect(() => insert.run('c', 'something-else', 't', 0, '{}', T)).toThrow();
+    expect(() => insert.run('d', 'type-move', 't', 0, 'not json', T)).toThrow();
+    expect(() => insert.run('e', 'type-move', 't', -1, '{}', T)).toThrow();
+    close();
+  });
 });

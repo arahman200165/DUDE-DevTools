@@ -10,6 +10,7 @@ import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
 import { createPdfPageRenderer, locatePdfCanvasRoot } from '../savesphere/recognition/pdf-page-renderer.js';
+import { promoteSourceMetaJob } from '../savesphere/structure/promotion-job.js';
 import { createInkRecoverer } from '../savesphere/recognition/samsung/ink-recoverer.js';
 import { registerTesseractEngines } from '../savesphere/recognition/tesseract-engine.js';
 import { registerWindowsInkEngine } from '../savesphere/recognition/windows-ink-engine.js';
@@ -416,6 +417,11 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   if (saveSphere?.recognition) queueRuntime?.bindInkRecognition(saveSphere.recognition);
   // 32-SS4 (Milestone 983): the recognition framework behind `ocr.page`, `ocr.image`, `samsung.recover-ink` and `recognition.backfill`; `ocr.image` reads one image through Tesseract (Milestone 985), the others fail with a typed code until their coverage exists.
   if (saveSphere?.recognitionFramework) queueRuntime?.bindRecognition(saveSphere.recognitionFramework);
+  // 32-SS5 (Milestone 1007): the `structure.promote-source-meta` job copies the `source_meta` keys that match a property into properties; creating or renaming a property queues it for its type.
+  if (saveSphere && queueRuntime) {
+    queueRuntime.bindStructure(saveSphere.notes.structure.itemProperties);
+    saveSphere.notes.structure.bindPromotion((typeId) => { queueRuntime.enqueue(promoteSourceMetaJob(typeId)); });
+  }
   // 32-SS4 (Milestone 980): the `pdf.export-annotated` job ("Export annotated copy"); the PDF work runs in a child process of the same worker pool.
   if (saveSphere?.pdfExport) queueRuntime?.bindPdfExport(saveSphere.pdfExport);
   // 32-SS3 (Milestone 896): the `capture.fetch-metadata` job runs the link-fetch service, which exists only after the queue runtime; the handler reads it through this binding.

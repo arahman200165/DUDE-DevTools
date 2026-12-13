@@ -26,6 +26,8 @@ import {
   OCR_IMAGE_KIND, OCR_PAGE_KIND, RECOGNITION_BACKFILL_KIND, RECOGNITION_JOB_MAX_ATTEMPTS, RECOGNITION_JOB_TIMEOUTS_MS, SAMSUNG_RECOVER_INK_KIND,
 } from '../savesphere/recognition/recognition-framework.js';
 import type { RecognitionFramework, RecognitionJobKind } from '../savesphere/recognition/recognition-framework.js';
+import { PROMOTE_SOURCE_META_KIND, PROMOTE_SOURCE_META_TIMEOUT_MS, runPromoteSourceMeta } from '../savesphere/structure/promotion-job.js';
+import type { ItemPropertiesService } from '../savesphere/structure/item-properties-service.js';
 import { PermanentJobError } from './job-error.js';
 import type { JobHandlers } from './job-kinds.js';
 import type { UploadService } from '../uploads/upload-service.js';
@@ -87,6 +89,11 @@ export interface DefaultJobHandlerDeps {
    * database and the blob store) and are `inline`. Until the engines and the coverage exist (Milestones 984 to 987) each of them fails with a typed `RecognitionUnavailableError` instead of finishing.
    */
   recognition?: () => Pick<RecognitionFramework, 'runJob'> | undefined;
+  /**
+   * The item property service (32-SS5, Milestone 1007, PD-244), bound after the queue runtime like `linkFetch`. `structure.promote-source-meta` copies the `source_meta` keys that match a property of a type into
+   * properties, in bounded steps in the Hub (it needs the database); it is `inline`, idempotent and never deletes `source_meta`.
+   */
+  structure?: () => Pick<ItemPropertiesService, 'promoteType'> | undefined;
 }
 
 const HOUR_MS = 3600_000;
@@ -273,6 +280,19 @@ export function createDefaultJobHandlers(deps: DefaultJobHandlerDeps): JobHandle
       },
     },
     ...recognitionHandlers(deps),
+    [PROMOTE_SOURCE_META_KIND]: {
+      isolation: 'inline',
+      timeoutMs: PROMOTE_SOURCE_META_TIMEOUT_MS,
+      maxAttempts: 3,
+      run: async ({ job, signal }) => {
+        const service = deps.structure?.();
+        if (service === undefined) return { summary: 'Property promotion is not set up on this Hub.' };
+        const typeId = payloadObject(job.payload)['typeId'];
+        if (typeof typeId !== 'string' || typeId.length === 0 || typeId.length > 64) throw new PermanentJobError('The job payload field "typeId" must be a type id.');
+        const result = runPromoteSourceMeta(service, typeId, signal);
+        return { summary: result.promoted === 0 ? 'No source_meta key needed promotion.' : `Promoted ${result.promoted} source_meta value${result.promoted === 1 ? '' : 's'} into properties.`, data: { scanned: result.scanned, promoted: result.promoted } };
+      },
+    },
     'uploads.expire': {
       isolation: 'inline',
       timeoutMs: 5 * 60_000,

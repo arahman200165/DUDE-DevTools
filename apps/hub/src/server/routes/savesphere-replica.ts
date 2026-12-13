@@ -5,7 +5,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { getRow } from '@dude-devtools/sqlite-store';
 import {
   HUB_SAVESPHERE_REPLICA_PATH, HUB_SAVESPHERE_REPLICA_PATHS, SAVESPHERE_DOC_PUSH_BODY_LIMIT, SAVESPHERE_ID_PATTERN, SAVESPHERE_REPLICA_BUDGET_LIMITS, SAVESPHERE_REPLICA_CATEGORY,
-  SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES, SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SaveSphereBlobBytes, SaveSphereBlobParams, SaveSphereBlobQuery, SaveSphereDocAddressQuery, SaveSphereDocPullQuery,
+  SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES, SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SAVESPHERE_REPLICA_REJECT_REASONS, SaveSphereBlobBytes, SaveSphereBlobParams, SaveSphereBlobQuery, SaveSphereDocAddressQuery, SaveSphereDocPullQuery,
   SaveSphereDocPullResponse, SaveSphereDocPushRequest, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereErrorEnvelope, SaveSphereReplicaBudget,
   SaveSphereReplicaBudgetRequest, SaveSphereReplicaConfirmRequest, SaveSphereReplicaEmptyRequest, SaveSphereReplicaEntitiesRequest, SaveSphereReplicaEntitiesResponse, SaveSphereReplicaFeedQuery, SaveSphereReplicaFeedResponse,
   SaveSphereReplicaOpsRequest, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaPreviewQuery, SaveSphereReplicaState, SaveSphereAttachment, SaveSphereAttachmentCreateRequest, SaveSphereAnnotationLayer, SaveSphereAttachmentParams,
@@ -16,6 +16,7 @@ import { deviceConsents } from '../../collab/collab-consent.js';
 import { loadBookmarks } from '../../savesphere/capture/bookmark-rows.js';
 import { readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
 import { loadReplicaPassages } from '../../savesphere/replica-passages.js';
+import { loadStructureEntities } from '../../savesphere/structure/replica-entities.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import { docRefOf } from '../../savesphere/docs/doc-store.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
@@ -248,7 +249,7 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
             : { opId: envelope.opId, status: 'applied', appliedSeq: outcome.appliedSeq, outcome: outcome.value });
         } catch (error) {
           if (!(error instanceof SaveSphereError)) throw error;
-          results.push({ opId: envelope.opId, status: 'rejected', reason: error.code, message: error.message });
+          results.push({ opId: envelope.opId, status: 'rejected', reason: (SAVESPHERE_REPLICA_REJECT_REASONS as readonly string[]).includes(error.code) ? (error.code as (typeof SAVESPHERE_REPLICA_REJECT_REASONS)[number]) : 'invalid', message: error.message });
         }
       }
       return reply.code(200).send({ results, headSeq: latestFeedSeq(notes.ctx.db) });
@@ -264,7 +265,9 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
     async (request, reply) => guarded(reply, () => {
       const notes = options.notes();
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
-      const wanted: Record<SaveSphereReplicaEntityRef['kind'], string[]> = { item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [] };
+      const wanted: Record<SaveSphereReplicaEntityRef['kind'], string[]> = {
+        item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [], 'item-type': [], 'property-def': [], 'item-property': [], view: [], 'saved-search': [],
+      };
       for (const ref of request.body.refs) if (!wanted[ref.kind].includes(ref.id)) wanted[ref.kind].push(ref.id);
       const body: EntitiesResponse = { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] };
       const gone = (kind: SaveSphereReplicaEntityRef['kind'], id: string): void => void body.missing.push({ kind, id });
@@ -305,6 +308,18 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
         const { found, missing } = loadReplicaPassages(notes.ctx.db, wanted.passages);
         body.passages = found;
         for (const id of missing) gone('passages', id);
+      }
+      // The structure entities (32-SS5, Milestone 1007): the CURRENT bodies of types, definitions, stored values, views and saved searches a feed row named. Each list is present only when its kind was asked for.
+      if (['item-type', 'property-def', 'item-property', 'view', 'saved-search'].some((kind) => wanted[kind as SaveSphereReplicaEntityRef['kind']].length > 0)) {
+        const structure = loadStructureEntities(notes.ctx.db, {
+          'item-type': wanted['item-type'], 'property-def': wanted['property-def'], 'item-property': wanted['item-property'], view: wanted.view, 'saved-search': wanted['saved-search'],
+        }, replicable);
+        if (wanted['item-type'].length > 0) body.itemTypes = structure.itemTypes;
+        if (wanted['property-def'].length > 0) body.propertyDefs = structure.propertyDefs;
+        if (wanted['item-property'].length > 0) body.itemProperties = structure.itemProperties;
+        if (wanted.view.length > 0) body.views = structure.views;
+        if (wanted['saved-search'].length > 0) body.savedSearches = structure.savedSearches;
+        body.missing.push(...structure.missing);
       }
       return reply.code(200).send(body);
     }),

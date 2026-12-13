@@ -341,12 +341,11 @@ describe('the Hub port and the structure kinds', () => {
     withToken: (fn) => fn(new Proxy({}, { get: () => async (...args: unknown[]) => { calls.push(args); return { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] }; } }) as unknown as HubClient, 'tok'),
   });
 
-  it('does not send a structure reference to a Hub whose entity contract does not list it yet, and sends the rest', async () => {
+  it('sends the structure references to the Hub with the rest (its entity contract lists them since 32-SS5, Milestone 1007)', async () => {
     const calls: unknown[][] = [];
     const port = portWith(calls);
-    expect(await port.readEntities([{ kind: 'item-type', id: TYPE_ID }, { kind: 'item-property', id: itemPropertyKey(NOTE_ID, DEF_TEXT) }])).toEqual({});
-    expect(calls).toEqual([]);
-    await port.readEntities([{ kind: 'view', id: VIEW_ID }, { kind: 'item', id: NOTE_ID }]);
-    expect(calls).toEqual([['tok', [{ kind: 'item', id: NOTE_ID }]]]);
+    const refs = [{ kind: 'item-type' as const, id: TYPE_ID }, { kind: 'item-property' as const, id: itemPropertyKey(NOTE_ID, DEF_TEXT) }, { kind: 'view' as const, id: VIEW_ID }, { kind: 'item' as const, id: NOTE_ID }];
+    await port.readEntities(refs);
+    expect(calls).toEqual([['tok', refs]]);
   });
 });

@@ -186,7 +186,8 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
   const { db } = ctx;
   const itemExists = (id: string): boolean => db.prepare('SELECT 1 AS x FROM items WHERE id = ?').get(id) !== undefined;
   const itemTitle = (id: string): string | undefined => (db.prepare('SELECT title FROM items WHERE id = ?').get(id) as { title: string } | undefined)?.title;
-  const linkCount = (itemId: string): number => (db.prepare('SELECT COUNT(*) AS n FROM links WHERE from_item_id = ?').get(itemId) as { n: number }).n;
+  // The `property` links of relation values (Milestone 1007) have their own limit (100 per relation property) and never crowd out the links an owner writes.
+  const linkCount = (itemId: string): number => (db.prepare("SELECT COUNT(*) AS n FROM links WHERE from_item_id = ? AND kind <> 'property'").get(itemId) as { n: number }).n;
   const getRow = (id: string): LinkRow | undefined => db.prepare(`SELECT ${LINK_COLUMNS} FROM links WHERE id = ?`).get(id) as LinkRow | undefined;
   const deviceOf = (actor?: { deviceId?: string | null }): string | null => actor?.deviceId ?? null;
 
@@ -234,6 +235,7 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
         const row = getRow(id);
         if (row === undefined) throw new SaveSphereError('not-found', 'That link does not exist.');
         if (row.source !== 'manual') throw new SaveSphereError('invalid', 'A derived link is edited in its document.');
+        if (row.kind === 'property') throw new SaveSphereError('invalid', 'A property link follows its relation value.');
         if (row.label === label) return toView(row);
         db.prepare('UPDATE links SET label = ? WHERE id = ?').run(label, id);
         appendFeed(db, { kind: 'link', id, op: 'upsert', revision: 0, at: ctx.now(), deviceId: deviceOf(actor) });
@@ -246,6 +248,7 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
         const row = getRow(id);
         if (row === undefined) return false;
         if (row.source !== 'manual') throw new SaveSphereError('invalid', 'A derived link goes with the wikilink in its document.');
+        if (row.kind === 'property') throw new SaveSphereError('invalid', 'A property link follows its relation value.');
         db.prepare('DELETE FROM links WHERE id = ?').run(id);
         appendFeed(db, { kind: 'link', id, op: 'delete', revision: 0, at: ctx.now(), deviceId: deviceOf(actor) });
         return true;
@@ -269,7 +272,7 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
         const result: ReplaceDerivedResult = { added: 0, removed: 0, kept: 0, skipped: 0 };
         interface Wanted { signature: string; blockId: string; toItemId: string | null; toBlockId: string | null; targetText: string; label: string | null }
         const wanted = new Map<string, Wanted>();
-        const manualCount = (db.prepare("SELECT COUNT(*) AS n FROM links WHERE from_item_id = ? AND source = 'manual'").get(itemId) as { n: number }).n;
+        const manualCount = (db.prepare("SELECT COUNT(*) AS n FROM links WHERE from_item_id = ? AND source = 'manual' AND kind <> 'property'").get(itemId) as { n: number }).n;
         for (const link of links) {
           let toItemId: string | null;
           let toBlockId: string | null = null;

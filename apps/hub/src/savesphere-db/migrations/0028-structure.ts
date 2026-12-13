@@ -21,6 +21,9 @@ import type { Migration } from '@dude-devtools/sqlite-store';
  * Computed kinds are never stored: a trigger refuses a row for a `formula` or `rollup` definition (PD-245: a computed value is derived, never synced). Rows cascade from the item and from the definition; the table
  * cannot hold a vault item's value because `items` cannot hold a vault item (PD-264). The table is WITHOUT ROWID: it is a pure key to value map.
  *
+ * `structure_revisions` (Milestone 1007, PD-243, PD-244: "undoable"): the Hub-only undo log of the two bulk structure operations, a property KIND CHANGE and a MOVE of items between types. One row per applied operation
+ * (written in the same transaction), holding what it replaced (`payload`: the definition before, or the items' type and values before) so the operation can be undone as one revision. Never replicated; kept in a backup.
+ *
  * `views` and `saved_searches` (PD-246): saved definitions (`source`, `query`, `visible_properties` are JSON, opaque until the portable query model of Milestone 1011 narrows them; `page_size` 1 to 200). A smart
  * collection is a collection whose membership is a saved search: `saved_searches.smart_collection_of` names the collection (one search per collection among live rows; the row goes with its collection).
  *
@@ -221,5 +224,15 @@ CREATE TRIGGER item_properties_stored_kind_bi BEFORE INSERT ON item_properties
 WHEN (SELECT kind FROM property_defs WHERE id = new.property_id) IN ('formula', 'rollup') BEGIN
   SELECT RAISE(ABORT, 'A formula or rollup value is computed, never stored.');
 END;
+CREATE TABLE structure_revisions (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  kind TEXT NOT NULL CHECK (kind IN ('property-kind-change', 'type-move')),
+  entity_id TEXT NOT NULL CHECK (length(entity_id) BETWEEN 1 AND 64),
+  affected INTEGER NOT NULL DEFAULT 0 CHECK (affected >= 0),
+  payload TEXT NOT NULL CHECK (json_valid(payload)),
+  created_at TEXT NOT NULL,
+  undone_at TEXT
+) STRICT;
+CREATE INDEX idx_structure_revisions_entity ON structure_revisions(kind, entity_id, created_at DESC);
 `,
 };

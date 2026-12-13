@@ -71,7 +71,18 @@ export type SaveSphereErrorCode =
   | 'limit-exceeded'
   | 'stale-revision'
   | 'tag-exists'
-  | 'upload-not-complete';
+  | 'upload-not-complete'
+  // The structure services (32-SS5, Milestone 1007): types, property definitions, property values.
+  | 'name-taken'
+  | 'builtin-protected'
+  | 'type-has-items'
+  | 'invalid-config'
+  | 'invalid-formula'
+  | 'kind-change-requires-preview'
+  | 'unknown-property'
+  | 'computed-property'
+  | 'invalid-value'
+  | 'stale-plan';
 
 /** A refused request. The routes map `code` to a status; the message never carries titles or content. */
 export class SaveSphereError extends Error {

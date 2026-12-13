@@ -3,7 +3,7 @@ import type * as Y from 'yjs';
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { ANNOTATION_PASSAGE_KIND, annotationPassageBlockId, annotationPassages } from '@dude-devtools/savesphere-pdf/annotations';
-import { ANNOTATION_ORDINAL_BASE } from '../processing/derived-passages.js';
+import { ANNOTATION_ORDINAL_BASE, PROPERTY_ORDINAL_BASE } from '../processing/derived-passages.js';
 import { noteDerivedPassagesChanged } from '../replica-passages.js';
 import { MATERIALIZE_MAX_WAIT_MS, MATERIALIZE_QUIET_MS, MATERIALIZE_RETRY_MS, realScheduler } from './materializer.js';
 import type { Scheduler } from './materializer.js';
@@ -82,11 +82,11 @@ export function createAnnotationIndexer(options: AnnotationIndexerOptions): Anno
           reflected.push({ docId: layer.doc_id, seq });
         }
       }
-      const before = (db.prepare('SELECT block_id, kind, hash FROM doc_blocks WHERE item_id = ? AND ordinal >= ? ORDER BY ordinal').all(itemId, ANNOTATION_ORDINAL_BASE) as Array<{ block_id: string; kind: string; hash: string }>)
+      const before = (db.prepare('SELECT block_id, kind, hash FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ? ORDER BY ordinal').all(itemId, ANNOTATION_ORDINAL_BASE, PROPERTY_ORDINAL_BASE) as Array<{ block_id: string; kind: string; hash: string }>)
         .map((r) => `${r.block_id}\u0001${r.kind}\u0001${r.hash}`);
       const next = rows.map((r) => `${r.blockId}\u0001${ANNOTATION_PASSAGE_KIND}\u0001${r.hash}`);
       if (before.length !== next.length || before.some((value, i) => value !== next[i])) {
-        db.prepare('DELETE FROM doc_blocks WHERE item_id = ? AND ordinal >= ?').run(itemId, ANNOTATION_ORDINAL_BASE);
+        db.prepare('DELETE FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ?').run(itemId, ANNOTATION_ORDINAL_BASE, PROPERTY_ORDINAL_BASE);
         const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
         rows.forEach((r, i) => insert.run(itemId, ANNOTATION_ORDINAL_BASE + i, r.blockId, ANNOTATION_PASSAGE_KIND, r.text, r.hash));
         // The replicas are fed the annotation text too (Milestone 988, PD-232): one `passages` feed row per changed pass (none for a vault item, which has no `items` row).

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { itemPropertyKey } from '@dude-devtools/savesphere';
 import { SAVESPHERE_PURGE_MAX_ITEMS, SAVESPHERE_PURGE_PREVIEW_BLOB_LIST_MAX, SAVESPHERE_TRASH_RETENTION_DAYS } from '@dude-devtools/contracts/hub';
 import type { SaveSpherePurgeResponse, SaveSpherePurgeSummary, SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
 import { BLOB_GC_ACTION, BlobGcError, applyBlobGc, planBlobGc } from '../blobs/blob-gc.js';
@@ -206,6 +207,10 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
     }
     for (const tag of db.prepare(`SELECT item_id, tag_id FROM item_tags WHERE item_id IN (${marks})`).all(...ids) as unknown as Array<{ item_id: string; tag_id: string }>) {
       appendFeed(db, { kind: 'item-tag', id: pairKey(tag.item_id, tag.tag_id), op: 'delete', revision: (revisions.get(tag.item_id) ?? 0) + 1, at, deviceId: null });
+    }
+    // Stored property values (32-SS5, Milestone 1007) go with the item (the cascade); a replica that holds them learns it from one field-level tombstone each.
+    for (const value of db.prepare(`SELECT item_id, property_id, revision FROM item_properties WHERE item_id IN (${marks})`).all(...ids) as unknown as Array<{ item_id: string; property_id: string; revision: number }>) {
+      appendFeed(db, { kind: 'item-property', id: itemPropertyKey(value.item_id, value.property_id), op: 'delete', revision: value.revision + 1, at, deviceId: null });
     }
     for (const id of ids) appendFeed(db, { kind: 'item', id, op: 'delete', revision: (revisions.get(id) ?? 0) + 1, at, deviceId: null });
 

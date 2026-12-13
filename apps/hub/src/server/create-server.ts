@@ -43,6 +43,7 @@ import { createMailWorkerDeployer } from '../savesphere/mail/mail-worker-deploy.
 import type { MailIngestService } from '../savesphere/mail/mail-ingest-service.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 import { registerSaveSphereRoutes } from './routes/savesphere.js';
+import { registerSaveSphereStructureRoutes } from './routes/savesphere-structure.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
 import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import { registerSaveSphereReplicaRoutes } from './routes/savesphere-replica.js';
@@ -462,6 +463,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   });
   registerSaveSphereInboxRoutes(app, { requireOwner: authOptions.requireOwner, inbox: () => options.saveSphereNotes?.services.inbox });
   registerSaveSphereRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, history: () => options.saveSphereHistory?.service, purge: () => options.saveSpherePurge?.service, confirmations, now });
+  // 32-SS5 (Milestone 1007, PD-243, PD-244): owner-defined types, property definitions (and their previewed kind change), the previewed move of items between types and one item's property values.
+  registerSaveSphereStructureRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, confirmations, now });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;
   const replicas = (): ReplicaService | undefined => {

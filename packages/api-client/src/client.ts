@@ -27,6 +27,10 @@ import {
   HUB_SAVESPHERE_HISTORY_SETTINGS_PATH, SaveSphereHistoryResponse, SaveSphereHistoryCompareResponse, SaveSphereHistoryRestoreResponse, SaveSphereHistorySettings,
   saveSphereItemHistoryPath, saveSphereItemHistoryComparePath, saveSphereItemVersionRestorePath,
   HUB_SAVESPHERE_TRASH_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_PURGE_PATH, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse,
+  HUB_SAVESPHERE_TYPES_PATH, HUB_SAVESPHERE_TYPES_REORDER_PATH, HUB_SAVESPHERE_PROPERTIES_PATH, HUB_SAVESPHERE_PROPERTIES_REORDER_PATH,
+  saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSphereItemPropertiesPath, saveSphereItemPropertyPath,
+  SaveSphereItemTypeEntry, SaveSphereTypesResponse, SaveSphereTypeDetailResponse, SaveSphereTypeMovePreview, SaveSphereTypeMoveResponse, SaveSpherePropertyDef, SaveSpherePropertiesResponse, SaveSpherePropertyDeleteResponse,
+  SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -54,6 +58,8 @@ import type {
   SaveSphereReplicaBudgetRequest, SaveSphereMetadataOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
   SaveSphereExportPreviewRequest, SaveSphereExportRequest, SaveSphereImportPreviewRequest, SaveSphereImportRequest, SaveSphereImportStageRequest,
+  SaveSphereTypeCreateRequest, SaveSphereTypeUpdateRequest, SaveSphereTypeReorderRequest, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSpherePropertyCreateRequest, SaveSpherePropertyUpdateRequest,
+  SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -447,6 +453,45 @@ export interface HubClient {
   saveSphereTrashSummary(auth: Bearer): Promise<SaveSphereTrashSummary>;
   saveSpherePurgePreview(auth: Bearer, body?: SaveSpherePurgePreviewRequest): Promise<SaveSpherePurgePreview>;
   saveSpherePurge(auth: Bearer, body: SaveSpherePurgeRequest): Promise<SaveSpherePurgeResponse>;
+  /**
+   * Item types (32-SS5, Milestone 1007, PD-243; owner only, audited `savesphere.type-created|updated|deleted`). `saveSphereListTypes` answers every type row, the nine built-ins and the owner types, each with its live item and
+   * property counts; `saveSphereGetType` one type with its property definitions. An owner type has base kind `note`; a built-in can be edited (name, icon, template, default notebook) but never deleted and never
+   * given another base kind (409 `builtin-protected`). A name in use (case-insensitively) is 409 `name-taken`; the 101st owner type is 409 `limit-exceeded`. `saveSphereDeleteType` is a soft delete and is refused
+   * (409 `type-has-items`) while any live item has the type: `saveSphereTypeMovePreview` (writes nothing) says what moving the items to another type of the same base kind would do and returns a single-use,
+   * 60-second `confirmToken` bound to the exact selection; `saveSphereTypeMove` sends the SAME selection with that token and moves them as one undoable bulk revision. `saveSphereReorderTypes` puts the
+   * requested IDs first and keeps the rest in place.
+   */
+  saveSphereListTypes(auth: Bearer, options?: { includeDeleted?: boolean }): Promise<SaveSphereTypesResponse>;
+  saveSphereGetType(auth: Bearer, id: string): Promise<SaveSphereTypeDetailResponse>;
+  saveSphereCreateType(auth: Bearer, body: SaveSphereTypeCreateRequest): Promise<SaveSphereItemTypeEntry>;
+  saveSphereUpdateType(auth: Bearer, id: string, body: SaveSphereTypeUpdateRequest): Promise<SaveSphereItemTypeEntry>;
+  saveSphereDeleteType(auth: Bearer, id: string): Promise<SaveSphereItemTypeEntry>;
+  saveSphereReorderTypes(auth: Bearer, body: SaveSphereTypeReorderRequest): Promise<SaveSphereTypesResponse>;
+  saveSphereTypeMovePreview(auth: Bearer, id: string, body: SaveSphereTypeMovePreviewRequest): Promise<SaveSphereTypeMovePreview>;
+  saveSphereTypeMove(auth: Bearer, id: string, body: SaveSphereTypeMoveRequest): Promise<SaveSphereTypeMoveResponse>;
+  /**
+   * Property definitions (32-SS5, Milestone 1007, PD-244, PD-245; owner only, audited `savesphere.property-defined|changed`). A definition belongs to one type and is keyed by a stable generated ID, never by its name.
+   * `saveSphereListProperties` lists one type's definitions in order. `saveSphereCreateProperty` defines one of the ten kinds (at most 64 per type, a name unique within the type; a formula or rollup is checked by
+   * the formula engine: 400 `invalid-formula`, 409 `cycle`). `saveSphereUpdateProperty` renames or reconfigures; a different `kind` is 409 `kind-change-requires-preview`. `saveSphereDeleteProperty` soft-deletes (a
+   * built-in is 409 `builtin-protected`) and lists the formulas and rollups it breaks. `saveSpherePropertyKindChangePreview` (writes nothing) reports how many values convert exactly, are kept with loss, or are
+   * dropped, with samples, and returns a single-use, 60-second `confirmToken`; `saveSpherePropertyKindChange` sends the SAME body with it and converts the values and the definition in one transaction.
+   */
+  saveSphereListProperties(auth: Bearer, typeId: string, options?: { includeDeleted?: boolean }): Promise<SaveSpherePropertiesResponse>;
+  saveSphereCreateProperty(auth: Bearer, body: SaveSpherePropertyCreateRequest): Promise<SaveSpherePropertyDef>;
+  saveSphereUpdateProperty(auth: Bearer, id: string, body: SaveSpherePropertyUpdateRequest): Promise<SaveSpherePropertyDef>;
+  saveSphereDeleteProperty(auth: Bearer, id: string): Promise<SaveSpherePropertyDeleteResponse>;
+  saveSphereReorderProperties(auth: Bearer, body: SaveSpherePropertyReorderRequest): Promise<SaveSpherePropertiesResponse>;
+  saveSpherePropertyKindChangePreview(auth: Bearer, id: string, body: SaveSpherePropertyKindChangePreviewRequest): Promise<SaveSpherePropertyKindChangePreview>;
+  saveSpherePropertyKindChange(auth: Bearer, id: string, body: SaveSpherePropertyKindChangeRequest): Promise<SaveSpherePropertyKindChangeResponse>;
+  /**
+   * One item's property values (32-SS5, Milestone 1007, PD-244; owner only; a vault item is 409 `vault-type`). `saveSphereGetItemProperties` reads the stored values (a formula or rollup is computed where it is
+   * read, never stored) and the READ-ONLY `source_meta` block. `saveSphereUpdateItemProperties` sets or clears several values (`value: null` clears) and `saveSphereSetItemProperty` one; each change carries the
+   * `basedOnRevision` the editor saw and merges when the value has moved on (add-wins for multi-select and relation, last-writer-wins with a `conflict` marker otherwise, text on the Hub). A value the
+   * validator refuses is 400 `invalid-value` and nothing in the request is written; a property the item's type does not have is 409 `unknown-property`; a formula or rollup is 409 `computed-property`.
+   */
+  saveSphereGetItemProperties(auth: Bearer, itemId: string): Promise<SaveSphereItemPropertiesResponse>;
+  saveSphereUpdateItemProperties(auth: Bearer, itemId: string, body: SaveSphereItemPropertiesPatchRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
+  saveSphereSetItemProperty(auth: Bearer, itemId: string, propertyId: string, body: SaveSphereItemPropertyPutRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
   /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
@@ -902,6 +947,24 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereTrashSummary: (auth) => call(SaveSphereTrashSummary, { method: 'GET', path: HUB_SAVESPHERE_TRASH_PATH }, auth),
     saveSpherePurgePreview: (auth, body) => call(SaveSpherePurgePreview, { method: 'POST', path: HUB_SAVESPHERE_PURGE_PREVIEW_PATH, body: body ?? {} }, auth),
     saveSpherePurge: (auth, body) => call(SaveSpherePurgeResponse, { method: 'POST', path: HUB_SAVESPHERE_PURGE_PATH, body }, auth),
+    saveSphereListTypes: (auth, options) => call(SaveSphereTypesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_TYPES_PATH}${queryOf({ includeDeleted: options?.includeDeleted })}` }, auth),
+    saveSphereGetType: (auth, id) => call(SaveSphereTypeDetailResponse, { method: 'GET', path: saveSphereTypePath(id) }, auth),
+    saveSphereCreateType: (auth, body) => call(SaveSphereItemTypeEntry, { method: 'POST', path: HUB_SAVESPHERE_TYPES_PATH, body }, auth),
+    saveSphereUpdateType: (auth, id, body) => call(SaveSphereItemTypeEntry, { method: 'PATCH', path: saveSphereTypePath(id), body }, auth),
+    saveSphereDeleteType: (auth, id) => call(SaveSphereItemTypeEntry, { method: 'DELETE', path: saveSphereTypePath(id) }, auth),
+    saveSphereReorderTypes: (auth, body) => call(SaveSphereTypesResponse, { method: 'POST', path: HUB_SAVESPHERE_TYPES_REORDER_PATH, body }, auth),
+    saveSphereTypeMovePreview: (auth, id, body) => call(SaveSphereTypeMovePreview, { method: 'POST', path: saveSphereTypeMoveItemsPreviewPath(id), body }, auth),
+    saveSphereTypeMove: (auth, id, body) => call(SaveSphereTypeMoveResponse, { method: 'POST', path: saveSphereTypeMoveItemsPath(id), body }, auth),
+    saveSphereListProperties: (auth, typeId, options) => call(SaveSpherePropertiesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_PROPERTIES_PATH}${queryOf({ typeId, includeDeleted: options?.includeDeleted })}` }, auth),
+    saveSphereCreateProperty: (auth, body) => call(SaveSpherePropertyDef, { method: 'POST', path: HUB_SAVESPHERE_PROPERTIES_PATH, body }, auth),
+    saveSphereUpdateProperty: (auth, id, body) => call(SaveSpherePropertyDef, { method: 'PATCH', path: saveSpherePropertyPath(id), body }, auth),
+    saveSphereDeleteProperty: (auth, id) => call(SaveSpherePropertyDeleteResponse, { method: 'DELETE', path: saveSpherePropertyPath(id) }, auth),
+    saveSphereReorderProperties: (auth, body) => call(SaveSpherePropertiesResponse, { method: 'POST', path: HUB_SAVESPHERE_PROPERTIES_REORDER_PATH, body }, auth),
+    saveSpherePropertyKindChangePreview: (auth, id, body) => call(SaveSpherePropertyKindChangePreview, { method: 'POST', path: saveSpherePropertyKindChangePreviewPath(id), body }, auth),
+    saveSpherePropertyKindChange: (auth, id, body) => call(SaveSpherePropertyKindChangeResponse, { method: 'POST', path: saveSpherePropertyKindChangePath(id), body }, auth),
+    saveSphereGetItemProperties: (auth, itemId) => call(SaveSphereItemPropertiesResponse, { method: 'GET', path: saveSphereItemPropertiesPath(itemId) }, auth),
+    saveSphereUpdateItemProperties: (auth, itemId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PATCH', path: saveSphereItemPropertiesPath(itemId), body }, auth),
+    saveSphereSetItemProperty: (auth, itemId, propertyId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PUT', path: saveSphereItemPropertyPath(itemId, propertyId), body }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

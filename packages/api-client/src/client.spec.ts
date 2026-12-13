@@ -282,6 +282,99 @@ describe('SaveSphere notes methods', () => {
     expect(t.seen[2]).toMatchObject({ body: { itemIds: ['a'], confirmToken: 'x'.repeat(43) } });
   });
 
+  describe('structure: types, properties and item property values (Milestone 1007)', () => {
+    const T = '2026-12-13T00:00:00.000Z';
+    const version = { revision: 1, createdAt: T, updatedAt: T, deletedAt: null, needsReview: false, conflictOf: null };
+    const typeEntry = { id: 'ty1', name: 'Project', icon: '', baseKind: 'note', bodyTemplate: null, defaultNotebookId: null, builtin: false, position: 9, itemCount: 0, propertyCount: 0, ...version };
+    const propertyDef = { id: 'pr1', typeId: 'ty1', name: 'Status', kind: 'select', config: { options: [{ id: 'todo', name: 'To do', color: null }] }, builtin: false, position: 0, ...version };
+    const write = { itemId: 'i1', results: [{ propertyId: 'pr1', status: 'applied', value: 'todo', revision: 1, updatedAt: T, conflict: null }], linksChanged: 0 };
+    const sequence = (bodies: unknown[]) => {
+      const seen: HubRequest[] = [];
+      let call = 0;
+      const transport = { request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } };
+      return { seen, client: createHubClient(transport as never, opts) };
+    };
+
+    it('builds the type routes: method, encoded path, query and body', async () => {
+      const move = { confirmToken: 't', expiresAt: T, consequenceClass: ['database-write'], summary: { action: 'savesphere.type-move-items', fromTypeId: 'ty1', toTypeId: 'builtin:note', items: 1, eligibleTotal: 1, truncated: false, valuesKept: 0, valuesDropped: 0, droppedProperties: [] } };
+      const { seen, client } = sequence([
+        { types: [typeEntry] }, { types: [typeEntry] }, { type: typeEntry, properties: [propertyDef] }, typeEntry, typeEntry, typeEntry, { types: [typeEntry] },
+        move, { moved: 1, valuesKept: 0, valuesDropped: 0, remaining: 0 },
+      ]);
+      await client.saveSphereListTypes('t');
+      await client.saveSphereListTypes('t', { includeDeleted: true });
+      await client.saveSphereGetType('t', 'builtin:task');
+      await client.saveSphereCreateType('t', { name: 'Project' });
+      await client.saveSphereUpdateType('t', 'ty 1', { name: 'Projects', basedOnRevision: 1 });
+      await client.saveSphereDeleteType('t', 'ty1');
+      await client.saveSphereReorderTypes('t', { orderedIds: ['ty1'] });
+      await client.saveSphereTypeMovePreview('t', 'ty1', { toTypeId: 'builtin:note' });
+      await client.saveSphereTypeMove('t', 'ty1', { toTypeId: 'builtin:note', confirmToken: 'x'.repeat(43) });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/types'],
+        ['GET', '/api/v1/savesphere/types?includeDeleted=true'],
+        ['GET', '/api/v1/savesphere/types/builtin%3Atask'],
+        ['POST', '/api/v1/savesphere/types'],
+        ['PATCH', '/api/v1/savesphere/types/ty%201'],
+        ['DELETE', '/api/v1/savesphere/types/ty1'],
+        ['POST', '/api/v1/savesphere/types/reorder'],
+        ['POST', '/api/v1/savesphere/types/ty1/move-items/preview'],
+        ['POST', '/api/v1/savesphere/types/ty1/move-items'],
+      ]);
+      expect(seen[3]).toMatchObject({ body: { name: 'Project' }, headers: { authorization: 'Bearer t' } });
+      expect(seen[8]).toMatchObject({ body: { toTypeId: 'builtin:note', confirmToken: 'x'.repeat(43) } });
+    });
+
+    it('builds the property routes and the two-step kind change', async () => {
+      const summary = { action: 'savesphere.property-kind-change', propertyId: 'pr1', fromKind: 'select', toKind: 'text', config: {}, total: 1, convertible: 1, lossy: 0, dropped: 0, noop: false, samples: [{ itemId: 'i1', from: 'todo', to: 'To do', outcome: 'converted' }] };
+      const { seen, client } = sequence([
+        { properties: [propertyDef] }, { properties: [propertyDef] }, propertyDef, propertyDef, { property: { ...propertyDef, deletedAt: T }, brokenDependents: [] }, { properties: [propertyDef] },
+        { confirmToken: 't', expiresAt: T, consequenceClass: ['database-write'], summary }, { property: { ...propertyDef, kind: 'text', config: {} }, total: 1, converted: 1, lossy: 0, dropped: 0 },
+      ]);
+      await client.saveSphereListProperties('t', 'builtin:task');
+      await client.saveSphereListProperties('t', 'ty1', { includeDeleted: true });
+      await client.saveSphereCreateProperty('t', { typeId: 'ty1', name: 'Status', kind: 'select' });
+      await client.saveSphereUpdateProperty('t', 'builtin:task:status', { name: 'Stage' });
+      await client.saveSphereDeleteProperty('t', 'pr1');
+      await client.saveSphereReorderProperties('t', { typeId: 'ty1', orderedIds: ['pr1'] });
+      const preview = await client.saveSpherePropertyKindChangePreview('t', 'pr1', { kind: 'text' });
+      await client.saveSpherePropertyKindChange('t', 'pr1', { kind: 'text', confirmToken: preview.confirmToken });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/properties?typeId=builtin%3Atask'],
+        ['GET', '/api/v1/savesphere/properties?typeId=ty1&includeDeleted=true'],
+        ['POST', '/api/v1/savesphere/properties'],
+        ['PATCH', '/api/v1/savesphere/properties/builtin%3Atask%3Astatus'],
+        ['DELETE', '/api/v1/savesphere/properties/pr1'],
+        ['POST', '/api/v1/savesphere/properties/reorder'],
+        ['POST', '/api/v1/savesphere/properties/pr1/kind-change/preview'],
+        ['POST', '/api/v1/savesphere/properties/pr1/kind-change'],
+      ]);
+      expect(seen[7]).toMatchObject({ body: { kind: 'text', confirmToken: 't' } });
+    });
+
+    it('reads and writes an item\'s property values', async () => {
+      const read = { itemId: 'i1', typeId: 'builtin:task', values: [{ propertyId: 'pr1', value: 'todo', revision: 1, updatedAt: T }], sourceMeta: { entries: { author: 'Ada' }, promotedKeys: [] } };
+      const { seen, client } = sequence([read, write, write]);
+      expect((await client.saveSphereGetItemProperties('t', 'i 1')).sourceMeta?.entries).toEqual({ author: 'Ada' });
+      await client.saveSphereUpdateItemProperties('t', 'i1', { changes: [{ propertyId: 'pr1', value: 'todo', basedOnRevision: 0 }] });
+      const single = await client.saveSphereSetItemProperty('t', 'i1', 'builtin:task:due', { value: null, basedOnRevision: 2 });
+      expect(single.results[0]!.conflict).toBeNull();
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/items/i%201/properties'],
+        ['PATCH', '/api/v1/savesphere/items/i1/properties'],
+        ['PUT', '/api/v1/savesphere/items/i1/properties/builtin%3Atask%3Adue'],
+      ]);
+      expect(seen[2]).toMatchObject({ body: { value: null, basedOnRevision: 2 } });
+    });
+
+    it('validates what the Hub sends back and maps the structure refusals', async () => {
+      await expect(createHubClient(fake({ body: { types: [{ ...typeEntry, itemCount: -1 }] } }), opts).saveSphereListTypes('t')).rejects.toBeInstanceOf(HubProtocolError);
+      await expect(createHubClient(fake({ body: { ...write, results: [{ ...write.results[0], status: 'bogus' }] } }), opts).saveSphereUpdateItemProperties('t', 'i1', { changes: [{ propertyId: 'pr1', value: 1, basedOnRevision: 0 }] })).rejects.toBeInstanceOf(HubProtocolError);
+      const refused = fake({ status: 409, body: { error: { code: 'conflict', message: 'The type still has items.', reason: 'type-has-items' } } });
+      await expect(createHubClient(refused, opts).saveSphereDeleteType('t', 'ty1')).rejects.toMatchObject({ status: 409, code: 'conflict', reason: 'type-has-items' });
+    });
+  });
+
   describe('attachments and blobs (Milestone 868)', () => {
     const sha = 'ab'.repeat(32);
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);

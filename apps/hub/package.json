@@ -13,6 +13,7 @@
     "@dude-devtools/savesphere": "*",
     "@dude-devtools/savesphere-canvas": "*",
     "@dude-devtools/savesphere-doc": "*",
+    "@dude-devtools/savesphere-formula": "*",
     "@dude-devtools/savesphere-ink": "*",
     "@dude-devtools/savesphere-pdf": "*",
     "@dude-devtools/sqlite-store": "*",

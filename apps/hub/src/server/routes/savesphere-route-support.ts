@@ -17,7 +17,10 @@ import { sniffImage } from '../../savesphere/capture/link-metadata.js';
  */
 export const SAVESPHERE_UNAVAILABLE_MESSAGE = 'SaveSphere storage is not set up on this Hub yet. Run "dude-devtools-hub provision" first.';
 
-export const SERVICE_FAILURES: Record<SaveSphereErrorCode, { status: number; code: HubErrorCode }> = {
+/** The refusals only the structure services raise (32-SS5, Milestone 1007): they are not metadata-operation rejections, so they are not in `SERVICE_FAILURES` (whose keys are pinned to the replica's reject reasons). */
+export type StructureErrorCode = 'name-taken' | 'builtin-protected' | 'type-has-items' | 'invalid-config' | 'invalid-formula' | 'kind-change-requires-preview' | 'unknown-property' | 'computed-property' | 'invalid-value' | 'stale-plan';
+
+export const SERVICE_FAILURES: Record<Exclude<SaveSphereErrorCode, StructureErrorCode>, { status: number; code: HubErrorCode }> = {
   invalid: { status: 400, code: 'bad-request' },
   'not-found': { status: 404, code: 'not-found' },
   exists: { status: 409, code: 'conflict' },
@@ -30,6 +33,23 @@ export const SERVICE_FAILURES: Record<SaveSphereErrorCode, { status: number; cod
   'tag-exists': { status: 409, code: 'conflict' },
   'upload-not-complete': { status: 409, code: 'conflict' },
 };
+
+export const STRUCTURE_FAILURES: Record<StructureErrorCode, { status: number; code: HubErrorCode }> = {
+  'name-taken': { status: 409, code: 'conflict' },
+  'builtin-protected': { status: 409, code: 'conflict' },
+  'type-has-items': { status: 409, code: 'conflict' },
+  'invalid-config': { status: 400, code: 'bad-request' },
+  'invalid-formula': { status: 400, code: 'bad-request' },
+  'kind-change-requires-preview': { status: 409, code: 'conflict' },
+  'unknown-property': { status: 409, code: 'conflict' },
+  'computed-property': { status: 409, code: 'conflict' },
+  'invalid-value': { status: 400, code: 'bad-request' },
+  'stale-plan': { status: 409, code: 'conflict' },
+};
+
+/** The status and envelope code of a service refusal (the structure reasons included). */
+export const failureOf = (code: SaveSphereErrorCode): { status: number; code: HubErrorCode } =>
+  code in STRUCTURE_FAILURES ? STRUCTURE_FAILURES[code as StructureErrorCode] : SERVICE_FAILURES[code as Exclude<SaveSphereErrorCode, StructureErrorCode>];
 
 export const DOC_FAILURES: Record<DocErrorCode, { status: number; code: HubErrorCode }> = {
   'not-found': { status: 404, code: 'not-found' },
@@ -50,7 +70,7 @@ export const saveSphereFail = (reply: FastifyReply, status: number, code: HubErr
 /** Answers a service or document-store refusal with its mapped status and reason; anything else is re-thrown (a 500). */
 export function saveSphereRefuse(reply: FastifyReply, error: unknown): FastifyReply {
   if (error instanceof SaveSphereError) {
-    const failure = SERVICE_FAILURES[error.code];
+    const failure = failureOf(error.code);
     return saveSphereFail(reply, failure.status, failure.code, error.message, error.code);
   }
   if (error instanceof DocError) {
