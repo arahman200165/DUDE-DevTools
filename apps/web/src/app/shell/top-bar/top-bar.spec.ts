@@ -1,6 +1,8 @@
+import { Component, TemplateRef, effect, inject, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
+import { PageHeaderService } from '../../core/page-header/page-header.service';
 import { TopBar, sectionLabel } from './top-bar';
 
 describe('TopBar', () => {
@@ -16,6 +18,42 @@ describe('TopBar', () => {
     expect(el.querySelector('[data-testid="top-bar-status"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="sync-indicator"]')).toBeNull();
     expect(el.querySelector('[data-testid="notifications-bell"]')).toBeNull();
+  });
+});
+
+@Component({
+  imports: [TopBar],
+  template: `<ng-template #chips><span data-testid="demo-chip">verified</span></ng-template><app-top-bar />`,
+})
+class Host {
+  private readonly chips = viewChild.required<TemplateRef<unknown>>('chips');
+  private readonly header = inject(PageHeaderService);
+  constructor() {
+    effect(() => this.header.register(this, { title: 'Demo', chips: this.chips() }));
+  }
+}
+
+describe('TopBar tool badges', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideServiceWorker('ngsw-worker.js', { enabled: false })] });
+  });
+
+  it('keeps a narrow zone\'s badges behind one button that opens on click and closes on Escape', async () => {
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('[data-testid="top-bar-chips-trigger"]')!;
+    expect(trigger).not.toBeNull();
+    expect(el.querySelector('[data-testid="top-bar-chips-popover"]')).toBeNull();
+
+    trigger.click();
+    await fixture.whenStable();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-testid="top-bar-chips-popover"] [data-testid="demo-chip"]')?.textContent).toBe('verified');
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid="top-bar-chips-popover"]')).toBeNull();
   });
 });
 

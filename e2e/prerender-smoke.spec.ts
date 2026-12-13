@@ -55,7 +55,7 @@ test.describe('after the browser app bootstraps', () => {
   test('/tools/json/ shows the real tool UI and keeps its canonical', async ({ page }) => {
     await page.goto('/tools/json/');
     await expect(page.locator('app-sidebar')).toBeVisible();
-    await expect(page.locator('app-tool-shell').getByRole('heading', { name: 'JSON Formatter' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'JSON Formatter' })).toBeVisible();
     await expect(page.locator('app-seo-tool-page')).toHaveCount(0);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://dudetools.top/tools/json/');
   });

@@ -36,7 +36,8 @@ test('verified tools remain discoverable through Browse Tools search and Ctrl+K'
   await palette.getByRole('button', { name: 'Base64 Encoder / Decoder' }).click();
 
   await expect(page.getByRole('heading', { name: 'Base64 Encoder / Decoder' })).toBeVisible();
-  const badge = page.locator('app-tool-shell header').getByText('verified', { exact: true });
+  await page.getByTestId('top-bar-chips-trigger').click();
+  const badge = page.getByTestId('top-bar-chips-popover').getByText('verified', { exact: true });
   await expect(badge).toHaveText('verified', { ignoreCase: true });
   await expect(badge).toHaveAttribute('title', /Round-trip and fuzz-tested/);
 });

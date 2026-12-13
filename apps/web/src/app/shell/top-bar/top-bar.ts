@@ -1,5 +1,5 @@
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -48,6 +48,11 @@ export class TopBar {
   private readonly url = toSignal(this.router.events.pipe(filter((event) => event instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
   private readonly history = signal({ back: true, forward: true });
 
+  /** The narrow-zone badges popover (PD-241): opens on hover, on click (which pins it) and by keyboard; Escape or focus leaving closes it. */
+  protected readonly chipsHover = signal(false);
+  private readonly chipsPinned = signal(false);
+  protected readonly chipsOpen = computed(() => this.chipsHover() || this.chipsPinned());
+
   protected readonly fallbackTitle = () => {
     const url = this.url();
     return this.registry.getByRoute(url)?.title ?? sectionLabel(url);
@@ -66,6 +71,20 @@ export class TopBar {
 
   protected offline(): boolean {
     return !this.connectivity.online();
+  }
+
+  protected toggleChips(): void {
+    this.chipsPinned.update((pinned) => !pinned);
+  }
+
+  protected closeChips(): void {
+    this.chipsPinned.set(false);
+    this.chipsHover.set(false);
+  }
+
+  protected chipsFocusOut(event: FocusEvent): void {
+    const wrapper = event.currentTarget as HTMLElement;
+    if (!(event.relatedTarget instanceof Node) || !wrapper.contains(event.relatedTarget)) this.chipsPinned.set(false);
   }
 
   protected back(): void {

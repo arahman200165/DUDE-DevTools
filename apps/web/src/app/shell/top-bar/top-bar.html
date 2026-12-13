@@ -24,14 +24,40 @@
     </button>
   </div>
 
-  <div class="flex min-w-0 flex-1 items-center gap-2" data-testid="top-bar-page">
+  <div class="@container/page flex min-w-0 flex-1 items-center gap-2" data-testid="top-bar-page">
     @if (pageHeader.header(); as header) {
       @if (header.icon) {
         <ng-container [ngTemplateOutlet]="header.icon" />
       }
-      <h1 class="truncate text-sm font-semibold tracking-wide text-text">{{ header.title }}</h1>
+      <h1 class="max-w-[40%] shrink-0 truncate text-sm font-semibold tracking-wide text-text">{{ header.title }}</h1>
       @if (header.chips) {
-        <div class="flex shrink-0 items-center gap-1.5 @max-3xl:hidden"><ng-container [ngTemplateOutlet]="header.chips" /></div>
+        <!-- Wide zone: the chips sit inline. Narrow zone: one button that opens them (hover, click or keyboard) so they never push the title or actions out. -->
+        <div class="hidden shrink-0 items-center gap-1.5 @5xl/page:flex" data-testid="top-bar-chips"><ng-container [ngTemplateOutlet]="header.chips" /></div>
+        <div
+          class="relative shrink-0 @5xl/page:hidden"
+          (mouseenter)="chipsHover.set(true)"
+          (mouseleave)="chipsHover.set(false)"
+          (focusout)="chipsFocusOut($event)"
+          (keydown.escape)="closeChips()"
+        >
+          <button
+            type="button"
+            class="inline-flex items-center rounded border border-border px-1.5 py-0.5 text-text-muted hover:border-accent hover:text-accent"
+            aria-label="Tool badges"
+            aria-haspopup="true"
+            [attr.aria-expanded]="chipsOpen()"
+            title="Security, desktop and status badges for this tool"
+            data-testid="top-bar-chips-trigger"
+            (click)="toggleChips()"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 1.5 2.5 3.5v4c0 3.2 2.3 5.6 5.5 7 3.2-1.4 5.5-3.8 5.5-7v-4z" /><path d="M5.8 8.2 7.3 9.7 10.3 6.5" /></svg>
+          </button>
+          @if (chipsOpen()) {
+            <div class="absolute left-0 top-full z-40 w-max max-w-80 pt-1" data-testid="top-bar-chips-popover">
+              <div class="flex flex-wrap items-center gap-1.5 rounded-sm border border-border bg-panel-elevated p-2 shadow-lg"><ng-container [ngTemplateOutlet]="header.chips" /></div>
+            </div>
+          }
+        </div>
       }
       @if (header.actions) {
         <div class="ml-auto flex shrink-0 items-center gap-2"><ng-container [ngTemplateOutlet]="header.actions" /></div>
@@ -43,14 +69,15 @@
 
   <button
     type="button"
-    class="flex w-64 shrink-0 items-center justify-between rounded-sm border border-border bg-panel-elevated px-2 py-0.5 text-left text-ui text-text-muted hover:text-text @max-3xl:w-auto"
-    aria-label="Search tools and commands"
+    class="flex w-64 shrink-0 items-center justify-between rounded-sm border border-border bg-panel-elevated px-2 py-0.5 text-left text-ui text-text-muted hover:text-text @max-6xl:w-auto"
+    aria-label="Open the command palette"
+    title="Search tools and commands (Ctrl+K)"
     data-testid="top-bar-search"
     (click)="palette.open()"
   >
-    <span class="@max-3xl:hidden">Search…</span>
-    <svg class="hidden h-4 w-4 @max-3xl:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
-    <app-shortcut-hint class="@max-3xl:hidden" />
+    <span class="@max-6xl:hidden">Search…</span>
+    <svg class="hidden h-4 w-4 @max-6xl:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+    <app-shortcut-hint class="@max-6xl:hidden" />
   </button>
 
   <div class="flex shrink-0 items-center gap-1.5" data-testid="top-bar-status">

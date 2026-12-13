@@ -23,7 +23,8 @@ test('the generated manifest resolves with shortcuts, file handlers, a protocol 
 test('desktop-only features are badged on the web instead of silently missing', async ({ page }) => {
   await page.goto('/tools/regex');
   await expect(page.getByRole('heading', { name: 'Regex Tester' })).toBeVisible();
-  await expect(page.locator('app-tool-shell header')).toContainText('Some features need desktop');
+  await page.getByTestId('top-bar-chips-trigger').click();
+  await expect(page.getByTestId('top-bar-chips-popover')).toContainText('Some features need desktop');
   const standIn = page.locator('app-desktop-only-control button');
   await expect(standIn).toBeDisabled();
   await expect(standIn).toContainText('AI Explain');
