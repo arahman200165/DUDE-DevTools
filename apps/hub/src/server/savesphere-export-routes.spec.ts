@@ -172,7 +172,8 @@ describe('download', () => {
     const part = await h.call('GET', url, { cookie: h.owner.cookie, csrf: h.owner.csrf, headers: { range: 'bytes=10-29' } });
     expect(part.status).toBe(206);
     expect(part.raw.headers['content-range']).toBe(`bytes 10-29/${job.bytes}`);
-    expect(part.raw.body.length).toBe(20);
+    // The harness decodes the body as UTF-8, so a slice of gzip bytes has no fixed character count: the byte count is the header.
+    expect(Number(part.raw.headers['content-length'])).toBe(20);
     const notModified = await h.call('GET', url, { cookie: h.owner.cookie, csrf: h.owner.csrf, headers: { 'if-none-match': `"${job.sha256}"` } });
     expect(notModified.status).toBe(304);
     expect(cacheControl(notModified)).toMatch(/no-store/);

@@ -3,7 +3,8 @@ export function restrictSampleBrowser(hubOrigin?: string): void {
   const policy = document.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
   const connect = hubOrigin ? `blob: ${hubOrigin} ${hubOrigin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}` : 'blob:';
-  const imageSources = hubOrigin ? "'self' blob: data:" : 'blob: data:';
+  // Same-origin images (the brand logo, bundled assets) are the app's own files; remote origins stay blocked in both modes.
+  const imageSources = "'self' blob: data:";
   policy.content = `connect-src ${connect}; form-action 'none'; object-src 'none'; frame-src blob: data:; img-src ${imageSources}; font-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src blob: data:; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:`;
   document.head.append(policy);
 

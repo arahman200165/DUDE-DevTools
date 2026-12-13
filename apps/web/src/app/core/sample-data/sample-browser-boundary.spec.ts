@@ -42,13 +42,13 @@ describe('restrictSampleBrowser', () => {
   }
 
   describe('content security policy', () => {
-    it('without a Hub only allows blob: connections and no remote origins', () => {
+    it('without a Hub only allows blob: connections, same-origin images and no remote origins', () => {
       restrictSampleBrowser();
       const meta = policy();
       expect(meta).not.toBeNull();
       const content = meta!.content;
       expect(content).toContain('connect-src blob:;');
-      expect(content).toContain('img-src blob: data:;');
+      expect(content).toContain("img-src 'self' blob: data:;");
       expect(content).toContain("form-action 'none'");
       expect(content).toContain("object-src 'none'");
       expect(content).toContain('frame-src blob: data:');
