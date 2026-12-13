@@ -1,0 +1,10 @@
+{
+  "name": "ss5-formula-spike",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "description": "32-SS5 formulas and rollups spike (Milestone 1001). Not part of the workspace. vitest, fast-check, esbuild and playwright come from the repo root node_modules; merge3 is reused from packages/sync/src.",
+  "scripts": {
+    "test": "node ../../../../../node_modules/vitest/vitest.mjs run"
+  }
+}

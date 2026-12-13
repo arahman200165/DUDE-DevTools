@@ -1,0 +1,30 @@
+// node bench/run-chromium.mjs [--throttle 4] [--runs 30] [--warmup 5] [--scan] [--headed] [--out out/chromium-1x.json]
+// Playwright (repo root devDependency) drives out/page.html; CDP Emulation.setCPUThrottlingRate is the proxy for the Android WebView.
+import { createRequire } from 'node:module';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { writeFileSync } from 'node:fs';
+import os from 'node:os';
+const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(resolve(here, '../../../../../../package.json'));
+const { chromium } = require('playwright');
+const args = process.argv.slice(2);
+const flag = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+const throttle = Number(flag('--throttle', '1'));
+const runs = Number(flag('--runs', '30'));
+const warmup = Number(flag('--warmup', '5'));
+const out = flag('--out', `out/chromium-${throttle}x.json`);
+const browser = await chromium.launch({ headless: !args.includes('--headed'), args: ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--enable-precise-memory-info'] });
+const page = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage();
+await page.goto(pathToFileURL(resolve(here, '../out/page.html')).href);
+const cdp = await page.context().newCDPSession(page);
+if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+const init = await page.evaluate(() => window.__bench.init());
+const result = { when: new Date().toISOString(), browser: browser.version(), playwright: require('playwright/package.json').version, headless: !args.includes('--headed'), throttle, runs, warmup, host: { cpu: os.cpus()[0].model, cores: os.cpus().length, platform: `${process.platform} ${os.release()}`, loadAvg1m: os.loadavg()[0] }, init };
+result.pages = await page.evaluate(([r, w]) => window.__bench.pages(r, w), [runs, warmup]);
+if (args.includes('--scan')) result.scan = await page.evaluate(([r, w]) => window.__bench.scan(r, w), [runs, warmup]);
+await browser.close();
+writeFileSync(resolve(here, '..', out), JSON.stringify(result, null, 2));
+for (const r of result.pages) console.log(r.case, r.memo, 'p50', r.ms.p50, 'p95', r.ms.p95, 'errors', r.errorCells);
+for (const r of result.scan ?? []) console.log(r.case, r.memo, 'p50', r.ms.p50, 'p95', r.ms.p95, 'n', r.ms.n);
+console.log('wrote', out);
