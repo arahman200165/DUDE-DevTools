@@ -82,6 +82,9 @@
   /* Base spacing unit; every p-/m-/gap-/size utility is calc(var(--spacing) * n) */
   --spacing: var(--dude-spacing);
 
+  /* Persistent top bar (PD-241): rem-based so it follows the UI size step */
+  --topbar-height: calc(2.25rem * var(--dude-ui-scale));
+
   /* Font stacks (UI sans and monospace for data/code-like values, Section 8.4) */
   --font-sans: var(--dude-font-sans);
   --font-mono: var(--dude-font-mono);

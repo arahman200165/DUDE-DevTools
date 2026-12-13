@@ -1,6 +1,7 @@
 import { Disclosure } from '../../shared/components/disclosure/disclosure';
 import { Component } from '@angular/core';
 import { PasteDetectPanel } from '../../shared/components/paste-detect-panel/paste-detect-panel';
+import { PageHeaderEntry } from '../../shared/components/page-header/page-header';
 
 /**
  * Smart Paste-Detection (`DUDE_PRD.md` §21 Phase 21 Item 3) — see `shell/AGENTS.md` for why this
@@ -11,7 +12,7 @@ import { PasteDetectPanel } from '../../shared/components/paste-detect-panel/pas
  */
 @Component({
   selector: 'app-smart-paste',
-  imports: [PasteDetectPanel, Disclosure],
+  imports: [PageHeaderEntry, PasteDetectPanel, Disclosure],
   templateUrl: './smart-paste.html',
 })
 export class SmartPaste {}

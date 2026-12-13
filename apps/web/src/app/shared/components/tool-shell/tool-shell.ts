@@ -1,6 +1,8 @@
-import { Component, OnDestroy, computed, inject, input } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, OnDestroy, TemplateRef, computed, effect, inject, input, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ConnectivityService } from '../../../core/connectivity/connectivity.service';
+import { PageHeaderService } from '../../../core/page-header/page-header.service';
 import { ToolRegistryService } from '../../../core/registry/tool-registry.service';
 import { WORKSPACE_HOST_CONTEXT } from '../../../core/workspace/workspace-host-context';
 import { ScratchpadService } from '../../../core/workspace/scratchpad.service';
@@ -24,7 +26,7 @@ import { StatusGlyph, StatusGlyphKind } from '../status-glyph/status-glyph';
 
 @Component({
   selector: 'app-tool-shell',
-  imports: [StatusGlyph, OfflineBadge, CategoryIcon, SecurityBadge, DesktopCapabilityBadge, MobileAvailabilityBadge, RouterLink, RelatedToolsPanel, ToolShareMenu, OpenInDesktop],
+  imports: [NgTemplateOutlet, StatusGlyph, OfflineBadge, CategoryIcon, SecurityBadge, DesktopCapabilityBadge, MobileAvailabilityBadge, RouterLink, RelatedToolsPanel, ToolShareMenu, OpenInDesktop],
   templateUrl: './tool-shell.html',
 })
 export class ToolShell implements OnDestroy {
@@ -32,6 +34,12 @@ export class ToolShell implements OnDestroy {
   private readonly router = inject(Router);
   private readonly registry = inject(ToolRegistryService);
   private readonly hostContext = inject(WORKSPACE_HOST_CONTEXT);
+  private readonly pageHeader = inject(PageHeaderService);
+  /** A Workspace panel keeps its own header; a direct route puts it in the top bar (PD-241). */
+  protected readonly inWorkspace = this.hostContext !== null;
+  private readonly iconRef = viewChild.required<TemplateRef<unknown>>('iconTpl');
+  private readonly chipsRef = viewChild.required<TemplateRef<unknown>>('chipsTpl');
+  private readonly actionsRef = viewChild.required<TemplateRef<unknown>>('actionsTpl');
   private readonly scratchpad = inject(ScratchpadService);
   private readonly history = inject(HistoryService);
   private readonly usage = inject(UsageService);
@@ -111,6 +119,9 @@ export class ToolShell implements OnDestroy {
   constructor() {
     const definition = this.definition();
     if (definition) this.usage.recordOpen(definition.id);
+    if (!this.inWorkspace) {
+      effect(() => this.pageHeader.register(this, { title: this.definition()?.title ?? '', icon: this.iconRef(), chips: this.chipsRef(), actions: this.actionsRef() }));
+    }
   }
 
   /** Favorites / Pinned Tools (DUDE_PRD.md §21 Phase 24 Item 7) — a star toggle beside the badges. */
@@ -148,6 +159,7 @@ export class ToolShell implements OnDestroy {
    * after the component itself is gone.
    */
   ngOnDestroy(): void {
+    this.pageHeader.clear(this);
     const definition = this.definition();
     if (definition) void recordHistoryOnDestroy(definition.id, this.history);
   }

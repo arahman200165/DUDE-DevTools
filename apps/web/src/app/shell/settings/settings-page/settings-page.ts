@@ -11,6 +11,7 @@ import { CORE_SETTINGS_SECTIONS, CoreSettingsSection, DEFAULT_SETTINGS_SECTION_I
 import type { HostKind } from '../../../core/platform/host-kind';
 import { SAMPLE_CONTEXT } from '../../../core/sample-data/sample-context';
 import { SampleDataPreference } from '../../../core/sample-data/sample-preference';
+import { PageHeaderEntry } from '../../../shared/components/page-header/page-header';
 
 interface NavItem {
   readonly key: string;
@@ -56,7 +57,7 @@ export function matchesSettingsFilter(item: Pick<NavItem, 'title' | 'subtitle' |
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [NgComponentOutlet, NgTemplateOutlet, RouterLink, RouterLinkActive, OpenInDesktop],
+  imports: [PageHeaderEntry, NgComponentOutlet, NgTemplateOutlet, RouterLink, RouterLinkActive, OpenInDesktop],
   templateUrl: './settings-page.html',
 })
 export class SettingsPage {

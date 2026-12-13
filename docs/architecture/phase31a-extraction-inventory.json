@@ -3009,6 +3009,7 @@
       "destination": "apps/web/src/app/shared/components/tool-shell/tool-shell.ts",
       "classification": "host-adapter",
       "hostDependencies": [
+        "host import: @angular/common",
         "host import: @angular/core",
         "host import: @angular/router",
         "host API: window"

@@ -15,12 +15,14 @@
       >
         <app-category-icon [category]="tab.category" class="h-3.5 w-3.5" [class]="'text-' + meta[tab.category].colorToken" />
         <span>{{ tab.shortTitle ?? tab.title }}</span>
-        <span
-          class="ml-1 hidden rounded-sm px-1 text-ui-xs text-text-muted hover:bg-panel hover:text-text group-hover:inline"
-          title="Split right"
-          (click)="splitRight(tab.id, $event)"
-          >⊞</span
-        >
+        @if (!isVisible(tab.id)) {
+          <span
+            class="ml-1 hidden rounded-sm px-1 text-ui-xs text-text-muted hover:bg-panel hover:text-text group-hover:inline"
+            title="Show beside the current pane"
+            (click)="splitRight(tab.id, $event)"
+            >⊞</span
+          >
+        }
         <span
           class="rounded-sm px-1 text-ui-xs text-text-muted hover:bg-panel hover:text-text"
           title="Close"

@@ -1,61 +1,73 @@
-<section class="flex h-full flex-col">
-  <header
-    class="flex items-center justify-between border-b-2 border-border px-3 py-2"
-    [class]="categoryMeta() ? 'border-b-' + categoryMeta()!.colorToken : ''"
+<ng-template #iconTpl>
+  @if (categoryMeta(); as meta) {
+    <app-category-icon [category]="category()!" class="h-4 w-4" [class]="'text-' + meta.colorToken" />
+  }
+</ng-template>
+<ng-template #actionsTpl>
+  @if (definition(); as def) {
+    <button
+      type="button"
+      class="rounded border px-1.5 py-0.5 text-ui-xs"
+      [class]="isPinned() ? 'border-accent/60 bg-accent/10 text-accent' : 'border-border text-text-muted hover:border-accent hover:text-accent'"
+      [title]="isPinned() ? 'Unpin from Favorites' : 'Pin to Favorites'"
+      [attr.aria-pressed]="isPinned()"
+      (click)="togglePin()"
+    >
+      {{ isPinned() ? '★' : '☆' }}
+    </button>
+  }
+  <button
+    type="button"
+    class="rounded border border-border px-1.5 py-0.5 text-ui-xs text-text-muted hover:border-accent hover:text-accent"
+    title="Send to scratchpad"
+    (click)="sendToScratchpad()"
   >
-    <div class="flex items-center gap-2">
-      @if (categoryMeta(); as meta) {
-        <app-category-icon [category]="category()!" class="h-4 w-4" [class]="'text-' + meta.colorToken" />
-      }
-      <h1 class="text-sm font-semibold tracking-wide text-text">{{ definition()?.title }}</h1>
-    </div>
-    <div class="flex items-center gap-2">
-      @if (definition(); as def) {
-        <button
-          type="button"
-          class="rounded border px-1.5 py-0.5 text-ui-xs"
-          [class]="isPinned() ? 'border-accent/60 bg-accent/10 text-accent' : 'border-border text-text-muted hover:border-accent hover:text-accent'"
-          [title]="isPinned() ? 'Unpin from Favorites' : 'Pin to Favorites'"
-          [attr.aria-pressed]="isPinned()"
-          (click)="togglePin()"
-        >
-          {{ isPinned() ? '★' : '☆' }}
-        </button>
-      }
-      <button
-        type="button"
-        class="rounded border border-border px-1.5 py-0.5 text-ui-xs text-text-muted hover:border-accent hover:text-accent"
-        title="Send to scratchpad"
-        (click)="sendToScratchpad()"
-      >
-        + Scratchpad
-      </button>
-      @if (definition(); as def) {
-        <a
-          [routerLink]="['/history']"
-          [queryParams]="{ tool: def.id }"
-          class="rounded border border-border px-1.5 py-0.5 text-ui-xs text-text-muted hover:border-accent hover:text-accent"
-          title="View history for this tool"
-        >
-          History
-        </a>
-      }
-      @if (headerDesktopLink(); as link) {
-        <app-open-in-desktop [link]="link" />
-      }
-      <app-tool-share-menu [definition]="definition()" />
-      <app-security-badge [definition]="definition()" />
-      <app-desktop-capability-badge [definition]="definition()" />
-      <app-mobile-availability-badge [toolId]="definition()?.id" />
-      <app-offline-badge [show]="showOfflineBadge()" />
-      <span
-        class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-ui-xs uppercase tracking-wide"
-        [class]="statusBadge().classes"
-        [title]="statusBadge().title || null"
-        ><app-status-glyph [kind]="statusBadge().glyph" />{{ statusBadge().label }}</span
-      >
-    </div>
-  </header>
+    + Scratchpad
+  </button>
+  @if (definition(); as def) {
+    <a
+      [routerLink]="['/history']"
+      [queryParams]="{ tool: def.id }"
+      class="rounded border border-border px-1.5 py-0.5 text-ui-xs text-text-muted hover:border-accent hover:text-accent"
+      title="View history for this tool"
+    >
+      History
+    </a>
+  }
+  @if (headerDesktopLink(); as link) {
+    <app-open-in-desktop [link]="link" />
+  }
+  <app-tool-share-menu [definition]="definition()" />
+</ng-template>
+<ng-template #chipsTpl>
+  <app-security-badge [definition]="definition()" />
+  <app-desktop-capability-badge [definition]="definition()" />
+  <app-mobile-availability-badge [toolId]="definition()?.id" />
+  <app-offline-badge [show]="showOfflineBadge()" />
+  <span
+    class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-ui-xs uppercase tracking-wide"
+    [class]="statusBadge().classes"
+    [title]="statusBadge().title || null"
+    ><app-status-glyph [kind]="statusBadge().glyph" />{{ statusBadge().label }}</span
+  >
+</ng-template>
+<section class="flex h-full flex-col">
+  @if (inWorkspace) {
+    <!-- A Workspace panel is one of several ToolShells on screen, so it keeps its own header; a direct route hands the same content to the top bar (PD-241). -->
+    <header
+      class="flex items-center justify-between border-b-2 border-border px-3 py-2"
+      [class]="categoryMeta() ? 'border-b-' + categoryMeta()!.colorToken : ''"
+    >
+      <div class="flex items-center gap-2">
+        <ng-container [ngTemplateOutlet]="iconTpl" />
+        <h1 class="text-sm font-semibold tracking-wide text-text">{{ definition()?.title }}</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <ng-container [ngTemplateOutlet]="actionsTpl" />
+        <ng-container [ngTemplateOutlet]="chipsTpl" />
+      </div>
+    </header>
+  }
   <div class="flex-1 overflow-auto p-3">
     @if (loadedFromLink()) {
       <div class="mb-3 flex items-center justify-between gap-2 rounded-sm border border-info/40 bg-info/10 px-2 py-1 text-ui text-text" role="status">

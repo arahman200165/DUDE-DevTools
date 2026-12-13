@@ -135,25 +135,42 @@ export class WorkspaceLayoutService {
     if (leaf) this.layout.set({ ...current, focusedNodeId: leaf.nodeId });
   }
 
-  /** Closes `toolId` entirely — removes it from the tab strip and, if visible, its panel leaf. */
+  /**
+   * Closes `toolId` entirely — removes it from the tab strip and every panel leaf showing it. Normally that is one leaf, but a layout saved
+   * before `splitFocused` enforced one-leaf-per-tool can hold a duplicate, which would otherwise be left open with no tab to close it.
+   */
   closeTab(toolId: string): void {
     const current = this.layout();
-    const leaf = findLeafByToolId(current.panelTree, toolId);
     const openTabs = current.openTabs.filter((id) => id !== toolId);
+    let panelTree = current.panelTree;
+    let removed = false;
+    for (let leaf = findLeafByToolId(panelTree, toolId); leaf; leaf = findLeafByToolId(panelTree, toolId)) {
+      panelTree = removeLeafById(panelTree, leaf.nodeId);
+      removed = true;
+    }
 
-    if (!leaf) {
+    if (!removed) {
       this.layout.set({ ...current, openTabs });
       return;
     }
 
-    const panelTree = removeLeafById(current.panelTree, leaf.nodeId);
-    const focusedNodeId = current.focusedNodeId === leaf.nodeId ? (findFirstLeaf(panelTree)?.nodeId ?? null) : current.focusedNodeId;
+    const focusedStillThere = current.focusedNodeId !== null && findNodeById(panelTree, current.focusedNodeId) !== null;
+    const focusedNodeId = focusedStillThere ? current.focusedNodeId : (findFirstLeaf(panelTree)?.nodeId ?? null);
     this.layout.set({ ...current, openTabs, panelTree, focusedNodeId });
   }
 
-  /** Turns the currently-focused leaf into a horizontal split, adding `toolId` as the new pane. */
+  /**
+   * Turns the currently-focused leaf into a horizontal split, adding `toolId` as the new pane. A tool that is already on screen is never
+   * duplicated (one leaf per tool id, `core/workspace/AGENTS.md`: two instances would share one storage namespace and, with one tab, the
+   * copy could not be closed), so splitting it just focuses its existing pane.
+   */
   splitFocused(toolId: string): void {
     const current = this.layout();
+    const existingLeaf = findLeafByToolId(current.panelTree, toolId);
+    if (existingLeaf) {
+      this.layout.set({ ...current, focusedNodeId: existingLeaf.nodeId });
+      return;
+    }
     const focusedLeaf = current.focusedNodeId ? findNodeById(current.panelTree, current.focusedNodeId) : null;
 
     if (!current.panelTree || !focusedLeaf || focusedLeaf.kind !== 'leaf') {

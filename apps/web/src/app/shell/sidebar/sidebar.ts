@@ -12,10 +12,8 @@ import { FavoritesService } from '../../core/favorites/favorites.service';
 import { UnifiedRecentsService } from '../../core/recents/unified-recents.service';
 import { PersistenceService } from '../../core/persistence/persistence.service';
 import { ToolLauncherService } from '../../core/registry/tool-launcher.service';
-import { CommandPaletteService } from '../command-palette/command-palette.service';
 import { CategoryIcon } from '../../shared/components/category-icon/category-icon';
 import { OfflineAvailability } from '../../shared/components/offline-badge/offline-availability.directive';
-import { ShortcutHint } from '../../shared/components/shortcut-hint/shortcut-hint';
 import { SAVESPHERE } from '../../core/savesphere/savesphere.token';
 import { SaveSphereSidebarInboxLink } from '../savesphere/savesphere-sidebar-inbox-link/savesphere-sidebar-inbox-link';
 
@@ -34,7 +32,7 @@ export const SIDEBAR_CATEGORY_LIMIT = 15;
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, RouterLinkActive, CategoryIcon, OfflineAvailability, DesktopFeatureMarker, ShortcutHint, SaveSphereSidebarInboxLink],
+  imports: [RouterLink, RouterLinkActive, CategoryIcon, OfflineAvailability, DesktopFeatureMarker, SaveSphereSidebarInboxLink],
   templateUrl: './sidebar.html',
 })
 export class Sidebar {
@@ -44,7 +42,6 @@ export class Sidebar {
   protected readonly favorites = inject(FavoritesService);
   protected readonly recents = inject(UnifiedRecentsService);
   private readonly launcher = inject(ToolLauncherService);
-  protected readonly paletteService = inject(CommandPaletteService);
   /** SaveSphere (exception #15) has no sidebar link where its port is unavailable (Pages, standalone web, desktop for now). */
   protected readonly saveSphere = inject(SAVESPHERE);
 

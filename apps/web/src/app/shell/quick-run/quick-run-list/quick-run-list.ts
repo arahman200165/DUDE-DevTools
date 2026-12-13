@@ -11,6 +11,7 @@ import { PipelineConfirmationService } from '../../../core/pipeline/pipeline-con
 import { runQuickRun, textEligibleQuickRunToolIds } from '../../../core/pipeline/quick-run';
 import { CategoryIcon } from '../../../shared/components/category-icon/category-icon';
 import { ErrorPanel } from '../../../shared/components/error-panel/error-panel';
+import { PageHeaderEntry } from '../../../shared/components/page-header/page-header';
 
 /**
  * Quick Run (DUDE_PRD.md §21 Phase 24 Item 12, renamed from the PRD's "Quick Actions" to avoid
@@ -27,7 +28,7 @@ import { ErrorPanel } from '../../../shared/components/error-panel/error-panel';
  */
 @Component({
   selector: 'app-quick-run-list',
-  imports: [CategoryIcon, ErrorPanel],
+  imports: [PageHeaderEntry, CategoryIcon, ErrorPanel],
   templateUrl: './quick-run-list.html',
 })
 export class QuickRunList {

@@ -1,14 +1,13 @@
 <section class="flex h-full flex-col">
-  <header class="flex items-center justify-between border-b-2 border-border px-3 py-2">
-    <h1 class="text-sm font-semibold tracking-wide text-text">Smart Paste</h1>
-    <button
-      type="button"
-      class="rounded-sm border border-border px-2 py-0.5 text-ui-sm text-text-muted hover:bg-panel-elevated"
-      (click)="panel.clear()"
-    >
-      Clear
-    </button>
-  </header>
+  <app-page-header title="Smart Paste">
+  <button
+    type="button"
+    class="rounded-sm border border-border px-2 py-0.5 text-ui-sm text-text-muted hover:bg-panel-elevated"
+    (click)="panel.clear()"
+  >
+    Clear
+  </button>
+  </app-page-header>
 
   <div class="flex flex-1 flex-col gap-3 overflow-auto p-3">
     <app-disclosure label="How Smart Paste works" summary="nothing pasted here is ever saved">

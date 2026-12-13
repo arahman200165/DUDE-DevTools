@@ -7,6 +7,7 @@ import { WorkspaceLayoutService } from '../../../core/workspace/workspace-layout
 import { OpenEditorMerge } from '../../../core/sync/open-editor-merge';
 import { RemoteChangeNotice } from '../../../shared/components/remote-change-notice/remote-change-notice';
 import { Project } from "@dude-devtools/domain/core/project/project.model";
+import { PageHeaderEntry } from '../../../shared/components/page-header/page-header';
 
 /**
  * Projects gallery (DUDE_PRD.md §21 Phase 25 Item 1) — a full `/projects` page, mirroring
@@ -17,7 +18,7 @@ import { Project } from "@dude-devtools/domain/core/project/project.model";
  */
 @Component({
   selector: 'app-project-list',
-  imports: [DatePipe, OpenInDesktop, RemoteChangeNotice],
+  imports: [PageHeaderEntry, DatePipe, OpenInDesktop, RemoteChangeNotice],
   templateUrl: './project-list.html',
 })
 export class ProjectList {

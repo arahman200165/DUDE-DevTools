@@ -1,16 +1,13 @@
 <section class="flex h-full flex-col">
-  <header class="flex items-center justify-between border-b-2 border-border px-3 py-2">
-    <h1 class="text-sm font-semibold tracking-wide text-text">Pipelines</h1>
-    <div class="flex items-center gap-3">
-      <a routerLink="/pipelines/scripts" class="text-ui-sm text-text-muted hover:text-text">My Scripts</a>
-      <a
-        routerLink="/pipelines/new"
-        class="rounded-sm border border-accent/40 bg-accent/10 px-2 py-1 text-ui-sm text-accent hover:bg-accent/20"
-      >
-        + New pipeline
-      </a>
-    </div>
-  </header>
+  <app-page-header title="Pipelines">
+    <a routerLink="/pipelines/scripts" class="text-ui-sm text-text-muted hover:text-text">My Scripts</a>
+    <a
+      routerLink="/pipelines/new"
+      class="rounded-sm border border-accent/40 bg-accent/10 px-2 py-1 text-ui-sm text-accent hover:bg-accent/20"
+    >
+      + New pipeline
+    </a>
+  </app-page-header>
 
   <div class="flex-1 overflow-auto p-3">
     <app-pipeline-suggestion-banner />

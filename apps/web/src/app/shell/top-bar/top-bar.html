@@ -1,0 +1,65 @@
+<header class="@container relative z-30 flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-border bg-panel px-3" data-testid="top-bar">
+  <div class="flex shrink-0 items-center gap-0.5" role="group" aria-label="History navigation">
+    <button
+      type="button"
+      class="rounded px-1.5 py-0.5 text-text-muted hover:bg-panel-elevated hover:text-text disabled:text-text-muted disabled:opacity-40"
+      aria-label="Back"
+      title="Back (Alt+Left)"
+      data-testid="top-bar-back"
+      [disabled]="!canGoBack()"
+      (click)="back()"
+    >
+      <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3 5 8l5 5" /></svg>
+    </button>
+    <button
+      type="button"
+      class="rounded px-1.5 py-0.5 text-text-muted hover:bg-panel-elevated hover:text-text disabled:text-text-muted disabled:opacity-40"
+      aria-label="Forward"
+      title="Forward (Alt+Right)"
+      data-testid="top-bar-forward"
+      [disabled]="!canGoForward()"
+      (click)="forward()"
+    >
+      <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 3 5 5-5 5" /></svg>
+    </button>
+  </div>
+
+  <div class="flex min-w-0 flex-1 items-center gap-2" data-testid="top-bar-page">
+    @if (pageHeader.header(); as header) {
+      @if (header.icon) {
+        <ng-container [ngTemplateOutlet]="header.icon" />
+      }
+      <h1 class="truncate text-sm font-semibold tracking-wide text-text">{{ header.title }}</h1>
+      @if (header.chips) {
+        <div class="flex shrink-0 items-center gap-1.5 @max-3xl:hidden"><ng-container [ngTemplateOutlet]="header.chips" /></div>
+      }
+      @if (header.actions) {
+        <div class="ml-auto flex shrink-0 items-center gap-2"><ng-container [ngTemplateOutlet]="header.actions" /></div>
+      }
+    } @else {
+      <p class="truncate text-sm font-semibold tracking-wide text-text" data-testid="top-bar-title">{{ fallbackTitle() }}</p>
+    }
+  </div>
+
+  <button
+    type="button"
+    class="flex w-64 shrink-0 items-center justify-between rounded-sm border border-border bg-panel-elevated px-2 py-0.5 text-left text-ui text-text-muted hover:text-text @max-3xl:w-auto"
+    aria-label="Search tools and commands"
+    data-testid="top-bar-search"
+    (click)="palette.open()"
+  >
+    <span class="@max-3xl:hidden">Search…</span>
+    <svg class="hidden h-4 w-4 @max-3xl:block" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></svg>
+    <app-shortcut-hint class="@max-3xl:hidden" />
+  </button>
+
+  <div class="flex shrink-0 items-center gap-1.5" data-testid="top-bar-status">
+    @defer (when sample !== null) {
+      <app-sample-session-badge />
+    }
+    <app-offline-badge [show]="offline()" />
+    <app-update-badge />
+    <app-sync-indicator />
+    <app-notifications-bell />
+  </div>
+</header>

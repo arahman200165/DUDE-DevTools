@@ -71,6 +71,27 @@ describe('WorkspaceLayoutService', () => {
     expect(service.focusedToolId()).toBe('json');
   });
 
+  it('splitFocused never duplicates a tool that is already on screen', () => {
+    service.openTool('base64');
+    const before = service.panelTree();
+    service.splitFocused('base64');
+
+    expect(service.panelTree()).toEqual(before);
+    expect(service.openTabs()).toEqual(['base64']);
+    expect(service.focusedToolId()).toBe('base64');
+  });
+
+  it('closeTab removes every pane of a tool, including a duplicate from a layout saved before the split guard', () => {
+    const a = { kind: 'leaf' as const, nodeId: 'leaf-a', toolId: 'base64' };
+    const b = { kind: 'leaf' as const, nodeId: 'leaf-b', toolId: 'base64' };
+    service.applyLayout({ kind: 'split', nodeId: 'split-1', ratio: 0.5, a, b }, ['base64']);
+    service.closeTab('base64');
+
+    expect(service.openTabs()).toEqual([]);
+    expect(service.panelTree()).toBeNull();
+    expect(service.focusedNodeId()).toBeNull();
+  });
+
   it('closeTab removes the tab and collapses a split back to the sibling', () => {
     service.openTool('base64');
     service.splitFocused('json');

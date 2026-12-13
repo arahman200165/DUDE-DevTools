@@ -23,6 +23,7 @@ import { filterTools } from "@dude-devtools/tool-engine/core/registry/browse-too
 import { BrowseToolsSortMode, sortTools } from "@dude-devtools/tool-engine/core/registry/browse-tools-sort";
 import { scoreForRecommendation } from "@dude-devtools/tool-engine/core/registry/browse-tools-recommend";
 import { computeCatalogCounts } from "@dude-devtools/tool-engine/core/registry/browse-tools-counts";
+import { PageHeaderEntry } from '../../shared/components/page-header/page-header';
 
 /** Synthetic pseudo-tool-id namespace, the same trick `'__favorites__'`/`'__usage__'` use. */
 const BROWSE_TOOLS_NAMESPACE = '__browse_tools__';
@@ -54,7 +55,7 @@ const VIEW_MODE_VALUES: readonly BrowseToolsViewMode[] = ['table', 'grid'];
  */
 @Component({
   selector: 'app-browse-tools',
-  imports: [
+  imports: [PageHeaderEntry, 
     DataTable,
     DataTableCellDef,
     ToolGrid,

@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HomeCanvas } from './home-canvas/home-canvas';
+import { PageHeaderEntry } from '../../shared/components/page-header/page-header';
 
 /**
  * Home (DUDE_PRD.md Phase 30D → user-designed in Phase 30I). Deck is now just the page chrome around
@@ -12,7 +13,7 @@ import { HomeCanvas } from './home-canvas/home-canvas';
  */
 @Component({
   selector: 'app-deck',
-  imports: [HomeCanvas, RouterLink],
+  imports: [PageHeaderEntry, HomeCanvas, RouterLink],
   templateUrl: './deck.html',
 })
 export class Deck {}

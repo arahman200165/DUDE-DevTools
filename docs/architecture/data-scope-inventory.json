@@ -4780,7 +4780,7 @@
     },
     {
       "source": "apps/web/src/app/shell/browse-tools/browse-tools.ts",
-      "line": 95,
+      "line": 96,
       "operation": "this.persistence.signal<BrowseToolsSortMode>(BROWSE_TOOLS_NAMESPACE, 'sortMode', 'local', 'recommended')",
       "namespace": "__browse_tools__",
       "key": "sortMode",
@@ -4794,7 +4794,7 @@
     },
     {
       "source": "apps/web/src/app/shell/browse-tools/browse-tools.ts",
-      "line": 86,
+      "line": 87,
       "operation": "this.persistence.signal<BrowseToolsViewMode>(BROWSE_TOOLS_NAMESPACE, 'viewMode', 'local', 'table')",
       "namespace": "__browse_tools__",
       "key": "viewMode",
@@ -4878,7 +4878,7 @@
     },
     {
       "source": "apps/web/src/app/shell/sidebar/sidebar.ts",
-      "line": 81,
+      "line": 78,
       "operation": "this.persistence.signal<readonly string[]>('__sidebar__', 'openCategories', 'local', [])",
       "namespace": "__sidebar__",
       "key": "openCategories",

@@ -4,10 +4,11 @@ import { Router, RouterLink } from '@angular/router';
 import { PipelineStoreService } from '../../../core/pipeline/pipeline-store.service';
 import { FavoritesService } from '../../../core/favorites/favorites.service';
 import { PipelineSuggestionBanner } from '../pipeline-suggestion-banner/pipeline-suggestion-banner';
+import { PageHeaderEntry } from '../../../shared/components/page-header/page-header';
 
 @Component({
   selector: 'app-pipeline-list',
-  imports: [RouterLink, NgTemplateOutlet, PipelineSuggestionBanner],
+  imports: [PageHeaderEntry, RouterLink, NgTemplateOutlet, PipelineSuggestionBanner],
   templateUrl: './pipeline-list.html',
 })
 export class PipelineList {

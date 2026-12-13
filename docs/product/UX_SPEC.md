@@ -204,12 +204,15 @@ For the original V1 deck, a tool list/grid with all registered tools was require
 
 The dedicated full-registry browser (Phase 30A) at `/tools` renders registry metadata only, never tool components. Search, category, status and platform filters, and sort are reflected in the URL, so a filtered view is bookmarkable. Sidebar category links and the Home catalog preview deep-link into it (`/tools?category=<id>`).
 
+### Top bar
+
+A persistent, reserved bar (PD-241) sits above the page content, to the right of the full-height sidebar, on every shell page; the landing and public pages and the quick-launcher window do not have it. It holds, left to right: Back and Forward, the page title with the page's own actions (a tool's pin, scratchpad, history and share, or a shell page's actions), the global search field that opens the command palette, and the status cluster. The status cluster shows Sample and Offline as labelled chips only while they apply, then Update (when ready), Sync and Notifications where the host has them, so the right edge does not move. It is always visible; there is no focus mode. The desktop app keeps its native title bar and menu. At narrow widths the search field becomes an icon and the tool chips are hidden.
+
 ### Sidebar
 
 The persistent desktop sidebar (Phase 30B) contains:
 
-- DUDE identity;
-- global search/command launcher;
+- DUDE identity (the full logo lockup);
 - primary shell destinations;
 - compact Favorites and Recents entry points;
 - registry-derived category links/counts into Browse Tools;
