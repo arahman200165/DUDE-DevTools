@@ -111,7 +111,7 @@ export function buildGitCommand(subcommand: GitSubcommand, values: GitFieldValue
     if (field.positional) {
       positionals.push(text);
     } else if (field.flag) {
-      flags.push(`${field.flag} ${field.quote ? `"${text.replace(/"/g, '\\"')}"` : text}`);
+      flags.push(`${field.flag} ${field.quote ? `"${text.replace(/["\\]/g, '\\$&')}"` : text}`);
     }
   }
 

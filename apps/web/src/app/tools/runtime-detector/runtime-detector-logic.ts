@@ -105,7 +105,7 @@ export function environmentJson(env: DetectedEnvironment): string {
   }, null, 2);
 }
 
-const cell = (s: string | undefined): string => (s ?? '').replace(/\|/g, '\\|');
+const cell = (s: string | undefined): string => (s ?? '').replace(/[\\|]/g, '\\$&');
 
 export function environmentMarkdown(env: DetectedEnvironment): string {
   const lines = ['# Developer environment', ''];

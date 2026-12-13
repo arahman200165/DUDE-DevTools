@@ -50,8 +50,19 @@ export interface LinkedImageScan {
 /** The raster media types an inline picture may be (the Hub serves these in place; SVG is excluded). */
 const RASTER = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp']);
 const BLOB_LINK = /^\/api\/v1\/savesphere\/blobs\/([0-9a-f]{64})(?:[?#].*)?$/;
-const LINK_TEXT = /^image:\s*(.+)$/is;
-const BRACKETED = /^\[\s*image:\s*(.+?)\s*\]$/is;
+const IMAGE_PREFIX = /^image:/i;
+
+/** The name after `image:` in a link's text (`image: name`), or '' when the text does not start that way. Parsed with trim, not `\s*(.+)$` regexes, which are quadratic on a long run of whitespace. */
+function linkTextName(text: string): string {
+  return IMAGE_PREFIX.test(text) ? text.slice('image:'.length).trim() : '';
+}
+
+/** The name in a literal `[image: name]` paragraph, or '' for anything else. */
+function bracketedName(text: string): string {
+  if (!text.startsWith('[') || !text.endsWith(']') || text.length < 2) return '';
+  const inner = text.slice(1, -1).trimStart();
+  return IMAGE_PREFIX.test(inner) ? inner.slice('image:'.length).trim() : '';
+}
 const MAX_NAME = 1000;
 
 const isRaster = (attachment: LinkedImageAttachment): boolean => RASTER.has(attachment.mediaType.toLowerCase());
@@ -72,8 +83,7 @@ export function linkedImageOf(paragraph: PMNode): { name: string; href: string }
   const text = only.text.trim();
   // A link carries the importers' form (`image: name`); text with no link must be the literal `[image: name]`, so a typed line that merely starts with "image:" is never touched.
   const hasLink = only.marks.some(m => m.type.name === 'link');
-  const match = hasLink ? LINK_TEXT.exec(text) : BRACKETED.exec(text);
-  const name = match?.[1]?.trim() ?? '';
+  const name = hasLink ? linkTextName(text) : bracketedName(text);
   return name === '' || name.length > MAX_NAME ? null : { name, href: hrefOf(only) };
 }
 

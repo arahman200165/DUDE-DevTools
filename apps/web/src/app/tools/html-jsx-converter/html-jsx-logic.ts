@@ -53,7 +53,7 @@ function styleAttrToJsxObject(value: string): string {
     .map((decl) => {
       const [prop, ...rest] = decl.split(':');
       const propName = cssPropToCamel(prop.trim());
-      const propValue = rest.join(':').trim().replace(/'/g, "\\'");
+      const propValue = rest.join(':').trim().replace(/['\\]/g, '\\$&');
       return `${propName}: '${propValue}'`;
     });
   return `{{ ${entries.join(', ')} }}`;

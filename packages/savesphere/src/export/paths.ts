@@ -1,5 +1,6 @@
 import { EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_NAME_MAX_BYTES, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH } from './format.js';
 import type { ExportPartKind } from './format.js';
+import { collapseRuns, trimEndChars, trimStartChars } from '../string-trim.js';
 
 /**
  * Export path safety (Milestone 885). A package path is `<dir>/<name>` or one of three fixed top-level names, and every `<name>` comes from a CLOSED
@@ -71,9 +72,9 @@ function cutBytes(text: string, maxBytes: number): string {
  */
 export function sanitizeExportStem(text: string, fallback: string, maxBytes: number = EXPORT_NAME_MAX_BYTES - 8): string {
   let out = String(text).normalize('NFC').replace(/[^\p{L}\p{N}\p{M}._ ()-]/gu, '_');
-  out = out.replace(/\.{2,}/g, '.').replace(/ {2,}/g, ' ').replace(/_{2,}/g, '_');
-  out = out.replace(/^[-._ ]+/, '').replace(/[-. ]+$/, '');
-  out = cutBytes(out, maxBytes).replace(/[-. ]+$/, '');
+  out = collapseRuns(collapseRuns(collapseRuns(out, '.'), ' '), '_');
+  out = trimEndChars(trimStartChars(out, '-._ '), '-. ');
+  out = trimEndChars(cutBytes(out, maxBytes), '-. ');
   if (out.length === 0 || !NAME_START.test(out)) out = out.length === 0 ? fallback : `_${out}`;
   if (RESERVED.test(out.split('.')[0]!.trimEnd())) out = `_${out}`;
   return out;
@@ -99,7 +100,7 @@ export function createExportPathAllocator(): { claim(dir: string, stem: string, 
       for (let n = 1; ; n++) {
         const suffix = n === 1 ? '' : ` (${n})`;
         const room = EXPORT_NAME_MAX_BYTES - utf8Length(ext) - utf8Length(suffix);
-        const base = cutBytes(stem, Math.max(1, room)).replace(/[-. ]+$/, '') || '_';
+        const base = trimEndChars(cutBytes(stem, Math.max(1, room)), '-. ') || '_';
         const path = `${dir}/${base}${suffix}${ext}`;
         const key = exportCollisionKey(path);
         if (!used.has(key)) {

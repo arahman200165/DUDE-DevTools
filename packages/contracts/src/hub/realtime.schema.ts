@@ -8,6 +8,19 @@ import type { OwnerViewTopic } from './owner-view-topics.js';
 /** The authenticated Hub WebSocket (PD-034). No synchronization rides on it in 31C. */
 export const HUB_REALTIME_PATH = '/api/v1/realtime';
 export const REALTIME_HEARTBEAT_INTERVAL_MS = 25_000;
+/** The shortest and longest heartbeat period a client will run, whatever a Hub announces. */
+export const REALTIME_HEARTBEAT_MIN_MS = 1_000;
+export const REALTIME_HEARTBEAT_MAX_MS = 5 * 60_000;
+
+/**
+ * The period for a socket's heartbeat timer. A Hub announces `heartbeatIntervalMs` in its welcome frame; that value is remote
+ * input, so a hostile or broken server could otherwise make a client fire a send every millisecond (or never, for `Infinity`/`NaN`).
+ * A missing, non-numeric or non-positive value falls back to `fallbackMs`; anything else is clamped to the min/max above.
+ */
+export function heartbeatIntervalMs(announced: unknown, fallbackMs: number = REALTIME_HEARTBEAT_INTERVAL_MS): number {
+  if (typeof announced !== 'number' || !Number.isFinite(announced) || announced <= 0) return fallbackMs;
+  return Math.min(REALTIME_HEARTBEAT_MAX_MS, Math.max(REALTIME_HEARTBEAT_MIN_MS, announced));
+}
 export const REALTIME_IDLE_TIMEOUT_MS = 60_000;
 export const REALTIME_HELLO_TIMEOUT_MS = 10_000;
 export const REALTIME_MAX_MESSAGE_BYTES = 16 * 1024;

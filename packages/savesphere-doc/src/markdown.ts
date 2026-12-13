@@ -122,7 +122,7 @@ function renderInline(block: Y.XmlElement, options: MarkdownOptions, inTable: bo
         const targetText = str(child.getAttribute('targetText'));
         const title = (targetItemId === undefined ? undefined : options.titleOf?.(targetItemId)) ?? targetText ?? label ?? 'Untitled';
         const text = formatWikilinkText(title, targetBlockId, label !== undefined && label !== title ? label : undefined);
-        out += inTable ? text.replace(/\|/g, '\\|') : text;
+        out += inTable ? text.replace(/[\\|]/g, '\\$&') : text;
       } else if (child.nodeName === 'hardBreak') out += inTable ? '<br>' : '\\\n';
     }
   });

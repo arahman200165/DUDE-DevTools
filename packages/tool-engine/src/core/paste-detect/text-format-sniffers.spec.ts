@@ -80,6 +80,24 @@ describe('text-format sniffers', () => {
     expect(looksLikeCss('/* x */\n@media (max-width: 600px) { .a { margin: 0; } }')).toBe(true);
     expect(looksLikeCss('{"a": 1}')).toBe(false);
     expect(looksLikeCss('foo({ a: 1 })')).toBe(false);
+    expect(looksLikeCss('a{b:c d:e}')).toBe(true);
+    expect(looksLikeCss('a{}')).toBe(false);
+    expect(looksLikeCss('/* never closed .a { color: red }')).toBe(false);
+  });
+
+  it('does not backtrack on adversarial HTML and CSS input (CodeQL js/redos)', () => {
+    const hostile = [
+      '<!--'.repeat(2000), '--><!--'.repeat(600), '/*'.repeat(2000), '*//*'.repeat(1000),
+      '.a{' + 'b:c '.repeat(1000), '.a{' + '--::'.repeat(1000), '#{{-:' + ':-:'.repeat(800), '@' + 'a'.repeat(4000),
+    ];
+    const start = performance.now();
+    for (const input of hostile) {
+      looksLikeCss(input);
+      looksLikeHtmlDocument(input);
+    }
+    expect(performance.now() - start).toBeLessThan(200);
+    expect(looksLikeHtmlDocument('<!-- a --><!-- b -->\n<!DOCTYPE html><html></html>')).toBe(true);
+    expect(looksLikeHtmlDocument('<!-- never closed <html>')).toBe(false);
   });
 
   it('recognizes Dockerfiles, including ARG before FROM and line continuations', () => {

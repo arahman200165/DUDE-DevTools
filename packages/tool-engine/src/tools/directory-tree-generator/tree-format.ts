@@ -110,7 +110,7 @@ function markdown(node: TreeNode, options: TreeRenderOptions): string[] {
   const out = [`- **${options.rootName}**`];
   const visit = (current: TreeNode, depth: number) => {
     for (const child of prepared(current, options)) {
-      out.push(`${'  '.repeat(depth)}- ${child.kind === 'dir' ? `**${label(child, options).replace(/[*_`]/g, '\\$&')}**` : `\`${label(child, options).replace(/`/g, "'")}\``}`);
+      out.push(`${'  '.repeat(depth)}- ${child.kind === 'dir' ? `**${label(child, options).replace(/[\\*_`]/g, '\\$&')}**` : `\`${label(child, options).replace(/`/g, "'")}\``}`);
       if (child.kind === 'dir') visit(child, depth + 1);
     }
   };

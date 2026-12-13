@@ -1,6 +1,6 @@
 import { isCollabAwarenessIdentity, toCollabLinkControl } from '@dude-devtools/collab-doc';
 import type { CollabLink, CollabLinkEvents, CollabSubscriptionControl, CollabTransport } from '@dude-devtools/collab-doc';
-import { HUB_COLLAB_PATH, HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTOCOL, REALTIME_CLOSE_CODES } from '@dude-devtools/contracts/hub';
+import { HUB_COLLAB_PATH, HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTOCOL, REALTIME_CLOSE_CODES, heartbeatIntervalMs } from '@dude-devtools/contracts/hub';
 import type { HubWebConnectionService } from './hub-web-connection.service';
 import { BACKOFF_MAX_MS, BACKOFF_MIN_MS } from './hub-realtime.client';
 
@@ -175,8 +175,7 @@ class HubCollabLink implements CollabLink {
     }
     this.welcomed = true;
     this.backoff = BACKOFF_MIN_MS;
-    const announced = message['heartbeatIntervalMs'];
-    const every = typeof announced === 'number' && announced > 0 ? announced : DEFAULT_HEARTBEAT_MS;
+    const every = heartbeatIntervalMs(message['heartbeatIntervalMs'], DEFAULT_HEARTBEAT_MS);
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
     this.heartbeat = setInterval(() => {
       try {

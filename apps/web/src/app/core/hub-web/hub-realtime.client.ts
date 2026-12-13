@@ -1,5 +1,5 @@
 import type { OwnerViewTopic, PresenceActivity, PresenceEntry, SyncRecord } from '@dude-devtools/contracts/hub';
-import { HUB_MIN_CLIENT_PROTOCOL, HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTOCOL, HUB_REALTIME_PATH, REALTIME_CLOSE_CODES, isOwnerViewTopic, wireCategoryFlags } from '@dude-devtools/contracts/hub';
+import { HUB_MIN_CLIENT_PROTOCOL, HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTOCOL, HUB_REALTIME_PATH, REALTIME_CLOSE_CODES, heartbeatIntervalMs, isOwnerViewTopic, wireCategoryFlags } from '@dude-devtools/contracts/hub';
 import { RecordBook, categoryOf, toAppliedChange, type AppliedChangeShape } from '@dude-devtools/sync';
 import type { HubWebEngine } from './hub-web-engine';
 import { classifyHubError, type HubWebAccess } from './hub-web.types';
@@ -168,7 +168,7 @@ export class HubRealtimeClient {
       this.failures = 0;
       this.stopPolling();
       this.deps.engine.connection.set('live');
-      const every = message.heartbeatIntervalMs && message.heartbeatIntervalMs > 0 ? message.heartbeatIntervalMs : 25_000;
+      const every = heartbeatIntervalMs(message.heartbeatIntervalMs, 25_000);
       this.heartbeat = setInterval(() => {
         try {
           socket.send(JSON.stringify({ type: 'heartbeat' }));

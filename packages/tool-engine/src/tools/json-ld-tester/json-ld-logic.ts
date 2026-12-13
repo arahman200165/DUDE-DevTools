@@ -9,8 +9,19 @@ export type JsonLdValidationResult =
   | { readonly ok: true; readonly findings: readonly JsonLdFinding[] }
   | { readonly ok: false; readonly parseError: string };
 
+/** True when the context is a schema.org address (the host is `schema.org` or a subdomain), not merely a string that mentions it. */
+function isSchemaOrgUrl(value: string): boolean {
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const host = new URL(candidate).hostname.toLowerCase();
+    return host === 'schema.org' || host.endsWith('.schema.org');
+  } catch {
+    return false;
+  }
+}
+
 function isSchemaContext(context: unknown): boolean {
-  if (typeof context === 'string') return context.includes('schema.org');
+  if (typeof context === 'string') return isSchemaOrgUrl(context);
   if (Array.isArray(context)) return context.some(isSchemaContext);
   if (context && typeof context === 'object') return isSchemaContext((context as { '@vocab'?: unknown })['@vocab']);
   return false;

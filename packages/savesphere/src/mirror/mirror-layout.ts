@@ -1,6 +1,7 @@
 import { COLLECTION_DEPTH_MAX } from '../limits.js';
 import { isVaultItemType } from '../item.js';
 import { utf8ByteLength } from '../text-bytes.js';
+import { trimEndChars, trimStartChars } from '../string-trim.js';
 
 /**
  * The Markdown mirror's file layout (32-SS3, Milestone 919, PD-195): where each item's `.md` file and each attachment lives under the granted folder. Pure and deterministic: the same items,
@@ -63,7 +64,8 @@ function wellFormed(text: string): string {
 }
 
 function trimEnds(name: string): string {
-  return name.replace(/[. ]+$/, '').replace(/^ +/, '').replace(/^\.+/, '_');
+  const trimmed = trimStartChars(trimEndChars(name, '. '), ' ');
+  return trimmed.startsWith('.') ? `_${trimStartChars(trimmed, '.')}` : trimmed;
 }
 
 /** Cuts `text` to at most `maxChars` code points and `COMPONENT_MAX_BYTES` UTF-8 bytes (never inside a surrogate pair). */
@@ -470,7 +472,7 @@ export function blobLinksToMirrorPaths(markdown: string, directory: string, atta
 export function mirrorPathsToBlobLinks(markdown: string, attachments: ReadonlyArray<{ sha256: string; path: string }>): string {
   if (attachments.length === 0) return markdown;
   const byPath = new Map(attachments.map((a) => [mirrorFoldKey(a.path), a.sha256] as const));
-  return mapOutsideCode(markdown, (segment) => segment.replace(/\]\(((?:\.\.?\/)*)(_attachments\/[^)\s]+)\)/g, (whole, _up: string, rel: string) => {
+  return mapOutsideCode(markdown, (segment) => segment.replace(/\]\(((?:\.\.?\/){0,32})(_attachments\/[^)\s]{1,1024})\)/g, (whole, _up: string, rel: string) => {
     let decoded: string;
     try { decoded = decodeURIComponent(rel); } catch { return whole; }
     const sha = byPath.get(mirrorFoldKey(decoded));
@@ -518,7 +520,8 @@ const CANVAS_FILE = /\s\[[0-9a-f]{8,32}\]\.canvas\.(?:svg|json)$/;
  */
 export const isMirrorCanvasPath = (path: string): boolean => CANVAS_FILE.test(path.split('/').pop() ?? '') && !path.split('/').some((part) => part.startsWith('.'));
 
-const INK_LINK = /\]\(([^)\s]*?\.ink)\/([A-Za-z0-9_-]{1,64}\.svg)\)/g;
+// The link target is bounded (no real path is this long): an unbounded `[^)\s]*?` rescans to the end of the text from every `](`, which is quadratic on a hostile document.
+const INK_LINK = /\]\(([^)\s]{0,1024}?\.ink)\/([A-Za-z0-9_-]{1,64}\.svg)\)/g;
 const encodeInkDir = (dir: string): string => dir.replace(/[\s()<>\\%#?]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
 
 /** Outgoing: the document form's `](item.ink/<id>.svg)` links become `](<file stem>.ink/<id>.svg)` for the file named `fileName`. Code blocks and spans are never touched. */

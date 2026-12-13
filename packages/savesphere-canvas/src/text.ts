@@ -11,15 +11,22 @@ export function fillFragment(frag: Y.XmlFragment, text: string): void {
   frag.insert(0, paras);
 }
 
+/** The characters of a text node without its mark tags. `XmlText.toString()` wraps marked runs in tags, so this reads the delta instead of stripping `<...>` (which also ate a literal "<" typed by the user, and is quadratic on `<<<<...`). */
+function plainText(text: Y.XmlText): string {
+  let s = '';
+  for (const op of text.toDelta() as { insert?: unknown }[]) if (typeof op.insert === 'string') s += op.insert;
+  return s;
+}
+
 /** The plain text of a fragment: the text of each top-level paragraph, joined by newlines (marks and other nodes are dropped). */
 export function fragmentText(frag: Y.XmlFragment): string {
   const out: string[] = [];
   frag.forEach((n) => {
-    if (n instanceof Y.XmlText) out.push(n.toString().replace(/<[^>]*>/g, ''));
+    if (n instanceof Y.XmlText) out.push(plainText(n));
     else if (n instanceof Y.XmlElement) {
       let s = '';
       n.forEach((t) => {
-        if (t instanceof Y.XmlText) s += t.toString().replace(/<[^>]*>/g, '');
+        if (t instanceof Y.XmlText) s += plainText(t);
       });
       out.push(s);
     }

@@ -429,6 +429,15 @@ describe('graph connector: Teams', () => {
     expect(chatBodyText({ contentType: 'html', content: '<p>a &amp; b</p><div>c&nbsp;d<br>e</div>' })).toBe('a & b\nc d\ne');
     expect(chatBodyText({ contentType: 'text', content: '  plain <not a tag>  ' })).toBe('plain <not a tag>');
   });
+
+  it('chatBodyText leaves no tag behind from nested or unbalanced markup, and stays fast on a long run of "<"', () => {
+    expect(chatBodyText({ contentType: 'html', content: '<<b>script>alert(1)</b>' })).not.toContain('<script');
+    expect(chatBodyText({ contentType: 'html', content: '<scr<b>ipt>x</scr<i>ipt>' })).not.toMatch(/<\/?script/);
+    expect(chatBodyText({ contentType: 'html', content: 'a < b and no close' })).toBe('a < b and no close');
+    const start = performance.now();
+    chatBodyText({ contentType: 'html', content: '<'.repeat(100_000) });
+    expect(performance.now() - start).toBeLessThan(500);
+  });
 });
 
 describe('graph connector: failures', () => {

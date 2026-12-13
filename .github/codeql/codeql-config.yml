@@ -1,0 +1,26 @@
+name: DUDE CodeQL configuration
+
+# Scan the code that ships. Test code, throwaway spikes and generated or minified bundles produce
+# pattern alerts (regex sanitization, disabled TLS verification, small test keys) that are about the
+# fixture, not the product, and they bury the real findings. Anything excluded here still runs under
+# the unit/e2e/lint gates; it is only dropped from the code-scanning report.
+paths-ignore:
+  - '**/*.spec.ts'
+  - '**/*.test.ts'
+  - '**/*.test.mjs'
+  - 'tests/**'
+  - 'e2e/**'
+  - 'docs/delivery/spikes/**'
+  # Minified, generated editor bundle copied into the Android app (built from packages/savesphere-editor).
+  - 'apps/mobile/assets/**'
+  # Test-only fixtures and stubs that are not imported by production code.
+  - 'apps/hub/src/**/*-fixture.ts'
+  - 'apps/hub/src/**/*-fixtures.ts'
+  - 'apps/hub/src/tunnel/test-stub/**'
+
+query-filters:
+  # The Hub rate-limits in one place (apps/hub/src/security/rate-limit.ts): a global per-address flood guard runs on every API request,
+  # credential endpoints opt into the stricter bucket with `config: { authLimited: true }`, and authenticated routes are metered per
+  # principal through `withPrincipalLimit`. CodeQL only recognises the express-rate-limit family, so it reports every Fastify route.
+  - exclude:
+      id: js/missing-rate-limiting

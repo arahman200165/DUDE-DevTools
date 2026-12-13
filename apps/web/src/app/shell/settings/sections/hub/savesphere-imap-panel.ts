@@ -217,7 +217,7 @@ export class SaveSphereImapPanel {
   protected readonly folderOptions = computed(() => {
     const f = this.folderEdit();
     if (f === null) return [];
-    const options = (f.folders ?? []).map((o) => ({ path: o.path, label: o.specialUse === null ? o.path : `${o.path} (${o.specialUse.replace('\\', '').toLowerCase()})` }));
+    const options = (f.folders ?? []).map((o) => ({ path: o.path, label: o.specialUse === null ? o.path : `${o.path} (${o.specialUse.replace(/\\/g, '').toLowerCase()})` }));
     if (!options.some((o) => o.path === f.current)) options.unshift({ path: f.current, label: f.current });
     return options;
   });

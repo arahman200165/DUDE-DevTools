@@ -119,7 +119,7 @@ The old GitHub Pages project address redirects to the custom domain (GitHub does
 
 ## PWA & Offline
 
-The GitHub Pages build is an installable PWA. Its small app shell is prefetched; tool chunks and optional Pyodide, sql.js, xmllint, and EJS runtimes download when first needed. The production build generates an `offline-map.json` for per-tool readiness, enforces an 800 kB shell-prefetch budget, and checks that every built asset belongs to a service-worker group.
+The GitHub Pages build is an installable PWA. Its small app shell is prefetched; tool chunks and optional Pyodide, sql.js, xmllint, and EJS runtimes download when first needed. The production build generates an `offline-map.json` for per-tool readiness, enforces a 1600 kB shell-prefetch budget (raised from 800 kB in Milestone 999: the Angular 22.3 builder folds the shared initial chunks into `main`, so the raw size of the group grew while the initial total and the transfer size did not), and checks that every built asset belongs to a service-worker group.
 
 **Prepare for offline work:** open **Settings → Web & Offline**. It shows storage usage, persistence status, and cached runtime sizes. **Make available offline** previews the download size for a tool, a category, or all tools before fetching; progress can be cancelled. A previously visited tool can also be ready without using this action. Offline discovery dims uncached tools, and a direct load explains how to cache them. Network-dependent features still require a connection; the tool's other local modes remain available where supported. See [Security](SECURITY.md) for network disclosures and the [capability matrix](TOOLS.md#web-vs-desktop-capability-matrix) for desktop-only features.
 

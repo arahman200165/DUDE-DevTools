@@ -26,7 +26,7 @@ export interface RenderItemInput {
 
 const json = (value: unknown): string => JSON.stringify(value);
 const encodeLinkPath = (path: string): string => path.split('/').map((part) => encodeURIComponent(part).replace(/[()]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
-const linkText = (text: string): string => text.replace(/[\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ');
+const linkText = (text: string): string => text.replace(/[\\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ');
 
 export function renderItemMarkdown(item: RenderItemInput): string {
   const lines = ['---', `id: ${json(item.id)}`, `type: ${item.type}`, `title: ${json(item.title)}`, `created: ${json(item.createdAt)}`, `updated: ${json(item.updatedAt)}`];

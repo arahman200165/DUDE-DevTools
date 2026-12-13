@@ -181,11 +181,30 @@ const TRANSIENT: ReadonlySet<GraphConnectionError> = new Set(['rate-limited', 'u
 /** The sweep leaves these alone until the owner links again; "Poll now" still works. */
 const SWEEP_SKIPS: ReadonlySet<GraphConnectionError> = new Set(['reauthorize-needed', 'client-rejected']);
 
+/** Removes `<...>` tags with `indexOf` (linear, unlike `/<[^>]*>/g` on a run of `<`), repeating while a pass still removed something so `<<b>script>` cannot leave a tag behind. A `<` with no closing `>` stays. */
+function stripTags(html: string): string {
+  let text = html;
+  for (let pass = 0; pass < 8; pass++) {
+    let out = '';
+    let i = 0;
+    for (;;) {
+      const lt = text.indexOf('<', i);
+      const gt = lt < 0 ? -1 : text.indexOf('>', lt + 1);
+      if (gt < 0) { out += text.slice(i); break; }
+      out += text.slice(i, lt);
+      i = gt + 1;
+    }
+    if (out === text) break;
+    text = out;
+  }
+  return text;
+}
+
 /** A Teams message body as plain text: tags removed, block ends become line breaks, entities decoded. The result is capture text (read as Markdown by the capture service), capped at its byte limit. */
 export function chatBodyText(message: Pick<GraphChatMessage, 'contentType' | 'content'>): string {
   let text = message.content;
   if (message.contentType === 'html') {
-    text = text.replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '')
+    text = stripTags(text.replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi, '\n'))
       .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   }
   text = text.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();

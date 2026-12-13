@@ -21,11 +21,15 @@ const BROWSER_DIR = path.resolve(ROOT, process.argv[2] ?? 'dist/dude-devtools/br
 const NGSW_PATH = path.join(BROWSER_DIR, 'ngsw.json');
 
 // The one group this fails the build over: everything downloaded unconditionally before the
-// app is even interactive. Today's actual total is ~640kB (main bundle + styles + shell
-// assets) — this leaves meaningful headroom while still catching a real regression (e.g. an
+// app is even interactive. Measured totals are in the budget note below — the limit leaves headroom while still catching a real regression (e.g. an
 // eager import accidentally pulling a heavy library into the prefetched shell).
 const PREFETCH_GROUP_NAME = 'app';
-const PREFETCH_BUDGET_BYTES = 800 * 1024;
+// Milestone 999: raised from 800 kB to 1600 kB with the Angular 22.3 update. @angular/build 22.3 merges the shared initial chunks into `main`
+// (main 295 kB -> 1.34 MB) where 22.2 left them as separate files outside this group. The unconditional first-visit download did not grow: the
+// build's own initial total is 1.40 MB before and 1.43 MB after, and its estimated transfer size fell from 363 kB to 332 kB. This check counts
+// raw bytes of the files in the group, so the number moved without the user-visible cost moving. The limit still catches an eager heavy import
+// (the next such regression is hundreds of kB, not the 5% of headroom left here).
+const PREFETCH_BUDGET_BYTES = 1600 * 1024;
 
 function formatBytes(bytes) {
   return `${(bytes / 1024).toFixed(1)} kB`;

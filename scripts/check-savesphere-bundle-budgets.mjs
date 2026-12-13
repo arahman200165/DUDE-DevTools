@@ -5,7 +5,7 @@
 //     engine, the canvas engine, the editor package, Yjs, Tiptap, lib0 or rbush; it fails if a named lazy chunk is missing (a parser that
 //     read nothing would pass everything), is over its ceiling, or is not in a LAZY ngsw asset group; and it fails if the `app` (prefetch)
 //     group holds anything but the shell. The initial total itself is held by angular.json (1.4 MB warning, 1.5 MB error) and the prefetch
-//     total by check-cache-budget.mjs (800 kB).
+//     total by check-cache-budget.mjs (1600 kB).
 // (b) Android: the three self-contained WebView bundles (note, PDF, canvas) in apps/mobile/assets, raw and gzip, against the ceilings the
 //     packages/savesphere-editor bundle specs hold (the specs keep the same numbers; a test here compares them).
 //

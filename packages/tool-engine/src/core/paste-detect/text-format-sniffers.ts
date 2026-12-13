@@ -55,7 +55,14 @@ export function looksLikeSvg(text: string): boolean {
 }
 
 export function looksLikeHtmlDocument(text: string): boolean {
-  return /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype html\b|<html[\s>])/i.test(head(text));
+  // Leading comments are skipped with indexOf, not a nested-quantifier regex, so a long run of `<!----><!--` cannot backtrack.
+  let rest = head(text).trimStart();
+  while (rest.startsWith('<!--')) {
+    const end = rest.indexOf('-->', 4);
+    if (end < 0) return false;
+    rest = rest.slice(end + 3).trimStart();
+  }
+  return /^(?:<!doctype html\b|<html[\s>])/i.test(rest);
 }
 
 /** A well-bracketed XML document: an XML declaration, or a root element closed at the very end. */
@@ -132,7 +139,18 @@ export function sniffDelimitedTable(text: string): '\t' | ',' | ';' | null {
 export function looksLikeCss(text: string): boolean {
   const start = head(text).trim();
   if (/^\w+\s*\(/.test(start) || isJsonObjectOrArray(start)) return false;
-  return /^(?:\/\*[\s\S]*?\*\/\s*)*(?:@[\w-]+[^{;]*|[.#:*[\w][^{};]*)\{\s*(?:(?:--)?[\w-]+\s*:\s*[^;{}]+;?\s*|[^{}]*\{[^{}]*\}\s*)+\}/.test(start);
+  // Linear scan: skip leading comments, match the rule head, then check that the first body item is a declaration or a nested rule.
+  // (A single regex with repeated optional groups backtracks exponentially on `a:b c:d e:f ...`.)
+  let rest = start;
+  while (rest.startsWith('/*')) {
+    const end = rest.indexOf('*/', 2);
+    if (end < 0) return false;
+    rest = rest.slice(end + 2).trimStart();
+  }
+  const open = /^(?:@[\w-][^{;]*|[.#:*[\w][^{};]*)\{/.exec(rest);
+  if (!open) return false;
+  const body = rest.slice(open[0].length);
+  return /^\s*(?:[\w-]+\s*:[^;{}]+[;}]|[^{}]*\{[^{}]*\})/.test(body) && body.includes('}');
 }
 
 const DOCKERFILE_INSTRUCTION =

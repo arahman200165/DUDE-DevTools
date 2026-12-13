@@ -41,7 +41,7 @@ const SXS_PREFIX = /^Microsoft\.\w+\.(?:v\d+|CRT)\./i;
 
 function trimSeparators(path: string): string {
   const value = path.replace(/\//g, '\\');
-  if (/^[a-z]:\\$/i.test(value) || /^\\\\[^\\]+\\[^\\]+\\?$/.test(value)) return value.replace(/\\$/, '\\');
+  if (/^[a-z]:\\$/i.test(value) || /^\\\\[^\\]+\\[^\\]+\\?$/.test(value)) return value;
   return value.replace(/\\+$/, '');
 }
 
