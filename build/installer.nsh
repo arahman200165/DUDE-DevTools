@@ -596,14 +596,16 @@ Function DudeMaintenanceReviewCreate
   ${Else}
     EnableWindow $DudeMaintenanceNextButton 0
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 18u "$2"
+  ; The page body is only ~130u tall; keep everything (including the action
+  ; button) inside it so nothing is clipped at the bottom.
+  ${NSD_CreateLabel} 0 0 100% 14u "$2"
   Pop $0
-  ${NSD_CreateLabel} 0 22u 100% 52u "$3"
+  ${NSD_CreateLabel} 0 18u 100% 44u "$3"
   Pop $0
-  ${NSD_CreateCheckbox} 0 91u 100% 30u "I understand the effect on this installation and my data."
+  ${NSD_CreateCheckbox} 0 68u 100% 12u "I understand the effect on this installation and my data."
   Pop $DudeMaintenanceConfirmCheck
   ${If} $DudeMaintenanceAction != "repair"
-    ${NSD_CreateButton} 0 135u 125u 22u "$4"
+    ${NSD_CreateButton} 0 88u 125u 16u "$4"
     Pop $DudeMaintenanceActionButton
     ${NSD_OnClick} $DudeMaintenanceActionButton DudeMaintenanceActionClicked
   ${EndIf}
@@ -839,17 +841,17 @@ Function DudeReviewCreate
   ${EndIf}
   StrCpy $1 "Review before installing"
   Call DudeSetStepHeader
-  ${NSD_CreateLabel} 0 0 100% 16u "Ready to install DUDE-DevTools."
-  Pop $0
-  ${NSD_CreateLabel} 0 20u 100% 13u "Preset: $DudePreset"
-  Pop $0
+  ; The page body is only ~130u tall; keep every row (including the closing
+  ; note) inside it so nothing is clipped at the bottom.
   StrCpy $1 "Current user"
   ${If} $installMode == "all"
     StrCpy $1 "All users"
   ${EndIf}
-  ${NSD_CreateLabel} 0 35u 100% 13u "Install for: $1"
+  ${NSD_CreateLabel} 0 0 100% 11u "Ready to install DUDE-DevTools."
   Pop $0
-  ${NSD_CreateLabel} 0 50u 100% 13u "Location: $INSTDIR"
+  ${NSD_CreateLabel} 0 13u 100% 10u "Preset: $DudePreset    Install for: $1"
+  Pop $0
+  ${NSD_CreateLabel} 0 24u 100% 10u "Location: $INSTDIR"
   Pop $0
   StrCpy $3 "No"
   StrCpy $4 "No"
@@ -871,20 +873,20 @@ Function DudeReviewCreate
   ${If} $DudeProtocol == "1"
     StrCpy $7 "Yes"
   ${EndIf}
-  ${NSD_CreateLabel} 0 65u 100% 13u "Start shortcut: $3    Desktop shortcut: $4"
+  ${NSD_CreateLabel} 0 35u 100% 10u "Start shortcut: $3    Desktop shortcut: $4"
   Pop $0
-  ${NSD_CreateLabel} 0 80u 100% 13u "Explorer action: $5    Folder action: $6    Deep links: $7"
+  ${NSD_CreateLabel} 0 46u 100% 10u "Explorer action: $5    Folder action: $6    Deep links: $7"
   Pop $0
-  ${NSD_CreateLabel} 0 95u 100% 13u "Update mode: $DudeUpdates"
+  ${NSD_CreateLabel} 0 57u 100% 10u "Update mode: $DudeUpdates"
   Pop $0
   StrCpy $2 ""
   !insertmacro DudeForEachExtension DudeAppendReview
   ${If} $2 == ""
     StrCpy $2 "None"
   ${EndIf}
-  ${NSD_CreateLabel} 0 110u 100% 27u "Registered file types: $2"
+  ${NSD_CreateLabel} 0 69u 100% 26u "Registered file types: $2"
   Pop $0
-  ${NSD_CreateLabel} 0 142u 100% 25u "Selected file types become candidates in Windows Default Apps. Windows will ask you to confirm each default. You can change app preferences in DUDE-DevTools guided setup."
+  ${NSD_CreateLabel} 0 98u 100% 24u "Selected file types become candidates in Windows Default Apps. Windows will ask you to confirm each default. You can change app preferences in DUDE-DevTools guided setup."
   Pop $0
   nsDialogs::Show
 FunctionEnd
