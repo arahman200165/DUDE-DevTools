@@ -1,0 +1,406 @@
+{
+  "when": "2026-12-13T01:26:16.883Z",
+  "chromium": "153.0.8010.12",
+  "headed": false,
+  "holdT3": "9/9",
+  "rawT3": "4/14",
+  "gate": true,
+  "results": [
+    {
+      "mode": "hold",
+      "name": "T1 composition then commit; the peer converges",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni"
+        },
+        "textA": "hello world你好",
+        "textB": "hello world你好",
+        "composing": false
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T2 a remote prefix insert lands mid-composition; the composition survives and the text converges",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "REMOTE hello world你好",
+        "textB": "REMOTE hello world你好"
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T4 composition mid-text while a remote edit lands later in the same paragraph",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hellozhong world"
+        },
+        "textA": "hello中 world END",
+        "textB": "hello中 world END"
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T5 a cancelled composition leaves no residue",
+      "ok": true,
+      "detail": {
+        "textA": "hello world",
+        "textB": "hello world",
+        "composing": false
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 1)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 2)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 3)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world!!!你",
+        "textB": "hello world!!!你",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 4)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world!!!你",
+        "textB": "hello world!!!你",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 5)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world!!!你",
+        "textB": "hello world!!!你",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 6)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world!!!你",
+        "textB": "hello world!!!你",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 7)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world!!!你",
+        "textB": "hello world!!!你",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 8)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "hold",
+      "name": "T3 a remote insert exactly at the composing caret (run 9)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni",
+          "holding": true
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 1
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 1)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni!!!",
+          "holding": false
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 2)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni!!!",
+          "holding": false
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 3)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 4)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 5)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 6)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 7)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 8)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 9)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni!!!",
+          "holding": false
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 10)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 11)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 12)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 13)",
+      "ok": true,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello worldni!!!",
+          "holding": false
+        },
+        "textA": "hello world你!!!",
+        "textB": "hello world你!!!",
+        "flushes": 0
+      }
+    },
+    {
+      "mode": "raw",
+      "name": "T3 a remote insert exactly at the composing caret (run 14)",
+      "ok": false,
+      "detail": {
+        "mid": {
+          "composing": true,
+          "dom": "hello world!!!ni",
+          "holding": false
+        },
+        "textA": "hello world!!!ni你",
+        "textB": "hello world!!!ni你",
+        "flushes": 0
+      }
+    }
+  ]
+}

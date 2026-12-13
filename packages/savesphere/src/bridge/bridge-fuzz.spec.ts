@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BRIDGE_CANVAS_BRUSH_MAX,
+  BRIDGE_CANVAS_BRUSH_MIN,
   BRIDGE_CANVAS_COMMANDS,
+  BRIDGE_CANVAS_MAX_PIXEL_RATIO,
   BRIDGE_CANVAS_MAX_SELECTION,
+  BRIDGE_CANVAS_MAX_TRANSLATION,
+  BRIDGE_CANVAS_ZOOM_MAX,
+  BRIDGE_CANVAS_ZOOM_MIN,
   BRIDGE_CANVAS_TOOLS,
   BRIDGE_CARD_STATES,
   BRIDGE_CARD_THUMB_KINDS,
@@ -101,6 +107,10 @@ const CASES: Case[] = [
   { type: 'canvas-command', dir: 'editor', keys: ['command'], valid: () => ({ type: 'canvas-command', command: 'tool-rectangle' }) },
   { type: 'canvas-state', dir: 'native', keys: ['tool', 'canUndo', 'canRedo', 'selection', 'zoom'], valid: () => ({ type: 'canvas-state', tool: 'select', canUndo: true, canRedo: false, selection: 3, zoom: 1.25 }) },
   { type: 'card-preview-response', dir: 'editor', keys: ['requestId', 'itemId', 'state', 'title', 'itemType', 'tags', 'text', 'thumbKind', 'thumbSha256'], valid: () => ({ type: 'card-preview-response', requestId: 'r1', itemId: 'item-1', state: 'ready', title: 'Plan', itemType: 'note', tags: ['a', 'b'], text: 'First line\nSecond' }) },
+  { type: 'canvas-ink-stroke', dir: 'editor', keys: ['strokeId', 'tool', 'brush', 'size', 'color', 'startTime', 'count', 'truncated', 'x', 'y', 't', 'pressure', 'tilt', 'orientation', 'viewLeft', 'viewTop', 'viewWidth', 'viewHeight', 'pixelRatio', 'tx', 'ty', 'zoom'], valid: () => ({ type: 'canvas-ink-stroke', strokeId: 's1', tool: 'pen', brush: 'pressure-pen', size: 2.4, startTime: 1_700_000_000_000, truncated: false, ...columns(20), viewLeft: 0, viewTop: 56, viewWidth: 1200, viewHeight: 800, pixelRatio: 2.625, tx: -120.5, ty: 40, zoom: 1.5 }) },
+  { type: 'canvas-ink-rect', dir: 'native', keys: ['visible', 'x', 'y', 'width', 'height', 'scale', 'tx', 'ty', 'zoom'], valid: () => ({ type: 'canvas-ink-rect', visible: true, x: 10, y: 20.5, width: 1200, height: 800, scale: 2.625, tx: -120.5, ty: 40, zoom: 1.5 }) },
+  { type: 'canvas-ink-ack', dir: 'native', keys: ['strokeId'], valid: () => ({ type: 'canvas-ink-ack', strokeId: 's1' }) },
+  { type: 'canvas-ink-cancel', dir: 'native', keys: ['strokeId', 'reason'], valid: () => ({ type: 'canvas-ink-cancel', strokeId: 's1', reason: 'gesture' }) },
 ];
 
 const REASONS: readonly BridgeFailureReason[] = ['frame-too-large', 'malformed', 'unsupported-version', 'unknown-type', 'invalid-field', 'payload-too-large'];
@@ -280,6 +290,20 @@ function oracle(m: Obj): string | null {
     case 'recognizer-status-request': return null;
     case 'canvas-command': return one((BRIDGE_CANVAS_COMMANDS as readonly unknown[]).includes(m.command), 'canvas-command');
     case 'canvas-state': return one((BRIDGE_CANVAS_TOOLS as readonly unknown[]).includes(m.tool) && typeof m.canUndo === 'boolean' && typeof m.canRedo === 'boolean' && whole(m.selection, 0, BRIDGE_CANVAS_MAX_SELECTION) && inRange(m.zoom, 0.1, 8), 'canvas-state');
+    case 'canvas-ink-ack': return one(isId(m.strokeId), 'canvas-ink-ack');
+    case 'canvas-ink-cancel': return one(isId(m.strokeId) && (BRIDGE_INK_CANCEL_REASONS as readonly unknown[]).includes(m.reason), 'canvas-ink-cancel');
+    case 'canvas-ink-rect': return one(typeof m.visible === 'boolean' && inRange(m.x, -1e6, 1e6) && inRange(m.y, -1e6, 1e6) && inRange(m.width, 0, 1e6) && inRange(m.height, 0, 1e6) && inRange(m.scale, 0.1, BRIDGE_CANVAS_MAX_PIXEL_RATIO)
+      && inRange(m.tx, -BRIDGE_CANVAS_MAX_TRANSLATION, BRIDGE_CANVAS_MAX_TRANSLATION) && inRange(m.ty, -BRIDGE_CANVAS_MAX_TRANSLATION, BRIDGE_CANVAS_MAX_TRANSLATION) && inRange(m.zoom, BRIDGE_CANVAS_ZOOM_MIN, BRIDGE_CANVAS_ZOOM_MAX), 'canvas-ink-rect');
+    case 'canvas-ink-stroke': {
+      const n = m.count;
+      const cols = ['x', 'y', 't', 'pressure', 'tilt', 'orientation'];
+      const lengthsEqual = whole(n, 1, BRIDGE_INK_MAX_POINTS) && cols.every((c) => Array.isArray(m[c]) && (m[c] as unknown[]).length === n);
+      if (!(isId(m.strokeId) && (m.tool === 'pen' || m.tool === 'highlighter') && (BRIDGE_INK_BRUSHES as readonly unknown[]).includes(m.brush) && inRange(m.size, BRIDGE_CANVAS_BRUSH_MIN, BRIDGE_CANVAS_BRUSH_MAX)
+        && (m.color === undefined || /^(auto|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8})$/.test(String(m.color))) && inRange(m.startTime, 0, 1e15) && (m.truncated === undefined || typeof m.truncated === 'boolean') && lengthsEqual)) return 'canvas-ink-stroke header';
+      if (!(realColumn(m.x, -1e6, 1e6, BRIDGE_INK_MAX_POINTS) && realColumn(m.y, -1e6, 1e6, BRIDGE_INK_MAX_POINTS) && timeColumnOk(m.t) && realColumn(m.pressure, 0, 1, BRIDGE_INK_MAX_POINTS) && realColumn(m.tilt, 0, 1.5709, BRIDGE_INK_MAX_POINTS) && realColumn(m.orientation, 0, 6.2833, BRIDGE_INK_MAX_POINTS))) return 'canvas-ink-stroke columns';
+      return inRange(m.viewLeft, -1e6, 1e6) && inRange(m.viewTop, -1e6, 1e6) && inRange(m.viewWidth, 1e-3, 1e6) && inRange(m.viewHeight, 1e-3, 1e6) && inRange(m.pixelRatio, 0.1, BRIDGE_CANVAS_MAX_PIXEL_RATIO)
+        && inRange(m.tx, -BRIDGE_CANVAS_MAX_TRANSLATION, BRIDGE_CANVAS_MAX_TRANSLATION) && inRange(m.ty, -BRIDGE_CANVAS_MAX_TRANSLATION, BRIDGE_CANVAS_MAX_TRANSLATION) && inRange(m.zoom, BRIDGE_CANVAS_ZOOM_MIN, BRIDGE_CANVAS_ZOOM_MAX) ? null : 'canvas-ink-stroke view';
+    }
     case 'card-preview-request': return one(isId(m.requestId) && isId(m.itemId), 'card-preview-request');
     case 'card-preview-response': {
       if (!(isId(m.requestId) && isId(m.itemId) && (BRIDGE_CARD_STATES as readonly unknown[]).includes(m.state))) return 'card-preview-response header';
@@ -378,9 +402,9 @@ describe(`bridge message fuzz (seed 0x${SEED.toString(16)}, ${CASES_PER_TYPE} mu
     });
   }
 
-  it('covers all twenty-two new message types (ink-cancel in both directions)', () => {
-    expect(new Set(CASES.map((c) => c.type)).size).toBe(22);
-    expect(CASES.length).toBe(23);
+  it('covers all twenty-six new message types (ink-cancel in both directions)', () => {
+    expect(new Set(CASES.map((c) => c.type)).size).toBe(26);
+    expect(CASES.length).toBe(27);
   });
 });
 

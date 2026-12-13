@@ -14,7 +14,9 @@ import type { VaultDevice } from '../../server/savesphere-vault-test-helpers.js'
 import { startUploadHub } from '../../server/uploads-test-helpers.js';
 import type { UploadHub } from '../../server/uploads-test-helpers.js';
 import { updateToBase64 } from '@dude-devtools/savesphere-doc';
-import { currentStrokeHash, writeRecord } from '@dude-devtools/savesphere-doc';
+import { captureUpdates, currentStrokeHash, writeRecord } from '@dude-devtools/savesphere-doc';
+import { CanvasStore, canvasMirrorSidecarJson, canvasSnapshot, canvasToSvg, cardData } from '@dude-devtools/savesphere-canvas';
+import { canvasDocId } from '@dude-devtools/savesphere';
 import { InkStore } from '@dude-devtools/savesphere-ink';
 import * as Y from 'yjs';
 import { AnnotationLayer } from '@dude-devtools/savesphere-pdf/annotations';
@@ -1129,5 +1131,167 @@ describe('every recognition path and the vault (Track C, 32-SS4 Milestone 989)',
       if (name === 'audit_outbox') continue;
       expectNoSecrets(text, `savesphere.db.${name}`);
     }
+  });
+});
+
+describe('canvas cards and the vault (Track D, 32-SS4 Milestone 995, PD-138, PD-233, PD-234): the card stores the id only, and nothing derived, exported, searched or replicated names the vault item', () => {
+  const CV = `vlkcanvas${TAG}`;
+  const VAULT_TITLE_ECHO = `${M.credential} bank`;
+  let canvasId = '';
+  let movedId = '';
+  let ref: { itemId: string; docId: string } = { itemId: '', docId: '' };
+  const writer = new CanvasStore();
+  const push = (run: (s: CanvasStore) => void): void => {
+    for (const u of captureUpdates(writer.doc, () => run(writer))) hub.ss!.docs.applyUpdate(ref, u, null);
+    hub.ss!.docs.canvasCards.flush();
+  };
+  const card = (id: string, data: Record<string, unknown>) => ({ id, kind: 'card' as const, transform: [0, 0] as [number, number], w: 240, h: 120, data });
+  const linkRows = (): Array<{ from_item_id: string; to_item_id: string | null; source: string; from_block_id: string | null }> =>
+    hub.sdb.db.prepare('SELECT from_item_id, to_item_id, source, from_block_id FROM links WHERE from_item_id = ? ORDER BY to_item_id').all(canvasId) as never;
+  /** The tables that may hold a vault item id: the canvas document itself, as the Yjs state the card is. Every other table must not. */
+  const DOC_BINARY_TABLES = new Set(['doc_state', 'doc_updates', 'doc_snapshots']);
+  const canvasState = (): CanvasStore => {
+    const store = new CanvasStore();
+    Y.applyUpdate(store.doc, hub.ss!.docs.getState(ref).state);
+    return store;
+  };
+
+  beforeAll(async () => {
+    const made = await asOwner(hub, 'POST', `${S}/canvases`, { title: `${CONTROL} canvas` });
+    expect(made.status, made.raw.body).toBe(201);
+    canvasId = made.json.id as string;
+    ref = { itemId: canvasId, docId: canvasDocId(canvasId) };
+    const moved = await asOwner(hub, 'POST', `${S}/items`, { type: 'note', title: `${CONTROL} card target that will move` });
+    expect(moved.status, moved.raw.body).toBe(201);
+    movedId = moved.json.id as string;
+    push((s) => s.addMany([
+      card('k-ordinary', cardData(ordinaryId)),
+      card('k-moved', cardData(movedId)),
+      card('k-vault-marked', cardData(vaultIds[0]!, true)),
+      card('k-vault-unmarked', cardData(vaultIds[1]!)),
+      { id: 'tx-control', kind: 'text' as const, transform: [0, 400] as [number, number], w: 240, h: 40, text: `${CV} canvas words` },
+    ]));
+  }, 60_000);
+
+  it('positive controls: an ordinary card makes a link and a backlink, the text is a passage FTS and the owner search find, and the replica feed carries the canvas', async () => {
+    expect(linkRows().map((r) => r.to_item_id)).toEqual([ordinaryId, movedId].sort());
+    for (const row of linkRows()) expect(row).toMatchObject({ source: 'wikilink', from_block_id: 'canvas-card' });
+    for (const id of [ordinaryId, movedId]) {
+      const back = await asOwner(hub, 'GET', `${S}/items/${id}/backlinks`);
+      expect(back.status, back.raw.body).toBe(200);
+      expect(back.raw.body).toContain(canvasId);
+    }
+    expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks WHERE item_id = ? AND text LIKE ?`).get(canvasId, `%${CV}%`)).toEqual({ n: 1 });
+    expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks_fts WHERE doc_blocks_fts MATCH '${CV}*'`).get()).toEqual({ n: 1 });
+    expect(JSON.stringify((await asOwner(hub, 'GET', `${S}/search?q=${CV}`)).json)).toContain(canvasId);
+    expect((await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`)).raw.body).toContain(canvasId);
+  });
+
+  it('a card to a vault item stores the ID only (and the marker), never a title, snippet or tag, with or without the marker', () => {
+    const store = canvasState();
+    expect(store.get('k-vault-marked')!.data).toEqual({ item: vaultIds[0], vault: true });
+    expect(store.get('k-vault-unmarked')!.data).toEqual({ item: vaultIds[1] });
+    for (const id of ['k-vault-marked', 'k-vault-unmarked']) expect(JSON.stringify(store.get(id)), id).not.toMatch(/title|snippet|tags|text|preview/);
+    expectNoSecrets(Buffer.from(Y.encodeStateAsUpdate(store.doc)).toString('latin1'), 'the canvas document');
+  });
+
+  it('no link row, backlink, derived passage, FTS row or feed row exists for a vault item: the marked and the unmarked card alike', async () => {
+    const rows = JSON.stringify(linkRows());
+    for (const id of vaultIds) expect(rows).not.toContain(id);
+    for (const id of vaultIds) {
+      expect(hub.sdb.db.prepare('SELECT COUNT(*) AS n FROM links WHERE to_item_id = ? OR from_item_id = ? OR target_text LIKE ?').get(id, id, `%${id}%`), id).toEqual({ n: 0 });
+      expect((await asOwner(hub, 'GET', `${S}/items/${id}/backlinks`)).status).toBe(404);
+    }
+    // every table except the canvas document's own Yjs state is clean: no marker, no secret and no vault item id
+    for (const [name, text] of dumpTables(hub.sdb.db, new Set([...VAULT_TABLES, ...DOC_BINARY_TABLES]))) {
+      if (name === 'audit_outbox') { expectNoSecrets(text, `savesphere.db.${name}`); continue; }
+      expectClean(text, `savesphere.db.${name}`);
+    }
+    const found = await asOwner(hub, 'GET', `${S}/search?q=${M.credential}`);
+    expect(found.status).toBe(200);
+    expect(JSON.stringify(found.json)).not.toContain(canvasId);
+    expectClean(found.raw.body, 'owner search for a vault title');
+    for (const q of ['bank', 'Vault item', VAULT_TITLE_ECHO]) expectClean((await asOwner(hub, 'GET', `${S}/search?q=${encodeURIComponent(q)}`)).raw.body, `owner search ${q}`);
+    const feed = await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`);
+    expect(feed.status).toBe(200);
+    expectClean(feed.raw.body, 'replica feed with a canvas that has vault cards');
+    const entities = await asBearer(hub, device.token, 'POST', `${R}/entities`, { refs: [{ kind: 'item', id: canvasId }] });
+    expect(entities.status, entities.raw.body).toBe(200);
+    expectClean(asText({ items: entities.json.items, links: entities.json.links, passages: entities.json.passages }), 'replica entities of the canvas');
+  });
+
+  it('the default export carries the canvas with its card ids in the Yjs state only: no Markdown, structure row, manifest entry or other part names a vault item, and no part holds a title or marker', async () => {
+    const id = await runExport({});
+    const files = await readPackageToMap(hub.ss!.exports!.download(id).file);
+    const statePath = `states/${canvasId}.json`;
+    expect(files.has(statePath)).toBe(true);
+    for (const [name, bytes] of files) {
+      expectNoSecrets(bytes.toString('latin1'), `export part ${name}`);
+      if (name === statePath) continue; // the document: the card ids live here, by design
+      expectClean(bytes.toString('latin1'), `export part ${name}`);
+      expectClean(bytes.toString('utf8'), `export part ${name} (utf8)`);
+    }
+    const part = JSON.parse(files.get(statePath)!.toString('utf8')) as { yjsStateBase64: string };
+    const exported = new CanvasStore();
+    Y.applyUpdate(exported.doc, new Uint8Array(Buffer.from(part.yjsStateBase64, 'base64')));
+    expect(exported.get('k-vault-marked')!.data).toEqual({ item: vaultIds[0], vault: true });
+    expect(JSON.stringify(exported.list().filter((e) => e.kind === 'card'))).not.toMatch(/title|snippet|tags|preview/);
+    hub.ss!.exports!.delete(id, { kind: 'owner', id: hub.ownerId });
+  }, 60_000);
+
+  it('the mirror sidecar and the SVG export never name a vault card\'s item or a vault title: the sidecar records only that a vault item was here, the SVG says "Vault item", and a hostile preview source is never asked', () => {
+    const snapshot = canvasSnapshot(canvasState());
+    const sidecar = canvasMirrorSidecarJson(snapshot);
+    const marked = (JSON.parse(sidecar) as { elements: Array<{ id: string; item?: string; vault?: true }> }).elements.find((e) => e.id === 'k-vault-marked')!;
+    expect(marked).toMatchObject({ id: 'k-vault-marked', vault: true });
+    expect(marked.item).toBeUndefined();
+    expect(sidecar).not.toContain(vaultIds[0]!);
+    expectNoSecrets(sidecar, 'mirror sidecar');
+    const asked: string[] = [];
+    const svg = canvasToSvg(snapshot, {
+      // the web source answers a tombstone for an id the ordinary routes do not know (a vault item); a hostile one would answer the title, which only the marker keeps out
+      cardPreview: (itemId) => { asked.push(itemId); return itemId === ordinaryId ? { state: 'ready', title: 'Ordinary card title', type: 'note' } : { state: 'tombstone', title: '', type: null }; },
+    });
+    expect(svg).toContain('Vault item');
+    expect(asked, 'the vault card is never resolved').not.toContain(vaultIds[0]);
+    expect(svg).not.toContain(vaultIds[0]!);
+    expect(svg).toContain('Item deleted'); // the unmarked card to a vault item reads as a deleted item, never as its title
+    expectNoSecrets(svg, 'SVG export');
+    // a marked vault card is never resolved, even by a source that would answer its title
+    const hostile = canvasToSvg(snapshot, { cardPreview: (itemId) => ({ state: 'ready', title: itemId === vaultIds[0] ? VAULT_TITLE_ECHO : 'x', type: 'note' }) });
+    expect(hostile).not.toContain(M.credential);
+  });
+
+  it('an unmarked card to an item that is in the vault is a card like any other to the Hub: the ordinary routes know no such item, so a preview source finds nothing (the card reads as a deleted item, never as the vault item), and the Hub derives no link', async () => {
+    const res = await asOwner(hub, 'GET', `${S}/items/${vaultIds[1]}`);
+    expect(res.status).toBe(404);
+    expectClean(res.raw.body, 'the item route for a vault id');
+    expect(linkRows().some((r) => r.to_item_id === vaultIds[1])).toBe(false);
+  });
+
+  it('an item that moves INTO the vault after a card exists: the link and the backlink go on the next pass, the canvas keeps the ID only, and nothing new is fed or indexed', async () => {
+    // As for ink at Milestone 975, recognition at 989 and annotations at 982 the repo has no move operation, so the move is a vault row under the id.
+    expect(linkRows().some((r) => r.to_item_id === movedId)).toBe(true);
+    const feedHead = ((await asBearer(hub, device.token, 'GET', `${R}/feed?limit=1`)).json as { headSeq: number }).headSeq;
+    hub.sdb.db.prepare("INSERT INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), 't', 't')").run(movedId);
+    push((s) => s.move(['k-moved'], 5, 5)); // the next edit of the canvas makes the pass
+    expect(linkRows().map((r) => r.to_item_id)).toEqual([ordinaryId]);
+    expect(hub.sdb.db.prepare('SELECT COUNT(*) AS n FROM links WHERE to_item_id = ?').get(movedId)).toEqual({ n: 0 });
+    // the catch-up sweep and a replay change nothing, and the canvas's own passages are untouched
+    expect(hub.ss!.docs.canvasCards.run(canvasId)).toBe(1);
+    hub.ss!.docs.canvasCards.catchUp();
+    expect(linkRows().map((r) => r.to_item_id)).toEqual([ordinaryId]);
+    expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks WHERE item_id = ? AND text LIKE ?`).get(canvasId, `%${CV}%`)).toEqual({ n: 1 });
+    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
+    expect(feed.entries.some((e) => e.entityKind === 'item' && e.entityId === movedId), 'no item row for the item that moved').toBe(false);
+    expect(canvasState().get('k-moved')!.data).toEqual({ item: movedId }); // the document still holds the ID, and only the ID
+    hub.sdb.db.prepare('DELETE FROM vault_items WHERE id = ?').run(movedId);
+  });
+
+  it('the canvas audit rows (creation) name the item and counts only, and after all of it no marker, recovery key or passphrase is in any ordinary table', () => {
+    const rows = JSON.stringify(auditRows(hub, 'savesphere.canvas-created'));
+    expect(rows).toContain(canvasId);
+    expectNoSecrets(rows, 'canvas audit rows');
+    for (const [name, text] of dumpTables(hub.sdb.db, VAULT_TABLES)) expectNoSecrets(text, `savesphere.db.${name}`);
   });
 });

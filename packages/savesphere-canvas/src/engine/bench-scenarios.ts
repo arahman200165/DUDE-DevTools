@@ -3,8 +3,8 @@
  * (which drives the transient drag layer, the scenario the spike's GPU run failed without it).
  *
  * The scenarios are plain data and functions over a small `BenchView` (a `CanvasView` satisfies it), so their pure parts (the paths, the pinch schedule, the summary statistics) are unit-tested and
- * `runBenchScenario` runs against an injected frame driver. Running them in Playwright and Chromium, on the GPU path, against the PD-233 budget is Milestone 995's job (`scripts/canvas-bench.mjs`
- * only prints the scenario list and the budget); nothing here measures a real display.
+ * `runBenchScenario` runs against an injected frame driver. Milestone 995 runs them in headed Chromium on the GPU path against the PD-233 budget (`node scripts/canvas-bench.mjs --run`,
+ * which bundles the real `CanvasView` over a `mixedScene` store and judges each summary with `judgeBenchSummary`); nothing here measures a real display.
  */
 import { translation } from '../geometry.js';
 import type { Bounds, Matrix } from '../types.js';
@@ -42,6 +42,32 @@ export interface BenchScenario {
 
 /** The PD-233 budget: 60 frames per second on desktop (at least 50 on the S25 Ultra), so a frame's work stays within 16.7 ms and no more than a few percent of frames pass 25 ms. */
 export const BENCH_BUDGET = { frameMs: 1000 / 60, droppedFrameMs: 25, maxDroppedPct: 5, elements: 5000 } as const;
+
+/**
+ * What a run must show to PASS on the uncapped main-thread measure (Milestone 995; the display-paced 60 fps of a real display and the S25 Ultra's 50 fps are owed to live passes, because a Remote Desktop host
+ * paces `requestAnimationFrame` at about 31 ms and only the work of a frame is measurable there). `workP95Ms` is the 60 fps frame time, for every scenario; `dragTilesRastered` is how many tiles the
+ * `drag-50-selected` scenario may raster while the selection is dragged (the transient layer exists so the answer is about none); `spikeFailingDragWorkP95Ms` is the work p95 the Milestone 966 spike's GPU run failed
+ * with (47 to 51 ms) and `spikeSoftwareDragWorkP95Ms` the software figure the shipped design is aimed at (12.5 ms).
+ */
+export const BENCH_GATES = {
+  workP95Ms: BENCH_BUDGET.frameMs,
+  dragTilesRastered: 10,
+  spikeFailingDragWorkP95Ms: 47,
+  spikeSoftwareDragWorkP95Ms: 12.5,
+} as const;
+
+export interface BenchJudgement {
+  pass: boolean;
+  failures: string[];
+}
+
+/** Judge one summary against `BENCH_GATES` (pure; the script and the spec both call it). */
+export function judgeBenchSummary(s: Pick<BenchSummary, 'scenario' | 'workMsP95' | 'tilesRastered'>): BenchJudgement {
+  const failures: string[] = [];
+  if (!(s.workMsP95 <= BENCH_GATES.workP95Ms)) failures.push(`${s.scenario}: work p95 ${s.workMsP95} ms is over the ${BENCH_GATES.workP95Ms.toFixed(1)} ms frame budget`);
+  if (s.scenario === 'drag-50-selected' && !(s.tilesRastered <= BENCH_GATES.dragTilesRastered)) failures.push(`${s.scenario}: ${s.tilesRastered} tiles rastered during the drag (the transient layer allows at most ${BENCH_GATES.dragTilesRastered})`);
+  return { pass: failures.length === 0, failures };
+}
 
 // ---- pure paths -----------------------------------------------------------------------------------------------------------------------------------------
 
