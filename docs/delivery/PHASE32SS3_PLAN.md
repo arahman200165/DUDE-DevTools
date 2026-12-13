@@ -123,6 +123,8 @@ This amends PD-156: 32-SS3 adds **`bookmark`** to the closed item-type enum in `
 
 Further types still arrive with the phase that needs them.
 
+*Amended 2026-12-13 (Milestone 1000, [PD-243](PHASE32SS5_PLAN.md), [PD-244](PHASE32SS5_PLAN.md)):* the same rebuild mechanism is used once more in 32-SS5 to add `task`, `journal`, `flashcard`, `person` and `event` (`savesphere.db` 0028, desktop replica version 5, `MOBILE_SCHEMA_VERSION` 6). **`items.type` continues to hold the closed base kind (`note`, `file`, `bookmark`, `canvas`, and now the five new kinds, plus the vault types)**; an owner-defined type is an `item_types` row on base kind `note` and adds no enum value. The `source_meta` column named above is read by a one-time, idempotent promotion job that copies keys matching a property of the item's type into properties; `source_meta` is never deleted (PD-244, Milestone 1007).
+
 ### PD-183 — The inbox: an untriaged flag, with Needs review folded in
 
 This supersedes PD-160's interim list. `items` gains three fields:
@@ -587,6 +589,8 @@ Untrusted parsers run only in the worker pool. OCR, handwriting recognition and 
 
 *Amended 2026-12-10 (Milestone 962, [PD-229](PHASE32SS4_PLAN.md#pd-229--recognition-engines-on-the-hub-tesseract-as-the-default-ocr-the-windows-helper-for-ink-the-cloud-slot-built-empty), [PD-230](PHASE32SS4_PLAN.md#pd-230--ocr-coverage-and-the-backfill)):* **OCR and handwriting recognition are 32-SS4, with local engines** (Tesseract WASM as the default OCR on every Hub host and the Windows ink recognizer on a Windows Hub, English only; the Milestone 964 spike reversed the first ranking of Windows OCR first, PD-229) and a built-but-empty cloud slot; **transcription is 32-SS5, not 32-SS4**. 32-SS4 also **extracts and recognizes note attachments**, which the as-built pipeline did not (only file-item originals were extracted), so a scan added to a note is searchable. A recognition sweep re-queues lost extraction jobs and a backfill clears "awaiting text recognition". DOCX, EPUB and thumbnails still wait for a dated need.
 
+*Amended 2026-12-13 (Milestone 1000, [PD-256](PHASE32SS5_PLAN.md), [PD-254](PHASE32SS5_PLAN.md)):* **transcription is now decided: PD-256 chooses a local whisper.cpp sidecar** (English only, run by the worker pool, opt-in hash-pinned model download) for audio and video attachments of file items and captures, with no bundled `ffmpeg` (a video the sidecar cannot read natively is marked "needs audio extraction"). Transcripts are `transcript` derived artifacts whose text becomes `derived` passages searchable on the Hub and the replicas. PD-254 extends this pipeline and its backfill and sweep jobs to the AI job kinds.
+
 ### PD-199 — New queue kinds, jobs, audit events and settings
 
 **Queue kinds:**
@@ -678,6 +682,8 @@ These stay open and are recorded again at Milestone 924:
 - a desktop vault IPC;
 - purge on the desktop;
 - the bundle warning budget.
+
+*Amended 2026-12-13 (Milestone 1000, [PD-261](PHASE32SS5_PLAN.md), [PD-262](PHASE32SS5_PLAN.md)):* three of these four open items are **carried into 32-SS5 by owner choice** ([PD-261](PHASE32SS5_PLAN.md), a dated PD-140 entry): `FLAG_SECURE` on the Android vault screens (planned Milestone 1042), a desktop vault IPC (1043) and purge on the desktop under the Destructive-Action Contract (1044). The fourth, the bundle warning budget, is handled by [PD-262](PHASE32SS5_PLAN.md): all SS5 UI is lazy, the initial budget is raised from 1.4 MB warn and 1.5 MB error to 1.5 MB and 1.6 MB, and the exit gate fails on more than 40 kB of growth over the 1,390 kB baseline.
 
 New web code (the inbox, the capture box, the import screens) loads lazily under `/savesphere` or behind `@defer`, so the initial bundle does not grow.
 

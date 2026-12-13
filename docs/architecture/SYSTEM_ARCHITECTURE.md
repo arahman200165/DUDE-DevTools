@@ -366,11 +366,15 @@ Do not spend time rewriting mature libraries to reduce dependency count.
 - the Android document scanner is the ML Kit scanner from Google Play services, disclosed (PD-228);
 - the canvas engine is our own, on Yjs and the ink engine, with `rbush` and a fractional-index helper (PD-233).
 
+**Planned for Phase 32-SS5 (Milestone 1000, [PD-242 to PD-267](../delivery/PHASE32SS5_PLAN.md); nothing built, versions pinned at the spike that introduces each):**
+- AI providers sit behind one interface and a broker in `@dude-devtools/savesphere-ai` (PD-252, PD-253): a local OpenAI-compatible adapter and an Anthropic adapter, both on `fetch` with no vendor SDK, replacing the "cloud OCR or handwriting adapter" candidate; the Hub's egress allowlist gains exactly the cloud provider's hostname;
+- the vector index is the already provisioned `sqlite-vec`, with a local ONNX embedding model (spike 1002, PD-255);
+- transcription is a whisper.cpp sidecar (spike 1003, PD-256);
+- flashcards use `ts-fsrs` (PD-250); the formula language, recurrence engine, quick-add parser and `.apkg` reader are in-house; a force-layout library only if spike 1005 prefers one to a port (PD-263);
+- the Android push transport is not planned: reminders use local alarms and no push service (PD-260).
+
 Others are candidates, chosen under this rule when their phase is planned:
-- the vector-index library;
-- transcription engines, and any cloud OCR or handwriting adapter (32-SS5);
-- the `cloudflared` binary;
-- the Android push transport.
+- the `cloudflared` binary.
 
 Each must run where its capability is declared, and none may make a hosted service mandatory.
 

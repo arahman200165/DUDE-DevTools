@@ -136,6 +136,8 @@ PD-239 says these stay open and are recorded again here. None was touched by 32-
 | The desktop and Android inbox views | Open (32-SS3 follow-ups). The inbox is a web and Hub web view; desktop and Android have the capture channels and the replica's inbox fields but no inbox screen | Unscheduled; the owner decides at 32-SS5 planning |
 | Transcription of audio and video | Not started; out of scope for 32-SS4 (PD-140) | 32-SS5 |
 
+*Update 2026-12-13 (Milestone 1000):* the rows above are decided by the 32-SS5 plan and nothing in this table changes retroactively. `FLAG_SECURE` on the Android vault screens, the desktop vault IPC, purge on the desktop and the desktop and Android inbox views are **carried into 32-SS5 by owner choice** as dated PD-140 entries ([PD-261](PHASE32SS5_PLAN.md); planned Milestones 1042, 1043, 1044 and 1022). The bundle warning budget is handled by [PD-262](PHASE32SS5_PLAN.md): the initial budget is raised to 1.5 MB warn and 1.6 MB error with a 40 kB growth ceiling over the 1,390 kB baseline. Transcription of audio and video is decided by [PD-256](PHASE32SS5_PLAN.md) (a local whisper.cpp sidecar, planned Milestone 1030). The cloud recognition slot built empty here is filled through the AI provider interface by [PD-252](PHASE32SS5_PLAN.md) and [PD-253](PHASE32SS5_PLAN.md) (planned Milestones 1025, 1026 and 1031). The physical passes of this phase still gate its closure (PD-237) and are also listed on the 32-SS5 release checklist ([PD-265](PHASE32SS5_PLAN.md)).
+
 ### Deferred decisions and known gaps
 
 These are recorded, not defects, and none gates closure.
@@ -149,6 +151,8 @@ These are recorded, not defects, and none gates closure.
 - **"Edit as ink" for recovered Samsung strokes**, a searchable-PDF export with an OCR text layer, non-English recognition, the `.sdocx` parser and any cloud recognition adapter: out of scope (PD-140), unchanged.
 - **Samsung recovery limits** (Milestone 987): pen colours are not separated, highlighters read as ink, a white-fill erasure removes nothing, clipped pages are not clipped, and a page that mixes a text layer and ink is recovered only below 3 text characters.
 - **Known behaviours pinned by tests:** an unmarked canvas card whose item moved into the vault reads "Item deleted" (only a card marked `vault: true` reads "Vault item"); the Hub accepts a merge past the 10,000-element cap and the client reports it `overLimit`; `check-package-boundaries` aborts on the untracked `packages/sample-data/` folder (no `package.json`), so `npm run build` and the boundary check ran through workarounds that left the folder alone.
+
+*Update 2026-12-13 (Milestone 1000):* the Android "Convert to text" entry, the `handwriting-model-consent` and `image-links-upgraded` client-to-Hub audit path and the Hub-side idempotency key for replica attachment attach are **not** carried into 32-SS5's gate: [PD-261](PHASE32SS5_PLAN.md) keeps them deferred and non-gating and they are recorded again at Milestone 1047 ([PD-267](PHASE32SS5_PLAN.md)). The cloud-adapter and transcription mentions of 32-SS5 in this document are resolved by [PD-252](PHASE32SS5_PLAN.md), [PD-253](PHASE32SS5_PLAN.md) and [PD-256](PHASE32SS5_PLAN.md); the decision text above is kept as recorded.
 
 ### What is not proven
 
@@ -439,6 +443,8 @@ Recognized handwriting is part of the document, not a derived artifact.
 ### PD-229 — Recognition engines on the Hub: Tesseract as the default OCR, the Windows helper for ink; the cloud slot built empty
 
 This amends PD-135 for OCR and handwriting. 32-SS4 picks the **local** engines and builds the provider interface. Whether a cloud adapter is ever used stays a 32-SS5 decision.
+
+*Update 2026-12-13 (Milestone 1000, [PD-252](PHASE32SS5_PLAN.md), [PD-253](PHASE32SS5_PLAN.md)):* the 32-SS5 decision is made: the empty cloud slot is filled through the provider interface and the broker by an Anthropic adapter, with the disclosure, the monthly cap (default zero), the per-item "never send to cloud" flag and the vault exclusion described here (planned Milestone 1031).
 
 *Amended by spike, 2026-12-10 (Milestone 964; [part A](spikes/ss4/recognition/RESULTS_A.md), [part B](spikes/ss4/recognition/RESULTS_B.md)): the data reverses the engine ranking for images, and the decision recorded at Milestone 966 is that **Tesseract is the default OCR engine on every Hub host**, Windows included. `Windows.Media.Ocr` is not used by default and stays a recorded alternative; the Windows helper's job is ink recognition.* The heading, the helper, the Tesseract and the language bullets below are rewritten to match; the measurements behind the decision follow the bullets.
 

@@ -1,6 +1,6 @@
 # SaveSphere Product Specification
 
-This specification describes the planned behavior of SaveSphere, the owner's personal knowledge system inside DUDE. Phases 32-SS1 to 32-SS4 are built (their acceptance documents list the live passes still owed), so capabilities marked 32-SS1, 32-SS2, 32-SS3 and 32-SS4 describe built behavior except where the [SS2](../delivery/PHASE32SS2_PLAN.md#ss2-as-built-summary), [SS3](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary) and [SS4](../delivery/PHASE32SS4_PLAN.md#as-built-summary) as-built summaries record a deviation or a known gap, which win over this text; 32-SS4 is built ([PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md), Milestones 962 to 997) but **its closure is gated on the physical device passes** ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): what its sections describe is built, specced and gated, and not run on a device; 32-SS5 and 32-SS6 are still planned, and the specification states what they must deliver. The phase that delivers each capability is marked inline, for example "(32-SS3)".
+This specification describes the planned behavior of SaveSphere, the owner's personal knowledge system inside DUDE. Phases 32-SS1 to 32-SS4 are built (their acceptance documents list the live passes still owed), so capabilities marked 32-SS1, 32-SS2, 32-SS3 and 32-SS4 describe built behavior except where the [SS2](../delivery/PHASE32SS2_PLAN.md#ss2-as-built-summary), [SS3](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary) and [SS4](../delivery/PHASE32SS4_PLAN.md#as-built-summary) as-built summaries record a deviation or a known gap, which win over this text; 32-SS4 is built ([PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md), Milestones 962 to 997) but **its closure is gated on the physical device passes** ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): what its sections describe is built, specced and gated, and not run on a device; 32-SS5 and 32-SS6 are still planned, and the specification states what they must deliver. 32-SS5 (Structure and Copilot) has its decisions [PD-242 to PD-267](../delivery/PHASE32SS5_PLAN.md) recorded (2026-12-13, Milestone 1000) and nothing in it is built; where a "(32-SS5)" section below differs from that plan, the plan wins. The phase that delivers each capability is marked inline, for example "(32-SS3)".
 
 Read [the master PRD](../DUDE_PRD.md) first. Product direction and invariants live there; the [SaveSphere program decisions](../delivery/PHASE32SS_PLAN.md) govern this program, and this document owns the detailed SaveSphere product contracts within them.
 
@@ -45,7 +45,7 @@ Principles:
 2. **Find anything.** The owner types a few words they remember into SaveSphere search or the command palette and gets matching items, including matches inside PDFs, images, handwriting and transcripts, with the matching passage highlighted (full-text from 32-SS2; recognized text as it arrives in 32-SS3 to 32-SS5). The owner can also ask the Copilot a question and get an answer that cites the items it came from (32-SS5).
 3. **Daily note-taking.** SaveSphere replaces Samsung Notes, Evernote and OneNote: typed rich-text notes (32-SS2), handwritten and hybrid notes with the S Pen or a Windows pen, PDF annotation and infinite canvases (32-SS4).
 4. **Import the past.** The owner imports Samsung Notes PDF exports, Evernote, OneNote, WhatsApp chat exports, Instagram and TikTok data archives, email archives and folders of files and Markdown. Each import is previewed, committed, reported, and safe to re-run without duplicates (32-SS3; per-source details in [Capture and Import](CAPTURE_AND_IMPORT.md)).
-5. **Be reminded of forgotten things.** Due tasks and reminders reach the owner on Home, the shell bell, Android, Windows notifications and a digest email, and SaveSphere resurfaces forgotten but relevant items (32-SS5).
+5. **Be reminded of forgotten things.** Due tasks and reminders reach the owner on Home, the shell bell, Android local notifications, Windows toasts and a content-free digest email, and SaveSphere resurfaces forgotten but relevant items by deterministic rules (32-SS5, [PD-259](../delivery/PHASE32SS5_PLAN.md), [PD-260](../delivery/PHASE32SS5_PLAN.md)).
 6. **Use it from every device the owner has** ([PD-127](../delivery/PHASE32SS_PLAN.md)): the Android phone and Samsung tablet (DUDE's Android app), Windows PCs (the Electron desktop), the Linux laptop (the installed PWA until Phase 39 brings a Linux desktop) and an employer-managed office PC (the web portal in a browser, capturing manually or by forwarding).
 
 ## Surfaces and offline behavior
@@ -53,7 +53,7 @@ Principles:
 ### Surfaces
 
 - **The SaveSphere destination** at `/savesphere` on the desktop, the Hub-served web and the Android app (32-SS2). It is shell exception #15, a top-level destination like Settings and Insights, not a registry tool, and it adds no tool category ([PD-125](../delivery/PHASE32SS_PLAN.md)). On the Hub it is served at `https://<domain>/savesphere/…` on the owner's bare domain ([PD-119](../delivery/PHASE32SS_PLAN.md)); the reference deployment is `abdulssavesphere.com`.
-- **DUDE Home panels.** `/` stays DUDE Home and gains SaveSphere panels: quick capture, the inbox count, a resurfaced item and due reminders (32-SS2; the resurfaced-item and reminder panels show content once 32-SS5 delivers resurfacing and reminders).
+- **DUDE Home panels.** `/` stays DUDE Home and gains SaveSphere panels: quick capture, the inbox count, a resurfaced item and due reminders (32-SS2; the resurfaced-item and reminder panels show content once 32-SS5 delivers resurfacing and reminders, which replaces their placeholders, [PD-259](../delivery/PHASE32SS5_PLAN.md) and [PD-260](../delivery/PHASE32SS5_PLAN.md); 32-SS5 adds Agenda and Cards panels).
 - **Command palette.** A quick-capture command and SaveSphere search are available from the command palette (`Ctrl+K`) ([PD-125](../delivery/PHASE32SS_PLAN.md)).
 - **Android app.** The existing DUDE Android app gains a SaveSphere area (32-SS2), the share target, a home-screen widget and a Quick Settings tile for capture (32-SS3), and native pen ink and document scanning through local Kotlin modules, with PDF viewing and annotation in a locked WebView bundle (32-SS4, [PD-127](../delivery/PHASE32SS_PLAN.md), [PD-222, PD-225 and PD-228](../delivery/PHASE32SS4_PLAN.md)).
 - **Windows desktop.** The Electron desktop hosts the same destination, quick capture, watched folders and the Markdown mirror (32-SS3), and Windows pen ink (32-SS4); Hub web in a browser can also write ink with a pen ([PD-221](../delivery/PHASE32SS4_PLAN.md#pd-221--inking-on-every-pen-capable-surface)).
@@ -90,15 +90,15 @@ Rules that hold on every surface:
 Defined by [PD-128](../delivery/PHASE32SS_PLAN.md).
 
 - **Items (32-SS2).** Every entry is an item with a stable ID, a type, a title, properties, links, optional rich content, attachments, created and modified times, its capture source and its version history. Renaming or moving an item never breaks a link to it.
-- **Types (32-SS5).** Built-in types include note, document, file, bookmark, task, journal entry, flashcard, person and event; the full built-in list is set when 32-SS5 is planned. The owner can define new types. Built-in and owner-defined types are both data, stored the same way; changing a type adds or removes fields on its items without a migration step visible to the owner. Before 32-SS5, items use the built-in types the earlier phases need: note and file in 32-SS2, plus **bookmark** in 32-SS3 ([PD-182](../delivery/PHASE32SS3_PLAN.md)); conversations and email threads are notes.
-- **Properties (32-SS5).** Each type carries typed properties. Kinds include text, number, checkbox, select and multi-select, date and date-time, URL, file, rating, status and link-to-item; the final kind list is set when 32-SS5 is planned.
+- **Types (32-SS5, [PD-243](../delivery/PHASE32SS5_PLAN.md)).** Built-in types are `note`, `file`, `bookmark` and `canvas` (earlier phases) plus task, journal entry, flashcard, person and event; there is no separate document type. The owner can define new types, up to 100, each with a name, an icon, a base kind, an ordered list of properties, an optional Markdown body template and an optional default notebook. Built-in and owner-defined types are both data: every item points at a type row, an owner-defined type is stored on base kind `note`, and built-in types cannot be deleted or have their base kind changed but can gain properties. Deleting an owner type that still has items is refused until they are moved to another type in one undoable bulk revision. Before 32-SS5, items use the built-in types the earlier phases need: note and file in 32-SS2, plus **bookmark** in 32-SS3 ([PD-182](../delivery/PHASE32SS3_PLAN.md)); conversations and email threads are notes.
+- **Properties (32-SS5, [PD-244](../delivery/PHASE32SS5_PLAN.md), [PD-245](../delivery/PHASE32SS5_PLAN.md)).** Each type carries typed properties (up to 64) in eight kinds: text, number, checkbox, date (date or date-time), select, multi-select, URL and relation (links to items, with an optional target type). Formulas and rollups are computed kinds. A **formula** is a single expression in a small typed language with no code execution, checked when saved; a **rollup** aggregates a property over the items a relation points to (count, sum, min, max, average, percent checked, earliest, latest, unique). Computed values are derived, never synced, and shown read-only. Properties are separate from the note body, matched front-matter keys from imports are promoted into them without deleting the original metadata, and their values are searchable. Changing a property's kind is a previewed, undoable two-step action, never silent. The earlier ideas of file, rating and status kinds are not built (a status is a select, and the built-in task has a `status` property).
 - **Notebooks and collections (32-SS2).** Both hold items by reference, so one item can appear in several without duplication. Removing an item from a notebook or collection does not delete it.
 - **Tags (32-SS2).** Free-form labels, with autocomplete and a page per tag.
-- **Links (32-SS2; graph 32-SS5).** Typed links between items, `[[wikilinks]]` with title autocomplete and mentions inside rich text, a backlinks panel on every item, and a graph view (global and per item, filterable) in 32-SS5.
+- **Links (32-SS2; graph 32-SS5).** Typed links between items, `[[wikilinks]]` with title autocomplete and mentions inside rich text, a backlinks panel on every item, and, in 32-SS5 ([PD-251](../delivery/PHASE32SS5_PLAN.md)), a graph view: a local graph in a side panel of the item (depth 1 to 3) and a global graph at `/savesphere/graph` filtered by type, tag, collection and date, rendering at most 5,000 nodes and 20,000 edges with more aggregated into clusters, and a keyboard list and table alternative. Relation properties create links, derived links from AI are drawn dashed and never accepted automatically, the vault is never in the graph, and the global graph is not on Android.
 - **Stable block IDs (32-SS2).** Every block in a rich document carries a stable ID, kept through split, merge and paste, so links, citations, search hits and merges can point at a block.
-- **Tasks and reminders (32-SS5).** Task items and inline checklist tasks with due dates, reminders and recurrence, and Today and Upcoming views.
-- **Journal (32-SS5).** Daily and weekly entries created from owner-editable templates.
-- **Flashcards (32-SS5).** Cards linked back to their source item and block, scheduled with FSRS, with a review session, and Anki import and export.
+- **Tasks and reminders (32-SS5, [PD-247](../delivery/PHASE32SS5_PLAN.md), [PD-248](../delivery/PHASE32SS5_PLAN.md)).** A task is an item with a status (`todo`, `doing`, `done`, `cancelled`), due, start, priority, recurrence, completion time, a parent (one level of subtasks) and a project. Quick add from the capture box and the command palette parses a small English phrase (`tomorrow 5pm`, `every monday`, `!high`) and shows the result before saving. A checklist line in a note can be promoted to a task that links back to its block, and unpromoted checklist lines are never scanned for reminders. Agenda views (Today, Upcoming, Overdue, No date, Done), a Home panel and the bell show them. A recurring task is one item: completing it advances the due date to the next occurrence and logs the completion, with no generated instances. Recurrence is a small RFC 5545 subset (daily, weekly, monthly including "the last Friday", yearly, interval, count, until, and "after completion"), computed in the owner's time zone across DST. Reminders (due, before or custom, on any item) are computed on every client, with snooze, dismiss, quiet hours and a default offset as owner settings.
+- **Journal (32-SS5, [PD-249](../delivery/PHASE32SS5_PLAN.md)).** Daily and, optionally, ISO-week entries created from owner-editable Markdown templates. The entry's ID is deterministic from the owner, kind and local date, so two offline devices that create today's entry merge into one. A "Today" command opens or creates today's entry, with previous and next navigation, a calendar picker and an "On this day" list. Nothing is added to a journal body automatically; a "Today's tasks" block is an optional live item card. The vault has no journal.
+- **Flashcards (32-SS5, [PD-250](../delivery/PHASE32SS5_PLAN.md)).** Basic, reversed and cloze cards (`{{c1::text}}`) linked back to their source item and block, in decks that are ordinary collections. "Make flashcards from this note" is a two-step preview and commit that never uses AI. Scheduling is FSRS (`ts-fsrs`, default parameters) from an append-only review log, with a keyboard review session at `/savesphere/review`, a daily limit, undo of the last rating and offline review on desktop and Android. Anki import (`.apkg` and `.colpkg`) and export (`.apkg`, Markdown or CSV) run through the import framework ([Capture and Import](CAPTURE_AND_IMPORT.md)). "Reset scheduling" is a previewed destructive action. No cards are made from the vault.
 - **Archive and trash (32-SS2).** Archiving hides an item from default views without deleting it. Deleting moves it to the trash ([Preservation, history and portability](#preservation-history-and-portability)).
 
 ## Editing
@@ -172,23 +172,26 @@ On a Windows desktop, an item can be opened in an external application as a watc
 - Bulk actions: select many items, then file, tag, archive or delete them.
 - Snooze hides an item until a chosen date.
 - A repeat capture of the same file content, normalized URL or message bumps the original back into the inbox with a duplicate badge and a "seen again" entry; it never creates a second item ([PD-185](../delivery/PHASE32SS3_PLAN.md)). Exact dedupe and idempotency rules are in [Capture and Import](CAPTURE_AND_IMPORT.md).
-- From 32-SS5, the inbox also holds AI proposals that were not confident enough to apply automatically.
+- From 32-SS5, the inbox also holds AI suggestions (proposals, and "this looks like X" near-duplicate suggestions), and gains a desktop and an Android view with the same triage actions and a "convert to task" action ([PD-257](../delivery/PHASE32SS5_PLAN.md), [PD-261](../delivery/PHASE32SS5_PLAN.md)).
 
 ### Confidence-gated AI organization (32-SS5)
 
-Defined by [PD-134](../delivery/PHASE32SS_PLAN.md). When a capture arrives and an AI provider is configured, AI proposes a title, type, tags, a destination notebook or collection, and links to related items.
+Defined by [PD-134](../delivery/PHASE32SS_PLAN.md) and refined by [PD-257](../delivery/PHASE32SS5_PLAN.md). When a capture arrives, or the owner asks for any item, and an AI provider is enabled for the task, AI proposes a title, type, tags (existing tags first, new ones marked new), a destination notebook, links to related items and, for typed items, property values, each with a confidence and a one-line reason. A proposal never contains body edits.
 
-- A confident proposal is applied automatically and recorded as an undoable revision authored by "AI".
-- A less confident proposal goes to the inbox as a suggestion the owner accepts or rejects.
-- When the owner sets or changes a field, that field is pinned and AI never changes it again.
-- AI never deletes or merges items and never rewrites the owner's own text.
-- The confidence threshold and how it is presented are decided when 32-SS5 is planned.
+- **Suggest first.** By default every proposal lands in the inbox as a suggestion the owner accepts, edits or rejects ("never suggest this tag"); nothing is applied unprompted.
+- **Opt-in auto-apply.** The owner can turn on auto-apply per field kind behind a confidence threshold (default 0.85, range 0.5 to 0.99), only for items still in the inbox state and never for items the owner has edited. An applied proposal is an undoable revision authored by "AI", with its provenance.
+- When the owner sets, changes or rejects a field, that field is pinned and AI never changes it again.
+- AI never deletes or merges items and never rewrites the owner's own text; this is enforced by an allowlisted apply layer, not by prompting.
+- The vault is never organized, and an item marked "never send to cloud" is organized only by a local provider.
 
 ### Views, saved searches and smart collections (32-SS5)
 
-- Any type, notebook or collection can be shown as a saved database view: table, list, kanban, calendar or gallery, with sorting, grouping and filters.
-- A search can be saved and reopened.
-- A smart collection is a collection whose membership is a saved query rather than a hand-picked list.
+Defined by [PD-246](../delivery/PHASE32SS5_PLAN.md).
+
+- Any type, notebook, collection, saved search or all items can be shown as a saved database view: list, table, board (grouped by a select, status or checkbox), calendar (month and week, by a date property) or gallery, with filters, sorting, grouping and chosen properties, 200 rows a page. Table cells edit in place by property kind, a board or calendar drag is an undoable property edit, and formula and rollup values show read-only. The vault is never a source.
+- A search (text plus filters) can be saved by name, appears in the sidebar and the command palette, and re-runs on open.
+- A smart collection is a collection whose membership is a saved query rather than a hand-picked list. It is evaluated when read, is read-only as a membership list, and can be frozen into a normal collection by a bulk, undoable, two-step action.
+- Views and saved searches also run on the desktop and Android replicas; a view that needs vector search is Hub-only and says so.
 
 ## Search and the Personal Knowledge Copilot
 
@@ -196,40 +199,45 @@ Defined by [PD-136](../delivery/PHASE32SS_PLAN.md) and [PD-135](../delivery/PHAS
 
 ### What is indexed
 
-Titles, rich text, properties, tags and metadata from 32-SS2; extracted text of attachments, OCR of images and scans, and transcripts of audio and video as the processing pipeline delivers them (32-SS3 extracts text layers, readable HTML, email and plain text; OCR, including the images attached to notes and scanned pages, from 32-SS4; transcripts from 32-SS5); recognized handwriting and PDF annotations from 32-SS4, on the Hub and, as derived text, on the desktop and Android replicas ([PD-230 and PD-232](../delivery/PHASE32SS4_PLAN.md)). Vault content is never indexed ([The vault](#the-vault)). **Decided for 32-SS4 ([PD-229](../delivery/PHASE32SS4_PLAN.md#pd-229--recognition-engines-on-the-hub-tesseract-as-the-default-ocr-the-windows-helper-for-ink-the-cloud-slot-built-empty)):** OCR and handwriting recognition use local engines (Tesseract as the default OCR on every Hub host, the Windows ink recognizer for ink when the Hub runs on Windows; amended by the Milestone 964 spike, 2026-12-10), English only, and the cloud provider is built as an empty slot. The transcription engine and whether any engine runs in the cloud are decided when 32-SS5 is planned.
+Titles, rich text, properties, tags and metadata from 32-SS2; extracted text of attachments, OCR of images and scans, and transcripts of audio and video as the processing pipeline delivers them (32-SS3 extracts text layers, readable HTML, email and plain text; OCR, including the images attached to notes and scanned pages, from 32-SS4; transcripts from 32-SS5); recognized handwriting and PDF annotations from 32-SS4, on the Hub and, as derived text, on the desktop and Android replicas ([PD-230 and PD-232](../delivery/PHASE32SS4_PLAN.md)). Vault content is never indexed ([The vault](#the-vault)). **Decided for 32-SS4 ([PD-229](../delivery/PHASE32SS4_PLAN.md#pd-229--recognition-engines-on-the-hub-tesseract-as-the-default-ocr-the-windows-helper-for-ink-the-cloud-slot-built-empty)):** OCR and handwriting recognition use local engines (Tesseract as the default OCR on every Hub host, the Windows ink recognizer for ink when the Hub runs on Windows; amended by the Milestone 964 spike, 2026-12-10), English only, and the cloud provider is built as an empty slot. **Decided for 32-SS5 ([PD-255](../delivery/PHASE32SS5_PLAN.md), [PD-256](../delivery/PHASE32SS5_PLAN.md)):** transcripts come from a local whisper.cpp sidecar (English, audio files and the audio tracks of containers it reads natively, with a transcript passage per timestamped segment so a hit jumps to the moment), and a local embedding model gives semantic search with no provider; a cloud slot for either is optional and goes through the broker.
 
 ### Search
 
 - Full-text search (32-SS2) with exact phrases, filters (type, tag, notebook, date and property) and highlighted snippets. A hit opens at the matching block or page.
-- Hybrid search (32-SS5) adds vector similarity and link traversal to full-text matching.
+- Hybrid search (32-SS5, [PD-255](../delivery/PHASE32SS5_PLAN.md)) fuses full-text and vector similarity by reciprocal rank fusion and promotes results linked from a top hit by a bounded amount. It is Hub-only: the replicas keep full-text search, and without vectors (no model yet, a backfill still running) results fall back to full-text and say so in the header. The vault is not searched, and a result never includes a block the caller could not already read.
 - Search is available from the SaveSphere destination and the command palette.
 
 ### Copilot (32-SS5)
 
-- **Questions with citations.** The owner asks questions about their own content ("what have I saved about X", "where did I see Y", "what did I decide about Z"). Answers name the source items and blocks. Every citation is checked against what was actually retrieved, and an unverifiable citation is dropped rather than shown.
-- **Summaries** of an item, a notebook or a search result. A summary is stored as a derived artifact and never replaces the original.
-- **Related items and suggested links** for the item the owner is looking at.
+Defined by [PD-258](../delivery/PHASE32SS5_PLAN.md).
+
+- **An Ask panel with saved threads.** The Ask panel at `/savesphere/ask`, a side panel on any item ("Ask about this item") and a command-palette entry are on Hub web and Electron (Android through its WebView host) and need a Hub and a chat provider; without one the panel explains how to add one. The owner narrows a question by notebook, collection, type, date range or "only this item and its links". A conversation is a thread that stores messages and the cited item and block IDs (never copies of passages), is Hub-only and never synced, and is deletable one at a time or all at once; threads stay out of exports unless the owner chooses "Include Copilot threads" (off by default).
+- **Questions with citations.** The owner asks questions about their own content ("what have I saved about X", "where did I see Y", "what did I decide about Z"). Answers name the source items and blocks. Every citation is checked against what was actually retrieved and against the cited passage, an unverifiable citation is dropped rather than shown, a claim without support is flagged "unsupported", and an answer with no valid citation is labeled as general knowledge rather than as from the owner's notes. Answers render as sanitized text and a closed Markdown subset, with links only to SaveSphere items.
+- **Summaries** of an item, a notebook or a collection. A summary is stored as a derived artifact with its provenance and a "Stale" marker when the source changes, is shown apart from the owner's text and never replaces the original or enters the body.
+- **Related items** for the item the owner is looking at: vector similarity plus link traversal, with no model call. AI-suggested links appear only as dashed derived links the owner accepts or ignores.
 - **Resurfacing** of forgotten but relevant items ([Reminders and resurfacing delivery](#reminders-and-resurfacing-delivery)).
 
 ### Safety, disclosure and cost
 
 - Captured content is passed to models as delimited data, never as instructions. The Copilot has no tools that write, fetch, send or open the vault, so injected text in a captured page can at worst produce a wrong answer or a rejectable proposal.
-- Every AI task discloses what it sends and to which provider.
-- The owner sets a spend cap, and usage is tracked.
-- The vault is excluded unless the owner explicitly allows a specific item.
-- With no AI provider configured, capture, editing, organization by hand and full-text search all keep working; AI-only features show as unavailable.
-- Which providers are used, and whether embeddings and transcription run locally or in the cloud, is deliberately deferred to 32-SS5 planning. OCR and handwriting recognition run locally from 32-SS4; its cloud provider slot is built empty, with a per-item "never send to cloud" flag and the vault always excluded ([PD-229](../delivery/PHASE32SS4_PLAN.md)), and a cloud adapter is a 32-SS5 decision.
+- Every AI task is off until the owner enables it, and discloses what it sends and to which provider before a cloud task is enabled and per Copilot question; every call leaves a disclosure record and a usage ledger row that never hold content ([PD-252](../delivery/PHASE32SS5_PLAN.md)).
+- The owner sets a monthly spend cap for cloud providers, and usage is tracked. The cap defaults to zero, so no cloud call is possible until the owner sets one, and a call that would exceed the cap is refused.
+- The vault is always excluded from AI ([PD-264](../delivery/PHASE32SS5_PLAN.md), which supersedes the earlier "unless the owner explicitly allows a specific item"). An item marked "never send to cloud" is never sent to a cloud provider.
+- With no AI provider configured, capture, editing, organization by hand, structure (types, properties, views, tasks, journal, flashcards) and full-text search all keep working; AI-only features show as unavailable.
+- **Providers (decided in 32-SS5, [PD-252](../delivery/PHASE32SS5_PLAN.md), [PD-253](../delivery/PHASE32SS5_PLAN.md), [PD-255](../delivery/PHASE32SS5_PLAN.md), [PD-256](../delivery/PHASE32SS5_PLAN.md)):** a local OpenAI-compatible endpoint (Ollama, LM Studio, loopback or private-network addresses only unless the owner confirms a named host) and Anthropic cloud with an owner-supplied key kept as a Hub secret. Embeddings and transcription run locally by default, so semantic search and transcripts need no provider. OCR and handwriting recognition run locally from 32-SS4; its cloud recognition slot is filled in 32-SS5 through the same broker, with the per-item "never send to cloud" flag and the vault always excluded ([PD-229](../delivery/PHASE32SS4_PLAN.md)).
 
 ## Reminders and resurfacing delivery
 
-Defined by [PD-137](../delivery/PHASE32SS_PLAN.md) (32-SS5). Due reminders, resurfaced items and digests reach the owner through:
+Defined by [PD-137](../delivery/PHASE32SS_PLAN.md) and refined by [PD-259](../delivery/PHASE32SS5_PLAN.md) and [PD-260](../delivery/PHASE32SS5_PLAN.md) (32-SS5). Due reminders, resurfaced items and digests reach the owner through:
 
-- a SaveSphere panel on DUDE Home and the existing shell bell;
-- Android push notifications;
-- a daily or weekly email digest;
-- Windows desktop notifications, through the existing desktop notification path.
+- a SaveSphere panel on DUDE Home and the existing shell bell, on every client;
+- Windows toasts on desktop, through the existing desktop notification path, while the Agent is running;
+- Android local notifications scheduled on the device by alarms from synced reminder data (nothing syncs in the background);
+- a daily or weekly email digest (default off), sent through the owner's own connected Gmail or Microsoft 365 account with a new send scope the owner grants explicitly; an IMAP-only connection cannot send.
 
-Notification payloads carry no item content. The Android push transport and the outbound email path are decided when 32-SS5 is planned.
+There is no push service (no FCM, no third-party relay), no SMS and no channel that carries item content. Every payload carries only a count and a deep link by ID, with no titles or excerpts; showing titles is not built in 32-SS5. The vault never produces a reminder. The owner sets preferences per channel and kind (task, reminder, review, cards), quiet hours, a snooze default and a global "pause all notifications".
+
+**Resurfacing** is deterministic first: the Resurfaced Home panel and the Review list are filled by rules (items not opened for N days, "On this day", items linked from today's journal or open tasks, due and overdue reminders, flashcards due), each with an owner toggle and a daily cap, and the owner can dismiss, snooze or "never resurface this". It runs on every client from replicated data; AI only re-ranks the candidates when a provider is enabled, and nothing is invented by a model. The panels show a reason when empty.
 
 ## Preservation, history and portability
 
@@ -259,7 +267,7 @@ Defined by [PD-138](../delivery/PHASE32SS_PLAN.md) (32-SS2).
 - The vault holds sensitive notes and files, plus structured records such as credentials and ID documents, with copy-to-clipboard for their fields.
 - It is encrypted at rest on the Hub with its own key, separate from the backup passphrase and from the canonical database.
 - Opening the vault requires step-up, and it locks again when idle.
-- Vault content is excluded from AI (unless the owner explicitly allows a specific item for AI), from OCR and indexing, from the Markdown mirror, from export unless explicitly included, from ingest tokens and from sharing.
+- Vault content is excluded from AI (always, with no per-item allowance, [PD-264](../delivery/PHASE32SS5_PLAN.md)), from views, formulas, the graph, embeddings, transcription, the Copilot, reminders and notifications, from OCR and indexing, from the Markdown mirror, from export unless explicitly included, from ingest tokens and from sharing.
 - It is not a browser-autofill password manager.
 - It is not end-to-end encrypted; end-to-end encrypted sync remains Phase 82.
 - How the vault is found and navigated while unlocked, given that its content is not indexed, is decided when 32-SS2 is planned.
@@ -291,7 +299,7 @@ Out of scope unless a later dated decision reverses it:
 - AI that deletes, merges or rewrites the owner's text;
 - an importer from the discarded SaveSphere codebase.
 
-The discarded SaveSphere specification also described capabilities that no planned phase includes: rule-based automations, calendar, GitHub, RSS and Jira integrations, formula, lookup and rollup properties, a text query language, separate workspaces and starter-workspace templates. They are not decided out of scope, but they are not planned either; each would need its own dated decision under PD-140. A web clipper is the exception: it is a roadmap item of the [Phase 38 browser extension](../delivery/ROADMAP.md#phase-38), not part of the SaveSphere phases.
+The discarded SaveSphere specification also described capabilities that no planned phase includes: rule-based automations, calendar, GitHub, RSS and Jira integrations, lookup properties, a text query language, separate workspaces and starter-workspace templates. They are not decided out of scope, but they are not planned either; each would need its own dated decision under PD-140. (Formulas and rollups were in this list and entered scope for 32-SS5 by a dated PD-140 entry, [PD-245](../delivery/PHASE32SS5_PLAN.md); the rest of the list is unchanged.) A web clipper is the exception: it is a roadmap item of the [Phase 38 browser extension](../delivery/ROADMAP.md#phase-38), not part of the SaveSphere phases.
 
 Messaging and social sources (WhatsApp, Instagram, TikTok) are captured only through the Android share sheet and their official data exports ([PD-132](../delivery/PHASE32SS_PLAN.md)). Connecting an employer's Microsoft 365 tenant is an opt-in mode used only when the employer permits it ([PD-127](../delivery/PHASE32SS_PLAN.md)).
 
@@ -303,10 +311,10 @@ The first SaveSphere release gate closes at the end of 32-SS5 ([PD-117](../deliv
 - **No duplicates on retry.** Retried captures and re-run imports never create duplicate items.
 - **Originals preserved.** Every original is retrievable byte for byte after capture, import, editing, annotation, AI processing, backup and restore.
 - **Search finds recognized text.** Content that exists only in handwriting, OCR of images and scans, or transcripts is found by search.
-- **Citations are real.** Every Copilot citation points at an item and block that was actually retrieved.
-- **The vault never leaks.** Vault content never reaches AI (without explicit per-item consent), indexes, the mirror, ingest tokens, sharing or an export that did not explicitly include it.
+- **Citations are real.** Every Copilot citation points at an item and block that was actually retrieved, and fabricated, cross-item and unsupported citations are dropped or flagged ([PD-265](../delivery/PHASE32SS5_PLAN.md)).
+- **The vault never leaks.** Vault content never reaches AI, embeddings, indexes, the mirror, ingest tokens, sharing or an export that did not explicitly include it.
 - **Restore works.** Restoring a version, restoring from trash and restoring a backup onto a Hub all bring back exactly what was saved.
-- **AI stays within its limits.** AI changes are undoable revisions, pinned fields are never changed, and AI never deletes, merges or rewrites the owner's text; with no provider configured, SaveSphere still works.
+- **AI stays within its limits.** AI changes are undoable revisions, suggest-first is the default, pinned fields are never changed, and AI never deletes, merges or rewrites the owner's text; with no provider configured, SaveSphere still works.
 - **Sign-in gating holds.** No SaveSphere content is reachable on the owner's domain without a session, except through a public link the owner created.
 
 The formal checklist is the [SaveSphere First Release Definition of Done](../delivery/QUALITY_AND_RELEASE.md#savesphere-first-release-definition-of-done--all-planned). Performance targets are measured and recorded during each phase.

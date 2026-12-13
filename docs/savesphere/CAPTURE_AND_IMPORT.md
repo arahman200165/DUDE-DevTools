@@ -1,6 +1,6 @@
 # SaveSphere Capture and Import
 
-Status: built. Phase 32-SS3 closed at Milestone 924 on 2026-12-12 with its real-export runs and live passes owed ([plan and as-built summary](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary), [acceptance](../delivery/PHASE32SS3_ACCEPTANCE.md)). The capture channels, the inbox, the import framework with its ten importers, the mirror and the external editor described below are built and covered by automated suites; none has been run against a real phone, Cloudflare, Google, Microsoft or IMAP account, a packaged desktop build or one of the owner's real exports, and this document does not claim that any has. OCR, handwriting recognition, the Android document scanner and the Samsung Notes fidelity pass shipped in [Phase 32-SS4](../delivery/PHASE32SS4_PLAN.md), which is built at Milestone 997 with its closure gated on the physical passes ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): its decisions (PD-217 to PD-239, Milestone 962) are recorded in [Decided in 32-SS4](#decided-in-32-ss4-pd-217pd-239) below and nothing there is built yet. Where this document and an as-built entry in the 32-SS3 plan differ, the entry wins.
+Status: built. Phase 32-SS3 closed at Milestone 924 on 2026-12-12 with its real-export runs and live passes owed ([plan and as-built summary](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary), [acceptance](../delivery/PHASE32SS3_ACCEPTANCE.md)). The capture channels, the inbox, the import framework with its ten importers, the mirror and the external editor described below are built and covered by automated suites; none has been run against a real phone, Cloudflare, Google, Microsoft or IMAP account, a packaged desktop build or one of the owner's real exports, and this document does not claim that any has. OCR, handwriting recognition, the Android document scanner and the Samsung Notes fidelity pass shipped in [Phase 32-SS4](../delivery/PHASE32SS4_PLAN.md), which is built at Milestone 997 with its closure gated on the physical passes ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): its decisions (PD-217 to PD-239, Milestone 962) are recorded in [Decided in 32-SS4](#decided-in-32-ss4-pd-217pd-239) below and nothing there is built yet. [Phase 32-SS5](../delivery/PHASE32SS5_PLAN.md) is planned, with its decisions (PD-242 to PD-267) recorded on 2026-12-13 at Milestone 1000; the parts that touch capture and import (the `.apkg` importer and exporter, the `source_meta` promotion, near-duplicate and AI inbox suggestions, the desktop and Android inbox) are in [Decided in 32-SS5](#decided-in-32-ss5-pd-242pd-267) below, and nothing there is built. Where this document and an as-built entry in the 32-SS3 plan differ, the entry wins.
 
 Read [the master PRD](../DUDE_PRD.md) first. The [SaveSphere program decisions](../delivery/PHASE32SS_PLAN.md) (PD-116 to PD-140) and the [32-SS3 decisions](../delivery/PHASE32SS3_PLAN.md) (PD-181 to PD-204) govern this document; where the two differ, the decisions win, and a 32-SS3 decision refines the program decision it cites. This document covers how content gets into SaveSphere: the capture channels, the per-source paths for the owner's existing data, the shared import framework, deduplication, and the security rules for everything that arrives from outside.
 
@@ -43,10 +43,22 @@ Milestone 962 recorded these decisions on 2026-12-10 after owner Q&A, and Milest
 - **Images become blocks** (PD-223). Pasting or dropping an image into a note creates an attachment and an `image` node, and an owner-triggered "Show linked images inline" action, previewed first, upgrades the `[image: name]` links that capture and importers wrote (PD-182) to `image` nodes when the link resolves to an attachment of the same item.
 - **Out of scope** (PD-140): transcription of audio and video stays 32-SS5, languages other than English, a searchable-PDF export with an invisible text layer, and annotation of DOCX, EPUB or standalone image items.
 
+## Decided in 32-SS5 (PD-242..PD-267)
+
+Milestone 1000 recorded these decisions on 2026-12-13 after owner Q&A; nothing below is built ([Phase 32-SS5 plan](../delivery/PHASE32SS5_PLAN.md), Milestones 1000 to 1047). Where an as-built entry in that plan later contradicts a decision as worded here, the entry wins. Only the decisions that touch capture, import and the inbox are listed; types, properties, tasks, the AI broker and the Copilot are in the [product specification](SAVESPHERE_PRODUCT_SPEC.md) and the [architecture](SAVESPHERE_ARCHITECTURE.md).
+
+- **`.apkg` and `.colpkg` import** (PD-250) runs through the stage, preview, commit and report framework of PD-197, as an importer beside the ten of 32-SS3; see [Anki decks](#anki-decks-32-ss5). The Anki export is a portability channel out ([Portability channels out](#portability-channels-out)).
+- **`source_meta` promotion** (PD-244). The `source_meta` JSON that SS3 importers and captures wrote (front-matter keys, import metadata) is read by a one-time, idempotent promotion job once properties exist: keys that match a property of the item's type are copied into properties, the rest stay in `source_meta` and are shown read-only under the item, and the job never deletes `source_meta`. Property values are validated on every write path, including import.
+- **Near-duplicate suggestions and AI inbox suggestions** (PD-257). With an AI provider enabled for organization, a capture gets a **proposal** (title, type, tags, destination notebook, related links and property values, each with a confidence and a reason) that lands in the inbox as a **suggestion**: accept, edit, reject or "never suggest this tag". Suggest-first is the default. Auto-apply is opt-in per field kind behind a threshold (default 0.85) and only for items still in the inbox state, as an undoable revision authored by "AI". A near-duplicate is a suggestion "this looks like X" with a diff and the existing merge-by-hand flow; the AI never merges, and exact dedupe (PD-185) is unchanged. The vault is never organized, and an item marked "never send to cloud" is organized only by a local provider.
+- **Transcription** (PD-256). Audio and video attachments of `file` items and captures are transcribed by a local whisper.cpp sidecar on the pipeline's job queue, with no bundled `ffmpeg`; other video is marked "needs audio extraction" and is not transcribed (which containers qualify is pending spike 1003).
+- **The inbox on desktop and Android** (PD-261). Electron and the Android app gain an inbox screen with the SS3 triage actions (file, snooze, archive, trash, tag, and a new "convert to task") and the PD-257 suggestions, reading from the replica and queueing offline actions through the existing outbox.
+- **Out of scope** (PD-140): AI that deletes, merges or rewrites owner text, `.ics` import and export and calendar sync, and recognition and transcription languages other than English.
+
 ## Contents
 
 - [As built in 32-SS3](#as-built-in-32-ss3-pd-181pd-204)
 - [Decided in 32-SS4](#decided-in-32-ss4-pd-217pd-239)
+- [Decided in 32-SS5](#decided-in-32-ss5-pd-242pd-267)
 - [Principles](#principles)
 - [Capture channels](#capture-channels)
 - [Per-source catalog](#per-source-catalog)
@@ -63,7 +75,7 @@ Milestone 962 recorded these decisions on 2026-12-10 after owner Q&A, and Milest
 - **Provenance is recorded.** Every capture records its channel, the device or account it came from, the time it was made on the client and the time the Hub received it, and the source URL or source identifier where one exists.
 - **Originals are kept.** The captured file, message or archive is stored unchanged in the content-addressed blob store ([PD-118](../delivery/PHASE32SS_PLAN.md)). Extracted text, OCR, recognized handwriting, transcripts and thumbnails sit alongside it and never replace it ([PD-130](../delivery/PHASE32SS_PLAN.md)).
 - **Official channels only.** Messaging and social sources are reached only through the Android share sheet and the services' own data exports ([PD-132](../delivery/PHASE32SS_PLAN.md)). SaveSphere never scrapes, never uses unofficial or reverse-engineered APIs, never automates the owner's accounts and never reads notifications ([PD-140](../delivery/PHASE32SS_PLAN.md)). Mail and Microsoft sources use their documented APIs with the owner's own grant.
-- **Captures land in the inbox.** Every capture from any channel lands in the inbox with `inbox_at` set ([PD-183](../delivery/PHASE32SS3_PLAN.md)). Items the owner creates inside the app skip it, and so do imported items, which land in a review collection with one inbox entry linking to the report ([PD-197](../delivery/PHASE32SS3_PLAN.md)). From 32-SS5, AI organization may file a capture when it is confident enough, as an undoable revision authored by "AI" ([PD-134](../delivery/PHASE32SS_PLAN.md)); until then, and with no AI provider configured, everything goes to the inbox ([PD-135](../delivery/PHASE32SS_PLAN.md)).
+- **Captures land in the inbox.** Every capture from any channel lands in the inbox with `inbox_at` set ([PD-183](../delivery/PHASE32SS3_PLAN.md)). Items the owner creates inside the app skip it, and so do imported items, which land in a review collection with one inbox entry linking to the report ([PD-197](../delivery/PHASE32SS3_PLAN.md)). From 32-SS5, AI organization proposes a filing as an inbox suggestion by default, and applies it itself only where the owner has opted in per field kind behind a confidence threshold (default 0.85), as an undoable revision authored by "AI" ([PD-134](../delivery/PHASE32SS_PLAN.md), [PD-257](../delivery/PHASE32SS5_PLAN.md)); until then, and with no AI provider configured, everything goes to the inbox ([PD-135](../delivery/PHASE32SS_PLAN.md)).
 - **The vault is never an automatic destination.** No automatic channel (quick capture, share, ingest token, mail polling, watched folder, importer, AI filing) writes into the vault, and the vault-leak suite has a case for each channel ([PD-184](../delivery/PHASE32SS3_PLAN.md)). Content reaches the vault only when the owner explicitly files it there from an unlocked session ([PD-138](../delivery/PHASE32SS_PLAN.md)).
 
 ## Capture channels
@@ -202,9 +214,20 @@ Each subsection covers one of the owner's real sources. Third-party export forma
 
 - **Ongoing capture.** Watched folders on each desktop (see [Capture channels](#capture-channels)) and drag-and-drop or upload anywhere.
 - **Historical import.** Bulk import of a folder or zip from any of the owner's desktops and laptops. The folder structure maps to collections; `.md` files become notes and every other file becomes a file item, with text extracted for search from PDF text layers, HTML, email, Markdown, plain text and code. DOCX and EPUB extraction and thumbnails are deferred ([PD-198](../delivery/PHASE32SS3_PLAN.md)); OCR arrives in 32-SS4.
-- **Markdown folders.** Front matter goes into tags, title and a `source_meta` column (it becomes properties when 32-SS5 delivers them), `[[wikilinks]]` and relative links become links, and referenced files become attachments, so a folder written by Obsidian or VS Code arrives connected.
+- **Markdown folders.** Front matter goes into tags, title and a `source_meta` column (matching keys are promoted into properties by an idempotent job when 32-SS5 delivers them, PD-244), `[[wikilinks]]` and relative links become links, and referenced files become attachments, so a folder written by Obsidian or VS Code arrives connected.
 - **Preserved.** File names, folder paths, modification times and content hashes.
 - **Phase.** 32-SS3.
+
+### Anki decks (32-SS5)
+
+Decided in [PD-250](../delivery/PHASE32SS5_PLAN.md); not built.
+
+- **Ongoing capture.** None: cards are made in SaveSphere ("Make flashcards from this note") or imported.
+- **Historical import.** `.apkg` and `.colpkg` files go through the import framework (stage, preview, commit, report). Basic, reversed and cloze note types map to flashcard items; other note types are imported as basic cards with a report line. Review history is mapped to the card review log where the schema allows, and otherwise the cards start new. Media is imported as attachments. The deck becomes a deck collection.
+- **Hostile input.** The parser (the SS3 zip and SQLite readers) never executes Anki templates or scripts and never renders card HTML; fields are sanitized to Markdown. Limits: 200 MB compressed, 500 MB expanded, 50,000 notes and 10,000 media files, no path outside the staging directory, and nothing written before commit. An archive with a newer schema, a malformed `media` map or a zip bomb is refused within those limits.
+- **Export.** A deck exports to `.apkg` (basic, reversed and cloze, media and the review history as Anki revlog) and to a plain Markdown or CSV list; the exporter is round-trip tested through the importer, and opening the file in real Anki desktop is an owed pass.
+- **Vault.** Cards are never created from the vault.
+- **Phase.** 32-SS5 (Milestone 1019; the hostile-archive corpus is proved at spike 1005).
 
 ### Browser bookmarks and web pages
 
@@ -214,7 +237,7 @@ Each subsection covers one of the owner's real sources. Third-party export forma
 
 ## The import framework
 
-Every importer uses one framework ([PD-132](../delivery/PHASE32SS_PLAN.md), [PD-197](../delivery/PHASE32SS3_PLAN.md)). The ten importers are Samsung Notes PDF, Evernote ENEX, OneNote through Graph, WhatsApp, Teams, Instagram, TikTok, mbox and eml, folders of files and Markdown, and browser bookmarks. Nothing reaches the owner's knowledge base until the owner commits.
+Every importer uses one framework ([PD-132](../delivery/PHASE32SS_PLAN.md), [PD-197](../delivery/PHASE32SS3_PLAN.md)). The ten importers are Samsung Notes PDF, Evernote ENEX, OneNote through Graph, WhatsApp, Teams, Instagram, TikTok, mbox and eml, folders of files and Markdown, and browser bookmarks; 32-SS5 adds an Anki `.apkg` importer through the same framework (PD-250, [Anki decks](#anki-decks-32-ss5)). Nothing reaches the owner's knowledge base until the owner commits.
 
 1. **Upload and stage.** The export archive or files are uploaded with resumable chunked uploads (or a desktop folder pick that uploads its files), or fetched through Graph for OneNote and Teams. An import record is created for this run.
 2. **Parse in the background.** A memory-limited worker job (`import.parse`) on the Hub's durable queue parses the source into staging tables, a staging set of items, attachments, tags and links, with progress shown on the jobs view.
@@ -235,7 +258,7 @@ Rules that apply to every importer:
 ## Deduplication
 
 - **Exact duplicates** are detected at capture and import time by content hash (the blob store's SHA-256), normalized URL (scheme and host lowercased, default ports, fragments and a closed list of tracking parameters such as `utm_*`, `fbclid`, `gclid` and `igsh` removed, known short links resolved to their final URL), Message-ID for mail, and source ID for importers ([PD-185](../delivery/PHASE32SS3_PLAN.md)). The same idempotency key is a retry and returns the first receipt. A different key with the same dedupe key creates **no new item**: the Hub records the new channel, source and time on the original, puts the original back in the inbox with reason `duplicate` and a "Duplicate of an existing item" badge, and appends any text the new capture carries as a dated "Captured again" block.
-- **Near-duplicate suggestions** (the same article from two URLs, a reworded note, a re-exported PDF) come from AI in [Phase 32-SS5](../delivery/ROADMAP.md#phase-32-ss5) and appear as inbox suggestions.
+- **Near-duplicate suggestions** (the same article from two URLs, a reworded note, a re-exported PDF) come from AI in [Phase 32-SS5](../delivery/PHASE32SS5_PLAN.md) and appear as inbox suggestions ("this looks like X", with a diff and the existing merge-by-hand flow; [PD-257](../delivery/PHASE32SS5_PLAN.md)). They need an enabled AI provider and are never applied automatically.
 - **Nothing is merged automatically.** AI never deletes or merges items ([PD-134](../delivery/PHASE32SS_PLAN.md)); the owner decides what to do with a flagged duplicate.
 
 ## Inbox and triage
@@ -244,17 +267,19 @@ Decided in [PD-183](../delivery/PHASE32SS3_PLAN.md). The inbox is an untriaged f
 
 - **What enters.** Every capture from any channel; conflict copies and deleted-edit items (reason `needs-review`, folded in from the interim Needs review list); an original that a duplicate capture bumped. Items the owner creates in the app and imported items do not.
 - **How an item leaves.** Filing it into a notebook, adding a tag, archiving, trashing or pressing **Done** clears the flag; every action has a bulk form. Snooze hides an item until a date, and the filter applies it when the inbox is listed.
-- **The view.** Newest first, with filters on source channel, type and date, tabs **All**, **Duplicates** and **Needs review**, and a **Waiting to upload** section for captures still in a local queue. From 32-SS5 it also shows AI suggestions to accept or reject ([PD-134](../delivery/PHASE32SS_PLAN.md)); an owner's choice pins that field against later AI changes.
+- **The view.** Newest first, with filters on source channel, type and date, tabs **All**, **Duplicates** and **Needs review**, and a **Waiting to upload** section for captures still in a local queue. From 32-SS5 it also shows AI suggestions to accept, edit or reject ([PD-134](../delivery/PHASE32SS_PLAN.md), [PD-257](../delivery/PHASE32SS5_PLAN.md)); an owner's choice pins that field against later AI changes. The desktop and Android clients get their own inbox view with the same triage actions and a "convert to task" action ([PD-261](../delivery/PHASE32SS5_PLAN.md)).
 - **Replicas.** `inbox_at` and `snoozed_until` are last-writer-wins metadata, so desktop and Android can triage offline.
 
 The inbox count and a Quick capture panel appear on DUDE Home ([PD-125](../delivery/PHASE32SS_PLAN.md)). The [SaveSphere product specification](SAVESPHERE_PRODUCT_SPEC.md) has the full triage behavior.
 
 ## Portability channels out
 
-Capture brings content in; two channels take it back out in open form ([PD-133](../delivery/PHASE32SS_PLAN.md)):
+Capture brings content in; two channels take it back out in open form ([PD-133](../delivery/PHASE32SS_PLAN.md)), and 32-SS5 adds a third for flashcard decks:
 
 - **Markdown mirror.** A desktop can mirror chosen notebooks (or all of them) into a folder the owner chooses, as Markdown with front matter plus the original attachments, with the engine in Electron main so it works offline ([PD-195](../delivery/PHASE32SS3_PLAN.md)). Edits made in Obsidian or VS Code come back as new versions through a three-way merge; conflicts produce conflict files and never overwrite. A file deleted on disk moves its item to the SaveSphere trash, and a trashed item sends its file to the Windows Recycle Bin. Mirror writes run under a standing authorization the owner grants per folder, as required by the [Destructive-Action Contract](../architecture/SECURITY_ARCHITECTURE.md#destructive-action-contract), and the mirror never deletes outside its folder. The Linux laptop gets no mirror before Phase 39 ([PD-127](../delivery/PHASE32SS_PLAN.md)). The mirror never contains vault content.
 - **External-editor round-trip.** On Windows desktops, **Open in external editor** writes a Markdown copy to a DUDE-owned temporary folder, opens it in the default application and brings each save back as a new version through the mirror's merge path; the session ends when the item is closed or after 24 hours idle ([PD-196](../delivery/PHASE32SS3_PLAN.md)). The Android `ACTION_EDIT` half of [PD-133](../delivery/PHASE32SS_PLAN.md) moved out of 32-SS3 by a dated PD-140 entry.
+
+- **Anki export (32-SS5, [PD-250](../delivery/PHASE32SS5_PLAN.md)).** A deck exports to `.apkg` or to a Markdown or CSV list, described under [Anki decks](#anki-decks-32-ss5).
 
 The [SaveSphere architecture](SAVESPHERE_ARCHITECTURE.md) defines the mirror's file layout, change detection and conflict semantics. The full export is described in the [SaveSphere product specification](SAVESPHERE_PRODUCT_SPEC.md).
 
