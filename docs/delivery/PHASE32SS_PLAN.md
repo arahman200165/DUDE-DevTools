@@ -159,6 +159,12 @@ Status: program planned; **Phase 32-SS1 is built** (complete at Milestone 855, l
 
 Each entry adds scope only as written; it does not widen anything else.
 
+### 2026-12-12: Sample Data Generator
+
+Recorded as **PD-240**: add an opt-in, disposable Sample Data Generator to DUDE for UI development, manual and automated acceptance, screenshots, and demonstrations. The 2026-12-12 delivered slice is **Quick Simulation**: a browser session launched from Settings → General after enabling “Enable sample data generator,” using the Sample Data section and “Launch sample session.” It opens a second tab, marks it with a Sample badge, and populates fictional Atlas workbench and SaveSphere data. Refresh retains session edits; confirmed restart reinitializes the same recipe, and confirmed exit discards the temporary session. The public-web activation route uses `?dude-sample=...` with hash routing.
+
+The companion [Sample Data Generator plan](Sample%20DataGen%20PLAN.md#using-sample-data-2026-12-12) describes use and safety limits. Quick Simulation is local and isolated from the ordinary workspace; it simulates processing and does not provide Hub sync. As built, Quick Simulation and Real Hub are both implemented. Real Hub is not claimed as generally available: it requires a Sample Data-enabled installed runtime, temporary Hub and agent, and linked owner web. Its acceptance needs a Windows machine with a Sample Data-enabled installed Hub, so its live pass is owed. Hub-created note revisions, the ink overlay and full Workbench sync are owed live passes and are not verified. This decision does not claim all generators, datasets, or Real Hub coverage in the original concept plan are implemented.
+
 ### 2026-10-27 (Milestone 829): Phase 32-SS1 scope additions
 
 Recorded as [PD-141–PD-154](PHASE32SS1_PLAN.md). The additions to scope that PD-118–PD-124 did not state are:

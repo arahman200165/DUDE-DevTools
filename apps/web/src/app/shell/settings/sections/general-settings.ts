@@ -3,6 +3,8 @@ import { PlatformService } from '../../../core/platform/platform.service';
 import { WorkspaceLayoutService } from '../../../core/workspace/workspace-layout.service';
 import { DESKTOP_PREFERENCE_DEFAULTS, DesktopPreferencesService } from '../../../core/platform/desktop-preferences.service';
 import { OnboardingService } from '../../../core/platform/onboarding.service';
+import { SAMPLE_CONTEXT } from '../../../core/sample-data/sample-context';
+import { SampleDataPreference } from '../../../core/sample-data/sample-preference';
 
 /**
  * Settings › General. "Reopen my tabs on restart" applies on web and desktop alike (DUDE_PRD.md
@@ -14,6 +16,8 @@ import { OnboardingService } from '../../../core/platform/onboarding.service';
   templateUrl: './general-settings.html',
 })
 export class GeneralSettings {
+  protected readonly sample = inject(SAMPLE_CONTEXT);
+  protected readonly sampleData = inject(SampleDataPreference);
   protected readonly platform = inject(PlatformService);
   protected readonly workspaceLayout = inject(WorkspaceLayoutService);
   protected readonly desktopPrefs = inject(DesktopPreferencesService);
@@ -37,6 +41,7 @@ export class GeneralSettings {
   protected async resetToDefaults(): Promise<void> {
     if (!confirm('Reset General settings to their defaults?')) return;
     this.workspaceLayout.reopenOnRestart.set(true);
+    if (!this.sample) this.sampleData.enabled.set(false);
     if (this.platform.isDesktop()) {
       const result = await this.desktopPrefs.set({ startupDestination: DESKTOP_PREFERENCE_DEFAULTS.startupDestination });
       this.message.set(result.ok ? 'Reset to defaults.' : result.error);

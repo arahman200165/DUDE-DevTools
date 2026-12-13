@@ -1,5 +1,6 @@
 import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners, isDevMode } from '@angular/core';
 import { TitleStrategy, provideRouter } from '@angular/router';
+import { LocationStrategy } from '@angular/common';
 import { routes } from './core/routing/app.routes';
 import { provideServiceWorker } from '@angular/service-worker';
 import { isElectronRuntime } from './core/platform/platform.service';
@@ -24,6 +25,8 @@ import { PresenceService } from './core/presence/presence.service';
 import { NAVIGATION_COMMAND_SOURCE_PROVIDERS } from './shell/navigation-command-source';
 import { AppTitleStrategy } from './core/seo/app-title.strategy';
 import { primeFirstVisit } from './core/offline/prime-first-visit';
+import { isSampleRenderer } from './core/platform/sample-host';
+import { SampleLocationStrategy } from './core/platform/sample-location-strategy';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -54,22 +57,23 @@ export const appConfig: ApplicationConfig = {
     ...HUB_WEB_COMMAND_SOURCE_PROVIDERS,
     ...SAVESPHERE_COMMAND_SOURCE_PROVIDERS,
     // The Hub web build's encrypted capture queue (32-SS3, Milestone 900, PD-187): the capture submitter and the Waiting-to-upload view. The queue code is a lazy chunk that loads when the browser is idle after bootstrap (or on the first submit or sign-out check), keeping it out of the initial bundle. Every other build keeps the direct submitter.
-    ...(BUILD_HOST === 'hub' ? provideSaveSphereCaptureQueue() : []),
+    ...(BUILD_HOST === 'hub' && !isSampleRenderer() ? provideSaveSphereCaptureQueue() : []),
     // The desktop's Markdown mirror driver (32-SS3, Milestone 919 part B, PD-195): only an initializer that, where the bridge has `savesphereMirror`, imports the driver when the browser is idle; every other build loads nothing.
     provideSaveSphereMirrorDriver(),
     // The desktop's external-editor round-trip (32-SS3, Milestone 921, PD-196): only an initializer that, where the bridge has `savesphereEditor`, imports the session service when the browser is idle; every other build loads nothing.
     provideSaveSphereEditorSessions(),
     provideRouter(routes),
+    ...(isSampleRenderer() ? [{ provide: LocationStrategy, useClass: SampleLocationStrategy }] : []),
     // Per-route title, description, canonical, Open Graph and JSON-LD (Phase 32-DX D2); only the public web build marks pages indexable.
     { provide: TitleStrategy, useClass: AppTitleStrategy },
     // Pages and Hub web both register a worker; the hub config (ngsw-config.hub.json) caches public static files only, never /api or /sandbox (PD-053).
     // The Hub build registers `hub-worker.js` (the stock worker plus the Hub-offline navigation fallback, Milestone 844); Pages keeps the stock worker.
     provideServiceWorker(BUILD_HOST === 'hub' ? 'hub-worker.js' : 'ngsw-worker.js', {
-      enabled: !isDevMode() && !isElectronRuntime() && (BUILD_HOST === 'web' || BUILD_HOST === 'hub'),
+      enabled: !isSampleRenderer() && !isDevMode() && !isElectronRuntime() && (BUILD_HOST === 'web' || BUILD_HOST === 'hub'),
       registrationStrategy: 'registerWhenStable:30000',
     }),
     provideAppInitializer(() => {
-      if (!isDevMode() && !isElectronRuntime() && BUILD_HOST === 'web') primeFirstVisit();
+      if (!isSampleRenderer() && !isDevMode() && !isElectronRuntime() && BUILD_HOST === 'web') primeFirstVisit();
     }),
   ],
 };

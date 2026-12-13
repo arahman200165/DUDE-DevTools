@@ -9,6 +9,8 @@ import { installLocalBackend } from './app/core/persistence/local-backend-regist
 import { createDegradedMemoryBackend, createDeviceKvBackend } from './app/core/persistence/device-store/device-kv-backend';
 import { loadBootSnapshot, provideBootSnapshot, type BootSnapshot } from './app/core/persistence/device-store/boot-snapshot';
 import { importRendererLegacyStorage } from './app/core/persistence/device-store/renderer-legacy-import';
+import { isHubSampleRenderer, isSampleRenderer } from './app/core/platform/sample-host';
+import { scheduleSampleCleanup } from './app/core/sample-data/sample-launch';
 
 const LEGACY_IMPORT_TIMEOUT_MS = 3000;
 
@@ -55,6 +57,27 @@ async function prepareHubWeb() {
 }
 
 async function start(): Promise<void> {
+  if (isSampleRenderer()) {
+    const { prepareNativeSample, prepareSimulationSample, showSampleError } = await import('./app/core/sample-data/sample-bootstrap');
+    try {
+      if (currentPlatformBridge()) throw new Error('Launch the isolated sample window from Settings → Sample Data.');
+      const native = await prepareNativeSample();
+      if (!native && isHubSampleRenderer()) throw new Error('Open the linked Hub window from its desktop sample session.');
+      const providers = native?.providers ?? await prepareSimulationSample();
+      if (!providers) return;
+      const hub = native?.linkedHub ? await prepareHubWeb() : null;
+      if (native?.linkedHub && (!hub?.result.boot || hub.result.mode === 'blocked')) throw new Error('The temporary Hub session could not attach. Reopen it from the desktop sample.');
+      const appRef = await bootstrapApplication(App, { ...appConfig, providers: [...appConfig.providers, ...providers, ...(hub ? hub.runtime.hubWebProviders(hub.result) : [])] });
+      if (hub) hub.runtime.startHubWebRuntime(appRef, hub.result);
+      if (native && !native.linkedHub) await window.dudeSampleSession?.ready();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Launch a fresh sample session from the original workspace.';
+      showSampleError(message);
+      await window.dudeSampleSession?.ready(message).catch(() => undefined);
+    }
+    return;
+  }
+  scheduleSampleCleanup();
   const hub = await prepareHubWeb();
   if (hub?.result.mode === 'blocked') {
     // The Hub is transferred or older than this browser's record (PD-071): show only the notice, never the app.

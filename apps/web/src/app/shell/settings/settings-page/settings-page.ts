@@ -9,6 +9,8 @@ import { PlatformService } from '../../../core/platform/platform.service';
 import { ContributedSettingsSection, ToolRegistryService } from '../../../core/registry/tool-registry.service';
 import { CORE_SETTINGS_SECTIONS, CoreSettingsSection, DEFAULT_SETTINGS_SECTION_ID, settingsSectionAvailability } from '../settings-sections';
 import type { HostKind } from '../../../core/platform/host-kind';
+import { SAMPLE_CONTEXT } from '../../../core/sample-data/sample-context';
+import { SampleDataPreference } from '../../../core/sample-data/sample-preference';
 
 interface NavItem {
   readonly key: string;
@@ -62,13 +64,18 @@ export class SettingsPage {
   private readonly router = inject(Router);
   private readonly registry = inject(ToolRegistryService);
   protected readonly platform = inject(PlatformService);
+  private readonly sample = inject(SAMPLE_CONTEXT);
+  private readonly sampleData = inject(SampleDataPreference);
 
   protected readonly filter = signal('');
   private readonly availableHere = (item: NavItem): boolean => settingsSectionAvailability(item.hosts, this.platform.hostKind) !== 'hidden';
-  protected readonly coreItems = CORE_SETTINGS_SECTIONS.map(toCoreItem).filter(this.availableHere);
+  private readonly coreItems = computed(() => CORE_SETTINGS_SECTIONS.map(toCoreItem).filter(this.availableHere).filter(({ key }) => {
+    if (this.sample) return ['general', 'appearance', 'home-layout'].includes(key);
+    return key !== 'sample-data' || this.sampleData.enabled();
+  }));
   protected readonly toolItems = this.registry.settingsSections().map(toToolItem).filter(this.availableHere);
 
-  protected readonly visibleCoreItems = computed(() => this.coreItems.filter((item) => matchesSettingsFilter(item, this.filter())));
+  protected readonly visibleCoreItems = computed(() => this.coreItems().filter((item) => matchesSettingsFilter(item, this.filter())));
   protected readonly visibleToolItems = computed(() => this.toolItems.filter((item) => matchesSettingsFilter(item, this.filter())));
 
   private readonly activeKey = toSignal(
@@ -78,7 +85,7 @@ export class SettingsPage {
     { initialValue: DEFAULT_SETTINGS_SECTION_ID },
   );
 
-  protected readonly active = computed(() => [...this.coreItems, ...this.toolItems].find((item) => item.key === this.activeKey()));
+  protected readonly active = computed(() => [...this.coreItems(), ...this.toolItems].find((item) => item.key === this.activeKey()));
   protected readonly unavailableHere = computed(() => this.isDimmed(this.active()));
   /** "Configure this in Desktop DUDE-DevTools" from a desktop-only explainer (Phase 26 Item 8). Tool sections open Settings' root. */
   protected readonly desktopLink = computed<DudeDeepLink>(() => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { APPEARANCE_STORAGE_KEY, TOOL_IDS, VIEWPORTS, allCombos, layoutCombos, loadTokens, type AppearanceCombo } from './combos';
+import { APPEARANCE_STORAGE_KEY, SAMPLE_DATA_ENABLED_KEY, TOOL_IDS, VIEWPORTS, allCombos, layoutCombos, loadTokens, type AppearanceCombo } from './combos';
 import {
   attrMismatches,
   collectConsoleErrors,
@@ -24,14 +24,16 @@ function thresholds(combo: AppearanceCombo): [number, number] {
 /** Seed the appearance preference before any page script (incl. the inline pre-paint) runs. */
 async function seed(page: Page, combo: AppearanceCombo): Promise<void> {
   await page.context().addInitScript(
-    ({ key, prefs }) => {
+    ({ key, prefs, sampleKey }) => {
       try {
         localStorage.setItem(key, JSON.stringify(prefs));
+        // Opt in to the Sample Data generator so Settings > Sample Data is reachable (it is hidden by default).
+        localStorage.setItem(sampleKey, 'true');
       } catch {
         /* opaque-origin frames have no storage */
       }
     },
-    { key: APPEARANCE_STORAGE_KEY, prefs: combo.prefs },
+    { key: APPEARANCE_STORAGE_KEY, prefs: combo.prefs, sampleKey: SAMPLE_DATA_ENABLED_KEY },
   );
   await installPrepaintProbe(page.context());
 }
@@ -114,6 +116,22 @@ test.describe('appearance matrix (every axis combination)', () => {
         expect.soft(consoleErrors.drain(), 'console errors').toEqual([]);
       });
 
+      // The Sample Data section (radios, select, number inputs, details, primary button). The Sample badge menu only exists
+      // inside a launched sample session (a separate tab with its own generated dataset), so it is covered by the
+      // sample-data acceptance specs rather than by this harness.
+      await test.step('Settings › Sample Data', async () => {
+        await gotoSettled(page, '/settings/sample-data');
+        if (!/\/settings\/sample-data\/?$/.test(page.url())) {
+          test.info().annotations.push({ type: 'finding', description: `/settings/sample-data did not stay on the route (landed on ${page.url()})` });
+        }
+        await checkPrepaint(page, combo);
+        const overflow = await noHorizontalOverflow(page);
+        expect.soft(overflow.ok, `no horizontal overflow (scrollWidth ${overflow.scrollWidth} > ${overflow.innerWidth}; ${overflow.culprit})`).toBe(true);
+        const contrast = await sampleTextContrast(page, minNormal, minLarge);
+        expect.soft(reportContrast(contrast), `text contrast (${contrast.checked} checked, ${contrast.failureCount} failing, ${contrast.skippedGradient} skipped for gradients)`).toEqual([]);
+        expect.soft(consoleErrors.drain(), 'console errors').toEqual([]);
+      });
+
       await visit(`Tool ${toolId}`, `/tools/${toolId}`, { focus: true });
     });
   });
@@ -132,6 +150,7 @@ test.describe('appearance layout sub-matrix (theme × contrast × density × UI 
           ['Home', '/app'],
           ['Browse Tools', '/tools'],
           ['Settings › Appearance', '/settings/appearance'],
+          ['Settings › Sample Data', '/settings/sample-data'],
           [`Tool ${toolId}`, `/tools/${toolId}`],
         ];
         for (const [label, path] of pages) {

@@ -19,13 +19,16 @@ import { SyncIndicator } from '../sync-indicator/sync-indicator';
 import { NotificationsBell } from '../notifications/notifications-bell';
 import { DeviceStoreBanner } from '../device-store-banner/device-store-banner';
 import { CrashRecoveryNotice } from '../../shared/components/crash-recovery-notice/crash-recovery-notice';
+import { SAMPLE_CONTEXT } from '../../core/sample-data/sample-context';
+import { SampleSessionBadge } from '../sample-data/sample-session-badge';
 
 @Component({
   selector: 'app-shell-layout',
-  imports: [RouterOutlet, Sidebar, OfflineBadge, UpdateBadge, Onboarding, AmbientPasteChip, GlobalDropRouter, CrashRecoveryNotice, DeviceStoreBanner, SyncIndicator, NotificationsBell],
+  imports: [RouterOutlet, Sidebar, OfflineBadge, UpdateBadge, Onboarding, AmbientPasteChip, GlobalDropRouter, CrashRecoveryNotice, DeviceStoreBanner, SyncIndicator, NotificationsBell, SampleSessionBadge],
   templateUrl: './shell-layout.html',
 })
 export class ShellLayout {
+  protected readonly sample = inject(SAMPLE_CONTEXT);
   private readonly paletteService = inject(CommandPaletteService);
   private readonly connectivity = inject(ConnectivityService);
   private readonly onboarding = inject(OnboardingService);
@@ -35,7 +38,12 @@ export class ShellLayout {
 
   protected readonly pwaLaunch = inject(PwaLaunchService);
 
-  constructor() { inject(NativeMenuService); inject(PwaInstallService); void this.onboarding.initialize(); }
+  constructor() {
+    if (this.sample) return;
+    inject(NativeMenuService);
+    inject(PwaInstallService);
+    void this.onboarding.initialize();
+  }
 
   protected readonly offline = computed(() => !this.connectivity.online());
 

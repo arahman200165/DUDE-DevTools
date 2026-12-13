@@ -12,6 +12,7 @@
       // except motion, whose default pref is "system" and so still follows prefers-reduced-motion.
       (function () {
         try {
+          if (new URLSearchParams(window.location.search).has('dude-sample')) return;
           var raw = localStorage.getItem('dude-devtools:v1:settings:appearance');
           var prefs = null;
           try {

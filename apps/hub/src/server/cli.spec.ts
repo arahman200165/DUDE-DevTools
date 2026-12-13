@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
 import { HUB_API_PREFIX, HUB_JOB_IDS, HelloResponse, HubJobsResponse } from '@dude-devtools/contracts/hub';
@@ -23,10 +24,38 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['run', '--bind', 'wan'])).toThrow();
     expect(() => parseArgs(['run', '--nope'])).toThrow();
     expect(() => parseArgs(['serve'])).toThrow();
+    expect(parseArgs(['run', '--sample-parent-stdin'])).toEqual({ command: 'run', sampleParentStdin: true });
+    expect(() => parseArgs(['run', '--sample-parent-stdin=true'])).toThrow();
   });
 });
 
 describe('dude-devtools-hub bundle', () => {
+  it('shuts down a sample Hub when the desktop lifetime pipe closes', async () => {
+    const dataDir = tempDir('hub-sample-parent-');
+    const child = spawn(process.execPath, [BUNDLE, 'run', '--data-dir', dataDir, '--bind', 'loopback', '--port', '0', '--sample-parent-stdin'], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    child.stdin.on('error', () => { /* exit status diagnoses a failed startup or shutdown */ });
+    const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
+    const lines = createInterface({ input: child.stdout });
+    const timeout = setTimeout(() => child.kill(), 20_000);
+    try {
+      let listening = false;
+      for await (const line of lines) {
+        if (!line.startsWith('{"event":"listening",')) continue;
+        listening = true;
+        child.stdin.end();
+        break;
+      }
+      expect(listening).toBe(true);
+      expect(await exited).toBe(0);
+    } finally {
+      clearTimeout(timeout);
+      lines.close();
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+    }
+  });
+
   // The real `run` (not a test server): every closed job id has a timer registered by create-server or run (no orphan id in the Jobs
   // card, PD-112), and the release bundle ignores a test knob (PD-068), so the scheduled-backup check keeps its 10-minute period.
   it('starts, answers hello over pinned HTTPS, registers every job, ignores test knobs, stops, and leaves a database that reopens', async () => {

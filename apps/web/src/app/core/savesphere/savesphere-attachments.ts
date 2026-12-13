@@ -48,6 +48,7 @@ export interface ReplicaAttachmentContext {
   readonly offline: boolean;
   /** Budget minus what is stored; null when unknown. */
   readonly freeBytes: number | null;
+  readonly blobUrl?: (sha256: string) => string | null;
 }
 
 export type AttachmentAvailabilityKind = 'on-device' | 'not-downloaded' | 'needs-hub' | 'over-budget' | 'too-large';
@@ -111,6 +112,12 @@ export function toAttachmentRow(attachment: SaveSphereAttachment, context?: Repl
   const original = attachment.role === 'original';
   const preview = previewKindOf(attachment.mediaType);
   const local = attachmentAvailability(attachment as SaveSphereAttachmentWithCopy, context ?? { offline: false, freeBytes: null });
+  const localUrl = context?.blobUrl;
+  const downloadHref = local !== null ? null : localUrl ? localUrl(attachment.sha256) : saveSphereBlobHref(attachment.sha256);
+  let inlineHref: string | null = null;
+  if (!trashed && preview !== 'none' && preview !== 'svg' && local === null) {
+    inlineHref = localUrl ? downloadHref : saveSphereInlineHref(attachment.sha256);
+  }
   return {
     id: attachment.id,
     name: attachment.name,
@@ -123,8 +130,8 @@ export function toAttachmentRow(attachment: SaveSphereAttachment, context?: Repl
     canRestore: trashed,
     preview,
     // The desktop copy has no http route for the bytes: they are read over IPC into a Blob (`SaveSphereAttachmentFiles`), so no link is offered.
-    inlineHref: local === null && !trashed && preview !== 'none' && preview !== 'svg' ? saveSphereInlineHref(attachment.sha256) : null,
-    downloadHref: local === null ? saveSphereBlobHref(attachment.sha256) : null,
+    inlineHref,
+    downloadHref,
     local,
   };
 }

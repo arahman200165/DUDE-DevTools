@@ -60,6 +60,7 @@ export type RunningAgent =
     status: 'listening';
     endpoint: string;
     close(): Promise<void>;
+    shutdown(): Promise<void>;
     /** Settles once the standalone start is over (the store was opened from `agent-config.json`, if there was one). */
     startup: Promise<void>;
   }
@@ -250,5 +251,5 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
     options.onExit(0);
   }
 
-  return { status: 'listening', endpoint: started.endpoint, close, startup };
+  return { status: 'listening', endpoint: started.endpoint, close, shutdown: finish, startup };
 }

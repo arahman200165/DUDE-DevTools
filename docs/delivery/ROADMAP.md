@@ -383,6 +383,8 @@ These are relative engineering-effort estimates from planning, not elapsed-time 
 
 The required sequence is **31J → 32-SS1 → 32-SS2 → 32-SS3 → 32-DX → 32-SS4 → 32-SS5 → 32-SS6 → Phase 32**. Phase 32-DX is not part of SaveSphere; it is inserted into the same sequence by [PD-205](PHASE32DX_PLAN.md) (2026-12-09) and keeps its own label, so no SaveSphere identifier changes. The first SaveSphere release gate closes at the end of 32-SS5. Maintenance, regression and security fixes to shipped work remain permitted throughout. The 31J owed passes did not gate 32-SS1, the 32-SS1 owed passes do not gate 32-SS2, and the 32-SS2 owed passes do not gate 32-SS3, and the 32-SS3 owed passes gate neither 32-DX nor 32-SS4 ([PD-201](PHASE32SS3_PLAN.md)). Unlike them, the 32-SS4 physical passes gate that phase's closure ([PD-237](PHASE32SS4_PLAN.md)); they do not gate starting 32-SS5.
 
+**Dated scope:** On 2026-12-12, [PD-240](PHASE32SS_PLAN.md#2026-12-12-sample-data-generator) adds the opt-in Sample Data Generator. Quick Simulation is the delivered public-web slice; its current usage, isolation behavior and limitations are recorded in the [generator plan](Sample%20DataGen%20PLAN.md#using-sample-data-2026-12-12). Real Hub remains limited to a Sample Data-enabled installed runtime and its linked temporary Hub/agent flow; ink overlay and full shared Workbench model sync are not yet verified.
+
 <a id="phase-32-ss1"></a>
 
 ### Phase 32-SS1 — Hub Platform for SaveSphere (Complete; live passes owed)

@@ -91,11 +91,14 @@ describe('savesphere bridge', () => {
   });
 
   it('has a preload line for every channel and both pushes, and no channel the table does not name', () => {
-    const preload = readFileSync(resolve(__dirname, '../preload.ts'), 'utf-8');
-    for (const v of Object.values(VALID)) expect(preload, v.channel).toContain(`ipcRenderer.invoke('${v.channel}'`);
-    expect(preload).toContain("ipcRenderer.on('dude:savesphere:statusChanged'");
-    expect(preload).toContain("ipcRenderer.on('dude:savesphere:changed'");
-    const used = [...preload.matchAll(/'(dude:savesphere:(?!capture:)[A-Za-z:]+)'/g)].map((m) => m[1]);
+    const preload = readFileSync(resolve(__dirname, 'savesphere-renderer-bridge.ts'), 'utf-8');
+    for (const v of Object.values(VALID)) {
+      const channel = v.channel.replace('dude:savesphere', '${namespace}');
+      expect(preload, v.channel).toContain('ipcRenderer.invoke(`' + channel + '`');
+    }
+    expect(preload).toContain('ipcRenderer.on(`${namespace}:statusChanged`');
+    expect(preload).toContain('ipcRenderer.on(`${namespace}:changed`');
+    const used = [...preload.matchAll(/`\$\{namespace\}(:[A-Za-z:]+)`/g)].map((m) => 'dude:savesphere' + m[1]);
     const allowed = new Set([...Object.values(VALID).map((v) => v.channel), 'dude:savesphere:statusChanged', 'dude:savesphere:changed']);
     for (const channel of used) expect(allowed.has(channel), channel).toBe(true);
   });

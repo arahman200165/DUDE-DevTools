@@ -1,5 +1,6 @@
 import type { AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, OkResponse, PairingCodeResponse, RecoveryCodesResponse, SessionListResponse, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, OwnerViewTopic, HubJobsResponse, HubNotificationsResponse, HubNotificationPreferences, MarkNotificationsReadRequest, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse } from "../../hub/index.js";
 import type { LlmChatRequest, LlmChatResult } from "./llm-chat.model.js";
+import type { DesktopSampleWorkbenchBridge } from "./sample-workbench-bridge.model.js";
 import type { SnapshotDiff, SnapshotHeader } from "../../fs/snapshot-diff.js";
 import type { CaptureExistingPreview, CaptureImportResult, ChangeEvent, FolderCaptureStatus, FolderWatchSettings, FolderWatchState, StartAtLoginSuggestion, TimelineQuery, WatchedFolder, WatchedFolderStatus } from "../../fs/watch-types.js";
 import type { ApplyResult, FsJobEvent, FsJobRequest, FsResult, JournalEntry, MutationSettings, PickedFile, PickedSavePath, PlanPreview, RememberedFolder, SavePathRequest } from "../../fs/fs-types.js";
@@ -780,7 +781,37 @@ export interface DesktopEditorBridge {
   onSavesReady(callback: () => void): () => void;
 }
 
+export interface DesktopSampleDocumentTarget {
+  readonly recordId: string;
+  readonly itemId: string;
+  readonly docId: string;
+  readonly kind: 'ink-note' | 'annotated-pdf';
+}
+
+export interface DesktopSampleDocumentUpdate {
+  readonly recordId: string;
+  readonly update: string;
+}
+
+export interface DesktopSampleSessionBridge {
+  ready(error?: string): Promise<void>;
+  metadata(): Promise<{ readonly id: string; readonly role: 'desktop' | 'web'; readonly recipe: string; readonly report: string;
+    readonly documentTargets: readonly DesktopSampleDocumentTarget[] } | null>;
+  seedDocuments(updates: readonly DesktopSampleDocumentUpdate[]): Promise<string>;
+  discard(): Promise<void>;
+  restart(recipe: string): Promise<void>;
+  openLinkedHub(): Promise<void>;
+  readonly savesphere: DesktopSaveSphereBridge;
+  readonly workbench: DesktopSampleWorkbenchBridge;
+}
+
 export interface PlatformBridge {
+  readonly sampleData?: {
+    availability(): Promise<{ readonly available: boolean; readonly reason?: string }>;
+    launch(requestId: string, mode: 'simulation' | 'hub', recipe: string): Promise<void>;
+    cancel(requestId: string): Promise<void>;
+    onProgress(listener: (requestId: string, message: string) => void): () => void;
+  };
   /** Absent on builds that predate the Markdown mirror (32-SS3, Milestone 919). */
   readonly savesphereMirror?: DesktopMirrorBridge;
   /** Absent on builds that predate the external-editor round-trip (32-SS3, Milestone 921). */

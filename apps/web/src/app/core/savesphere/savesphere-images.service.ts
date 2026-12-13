@@ -72,7 +72,11 @@ export class SaveSphereImages {
         if (id === undefined) throw new SaveSphereError('not-found', 'That image is not an attachment of this note.');
         blob = (await replica.readAttachment(id)).blob;
       } else {
-        const href = saveSphereInlineHref(sha256);
+        const localUrl = this.port.blobUrl;
+        if (localUrl !== undefined && (await attachmentId(sha256, true)) === undefined) {
+          throw new SaveSphereError('not-found', 'That image is not an attachment of this note.');
+        }
+        const href = localUrl === undefined ? saveSphereInlineHref(sha256) : localUrl(sha256);
         if (href === null) throw new SaveSphereError('rejected', 'That image has no valid address.');
         const response = await this.fetcher(href, { credentials: 'same-origin', headers: { Accept: 'image/*' } });
         if (!response.ok) throw new SaveSphereError(response.status === 404 ? 'not-found' : 'unreachable', 'The image could not be loaded.', undefined, response.status);

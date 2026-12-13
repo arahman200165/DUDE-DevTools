@@ -1,0 +1,51 @@
+@if (sample; as active) {
+  <details class="relative text-ui text-text">
+    <summary class="w-fit cursor-pointer rounded-sm border border-accent bg-panel px-2 py-0.5 text-accent">Sample</summary>
+    <div class="absolute right-0 top-full mt-1 flex max-h-[75vh] w-80 max-w-[90vw] flex-col gap-2 overflow-auto rounded border border-border bg-panel p-3 shadow-lg">
+      <div>
+        @for (preset of presets; track preset.id) {
+          @if (preset.id === active.recipe.preset) { <p class="font-semibold">{{ preset.label }}</p> }
+        }
+        <p class="text-text-muted">{{ active.mode === 'simulation' ? 'Quick Simulation' : 'Real Hub' }} · Seed {{ active.recipe.seed }}</p>
+      </div>
+      <p aria-live="polite"><span class="font-semibold">Processing status</span> <span class="text-text-muted">{{ processingStatus() }}</span></p>
+      <details>
+        <summary class="cursor-pointer">Generation report</summary>
+        <p class="mt-1 text-text-muted">{{ active.mode === 'simulation' ? 'Processing results are simulated.' : 'Processing is handled by the temporary Hub.' }}</p>
+        <dl class="mt-2 grid grid-cols-2 gap-x-2">
+          @for (group of groups; track group) {
+            <dt class="capitalize">{{ group }}</dt>
+            <dd>{{ active.report.created[group] }} / {{ active.report.requested[group] }}</dd>
+          }
+        </dl>
+        @for (warning of active.report.warnings; track $index) { <p class="mt-1 text-text-muted">{{ warning }}</p> }
+        @for (failure of active.report.failures; track $index) { <p class="mt-1 text-error">{{ failure }}</p> }
+        @for (verification of active.report.verification; track $index) { <p class="mt-1 text-text-muted">{{ verification }}</p> }
+      </details>
+      <button type="button" class="w-fit text-accent hover:underline" (click)="copy()">Copy recipe</button>
+      @if (error()) {
+        <label class="flex flex-col gap-1">Recipe <textarea readonly rows="4" class="rounded-sm border border-border bg-panel p-1 font-mono" [value]="viewRecipe(active.recipe)"></textarea></label>
+        <p role="alert" class="text-error">{{ error() }}</p>
+      }
+      @if (message()) { <p role="status" class="text-info">{{ message() }}</p> }
+      @if (active.openLinkedHub) {
+        <button type="button" class="w-fit text-accent hover:underline" (click)="linkedHub()">Open linked Hub web window</button>
+      }
+      @if (confirmation(); as action) {
+        <div class="flex flex-col gap-2 border-t border-border pt-2" role="group" aria-label="Confirm sample data discard">
+          <p>{{ confirmationText[action] }}</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="rounded-sm border border-error px-2 py-1 text-error" (click)="confirm()">Confirm discard</button>
+            <button type="button" class="rounded-sm border border-border px-2 py-1" (click)="confirmation.set(null)">Keep session</button>
+          </div>
+        </div>
+      } @else {
+        <div class="flex flex-col items-start gap-2 border-t border-border pt-2">
+          <button type="button" class="text-accent hover:underline" [disabled]="busy()" (click)="confirmation.set('restart')">Restart with the same dataset</button>
+          <button type="button" class="text-accent hover:underline" [disabled]="busy()" (click)="confirmation.set('regenerate')">Generate a different dataset</button>
+          <button type="button" class="text-error hover:underline" [disabled]="busy()" (click)="confirmation.set('discard')">Exit and discard</button>
+        </div>
+      }
+    </div>
+  </details>
+}

@@ -3,6 +3,8 @@ import * as path from 'node:path';
 
 /** Storage key the pre-paint script and AppearanceService read (see apps/web/src/index.html). */
 export const APPEARANCE_STORAGE_KEY = 'dude-devtools:v1:settings:appearance';
+/** Opt-in flag (`__device__:sampleDataEnabled`, JSON `true`) that reveals Settings > Sample Data; without it the section redirects to General. */
+export const SAMPLE_DATA_ENABLED_KEY = 'dude-devtools:v1:__device__:sampleDataEnabled';
 
 interface AxisDef {
   attr: string;

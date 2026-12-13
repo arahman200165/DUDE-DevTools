@@ -1,0 +1,100 @@
+<div class="flex max-w-3xl flex-col gap-4">
+  <p class="text-ui text-text-muted">Explore DUDE with fictional data in a disposable session. Your regular workspace stays open.</p>
+
+  <fieldset class="flex flex-wrap gap-x-4 gap-y-2" [disabled]="pending() !== null">
+    <legend class="mb-2 text-ui font-semibold text-text">Execution mode</legend>
+    <label class="flex items-center gap-2 text-ui text-text">
+      <input type="radio" class="accent-accent" name="sampleMode" [checked]="mode() === 'simulation'" (change)="mode.set('simulation')" />
+      Quick Simulation
+    </label>
+    <label class="flex items-center gap-2 text-ui text-text" [attr.aria-describedby]="!availability().available ? 'sample-hub-status' : null">
+      <input type="radio" class="accent-accent" name="sampleMode" [checked]="mode() === 'hub'" [disabled]="!availability().available" (change)="mode.set('hub')" />
+      Real Hub
+    </label>
+    @if (availability().reason; as reason) {
+      <p id="sample-hub-status" class="basis-full text-ui text-text-muted">{{ reason }}</p>
+    }
+  </fieldset>
+
+  <label data-setting class="flex flex-col gap-1 text-ui text-text">
+    Scenario
+    <select class="w-fit rounded-sm border border-border bg-panel px-2 py-1" [value]="recipe().preset" (change)="changePreset($any($event.target).value)">
+      @for (preset of presets; track preset.id) {
+        <option [value]="preset.id">{{ preset.label }}</option>
+      }
+    </select>
+  </label>
+
+  <fieldset class="rounded-sm border border-border p-3">
+    <legend class="px-1 text-ui font-semibold text-text">Dataset</legend>
+    @for (group of groups; track group) {
+      <div data-setting class="grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem] items-center gap-2 py-1 text-ui text-text">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="accent-accent" [checked]="recipe().quantities[group] > 0" (change)="toggleGroup(group, $any($event.target).checked)" />
+          {{ labels[group] }}
+        </label>
+        <input type="number" [attr.aria-label]="labels[group] + ' quantity'" min="0" [max]="recordLimit" step="1" class="w-full rounded-sm border border-border bg-panel px-2 py-1" [value]="recipe().quantities[group]" (change)="changeQuantity(group, $any($event.target).valueAsNumber)" />
+        <span class="text-right text-text-muted">{{ estimate()?.counts?.[group] ?? '—' }}</span>
+      </div>
+    }
+  </fieldset>
+
+  <div class="flex flex-wrap items-end gap-4">
+    <label data-setting class="flex flex-col gap-1 text-ui text-text">
+      Activity period
+      <select class="w-fit rounded-sm border border-border bg-panel px-2 py-1" (change)="changePeriod(+$any($event.target).value)">
+        @for (option of periodOptions(); track option.value) {
+          <option [value]="option.value" [selected]="option.value === recipe().activityDays">{{ option.label }}</option>
+        }
+      </select>
+    </label>
+    <label data-setting class="flex flex-col gap-1 text-ui text-text">
+      Seed
+      <input type="number" min="0" max="4294967295" class="w-36 rounded-sm border border-border bg-panel px-2 py-1" [value]="recipe().seed" (change)="changeSeed($any($event.target).valueAsNumber)" />
+    </label>
+    <button type="button" class="rounded-sm border border-border px-3 py-1 text-ui text-text hover:bg-panel-elevated" (click)="randomize()">Randomize</button>
+  </div>
+
+  <details class="text-ui text-text">
+    <summary class="cursor-pointer text-accent">Load a copied recipe</summary>
+    <label class="mt-2 flex flex-col gap-1">
+      Recipe JSON
+      <textarea class="w-full rounded-sm border border-border bg-panel p-2 font-mono" rows="3" [value]="importedRecipe()" (input)="importedRecipe.set($any($event.target).value)"></textarea>
+    </label>
+    <button type="button" class="mt-2 rounded-sm border border-border px-3 py-1 hover:bg-panel-elevated" (click)="applyRecipe()">Use recipe</button>
+  </details>
+
+  @if (estimate(); as estimate) {
+    <div class="flex flex-col gap-1 border-t border-border pt-3 text-ui text-text-muted" aria-live="polite">
+      <p data-testid="sample-estimate">{{ estimate.totalRecords }} records · ~{{ (estimate.mediaBytes + estimate.totalRecords * 1100) / 1000 | number:'1.0-0' }} kB · {{ capabilitySummary() }} capabilities</p>
+      <ul aria-label="Capabilities for the selected mode" class="flex list-none flex-col gap-0.5 p-0">
+        @for (capability of capabilities(); track capability.label) {
+          <li><span class="font-semibold text-text">{{ capability.state }}</span> · {{ capability.label }} ({{ capability.note }})</li>
+        }
+      </ul>
+      <p>Reference date {{ recipe().referenceDate }}</p>
+      @for (warning of estimate.warnings; track warning) { <p>{{ warning }}</p> }
+    </div>
+  }
+  @if (dependencyNotice()) { <p role="status" class="text-ui text-text-muted">{{ dependencyNotice() }}</p> }
+  @for (problem of validation().errors; track problem) {
+    <p role="alert" class="text-ui text-error">{{ problem }}</p>
+  }
+  @if (error()) { <p role="alert" class="text-ui text-error">{{ error() }}</p> }
+  @if (message()) { <p role="status" class="text-ui text-info">{{ message() }}</p> }
+
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" class="rounded-sm border border-border px-3 py-1 text-ui text-text hover:bg-panel-elevated" [disabled]="pending() !== null" (click)="restoreDefaults()">Restore defaults</button>
+    <button type="button" class="rounded-sm bg-accent px-3 py-1 text-ui text-on-accent disabled:cursor-not-allowed" [disabled]="!validation().valid || pending() !== null || (mode() === 'hub' && !availability().available)" (click)="launch()">Launch sample session</button>
+    @if (pending() !== null && hasNativeProgress) {
+      <div class="flex flex-wrap items-center gap-2" role="status" aria-live="polite">
+        <progress class="h-2 w-32 accent-accent" aria-label="Sample session launch progress"></progress>
+        <span class="text-ui text-text-muted">{{ cancelling() ? 'Cancelling…' : progress() }}</span>
+      </div>
+      <button type="button" class="rounded-sm border border-border px-3 py-1 text-ui text-text hover:bg-panel-elevated disabled:cursor-not-allowed" [disabled]="cancelling()" (click)="cancel()">Cancel launch</button>
+    }
+  </div>
+  @if (!hasNativeProgress) {
+    <p class="text-ui text-text-muted">The session opens in a new browser tab. Generation progress and any problems are shown on that tab.</p>
+  }
+</div>

@@ -5,10 +5,12 @@
   "description": "Electron desktop composition",
   "dependencies": {
     "@dude-devtools/agent-pipe": "*",
+    "@dude-devtools/api-client": "*",
     "@dude-devtools/collab-protocol": "*",
     "@dude-devtools/contracts": "*",
     "@dude-devtools/crypto": "*",
     "@dude-devtools/persistence": "*",
+    "@dude-devtools/sample-data": "*",
     "@dude-devtools/savesphere": "*",
     "@dude-devtools/shared-types": "*",
     "@dude-devtools/tool-engine": "*",

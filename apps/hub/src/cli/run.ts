@@ -260,6 +260,23 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     });
   }
 
+  let sampleParentClosed = false;
+  let closeSampleHub: (() => void) | undefined;
+  if (parsed.sampleParentStdin) {
+    if (!parsed.dataDir || parsed.bind !== 'loopback' || parsed.port !== 0) {
+      process.stderr.write('The sample parent pipe requires an explicit data directory, loopback bind, and ephemeral port.\n');
+      return EXIT_USAGE;
+    }
+    const parentClosed = (): void => {
+      if (sampleParentClosed) return;
+      sampleParentClosed = true;
+      setTimeout(() => process.exit(EXIT_FAILURE), 4_000).unref();
+      closeSampleHub?.();
+    };
+    // In this mode stdin is reserved for the desktop's lifetime pipe.
+    process.stdin.once('end', parentClosed).once('error', parentClosed).once('close', parentClosed).resume();
+  }
+
   const root = resolveDataDir({ dataDir: parsed.dataDir });
   const paths = ensureLayout(root);
   const config = loadOrCreateHubConfig(paths.configFile);
@@ -613,5 +630,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       })();
     };
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) process.on(signal, shutdown);
+    closeSampleHub = shutdown;
+    if (sampleParentClosed) shutdown();
   });
 }

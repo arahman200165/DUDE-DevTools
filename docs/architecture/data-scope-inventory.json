@@ -11,11 +11,11 @@
   ],
   "classificationCounts": {
     "device-doc": 37,
-    "regex-heuristic (review flag)": 97,
+    "regex-heuristic (review flag)": 102,
     "agent-table": 46,
     "hub-table": 34,
     "mobile-table": 28,
-    "setting-definition": 5,
+    "setting-definition": 6,
     "policy-rule": 784,
     "entity-codec": 10
   },
@@ -573,6 +573,38 @@
       "reviewed": "Network run history repository (web IndexedDB / desktop SQLite); local-only."
     },
     {
+      "source": "apps/web/src/app/core/sample-data/sample-launch.ts",
+      "line": 8,
+      "namespace": null,
+      "key": "dude:sample:cleanup",
+      "heuristicScope": "local-only",
+      "reviewed": "Sample Data Generator (PD-240): the opener notes one non-sensitive `dude:sample:cleanup` marker so a later normal start knows to sweep abandoned sample journals; it holds no user content, is device-local, never synced and never read as a preference."
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-real-workbench.ts",
+      "line": 85,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Sample Data Generator (PD-240): marks the temporary Real Hub session's isolated workbench store as seeded; the store lives in the throwaway desktop profile and is removed with the session, never synced to the owner's Hub."
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-storage.ts",
+      "line": 108,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Sample Data Generator (PD-240): the journal object store inside the session-scoped `dude:sample:<id>:journal` IndexedDB holds only synthetic data; it is deleted on discard or after the 24-hour lease sweep, never synced and never reachable from ordinary storage."
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-workbench.ts",
+      "line": 46,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Sample Data Generator (PD-240): seeds synthetic workbench entities into the session-isolated Storage facade (journal-backed, not the browser's localStorage); discarded with the session and never synced."
+    },
+    {
       "source": "apps/web/src/app/core/savesphere/savesphere-cache-idb.ts",
       "line": 86,
       "namespace": null,
@@ -651,6 +683,14 @@
       "key": null,
       "heuristicScope": "local-only",
       "reviewed": "Logic of the opt-in SaveSphere read cache over its backend interface (Milestone 875, PD-172): allowlisted note and file list rows, 14-day time to live, 500-row cap, vault types refused at write; local-only, never synced, exported or backed up."
+    },
+    {
+      "source": "apps/web/src/app/core/savesphere/simulation/simulation-state.ts",
+      "line": 220,
+      "namespace": null,
+      "key": "savesphere-edits",
+      "heuristicScope": "local-only",
+      "reviewed": "Sample Data Generator (PD-240): the simulated SaveSphere edit journal is written to the session-isolated Storage facade only (synthetic data, discarded with the session, never synced, no Hub)."
     },
     {
       "source": "apps/web/src/app/core/storage/indexed-db.ts",
@@ -4119,6 +4159,76 @@
       "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
     },
     {
+      "source": "apps/web/src/app/core/sample-data/sample-launch.ts",
+      "line": 8,
+      "operation": "localStorage.setItem(CLEANUP_KEY, 'true')",
+      "namespace": null,
+      "key": "dude:sample:cleanup",
+      "storage": "localStorage",
+      "storageLocation": "localStorage.setItem(CLEANUP_KEY, 'true')",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-preference.ts",
+      "line": 6,
+      "operation": "inject(PersistenceService).signal('__device__', 'sampleDataEnabled', 'local', false, {\n    writeDefault: false,\n    decode: (value) => typeof value === 'boolean' ? value : null,\n  })",
+      "namespace": "__device__",
+      "key": "sampleDataEnabled",
+      "storage": "PersistenceService",
+      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:__device__:sampleDataEnabled",
+      "retention": "local",
+      "scope": "local-only",
+      "sensitivity": "non-sensitive",
+      "classificationBasis": "setting-definition",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-real-workbench.ts",
+      "line": 85,
+      "operation": "storage.local.setItem(SAMPLE_WORKBENCH_SEEDED, '1')",
+      "namespace": null,
+      "key": null,
+      "storage": "storage.local",
+      "storageLocation": "storage.local.setItem(SAMPLE_WORKBENCH_SEEDED, '1')",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-storage.ts",
+      "line": 108,
+      "operation": "store.put(value, key)",
+      "namespace": null,
+      "key": null,
+      "storage": "store",
+      "storageLocation": "store.put(value, key)",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/core/sample-data/sample-workbench.ts",
+      "line": 46,
+      "operation": "storage.setItem(buildStorageKey(namespace, key), JSON.stringify(value))",
+      "namespace": null,
+      "key": null,
+      "storage": "storage",
+      "storageLocation": "storage.setItem(buildStorageKey(namespace, key), JSON.stringify(value))",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
       "source": "apps/web/src/app/core/savesphere/savesphere-cache-idb.ts",
       "line": 86,
       "operation": "tx.objectStore(store).put(record)",
@@ -4369,6 +4479,20 @@
       "sensitivity": "non-sensitive",
       "classificationBasis": "policy-rule",
       "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
+    },
+    {
+      "source": "apps/web/src/app/core/savesphere/simulation/simulation-state.ts",
+      "line": 220,
+      "operation": "this.storage.setItem(JOURNAL_KEY, JSON.stringify(this.journal))",
+      "namespace": null,
+      "key": "savesphere-edits",
+      "storage": "this.storage",
+      "storageLocation": "this.storage.setItem(JOURNAL_KEY, JSON.stringify(this.journal))",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
     },
     {
       "source": "apps/web/src/app/core/storage/indexed-db.ts",

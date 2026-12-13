@@ -3,6 +3,7 @@ import { PLATFORM_BRIDGE, currentPlatformBridge } from './platform-bridge.adapte
 import { Injectable, signal } from '@angular/core';
 import { BUILD_HOST } from './host-flag';
 import { HostKind, resolveHostKind } from './host-kind';
+import { isHubSampleRenderer, isSampleRenderer } from './sample-host';
 
 /**
  * Detects the Electron desktop shell via the flag its preload script injects
@@ -28,7 +29,7 @@ export class PlatformService {
   readonly isDesktop = this.isDesktopSignal.asReadonly();
 
   /** Desktop is a runtime fact (the bridge); hub-web vs web-standalone is a build-time one (`host-flag.ts`). */
-  readonly hostKind: HostKind = resolveHostKind(this.isDesktopSignal(), BUILD_HOST);
+  readonly hostKind: HostKind = resolveHostKind(this.isDesktopSignal(), isSampleRenderer() && !isHubSampleRenderer() ? 'web' : BUILD_HOST);
 
   /**
    * A static, preload-computed flag (DUDE_PRD.md §21 Phase 25 Item 6) -- true only for the one

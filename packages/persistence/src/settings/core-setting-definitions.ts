@@ -2,6 +2,7 @@ import type { SettingDefinition } from './setting-definition.model.js';
 
 /** Core (non-tool) settings. Later milestones append entries; tool keys use manifest `settingScopes`. */
 export const SETTING_DEFINITIONS: readonly SettingDefinition[] = [
+  { key: '__device__:sampleDataEnabled', namespace: '__device__', name: 'sampleDataEnabled', scope: 'local-only', sensitivity: 'non-sensitive', defaultValue: false, storage: 'kv', journal: false, owner: 'core', description: 'Reveals the opt-in Sample Data settings on this device.' },
   { key: 'settings:appearance', namespace: 'settings', name: 'appearance', scope: 'environment', sensitivity: 'non-sensitive', defaultValue: null, storage: 'kv', journal: true, owner: 'core', description: 'Theme, contrast, palette and density.' },
   { key: '__workspace__:reopenOnRestart', namespace: '__workspace__', name: 'reopenOnRestart', scope: 'environment', sensitivity: 'non-sensitive', defaultValue: false, storage: 'kv', journal: true, owner: 'core', description: 'Reopen the previous workspace tabs on restart.' },
   { key: '__device__:hubAuthority', namespace: '__device__', name: 'hubAuthority', scope: 'local-only', sensitivity: 'non-sensitive', defaultValue: null, storage: 'kv', journal: false, owner: 'core', description: 'Hub web only: the Hub instance id and highest authority epoch this browser has used (PD-071). Never synced; sign-out wipes it with the origin.' },

@@ -3,7 +3,7 @@ import { BACKUP_INTERVAL_HOURS_MAX, BACKUP_RETENTION_MAX } from '../config/hub-c
 import type { HubBindMode } from '../config/hub-config.js';
 
 export type ParsedCommand =
-  | { command: 'run'; dataDir?: string; port?: number; bind?: HubBindMode; webRoot?: string }
+  | { command: 'run'; dataDir?: string; port?: number; bind?: HubBindMode; webRoot?: string; sampleParentStdin?: true }
   | { command: 'status'; dataDir?: string }
   | { command: 'setup-token'; dataDir?: string; deliverTo?: string; nonce?: string }
   | { command: 'owner-reset'; dataDir?: string; confirm?: string }
@@ -587,6 +587,11 @@ export function parseArgs(argv: readonly string[]): ParsedCommand {
     switch (name) {
       case '--data-dir': result.dataDir = value(); break;
       case '--web-root': result.webRoot = value(); break;
+      case '--sample-parent-stdin': {
+        if (inline !== undefined) throw new UsageError('--sample-parent-stdin takes no value.');
+        result.sampleParentStdin = true;
+        break;
+      }
       case '--port': {
         const text = value();
         const port = Number(text);

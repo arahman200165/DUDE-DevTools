@@ -34,6 +34,7 @@ COPY packages/crypto/package.json ./packages/crypto/package.json
 COPY packages/domain/package.json ./packages/domain/package.json
 COPY packages/hub-backup/package.json ./packages/hub-backup/package.json
 COPY packages/persistence/package.json ./packages/persistence/package.json
+COPY packages/sample-data/package.json ./packages/sample-data/package.json
 COPY packages/savesphere/package.json ./packages/savesphere/package.json
 COPY packages/savesphere-canvas/package.json ./packages/savesphere-canvas/package.json
 COPY packages/savesphere-doc/package.json ./packages/savesphere-doc/package.json

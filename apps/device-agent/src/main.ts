@@ -20,9 +20,24 @@ async function main(): Promise<void> {
     process.stderr.write('dude-devtools-agent: --store-dir <dir> is required\n');
     process.exit(2);
   }
-  const agent = await runAgent({ storeDir, agentVersion: AGENT_VERSION, onExit: (code) => { stopWindowsSysClient(); process.exit(code); } });
+  const exit = (code: number): never => { stopWindowsSysClient(); process.exit(code); };
+  let sampleParentClosed = false;
+  let shutdown: (() => Promise<void>) | undefined;
+  if (process.argv.includes('--sample-parent-stdin')) {
+    const parentClosed = (): void => {
+      if (sampleParentClosed) return;
+      sampleParentClosed = true;
+      setTimeout(() => exit(1), 4_000).unref();
+      void shutdown?.();
+    };
+    // Only a desktop-launched sample agent watches stdin. The resident agent ignores it.
+    process.stdin.once('end', parentClosed).once('error', parentClosed).once('close', parentClosed).resume();
+  }
+  const agent = await runAgent({ storeDir, agentVersion: AGENT_VERSION, onExit: exit });
   // Another agent already serves this store directory; nothing to do.
   if (agent.status === 'already-running') process.exit(0);
+  shutdown = agent.shutdown;
+  if (sampleParentClosed) await shutdown();
 }
 
 process.on('uncaughtException', (error) => { process.stderr.write(`dude-devtools-agent: fatal ${error.stack ?? error}\n`); process.exit(1); });

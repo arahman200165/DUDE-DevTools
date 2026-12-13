@@ -131,6 +131,15 @@ The GitHub Pages build is an installable PWA. Its small app shell is prefetched;
 
 **Test locally:** the service worker is enabled in a production build, not `ng serve`. `npm run test:e2e` builds the app and runs Chromium against a static server that emulates GitHub Pages on a custom domain (site root, real files first, otherwise a 404 carrying `404.html`). For manual inspection, run `npm run build`, then from `e2e/` run `node scripts/prepare-static-site.mjs` followed by `node scripts/static-server.mjs`, and open `http://localhost:4310/`. DevTools Offline can then check cached and uncached routes.
 
+## Sample data sessions
+
+The opt-in Sample Data Generator (PD-240) opens a disposable session with fictional workbench and SaveSphere data for UI development, acceptance and screenshots. Enable **Enable sample data generator** in Settings → General, open **Sample Data**, choose a scenario and select **Launch sample session**. The public web also accepts the `?dude-sample=...` activation route with hash routing.
+
+- **Quick Simulation** runs locally in a separate tab or window marked with a **Sample** badge, with no Hub sync. Its storage is an isolated, journal-backed IndexedDB, not the ordinary workspace. Refresh keeps edits, and restart or exit need a separate confirmation.
+- **Real Hub** (Windows desktop only) starts a temporary loopback Hub and Device Agent from a Sample Data-enabled installed runtime. It is not generally available and its live acceptance is owed.
+
+Limitations and the full behaviour are in the [Sample Data Generator plan](delivery/Sample%20DataGen%20PLAN.md).
+
 ## Delivery history
 
 The product was built in phases, each shipped as numbered milestone commits to `master` (`Milestone N: <Tool Name>`). In outline: the framework and the first tool batches (Phases 1 to 7), the Windows desktop app (Phase 8), the Persistent Workspace, History, pipelines and Smart Paste, networking, DNS and TLS, filesystem and Windows tools (Phases 21 to 31), the Hub, desktop synchronization and the Android preview (Phases 31A to 31I, with **DUDE 2.0 declared at Milestone 786**), collaboration persistence (31J), and the SaveSphere program on the Hub (32-SS1 to 32-SS4, Milestones 829 to 997: platform, notes, capture, and ink, PDF, recognition and the canvas, the last with its closure gated on physical device passes). Phase 32-DX (discoverability, the rename to DUDE-DevTools and the `dudetools.top` domain) is complete and live. The shipped detail is in [Delivery history](history/DELIVERY_HISTORY.md) and the future sequencing is in the [Roadmap](delivery/ROADMAP.md).

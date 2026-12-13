@@ -30,6 +30,7 @@ Adding or changing a tool must never require editing `apps/web/src/app/shell/`, 
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — architecture overview, tech stack and library list, build/test/deploy, PWA/offline model. [docs/DESKTOP.md](docs/DESKTOP.md) covers the desktop app, Hub and Android; [docs/TOOLS.md](docs/TOOLS.md) holds the generated tool table and capability matrix.
 - [docs/DUDE_PRD.md](docs/DUDE_PRD.md) — authoritative product direction and supporting specifications.
 - [Roadmap](docs/delivery/ROADMAP.md) — future sequencing and inventories; [Delivery History](docs/history/DELIVERY_HISTORY.md) preserves shipped details.
+- [Sample Data Generator plan](docs/delivery/Sample%20DataGen%20PLAN.md) — the opt-in, disposable sample data environment (PD-240): Quick Simulation and Real Hub, isolation and limitations.
 - [SaveSphere](docs/savesphere/README.md) and its [program decisions PD-116–PD-140](docs/delivery/PHASE32SS_PLAN.md) — the planned 32-SS phases. Read the decisions, including their "As-built constraints the phases must resolve" table, before any SaveSphere work. New SaveSphere scope needs a dated decision (PD-140).
 - [Phase 32-DX plan](docs/delivery/PHASE32DX_PLAN.md) — Discoverability and Public Presence, PD-205–PD-216, built (Milestones 925–941) between 32-SS3 and 32-SS4. It documents the shell exception for the landing route (Deck moves to `/app`) and the rename to DUDE-DevTools; read it before any rename, routing or SEO work.
 - `ADDING_A_TOOL.md` — the canonical add-a-tool recipe. Read it first for any tool work.

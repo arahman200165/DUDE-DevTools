@@ -39,6 +39,7 @@ import { applyNativeThemeSource, loadNativeAppearance, registerAppearanceBridge 
 import { registerNativeMenu, sendMenuAction } from './native-menu';
 import { registerQuickLauncherHotkey, registerQuickLauncherRenderer } from './quick-launcher';
 import { isAllowedRendererNavigation } from './navigation-guard';
+import { registerSampleWindows } from './sample-windows';
 import { checkAndMarkLaunch, markCleanExit } from './crash-detection';
 import { currentAppInfo, deviceCapabilities, startDeviceAgent } from './device-store/agent-host';
 import { getAgentBackground } from './device-store/agent-background';
@@ -67,6 +68,8 @@ import { markPerf } from './perf-log';
 registerAppSchemePrivileges();
 
 const DEV_SERVER_URL = process.env['DUDE_ELECTRON_DEV_SERVER_URL'];
+let primaryWindow: BrowserWindow | null = null;
+let closeSampleWindows: (() => Promise<void>) | undefined;
 
 async function resolveWindowUrl(): Promise<string> {
   if (DEV_SERVER_URL) {
@@ -113,6 +116,8 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
       additionalArguments: [`--dude-was-restored-after-crash=${wasRestoredAfterCrash}`],
     },
   });
+  primaryWindow = window;
+  window.once('closed', () => { if (primaryWindow === window) primaryWindow = null; });
 
   // Stage 5: closing the window hides it to the tray instead of quitting —
   // `isAppQuitting()` (set via `before-quit`) is what allows a real close.
@@ -175,6 +180,7 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
 
   markPerf('window-constructed');
   const baseUrl = await baseUrlPromise;
+  closeSampleWindows = registerSampleWindows(window, baseUrl);
   markPerf('app-protocol-ready');
   window.webContents.on('will-navigate', (event, target) => {
     if (!isAllowedRendererNavigation(target, baseUrl)) event.preventDefault();
@@ -211,7 +217,7 @@ else {
   app.on('second-instance', (_event, args) => {
     enqueueCommandLine(args);
     enqueueDeepLinkArguments(args);
-    const window = BrowserWindow.getAllWindows()[0];
+    const window = primaryWindow;
     if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); }
   });
 }
@@ -219,9 +225,23 @@ else {
 // Orderly quit: renderer flush, clean-exit marker, store checkpoint, then the real quit. Not for a
 // second instance that is about to exit: it must not touch the first instance's markers.
 if (hasSingleInstanceLock) {
+  let sampleQuit: 'idle' | 'running' | 'done' = 'idle';
+  app.on('before-quit', (event) => {
+    if (!closeSampleWindows || sampleQuit === 'done') return;
+    event.preventDefault();
+    if (sampleQuit === 'running') return;
+    sampleQuit = 'running';
+    const timeout = setTimeout(() => { sampleQuit = 'done'; app.quit(); }, 15_000);
+    void closeSampleWindows().finally(() => {
+      clearTimeout(timeout);
+      if (sampleQuit === 'done') return;
+      sampleQuit = 'done';
+      app.quit();
+    });
+  });
   installQuitCoordinator({
     app,
-    getWindow: () => BrowserWindow.getAllWindows()[0] ?? null,
+    getWindow: () => primaryWindow,
     host: getDeviceStoreHost,
     markCleanExit,
     // A packaged build with "start at sign-in" on leaves the agent running after quit; everything else shuts it down.

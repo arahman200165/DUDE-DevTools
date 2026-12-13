@@ -185,6 +185,10 @@ export interface SaveSpherePort {
   readonly replica?: SaveSphereReplicaFacet;
   /** Resolves once `available` reflects the host (the desktop reads its replica status asynchronously); absent when it never changes. A route guard awaits it. */
   readonly ready?: Promise<void>;
+  /** Resolves attachment bytes on a local adapter without issuing a Hub request. */
+  readonly blobUrl?: (sha256: string) => string | null;
+  /** Writes are complete in this local environment and have no Hub acknowledgement. */
+  readonly localWrites?: true;
   listItems(options?: SaveSphereItemListOptions): Promise<SaveSphereItemPage>;
   getItem(id: string): Promise<SaveSphereItem>;
   /**

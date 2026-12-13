@@ -66,7 +66,7 @@ export class SaveSphereDetail {
   });
   protected readonly collectionsFull = computed(() => (this.store.detailItem()?.collectionIds.length ?? 0) >= COLLECTIONS_PER_ITEM_MAX);
   /** Saving is idle: nothing queued or in flight, so trash and restore cannot race an edit. */
-  protected readonly settled = computed(() => this.store.saveStatus().state === 'saved-to-hub');
+  protected readonly settled = this.store.saveSettled;
 
   constructor() {
     effect(() => {

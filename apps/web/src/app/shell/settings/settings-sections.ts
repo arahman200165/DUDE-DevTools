@@ -34,8 +34,14 @@ export const CORE_SETTINGS_SECTIONS: readonly CoreSettingsSection[] = [
   {
     id: 'general',
     title: 'General',
-    keywords: ['reopen tabs on restart', 'startup destination', 'setup wizard', 'onboarding', 'workspace', 'deck'],
+    keywords: ['reopen tabs on restart', 'startup destination', 'setup wizard', 'onboarding', 'workspace', 'deck', 'enable sample data generator'],
     load: () => import('./sections/general-settings').then((m) => m.GeneralSettings),
+  },
+  {
+    id: 'sample-data',
+    title: 'Sample Data',
+    keywords: ['sample', 'simulation', 'scenario', 'preset', 'fictional', 'seed', 'temporary hub'],
+    load: () => import('./sections/sample-data-settings').then((m) => m.SampleDataSettings),
   },
   {
     id: 'appearance',

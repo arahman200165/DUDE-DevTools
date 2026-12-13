@@ -9,6 +9,7 @@
       "hostDependencies": [
         "host import: @angular/core",
         "host import: @angular/router",
+        "host import: @angular/common",
         "host import: @angular/service-worker"
       ],
       "tests": [],
@@ -27505,7 +27506,8 @@
       "destination": "apps/web/src/main.ts",
       "classification": "host-adapter",
       "hostDependencies": [
-        "host import: @angular/platform-browser"
+        "host import: @angular/platform-browser",
+        "host API: window"
       ],
       "tests": [],
       "remainingAdapterCode": "apps/web/src/main.ts"

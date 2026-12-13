@@ -4,6 +4,13 @@
     Reopen my tabs on restart
   </label>
 
+  @if (!sample) {
+    <label data-setting class="flex items-center gap-2 text-ui text-text">
+      <input type="checkbox" class="accent-accent" [checked]="sampleData.enabled()" (change)="sampleData.enabled.set($any($event.target).checked)" />
+      Enable sample data generator
+    </label>
+  }
+
   @if (platform.isDesktop()) {
     <label data-setting class="flex flex-col gap-1 text-ui text-text">
       Startup destination

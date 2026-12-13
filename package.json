@@ -46,7 +46,7 @@
     "preelectron:dev": "npm run generate:registry && npm run build:packages && npm run electron:helper",
     "preelectron:start": "npm run generate:registry && npm run build:packages && npm run electron:helper",
     "preelectron:package": "npm run generate:registry && npm run build:packages && npm run electron:helper",
-    "electron:compile": "esbuild apps/desktop/main.ts apps/desktop/preload.ts apps/desktop/fs-worker.ts apps/desktop/quick-capture/quick-capture-preload.ts --bundle --platform=node --format=cjs --outdir=dist/electron --external:electron && node scripts/build-quick-capture.mjs && npm run device-agent:compile",
+    "electron:compile": "esbuild apps/desktop/main.ts apps/desktop/preload.ts apps/desktop/sample-preload.ts apps/desktop/fs-worker.ts apps/desktop/quick-capture/quick-capture-preload.ts --bundle --platform=node --format=cjs --outdir=dist/electron --external:electron && node scripts/build-quick-capture.mjs && npm run device-agent:compile",
     "device-agent:compile": "node scripts/build-device-agent.mjs",
     "electron:start": "ng build --configuration production,electron && npm run electron:compile && electron dist/electron/main.js",
     "electron:dev": "concurrently -k -s first \"ng serve\" \"wait-on http://localhost:4200 && npm run electron:compile && cross-env DUDE_ELECTRON_DEV_SERVER_URL=http://localhost:4200 electron dist/electron/main.js\"",

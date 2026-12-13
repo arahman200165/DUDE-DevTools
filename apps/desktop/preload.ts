@@ -1,12 +1,23 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { PlatformBridge, FileWatchEvent, DesktopOpenItem } from "@dude-devtools/contracts/shared/models/platform-bridge.model";
 import type { CaptureStatus } from "@dude-devtools/contracts";
+import { saveSphereRendererBridge } from './device-store/savesphere-renderer-bridge';
 
 // A static flag baked in at preload time from `additionalArguments` (`main.ts`'s `createWindow`),
 // the same way `platform.isDesktop` below is a plain literal rather than an IPC round-trip.
 const wasRestoredAfterCrash = process.argv.includes('--dude-was-restored-after-crash=true');
 
 const bridge: PlatformBridge = {
+  sampleData: {
+    availability: () => ipcRenderer.invoke('dude:sample:availability'),
+    launch: (requestId, mode, recipe) => ipcRenderer.invoke('dude:sample:launch', requestId, mode, recipe),
+    cancel: (requestId) => ipcRenderer.invoke('dude:sample:cancel', requestId),
+    onProgress: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, requestId: string, message: string) => callback(requestId, message);
+      ipcRenderer.on('dude:sample:progress', listener);
+      return () => ipcRenderer.removeListener('dude:sample:progress', listener);
+    },
+  },
   preferences: {
     get: () => ipcRenderer.invoke('dude:preferences:get'),
     set: (patch) => ipcRenderer.invoke('dude:preferences:set', patch),
@@ -209,47 +220,7 @@ const bridge: PlatformBridge = {
     pullNow: () => ipcRenderer.invoke('dude:standby:pullNow'),
     chooseFolder: () => ipcRenderer.invoke('dude:standby:chooseFolder'),
   },
-  savesphere: {
-    status: () => ipcRenderer.invoke('dude:savesphere:status'),
-    enable: (p) => ipcRenderer.invoke('dude:savesphere:enable', p ?? {}),
-    confirm: (p) => ipcRenderer.invoke('dude:savesphere:confirm', p ?? {}),
-    disable: () => ipcRenderer.invoke('dude:savesphere:disable'),
-    wipe: (p) => ipcRenderer.invoke('dude:savesphere:wipe', p ?? {}),
-    getBudget: () => ipcRenderer.invoke('dude:savesphere:budget:get'),
-    setBudget: (p) => ipcRenderer.invoke('dude:savesphere:budget:set', p),
-    syncNow: () => ipcRenderer.invoke('dude:savesphere:syncNow'),
-    listItems: (p) => ipcRenderer.invoke('dude:savesphere:items:list', p ?? {}),
-    getItem: (p) => ipcRenderer.invoke('dude:savesphere:items:get', p),
-    searchItems: (p) => ipcRenderer.invoke('dude:savesphere:items:search', p),
-    listNeedsReview: (p) => ipcRenderer.invoke('dude:savesphere:items:needsReview', p ?? {}),
-    listTags: () => ipcRenderer.invoke('dude:savesphere:tags:list'),
-    listCollections: (p) => ipcRenderer.invoke('dude:savesphere:collections:list', p ?? {}),
-    listLinks: (p) => ipcRenderer.invoke('dude:savesphere:links:list', p),
-    listBacklinks: (p) => ipcRenderer.invoke('dude:savesphere:backlinks:list', p),
-    listAttachments: (p) => ipcRenderer.invoke('dude:savesphere:attachments:list', p),
-    createItem: (p) => ipcRenderer.invoke('dude:savesphere:items:create', p ?? {}),
-    editItem: (p) => ipcRenderer.invoke('dude:savesphere:items:edit', p),
-    trashItem: (p) => ipcRenderer.invoke('dude:savesphere:items:trash', p),
-    restoreItem: (p) => ipcRenderer.invoke('dude:savesphere:items:restore', p),
-    readDoc: (p) => ipcRenderer.invoke('dude:savesphere:doc:read', p),
-    appendDocUpdate: (p) => ipcRenderer.invoke('dude:savesphere:doc:append', p),
-    setDerived: (p) => ipcRenderer.invoke('dude:savesphere:doc:setDerived', p),
-    listStaleDerived: () => ipcRenderer.invoke('dude:savesphere:doc:stale'),
-    getSaveStates: (p) => ipcRenderer.invoke('dude:savesphere:saveStates', p ?? {}),
-    listOps: (p) => ipcRenderer.invoke('dude:savesphere:ops:list', p ?? {}),
-    dismissOp: (p) => ipcRenderer.invoke('dude:savesphere:ops:dismiss', p),
-    readAttachment: (p) => ipcRenderer.invoke('dude:savesphere:attachments:read', p),
-    onStatusChanged: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, status: Parameters<typeof callback>[0]) => callback(status);
-      ipcRenderer.on('dude:savesphere:statusChanged', listener);
-      return () => ipcRenderer.removeListener('dude:savesphere:statusChanged', listener);
-    },
-    onChanged: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, change: Parameters<typeof callback>[0]) => callback(change);
-      ipcRenderer.on('dude:savesphere:changed', listener);
-      return () => ipcRenderer.removeListener('dude:savesphere:changed', listener);
-    },
-  },
+  savesphere: saveSphereRendererBridge(),
   presence: {
     setActivity: (activity) => ipcRenderer.invoke('dude:presence:setActivity', activity),
   },

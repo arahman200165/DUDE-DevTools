@@ -45,18 +45,19 @@ describe('SettingsPage', () => {
     return Array.from(root.querySelectorAll('nav a')).map((link) => link.textContent!.replace(/\s+/g, ' ').trim());
   }
 
-  it('lists every core section, then contributed sections under a Tools heading, with Desktop badges on web', async () => {
+  it('lists enabled core sections, then contributed sections under a Tools heading, with Desktop badges on web', async () => {
     const harness = await RouterTestingHarness.create('/settings/general');
     const root = harness.routeNativeElement!;
 
     const items = navText(root);
-    const expected = CORE_SETTINGS_SECTIONS.filter((s) => settingsSectionAvailability(s.hosts, 'web-standalone') !== 'hidden').map((s) => s.title);
+    const expected = CORE_SETTINGS_SECTIONS.filter((s) => s.id !== 'sample-data' && settingsSectionAvailability(s.hosts, 'web-standalone') !== 'hidden').map((s) => s.title);
     expect(items.slice(0, expected.length).map((text) => text.replace(/\s*Desktop$/, ''))).toEqual(expected);
     expect(expected).not.toContain('Devices');
     expect(items.at(-1)).toContain('Fake Tool');
     expect(root.textContent).toContain('Tools');
     expect(items.find((text) => text.startsWith('AI / LLM Provider'))).toContain('Desktop');
     expect(items.find((text) => text.startsWith('General'))).not.toContain('Desktop');
+    expect(items).not.toContain('Sample Data');
   });
 
   it('lists the Hub administration sections on hub-web and on desktop, never on the standalone web build', async () => {

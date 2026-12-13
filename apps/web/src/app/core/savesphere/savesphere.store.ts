@@ -86,6 +86,8 @@ export class SaveSphereStore {
   readonly replicaNotice = computed(() => replicaBanner(this.replicaStatus()));
   /** What the attachment rows need to word the desktop copy (offline, budget left); undefined on hosts without a replica, whose rows keep their Hub links. */
   readonly attachmentContext = computed<ReplicaAttachmentContext | undefined>(() => {
+    const blobUrl = this.port.blobUrl;
+    if (blobUrl !== undefined) return { offline: false, freeBytes: null, blobUrl };
     if (this.port.replica === undefined) return undefined;
     const status = this.replicaStatus();
     const usage = status?.usage ?? null;
@@ -228,9 +230,13 @@ export class SaveSphereStore {
   readonly backlinks = this.backlinksState.asReadonly();
   readonly attachments = this.attachmentsState.asReadonly();
   readonly linkTitles = this.linkTitlesState.asReadonly();
-  readonly saveStatus = this.saveStatusState.asReadonly();
+  readonly saveSettled = computed(() => this.saveStatusState().state === 'saved-to-hub');
+  readonly saveStatus = computed<SaveStatus>(() => {
+    const status = this.saveStatusState();
+    return this.port.localWrites && status.state === 'saved-to-hub' ? { ...status, state: 'locally-saved' } : status;
+  });
   readonly saveError = this.saveErrorState.asReadonly();
-  readonly saveView = computed(() => saveStateView(this.saveStatusState()));
+  readonly saveView = computed(() => saveStateView(this.saveStatus()));
 
   /** History is online-only on every platform (PD-170): only the Hub-served web build offers it. */
   readonly historyAvailable = this.port.capabilities.history;
