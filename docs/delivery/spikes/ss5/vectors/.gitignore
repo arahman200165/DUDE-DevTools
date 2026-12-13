@@ -1,0 +1,13 @@
+node_modules/
+out/
+models/
+build/
+*.log
+.tmp/
+*.db
+*.db-*
+docker/
+bundle-out/
+corpus.json
+embeddings/
+vec/

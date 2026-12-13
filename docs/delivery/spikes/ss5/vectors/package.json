@@ -1,0 +1,1 @@
+{"name":"ss5-vectors-spike","private":true,"type":"module","version":"0.0.0","dependencies":{"@huggingface/tokenizers":"0.2.0","esbuild":"0.28.2","onnxruntime-node":"1.31.1","postject":"1.0.0-alpha.6"}}
