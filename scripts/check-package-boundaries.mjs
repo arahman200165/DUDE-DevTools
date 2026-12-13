@@ -42,6 +42,7 @@ for(const app of ['web','desktop','collab-relay','device-agent','hub']){
 }
 for(const pkg of readdirSync('packages',{withFileTypes:true}).filter(entry=>entry.isDirectory()).map(entry=>entry.name)){
  const manifest=JSON.parse(readFileSync(`packages/${pkg}/package.json`,'utf8'));const declared={...manifest.dependencies,...manifest.devDependencies};
+ if(pkg==='savesphere-formula'&&Object.keys(manifest.dependencies??{}).length)failures.push(`packages/savesphere-formula: the formula engine (PD-245) must have no runtime dependencies (${Object.keys(manifest.dependencies).join(', ')})`);
  for(const file of files(`packages/${pkg}/src`).filter(f=>f.endsWith('.ts'))){
   const isTest=file.endsWith('.spec.ts');
   const sf=source(file);

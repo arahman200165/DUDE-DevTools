@@ -1,0 +1,31 @@
+{
+  "name": "@dude-devtools/savesphere-formula",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Portable SaveSphere formula and rollup engine (PD-245): a lexer, parser, static type-checker and interpreter for a small typed expression language with no code execution, rollups, dependency extraction, save-time cycle detection and the page and scan memo. No dependencies, no Node built-ins, no host globals",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "cd ../.. && npm run build:packages && vitest run --config vitest.packages.config.mts --passWithNoTests packages/savesphere-formula"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.8"
+  }
+}
