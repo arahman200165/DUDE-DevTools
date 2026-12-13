@@ -1,0 +1,9 @@
+# Runtime shape of the Hub image (apps/hub/Dockerfile: node:24-alpine, user dude uid 10001 made with adduser) plus the spike's whisper-cli side folder.
+# The side folder is /opt/dude-devtools-hub/whisper (the executable and its .so files side by side); the model is NOT in the image (downloaded on opt-in into the data volume), it is bind-mounted at /data/models.
+FROM node:24-alpine
+RUN addgroup -g 10001 dude && adduser -D -u 10001 -G dude dude && mkdir -p /data /opt/dude-devtools-hub/whisper && chown dude:dude /data
+COPY build/linux-musl/bin/ /opt/dude-devtools-hub/whisper/
+COPY build/linux-musl/lib/ /opt/dude-devtools-hub/whisper/
+USER dude
+ENV LD_LIBRARY_PATH=/opt/dude-devtools-hub/whisper
+# ggml loads its ggml-cpu-<isa> backends from the executable directory, so the executable and the .so files sit side by side (as the Windows zip does).
