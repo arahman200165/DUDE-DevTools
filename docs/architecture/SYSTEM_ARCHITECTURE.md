@@ -360,7 +360,7 @@ A dependency is acceptable when:
 
 Do not spend time rewriting mature libraries to reduce dependency count.
 
-**SaveSphere dependencies.** Some SaveSphere dependencies are already decided: Tiptap/ProseMirror with Yjs for rich text and `androidx.ink` for Android ink ([PD-129](../delivery/PHASE32SS_PLAN.md); View-based APIs, [PD-222](../delivery/PHASE32SS4_PLAN.md)). **Decided for Phase 32-SS4 (Milestone 962, [PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md)):**
+**SaveSphere dependencies.** Some SaveSphere dependencies are already decided: Tiptap/ProseMirror with Yjs for rich text and `androidx.ink` for Android ink ([PD-129](../delivery/PHASE32SS_PLAN.md); View-based APIs, [PD-222](../delivery/PHASE32SS4_PLAN.md)). **Decided for Phase 32-SS4 (Milestone 962, [PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md)) and built by Milestone 997 ([as-built summary](../delivery/PHASE32SS4_PLAN.md#as-built-summary)):**
 - PDF rendering is `pdfjs-dist` on every client, a lazy chunk on web and Electron and a locked WebView bundle on Android (PD-225);
 - OCR and handwriting recognition use local engines: `tesseract.js-core` (WASM) as the default OCR on every Hub host, the Windows ink recognizer through a Hub-shipped helper where the Hub runs on Windows (amended by the Milestone 964 spike, 2026-12-10), ML Kit Digital Ink Recognition on Android and the Windows ink recognizer in the desktop app; the cloud provider slot is built empty (PD-224, PD-229);
 - the Android document scanner is the ML Kit scanner from Google Play services, disclosed (PD-228);
@@ -430,7 +430,7 @@ packages/collab-protocol/ Existing Node-only Yjs rooms (not portable core)
 infrastructure/          Documented deployment/database/networking/packaging reservations
 ```
 
-SaveSphere (Phases 32-SS1 to 32-SS6) adds no new application. It adds Hub modules, Device Agent modules (replica and mirror), Android Kotlin Expo modules (larger share capture, and in 32-SS4 ink and the document scanner, plus a second locked WebView bundle for PDF viewing), a shell destination in `apps/web`, and portable contracts and domain code. The planned names follow existing workspace rules and are listed in [SaveSphere architecture](../savesphere/SAVESPHERE_ARCHITECTURE.md); the 32-SS1 to 32-SS3 modules exist, and 32-SS4 (in progress) builds its own.
+SaveSphere (Phases 32-SS1 to 32-SS6) adds no new application. It adds Hub modules, Device Agent modules (replica and mirror), Android Kotlin Expo modules (larger share capture, and in 32-SS4 ink, the document scanner and a byte server for PDF viewing, plus second and third locked WebView bundles for PDF viewing and the canvas), a shell destination in `apps/web`, and portable contracts and domain code. The planned names follow existing workspace rules and are listed in [SaveSphere architecture](../savesphere/SAVESPHERE_ARCHITECTURE.md); the 32-SS1 to 32-SS4 modules exist (32-SS4 is built, its closure gated on the physical passes).
 
 
 The original V1 architectural shape — `core/`, `shell/`, `shared/`, and `tools/` under Angular — remains valid and is preserved by this expansion. Not every tool needs every file. Avoid ceremony for small utilities.

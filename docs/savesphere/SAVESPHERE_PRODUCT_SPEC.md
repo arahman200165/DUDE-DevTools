@@ -1,6 +1,6 @@
 # SaveSphere Product Specification
 
-This specification describes the planned behavior of SaveSphere, the owner's personal knowledge system inside DUDE. Phases 32-SS1 to 32-SS3 are built (their acceptance documents list the live passes still owed), so capabilities marked 32-SS1, 32-SS2 and 32-SS3 describe built behavior except where the [SS2](../delivery/PHASE32SS2_PLAN.md#ss2-as-built-summary) and [SS3](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary) as-built summaries record a deviation or a known gap, which win over this text; 32-SS4 is in progress ([PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md), Milestones 962 to 997: the decisions are recorded and nothing below is built yet, so its sections describe what it must deliver); 32-SS5 and 32-SS6 are still planned, and the specification states what they must deliver. The phase that delivers each capability is marked inline, for example "(32-SS3)".
+This specification describes the planned behavior of SaveSphere, the owner's personal knowledge system inside DUDE. Phases 32-SS1 to 32-SS4 are built (their acceptance documents list the live passes still owed), so capabilities marked 32-SS1, 32-SS2, 32-SS3 and 32-SS4 describe built behavior except where the [SS2](../delivery/PHASE32SS2_PLAN.md#ss2-as-built-summary), [SS3](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary) and [SS4](../delivery/PHASE32SS4_PLAN.md#as-built-summary) as-built summaries record a deviation or a known gap, which win over this text; 32-SS4 is built ([PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md), Milestones 962 to 997) but **its closure is gated on the physical device passes** ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): what its sections describe is built, specced and gated, and not run on a device; 32-SS5 and 32-SS6 are still planned, and the specification states what they must deliver. The phase that delivers each capability is marked inline, for example "(32-SS3)".
 
 Read [the master PRD](../DUDE_PRD.md) first. Product direction and invariants live there; the [SaveSphere program decisions](../delivery/PHASE32SS_PLAN.md) govern this program, and this document owns the detailed SaveSphere product contracts within them.
 
@@ -125,7 +125,7 @@ Pasted, imported and captured HTML is sanitized before it is stored or rendered.
 
 ### Handwriting and hybrid notes (32-SS4)
 
-Decided in [PD-219 to PD-224](../delivery/PHASE32SS4_PLAN.md) (2026-12-10), which amend PD-129's "view-only elsewhere".
+Decided in [PD-219 to PD-224](../delivery/PHASE32SS4_PLAN.md) (2026-12-10), which amend PD-129's "view-only elsewhere", and built in Milestones 967 to 975 and 983 to 987 (not run with a physical pen). **As built:** the Android palette has no "Convert to text" entry yet (convert to text is on the web, desktop and the canvas); "Show linked images inline" is an editor action with a preview and a confirm.
 
 - Vector ink with pressure and tilt is written on any pen-capable surface: the Galaxy S25 Ultra and a Samsung S Pen tablet (a native `androidx.ink` low-latency layer), a Windows pen in the desktop app, and a pen in a browser on Hub web (for example a Surface). Without a pen, ink is view-only, and a per-device **"Draw with finger or mouse"** toggle (off by default) lets touch or a mouse create ink.
 - Ink tools: pen and highlighter; a stroke eraser and a **partial eraser**; a lasso that selects, moves, resizes, recolors, deletes and copies; colors (the default `auto` follows the theme) and three widths per tool; pressure and tilt; undo and redo. While a pen is down or hovering, touch is ignored for drawing (palm rejection), and the S Pen side button or a Windows pen's eraser end erases.
@@ -138,7 +138,7 @@ Decided in [PD-219 to PD-224](../delivery/PHASE32SS4_PLAN.md) (2026-12-10), whic
 
 ### PDF annotation (32-SS4)
 
-Decided in [PD-225 to PD-228](../delivery/PHASE32SS4_PLAN.md).
+Decided in [PD-225 to PD-228](../delivery/PHASE32SS4_PLAN.md) and built in Milestones 976 to 982. **As built:** annotation is on Hub web and the Android PDF screen; the desktop app views a PDF without annotating, and "Export annotated copy" is a Hub web button (no desktop or Android export). No annotated copy has been opened in Acrobat Reader, Edge or Samsung Notes yet, and no scan has run on a physical phone.
 
 - A PDF `file` item or a PDF attachment of a note opens in a viewer on every client (page thumbnails, the PDF's own outline and a list of the owner's annotations that jump to their place; selection, find, zoom and rotation). The viewer frames the document with the preview background, not the app theme.
 - Annotation tools: text markup (highlight, underline, strike-out), comments, text boxes (also how a non-interactive form is filled in), and ink with the eraser and lasso. They are stored as a separate annotation layer for exactly those bytes. The original PDF is never modified, and a different file starts with an empty layer.
@@ -148,7 +148,7 @@ Decided in [PD-225 to PD-228](../delivery/PHASE32SS4_PLAN.md).
 
 ### Canvas (32-SS4)
 
-Decided in [PD-233 and PD-234](../delivery/PHASE32SS4_PLAN.md); it is the last 32-SS4 track.
+Decided in [PD-233 and PD-234](../delivery/PHASE32SS4_PLAN.md) and built in Milestones 990 to 995 (the last 32-SS4 track). **As built:** "New canvas" is on Hub web only (desktop and Android open and edit an existing canvas offline); there are no card thumbnails on Android; the benchmark passes the 16.7 ms work budget on the GPU path, and display-paced 60 fps (desktop) and 50 fps (S25 Ultra) are owed device passes.
 
 Infinite canvases hold ink, text, shapes, connectors, images, frames and live item cards, with pan and zoom from 10% to 800%, multi-select, alignment guides and a keyboard path to every element. The engine is SaveSphere's own, so canvas ink looks and feels like note and PDF ink. A card references an existing item by ID, never a copy:
 
