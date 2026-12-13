@@ -25,6 +25,41 @@ const newNote = async (typeId?: string): Promise<any> => {
   return item;
 };
 
+describe('POST /items with the built-in kinds and a type (Milestone 1009)', () => {
+  it('creates a task, a journal, a flashcard, a person and an event through the route; a built-in type id of the same kind is accepted', async () => {
+    for (const kind of ['task', 'journal', 'flashcard', 'person', 'event']) {
+      const item = await t.ok('POST', `${B}/items`, { type: kind, title: kind }, 201);
+      expect(item).toMatchObject({ type: kind, title: kind });
+      expect(item.typeId).toBeUndefined();
+      // A note-like item has its (empty) body document from the start, like a note.
+      expect(t.rows(`SELECT COUNT(*) AS n FROM doc_state WHERE doc_id LIKE '%${item.id}%'`)[0].n).toBe(1);
+    }
+    const typed = await t.ok('POST', `${B}/items`, { type: 'task', title: 'Typed', typeId: 'builtin:task' }, 201);
+    expect(typed.type).toBe('task');
+    const set = await t.ok('PUT', `${B}/items/${typed.id}/properties/builtin:task:status`, { value: 'doing', basedOnRevision: 0 });
+    expect(JSON.stringify(set)).toContain('doing');
+    const read = await t.ok('GET', `${B}/items/${typed.id}/properties`);
+    expect(JSON.stringify(read)).toContain('builtin:task:status');
+  });
+
+  it('puts a note in an owner type and its default notebook; refuses a missing type (404 not-found) and a base-kind mismatch (409 type-immutable) with nothing written', async () => {
+    const book = await t.ok('POST', `${B}/collections`, { name: 'Projects' }, 201);
+    const type = await newType('Created-in', { defaultNotebookId: book.id });
+    const item = await t.ok('POST', `${B}/items`, { type: 'note', title: 'In type', typeId: type.id }, 201);
+    expect(item).toMatchObject({ type: 'note', typeId: type.id, collectionIds: [book.id] });
+    const before = t.rows('SELECT COUNT(*) AS n FROM items');
+    const ghost = await t.call('POST', `${B}/items`, { type: 'note', typeId: GHOST });
+    expect([ghost.status, reasonOf(ghost)]).toEqual([404, 'not-found']);
+    const wrongKind = await t.call('POST', `${B}/items`, { type: 'task', typeId: type.id });
+    expect([wrongKind.status, reasonOf(wrongKind)]).toEqual([409, 'type-immutable']);
+    const wrongBuiltin = await t.call('POST', `${B}/items`, { type: 'note', typeId: 'builtin:event' });
+    expect([wrongBuiltin.status, reasonOf(wrongBuiltin)]).toEqual([409, 'type-immutable']);
+    const badKind = await t.call('POST', `${B}/items`, { type: 'bookmark' });
+    expect(badKind.status).toBe(400);
+    expect(t.rows('SELECT COUNT(*) AS n FROM items')).toEqual(before);
+  });
+});
+
 describe('credentials', () => {
   it('refuses an anonymous caller (401), a cookie without CSRF (403) and a device token (403) on every one of the 18 routes; accepts the owner bearer', async () => {
     const type = await newType('Guarded');

@@ -29,3 +29,4 @@ export * from './source-meta-promotion.js';
 export * from './property-passages.js';
 export * from './structure-validate.js';
 export * from './formula-bridge.js';
+export * from './structure-builtins.js';

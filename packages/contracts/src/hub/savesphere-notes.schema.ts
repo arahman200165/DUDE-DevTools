@@ -211,8 +211,13 @@ export const SaveSphereItemCreateRequest = Type.Object(
   {
     /** A replica's own id for an item it created offline; minted by the Hub when absent. */
     id: Type.Optional(Id),
-    /** `note` or `file`; any vault type is refused with reason `vault-type`. */
+    /** `note`, `file` or (32-SS5, Milestone 1009, PD-243) `task`, `journal`, `flashcard`, `person` or `event`; any vault type is refused with reason `vault-type`. `bookmark` and `canvas` have their own routes. */
     type: Type.String({ minLength: 1, maxLength: 32 }),
+    /**
+     * The type row of the new item (Milestone 1009): a built-in row id (`builtin:task`, which must be the item's own base kind, so `type: 'task'`) or an owner type (the item is then `type: 'note'`). Refused with `not-found` for an unknown or deleted type and `type-immutable`
+     * when the base kind does not match. The type's default notebook is added to `collectionIds`. The type's body template is NOT applied by the Hub: the new item has an empty body and the client writes the template through the document session (the types list returns the effective template).
+     */
+    typeId: Type.Optional(Type.String({ pattern: '^(builtin:[a-z0-9_:-]{1,56}|[A-Za-z0-9_-]{1,64})$' })),
     /** With `type: 'file'`: the upload that becomes the item's file, created atomically with the item (the title defaults to the file name). Refused on a note. */
     file: Type.Optional(SaveSphereFileSource),
     title: Type.Optional(Type.String({ maxLength: 300 })),

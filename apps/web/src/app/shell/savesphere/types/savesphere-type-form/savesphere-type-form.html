@@ -1,0 +1,73 @@
+<form class="space-y-2 text-ui" novalidate (submit)="submit($event)" [attr.aria-busy]="busy()" data-testid="savesphere-type-form">
+  <div>
+    <label for="type-name" class="block text-ui-xs text-text-muted">Name</label>
+    <input
+      id="type-name" type="text" class="dude-input w-full" autocomplete="off" spellcheck="false" [attr.maxlength]="nameMax" [value]="draft().name"
+      [attr.aria-invalid]="liveErrors().name ? 'true' : null" [attr.aria-describedby]="liveErrors().name ? 'type-name-error' : null" (input)="set('name', $event)"
+    />
+    @if (liveErrors().name; as message) {
+      <p id="type-name-error" class="mt-0.5 flex items-start gap-1 text-ui-xs text-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+    }
+  </div>
+
+  <div>
+    <label for="type-icon" class="block text-ui-xs text-text-muted">Icon</label>
+    <div class="flex items-center gap-2">
+      <span class="text-text-muted"><app-savesphere-type-icon [icon]="draft().icon" /></span>
+      <select id="type-icon" class="dude-input" [value]="draft().icon" (change)="set('icon', $event)">
+        @for (icon of icons; track icon) {
+          <option [value]="icon" [selected]="draft().icon === icon">{{ iconLabels[icon] }}</option>
+        }
+      </select>
+    </div>
+    @if (liveErrors().icon; as message) {
+      <p class="mt-0.5 text-ui-xs text-error">{{ message }}</p>
+    }
+  </div>
+
+  @if (type(); as current) {
+    <p class="text-ui-xs text-text-muted">
+      Base kind: <span class="text-text">{{ current.baseKind }}</span>.
+      {{ current.builtin ? 'A built-in type: you can rename it, change its icon and template, and add properties. It cannot be deleted or re-based.' : 'An owner type is a note with its own properties.' }}
+    </p>
+  }
+
+  <div>
+    <label for="type-notebook" class="block text-ui-xs text-text-muted">Default notebook (new items of this type are filed here)</label>
+    <select id="type-notebook" class="dude-input max-w-full" [value]="draft().defaultNotebookId" (change)="set('defaultNotebookId', $event)">
+      <option value="" [selected]="draft().defaultNotebookId === ''">None</option>
+      @for (collection of library.collections(); track collection.id) {
+        <option [value]="collection.id" [selected]="draft().defaultNotebookId === collection.id">{{ collection.path }}</option>
+      }
+    </select>
+    @if (liveErrors().notebook; as message) {
+      <p class="mt-0.5 text-ui-xs text-error">{{ message }}</p>
+    }
+  </div>
+
+  <div>
+    <label for="type-template" class="block text-ui-xs text-text-muted">Body template (Markdown; written into each new item of this type)</label>
+    <textarea
+      id="type-template" rows="6" class="dude-input w-full font-mono" spellcheck="false" [attr.maxlength]="templateMax" [value]="draft().bodyTemplate"
+      aria-describedby="type-template-count" (input)="set('bodyTemplate', $event)"
+    ></textarea>
+    <p id="type-template-count" class="text-ui-xs text-text-muted">{{ draft().bodyTemplate.length }} of {{ templateMax }} characters.</p>
+    @if (liveErrors().template; as message) {
+      <p class="mt-0.5 text-ui-xs text-error">{{ message }}</p>
+    }
+  </div>
+
+  @if (liveErrors().form; as message) {
+    <p class="text-ui-xs text-error" role="alert">{{ message }}</p>
+  }
+  @if (failure(); as message) {
+    <p class="flex items-start gap-1 text-ui text-error" role="alert" data-testid="savesphere-type-form-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="submit" class="rounded-sm bg-accent px-2 py-1 text-ui font-semibold text-on-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50" [disabled]="busy() || !dirty()">
+      {{ busy() ? 'Saving…' : editing() ? 'Save type' : 'Create type' }}
+    </button>
+    <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" (click)="reset()">{{ editing() ? 'Reset' : 'Cancel' }}</button>
+  </div>
+</form>

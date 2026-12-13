@@ -1,4 +1,4 @@
-import { defaultBudgetBytes, previewDownload, validateBudgetBytes } from '@dude-devtools/savesphere';
+import { NOTE_LIKE_ITEM_TYPES, defaultBudgetBytes, previewDownload, validateBudgetBytes } from '@dude-devtools/savesphere';
 import type { ReplicaPlatform } from '@dude-devtools/savesphere';
 import { auditEvent, commit, iso, SaveSphereError } from './context.js';
 import type { SaveSphereContext } from './context.js';
@@ -103,7 +103,8 @@ export function createReplicaService(ctx: SaveSphereContext): ReplicaService {
   };
 
   function counts(): ReplicaPreview['counts'] {
-    const notes = one(ctx, "SELECT COUNT(*) AS n FROM items WHERE type = 'note'");
+    // `notes` counts every note-like item (a note and the five 32-SS5 kinds): a replica holds them all exactly like notes.
+    const notes = one(ctx, `SELECT COUNT(*) AS n FROM items WHERE type IN (${NOTE_LIKE_ITEM_TYPES.map((t) => `'${t}'`).join(', ')})`);
     const files = one(ctx, "SELECT COUNT(*) AS n FROM items WHERE type = 'file'");
     const bookmarks = one(ctx, "SELECT COUNT(*) AS n FROM items WHERE type = 'bookmark'");
     return {

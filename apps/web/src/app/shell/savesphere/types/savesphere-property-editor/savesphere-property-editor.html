@@ -1,0 +1,72 @@
+<section class="space-y-2" aria-labelledby="property-editor-title" data-testid="savesphere-property-editor">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 id="property-editor-title" class="text-ui font-semibold text-text">Properties</h3>
+    <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-add-property" [disabled]="atLimit() || store.offline()" (click)="open({ kind: 'add' })">Add property</button>
+  </div>
+  @if (atLimit()) {
+    <p class="text-ui-xs text-text-muted">A type holds at most {{ max }} properties.</p>
+  }
+
+  @switch (store.selectedDefsStatus()) {
+    @case ('loading') {
+      <p class="text-ui text-text-muted" role="status">Loading properties from your Hub…</p>
+    }
+    @case ('error') {
+      <p class="text-ui text-error" role="alert">The properties could not be loaded. <button type="button" class="dude-chip dude-chip-off" (click)="store.loadProperties(typeId(), { force: true })">Retry</button></p>
+    }
+    @default {
+      @if (rows().length === 0 && mode()?.kind !== 'add') {
+        <p class="text-ui text-text-muted" data-testid="savesphere-no-properties">This type has no properties yet. Add one to give its items structured fields.</p>
+      }
+      <ul aria-label="Property definitions" class="divide-y divide-border rounded-sm border border-border">
+        @for (row of rows(); track row.id; let first = $first; let last = $last) {
+          <li class="px-2 py-1" [attr.data-property-id]="row.id">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="min-w-0 flex-1 truncate text-ui font-medium text-text">{{ row.name }}</span>
+              <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted">{{ row.kindLabel }}</span>
+              @if (row.builtin) {
+                <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted">Built-in</span>
+              }
+              @if (row.computed) {
+                <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted">Computed</span>
+              }
+              @if (row.summary !== '') {
+                <span class="text-ui-xs text-text-muted">{{ row.summary }}</span>
+              }
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-1">
+              <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Edit ' + row.name" [attr.aria-expanded]="isMode('edit', row.id)" (click)="open({ kind: 'edit', id: row.id })">Edit</button>
+              @if (canChangeKind(row)) {
+                <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Change the kind of ' + row.name" [attr.aria-expanded]="isMode('kind', row.id)" (click)="open({ kind: 'kind', id: row.id })">Change kind…</button>
+              }
+              <button type="button" class="dude-chip dude-chip-off" [disabled]="first || store.isBusy('prop:' + row.id)" [attr.aria-label]="'Move ' + row.name + ' up'" (click)="move(row, 'up')">Up</button>
+              <button type="button" class="dude-chip dude-chip-off" [disabled]="last || store.isBusy('prop:' + row.id)" [attr.aria-label]="'Move ' + row.name + ' down'" (click)="move(row, 'down')">Down</button>
+              <button type="button" class="dude-chip dude-chip-off" [disabled]="row.builtin" [attr.aria-label]="'Delete ' + row.name" [attr.aria-expanded]="isMode('delete', row.id)" (click)="open({ kind: 'delete', id: row.id })">Delete…</button>
+            </div>
+            @if (isMode('edit', row.id)) {
+              <div class="mt-1.5"><app-savesphere-property-form [typeId]="typeId()" [def]="editing()" (saved)="open(null)" (cancelled)="open(null)" /></div>
+            }
+            @if (isMode('kind', row.id) && editing(); as def) {
+              <div class="mt-1.5"><app-savesphere-kind-change-panel [def]="def" (closed)="open(null)" /></div>
+            }
+            @if (isMode('delete', row.id) && deleteInfo(); as info) {
+              <div class="mt-1.5 rounded-sm border border-error bg-panel p-2 text-ui" data-testid="savesphere-property-delete">
+                <p class="flex items-start gap-1.5 text-text"><app-status-glyph class="mt-0.5" kind="warning" /><span>{{ info.text }}</span></p>
+                <div class="mt-1.5 flex gap-2">
+                  <button type="button" class="rounded-sm border border-error px-2 py-1 text-ui font-semibold text-error hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50" [disabled]="!info.allowed || store.isBusy('prop:' + row.id)" (click)="confirmDelete()">Delete property</button>
+                  <button type="button" class="dude-chip dude-chip-off" (click)="open(null)">Cancel</button>
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+      @if (mode()?.kind === 'add') {
+        <app-savesphere-property-form [typeId]="typeId()" (saved)="open(null)" (cancelled)="open(null)" />
+      }
+    }
+  }
+  @if (rowError(); as message) {
+    <p class="flex items-start gap-1.5 text-ui text-error" role="alert"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+</section>

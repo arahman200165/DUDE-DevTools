@@ -20,6 +20,8 @@ import { SaveSphereSearchResults } from '../savesphere-search-results/savesphere
 import { SaveSphereUploadList } from '../savesphere-upload-list/savesphere-upload-list';
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereTagsPanel } from '../savesphere-tags-panel/savesphere-tags-panel';
+import { SaveSphereTypePicker } from '../types/savesphere-type-picker/savesphere-type-picker';
+import { SaveSphereTypesPage } from '../types/savesphere-types-page/savesphere-types-page';
 
 /**
  * `/savesphere` -- the SaveSphere list (shell exception #15, `shell/AGENTS.md`): the library, archived and trash views, the filter bar (type, tag, collection,
@@ -30,7 +32,7 @@ import { SaveSphereTagsPanel } from '../savesphere-tags-panel/savesphere-tags-pa
  */
 @Component({
   selector: 'app-savesphere-list',
-  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel],
+  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage],
   templateUrl: './savesphere-list.html',
 })
 export class SaveSphereList {
@@ -44,6 +46,8 @@ export class SaveSphereList {
   protected readonly views = SAVESPHERE_VIEWS;
   protected readonly filterCount = computed(() => activeFilterCount(this.store.filters()));
   protected readonly creating = signal(false);
+  /** The Types page (32-SS5, Milestone 1009) replaces the list while open; it is a deferred, lazy chunk. */
+  protected readonly typesOpen = signal(false);
   /** The Notebooks and tags rail; open by default, collapsible so the list can use the whole width. */
   protected readonly railOpen = signal(true);
   private readonly region = viewChild<ElementRef<HTMLElement>>('region');

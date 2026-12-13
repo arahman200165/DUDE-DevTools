@@ -1,5 +1,5 @@
 import {
-  PROPERTY_CHANGE_SAMPLES_MAX, isComputedPropertyKind, isItemId, isPropertyKind, planPropertyDefDelete, planPropertyKindChange, planReorder, removedOptionIds, validatePropertyDefCreate, validatePropertyDefUpdate,
+  PROPERTY_CHANGE_SAMPLES_MAX, builtinRequiredOptionIds, isComputedPropertyKind, isItemId, isPropertyKind, planPropertyDefDelete, planPropertyKindChange, planReorder, removedOptionIds, validatePropertyDefCreate, validatePropertyDefUpdate,
 } from '@dude-devtools/savesphere';
 import type { ItemPropertyValue, PropertyChangeSample, PropertyConfig, PropertyDefKind, PropertyDefRecord, PropertyKind } from '@dude-devtools/savesphere';
 import { SAVESPHERE_PROPERTY_KIND_CHANGE_ACTION } from '@dude-devtools/contracts/hub';
@@ -106,6 +106,14 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
     if (kind !== 'relation') return;
     const target = (config as { targetTypeId: string | null }).targetTypeId;
     if (target !== null && (loadType(db, target) === undefined || loadType(db, target)!.deletedAt !== null)) throw new SaveSphereError('invalid-config', 'The relation target type does not exist.');
+  }
+
+  /** A built-in select keeps the option ids it was seeded with (PD-247: the four task statuses): the owner may add options and rename them, never remove one. */
+  function requireBuiltinOptions(def: PropertyDefRecord, config: PropertyConfig): void {
+    const required = builtinRequiredOptionIds(def.id);
+    if (required.length === 0) return;
+    const kept = new Set(((config as { options?: Array<{ id: string }> }).options ?? []).map((option) => option.id));
+    if (required.some((id) => !kept.has(id))) throw new SaveSphereError('builtin-protected', 'A built-in option cannot be removed.');
   }
 
   /** Strips removed select options from stored values: a select that holds a removed option is cleared, a multi-select loses it (and is cleared when empty). Returns the values changed. */
@@ -303,6 +311,7 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
         const nextConfig = checked.value.config;
         if (nextConfig !== undefined && JSON.stringify(nextConfig) !== JSON.stringify(def.config)) {
           requireTarget(nextConfig, def.kind);
+          if (def.builtin) requireBuiltinOptions(def, nextConfig);
           assertDefinitionCompiles(loadAllLiveDefs(db), { id: def.id, typeId: def.typeId, name: checked.value.name ?? def.name, kind: def.kind, config: nextConfig });
           sets.push('config = ?');
           params.push(JSON.stringify(nextConfig));

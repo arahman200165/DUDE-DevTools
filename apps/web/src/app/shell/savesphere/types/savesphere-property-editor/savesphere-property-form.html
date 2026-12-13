@@ -1,0 +1,143 @@
+<form class="space-y-2 rounded-sm border border-border bg-panel-elevated p-2 text-ui" novalidate (submit)="submit($event)" [attr.aria-busy]="busy()" data-testid="savesphere-property-form">
+  <div class="flex flex-wrap items-end gap-2">
+    <div>
+      <label for="prop-name" class="block text-ui-xs text-text-muted">Property name</label>
+      <input
+        id="prop-name" type="text" class="dude-input w-56" maxlength="80" autocomplete="off" spellcheck="false" [value]="draft().name"
+        [attr.aria-invalid]="touched() && errors().name ? 'true' : null" [attr.aria-describedby]="touched() && errors().name ? 'prop-name-error' : null" (input)="onText('name', $event)"
+      />
+    </div>
+    @if (!editing()) {
+      <div>
+        <label for="prop-kind" class="block text-ui-xs text-text-muted">Kind</label>
+        <select id="prop-kind" class="dude-input" aria-describedby="prop-kind-hint" (change)="setKind($event)">
+          @for (kind of kinds; track kind) {
+            <option [value]="kind" [selected]="draft().kind === kind">{{ kindLabels[kind] }}</option>
+          }
+        </select>
+      </div>
+    } @else {
+      <p class="text-ui-xs text-text-muted">Kind: <span class="text-text">{{ kindLabels[draft().kind] }}</span>. To change it, use Change kind: a preview comes first.</p>
+    }
+  </div>
+  @if (!editing()) {
+    <p id="prop-kind-hint" class="text-ui-xs text-text-muted">{{ kindHints[draft().kind] }}</p>
+  }
+  @if (touched() && errors().name; as message) {
+    <p id="prop-name-error" class="flex items-start gap-1 text-ui-xs text-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  @switch (draft().kind) {
+    @case ('select') {
+      <app-savesphere-options-editor [options]="draft().options" [errors]="errors().options ?? {}" (optionsChange)="onOptions($event)" />
+    }
+    @case ('multi-select') {
+      <app-savesphere-options-editor [options]="draft().options" [errors]="errors().options ?? {}" (optionsChange)="onOptions($event)" />
+    }
+    @case ('date') {
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="flex items-center gap-1.5 text-ui text-text">
+          <input type="checkbox" [checked]="draft().includeTime" (change)="patch({ includeTime: $any($event.target).checked })" />
+          <span>Include the time of day</span>
+        </label>
+        <div>
+          <label for="prop-zone" class="text-ui-xs text-text-muted">Time zone rule</label>
+          <select id="prop-zone" class="dude-input ml-1" (change)="onTimeZone($event)">
+            @for (rule of zoneRules; track rule) {
+              <option [value]="rule" [selected]="draft().timeZone === rule">{{ zoneLabels[rule] }}</option>
+            }
+          </select>
+        </div>
+      </div>
+    }
+    @case ('relation') {
+      <div>
+        <label for="prop-target-type" class="block text-ui-xs text-text-muted">Links to items of type</label>
+        <select id="prop-target-type" class="dude-input" (change)="onSelect('targetTypeId', $event)">
+          <option value="" [selected]="draft().targetTypeId === ''">Any type</option>
+          @for (row of targetTypeChoices(); track row.id) {
+            <option [value]="row.id" [selected]="draft().targetTypeId === row.id">{{ row.name }}</option>
+          }
+        </select>
+      </div>
+    }
+    @case ('formula') {
+      <div data-testid="savesphere-formula-field">
+        <label for="prop-formula" class="block text-ui-xs text-text-muted">Formula (read other properties with prop("Name"); {{ formulaMax }} characters at most)</label>
+        <textarea
+          id="prop-formula" rows="3" class="dude-input w-full font-mono" spellcheck="false" autocomplete="off" [attr.maxlength]="formulaMax" [value]="draft().formula"
+          [attr.aria-invalid]="errors().formula && draft().formula !== '' ? 'true' : null" aria-describedby="prop-formula-status" (input)="onText('formula', $event)"
+        ></textarea>
+        <div id="prop-formula-status" role="status" aria-live="polite" class="mt-0.5 space-y-0.5 text-ui-xs">
+          @if (formulaOk(); as ok) {
+            <p class="flex items-start gap-1 text-success" data-testid="savesphere-formula-ok"><app-status-glyph class="mt-0.5" kind="success" /><span>The formula is valid. It produces: {{ ok.resultType }}{{ ok.volatile ? ' (changes with the date)' : '' }}.</span></p>
+            <p class="text-text-muted">Saved as, with property IDs so a rename never breaks it: <code class="font-mono text-text" data-testid="savesphere-formula-stored">{{ ok.stored }}</code></p>
+          } @else if (errors().formula; as diagnostic) {
+            @if (draft().formula !== '' || touched()) {
+              <p class="flex items-start gap-1 text-error" data-testid="savesphere-formula-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ diagnostic.where }}: {{ diagnostic.message }}</span></p>
+            }
+          }
+        </div>
+        @if (names().length > 0) {
+          <div class="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Insert a property reference">
+            <span class="text-ui-xs text-text-muted">Insert:</span>
+            @for (name of names(); track name) {
+              <button type="button" class="dude-chip dude-chip-off" (click)="insertName(name)">{{ name }}</button>
+            }
+          </div>
+        }
+      </div>
+    }
+    @case ('rollup') {
+      <div class="space-y-1" data-testid="savesphere-rollup-fields">
+        <div class="flex flex-wrap items-end gap-2">
+          <div>
+            <label for="rollup-relation" class="block text-ui-xs text-text-muted">Relation property</label>
+            <select id="rollup-relation" class="dude-input" (change)="onSelect('relationPropertyId', $event)">
+              <option value="" [selected]="draft().relationPropertyId === ''">{{ relations().length === 0 ? 'No relation property yet' : 'Choose…' }}</option>
+              @for (relation of relations(); track relation.id) {
+                <option [value]="relation.id" [selected]="draft().relationPropertyId === relation.id">{{ relation.name }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="rollup-target" class="block text-ui-xs text-text-muted">Property of the related items</label>
+            <select id="rollup-target" class="dude-input" [disabled]="targetChoices().length === 0" (change)="onSelect('targetPropertyId', $event)">
+              <option value="" [selected]="draft().targetPropertyId === ''">{{ targetChoices().length === 0 ? 'Pick a relation with a target type first' : 'Choose…' }}</option>
+              @for (target of targetChoices(); track target.id) {
+                <option [value]="target.id" [selected]="draft().targetPropertyId === target.id">{{ target.name }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label for="rollup-aggregate" class="block text-ui-xs text-text-muted">Aggregate</label>
+            <select id="rollup-aggregate" class="dude-input" (change)="onAggregate($event)">
+              @for (aggregate of aggregates; track aggregate) {
+                <option [value]="aggregate" [selected]="draft().aggregate === aggregate">{{ aggregateLabels[aggregate] }}</option>
+              }
+            </select>
+          </div>
+        </div>
+        @if (errors().rollup; as diagnostic) {
+          <p class="flex items-start gap-1 text-ui-xs text-error" role="status" data-testid="savesphere-rollup-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ diagnostic.message }}</span></p>
+        } @else {
+          <p class="flex items-start gap-1 text-ui-xs text-success" role="status"><app-status-glyph class="mt-0.5" kind="success" /><span>The rollup is valid.</span></p>
+        }
+      </div>
+    }
+  }
+
+  @if (touched() && errors().form; as message) {
+    <p class="text-ui-xs text-error" role="alert">{{ message }}</p>
+  }
+  @if (failure(); as message) {
+    <p class="flex items-start gap-1 text-ui text-error" role="alert" data-testid="savesphere-property-form-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="submit" class="rounded-sm bg-accent px-2 py-1 text-ui font-semibold text-on-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50" [disabled]="busy()">
+      {{ busy() ? 'Saving…' : editing() ? 'Save property' : 'Add property' }}
+    </button>
+    <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" (click)="cancelled.emit()">Cancel</button>
+  </div>
+</form>

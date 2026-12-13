@@ -175,6 +175,37 @@ describe('structure entities through the replica feed', () => {
     expect(plain.itemTypes).toBeUndefined();
   });
 
+  it('Milestone 1009: a task item and its built-in property values reach the replica like a note; the builtin definitions are read by their well-known ids', async () => {
+    const task = await ownerOk('POST', `${B}/items`, { type: 'task', title: 'Pay rent', typeId: 'builtin:task' }, 201);
+    const person = await ownerOk('POST', `${B}/items`, { type: 'person', title: 'Ada' }, 201);
+    await ownerOk('PATCH', `${B}/items/${task.id}/properties`, {
+      changes: [{ propertyId: 'builtin:task:status', value: 'doing', basedOnRevision: 0 }, { propertyId: 'builtin:task:due', value: '2026-12-20', basedOnRevision: 0 }, { propertyId: 'builtin:task:project', value: [person.id], basedOnRevision: 0 }],
+    });
+    await sync();
+    expect(await replica.getItem(task.id)).toMatchObject({ id: task.id, type: 'task', title: 'Pay rent' });
+    expect(await replica.getItem(person.id)).toMatchObject({ type: 'person' });
+    const stored = await replica.listItemProperties([task.id]);
+    expect(stored.map((v) => [v.propertyId, v.value]).sort()).toEqual([['builtin:task:due', '2026-12-20'], ['builtin:task:project', [person.id]], ['builtin:task:status', 'doing']]);
+
+    // The body (a document) is pulled exactly as a note's: the Hub serves it for the task item, and the seeded definitions come back by id.
+    const doc = await hub.call('GET', `/savesphere/replica/items/${task.id}/doc`, { bearer: await freshToken(), noOrigin: true });
+    expect(doc.status, doc.raw.body.slice(0, 200)).toBe(200);
+    const res = await client.saveSphereReplicaReadEntities(await freshToken(), [
+      { kind: 'item', id: task.id }, { kind: 'property-def', id: 'builtin:task:status' }, { kind: 'property-def', id: 'builtin:event:attendees' }, { kind: 'item-property', id: `${task.id}:builtin:task:status` },
+    ]);
+    expect(res.items.map((i) => [i.id, i.type])).toEqual([[task.id, 'task']]);
+    expect(res.propertyDefs!.map((d) => [d.id, d.builtin, d.kind])).toEqual([['builtin:task:status', true, 'select'], ['builtin:event:attendees', true, 'relation']]);
+    expect(res.itemProperties!.map((v) => v.value)).toEqual(['doing']);
+    // The replica read the built-in definitions because creating the first task announced them (one revision-1 feed row per task definition); it holds them locally now.
+    expect((await replica.listPropertyDefs('builtin:task')).map((d) => [d.id, d.builtin])).toEqual([['builtin:task:status', true], ['builtin:task:due', true], ['builtin:task:start', true], ['builtin:task:priority', true], ['builtin:task:completed_at', true], ['builtin:task:parent', true], ['builtin:task:project', true]]);
+
+    // An owner edit of a built-in definition IS a feed row, and reaches the replica's read of it.
+    await ownerOk('PATCH', `${B}/properties/${encodeURIComponent('builtin:task:due')}`, { name: 'Deadline' });
+    await sync();
+    const again = await client.saveSphereReplicaReadEntities(await freshToken(), [{ kind: 'property-def', id: 'builtin:task:due' }]);
+    expect(again.propertyDefs![0]).toMatchObject({ name: 'Deadline', revision: 2, builtin: true });
+  });
+
   it('a purge of the item removes its values on the replica (field-level tombstones), and the colon-carrying ids pass the reference pattern', async () => {
     const type = (await ownerOk('GET', `${B}/types`)).types.find((t: any) => t.name === 'Roadmap');
     const status = (await ownerOk('GET', `${B}/properties?typeId=${type.id}`)).properties[0];

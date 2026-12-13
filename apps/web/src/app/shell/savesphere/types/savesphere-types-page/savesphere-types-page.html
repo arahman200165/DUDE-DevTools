@@ -1,0 +1,123 @@
+<section class="flex h-full min-h-0 flex-col" aria-labelledby="savesphere-types-title" data-testid="savesphere-types-page">
+  <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+    <h2 id="savesphere-types-title" class="text-sm font-semibold tracking-wide text-text">Types</h2>
+    <div class="flex items-center gap-2">
+      <button type="button" class="dude-chip dude-chip-off" [disabled]="store.status() === 'loading'" (click)="store.load()">Refresh</button>
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-types-close" (click)="closed.emit()">Back to the list</button>
+    </div>
+  </header>
+
+  <div role="status" aria-live="polite" class="px-3">
+    @if (store.notice(); as notice) {
+      <p class="mt-1 flex items-start gap-1.5 text-ui" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'" data-testid="savesphere-types-notice">
+        <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" />
+        <span>{{ notice.text }}</span>
+        <button type="button" class="dude-chip dude-chip-off ml-1" (click)="store.dismissNotice()">Dismiss</button>
+      </p>
+    }
+  </div>
+
+  @if (!store.available) {
+    <p class="p-3 text-ui text-text-muted" data-testid="savesphere-types-needs-hub">{{ needsHub }}</p>
+  } @else {
+    @switch (store.status()) {
+      @case ('error') {
+        <div class="p-3"><app-savesphere-notice [error]="store.error()!" (retry)="store.load()" /></div>
+      }
+      @case ('loaded') {
+        <div class="flex min-h-0 flex-1 flex-col md:flex-row">
+          <nav aria-label="Types" class="max-h-72 shrink-0 overflow-y-auto border-b border-border bg-panel md:max-h-none md:w-72 md:border-b-0 md:border-r">
+            <div class="flex items-center justify-between gap-2 px-3 py-1.5">
+              <span class="text-ui-xs text-text-muted">{{ store.rows().length }} types</span>
+              <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-new-type" [disabled]="limitReached() || store.offline()" [attr.title]="limitReached() ? 'At most 100 owner types.' : null" (click)="startNew()">New type</button>
+            </div>
+            <ul aria-label="Type list">
+              @for (row of store.rows(); track row.id; let first = $first; let last = $last) {
+                <li class="flex items-center gap-1 border-t border-border px-2 py-1" [attr.data-type-id]="row.id">
+                  <button
+                    type="button"
+                    class="flex min-w-0 flex-1 items-start gap-1.5 rounded-sm px-1 py-0.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                    [class]="store.selectedTypeId() === row.id && panel() !== 'new' ? 'bg-panel-elevated' : ''"
+                    [attr.aria-current]="store.selectedTypeId() === row.id && panel() !== 'new' ? 'true' : null"
+                    (click)="select(row.id)"
+                  >
+                    <span class="mt-0.5 text-text-muted"><app-savesphere-type-icon [icon]="row.icon" /></span>
+                    <span class="min-w-0">
+                      <span class="block truncate text-ui font-medium text-text">{{ row.name }}
+                        @if (row.builtin) {
+                          <span class="ml-1 rounded-sm border border-border px-1 text-ui-xs font-normal text-text-muted">Built-in</span>
+                        }
+                      </span>
+                      <span class="block text-ui-xs text-text-muted">{{ row.counts }}</span>
+                    </span>
+                  </button>
+                  <button type="button" class="dude-chip dude-chip-off" [disabled]="first || store.isBusy('types:reorder')" [attr.aria-label]="'Move ' + row.name + ' up'" (click)="move(row.id, 'up')">Up</button>
+                  <button type="button" class="dude-chip dude-chip-off" [disabled]="last || store.isBusy('types:reorder')" [attr.aria-label]="'Move ' + row.name + ' down'" (click)="move(row.id, 'down')">Down</button>
+                </li>
+              }
+            </ul>
+            @if (rowError(); as message) {
+              <p class="px-3 py-1 text-ui-xs text-error" role="alert">{{ message }}</p>
+            }
+          </nav>
+
+          <div class="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto p-3">
+            @if (panel() === 'new') {
+              <div>
+                <h3 class="mb-1 text-ui font-semibold text-text">New type</h3>
+                <p class="mb-2 text-ui-xs text-text-muted">An owner type is a note with its own properties and, if you like, a body template and a default notebook.</p>
+                <app-savesphere-type-form (saved)="onCreated()" (cancelled)="onCreated()" />
+              </div>
+            } @else if (selected(); as type) {
+              <div>
+                <h3 class="mb-1 flex items-center gap-1.5 text-ui font-semibold text-text">
+                  <app-savesphere-type-icon [icon]="type.icon" />
+                  <span>{{ type.name }}</span>
+                  @if (type.builtin) {
+                    <span class="rounded-sm border border-border px-1 text-ui-xs font-normal text-text-muted">Built-in</span>
+                  }
+                </h3>
+                <app-savesphere-type-form [type]="type" />
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-type-move" [disabled]="!canMove()" [attr.aria-expanded]="panel() === 'move'" (click)="panel.set(panel() === 'move' ? 'edit' : 'move')">Move items to another type…</button>
+                <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-type-delete" [disabled]="type.builtin" [attr.aria-expanded]="panel() === 'delete'" (click)="panel.set(panel() === 'delete' ? 'edit' : 'delete')">Delete type…</button>
+                @if (type.itemCount > 0 && !canMove()) {
+                  <span class="text-ui-xs text-text-muted">There is no other type of the same base kind to move these items to.</span>
+                }
+              </div>
+
+              @if (panel() === 'move') {
+                <app-savesphere-move-items-panel [fromTypeId]="type.id" (closed)="panel.set('edit')" />
+              }
+              @if (panel() === 'delete' && guard(); as g) {
+                <div class="rounded-sm border border-error bg-panel p-2 text-ui" data-testid="savesphere-type-delete-panel" role="group" aria-label="Delete this type">
+                  <p class="flex items-start gap-1.5 text-text"><app-status-glyph class="mt-0.5" kind="warning" /><span data-testid="savesphere-type-delete-text">{{ g.text }}</span></p>
+                  <div class="mt-1.5 flex flex-wrap gap-2">
+                    @if (g.allowed) {
+                      <button type="button" class="rounded-sm border border-error px-2 py-1 text-ui font-semibold text-error hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50" [disabled]="store.isBusy('type:' + type.id)" (click)="confirmDelete()">Delete type</button>
+                    }
+                    @if (g.moveFirst && canMove()) {
+                      <button type="button" class="dude-chip dude-chip-on" (click)="panel.set('move')">Move the items…</button>
+                    }
+                    <button type="button" class="dude-chip dude-chip-off" (click)="panel.set('edit')">Cancel</button>
+                  </div>
+                </div>
+              }
+
+              <div class="border-t border-border pt-2">
+                <app-savesphere-property-editor [typeId]="type.id" />
+              </div>
+            } @else {
+              <p class="text-ui text-text-muted" data-testid="savesphere-types-empty">Select a type to edit it and its properties, or create a new one.</p>
+            }
+          </div>
+        </div>
+      }
+      @default {
+        <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-types-loading">Loading types from your Hub…</p>
+      }
+    }
+  }
+</section>

@@ -1,5 +1,5 @@
 import {
-  isItemId, isPropertyKind, planItemTypeDelete, planReorder, structureNameKey, validateItemTypeCreate, validateItemTypeUpdate, validatePropertyValue,
+  builtinBodyTemplate, isItemId, isPropertyKind, planItemTypeDelete, planReorder, structureNameKey, validateItemTypeCreate, validateItemTypeUpdate, validatePropertyValue,
 } from '@dude-devtools/savesphere';
 import type { ItemTypeRecord, PropertyDefRecord, PropertyKind } from '@dude-devtools/savesphere';
 import { SAVESPHERE_PROPERTIES_PER_TYPE_MAX, SAVESPHERE_TYPE_MOVE_MAX_ITEMS, SAVESPHERE_TYPES_REORDER_MAX } from '@dude-devtools/contracts/hub';
@@ -94,7 +94,8 @@ export function createTypesService(ctx: SaveSphereContext): TypesService {
     return { items, properties };
   };
 
-  const entryOf = (type: ItemTypeRecord, counts = countsOf()): TypeEntry => ({ ...type, itemCount: counts.items.get(type.id) ?? 0, propertyCount: counts.properties.get(type.id) ?? 0 });
+  /** A built-in row with no template of its own reports the built-in one (Milestone 1009: the row stays null, so a replica that seeds it needs nothing; an owner's own template, even whitespace, wins). */
+  const entryOf = (type: ItemTypeRecord, counts = countsOf()): TypeEntry => ({ ...type, bodyTemplate: type.bodyTemplate ?? (type.builtin ? builtinBodyTemplate(type.id) : null), itemCount: counts.items.get(type.id) ?? 0, propertyCount: counts.properties.get(type.id) ?? 0 });
   const allRows = (): ItemTypeRecord[] => (db.prepare(`SELECT ${TYPE_COLUMNS} FROM item_types ORDER BY position, id`).all() as unknown as Parameters<typeof toTypeRecord>[0][]).map(toTypeRecord);
 
   function touchType(type: ItemTypeRecord, sets: string, params: Array<string | number | null>, actor: SaveSphereActor, at: number): number {

@@ -1,0 +1,109 @@
+<section class="space-y-2 rounded-sm border border-warning bg-panel p-2 text-ui" aria-labelledby="kind-change-title" data-testid="savesphere-kind-change-panel" [attr.aria-busy]="working()">
+  <h4 id="kind-change-title" #heading tabindex="-1" class="flex items-center gap-1.5 text-ui font-semibold text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">
+    <app-status-glyph kind="warning" />
+    <span>Change the kind of this property</span>
+  </h4>
+  <p class="text-ui-xs text-text-muted">
+    Current kind: <span class="text-text">{{ kindLabels[def().kind] }}</span>. Choosing a kind and previewing changes nothing. Values are converted only after you confirm the preview.
+  </p>
+
+  <div class="flex flex-wrap items-end gap-2">
+    <div>
+      <label for="kind-change-kind" class="block text-ui-xs text-text-muted">New kind</label>
+      <select id="kind-change-kind" class="dude-input" [disabled]="working()" (change)="onKind($event)">
+        @for (kind of kinds(); track kind) {
+          <option [value]="kind" [selected]="targetKind() === kind">{{ kindLabels[kind] }}</option>
+        }
+      </select>
+    </div>
+    @if (targetKind() === 'date') {
+      <label class="flex items-center gap-1.5 text-ui text-text">
+        <input type="checkbox" [checked]="includeTime()" [disabled]="working()" (change)="setIncludeTime($event)" />
+        <span>Include the time of day</span>
+      </label>
+    }
+    @if (targetKind() === 'relation') {
+      <div>
+        <label for="kind-change-target" class="block text-ui-xs text-text-muted">Links to items of type</label>
+        <select id="kind-change-target" class="dude-input" [disabled]="working()" (change)="setTargetType($event)">
+          <option value="" [selected]="targetTypeId() === ''">Any type</option>
+          @for (row of typeChoices(); track row.id) {
+            <option [value]="row.id" [selected]="targetTypeId() === row.id">{{ row.name }}</option>
+          }
+        </select>
+      </div>
+    }
+    <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-kind-change-preview" [disabled]="working() || flow().phase === 'ready'" (click)="preview()">
+      {{ flow().phase === 'previewing' ? 'Checking…' : 'Preview change' }}
+    </button>
+  </div>
+
+  <div role="status" aria-live="polite" data-testid="savesphere-kind-change-status">
+    @switch (flow().phase) {
+      @case ('previewing') {
+        <p class="text-text-muted">Checking what would change. Nothing is changed yet…</p>
+      }
+      @case ('applying') {
+        <p class="text-text-muted">Converting…</p>
+      }
+      @case ('done') {
+        <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-kind-change-result"><app-status-glyph class="mt-0.5" kind="success" /><span>{{ resultText() }}</span></p>
+      }
+    }
+  </div>
+
+  @if (flow().error; as message) {
+    <p class="flex items-start gap-1.5 text-error" role="alert" data-testid="savesphere-kind-change-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  @if (flow().preview && (flow().phase === 'ready' || flow().phase === 'applying')) {
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="savesphere-kind-change-rows">
+      @for (row of rows(); track row.label) {
+        <dt class="text-text-muted">{{ row.label }}</dt>
+        <dd class="text-text">{{ row.value }}</dd>
+      }
+    </dl>
+    @for (note of notes(); track note) {
+      <p class="text-ui-xs text-text-muted">{{ note }}</p>
+    }
+    @if (summary()!.samples.length > 0) {
+      <table class="w-full text-ui-xs" aria-label="Sample values">
+        <thead><tr class="text-left text-text-muted"><th class="pr-2 font-normal">Now</th><th class="pr-2 font-normal">After</th><th class="font-normal">Result</th></tr></thead>
+        <tbody>
+          @for (item of summary()!.samples; track item.itemId) {
+            <tr class="border-t border-border">
+              <td class="pr-2 text-text"><span class="font-mono">{{ sample(item.from) }}</span></td>
+              <td class="pr-2 text-text"><span class="font-mono">{{ sample(item.to) }}</span></td>
+              <td class="text-text">{{ outcomeLabels[item.outcome] }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+    @if (lossy()) {
+      <label class="flex items-start gap-2 text-text">
+        <input type="checkbox" class="mt-0.5" data-testid="savesphere-kind-change-ack" [checked]="flow().acknowledged" [disabled]="flow().phase === 'applying'" (change)="acknowledge($event)" />
+        <span>{{ acknowledgement() }}</span>
+      </label>
+    }
+    <p class="text-ui-xs text-text-muted">This preview is valid for 60 seconds, then you preview again.</p>
+  }
+
+  <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+    @if (flow().phase === 'ready' || flow().phase === 'applying') {
+      <button
+        type="button"
+        class="rounded-sm border border-warning px-2 py-1 text-ui font-semibold text-warning hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+        data-testid="savesphere-kind-change-confirm"
+        [disabled]="!confirmable()"
+        (click)="confirm()"
+      >
+        {{ flow().phase === 'applying' ? 'Converting…' : 'Change kind' }}
+      </button>
+    }
+    @if (flow().phase === 'failed') {
+      <button type="button" class="dude-chip dude-chip-on" (click)="preview()">Preview again</button>
+    }
+    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-kind-change-close" [disabled]="flow().phase === 'applying'" (click)="close()">{{ flow().phase === 'done' ? 'Close' : 'Cancel' }}</button>
+  </div>
+</section>

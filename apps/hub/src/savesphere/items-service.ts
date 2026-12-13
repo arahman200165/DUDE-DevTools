@@ -1,6 +1,7 @@
-import { enterInbox, isInboxReason, isItemId, isItemType, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType } from '@dude-devtools/savesphere';
+import { enterInbox, isInboxReason, isItemId, isItemType, isItemTypeId, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType } from '@dude-devtools/savesphere';
 import type { InboxReason, InboxState, ItemMeta, ItemRecord, ItemType } from '@dude-devtools/savesphere';
 import { appendFeed } from './change-feed.js';
+import { announceBuiltinProperties } from './structure/builtin-seed.js';
 import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, deviceIdOf, encodeCursor, iso } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import { relinkUnresolved, insertSystemLink } from './links-service.js';
@@ -51,6 +52,8 @@ export interface CreateItemInput {
   archived?: boolean;
   tags?: string[];
   collectionIds?: string[];
+  /** The type row of the new item (Milestone 1009, PD-243): a built-in row id (`builtin:<kind>`, which must be the item's own base kind) or an owner type (the item is then a `note`). The type's default notebook is added to the item's collections. */
+  typeId?: string;
 }
 
 /**
@@ -368,21 +371,34 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
   }
 
   function inserted(
-    input: Omit<CreateItemInput, 'type'>, id: string, type: ItemType, extra: { needsReview: boolean; conflictOf: string | null; inboxReason?: InboxReason; sourceMeta?: Record<string, unknown> }, at: number, deviceId: string | null,
+    input: Omit<CreateItemInput, 'type'>, id: string, type: ItemType, extra: { needsReview: boolean; conflictOf: string | null; inboxReason?: InboxReason; sourceMeta?: Record<string, unknown>; typeId?: string }, at: number, deviceId: string | null,
   ): void {
     const stamp = iso(at);
     const inbox = extra.inboxReason === undefined ? NOT_IN_INBOX : enterInbox(NOT_IN_INBOX, extra.inboxReason, stamp);
     db.prepare(
-      `INSERT INTO items(id, type, title, pinned, archived, needs_review, revision, created_at, updated_at, created_by_device, conflict_of, inbox_at, inbox_reason, source_meta)
-       VALUES(?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO items(id, type, title, pinned, archived, needs_review, revision, created_at, updated_at, created_by_device, conflict_of, inbox_at, inbox_reason, source_meta, type_id)
+       VALUES(?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id, type, input.title ?? '', input.pinned === true ? 1 : 0, input.archived === true ? 1 : 0, extra.needsReview ? 1 : 0, stamp, stamp, deviceId, extra.conflictOf,
-      inbox.inboxAt, inbox.inboxReason, extra.sourceMeta === undefined ? null : JSON.stringify(extra.sourceMeta),
+      inbox.inboxAt, inbox.inboxReason, extra.sourceMeta === undefined ? null : JSON.stringify(extra.sourceMeta), extra.typeId ?? null,
     );
     writeTagChanges(ctx, id, tagDiff(ctx, id, input.tags ?? []), 1, at, deviceId);
     writeMemberChanges(ctx, id, memberDiff(ctx, id, input.collectionIds ?? []), 1, at, deviceId);
     appendFeed(db, { kind: 'item', id, op: 'upsert', revision: 1, at, deviceId });
     relinkUnresolved(ctx, id, input.title ?? '', at, deviceId);
+  }
+
+  /**
+   * Checks the type row a new item is put in (Milestone 1009, PD-243): it must exist and be live (`not-found`), and its base kind must be the item's (`type-immutable`: a base kind never changes, so a note cannot be a
+   * task and an owner type, always base kind note, takes no other kind). A built-in row is addressed by the kind itself (the item keeps `type_id` NULL); `notebookId` is the type's default notebook while it still exists.
+   */
+  function placeInType(typeId: string, kind: ItemType): { rowTypeId?: string; notebookId?: string } {
+    const row = db.prepare('SELECT base_kind, builtin, default_notebook_id, deleted_at, conflict_of FROM item_types WHERE id = ?').get(typeId) as
+      { base_kind: string; builtin: number; default_notebook_id: string | null; deleted_at: string | null; conflict_of: string | null } | undefined;
+    if (row === undefined || row.deleted_at !== null || row.conflict_of !== null) throw new SaveSphereError('not-found', 'That type does not exist.');
+    if (row.base_kind !== kind) throw new SaveSphereError('type-immutable', 'An item keeps its base kind: the type must be of the same base kind.');
+    const notebook = row.default_notebook_id !== null && db.prepare('SELECT 1 AS x FROM collections WHERE id = ?').get(row.default_notebook_id) !== undefined ? row.default_notebook_id : undefined;
+    return { ...(row.builtin === 1 ? {} : { rowTypeId: typeId }), ...(notebook === undefined ? {} : { notebookId: notebook }) };
   }
 
   function list(query: ListItemsQuery, forceReview: boolean): ItemPage {
@@ -551,16 +567,21 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
   return {
     create(input, actor) {
       if (isVaultItemType(input.type)) throw new SaveSphereError('vault-type', 'Vault items are created through the vault.');
-      if (!isItemType(input.type) || (input.type !== 'note' && input.type !== 'file')) throw new SaveSphereError('invalid', 'The item type must be note or file.');
+      if (!isItemType(input.type) || (input.type !== 'file' && !isNoteLikeItemType(input.type))) throw new SaveSphereError('invalid', 'The item type must be note, file, task, journal, flashcard, person or event.');
+      if (input.typeId !== undefined && !isItemTypeId(input.typeId)) throw new SaveSphereError('invalid', 'The type id is not valid.');
       const type: ItemType = input.type;
       if (input.title !== undefined && !isValidTitle(input.title)) throw new SaveSphereError('invalid', 'The title is too long.');
       if (input.id !== undefined && !isItemId(input.id)) throw new SaveSphereError('invalid', 'The item id must be a UUIDv7.');
       return commit(ctx, () => {
         const id = input.id ?? ctx.newId();
         if (rowOf(id) !== undefined) throw new SaveSphereError('exists', 'An item with that id already exists.');
+        const placed = input.typeId === undefined ? undefined : placeInType(input.typeId, type);
+        const withNotebook = placed?.notebookId === undefined || (input.collectionIds ?? []).includes(placed.notebookId) ? input : { ...input, collectionIds: [...(input.collectionIds ?? []), placed.notebookId] };
         const at = ctx.now();
-        inserted(input, id, type, { needsReview: false, conflictOf: null }, at, deviceIdOf(actor));
-        if (type === 'note') hooks.docs?.()?.ensureDoc(id);
+        inserted(withNotebook, id, type, { needsReview: false, conflictOf: null, ...(placed?.rowTypeId === undefined ? {} : { typeId: placed.rowTypeId }) }, at, deviceIdOf(actor));
+        if (type !== 'file') hooks.docs?.()?.ensureDoc(id);
+        // An item of a built-in kind is the first thing a replica needs that type's seeded property definitions for (Milestone 1009): announce them in the same transaction.
+        if (type !== 'note' && type !== 'file') announceBuiltinProperties(db, `builtin:${type}`, at);
         const view = viewOf(id);
         auditEvent(ctx, { event: 'savesphere.item-created', actor, at, dedupeKey: `item.created:${id}`, detail: { itemId: id, type, tags: view.tags.length, collections: view.collectionIds.length } });
         return view;

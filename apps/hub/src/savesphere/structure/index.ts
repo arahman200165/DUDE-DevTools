@@ -1,4 +1,5 @@
 import type { SaveSphereContext } from '../context.js';
+import { seedBuiltinProperties } from './builtin-seed.js';
 import { createItemPropertiesService } from './item-properties-service.js';
 import type { ItemPropertiesService } from './item-properties-service.js';
 import { createPropertiesService } from './properties-service.js';
@@ -6,6 +7,7 @@ import type { PropertiesService } from './properties-service.js';
 import { createTypesService } from './types-service.js';
 import type { TypesService } from './types-service.js';
 
+export * from './builtin-seed.js';
 export * from './item-properties-service.js';
 export * from './promotion-job.js';
 export * from './properties-service.js';
@@ -27,6 +29,7 @@ export interface StructureServices {
 
 export function createStructureServices(ctx: SaveSphereContext): StructureServices {
   let promote: ((typeId: string) => void) | undefined;
+  seedBuiltinProperties(ctx);
   const types = createTypesService(ctx);
   const properties = createPropertiesService(ctx, { definitionChanged: (typeId) => { try { promote?.(typeId); } catch { /* a queue that refuses never fails the definition that was already saved */ } } });
   const itemProperties = createItemPropertiesService(ctx);

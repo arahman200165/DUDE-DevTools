@@ -65,6 +65,9 @@ describe('SaveSphere notes contracts', () => {
   it('validates create and update requests strictly', () => {
     expect(Value.Check(SaveSphereItemCreateRequest, { type: 'note' })).toBe(true);
     expect(Value.Check(SaveSphereItemCreateRequest, { id: ID, type: 'note', title: 'T', pinned: true, tags: ['a'], collectionIds: [ID] })).toBe(true);
+    expect(Value.Check(SaveSphereItemCreateRequest, { type: 'task', typeId: 'builtin:task' })).toBe(true);
+    expect(Value.Check(SaveSphereItemCreateRequest, { type: 'task', typeId: ID })).toBe(true);
+    for (const bad of [{ type: 'note', typeId: '' }, { type: 'note', typeId: 'a b' }, { type: 'note', typeId: null }]) expect(Value.Check(SaveSphereItemCreateRequest, bad)).toBe(false);
     for (const bad of [{}, { type: '' }, { type: 'note', extra: 1 }, { type: 'note', tags: Array(51).fill('a') }, { type: 'note', id: 'a b' }]) expect(Value.Check(SaveSphereItemCreateRequest, bad)).toBe(false);
     expect(Value.Check(SaveSphereItemUpdateRequest, { basedOnRevision: 1, patch: { title: 'x' } })).toBe(true);
     for (const bad of [{ patch: {} }, { basedOnRevision: 0, patch: {} }, { basedOnRevision: 1 }, { basedOnRevision: 1, patch: { type: 'file' } }, { basedOnRevision: 1, patch: {}, extra: 1 }]) {

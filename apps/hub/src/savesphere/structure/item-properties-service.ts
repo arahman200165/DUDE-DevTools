@@ -2,6 +2,7 @@ import {
   PROPERTY_WRITES_PER_REQUEST_MAX, createPropertyRecord, isComputedPropertyKind, mergePropertyValue, planSourceMetaPromotion, propertyValuesEqual, setPropertyKey, validatePropertyValue,
 } from '@dude-devtools/savesphere';
 import type { ItemPropertyValue, PropertyDefRecord, PropertyKind, PropertyMergeConflict } from '@dude-devtools/savesphere';
+import { announceBuiltinProperties } from './builtin-seed.js';
 import { mergeText3 } from '@dude-devtools/sync';
 import { appendFeed } from '../change-feed.js';
 import { SYSTEM_ACTOR, SaveSphereError, auditEvent, commit, deviceIdOf, iso } from '../context.js';
@@ -99,6 +100,8 @@ export function createItemPropertiesService(ctx: SaveSphereContext): ItemPropert
       const defs = new Map(loadLiveDefs(db, item.typeRowId).map((def) => [def.id, def]));
       const typeRow = typeRowOfItem(db);
       const now = ctx.now();
+      // A value on an item of a built-in type is the first thing a replica needs that type's seeded definitions for (Milestone 1009): announce them in this transaction.
+      announceBuiltinProperties(db, item.typeRowId, now);
       const results: PropertyWriteResult[] = [];
       let linksChanged = 0;
       let changed = 0;

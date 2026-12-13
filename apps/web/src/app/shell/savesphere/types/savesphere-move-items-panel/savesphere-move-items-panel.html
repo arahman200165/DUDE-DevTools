@@ -1,0 +1,89 @@
+<section class="space-y-2 rounded-sm border border-warning bg-panel p-2 text-ui" aria-labelledby="move-items-title" data-testid="savesphere-move-items-panel" [attr.aria-busy]="working()">
+  <h4 id="move-items-title" #heading tabindex="-1" class="flex items-center gap-1.5 text-ui font-semibold text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">
+    <app-status-glyph kind="warning" />
+    <span>Move items to another type</span>
+  </h4>
+  <p class="text-ui-xs text-text-muted">
+    Moving {{ selectionText() }} out of <span class="text-text">{{ fromName() }}</span>. Preview changes nothing; the move happens only after you confirm the preview, and it can be undone as one change.
+  </p>
+
+  @if (targets().length === 0) {
+    <p class="text-text-muted" data-testid="savesphere-move-no-target">{{ noTarget }}</p>
+  } @else {
+    <div class="flex flex-wrap items-end gap-2">
+      <div>
+        <label for="move-target" class="block text-ui-xs text-text-muted">Move to type</label>
+        <select id="move-target" class="dude-input" [disabled]="working()" (change)="onTarget($event)">
+          @for (type of targets(); track type.id) {
+            <option [value]="type.id" [selected]="target() === type.id">{{ type.name }}</option>
+          }
+        </select>
+      </div>
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-move-preview" [disabled]="working() || flow().phase === 'ready' || store.offline()" (click)="preview()">
+        {{ flow().phase === 'previewing' ? 'Checking…' : 'Preview move' }}
+      </button>
+    </div>
+  }
+
+  <div role="status" aria-live="polite" data-testid="savesphere-move-status">
+    @switch (flow().phase) {
+      @case ('previewing') {
+        <p class="text-text-muted">Checking what would change. Nothing is moved yet…</p>
+      }
+      @case ('applying') {
+        <p class="text-text-muted">Moving…</p>
+      }
+      @case ('done') {
+        <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-move-result"><app-status-glyph class="mt-0.5" kind="success" /><span>{{ resultText() }}</span></p>
+      }
+    }
+  </div>
+
+  @if (flow().error; as message) {
+    <p class="flex items-start gap-1.5 text-error" role="alert" data-testid="savesphere-move-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  @if (flow().preview && (flow().phase === 'ready' || flow().phase === 'applying')) {
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="savesphere-move-rows">
+      @for (row of rows(); track row.label) {
+        <dt class="text-text-muted">{{ row.label }}</dt>
+        <dd class="text-text">{{ row.value }}</dd>
+      }
+    </dl>
+    @if (summary()!.droppedProperties.length > 0) {
+      <ul class="text-ui-xs text-text" aria-label="Values removed, by property">
+        @for (dropped of summary()!.droppedProperties; track dropped.propertyId) {
+          <li>{{ dropped.values }} value{{ dropped.values === 1 ? '' : 's' }} of <span class="font-medium">{{ dropped.name }}</span></li>
+        }
+      </ul>
+    }
+    @for (note of notes(); track note) {
+      <p class="text-ui-xs text-text-muted">{{ note }}</p>
+    }
+    @if (needsAck()) {
+      <label class="flex items-start gap-2 text-text">
+        <input type="checkbox" class="mt-0.5" data-testid="savesphere-move-ack" [checked]="flow().acknowledged" [disabled]="flow().phase === 'applying'" (change)="acknowledge($event)" />
+        <span>{{ acknowledgement() }}</span>
+      </label>
+    }
+    <p class="text-ui-xs text-text-muted">This preview is valid for 60 seconds, then you preview again.</p>
+  }
+
+  <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+    @if ((flow().phase === 'ready' || flow().phase === 'applying') && summary() && summary()!.items > 0) {
+      <button
+        type="button"
+        class="rounded-sm border border-warning px-2 py-1 text-ui font-semibold text-warning hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+        data-testid="savesphere-move-confirm"
+        [disabled]="!confirmable()"
+        (click)="confirm()"
+      >
+        {{ flow().phase === 'applying' ? 'Moving…' : 'Move ' + summary()!.items + ' item' + (summary()!.items === 1 ? '' : 's') }}
+      </button>
+    }
+    @if (flow().phase === 'failed') {
+      <button type="button" class="dude-chip dude-chip-on" (click)="preview()">Preview again</button>
+    }
+    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-move-close" [disabled]="flow().phase === 'applying'" (click)="close()">{{ flow().phase === 'done' ? 'Close' : 'Cancel' }}</button>
+  </div>
+</section>

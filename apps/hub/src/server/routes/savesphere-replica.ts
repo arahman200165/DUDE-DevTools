@@ -3,6 +3,7 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { getRow } from '@dude-devtools/sqlite-store';
+import { NOTE_LIKE_ITEM_TYPES } from '@dude-devtools/savesphere';
 import {
   HUB_SAVESPHERE_REPLICA_PATH, HUB_SAVESPHERE_REPLICA_PATHS, SAVESPHERE_DOC_PUSH_BODY_LIMIT, SAVESPHERE_ID_PATTERN, SAVESPHERE_REPLICA_BUDGET_LIMITS, SAVESPHERE_REPLICA_CATEGORY,
   SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES, SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SAVESPHERE_REPLICA_REJECT_REASONS, SaveSphereBlobBytes, SaveSphereBlobParams, SaveSphereBlobQuery, SaveSphereDocAddressQuery, SaveSphereDocPullQuery,
@@ -258,7 +259,8 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
 
   // ---- Entities ----------------------------------------------------------------------------------------------------------------------------------
 
-  const REPLICA_TYPES: readonly string[] = ['note', 'file', 'bookmark'];
+  // The types a replica may hold: files, bookmarks and every note-like type (a note and, from 32-SS5 Milestone 1009, task, journal, flashcard, person and event are served exactly like notes). A canvas and the vault are not.
+  const REPLICA_TYPES: readonly string[] = [...NOTE_LIKE_ITEM_TYPES, 'file', 'bookmark'];
   typed.post(
     HUB_SAVESPHERE_REPLICA_PATHS.entities,
     { preHandler: gate('confirmed'), schema: { body: SaveSphereReplicaEntitiesRequest, response: { 200: SaveSphereReplicaEntitiesResponse, ...ERRORS } } },
