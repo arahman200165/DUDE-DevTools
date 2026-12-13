@@ -46,7 +46,9 @@ async function render(bridge: ReturnType<typeof fakeEditorBridge> | undefined, o
   return { fixture, root, q };
 }
 
-describe('SaveSphereExternalEditor (Milestone 921)', () => {
+// The settle bound above is 5 s, the same as the default test timeout, so on a loaded runner the test timeout fired before the bound could.
+// Each test gets 20 s; the bound stays at 5 s per wait.
+describe('SaveSphereExternalEditor (Milestone 921)', { timeout: 20_000 }, () => {
   it('renders nothing where the desktop bridge has no external editor (Pages, web, Hub web, older desktops)', async () => {
     const { root } = await render(undefined);
     expect(root.textContent?.trim()).toBe('');
