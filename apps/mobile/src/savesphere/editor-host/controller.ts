@@ -8,6 +8,7 @@ import { ReplicaError } from '../types';
 import type { MaterializedDoc } from '../types';
 import { editorAccess, type ReadOnlyReason } from './access';
 import { AUTO_COLOUR, hexOfArgb, drawsInk, wetStyle, type InkToolSettings, type WetStyle } from './ink-palette';
+import { changedItemIds, loadCardPreview, type CardPreviewDeps } from './card-previews';
 import { imageDataMessages, loadNoteImage, type ImageSourceDeps } from './image-source';
 import type { HandwritingService, HandwritingStatus } from './handwriting';
 import { canvasInkViewOf, canvasStrokeMessage, canvasBrushSizeForZoom, type CanvasCamera, type CanvasInkView } from './canvas-ink';
@@ -129,6 +130,8 @@ export interface EditorHostControllerOptions {
   readonly imageYieldMs?: number;
   /** What the editor page shows: a note (ink blocks, `ink-rect`) or the infinite canvas (`canvas-ink-rect`, `canvas-ink-stroke`). Messages of the other kind are ignored. Default `note`. */
   readonly containerKind?: 'note' | 'canvas';
+  /** Where a canvas card's preview comes from (Milestone 993): answers `card-preview-request` from the replica, and pushes an unasked answer when a shown item changes. Canvas container only; absent: every request is answered `unavailable`. */
+  readonly cards?: CardPreviewDeps;
   /** How long a forwarded stroke waits for the WebView's acknowledgement before its wet copy is dropped (the stroke is lost visually only if the page never commits it). */
   readonly inkAckTimeoutMs?: number;
 }
@@ -163,6 +166,8 @@ export interface EditorHostController {
 }
 
 const BATCH_BYTES = 1024 * 1024;
+/** How many items' previews a canvas controller keeps watching for a pushed refresh. */
+const CARD_WATCH_LIMIT = 500;
 const OWN_FINGERPRINTS = 4000;
 
 /** Length plus two 32-bit hashes: enough to recognise the numbered copy of an update this device wrote, without keeping its bytes. */
@@ -563,6 +568,30 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     }
   };
 
+  /**
+   * `card-preview-request` (a canvas container only): the bounded preview of ONE item, by id. The ids asked are remembered (at most `CARD_WATCH_LIMIT`, oldest first) so a replica change to one of them pushes a fresh
+   * answer unasked. A vault card is never asked (the page does not send one), and the replica holds no vault item, so no answer can reveal one. Runs beside the queue (a read, not a write), and it does not wait for the canvas document to open: it reads the replica, not the open item.
+   */
+  const watched = new Set<string>();
+  const cardAnswer = (requestId: string, answer: Awaited<ReturnType<typeof loadCardPreview>>): void => { send({ type: 'card-preview-response', requestId, ...answer }); };
+  const serveCardPreview = async (message: Extract<ToNativeMessage, { type: 'card-preview-request' }>): Promise<void> => {
+    const { requestId, itemId: wanted } = message;
+    if (containerKind !== 'canvas' || options.cards === undefined) { send({ type: 'card-preview-response', requestId, itemId: wanted, state: 'unavailable' }); return; }
+    watched.delete(wanted);
+    watched.add(wanted);
+    if (watched.size > CARD_WATCH_LIMIT) watched.delete(watched.values().next().value as string);
+    const answer = await loadCardPreview(options.cards, wanted);
+    if (!disposed) cardAnswer(requestId, answer);
+  };
+  let pushes = 0;
+  const stopCards = options.cards?.replica.onChange(change => {
+    if (containerKind !== 'canvas' || options.cards === undefined) return;
+    const ids = changedItemIds(change);
+    for (const changed of ids === null ? [...watched] : ids.filter(id => watched.has(id))) {
+      void loadCardPreview(options.cards, changed).then(answer => { if (!disposed) cardAnswer(`push-${++pushes}`, answer); });
+    }
+  });
+
   /** Recognition frames never raise the editor's malformed-frame banner: one the bridge cannot encode (a result over its bounds) is answered `failed` instead. */
   const sendRecognition = (message: Extract<ToEditorMessage, { type: 'recognize-result' | 'recognizer-status' }>): void => {
     if (disposed) return;
@@ -659,6 +688,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
         case 'image-request': return serveImage(message);
         case 'recognizer-status-request': return serveRecognizerStatus();
         case 'recognize-request': return serveRecognize(message);
+        case 'card-preview-request': return serveCardPreview(message);
       }
     },
     status: () => current,
@@ -738,6 +768,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
       dropForwarded();
       inkListeners.clear();
       stopHandwriting?.();
+      stopCards?.();
       unsubscribe();
       for (const resolve of waiters) resolve(false);
       waiters = [];

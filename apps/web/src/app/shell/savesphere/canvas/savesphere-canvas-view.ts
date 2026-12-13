@@ -1,7 +1,10 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import {
   CLIPBOARD_MIME,
+  CanvasError,
   CanvasHistory,
+  addCards,
+  cardItemId,
   InteractionController,
   canvasErrorMessage,
   convertSelectedInk,
@@ -11,12 +14,18 @@ import {
   type SnapSettings,
   type ToolId,
 } from '@dude-devtools/savesphere-canvas';
-import { CanvasView, DEFAULT_RENDERERS, attachInteraction, createInteractionHost, createTextRenderer, type ThemeColors } from '@dude-devtools/savesphere-canvas/engine';
+import { CanvasView, DEFAULT_RENDERERS, attachInteraction, bindCardCache, createCardRenderer, createInteractionHost, createTextRenderer, type ThemeColors } from '@dude-devtools/savesphere-canvas/engine';
 import type { CanvasInkTool, InkToolSettings, InkToolState } from '@dude-devtools/savesphere-editor/canvas-ink';
 import { IMAGE_FILE_ACCEPT, IMAGE_HEADER_BYTES, sniffImageHeader } from '@dude-devtools/savesphere/image-file';
 import { saveStateLabel } from '@dude-devtools/savesphere/save-state';
 import { AppearanceService } from '../../../core/appearance/appearance.service';
+import { CanvasCardAdderRegistry } from '../../../core/savesphere/canvas/canvas-card-adder';
+import { ITEM_DRAG_MIME, decodeItemDrag, isItemDrag } from '../../../core/savesphere/canvas/card-drag';
+import { SaveSphereCanvasCards, type CardPreviewSession } from '../../../core/savesphere/canvas/savesphere-canvas-cards.service';
 import { SaveSphereCanvasSession, canvasConnectionNotice } from '../../../core/savesphere/canvas/savesphere-canvas-session';
+import { SaveSphereNavigator } from '../../../core/savesphere/savesphere-navigator';
+import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
+import { SaveSphereItemPicker } from '../savesphere-item-picker/savesphere-item-picker';
 import { SAVESPHERE_INK_RECOGNIZER } from '../../../core/savesphere/savesphere-ink-recognizer.token';
 import { SaveSphereImages } from '../../../core/savesphere/savesphere-images.service';
 import type { ImageUrlCache } from '../../../core/savesphere/savesphere-image-cache';
@@ -93,6 +102,7 @@ const isEditableTarget = (t: EventTarget | null): boolean => !!(t as Element | n
  */
 @Component({
   selector: 'app-savesphere-canvas-view',
+  imports: [SaveSphereItemPicker],
   templateUrl: './savesphere-canvas-view.html',
 })
 export class SaveSphereCanvasViewComponent {
@@ -106,9 +116,14 @@ export class SaveSphereCanvasViewComponent {
   private readonly images = inject(SaveSphereImages);
   private readonly inkRecognizer = inject(SAVESPHERE_INK_RECOGNIZER);
   private readonly injector = inject(Injector);
+  private readonly cards = inject(SaveSphereCanvasCards);
+  private readonly adders = inject(CanvasCardAdderRegistry);
+  private readonly navigator = inject(SaveSphereNavigator);
+  private readonly port = inject(SAVESPHERE);
   private readonly host = viewChild<ElementRef<HTMLElement>>('host');
   private readonly toolbar = viewChild<ElementRef<HTMLElement>>('toolbar');
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+  private readonly picker = viewChild<ElementRef<HTMLElement>>('picker');
   protected readonly imageAccept = IMAGE_FILE_ACCEPT;
 
   private readonly instance = nextInstance++;
@@ -124,6 +139,7 @@ export class SaveSphereCanvasViewComponent {
   private inkTool: CanvasInkTool | null = null;
   private inkState: InkToolState | null = null;
   private urlCache: ImageUrlCache | null = null;
+  private cardSession: CardPreviewSession | null = null;
   private bitmaps: CanvasBitmapCache | null = null;
   private convertAbort: AbortController | null = null;
   private teardowns: (() => void)[] = [];
@@ -158,6 +174,8 @@ export class SaveSphereCanvasViewComponent {
   /** The handwriting engine's state on this device: none (the Hub web and the PWA have no engine), or what `available()` last said. */
   protected readonly engineState = signal<'none' | 'checking' | 'ready' | 'not-ready'>(this.inkRecognizer === null ? 'none' : 'checking');
   protected readonly imagesBusy = signal(0);
+  /** The "Add item card" picker is open (Milestone 993). */
+  protected readonly pickerOpen = signal(false);
   protected readonly a11yItems = signal<readonly { id: string; label: string; position: number }[]>([]);
   protected readonly a11yTotal = signal(0);
   protected readonly activeDescendant = signal<string | null>(null);
@@ -180,6 +198,7 @@ export class SaveSphereCanvasViewComponent {
       finger: this.inkSettings.drawWithFingerOrMouse(),
       zoomPercent: this.zoomPercent(),
       canAddImage: this.images.canAdd && this.imagesBusy() === 0,
+      canAddCard: this.writable(),
       ...this.inkToolbarState(),
     }),
   );
@@ -259,6 +278,9 @@ export class SaveSphereCanvasViewComponent {
       onChange: (sha) => this.view?.invalidateImages(sha),
     });
     this.bitmaps = bitmaps;
+    // Item cards (Milestone 993): previews from a per-session bounded cache, never from the canvas document
+    const cardSession = this.cards.createSession();
+    this.cardSession = cardSession;
     const view = new CanvasView({
       store: session.store,
       colors: () => readCanvasColors(),
@@ -267,10 +289,33 @@ export class SaveSphereCanvasViewComponent {
       domRenderers: {
         ...DEFAULT_RENDERERS,
         text: createTextRenderer({ isEditing: (id) => this.editing?.isEditing(id) ?? false, onUnmount: (id) => queueMicrotask(() => this.editing?.nodeGone(id)) }),
+        card: createCardRenderer({
+          cache: cardSession.cache,
+          open: (itemId) => void this.navigator.openItem(itemId),
+          restore: (itemId) => this.restoreCardItem(itemId),
+          thumbnail: (ref) => cardSession.thumbnail(ref),
+        }),
       },
       ports: { prefersReducedMotion: () => document.documentElement.getAttribute('data-motion') === 'reduce' },
     });
     this.view = view;
+    this.teardowns.push(bindCardCache(session.store, cardSession.cache, (ids) => view.markDomDirty(ids)));
+    // The palette offers "Add item card to canvas" only while this canvas is on screen and can be written
+    let unregister: (() => void) | null = null;
+    const registration = effect(
+      () => {
+        const writable = this.writable();
+        untracked(() => {
+          unregister?.();
+          unregister = writable ? this.adders.register({ openPicker: () => this.openPicker() }) : null;
+        });
+      },
+      { injector: this.injector },
+    );
+    this.teardowns.push(() => {
+      registration.destroy();
+      unregister?.();
+    });
     view.mount(host);
     const history = new CanvasHistory(session.store);
     this.history = history;
@@ -430,6 +475,13 @@ export class SaveSphereCanvasViewComponent {
       case 'edit':
         void this.editing?.start(e.id, e.created);
         return;
+      case 'open-card': {
+        // only a card whose item is there opens: a deleted, trashed, locked or unreachable one has nothing to open
+        const el = this.session?.store.get(e.id);
+        const itemId = el === undefined ? undefined : cardItemId(el);
+        if (el !== undefined && itemId !== undefined && this.cardSession?.cache.peekCard(el).state === 'ready') void this.navigator.openItem(itemId);
+        return;
+      }
       case 'gesture':
         return;
     }
@@ -541,12 +593,22 @@ export class SaveSphereCanvasViewComponent {
   }
 
   private onDragOver(e: DragEvent): void {
-    if (!this.writable() || !(e.dataTransfer?.types ?? []).includes('Files')) return;
+    const types = e.dataTransfer?.types ?? [];
+    if (!this.writable() || !(types.includes('Files') || isItemDrag(types))) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
   }
 
   private onDrop(e: DragEvent): void {
+    if (isItemDrag(e.dataTransfer?.types) && this.writable() && this.view) {
+      // items dragged from the list or a search hit: the payload is validated (a closed shape, well-formed ids, at most 300) and carries ids only
+      e.preventDefault();
+      const ids = decodeItemDrag(e.dataTransfer?.getData(ITEM_DRAG_MIME));
+      const r = this.host()?.nativeElement.getBoundingClientRect();
+      const at = r ? this.view.screenToWorld(e.clientX - r.left, e.clientY - r.top) : this.pointerWorld();
+      this.addItemCards(ids, [at[0], at[1]]);
+      return;
+    }
     const files = imageFilesFrom(e.dataTransfer);
     if (files.length === 0 || !this.writable() || !this.view) return;
     e.preventDefault();
@@ -612,6 +674,66 @@ export class SaveSphereCanvasViewComponent {
       }
     } finally {
       this.imagesBusy.update((n) => n - 1);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------- item cards (Milestone 993)
+
+  /**
+   * Add live cards for items, one undo step, in a grid from `at` (the pointer or the middle of what is shown) and in the frame under it. A card holds the item's id only; the Hub links this canvas to each item
+   * from the document (nothing here writes a link). Refused whole past 10,000 elements, with the "Continue in a new canvas" notice.
+   */
+  private addItemCards(ids: readonly string[], at: readonly [number, number]): void {
+    const session = this.session;
+    const history = this.history;
+    const controller = this.controller;
+    if (!session || !history || !controller || !this.writable() || ids.length === 0) return;
+    try {
+      const parent = this.frameAt([at[0], at[1]]);
+      const added = addCards(session.store, history, { itemIds: ids, at: [at[0], at[1]], newId: () => globalThis.crypto.randomUUID(), ...(parent === undefined ? {} : { parent }) });
+      if (added.length === 0) return;
+      controller.selection.set(added);
+      this.view?.requestRender();
+      this.announcement.set(added.length === 1 ? 'Item card added.' : `${added.length} item cards added.`);
+      this.dismissNotice();
+    } catch (error) {
+      const n = error instanceof CanvasError || error instanceof Error ? canvasErrorMessage(error) : { text: 'The cards could not be added.', limit: false };
+      this.showNotice(n.text, n.limit);
+    }
+  }
+
+  private openPicker(): void {
+    if (!this.writable()) return;
+    this.pickerOpen.set(true);
+    afterNextRender(() => this.picker()?.nativeElement.querySelector<HTMLInputElement>('input')?.focus(), { injector: this.injector });
+  }
+
+  protected closePicker(): void {
+    this.pickerOpen.set(false);
+    this.view?.element?.focus({ preventScroll: true });
+  }
+
+  protected onPickerKeydown(e: KeyboardEvent): void {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.closePicker();
+  }
+
+  protected onItemPicked(candidate: { readonly id: string }): void {
+    this.addItemCards([candidate.id], this.pointerWorld());
+    this.closePicker();
+  }
+
+  /** The Restore button of a card whose item is in the trash: the existing restore call (not destructive, so no confirmation), then the card reads the item again. */
+  private async restoreCardItem(itemId: string): Promise<void> {
+    try {
+      await this.port.restoreItem(itemId);
+      this.announcement.set('Item restored from the trash.');
+    } catch (error) {
+      this.showNotice(error instanceof SaveSphereError ? error.message : 'The item could not be restored.', false);
+    } finally {
+      this.cardSession?.cache.invalidate(itemId);
     }
   }
 
@@ -721,6 +843,9 @@ export class SaveSphereCanvasViewComponent {
       case 'add-image':
         this.fileInput()?.nativeElement.click();
         return;
+      case 'add-card':
+        this.openPicker();
+        return;
     }
   }
 
@@ -758,6 +883,8 @@ export class SaveSphereCanvasViewComponent {
     this.inkTool = null;
     this.inkState = null;
     // the bitmaps and then the object URLs (every URL this canvas made is revoked)
+    this.cardSession?.destroy();
+    this.cardSession = null;
     this.bitmaps?.destroy();
     this.bitmaps = null;
     this.urlCache?.destroy();

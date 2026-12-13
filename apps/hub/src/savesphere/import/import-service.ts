@@ -85,7 +85,7 @@ export interface ImportServiceDeps {
   /** `storage/imports`: the private work area (created on first use, mode 0700). */
   importsDir: string;
   blobs: Pick<BlobStore, 'open' | 'put'>;
-  docs: Pick<DocStore, 'importDoc' | 'evict' | 'materializer'>;
+  docs: Pick<DocStore, 'importDoc' | 'evict' | 'materializer' | 'canvasCards'>;
   /** Absent: a package's vault part cannot be imported. */
   vault?: Pick<VaultService, 'status' | 'checkImportAllowed' | 'validateImportItem' | 'importItems' | 'lock'>;
   /** Spec seams. */
@@ -393,6 +393,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     }
 
     // The notes' exact states, then the passages, links and full-text index they derive.
+    const canvasIds: string[] = [];
     for (const item of structure.items) {
       if (item.type !== 'note' && item.type !== 'canvas') continue;
       const id = itemMap.get(item.id)!;
@@ -401,12 +402,15 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
         // A canvas (Milestone 990): the exact `canvas` document, with each card's item ID pointed at the imported item when the IDs were remapped; nothing to materialize.
         if (remap) state = rewriteCardTargets(state, itemMap);
         deps.docs.importDoc({ itemId: id, docId: canvasDocId(id) }, state, at);
+        canvasIds.push(id);
         continue;
       }
       if (remap) state = rewriteWikilinkTargets(state, itemMap);
       deps.docs.importDoc(id, state, at);
       deps.docs.materializer.run(id);
     }
+    // The card links of the imported canvases (Milestone 993, PD-234), once every item exists: the exported card links are kept, and a card whose target did not come over makes none.
+    for (const id of canvasIds) deps.docs.canvasCards.run(id);
 
     let vaultItems = 0;
     if (vaultReader !== undefined && deps.vault !== undefined) {

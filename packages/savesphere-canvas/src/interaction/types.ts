@@ -120,6 +120,8 @@ export type ControllerEvent =
   | { type: 'tool'; tool: ToolId }
   | { type: 'style'; style: DrawStyle }
   | { type: 'edit'; id: string; created: boolean }
+  /** The owner opened a card's item (a double click or tap, or Enter on a selected card): the host navigates to the item (Milestone 993). Never a write, so a read-only canvas emits it too. */
+  | { type: 'open-card'; id: string }
   | { type: 'announce'; text: string }
   | { type: 'notice'; text: string; limit: boolean }
   | { type: 'help' }

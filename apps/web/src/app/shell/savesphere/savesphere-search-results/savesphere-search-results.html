@@ -22,7 +22,7 @@
         } @else {
           <ul aria-label="Matching items" (keydown)="onKeydown($event)">
             @for (row of rows(); track row.item.id) {
-              <li class="border-b border-border px-3 py-1.5" [attr.data-item-id]="row.item.id">
+              <li class="border-b border-border px-3 py-1.5" [attr.data-item-id]="row.item.id" [attr.draggable]="canDrag(row.item) ? 'true' : null" (dragstart)="onDragStart($event, row.item)">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <a
                     data-result-link

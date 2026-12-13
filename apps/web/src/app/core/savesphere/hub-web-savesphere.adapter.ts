@@ -86,6 +86,14 @@ export function createHubWebSaveSphere(options: HubWebSaveSphereOptions): SaveSp
     capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true },
     listItems: (listOptions) => run((c) => c.saveSphereListItems(undefined, listOptions)),
     getItem: (id) => run((c) => c.saveSphereGetItem(undefined, id)),
+    readNoteState: (id) =>
+      run(async (c) => {
+        const response = await c.saveSphereGetDoc(undefined, id);
+        const binary = atob(response.state);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+      }),
     createItem: (body) => run((c) => c.saveSphereCreateItem(undefined, body)),
     updateItem: (id, body) => run((c) => c.saveSphereUpdateItem(undefined, id, body)),
     trashItem: (id) => run((c) => c.saveSphereTrashItem(undefined, id)),

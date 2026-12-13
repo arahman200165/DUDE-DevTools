@@ -65,6 +65,18 @@
     </p>
   }
 
+  @if (pickerOpen()) {
+    <div #picker role="dialog" aria-label="Add item card" class="border-b border-border bg-panel px-3 py-2" data-testid="savesphere-canvas-card-picker" (keydown)="onPickerKeydown($event)">
+      <div class="flex items-start gap-2">
+        <div class="min-w-0 flex-1">
+          <app-savesphere-item-picker label="Find a note or file to add as a card" [excludeId]="itemId()" (picked)="onItemPicked($event)" />
+        </div>
+        <button type="button" class="dude-chip dude-chip-off" (click)="closePicker()">Cancel</button>
+      </div>
+      <p class="mt-0.5 text-ui-xs text-text-muted">A card shows the item live and opens it. Vault items are never found here.</p>
+    </div>
+  }
+
   @if (helpOpen()) {
     <div role="region" aria-label="Keyboard shortcuts" class="max-h-48 overflow-auto border-b border-border bg-panel px-3 py-2 text-ui-xs text-text" data-testid="savesphere-canvas-help">
       <div class="flex items-center gap-2">

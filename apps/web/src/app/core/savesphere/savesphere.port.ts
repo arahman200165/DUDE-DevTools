@@ -186,6 +186,11 @@ export interface SaveSpherePort {
   readonly ready?: Promise<void>;
   listItems(options?: SaveSphereItemListOptions): Promise<SaveSphereItemPage>;
   getItem(id: string): Promise<SaveSphereItem>;
+  /**
+   * The merged Yjs state of a note's body (a base64-free update), for a canvas card's first lines (Milestone 993, PD-234). Only the Hub web adapter has it (the desktop reads its replica's document
+   * itself); an adapter without it leaves a card with a title and tags only. Rejects with a `SaveSphereError`.
+   */
+  readNoteState?(id: string): Promise<Uint8Array>;
   createItem(body: SaveSphereItemCreateRequest): Promise<SaveSphereItem>;
   /** Always answers with the merge outcome (`applied`, `merged`, `unchanged`, or `conflict-copied` for a past-the-limit union). */
   updateItem(id: string, body: SaveSphereItemUpdateRequest): Promise<SaveSphereUpdateOutcome>;

@@ -24,7 +24,8 @@ export type ButtonAction =
   | { readonly kind: 'ink-snap' }
   | { readonly kind: 'ink-convert' }
   | { readonly kind: 'ink-replace' }
-  | { readonly kind: 'add-image' };
+  | { readonly kind: 'add-image' }
+  | { readonly kind: 'add-card' };
 
 /** The ink tool's sub-tools, the same names the note editor's ink toolbar uses. */
 export type InkSubTool = 'pen' | 'highlighter' | 'eraser' | 'partial-eraser' | 'lasso';
@@ -91,6 +92,8 @@ export interface ToolbarState {
   readonly ink?: InkToolbarState;
   /** An image can be added: a Hub canvas that can upload (Milestone 992). Undefined hides the button. */
   readonly canAddImage?: boolean;
+  /** An item card can be added (Milestone 993): any writable canvas. Undefined hides the button. */
+  readonly canAddCard?: boolean;
 }
 
 /** The grid size the Grid toggle uses, in world units. */
@@ -315,6 +318,7 @@ export function buildToolbar(state: ToolbarState): ToolbarGroup[] {
         { id: 'snap:grid', label: `Snap to a ${GRID_SIZE} unit grid`, text: 'Grid', pressed: state.snap.grid > 0, action: { kind: 'snap-grid' } },
         { id: 'finger', label: 'Edit with a finger or mouse (this device). Off, one finger pans and the pen edits; the Ink tool then needs a pen', text: 'Finger edits', pressed: state.finger, action: { kind: 'finger' } },
         ...(state.canAddImage === undefined ? [] : [{ id: 'image:add', label: 'Add an image (or paste or drop one onto the canvas)', text: 'Add image', disabled: !state.canAddImage, action: { kind: 'add-image' } } satisfies ToolbarButton]),
+        ...(state.canAddCard === undefined ? [] : [{ id: 'card:add', label: 'Add an item card: a live card for a note or file (or drag an item from the list onto the canvas)', text: 'Add item card', disabled: !state.canAddCard, action: { kind: 'add-card' } } satisfies ToolbarButton]),
       ],
     });
   }

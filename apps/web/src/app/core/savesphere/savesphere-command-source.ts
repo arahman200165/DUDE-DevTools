@@ -1,5 +1,6 @@
 import { Injectable, Provider, inject } from '@angular/core';
 import { COMMAND_SOURCE, CommandSource, PaletteCommand } from '../../shared/models/command-source.model';
+import { CanvasCardAdderRegistry } from './canvas/canvas-card-adder';
 import { SaveSphereNavigator } from './savesphere-navigator';
 import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
@@ -18,6 +19,7 @@ export const PALETTE_NOTE_LIMIT = 8;
 export class SaveSphereCommandSource implements CommandSource {
   private readonly port = inject(SAVESPHERE);
   private readonly navigator = inject(SaveSphereNavigator);
+  private readonly canvasCards = inject(CanvasCardAdderRegistry);
 
   commands(): readonly PaletteCommand[] {
     if (!this.port.available) return [];
@@ -27,6 +29,9 @@ export class SaveSphereCommandSource implements CommandSource {
     const capture = this.port.capabilities.inbox
       ? [command('capture', 'Capture to SaveSphere…', ['save', 'inbox', 'clip', 'bookmark', 'link', 'add', 'quick', 'savesphere'], () => this.navigator.openCapture(), 'Saves text, a link or files to your SaveSphere inbox')]
       : [];
+    // Only while a canvas is open (Milestone 993): the command opens that canvas's own "Add item card" picker
+    const adder = this.canvasCards.adder();
+    const addCard = adder === null ? [] : [command('add-item-card', 'Add item card to canvas', ['canvas', 'card', 'item', 'note', 'file', 'savesphere', 'link'], async () => adder.openPicker(), 'Opens the item picker of the canvas you are on')];
     return [
       command('new-note', 'New note', ['create', 'add', 'write', 'savesphere', 'notes'], () => this.navigator.createNote(), 'Creates an empty note in SaveSphere and opens it'),
       command('open', 'Open SaveSphere', ['notes', 'knowledge', 'library', 'notebook'], () => this.navigator.openLibrary()),
@@ -34,6 +39,7 @@ export class SaveSphereCommandSource implements CommandSource {
       command('needs-review', 'Needs review', ['conflict', 'conflicts', 'copies', 'savesphere', 'review'], () => this.navigator.openLibrary()),
       command('trash', 'Trash', ['deleted', 'restore', 'purge', 'savesphere', 'notes'], () => this.navigator.openLibrary({ view: 'trash' })),
       ...capture,
+      ...addCard,
     ];
   }
 

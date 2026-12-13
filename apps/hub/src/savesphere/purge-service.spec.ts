@@ -15,6 +15,7 @@ import { MATERIALIZE_QUIET_MS } from './docs/materializer.js';
 import { createDocServices } from './docs/wire.js';
 import type { DocStore } from './docs/doc-store.js';
 import { createPurgeService } from './purge-service.js';
+import { CANVAS_CARD_LINK_BLOCK } from './docs/canvas-cards.js';
 import type { PurgeService } from './purge-service.js';
 
 /** The purge service over a real savesphere.db, a real blob store, the real document store and the real upload path, with a controllable clock. */
@@ -201,6 +202,27 @@ describe('purge service: apply', () => {
     expect(count(fx, 'links')).toBe(2);
     expect(fx.db.prepare("SELECT op FROM change_feed WHERE entity_kind = 'link' AND entity_id = ? ORDER BY seq DESC LIMIT 1").get(wikilink.id)).toEqual({ op: 'upsert' });
     expect(count(fx, 'tombstones', "entity_kind = 'link'")).toBe(1);
+  });
+
+  it('removes a canvas card link with its target instead of demoting it to a text link (Milestone 993)', async () => {
+    const fx = fixture();
+    const target = fx.items.create({ type: 'note', title: 'Target' }, OWNER);
+    const canvas = fx.items.create({ type: 'note', title: 'Board' }, OWNER);
+    const note = fx.items.create({ type: 'note', title: 'Writer' }, OWNER);
+    fx.links.replaceDerivedLinks(canvas.id, [{ blockId: CANVAS_CARD_LINK_BLOCK, targetItemId: target.id }]);
+    fx.links.replaceDerivedLinks(note.id, [{ blockId: 'b1', targetItemId: target.id, label: 'Target' }]);
+    const cardLink = fx.links.listFrom(canvas.id)[0]!;
+    fx.items.trash(target.id, OWNER);
+    expire(fx);
+    const plan = fx.purge.plan({});
+    expect(plan.summary).toMatchObject({ linksDemoted: 1, linksRemoved: 1 });
+    await fx.purge.apply(plan, OWNER);
+    // the ordinary wikilink is demoted to text; the card link is gone, and a new item with the title "Target" resolves nothing on the canvas
+    expect(fx.db.prepare('SELECT id FROM links WHERE id = ?').get(cardLink.id)).toBeUndefined();
+    expect(fx.links.listFrom(canvas.id)).toEqual([]);
+    expect(fx.db.prepare("SELECT op FROM change_feed WHERE entity_kind = 'link' AND entity_id = ? ORDER BY seq DESC LIMIT 1").get(cardLink.id)).toEqual({ op: 'delete' });
+    fx.items.create({ type: 'note', title: 'Target' }, OWNER);
+    expect(fx.links.listFrom(canvas.id)).toEqual([]);
   });
 
   it('deletes the blobs only it referenced at once (no grace), keeps one another item still references, and never a surviving original', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { saveSphereBlobPath, type SaveSphereBacklink, type SaveSphereCollectionNode, type SaveSphereLink } from '@dude-devtools/contracts/hub';
 import { item } from './testing/fake-savesphere-port';
 import {
-  UNTITLED, appendPage, applyPatch, describeUpdateStatus, flattenCollections, formatBytes, formatRelativeTime, itemFlags, itemMatchesView, itemTitle, mergePatches, metaOf,
+  UNTITLED, canDragAsCard, appendPage, applyPatch, describeUpdateStatus, flattenCollections, formatBytes, formatRelativeTime, itemFlags, itemMatchesView, itemTitle, mergePatches, metaOf,
   collectionLabel, groupBacklinks, isEditableLink, normalizeLinkLabel, patchIsEmpty, removeItem, replaceItem, saveSphereBlobHref, toBacklinkRow, toItemRow, toOutgoingLinkRow, toPickerCandidates, toggled,
   unknownLinkTargets,
 } from './savesphere-view-model';
@@ -137,5 +137,12 @@ describe('SaveSphere view model', () => {
     expect(normalizeLinkLabel(' see also ')).toBe('see also');
     expect(normalizeLinkLabel('x'.repeat(201))).toBeUndefined();
     expect(toPickerCandidates([item('a', { title: 'A' }), item('me'), item('b', { title: '  ' })], 'me')).toEqual([{ id: 'a', title: 'A' }, { id: 'b', title: UNTITLED }]);
+  });
+});
+
+describe('dragging a row onto a canvas (Milestone 993)', () => {
+  it('a live row or hit can be dragged as a card, a trashed one cannot', () => {
+    expect(canDragAsCard(toItemRow(item('a'), Date.now()))).toBe(true);
+    expect(canDragAsCard(toItemRow(item('a', { trashedAt: '2026-12-02T10:00:00.000Z' }), Date.now()))).toBe(false);
   });
 });

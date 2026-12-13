@@ -3,7 +3,8 @@ import { RouterLink } from '@angular/router';
 import type { SaveSphereItem } from '@dude-devtools/contracts/hub';
 import { MARK_REVIEWED_NEEDS_HUB, reviewReason } from '../../../core/savesphere/savesphere-conflicts';
 import { trashNote } from '../../../core/savesphere/savesphere-purge';
-import { toItemRow } from '../../../core/savesphere/savesphere-view-model';
+import { startItemDrag } from '../../../core/savesphere/canvas/card-drag';
+import { canDragAsCard, toItemRow } from '../../../core/savesphere/savesphere-view-model';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 
 /**
@@ -39,6 +40,11 @@ export class SaveSphereItemRow {
   protected readonly needsHub = MARK_REVIEWED_NEEDS_HUB;
   protected readonly row = computed(() => toItemRow(this.item(), Date.now()));
   protected readonly note = computed(() => trashNote(this.item(), Date.now(), this.retentionDays()));
+  /** Draggable onto a canvas as an item card (Milestone 993); a trashed row is not. */
+  protected readonly draggable = computed(() => canDragAsCard(this.row()));
+  protected onDragStart(event: DragEvent): void {
+    if (this.draggable()) startItemDrag(event, this.row().id, this.row().title);
+  }
   /** The generic `In trash...` flag is replaced by the badge below when the row has one, so the state is not said twice. */
   protected readonly flags = computed(() => (this.note() === null ? this.row().flags : this.row().flags.filter((flag) => !flag.startsWith('In trash'))));
 }

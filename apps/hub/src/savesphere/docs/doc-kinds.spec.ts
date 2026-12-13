@@ -81,10 +81,13 @@ describe('document kinds in the doc store (PD-218)', () => {
     Y.applyUpdate(merged, view.state);
     expect([...merged.getMap('elements').keys()].sort()).toEqual(['e1', 'e2', 'e3']);
     expect(events.map((e) => [e.docId, e.kind, e.seq])).toEqual([[canvasDocId(id), 'canvas', 1], [canvasDocId(id), 'canvas', 2], [canvasDocId(id), 'canvas', 3]]);
-    // A canvas has no materializer pass: its feed row is written with the update, keyed by the doc_id, and nothing is left to catch up.
+    // A canvas has no materializer pass (no passages): its feed row is written with the update, keyed by the doc_id. Its card links are a separate, debounced pass (Milestone 993), so it is behind until that runs.
     expect(f.host.feed).toEqual([1, 2, 3].map((seq) => ({ itemId: id, docId: canvasDocId(id), seq, deviceId: 'dev-1' })));
-    expect(f.db.prepare('SELECT materialized_seq, last_seq, kind FROM doc_state').get()).toEqual({ materialized_seq: 3, last_seq: 3, kind: 'canvas' });
+    expect(f.db.prepare('SELECT materialized_seq, last_seq, kind FROM doc_state').get()).toEqual({ materialized_seq: 0, last_seq: 3, kind: 'canvas' });
     expect(f.store.materializer.catchUp()).toBe(0);
+    expect(f.store.canvasCards.catchUp()).toBe(1);
+    expect(f.db.prepare('SELECT materialized_seq, last_seq, kind FROM doc_state').get()).toEqual({ materialized_seq: 3, last_seq: 3, kind: 'canvas' });
+    expect(f.host.links).toEqual([{ itemId: id, links: [] }]);
     expect(f.db.prepare('SELECT COUNT(*) AS n FROM doc_blocks').get()).toEqual({ n: 0 });
     const snapshotId = f.store.createSnapshot(ref, 'named', { label: 'v1' });
     expect(f.db.prepare('SELECT doc_id, item_id, seq FROM doc_snapshots WHERE id = ?').get(snapshotId)).toEqual({ doc_id: canvasDocId(id), item_id: id, seq: 3 });

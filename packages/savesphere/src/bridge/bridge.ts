@@ -161,6 +161,21 @@ export type BridgeSaveState = SaveState;
 export const BRIDGE_ERROR_CODES = ['init-failed', 'apply-failed', 'update-too-large', 'doc-too-large', 'malformed-frame', 'unsupported-version'] as const;
 export type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number];
 
+/**
+ * Item cards on the canvas (Milestone 993, PD-234): the canvas WebView keeps `connect-src 'none'`, so a card's preview is asked of native (`card-preview-request`, by item ID) and answered by
+ * `card-preview-response`. The answer is BOUNDED data, never a document: a title of at most 200 characters, at most three tags of at most 64, the first lines of a note (at most 300 characters) OR a thumbnail
+ * reference (the attachment's SHA-256, whose bytes the page then asks for with `image-request`). The states are the closed set `BRIDGE_CARD_STATES`; there is deliberately no vault state, because native never
+ * answers for a vault item (the replica has none): a card the page marks as a vault card is never asked at all.
+ */
+export const BRIDGE_CARD_STATES = ['ready', 'trashed', 'tombstone', 'unavailable'] as const;
+export type BridgeCardState = (typeof BRIDGE_CARD_STATES)[number];
+export const BRIDGE_CARD_TYPES = ['note', 'file', 'bookmark', 'canvas'] as const;
+export type BridgeCardType = (typeof BRIDGE_CARD_TYPES)[number];
+export const BRIDGE_CARD_THUMB_KINDS = ['image', 'pdf-page'] as const;
+export type BridgeCardThumbKind = (typeof BRIDGE_CARD_THUMB_KINDS)[number];
+export const BRIDGE_CARD_LIMITS = { titleChars: 200, maxTags: 3, tagChars: 64, textChars: 300 } as const;
+
+
 export type ToEditorMessage =
   /** Open a note. `stateBase64` is the full Yjs state, or empty for a new note. */
   | { type: 'init'; itemId: string; readOnly: boolean; stateBase64: string }
@@ -243,6 +258,22 @@ export type ToEditorMessage =
     }
   /** One chunk of an image's bytes (see `BRIDGE_IMAGE_CHUNK_BYTES`), answering an `image-request`. Chunks arrive in order; every chunk but the last holds exactly the chunk size, and `totalBytes` is the whole image. */
   | { type: 'image-data'; requestId: string; sha256: string; mime: BridgeImageType; index: number; count: number; totalBytes: number; dataBase64: string }
+  /**
+   * The bounded preview of one item for a canvas card, answering a `card-preview-request` with the same `requestId` and `itemId` (Milestone 993). `title`, `type`, `tags`, `text` and the thumbnail pair are
+   * present only for `ready` (and `title`, `type`, `tags` for `trashed`); `tombstone` and `unavailable` carry none. `text` and a thumbnail never come together. A vault item is never answered.
+   */
+  | {
+      type: 'card-preview-response';
+      requestId: string;
+      itemId: string;
+      state: BridgeCardState;
+      title?: string;
+      itemType?: BridgeCardType;
+      tags?: string[];
+      text?: string;
+      thumbKind?: BridgeCardThumbKind;
+      thumbSha256?: string;
+    }
   /** Native cannot give the bytes of an image. */
   | { type: 'image-error'; requestId: string; reason: BridgeImageError }
   /** Insert an `image` node for an attachment that now belongs to the open note (the Add image action, after the upload): at the caret, as one undoable step. `alt` is plain text. */
@@ -282,7 +313,9 @@ export type ToNativeMessage =
   /** Read the handwriting of one ink container (answered by a `recognize-result` with the same `requestId`). */
   | { type: 'recognize-request'; requestId: string; blockId: string; strokes: BridgeRecognitionStroke[]; width: number; height: number }
   /** Ask whether native can recognize handwriting now (answered by a `recognizer-status`). */
-  | { type: 'recognizer-status-request' };
+  | { type: 'recognizer-status-request' }
+  /** A canvas card needs the preview of an item (answered by a `card-preview-response` with the same `requestId`). Never sent for a vault card. */
+  | { type: 'card-preview-request'; requestId: string; itemId: string };
 
 export type BridgeMessage = ToEditorMessage | ToNativeMessage;
 
@@ -348,6 +381,23 @@ const sha256Field: Check = value => (typeof value === 'string' && SHA256_HEX.tes
 const wholeField = (min: number, max: number): Check => value =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? null : `must be a whole number from ${min} to ${max}`;
 const optional = (check: Check): Check => value => (value === undefined ? null : check(value));
+
+const cardTitleField: Check = stringField(BRIDGE_CARD_LIMITS.titleChars, true);
+const cardTagsField: Check = value => {
+  if (!Array.isArray(value)) return 'must be an array of tags';
+  if (value.length > BRIDGE_CARD_LIMITS.maxTags) return `holds more than ${BRIDGE_CARD_LIMITS.maxTags} tags`;
+  return value.every(tag => typeof tag === 'string' && tag.length > 0 && tag.length <= BRIDGE_CARD_LIMITS.tagChars) ? null : `must hold tags of 1 to ${BRIDGE_CARD_LIMITS.tagChars} characters`;
+};
+/** What each card state may carry: the words only with `ready` (title, type, tags, then one of text and thumbnail) or `trashed` (title, type, tags); a tombstone and an unavailable answer carry nothing. */
+function cardPreviewRelation(json: Fields): string | null {
+  const state = json.state as BridgeCardState;
+  const has = (name: string): boolean => json[name] !== undefined;
+  if (state === 'tombstone' || state === 'unavailable') return ['title', 'itemType', 'tags', 'text', 'thumbKind', 'thumbSha256'].some(has) ? 'a tombstone or unavailable answer carries no content' : null;
+  if (!has('title') || !has('itemType')) return '`title` and `itemType` are required with ready and trashed';
+  if (has('thumbKind') !== has('thumbSha256')) return '`thumbKind` and `thumbSha256` go together';
+  if (state === 'trashed') return has('text') || has('thumbKind') ? 'a trashed answer carries no body or thumbnail' : null;
+  return has('text') && has('thumbKind') ? 'text and a thumbnail never come together' : null;
+}
 
 const SAMPLE_LIMIT = 1e6;
 /** A column of exactly `count` finite numbers within a range (and, for `whole`, integers that never decrease). Slack past PI/2 and 2 PI covers float32 clamping on the sender. */
@@ -556,6 +606,22 @@ const TO_EDITOR: Record<string, Shape> = {
     strict: true,
     relate: imageChunkRelation,
   },
+  'card-preview-response': {
+    fields: {
+      requestId: idField,
+      itemId: idField,
+      state: enumField(BRIDGE_CARD_STATES),
+      title: optional(cardTitleField),
+      itemType: optional(enumField(BRIDGE_CARD_TYPES)),
+      tags: optional(cardTagsField),
+      text: optional(stringField(BRIDGE_CARD_LIMITS.textChars, true)),
+      thumbKind: optional(enumField(BRIDGE_CARD_THUMB_KINDS)),
+      thumbSha256: optional(sha256Field),
+    },
+    maxChars: MAX_CONTROL_FRAME_CHARS,
+    strict: true,
+    relate: cardPreviewRelation,
+  },
   'image-error': strictControl({ requestId: idField, reason: enumField(BRIDGE_IMAGE_ERRORS) }),
   'insert-image': strictControl({ sha256: sha256Field, alt: optional(stringField(1000, true)) }),
   'scroll-to-block': strictControl({ blockId: idField }),
@@ -593,6 +659,7 @@ const TO_NATIVE: Record<string, Shape> = {
     strict: true,
   },
   'recognizer-status-request': strictControl({}),
+  'card-preview-request': strictControl({ requestId: idField, itemId: idField }),
 };
 
 function parseFrame<T>(raw: unknown, shapes: Record<string, Shape>): BridgeParse<T> {

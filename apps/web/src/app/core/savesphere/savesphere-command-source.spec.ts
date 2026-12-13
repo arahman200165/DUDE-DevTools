@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COMMAND_SOURCE } from '../../shared/models/command-source.model';
+import { CanvasCardAdderRegistry } from './canvas/canvas-card-adder';
 import { SAVESPHERE_COMMAND_SOURCE_PROVIDERS, SaveSphereCommandSource } from './savesphere-command-source';
 import { SaveSphereStore } from './savesphere.store';
 import { SAVESPHERE } from './savesphere.token';
@@ -39,6 +40,20 @@ describe('SaveSphereCommandSource', () => {
     const without = setup({ capabilities: { history: false, purge: false, markReviewed: false, vault: false, inbox: false } });
     expect(without.source.commands().some((c) => c.id === 'savesphere:capture')).toBe(false);
     expect(without.source.commands()).toHaveLength(5);
+  });
+
+  it('offers Add item card to canvas only while a canvas page is registered, and it opens that canvas\'s picker (Milestone 993)', async () => {
+    const { source } = setup();
+    expect(source.commands().some((c) => c.id === 'savesphere:add-item-card')).toBe(false);
+    const registry = TestBed.inject(CanvasCardAdderRegistry);
+    const openPicker = vi.fn();
+    const off = registry.register({ openPicker });
+    const command = source.commands().find((c) => c.id === 'savesphere:add-item-card')!;
+    expect(command.title).toBe('Add item card to canvas');
+    await command.execute();
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    off();
+    expect(source.commands().some((c) => c.id === 'savesphere:add-item-card')).toBe(false);
   });
 
   it('is absent on a host without SaveSphere, in both paths', async () => {

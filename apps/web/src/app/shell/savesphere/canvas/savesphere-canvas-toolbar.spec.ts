@@ -207,6 +207,14 @@ describe('the ink tool in the toolbar (Milestone 992)', () => {
     expect(find(state({ canAddImage: true }), 'image:add')!.action).toEqual({ kind: 'add-image' });
   });
 
+  it('Add item card is offered on a writable canvas, disabled or hidden as the host says, and opens the picker (Milestone 993)', () => {
+    expect(ids(state())).not.toContain('card:add');
+    expect(find(state({ canAddCard: true }), 'card:add')!.disabled).toBe(false);
+    expect(find(state({ canAddCard: false }), 'card:add')!.disabled).toBe(true);
+    expect(find(state({ canAddCard: true }), 'card:add')!.action).toEqual({ kind: 'add-card' });
+    expect(find(state({ canAddCard: true }), 'card:add')!.label).toMatch(/drag an item/);
+  });
+
   it('the finger toggle now says it covers the mouse and that Ink needs a pen without it', () => {
     expect(find(state(), 'finger')!.label).toMatch(/finger or mouse/);
     expect(find(state(), 'finger')!.label).toMatch(/Ink then needs a pen|the Ink tool then needs a pen/);

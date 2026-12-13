@@ -239,6 +239,61 @@ describe('images and cards', () => {
   });
 });
 
+describe('card previews in an export (Milestone 993)', () => {
+  const cardScene = (): CanvasStore => {
+    const s = new CanvasStore();
+    s.addMany([
+      { id: 'k1', kind: 'card', transform: [0, 0], w: 220, h: 80, data: { item: 'note-1' } },
+      { id: 'k2', kind: 'card', transform: [0, 100], w: 220, h: 80, data: { item: 'gone-1' } },
+      { id: 'k3', kind: 'card', transform: [0, 200], w: 220, h: 80, data: { item: 'vault-1', vault: true } },
+      { id: 'k4', kind: 'card', transform: [0, 300], w: 220, h: 80, data: { item: 'vault-2' } },
+      { id: 'k5', kind: 'card', transform: [0, 400], w: 220, h: 80, data: { item: 'late-1' } },
+    ]);
+    return s;
+  };
+
+  it('uses the cached preview: title and type for a ready item, the words for a tombstone, never the text or tags', () => {
+    const asked: string[] = [];
+    const svg = canvasToSvg(canvasSnapshot(cardScene()), {
+      cardPreview: (item) => {
+        asked.push(item);
+        if (item === 'note-1') return { state: 'ready', title: 'Plan <b>', type: 'note' };
+        if (item === 'gone-1') return { state: 'tombstone', title: 'must not show', type: 'note' };
+        if (item === 'vault-2') return { state: 'vault-locked', title: 'Bank login', type: null };
+        return undefined; // not in the cache
+      },
+    });
+    expect(svg).toContain('>Note: Plan &lt;b&gt;</text>');
+    expect(svg).toContain('>Item deleted</text>');
+    expect(svg).not.toContain('must not show');
+    expect(svg).not.toContain('Bank login');
+    expect(asked).toEqual(['note-1', 'gone-1', 'vault-2', 'late-1']);
+    wellFormed(svg);
+  });
+
+  it('a vault card ALWAYS reads Vault item and is never resolved, even by a resolver that would answer a title', () => {
+    const asked: string[] = [];
+    const svg = canvasToSvg(canvasSnapshot(cardScene()), {
+      cardPreview: (item) => { asked.push(item); return { state: 'ready', title: `SECRET ${item}`, type: 'note' }; },
+      cardTitle: (item) => `SECRET2 ${item}`,
+    });
+    expect(asked).not.toContain('vault-1');
+    expect(svg.match(/Vault item/g)).toHaveLength(1);
+    expect(svg).not.toContain('SECRET vault-1');
+    expect(svg).not.toContain('SECRET2 vault-1');
+  });
+
+  it('the mirror sidecar records no item ID for a vault card', () => {
+    const sidecar = canvasMirrorSidecar(canvasSnapshot(cardScene()));
+    const byId = Object.fromEntries(sidecar.elements.map((e) => [e.id, e]));
+    expect(byId.k1!.item).toBe('note-1');
+    expect(byId.k3).not.toHaveProperty('item');
+    expect(byId.k3!.vault).toBe(true);
+    expect(JSON.stringify(sidecar)).not.toContain('vault-1');
+    expect(JSON.stringify(sidecar)).not.toMatch(/title|snippet|tags/);
+  });
+});
+
 describe('a frame export', () => {
   it('crops to the frame box and title strip and draws only the frame and its descendants', () => {
     const snap = canvasSnapshot(fullScene());
@@ -341,7 +396,7 @@ describe('the mirror sidecar', () => {
     const byId = Object.fromEntries(sidecar.elements.map((e) => [e.id, e]));
     expect(byId.t!.text!.length).toBeLessThanOrEqual(CANVAS_EXPORT_LIMITS.lineChars);
     expect(byId.m!.sha256).toBeUndefined();
-    expect(byId.k!.item!.length).toBeLessThanOrEqual(128);
+    expect(byId.k!.item).toBeUndefined(); // an ID over 128 characters is not an item ID (Milestone 993)
     expect(byId.f!.style!.title!.length).toBeLessThanOrEqual(CANVAS_EXPORT_LIMITS.titleChars);
     expect(byId.f!.style).not.toHaveProperty('secret');
     expect(JSON.stringify(sidecar)).not.toContain('secret');

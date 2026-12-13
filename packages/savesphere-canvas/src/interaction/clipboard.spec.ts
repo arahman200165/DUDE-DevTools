@@ -296,7 +296,7 @@ describe('hostile payloads', () => {
     ]);
     if (!r.ok) throw new Error('parse');
     const [c, i, j] = r.payload.elements;
-    expect(c!.data).toEqual({ item: 'abc', title: 'T'.repeat(200), snippet: 's', tags: ['x', 'y'.repeat(64)] });
+    expect(c!.data).toEqual({ item: 'abc' }); // a card references an item and never copies it (Milestone 993)
     expect(i!.data).toEqual({ alt: 'a' });
     expect(j!.data).toEqual({ sha: 'a'.repeat(64) });
   });

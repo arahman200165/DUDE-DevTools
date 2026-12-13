@@ -10,6 +10,7 @@ const norm = f => f.replaceAll('\\', '/');
 
 // Heuristic sites that were reviewed by hand. Key: `<source>::<namespace>::<key>` or `<source>::*` (whole file).
 const REVIEWED_HEURISTICS = {
+  'apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts::*': 'CanvasStore.add writes one image element into the open canvas Y.Doc (Milestone 992, kept through Milestone 993): the document is the item\'s own synced SaveSphere document through the doc session, not browser or device state.',
   'apps/hub/src/server/routes/ingest.ts::*': 'The owner-only ingest extension-origin allowlist is saved through the extension-origin store into the Hub settings table (Milestone 895, PD-189): exact origins only, a Hub-side security setting, never synced, backed up as part of the Hub database or reported.',
   'apps/hub/src/savesphere/recognition/tesseract-session.ts::*': 'The Tesseract core\'s in-memory (emscripten) file system inside an OCR worker child process (Milestone 985, PD-229): the model and the one image being read are written into WebAssembly memory, never to disk, and vanish when the child exits after at most 10 pages; not app state.',
   'apps/hub/src/savesphere/recognition/recognition-fixture.ts::*': 'Recognition spec fixture (Milestone 973): InkStore.add writes pen strokes into an in-memory Y.Doc built for a spec; not app state.',

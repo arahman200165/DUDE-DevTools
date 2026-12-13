@@ -13,3 +13,4 @@ export * from './bench-scenarios.js';
 export * from './text-dom.js';
 export * from './overlay-painter.js';
 export * from './interaction-bridge.js';
+export * from './card-dom.js';

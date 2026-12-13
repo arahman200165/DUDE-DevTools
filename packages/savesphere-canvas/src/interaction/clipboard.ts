@@ -248,15 +248,11 @@ function cleanData(kind: ElementKind, v: unknown): Record<string, unknown> | und
     return typeof shape === 'string' && (CANVAS_SHAPES as readonly string[]).includes(shape) ? { shape } : undefined;
   }
   if (kind === 'card') {
+    // A card references an item and never copies it (Milestone 993, PD-234): the ID and the vault marker are all that survive; a stored title, snippet or tag list in the payload is dropped.
     const out: Record<string, unknown> = {};
     const item = own(v, 'item');
     if (idOk(item)) out.item = item;
-    const title = own(v, 'title');
-    if (typeof title === 'string') out.title = clip(title);
-    const snippet = own(v, 'snippet');
-    if (typeof snippet === 'string') out.snippet = stripControls(snippet).slice(0, 600);
-    const tags = own(v, 'tags');
-    if (Array.isArray(tags)) out.tags = tags.filter((t): t is string => typeof t === 'string').slice(0, 8).map((t) => clip(t).slice(0, 64));
+    if (own(v, 'vault') === true) out.vault = true;
     return out;
   }
   if (kind === 'image') {

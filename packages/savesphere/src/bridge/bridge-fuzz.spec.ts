@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BRIDGE_CARD_STATES,
+  BRIDGE_CARD_THUMB_KINDS,
+  BRIDGE_CARD_TYPES,
   BRIDGE_IMAGE_CHUNK_BYTES,
   BRIDGE_IMAGE_ERRORS,
   BRIDGE_IMAGE_MAX_BYTES,
@@ -91,6 +94,8 @@ const CASES: Case[] = [
   { type: 'image-request', dir: 'native', keys: ['requestId', 'sha256'], valid: () => ({ type: 'image-request', requestId: 'r1', sha256: SHA }) },
   { type: 'recognize-request', dir: 'native', keys: ['requestId', 'blockId', 'strokes', 'width', 'height'], valid: () => ({ type: 'recognize-request', requestId: 'r1', blockId: 'ink1', strokes: [recStroke('s1', 12), recStroke('s2', 5)], width: 640, height: 240 }) },
   { type: 'recognizer-status-request', dir: 'native', keys: [], valid: () => ({ type: 'recognizer-status-request' }) },
+  { type: 'card-preview-request', dir: 'native', keys: ['requestId', 'itemId'], valid: () => ({ type: 'card-preview-request', requestId: 'r1', itemId: 'item-1' }) },
+  { type: 'card-preview-response', dir: 'editor', keys: ['requestId', 'itemId', 'state', 'title', 'itemType', 'tags', 'text', 'thumbKind', 'thumbSha256'], valid: () => ({ type: 'card-preview-response', requestId: 'r1', itemId: 'item-1', state: 'ready', title: 'Plan', itemType: 'note', tags: ['a', 'b'], text: 'First line\nSecond' }) },
 ];
 
 const REASONS: readonly BridgeFailureReason[] = ['frame-too-large', 'malformed', 'unsupported-version', 'unknown-type', 'invalid-field', 'payload-too-large'];
@@ -268,6 +273,19 @@ function oracle(m: Obj): string | null {
     case 'insert-image': return one(typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/.test(m.sha256) && (m.alt === undefined || (typeof m.alt === 'string' && m.alt.length <= 1000)), 'insert-image');
     case 'scroll-to-block': return one(isId(m.blockId), 'scroll-to-block');
     case 'recognizer-status-request': return null;
+    case 'card-preview-request': return one(isId(m.requestId) && isId(m.itemId), 'card-preview-request');
+    case 'card-preview-response': {
+      if (!(isId(m.requestId) && isId(m.itemId) && (BRIDGE_CARD_STATES as readonly unknown[]).includes(m.state))) return 'card-preview-response header';
+      const content = ['title', 'itemType', 'tags', 'text', 'thumbKind', 'thumbSha256'].filter((k) => m[k] !== undefined);
+      if (m.state === 'tombstone' || m.state === 'unavailable') return content.length === 0 ? null : 'card-preview-response carries content in an empty state';
+      if (!(typeof m.title === 'string' && m.title.length <= 200 && (BRIDGE_CARD_TYPES as readonly unknown[]).includes(m.itemType))) return 'card-preview-response title or type';
+      if (m.tags !== undefined && !(Array.isArray(m.tags) && m.tags.length <= 3 && m.tags.every((t) => typeof t === 'string' && t.length >= 1 && t.length <= 64))) return 'card-preview-response tags';
+      if (m.text !== undefined && !(typeof m.text === 'string' && m.text.length <= 300)) return 'card-preview-response text';
+      if ((m.thumbKind === undefined) !== (m.thumbSha256 === undefined)) return 'card-preview-response thumbnail pair';
+      if (m.thumbKind !== undefined && !((BRIDGE_CARD_THUMB_KINDS as readonly unknown[]).includes(m.thumbKind) && typeof m.thumbSha256 === 'string' && /^[0-9a-f]{64}$/.test(m.thumbSha256))) return 'card-preview-response thumbnail';
+      if (m.state === 'trashed') return m.text !== undefined || m.thumbKind !== undefined ? 'card-preview-response trashed body' : null;
+      return m.text !== undefined && m.thumbKind !== undefined ? 'card-preview-response text and thumbnail' : null;
+    }
     case 'recognizer-status': return one((RECOGNIZER_AVAILABILITIES as readonly unknown[]).includes(m.state) && (m.modelBytes === undefined || whole(m.modelBytes, 0, 2 ** 40)), 'recognizer-status');
     case 'recognize-result': {
       if (!isId(m.requestId) || (m.lines === undefined) === (m.error === undefined)) return 'recognize-result shape';
@@ -353,9 +371,9 @@ describe(`bridge message fuzz (seed 0x${SEED.toString(16)}, ${CASES_PER_TYPE} mu
     });
   }
 
-  it('covers all eighteen new message types (ink-cancel in both directions)', () => {
-    expect(new Set(CASES.map((c) => c.type)).size).toBe(18);
-    expect(CASES.length).toBe(19);
+  it('covers all twenty new message types (ink-cancel in both directions)', () => {
+    expect(new Set(CASES.map((c) => c.type)).size).toBe(20);
+    expect(CASES.length).toBe(21);
   });
 });
 

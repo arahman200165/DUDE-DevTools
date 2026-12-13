@@ -11,7 +11,7 @@
   ],
   "classificationCounts": {
     "device-doc": 37,
-    "regex-heuristic (review flag)": 96,
+    "regex-heuristic (review flag)": 97,
     "agent-table": 46,
     "hub-table": 34,
     "mobile-table": 28,
@@ -238,7 +238,7 @@
     },
     {
       "source": "apps/hub/src/savesphere/import/import-service.ts",
-      "line": 264,
+      "line": 287,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -763,6 +763,14 @@
       "key": "ai.llmApiKey",
       "heuristicScope": "local-only",
       "reviewed": "Writes the AI API key through the secrets bridge (secret ref, device); no plaintext storage."
+    },
+    {
+      "source": "apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts",
+      "line": 664,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "CanvasStore.add writes one image element into the open canvas Y.Doc (Milestone 992, kept through Milestone 993): the document is the item's own synced SaveSphere document through the doc session, not browser or device state."
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
@@ -2888,7 +2896,7 @@
     },
     {
       "source": "apps/hub/src/savesphere/import/import-service.ts",
-      "line": 264,
+      "line": 287,
       "operation": "stored.add(entry.path)",
       "namespace": null,
       "key": null,
@@ -4685,6 +4693,20 @@
       "retention": "owned by the referenced backend; no policy change",
       "scope": "local-only",
       "sensitivity": "secret",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts",
+      "line": 664,
+      "operation": "session.store.add({ id, kind: 'image', transform: [x, y], w: size.w, h: size.h, data: { sha }, ...(parent ? { parent } : {}) })",
+      "namespace": null,
+      "key": null,
+      "storage": "session.store",
+      "storageLocation": "session.store.add({ id, kind: 'image', transform: [x, y], w: size.w, h: size.h, data: { sha }, ...(parent ? { parent } : {}) })",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
       "classificationBasis": "regex-heuristic (review flag)",
       "syncConsent": "not granted"
     },

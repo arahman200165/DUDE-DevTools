@@ -10,6 +10,7 @@
  * be absent, so a server-side canvas rasteriser is not made a requirement of an export.
  */
 import { inkPaths, outlinesToPathData, type InkPath } from '@dude-devtools/savesphere-ink';
+import { CARD_TYPE_LABELS, CARD_WORDS, cardIsVault, cardItemId, cardStateWords, type CardPreview } from './cards/card-model.js';
 import { CanvasError } from './errors.js';
 import { resolveConnector } from './connectors.js';
 import { FRAME_TITLE_HEIGHT, elementBounds, shapeOf, shapeOutline } from './element-geometry.js';
@@ -67,6 +68,12 @@ export interface CanvasSvgOptions {
   imageHref?: (sha256: string, element: CanvasElement) => string | undefined;
   /** The title a card shows, by the item it points at (a live title, or `undefined` for a missing or private item); the title stored on the card is the fallback. */
   cardTitle?: (itemId: string, element: CanvasElement) => string | undefined;
+  /**
+   * The cached preview of a card's item (Milestone 993, PD-234): its state, title and type, read from the session's preview cache (`CardPreviewCache.peek`), never fetched here. Wins over `cardTitle`. A vault
+   * card (`vault: true`) is NEVER resolved: it always reads "Vault item", and so does any answer in the `vault-locked` state; a tombstone reads "Item deleted" and an item still loading or not known reads
+   * "Item unavailable". The words stand in for the title only: no tags, text or thumbnail ever reach the SVG.
+   */
+  cardPreview?: (itemId: string, element: CanvasElement) => Pick<CardPreview, 'state' | 'title' | 'type'> | undefined;
   /** World units around the content of a whole-canvas export (default 16). A frame export has none. */
   padding?: number;
 }
@@ -260,14 +267,25 @@ function drawImage(ctx: Context, el: CanvasElement): string {
   return `<g${transformAttr(el)}>${body}</g>`;
 }
 
+/** What a card's title says in an export: a vault card ALWAYS "Vault item" (the resolver is never asked), else the cached preview's words, else the older callback, else the stored title of an older card. */
+function cardExportTitle(ctx: Context, el: CanvasElement, item: string, data: Record<string, unknown>): string {
+  if (cardIsVault(el)) return CARD_WORDS.vault;
+  const preview = item === '' ? undefined : ctx.options.cardPreview?.(item, el);
+  if (preview !== undefined) {
+    if (preview.state === 'vault-locked') return CARD_WORDS.vault;
+    if (preview.state === 'ready') return `${preview.type === null ? '' : `${CARD_TYPE_LABELS[preview.type]}: `}${preview.title === '' ? CARD_WORDS.untitled : preview.title}`;
+    return cardStateWords(preview.state);
+  }
+  const live = item === '' ? undefined : ctx.options.cardTitle?.(item, el);
+  return live ?? (typeof data.title === 'string' ? data.title : '');
+}
+
 function drawCard(ctx: Context, el: CanvasElement): string {
   const size = sizeOf(el);
   if (size === undefined) return '';
   const data = (el.data as Record<string, unknown> | undefined) ?? {};
-  const item = typeof data.item === 'string' ? data.item : '';
-  const stored = typeof data.title === 'string' ? data.title : '';
-  const live = item === '' ? undefined : ctx.options.cardTitle?.(item, el);
-  const title = clip((live ?? stored).replace(/\s+/g, ' ').trim(), CANVAS_EXPORT_LIMITS.titleChars);
+  const item = cardItemId(el) ?? '';
+  const title = clip(cardExportTitle(ctx, el, item, data).replace(/\s+/g, ' ').trim(), CANVAS_EXPORT_LIMITS.titleChars);
   const stroke = strokeAttrs(paintOf(el.style?.stroke, ctx.options, ctx.auto), strokeWidthOf(el, 1));
   const fill = fillAttrs(el.style?.fill === undefined || el.style.fill === null ? null : paintOf(el.style.fill, ctx.options, null));
   const label = title === '' ? '' : `<text ${FONT} font-size="14"${fillAttrs(paintOf(ctx.auto, ctx.options, '#000000'))} x="12" y="26">${escapeSvgText(title)}</text>`;
@@ -439,8 +457,10 @@ export interface CanvasMirrorElement {
   text?: string;
   /** An image's SHA-256 (the attachment it shows). */
   sha256?: string;
-  /** A card's item ID, never its title. */
+  /** A card's item ID, never its title. Absent for a vault card. */
   item?: string;
+  /** A card made for a vault item: no ID is recorded (Milestone 993). */
+  vault?: true;
   /** A connector's resolved ends and what it is bound to. */
   connector?: { a: Vec; b: Vec; bindA?: string; bindB?: string };
 }
@@ -483,7 +503,9 @@ export function canvasMirrorSidecar(snapshot: CanvasSnapshot): CanvasMirrorSidec
     if (el.kind === 'ink' && el.data instanceof Uint8Array) out.ink = { points: decodeInkElement(el)?.points.length ?? 0, bytes: el.data.byteLength };
     if (el.kind === 'text') out.text = textLines(snapshot.texts[el.id] ?? '').join('\n');
     if (el.kind === 'image' && typeof data?.sha === 'string' && SHA256.test(data.sha)) out.sha256 = data.sha;
-    if (el.kind === 'card' && typeof data?.item === 'string') out.item = clip(data.item, 128);
+    // A vault card's item ID is not written to a mirror (a plaintext file on disk): the flag says a vault item was here and nothing else (Milestone 993).
+    if (el.kind === 'card' && cardIsVault(el)) out.vault = true;
+    else if (el.kind === 'card' && cardItemId(el) !== undefined) out.item = clip(cardItemId(el)!, 128);
     if (el.kind === 'connector') {
       const r = resolveConnector(el, lookup);
       out.connector = { a: [r2(r.a[0]), r2(r.a[1])], b: [r2(r.b[0]), r2(r.b[1])] };

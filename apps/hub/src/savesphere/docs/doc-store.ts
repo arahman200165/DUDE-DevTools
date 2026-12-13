@@ -8,6 +8,8 @@ import { DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES, RESTORE_ORIGIN, REST
 import { createAnnotationIndexer } from './annotation-passages.js';
 import type { AnnotationIndexer } from './annotation-passages.js';
 import { createMaterializer } from './materializer.js';
+import { createCanvasCardIndexer } from './canvas-cards.js';
+import type { CanvasCardIndexer } from './canvas-cards.js';
 import type { DocHost, Materializer, Scheduler } from './materializer.js';
 
 /** The HTTP batch ceiling of PD-158 (a push of several updates for one document), twice the single-update ceiling of PD-161. */
@@ -211,6 +213,8 @@ export interface DocStore {
   materializer: Materializer;
   /** The search passages of an item's PDF annotation layers (Milestone 976, PD-232): debounced like the materializer, caught up by the periodic sweep. */
   annotations: AnnotationIndexer;
+  /** The links of a canvas's item cards (Milestone 993, PD-234): derived from the Hub's own merged canvas document, debounced like the others, caught up by the periodic sweep. */
+  canvasCards: CanvasCardIndexer;
   /** The PD-161 ceilings in force (the defaults, or what the specs lowered them to). */
   readonly limits: Readonly<DocLimits>;
   /** Drops the decoded copies of every document of an item (it was purged or restored); the next call reloads them. */
@@ -267,6 +271,16 @@ export function createDocStore(options: DocStoreOptions): DocStore {
 
   const annotations: AnnotationIndexer = createAnnotationIndexer({
     db, now,
+    load: (itemId, docId) => { const entry = load(resolve({ itemId, docId }), false); return { doc: entry.doc, seq: entry.seq }; },
+    ...(options.scheduler ? { scheduler: options.scheduler } : {}),
+    ...(options.materialize?.quietMs === undefined ? {} : { quietMs: options.materialize.quietMs }),
+    ...(options.materialize?.maxWaitMs === undefined ? {} : { maxWaitMs: options.materialize.maxWaitMs }),
+    ...(options.materialize?.retryMs === undefined ? {} : { retryMs: options.materialize.retryMs }),
+    ...(options.onMaterializeError ? { onError: options.onMaterializeError } : {}),
+  });
+
+  const canvasCards: CanvasCardIndexer = createCanvasCardIndexer({
+    db, now, host: options.host,
     load: (itemId, docId) => { const entry = load(resolve({ itemId, docId }), false); return { doc: entry.doc, seq: entry.seq }; },
     ...(options.scheduler ? { scheduler: options.scheduler } : {}),
     ...(options.materialize?.quietMs === undefined ? {} : { quietMs: options.materialize.quietMs }),
@@ -367,7 +381,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     const stamp = iso(at);
     db.prepare('INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
       .run(d.docId, d.itemId, seq, update, update.byteLength, origin, deviceId, stamp);
-    db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = ?, last_edit_at = ?, updated_at = ?, materialized_seq = CASE WHEN kind IN (\'note-body\', \'pdf-annotations\') THEN materialized_seq ELSE ? END WHERE doc_id = ?')
+    db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = ?, last_edit_at = ?, updated_at = ?, materialized_seq = CASE WHEN kind IN (\'note-body\', \'pdf-annotations\', \'canvas\') THEN materialized_seq ELSE ? END WHERE doc_id = ?')
       .run(state, state.byteLength, seq, stamp, stamp, seq, d.docId);
     if (d.kind !== 'note-body') options.host.appendDocFeed({ itemId: d.itemId, docId: d.docId, seq, at, deviceId });
     return seq;
@@ -454,6 +468,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       emit(event);
       if (event.kind === 'note-body') materializer.schedule(event.itemId);
       else if (event.kind === 'pdf-annotations') annotations.schedule(event.itemId);
+      else if (event.kind === 'canvas') canvasCards.schedule(event.itemId);
     }
   }
 
@@ -563,14 +578,17 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       if (row.last_seq !== 0) throw new DocError('invalid-update', 'The note already has edits.');
       const stamp = iso(at);
       // A note's passages and links are derived later by the materializer; a canvas (and a layer) has nothing to derive here, so it is marked materialized and gets its feed row now, as `persist` does.
-      const derived = d.kind === 'note-body' || d.kind === 'pdf-annotations';
+      const derived = d.kind === 'note-body' || d.kind === 'pdf-annotations' || d.kind === 'canvas';
       db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = 1, last_edit_at = ?, snapshotted_seq = 0, materialized_seq = ?, updated_at = ? WHERE doc_id = ?')
         .run(state, state.byteLength, stamp, derived ? 0 : 1, stamp, d.docId);
       db.prepare("INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at) VALUES(?, ?, 1, ?, ?, 'restore', NULL, ?)")
         .run(d.docId, itemId, state, state.byteLength, stamp);
       evict(itemId);
       insertSnapshot(d, 'idle', null);
-      if (d.kind === 'canvas') options.host.appendDocFeed({ itemId, docId: d.docId, seq: 1, at, deviceId: null });
+      if (d.kind === 'canvas') {
+        options.host.appendDocFeed({ itemId, docId: d.docId, seq: 1, at, deviceId: null });
+        canvasCards.schedule(itemId); // the card links of an imported canvas (Milestone 993)
+      }
     });
   }
 
@@ -738,11 +756,13 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     },
     materializer,
     annotations,
+    canvasCards,
     limits,
     evict,
     dispose() {
       materializer.dispose();
       annotations.dispose();
+      canvasCards.dispose();
       listeners.clear();
       for (const id of [...cache.keys()]) evictDoc(id);
     },

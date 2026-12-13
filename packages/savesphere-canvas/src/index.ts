@@ -16,3 +16,4 @@ export * from './ink-tool-model.js';
 export * from './convert-to-text.js';
 export * from './canvas-ink-recognition.js';
 export * from './interaction/index.js';
+export * from './cards/index.js';

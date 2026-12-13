@@ -1,7 +1,8 @@
 import { Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereSearchHit } from '@dude-devtools/contracts/hub';
-import { collectionLabel } from '../../../core/savesphere/savesphere-view-model';
+import { startItemDrag } from '../../../core/savesphere/canvas/card-drag';
+import { canDragAsCard, collectionLabel, type ItemRowModel } from '../../../core/savesphere/savesphere-view-model';
 import { toSearchHitRow } from '../../../core/savesphere/savesphere-search';
 import type { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
@@ -42,6 +43,14 @@ export class SaveSphereSearchResults {
     const now = Date.now();
     return this.hits().map((hit) => ({ ...toSearchHitRow(hit, now), collections: hit.item.collectionIds.slice(0, 3).map((id) => collectionLabel(this.store.collections(), id)), moreCollections: Math.max(0, hit.item.collectionIds.length - 3) }));
   });
+
+  /** A hit can be dragged onto a canvas as an item card (Milestone 993): the id travels, never the snippet. */
+  protected canDrag(item: ItemRowModel): boolean {
+    return canDragAsCard(item);
+  }
+  protected onDragStart(event: DragEvent, item: ItemRowModel): void {
+    if (canDragAsCard(item)) startItemDrag(event, item.id, item.title);
+  }
 
   /** One short sentence for the polite live region: counts only, never the query or any item text. */
   protected readonly liveText = computed(() => {

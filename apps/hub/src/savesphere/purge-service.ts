@@ -9,6 +9,7 @@ import { appendFeed, pairKey } from './change-feed.js';
 import { SaveSphereError, auditEvent, commit } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import type { DocStore } from './docs/doc-store.js';
+import { CANVAS_CARD_LINK_BLOCK } from './docs/canvas-cards.js';
 import type { AttachmentsService } from './attachments-service.js';
 import type { ItemsService } from './items-service.js';
 
@@ -146,8 +147,9 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
     const docBytes = bytes(`SELECT COALESCE(SUM(state_bytes), 0) AS n FROM doc_state WHERE item_id IN ${inSelection}`)
       + bytes(`SELECT COALESCE(SUM(bytes), 0) AS n FROM doc_updates WHERE item_id IN ${inSelection}`)
       + bytes(`SELECT COALESCE(SUM(bytes), 0) AS n FROM doc_snapshots WHERE item_id IN ${inSelection}`);
-    const demoted = db.prepare(`SELECT id FROM links WHERE source = 'wikilink' AND to_item_id IN ${inSelection} AND from_item_id NOT IN ${inSelection}`).all(...ids, ...ids) as unknown as Array<{ id: string }>;
-    const removed = db.prepare(`SELECT id FROM links WHERE from_item_id IN ${inSelection} OR (source = 'manual' AND to_item_id IN ${inSelection})`).all(...ids, ...ids) as unknown as Array<{ id: string }>;
+    // A canvas's card link (Milestone 993, PD-234) is not a typed wikilink: demoted to text it could resolve to ANOTHER item with the same title, so it is removed with its target instead.
+    const demoted = db.prepare(`SELECT id FROM links WHERE source = 'wikilink' AND from_block_id IS NOT ? AND to_item_id IN ${inSelection} AND from_item_id NOT IN ${inSelection}`).all(CANVAS_CARD_LINK_BLOCK, ...ids, ...ids) as unknown as Array<{ id: string }>;
+    const removed = db.prepare(`SELECT id FROM links WHERE from_item_id IN ${inSelection} OR (source = 'manual' AND to_item_id IN ${inSelection}) OR (from_block_id = ? AND to_item_id IN ${inSelection})`).all(...ids, ...ids, CANVAS_CARD_LINK_BLOCK, ...ids) as unknown as Array<{ id: string }>;
     return { attachments, hashes, blobs, docBytes, demoted: demoted.map((r) => r.id), removed: removed.map((r) => r.id), derivedIds: [...derivedIds] };
   }
 
@@ -192,7 +194,7 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
     for (const artifactId of measured.derivedIds) removeOwnerBlobRefs(db, 'derived-artifact', artifactId, at);
 
     // Wikilinks in surviving items that pointed at a purged item stay as unresolved wikilinks. (Those inside the selection go with their source.)
-    db.prepare(`UPDATE links SET to_item_id = NULL, to_block_id = NULL WHERE source = 'wikilink' AND to_item_id IN (${marks}) AND from_item_id NOT IN (${marks})`).run(...ids, ...ids);
+    db.prepare(`UPDATE links SET to_item_id = NULL, to_block_id = NULL WHERE source = 'wikilink' AND from_block_id IS NOT ? AND to_item_id IN (${marks}) AND from_item_id NOT IN (${marks})`).run(CANVAS_CARD_LINK_BLOCK, ...ids, ...ids);
     for (const id of measured.demoted) appendFeed(db, { kind: 'link', id, op: 'upsert', revision: 0, at, deviceId: null });
 
     for (const id of measured.removed) appendFeed(db, { kind: 'link', id, op: 'delete', revision: 0, at, deviceId: null });

@@ -13,6 +13,7 @@ export function startDocSweeps(store: DocStore, options: { intervalMs?: number; 
     try {
       store.materializer.catchUp();
       store.annotations.catchUp();
+      store.canvasCards.catchUp();
       store.snapshotIfIdle();
     } catch (error) {
       options.onError?.(error);

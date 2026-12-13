@@ -88,6 +88,14 @@ export interface ItemRowModel {
   readonly needsReview: boolean;
 }
 
+/**
+ * A list row or search hit can be dragged onto a canvas as an item card (Milestone 993, PD-234) unless it is in the trash (a trashed item is restored first). The vault is never in these lists, so a vault item
+ * cannot be dragged from here at all. The drag carries the id only (see `startItemDrag`).
+ */
+export function canDragAsCard(row: Pick<ItemRowModel, 'trashed'>): boolean {
+  return !row.trashed;
+}
+
 export function toItemRow(item: SaveSphereItem, now: number): ItemRowModel {
   return {
     id: item.id,

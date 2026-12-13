@@ -354,6 +354,12 @@ export class InteractionController implements ToolHost {
     if (hit) {
       const isDouble = !!this.lastClick && this.lastClick.id === hit.id && p.time - this.lastClick.time < DOUBLE_CLICK_MS && Math.hypot(p.x - this.lastClick.x, p.y - this.lastClick.y) < DOUBLE_CLICK_PX;
       this.lastClick = { id: hit.id, x: p.x, y: p.y, time: p.time };
+      if (isDouble && hit.kind === 'card') {
+        this.selection.set([hit.id]);
+        this.lastClick = null;
+        this.emit({ type: 'open-card', id: hit.id });
+        return true;
+      }
       if (isDouble && hit.kind === 'text' && writable) {
         this.selection.set([hit.id]);
         this.lastClick = null;
@@ -634,6 +640,14 @@ export class InteractionController implements ToolHost {
   keyDown(k: KeyInput, ctx: { inTextField?: boolean } = {}): boolean {
     const action = keyToAction(k, { hasSelection: this.selection.size > 0, editing: this.editingId !== null, inTextField: ctx.inTextField ?? false });
     if (!action) return false;
+    if (action.type === 'edit') {
+      // Enter on a selected card opens its item: not a write, so a read-only canvas does it too (Milestone 993)
+      const only = this.selection.size === 1 ? this.host.store.get(this.selection.primary!) : undefined;
+      if (only?.kind === 'card') {
+        this.emit({ type: 'open-card', id: only.id });
+        return true;
+      }
+    }
     if (!this.canWrite() && WRITE_ACTIONS.has(action.type)) return false;
     return this.run(action);
   }
