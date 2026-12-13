@@ -230,7 +230,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@angular/build": "^22.2.4",
+    "@angular/build": "^22.3.1",
     "@angular/cli": "^22.2.4",
     "@angular/compiler-cli": "^22.2.3",
     "@babel/generator": "7.29.7",
