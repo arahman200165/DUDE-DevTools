@@ -1,0 +1,7 @@
+--------- beginning of main
+12-13 10:23:11.728  1456  1456 I SS5ALARM: 10:23:11.723 pid=1456 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.exact/files
+12-13 10:23:43.650  1456  1456 I SS5ALARM: 10:23:43.642 pid=1456 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+12-13 10:23:43.885  1456  1456 I SS5ALARM: 10:23:43.884 pid=1456 SCHEDULE(BOOT_COMPLETED) id=r1-mid mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:26:56.392 in=192s
+12-13 10:23:43.903  1456  1456 I SS5ALARM: 10:23:43.903 pid=1456 SCHEDULE(BOOT_COMPLETED) id=r1-late mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=11:21:56.392 in=3492s
+12-13 10:23:43.906  1456  1456 I SS5ALARM: 10:23:43.905 pid=1456 RESCHEDULE(BOOT_COMPLETED) reminders=3 scheduled=2 overdueUnfired=1
+12-13 10:23:44.007  1456  1456 I SS5ALARM: 10:23:44.006 pid=1456 NOTIFY posted: "1 reminder is due" ids=r1-soon

@@ -1,0 +1,13 @@
+--------- beginning of main
+12-13 10:38:08.922  1583  1583 I SS5ALARM: 10:38:08.921 pid=1583 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+12-13 10:38:08.946  1583  1583 I SS5ALARM: 10:38:08.946 pid=1583 SEED wrote 2 reminders
+12-13 10:38:08.969  1583  1583 I SS5ALARM: 10:38:08.968 pid=1583 SCHEDULE(app-start) id=n1 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:38:48.925 in=39s
+12-13 10:38:08.977  1583  1583 I SS5ALARM: 10:38:08.977 pid=1583 SCHEDULE(app-start) id=n2 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:38:48.925 in=39s
+12-13 10:38:08.979  1583  1583 I SS5ALARM: 10:38:08.978 pid=1583 RESCHEDULE(app-start) reminders=2 scheduled=2 overdueUnfired=0
+12-13 10:38:49.167  4183  4183 I SS5ALARM: 10:38:49.167 pid=4183 FIRE id=n2 now=10:38:49.141 due=10:38:48.925 lateMs=216
+12-13 10:38:49.208  4183  4183 I SS5ALARM: 10:38:49.207 pid=4183 NOTIFY posted: "2 reminders are due" ids=n1,n2
+12-13 10:38:49.213  4183  4183 I SS5ALARM: 10:38:49.213 pid=4183 FIRE id=n1 now=10:38:49.210 due=10:38:48.925 lateMs=285
+12-13 10:38:49.224  4183  4183 I SS5ALARM: 10:38:49.223 pid=4183 NOTIFY posted: "2 reminders are due" ids=n1,n2
+12-13 10:38:57.453  4183  4183 I SS5ALARM: 10:38:57.453 pid=4183 ACTIVITY start data=dudetools-reminder://open?ids=n1,n2 extras=null
+12-13 10:38:57.457  4183  4183 I SS5ALARM: 10:38:57.456 pid=4183 DEEPLINK opened ids=n1,n2
+12-13 10:38:57.478  4183  4183 I SS5ALARM: 10:38:57.478 pid=4183 RESCHEDULE(app-start) reminders=2 scheduled=0 overdueUnfired=0

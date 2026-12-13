@@ -1,0 +1,7 @@
+--------- beginning of main
+12-13 10:15:00.745 17901 17901 I SS5ALARM: 10:15:00.741 pid=17901 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+12-13 10:15:00.815 17901 17901 I SS5ALARM: 10:15:00.814 pid=17901 SEED wrote 1 reminders
+12-13 10:15:00.927 17901 17901 I SS5ALARM: 10:15:00.926 pid=17901 SCHEDULE(app-start) id=dz-plain mode=plain canScheduleExactAlarms=true -> set (plain, not allow-while-idle) due=10:16:00.757 in=59s
+12-13 10:15:00.929 17901 17901 I SS5ALARM: 10:15:00.927 pid=17901 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+12-13 10:17:42.098 24558 24558 I SS5ALARM: 10:17:42.098 pid=24558 FIRE id=dz-plain now=10:17:42.077 due=10:16:00.757 lateMs=101320
+12-13 10:17:42.132 24558 24558 I SS5ALARM: 10:17:42.132 pid=24558 NOTIFY posted: "1 reminder is due" ids=dz-plain

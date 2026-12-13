@@ -1,0 +1,283 @@
+=== A: request POST_NOTIFICATIONS in context (fresh install: not granted) ===
+before: 
+system dialog on screen:
+  Allow SS5 alarms spike to send you notifications?
+  Allow
+  Don’t allow
+tapped '133' at 540,1314
+after tapping Allow: android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET|
+10:38:06.484  1583  1583 I SS5ALARM: 10:38:06.483 pid=1583 POST_NOTIFICATIONS result=0 (0=granted)
+
+=== B: two reminders due together -> ONE content-free notification (count + deep link by ID) ===
+the data file DOES contain titles (so the test is meaningful): {"reminders":[{"id":"n1","dueAt":1797176328925,"title":"SECRET-TITLE-n1 buy medication"},{"id":"n2","dueAt":1797176328925,"title":"SECRET-TITLE-n2 buy medication"}]}
+process after kill: pid='' (empty = dead)
+10:38:49.208  4183  4183 I SS5ALARM: 10:38:49.207 pid=4183 NOTIFY posted: "2 reminders are due" ids=n1,n2
+10:38:49.224  4183  4183 I SS5ALARM: 10:38:49.223 pid=4183 NOTIFY posted: "2 reminders are due" ids=n1,n2
+768 lines saved
+--- extracted from dumpsys notification --noredact ---
+  android.text=String (2 reminders are due)
+  android.title=String (DUDE-DevTools)
+  android.title=String (Reminders)
+  AppSettings: android (1000) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.bips (10086) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.camera2 (10137) importance=NONE userSet=false
+  AppSettings: com.android.carrierdefaultapp (10105) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.chrome (10136) importance=NONE userSet=false
+  AppSettings: com.android.cts.ctsshim (10176) importance=NONE userSet=false
+  AppSettings: com.android.cts.priv.ctsshim (10175) importance=NONE userSet=false
+  AppSettings: com.android.dynsystem (1000) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.egg (10109) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.managedprovisioning (10095) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.mtp (10088) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.nfc (1027) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.phone (1001) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.printspooler (10117) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.providers.downloads (10088) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.providers.settings (1000) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.server.telecom (1000) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.settings (1000) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.shell (2000) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.stk (1001) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.storagemanager (10168) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.systemui (10172) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.traceur (10118) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.android.vending (10133) importance=DEFAULT userSet=false
+  AppSettings: com.android.wallpaper (10170) importance=NONE userSet=false
+  AppSettings: com.google.android.adservices.api (10190) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.apps.docs (10144) importance=NONE userSet=false
+  AppSettings: com.google.android.apps.maps (10146) importance=NONE userSet=false
+  AppSettings: com.google.android.apps.messaging (10131) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.apps.nexuslauncher (10167) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.apps.photos (10156) importance=NONE userSet=false
+  AppSettings: com.google.android.apps.restore (10127) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.apps.wallpaper.nexus (10143) importance=NONE userSet=false
+  AppSettings: com.google.android.apps.wellbeing (10132) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.apps.youtube.music (10154) importance=NONE userSet=false
+  AppSettings: com.google.android.as (10126) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.bluetooth (1002) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.google.android.calendar (10140) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.captiveportallogin (10106) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.cellbroadcastreceiver (10188) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.google.android.configupdater (10120) importance=NONE userSet=false
+  AppSettings: com.google.android.contacts (10139) importance=NONE userSet=false
+  AppSettings: com.google.android.deskclock (10147) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.devicelockcontroller (10174) importance=NONE userSet=false
+  AppSettings: com.google.android.dialer (10129) importance=DEFAULT userSet=false defaultAppLocked=true
+  AppSettings: com.google.android.documentsui (10090) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.gm (10157) importance=NONE userSet=false
+  AppSettings: com.google.android.gms (10134) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.gms.supervision (10124) importance=NONE userSet=false
+  AppSettings: com.google.android.googlequicksearchbox (10135) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.marvin.talkback (10158) importance=NONE userSet=false
+  AppSettings: com.google.android.marvin.talkbackoverlay (10081) importance=NONE userSet=false
+  AppSettings: com.google.android.networkstack.tethering (1073) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.google.android.odad (10125) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.packageinstaller (10091) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.google.android.permissioncontroller (10193) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.google.android.projection.gearhead (10122) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.providers.media.module (10195) importance=DEFAULT userSet=false fixedImportance=true
+  AppSettings: com.google.android.settings.intelligence (10130) importance=DEFAULT userSet=false
+  AppSettings: com.google.android.tts (10138) importance=NONE userSet=false
+  AppSettings: com.google.android.webview (10152) importance=NONE userSet=false
+  AppSettings: com.google.android.youtube (10155) importance=NONE userSet=false
+  AppSettings: top.dudetools.spike.alarms.exact (10227) importance=DEFAULT userSet=true
+  automaticRules=ZenRule[id=EVENTS_DEFAULT_RULE,state=STATE_FALSE,enabled=FALSE,snoozing=false,name=Event,zenMode=ZEN_MODE_IMPORTANT_INTERRUPTIONS,conditionId=condition://android/event?userId=-10000&calendar=&reply=1,pkg=android,component=ComponentInfo{android
+  contentIntent=null
+  contentIntent=PendingIntent{222fc94: PendingIntentRecord{98c2790 top.dudetools.spike.alarms.exact startActivity (allowlist: 7d9be46:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+  effectiveNotificationChannel=NotificationChannel{mId='reminders', mName=Reminders, mDescription=hasDescription , mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, 
+  icon=Icon(typ=RESOURCE pkg=top.dudetools.spike.alarms.exact id=0x0108005e)
+  note_importance_: [0, 0, 0, 0, 0, 0]
+  note_importance_: [0, 0, 0, 7, 0, 0]
+  NotificationChannel{mId='ABUSIVE_BACKGROUND_APPS', mName=Background Activity, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=nu
+  NotificationChannel{mId='ACCESSIBILITY_MAGNIFICATION', mName=Magnification, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null
+  NotificationChannel{mId='ACCESSIBILITY_SECURITY_POLICY', mName=Accessibility usage, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatt
+  NotificationChannel{mId='ACCOUNT', mName=Account status, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=
+  NotificationChannel{mId='account', mName=Account, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, m
+  NotificationChannel{mId='active', mName=In progress, mDescription=, mImportance=1, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null
+  NotificationChannel{mId='aiai_superpacks_channel_id', mName=Download notification, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatte
+  NotificationChannel{mId='alert', mName=Alerts, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUse
+  NotificationChannel{mId='ALERTS', mName=Alerts, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUs
+  NotificationChannel{mId='ALR', mName=Alerts, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserL
+  NotificationChannel{mId='APM_ALERTS', mName=APM alerts, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=n
+  NotificationChannel{mId='app_limit_updates', mName=Updates, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffe
+  NotificationChannel{mId='assistant', mName=Creations, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null
+  NotificationChannel{mId='auto-open', mName=App auto open, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect
+  NotificationChannel{mId='backup_1_progress', mName=Progress, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEff
+  NotificationChannel{mId='backup_2_suggestions', mName=Suggestions, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrat
+  NotificationChannel{mId='backup_3_alerts', mName=Alerts, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=
+  NotificationChannel{mId='BAT', mName=Battery, mDescription=, mImportance=5, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=file:///product/media/audio/ui/LowBattery.ogg, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUse
+  NotificationChannel{mId='browser', mName=Browser, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, m
+  NotificationChannel{mId='bugle_broadcast_receiver_channel', mName=Background tasks, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatt
+  NotificationChannel{mId='bugle_default_channel', mName=Incoming messages, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, m
+  NotificationChannel{mId='bugle_misc_channel', mName=Other notifications, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mV
+  NotificationChannel{mId='callForwardNew', mName=Call forwarding, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibratio
+  NotificationChannel{mId='CAR_MODE', mName=Car mode, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null,
+  NotificationChannel{mId='com.android.dynsystem', mName=Dynamic System Updates, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=n
+  NotificationChannel{mId='com.google.android.apps.gsa.plugins.podcastplayer.channel', mName=Audio Playback, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLight
+  NotificationChannel{mId='com.google.android.apps.inputmethod.libs.dataservice.superpacks', mName=Downloads, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLigh
+  NotificationChannel{mId='com.google.android.gms.backup.g1.featureupdates.notification.channel.id', mName=Feature updates, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLight
+  NotificationChannel{mId='com.google.android.gms.backup.g1.statusalerts.notification.channel.id', mName=Status alerts, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=fa
+  NotificationChannel{mId='com.google.android.gms.backup.g1.storagealerts.notification.channel.id', mName=Storage alerts, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=
+  NotificationChannel{mId='com.google.android.gms.backup.notification.channel.id', mName=Backup, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVi
+  NotificationChannel{mId='com.google.android.gms.mobiledataplan.NOTIFICATION.ACCOUNT_ALERT', mName=Account alerts, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false,
+  NotificationChannel{mId='com.google.android.gms.mobiledataplan.NOTIFICATION.LOW_BALANCE', mName=Data balance updates, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=fa
+  NotificationChannel{mId='com.google.android.gms.mobiledataplan.NOTIFICATION.UPSELL_OFFER', mName=Data offers, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLi
+  NotificationChannel{mId='com.google.android.inputmethod.latin', mName=Downloads, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern
+  NotificationChannel{mId='com.google.intelligence.sense.ambientmusic.MusicNotificationChannel', mName=Recognized Music Notifications, mDescription=, mImportance=1, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_so
+  NotificationChannel{mId='community-posts', mName=Community posts, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrati
+  NotificationChannel{mId='complete', mName=Done, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUs
+  NotificationChannel{mId='connected_note', mName=Network venue information, mDescription=hasDescription , mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrati
+  NotificationChannel{mId='connected_note_loud', mName=Captive portal authentication, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0,
+  NotificationChannel{mId='dck.alerts', mName=Important updates, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=nu
+  NotificationChannel{mId='DEVELOPER', mName=Developer messages, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationE
+  NotificationChannel{mId='DEVELOPER_IMPORTANT', mName=Important developer messages, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatte
+  NotificationChannel{mId='DEVICE_ADMIN_ALERTS', mName=Alerts from your IT admin, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=
+  NotificationChannel{mId='device_health', mName=Device health, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEf
+  NotificationChannel{mId='device_notification_channel', mName=Uncategorized, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null
+  NotificationChannel{mId='DEVICES_REBRANDED', mName=Devices, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffe
+  NotificationChannel{mId='DEVICES_WITH_YOUR_ACCOUNT', mName=Devices with your account, mDescription=, mImportance=1, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPa
+  NotificationChannel{mId='DEVICES_WITHIN_REACH_REBRANDED', mName=Devices within reach, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUser
+  NotificationChannel{mId='DO_NOT_DISTURB', mName=Do Not Disturb, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibration
+  NotificationChannel{mId='download', mName=Download, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null,
+  NotificationChannel{mId='downloads', mName=Active downloads, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEff
+  NotificationChannel{mId='DSK', mName=Storage, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUser
+  NotificationChannel{mId='eew_alert', mName=Earthquake Early Warning Alert, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=android.resource://com.google.android.gms/2132017166, mLights=false, mLightColor=0, 
+  NotificationChannel{mId='eew_alert_v2', mName=Earthquake Early Warning Alert, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=android.resource://com.google.android.gms/raw/be_aware_alert_sound, mLights=false
+  NotificationChannel{mId='eew_notification', mName=Earthquake Early Warning Notification, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=android.resource://com.google.android.gms/2132017166, mLights=false, m
+  NotificationChannel{mId='eew_notification_v2', mName=Earthquake Early Warning Notification, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=android.resource://com.google.android.gms/raw/be_aware_alert_sound,
+  NotificationChannel{mId='eew_update', mName=Earthquake Early Warning Updates, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null
+  NotificationChannel{mId='feature_drops', mName=Features, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=n
+  NotificationChannel{mId='follow-genres', mName=Genres you follow, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrati
+  NotificationChannel{mId='FOREGROUND_SERVICE', mName=Apps consuming battery, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null
+  NotificationChannel{mId='free_up_space', mName=Free up space, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEf
+  NotificationChannel{mId='gaming-streaks-restore', mName=Gaming streak restore, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=n
+  NotificationChannel{mId='gms.pay_default', mName=All notifications, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibra
+  NotificationChannel{mId='HEAVY_WEIGHT_APP', mName=App running, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUserVi
+  NotificationChannel{mId='HNT', mName=Hints, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLo
+  NotificationChannel{mId='incognito', mName=Incognito, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=nul
+  NotificationChannel{mId='INS', mName=Instant Apps, mDescription=, mImportance=1, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, 
+  NotificationChannel{mId='leagues-updates', mName=Leagues updates, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrati
+  NotificationChannel{mId='maintenance-v2', mName=Maintenance, mDescription=, mImportance=1, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEff
+  NotificationChannel{mId='media', mName=Playing media, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=nul
+  NotificationChannel{mId='mobileDataAlertNew', mName=Mobile data status, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mV
+  NotificationChannel{mId='movies', mName=Movies, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUse
+  NotificationChannel{mId='mt-notification-channel-id', mName=Provide data connection, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPat
+  NotificationChannel{mId='mt-notification-connected-channel-id', mName=Sharing data connection, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVi
+  NotificationChannel{mId='mt-notification-instant-hotspot-hun-channel-id', mName=Instant hotspot, mDescription=, mImportance=4, mBypassDnd=true, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=n
+  NotificationChannel{mId='native_transcode_alert_channel', mName=Native Transcode Alerts, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibratio
+  NotificationChannel{mId='native_transcode_progress_channel', mName=Native Transcode Progress, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVib
+  NotificationChannel{mId='nearby_sharing_alert', mName=Alerts, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFie
+  NotificationChannel{mId='nearby_sharing_app', mName=App Installs, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLocke
+  NotificationChannel{mId='nearby_sharing_file', mName=File Transfers, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLo
+  NotificationChannel{mId='nearby_sharing_privacy', mName=Privacy Reminder, mDescription=hasDescription , mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mU
+  NotificationChannel{mId='NETWORK_ALERTS', mName=Network alerts, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibration
+  NotificationChannel{mId='NETWORK_AVAILABLE', mName=Network available, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='NETWORK_STATUS', mName=Network status, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibration
+  NotificationChannel{mId='new_memories', mName=New memories, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffec
+  NotificationChannel{mId='open-app-reminders', mName=Open app reminders, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mV
+  NotificationChannel{mId='opp_notification_channel', mName=Bluetooth Share, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null,
+  NotificationChannel{mId='other', mName=Other, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUser
+  NotificationChannel{mId='payments-deals-and-recommendations', mName=Payments, Deals, and Recommendations, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightC
+  NotificationChannel{mId='PhotoPickerSyncChannel', mName=Media picker, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='PHYSICAL_KEYBOARD', mName=Physical keyboard, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='play-protect', mName=Play Protect, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffe
+  NotificationChannel{mId='PRINT_FAILURES', mName=Failed print jobs, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrat
+  NotificationChannel{mId='PRINT_PROGRESS', mName=Running print jobs, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibra
+  NotificationChannel{mId='promotions', mName=Promotions, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=n
+  NotificationChannel{mId='reminders', mName=Reminders, mDescription=hasDescription , mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibr
+  NotificationChannel{mId='required', mName=Required, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null,
+  NotificationChannel{mId='restore', mName=Restore, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, m
+  NotificationChannel{mId='RETAIL_MODE', mName=Retail demo, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect
+  NotificationChannel{mId='safety_center_critical_warning', mName=Critical warnings, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatte
+  NotificationChannel{mId='safety_center_information', mName=Recommendations, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null
+  NotificationChannel{mId='safety_center_recommendation', mName=Warnings, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mV
+  NotificationChannel{mId='SCN_HEADSUP', mName=Screenshots, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUserVisible
+  NotificationChannel{mId='SECURITY', mName=Security, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null,
+  NotificationChannel{mId='security-and-errors', mName=Security and errors, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, 
+  NotificationChannel{mId='setup', mName=Setup, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUser
+  NotificationChannel{mId='sharing', mName=Sharing, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mU
+  NotificationChannel{mId='sim', mName=SIM status, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUserVisibleTaskShown
+  NotificationChannel{mId='simHighPriority', mName=High priority SIM status, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null,
+  NotificationChannel{mId='sms', mName=SMS messages, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, 
+  NotificationChannel{mId='STP', mName=Setup, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUserVisibleTaskShown=fals
+  NotificationChannel{mId='SYSTEM_CHANGES_ALERTS', mName=System changes, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0,
+  NotificationChannel{mId='system-tracing', mName=Saving trace, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUserVis
+  NotificationChannel{mId='tapandpay.alerts', mName=Important updates, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatt
+  NotificationChannel{mId='tapandpay.promotions', mName=Promotional notifications, mDescription=hasDescription , mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mV
+  NotificationChannel{mId='tapandpay.tips.low', mName=Tips, mDescription=hasDescription , mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, m
+  NotificationChannel{mId='tapandpay.transactions.low', mName=Purchases, mDescription=hasDescription , mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPa
+  NotificationChannel{mId='TelecomBackgroundAudioProcessing', mName=Background calls, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPatt
+  NotificationChannel{mId='TelecomCallBlocking', mName=Call Blocking, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibra
+  NotificationChannel{mId='TelecomCallStreaming', mName=Call streaming, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='TelecomDisconnectedCalls', mName=Disconnected calls, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=
+  NotificationChannel{mId='TelecomInCallServiceCrash', mName=Call streaming, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null,
+  NotificationChannel{mId='TelecomIncomingCalls', mName=Incoming calls, mDescription=, mImportance=5, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUser
+  NotificationChannel{mId='TelecomMissedCalls', mName=Missed calls, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLockedFields=0, mUserVisi
+  NotificationChannel{mId='TETHERING_STATUS', mName=Hotspot & tethering status, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=nu
+  NotificationChannel{mId='trace-is-being-recorded', mName=Trace is being recorded, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=null, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mUserLock
+  NotificationChannel{mId='UPDATES', mName=Updates, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, m
+  NotificationChannel{mId='updates-available', mName=Updates available, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='updates-completed', mName=Updates completed, mDescription=, mImportance=0, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='USB', mName=USB connection, mDescription=, mImportance=1, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null
+  NotificationChannel{mId='video_boost', mName=Video Boost, mDescription=, mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=true, mLightColor=0, mVibrationPattern=null, mVibrationEffect=
+  NotificationChannel{mId='voiceMail', mName=Voicemail messages, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationE
+  NotificationChannel{mId='VPN', mName=VPN status, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mU
+  NotificationChannel{mId='waiting', mName=Queued, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null, mU
+  NotificationChannel{mId='wallet.passes', mName=Passes, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVib
+  NotificationChannel{mId='wallet.transit', mName=Transit, mDescription=hasDescription , mImportance=4, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mV
+  NotificationChannel{mId='wfc', mName=Wi-Fi calling, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null,
+  NotificationChannel{mId='wishlist', mName=Wishlist, mDescription=, mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVibrationEffect=null,
+  NotificationChannel{mId='your-community', mName=Your gaming community, mDescription=, mImportance=2, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, mVibrationPattern=null, mVi
+  NotificationRecord(0x011528e7: pkg=top.dudetools.spike.alarms.exact user=UserHandle{0} id=4242 tag=null importance=3 key=0|top.dudetools.spike.alarms.exact|4242|null|10227: Notification(channel=reminders shortcut=null contentView=null vibrate=null sound=null
+  number=0
+  number=2
+  vis=0
+  ZenRule[id=EVENTS_DEFAULT_RULE,state=STATE_FALSE,enabled=FALSE,snoozing=false,name=Event,zenMode=ZEN_MODE_IMPORTANT_INTERRUPTIONS,conditionId=condition://android/event?userId=-10000&calendar=&reply=1,pkg=android,component=ComponentInfo{android/com.android.se
+  ZenRule[id=EVERY_NIGHT_DEFAULT_RULE,state=STATE_FALSE,enabled=FALSE,snoozing=false,name=Sleeping,zenMode=ZEN_MODE_IMPORTANT_INTERRUPTIONS,conditionId=condition://android/schedule?days=1.2.3.4.5.6.7&start=22.0&end=7.0&exitAtAlarm=true,pkg=android,component=Co
+--- content assertions ---
+PASS: notification dump does not contain 'SECRET-TITLE'
+PASS: notification dump does not contain 'medication'
+PASS: notification dump does not contain 'n1 buy'
+PASS: text is the content-free count string
+--- deep link: open the shade and tap the notification ---
+tapped '179' at 587,804
+10:38:08.922  1583  1583 I SS5ALARM: 10:38:08.921 pid=1583 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+10:38:57.453  4183  4183 I SS5ALARM: 10:38:57.453 pid=4183 ACTIVITY start data=dudetools-reminder://open?ids=n1,n2 extras=null
+10:38:57.457  4183  4183 I SS5ALARM: 10:38:57.456 pid=4183 DEEPLINK opened ids=n1,n2
+
+
+
+
+SS5 alarms spike
+notifications enabled: true
+canScheduleExactAlarms: true (activity instance) / true (application context)
+mode: exact
+OVERDUE COUNT: 2
+[FIRED] n1 due=10:38:48.925 SECRET-TITLE-n1 buy medication
+[FIRED] n2 due=10:38:48.925 SECRET-TITLE-n2 buy medication
+
+
+=== C: denied path: revoke POST_NOTIFICATIONS, alarm fires, no crash, app shows overdue ===
+after pm revoke: android.permission.POST_NOTIFICATIONS: granted=false, flags=[ USER_SEN; pid='' (revoking a runtime permission kills the process; alarms stay)
+alarms after revoke: 2
+10:39:45.437  6177  6177 I SS5ALARM: 10:39:45.436 pid=6177 FIRE id=dn1 now=10:39:45.412 due=10:39:45.276 lateMs=136
+10:39:45.460  6177  6177 I SS5ALARM: 10:39:45.459 pid=6177 NOTIFY skipped: POST_NOTIFICATIONS granted=false areNotificationsEnabled=false count=1 (in-app overdue state only)
+crashes in logcat: 24
+app process alive after the alarm: pid='6177'
+notification records for the app: 0
+--- in-app state ---
+
+
+
+
+SS5 alarms spike
+notifications enabled: false
+NOTIFICATIONS OFF - reminders are shown here only
+canScheduleExactAlarms: true (activity instance) / true (application context)
+mode: exact
+OVERDUE COUNT: 1
+[FIRED] dn1 due=10:39:45.276 SECRET-TITLE-dn1 buy medication
+
+
+
+SS5 alarms spike

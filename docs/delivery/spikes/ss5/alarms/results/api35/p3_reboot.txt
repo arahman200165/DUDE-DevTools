@@ -1,0 +1,92 @@
+
+############ ROUND r1 (PIN=yes) ############
+set PIN: Pin set to '1234'
+package state before reboot: stopped=false notLaunched=false
+--- before reboot: alarms registered (10:22:41 host time) ---
+    RTC_WAKEUP #4: Alarm{1a37c65 type 0 origWhen 1797175406392 whenElapsed 302392 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:23:26.392 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED_WAKEUP #5: Alarm{c464748 type 2 origWhen 331219 whenElapsed 331219 android}
+    RTC_WAKEUP #6: Alarm{d5479e1 type 0 origWhen 1797175616392 whenElapsed 512393 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:26:56.392 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #7: Alarm{b1a473f type 3 origWhen 956737 whenElapsed 956737 com.google.android.configupdater}
+    RTC_WAKEUP #12: Alarm{1c8ff4 type 0 origWhen 1797178916392 whenElapsed 3812392 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 11:21:56.392 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #13: Alarm{8906272 type 3 origWhen 3888771 whenElapsed 3888771 android}
+reminders.json before reboot (credential-encrypted app storage): {"reminders":[{"id":"r1-soon","dueAt":1797175406392,"title":"SECRET-TITLE-r1-soon buy medication"},{"id":"r1-mid","dueAt":1797175616392,"title":"SECRET-TITLE-r1-mid buy medication"},{"id":"r1-late","dueAt":1797178916392,"title":"SECRET-TITLE-r1-late buy medication"}]}
+reboot now
+booted (sys.boot_completed=1) ~29s after the reboot command
+--- immediately after boot, before any unlock ---
+user state: State: RUNNING_LOCKED   screen/keyguard: mShowingDream=false mDreamingLockscreen=true
+alarms for the app right after boot: 0 (expected 0: AlarmManager state is lost on reboot)
+beginning of main
+10:23:11.728  1456  1456 I SS5ALARM: 10:23:11.723 pid=1456 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alar
+--- 20 s later, still locked: user state State: RUNNING_LOCKED; BOOT-RECEIVER lines so far: 0 ---
+typed the PIN at 10:23:37
+10:23:43.650  1456  1456 I SS5ALARM: 10:23:43.642 pid=1456 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+user state: State: RUNNING_UNLOCKED
+--- after unlock: log, alarms re-registered ---
+beginning of main
+10:23:11.728  1456  1456 I SS5ALARM: 10:23:11.723 pid=1456 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alar
+10:23:43.650  1456  1456 I SS5ALARM: 10:23:43.642 pid=1456 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+10:23:43.885  1456  1456 I SS5ALARM: 10:23:43.884 pid=1456 SCHEDULE(BOOT_COMPLETED) id=r1-mid mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:26:56.392 in=192s
+10:23:43.903  1456  1456 I SS5ALARM: 10:23:43.903 pid=1456 SCHEDULE(BOOT_COMPLETED) id=r1-late mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=11:21:56.392 in=3492s
+10:23:43.906  1456  1456 I SS5ALARM: 10:23:43.905 pid=1456 RESCHEDULE(BOOT_COMPLETED) reminders=3 scheduled=2 overdueUnfired=1
+10:23:44.007  1456  1456 I SS5ALARM: 10:23:44.006 pid=1456 NOTIFY posted: "1 reminder is due" ids=r1-soon
+    RTC_WAKEUP #4: Alarm{ff681f3 type 0 origWhen 1797175616392 whenElapsed 248392 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:26:56.392 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #5: Alarm{b637cae type 3 origWhen 956757 whenElapsed 956757 com.google.android.configupdater}
+    RTC_WAKEUP #9: Alarm{5e81474 type 0 origWhen 1797178916392 whenElapsed 3548392 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 11:21:56.392 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #10: Alarm{fc3cde3 type 3 origWhen 7177884 whenElapsed 7177884 android}
+716 lines saved
+            number=1
+                android.title=String (DUDE-DevTools)
+                android.text=String (1 reminder is due)
+            number=0
+                android.title=String (Reminders)
+--- waiting for r1-mid (rescheduled by the boot receiver) ---
+10:26:56.435  1456  1456 I SS5ALARM: 10:26:56.435 pid=1456 FIRE id=r1-mid now=10:26:56.426 due=10:26:56.392 lateMs=34
+
+############ ROUND r2 (PIN=no) ############
+package state before reboot: stopped=false notLaunched=false
+--- before reboot: alarms registered (10:40:44 host time) ---
+    RTC_WAKEUP #4: Alarm{84ac2b7 type 0 origWhen 1797176490297 whenElapsed 1122297 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:41:30.297 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    RTC_WAKEUP #5: Alarm{e393742 type 0 origWhen 1797176700297 whenElapsed 1332297 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:45:00.297 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #6: Alarm{4e116e5 type 3 origWhen 1814587 whenElapsed 1814587 android}
+    RTC_WAKEUP #9: Alarm{546b189 type 0 origWhen 1797180000297 whenElapsed 4632297 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 11:40:00.297 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #10: Alarm{44b55f7 type 3 origWhen 7177884 whenElapsed 7177884 android}
+reminders.json before reboot (credential-encrypted app storage): {"reminders":[{"id":"r2-soon","dueAt":1797176490297,"title":"SECRET-TITLE-r2-soon buy medication"},{"id":"r2-mid","dueAt":1797176700297,"title":"SECRET-TITLE-r2-mid buy medication"},{"id":"r2-late","dueAt":1797180000297,"title":"SECRET-TITLE-r2-late buy medication"}]}
+reboot now
+booted (sys.boot_completed=1) ~29s after the reboot command
+--- immediately after boot, before any unlock ---
+user state: State: RUNNING_UNLOCKED   screen/keyguard: mShowingDream=false mDreamingLockscreen=true
+alarms for the app right after boot: 0 (expected 0: AlarmManager state is lost on reboot)
+10:41:29.807  2216  2216 I SS5ALARM: 10:41:29.804 pid=2216 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+user state: State: RUNNING_UNLOCKED
+--- after unlock: log, alarms re-registered ---
+beginning of main
+10:41:25.193  2216  2216 I SS5ALARM: 10:41:25.188 pid=2216 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=true ceRead=268 bytes dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.exact/files
+10:41:29.807  2216  2216 I SS5ALARM: 10:41:29.804 pid=2216 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+10:41:29.893  2216  2216 I SS5ALARM: 10:41:29.893 pid=2216 SCHEDULE(BOOT_COMPLETED) id=r2-soon mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:41:30.297 in=0s
+10:41:29.901  2216  2216 I SS5ALARM: 10:41:29.901 pid=2216 SCHEDULE(BOOT_COMPLETED) id=r2-mid mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:45:00.297 in=210s
+10:41:29.975  2216  2216 I SS5ALARM: 10:41:29.974 pid=2216 SCHEDULE(BOOT_COMPLETED) id=r2-late mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=11:40:00.297 in=3510s
+10:41:29.975  2216  2216 I SS5ALARM: 10:41:29.975 pid=2216 RESCHEDULE(BOOT_COMPLETED) reminders=3 scheduled=3 overdueUnfired=0
+10:41:34.907  2216  2216 I SS5ALARM: 10:41:34.906 pid=2216 FIRE id=r2-soon now=10:41:34.902 due=10:41:30.297 lateMs=4605
+10:41:34.992  2216  2216 I SS5ALARM: 10:41:34.991 pid=2216 NOTIFY posted: "1 reminder is due" ids=r2-soon
+    RTC_WAKEUP #8: Alarm{6a76ac3 type 0 origWhen 1797176700297 whenElapsed 249297 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:45:00.297 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #9: Alarm{f00d7be type 3 origWhen 939368 whenElapsed 939368 com.google.android.configupdater}
+    RTC_WAKEUP #13: Alarm{24db004 type 0 origWhen 1797180000297 whenElapsed 3549297 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 11:40:00.297 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #14: Alarm{7288ab3 type 3 origWhen 7243788 whenElapsed 7243788 com.google.android.gms}
+83 lines saved
+            number=1
+                android.title=String (DUDE-DevTools)
+                android.text=String (1 reminder is due)
+            number=0
+                android.title=String (Reminders)
+--- waiting for r2-mid (rescheduled by the boot receiver) ---
+10:45:00.321  2216  2216 I SS5ALARM: 10:45:00.320 pid=2216 FIRE id=r2-mid now=10:45:00.310 due=10:45:00.297 lateMs=13

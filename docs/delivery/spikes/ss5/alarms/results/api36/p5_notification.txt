@@ -1,0 +1,75 @@
+=== A: request POST_NOTIFICATIONS in context (fresh install: not granted) ===
+before: 
+system dialog on screen:
+  Allow SS5 alarms spike to send you notifications?
+  Allow
+  Don’t allow
+tapped '133' at 540,1314
+after tapping Allow: android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET|
+10:26:01.780  2333  2333 I SS5ALARM: 10:26:01.778 pid=2333 POST_NOTIFICATIONS result=0 (0=granted)
+
+=== B: two reminders due together -> ONE content-free notification (count + deep link by ID) ===
+the data file DOES contain titles (so the test is meaningful): {"reminders":[{"id":"n1","dueAt":1797175604790,"title":"SECRET-TITLE-n1 buy medication"},{"id":"n2","dueAt":1797175604790,"title":"SECRET-TITLE-n2 buy medication"}]}
+process after kill: pid='' (empty = dead)
+10:26:44.998  3618  3618 I SS5ALARM: 10:26:44.998 pid=3618 NOTIFY posted: "2 reminders are due" ids=n1,n2
+10:26:45.015  3618  3618 I SS5ALARM: 10:26:45.015 pid=3618 NOTIFY posted: "2 reminders are due" ids=n1,n2
+87 lines saved
+--- extracted from dumpsys notification --noredact ---
+  android.text=String (2 reminders are due)
+  android.title=String (DUDE-DevTools)
+  android.title=String (Reminders)
+  contentIntent=null
+  contentIntent=PendingIntent{854c353: PendingIntentRecord{4f7c456 top.dudetools.spike.alarms.exact startActivity (allowlist: bd4fcd7:+30s0ms/0/NOTIFICATION_SERVICE/NotificationManagerService)}}
+  effectiveNotificationChannel=NotificationChannel{mId='reminders', mName=Reminders, mDescription=hasDescription , mImportance=3, mBypassDnd=false, mLockscreenVisibility=-1000, mSound=content://settings/system/notification_sound, mLights=false, mLightColor=0, 
+  icon=Icon(typ=RESOURCE pkg=top.dudetools.spike.alarms.exact id=0x0108005e)
+  NotificationRecord(0x0630e742: pkg=top.dudetools.spike.alarms.exact user=UserHandle{0} id=4242 tag=null importance=3 key=0|top.dudetools.spike.alarms.exact|4242|null|10223: Notification(channel=reminders shortcut=null contentView=null vibrate=null sound=null
+  number=0
+  number=2
+  vis=0
+--- content assertions ---
+PASS: notification dump does not contain 'SECRET-TITLE'
+PASS: notification dump does not contain 'medication'
+PASS: notification dump does not contain 'n1 buy'
+PASS: text is the content-free count string
+--- deep link: open the shade and tap the notification ---
+tapped '179' at 587,804
+10:26:04.788  2333  2333 I SS5ALARM: 10:26:04.787 pid=2333 ACTIVITY start data=null extras=[mode, seed]
+10:26:54.026  3618  3618 I SS5ALARM: 10:26:54.025 pid=3618 ACTIVITY start data=dudetools-reminder://open?ids=n1,n2 extras=null
+10:26:54.026  3618  3618 I SS5ALARM: 10:26:54.026 pid=3618 DEEPLINK opened ids=n1,n2
+
+
+
+
+SS5 alarms spike
+notifications enabled: true
+canScheduleExactAlarms: true (activity instance) / true (application context)
+mode: exact
+OVERDUE COUNT: 2
+[FIRED] n1 due=10:26:44.790 SECRET-TITLE-n1 buy medication
+[FIRED] n2 due=10:26:44.790 SECRET-TITLE-n2 buy medication
+
+
+=== C: denied path: revoke POST_NOTIFICATIONS, alarm fires, no crash, app shows overdue ===
+after pm revoke: android.permission.POST_NOTIFICATIONS: granted=false, flags=[ USER_SEN; pid='' (revoking a runtime permission kills the process; alarms stay)
+alarms after revoke: 2
+10:27:41.787  3977  3977 I SS5ALARM: 10:27:41.787 pid=3977 FIRE id=dn1 now=10:27:41.763 due=10:27:41.614 lateMs=149
+10:27:41.816  3977  3977 I SS5ALARM: 10:27:41.815 pid=3977 NOTIFY skipped: POST_NOTIFICATIONS granted=false areNotificationsEnabled=false count=1 (in-app overdue state only)
+crashes in logcat: 0
+app process alive after the alarm: pid='3977'
+notification records for the app: 0
+--- in-app state ---
+
+
+
+
+SS5 alarms spike
+notifications enabled: false
+NOTIFICATIONS OFF - reminders are shown here only
+canScheduleExactAlarms: true (activity instance) / true (application context)
+mode: exact
+OVERDUE COUNT: 1
+[FIRED] dn1 due=10:27:41.614 SECRET-TITLE-dn1 buy medication
+
+
+
+SS5 alarms spike

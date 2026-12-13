@@ -1,0 +1,2 @@
+--------- beginning of main
+12-13 10:32:29.657  1663  1663 I SS5ALARM: 10:32:29.655 pid=1663 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.exact/files

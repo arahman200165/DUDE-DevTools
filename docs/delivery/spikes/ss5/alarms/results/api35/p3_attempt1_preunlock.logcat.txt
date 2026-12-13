@@ -1,0 +1,3 @@
+--------- beginning of main
+12-13 10:18:47.112  1483  1483 I SS5ALARM: 10:18:47.109 pid=1483 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.inexact/files
+12-13 10:18:47.263  1512  1512 I SS5ALARM: 10:18:47.260 pid=1512 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.useexact/files

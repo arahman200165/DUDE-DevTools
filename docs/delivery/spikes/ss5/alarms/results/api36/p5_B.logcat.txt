@@ -1,0 +1,13 @@
+--------- beginning of main
+12-13 10:26:04.788  2333  2333 I SS5ALARM: 10:26:04.787 pid=2333 ACTIVITY start data=null extras=[mode, seed]
+12-13 10:26:04.866  2333  2333 I SS5ALARM: 10:26:04.865 pid=2333 SEED wrote 2 reminders
+12-13 10:26:05.039  2333  2333 I SS5ALARM: 10:26:05.038 pid=2333 SCHEDULE(app-start) id=n1 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:26:44.790 in=39s
+12-13 10:26:05.129  2333  2333 I SS5ALARM: 10:26:05.128 pid=2333 SCHEDULE(app-start) id=n2 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:26:44.790 in=39s
+12-13 10:26:05.129  2333  2333 I SS5ALARM: 10:26:05.129 pid=2333 RESCHEDULE(app-start) reminders=2 scheduled=2 overdueUnfired=0
+12-13 10:26:44.960  3618  3618 I SS5ALARM: 10:26:44.959 pid=3618 FIRE id=n2 now=10:26:44.935 due=10:26:44.790 lateMs=145
+12-13 10:26:44.998  3618  3618 I SS5ALARM: 10:26:44.998 pid=3618 NOTIFY posted: "2 reminders are due" ids=n1,n2
+12-13 10:26:45.007  3618  3618 I SS5ALARM: 10:26:45.006 pid=3618 FIRE id=n1 now=10:26:45.002 due=10:26:44.790 lateMs=212
+12-13 10:26:45.015  3618  3618 I SS5ALARM: 10:26:45.015 pid=3618 NOTIFY posted: "2 reminders are due" ids=n1,n2
+12-13 10:26:54.026  3618  3618 I SS5ALARM: 10:26:54.025 pid=3618 ACTIVITY start data=dudetools-reminder://open?ids=n1,n2 extras=null
+12-13 10:26:54.026  3618  3618 I SS5ALARM: 10:26:54.026 pid=3618 DEEPLINK opened ids=n1,n2
+12-13 10:26:54.043  3618  3618 I SS5ALARM: 10:26:54.043 pid=3618 RESCHEDULE(app-start) reminders=2 scheduled=0 overdueUnfired=0

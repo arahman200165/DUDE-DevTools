@@ -1,0 +1,33 @@
+=== inexact: aapt2 dump permissions (the APK's merged manifest; no AndroidX, so nothing is merged in) ===
+package: top.dudetools.spike.alarms.inexact
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+=== exact: aapt2 dump permissions (the APK's merged manifest; no AndroidX, so nothing is merged in) ===
+package: top.dudetools.spike.alarms.exact
+uses-permission: name='android.permission.SCHEDULE_EXACT_ALARM'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+=== useexact: aapt2 dump permissions (the APK's merged manifest; no AndroidX, so nothing is merged in) ===
+package: top.dudetools.spike.alarms.useexact
+uses-permission: name='android.permission.USE_EXACT_ALARM'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+
+=== source grep: any network or foreground-service API in the spike code? ===
+matches: 0 (0 expected)
+
+=== requested + granted permissions as the OS sees them (installed tier exact) ===
+  requested permissions:
+  android.permission.POST_NOTIFICATIONS
+  android.permission.RECEIVE_BOOT_COMPLETED
+  android.permission.SCHEDULE_EXACT_ALARM
+  install permissions:
+  android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+  User 0: ceDataInode=344659 deDataInode=90713 installed=true hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 instant=false virtual=false quarantined=false
+
+=== INTERNET / FOREGROUND / WAKE_LOCK in the OS view: 0 (0 expected) ===
+uid=10229
+--- netstats (dumpsys netstats --uid) lines mentioning the uid: 0 ---
+--- can a process with the app's uid open a socket? (no INTERNET permission => no 'inet' group => EACCES) ---
+app uid:   nc: socket 1 6: Operation not permitted  exit=1  
+control (shell uid, has INTERNET): exit=0  

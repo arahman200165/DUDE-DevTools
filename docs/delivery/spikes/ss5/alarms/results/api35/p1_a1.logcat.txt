@@ -1,0 +1,7 @@
+--------- beginning of main
+12-13 09:52:46.907  9447  9447 I SS5ALARM: 09:52:46.901 pid=9447 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+12-13 09:52:46.974  9447  9447 I SS5ALARM: 09:52:46.972 pid=9447 SEED wrote 1 reminders
+12-13 09:52:47.010  9447  9447 I SS5ALARM: 09:52:47.009 pid=9447 SCHEDULE(app-start) id=a1 mode=inexact canScheduleExactAlarms=false -> setAndAllowWhileIdle due=09:53:46.919 in=59s
+12-13 09:52:47.011  9447  9447 I SS5ALARM: 09:52:47.010 pid=9447 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+12-13 09:54:32.027 13525 13525 I SS5ALARM: 09:54:32.027 pid=13525 FIRE id=a1 now=09:54:32.001 due=09:53:46.919 lateMs=45082
+12-13 09:54:32.056 13525 13525 I SS5ALARM: 09:54:32.055 pid=13525 NOTIFY posted: "1 reminder is due" ids=a1

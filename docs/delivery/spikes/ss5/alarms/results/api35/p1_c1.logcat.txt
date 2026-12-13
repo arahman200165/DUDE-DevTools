@@ -1,0 +1,9 @@
+--------- beginning of main
+12-13 09:55:47.397 17215 17215 I SS5ALARM: 09:55:47.394 pid=17215 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=true ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.inexact/files
+12-13 09:55:47.504 17215 17215 I SS5ALARM: 09:55:47.503 pid=17215 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+12-13 09:55:47.556 17215 17215 I SS5ALARM: 09:55:47.555 pid=17215 SEED wrote 1 reminders
+12-13 09:55:47.583 17215 17215 I SS5ALARM: 09:55:47.582 pid=17215 SCHEDULE(app-start) id=c1 mode=clock canScheduleExactAlarms=false -> SecurityException: Caller top.dudetools.spike.alarms.inexact needs to hold android.permission.SCHEDULE_EXACT_ALARM or android.permission.US due=09:56:47.514 in=59s
+12-13 09:55:47.584 17215 17215 I SS5ALARM: 09:55:47.583 pid=17215 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+12-13 09:55:47.639 17215 17215 I SS5ALARM: 09:55:47.638 pid=17215 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=false
+12-13 09:55:47.650 17215 17215 I SS5ALARM: 09:55:47.649 pid=17215 SCHEDULE(BOOT_COMPLETED) id=c1 mode=clock canScheduleExactAlarms=false -> SecurityException: Caller top.dudetools.spike.alarms.inexact needs to hold android.permission.SCHEDULE_EXACT_ALARM or android.permission.US due=09:56:47.514 in=59s
+12-13 09:55:47.651 17215 17215 I SS5ALARM: 09:55:47.650 pid=17215 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=1 overdueUnfired=0

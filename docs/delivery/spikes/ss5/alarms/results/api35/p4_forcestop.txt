@@ -1,0 +1,24 @@
+=== F1: force-stop BEFORE the due time, then do nothing until after it ===
+alarms before: 2
+after am force-stop: alarms=0 pid=''
+(waiting 110 s, past the due time)
+FIRE lines after the due time: 0 (0 = the reminder was silently lost until the app is opened)
+--- now the owner opens the app (the in-app overdue state + catch-up) ---
+OVERDUE COUNT: 1
+[FIRED] f1 due=10:32:30.414 SECRET-TITLE-f1 buy medication
+10:31:10.538 20244 20244 I SS5ALARM: 10:31:10.537 pid=20244 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+10:33:06.935 25472 25472 I SS5ALARM: 10:33:06.932 pid=25472 RESCHEDULE(app-start) reminders=1 scheduled=0 overdueUnfired=1
+10:33:06.996 25472 25472 I SS5ALARM: 10:33:06.995 pid=25472 NOTIFY posted: "1 reminder is due" ids=f1
+10:33:07.068 25472 25472 I SS5ALARM: 10:33:07.067 pid=25472 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=0 overdueUnfired=0
+
+=== F2: force-stop, then the app is opened again BEFORE the due time ===
+after force-stop: alarms=0
+after reopening the app: alarms=2
+process after kill: pid='' (empty = dead)
+10:35:47.921 29637 29637 I SS5ALARM: 10:35:47.921 pid=29637 FIRE id=f2 now=10:35:47.893 due=10:35:47.734 lateMs=159
+
+=== F3: swipe the app away from Recents (AOSP) ===
+Physical size: 1080x2400
+pid before: 29832; recents task entries for the app: 10
+after swipe: pid='' recents task entries for the app: 0 alarms=2
+10:37:51.653  1328  1328 I SS5ALARM: 10:37:51.653 pid=1328 FIRE id=f3 now=10:37:51.630 due=10:37:51.514 lateMs=116

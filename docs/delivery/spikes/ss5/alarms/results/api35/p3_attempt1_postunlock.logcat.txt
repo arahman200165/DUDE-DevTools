@@ -1,0 +1,8 @@
+--------- beginning of main
+12-13 10:18:47.112  1483  1483 I SS5ALARM: 10:18:47.109 pid=1483 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.inexact/files
+12-13 10:18:47.263  1512  1512 I SS5ALARM: 10:18:47.260 pid=1512 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.useexact/files
+12-13 10:19:19.646  1483  1483 I SS5ALARM: 10:19:19.634 pid=1483 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=false
+12-13 10:19:19.839  1483  1483 I SS5ALARM: 10:19:19.838 pid=1483 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=0 overdueUnfired=1
+12-13 10:19:19.972  1483  1483 I SS5ALARM: 10:19:19.972 pid=1483 NOTIFY skipped: POST_NOTIFICATIONS granted=false areNotificationsEnabled=false count=1 (in-app overdue state only)
+12-13 10:19:20.347  1512  1512 I SS5ALARM: 10:19:20.345 pid=1512 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+12-13 10:19:20.480  1512  1512 I SS5ALARM: 10:19:20.478 pid=1512 RESCHEDULE(BOOT_COMPLETED) reminders=0 scheduled=0 overdueUnfired=0

@@ -1,0 +1,46 @@
+device: sdk_gphone64_x86_64 sdk=35 release=15 fingerprint=google/sdk_gphone64_x86_64/emu64xa:15/AP31.240517.022/11948202:user/release-keys
+
+=== tier inexact (fresh install) ===
+Success
+--- install-time permission state (dumpsys package) ---
+  android.permission.POST_NOTIFICATIONS
+  android.permission.RECEIVE_BOOT_COMPLETED
+  android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+--- appops ---
+  SCHEDULE_EXACT_ALARM: No operations. Default mode: default 
+--- app's own view ---
+notifications enabled: false
+canScheduleExactAlarms: false (activity instance) / false (application context)
+
+=== tier exact (fresh install) ===
+Success
+--- install-time permission state (dumpsys package) ---
+  android.permission.POST_NOTIFICATIONS
+  android.permission.RECEIVE_BOOT_COMPLETED
+  android.permission.SCHEDULE_EXACT_ALARM
+  android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+--- appops ---
+  SCHEDULE_EXACT_ALARM: No operations. Default mode: default 
+--- app's own view ---
+notifications enabled: false
+canScheduleExactAlarms: false (activity instance) / false (application context)
+--- after: appops set SCHEDULE_EXACT_ALARM allow (simulates the Settings toggle) ---
+  SCHEDULE_EXACT_ALARM: SCHEDULE_EXACT_ALARM: allow
+canScheduleExactAlarms: true (activity instance) / true (application context)
+--- after: appops set SCHEDULE_EXACT_ALARM deny ---
+  SCHEDULE_EXACT_ALARM: SCHEDULE_EXACT_ALARM: deny
+canScheduleExactAlarms: false (activity instance) / false (application context)
+
+=== tier useexact (fresh install) ===
+Success
+--- install-time permission state (dumpsys package) ---
+  android.permission.POST_NOTIFICATIONS
+  android.permission.RECEIVE_BOOT_COMPLETED
+  android.permission.USE_EXACT_ALARM
+  android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+  android.permission.USE_EXACT_ALARM: granted=true
+--- appops ---
+  SCHEDULE_EXACT_ALARM: No operations. Default mode: default 
+--- app's own view ---
+notifications enabled: false
+canScheduleExactAlarms: true (activity instance) / true (application context)

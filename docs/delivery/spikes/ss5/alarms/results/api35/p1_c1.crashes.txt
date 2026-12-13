@@ -1,0 +1,1026 @@
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: Process: com.google.android.gms, PID: 17125
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:48.313 17125 17251 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:48.357 17125 17251 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: FATAL EXCEPTION: lowpool[2]
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: Process: com.google.android.gms, PID: 17264
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:50.027 17264 17291 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:50.062 17264 17291 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[2]
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: FATAL EXCEPTION: lowpool[7]
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: Process: com.google.android.gms, PID: 17322
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:51.470 17322 17377 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:51.496 17322 17377 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[7]
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: FATAL EXCEPTION: lowpool[6]
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: Process: com.google.android.gms, PID: 17389
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:53.022 17389 17434 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:53.041 17389 17434 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[6]
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: Process: com.google.android.gms, PID: 17442
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:53.900 17442 17465 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:53.928 17442 17465 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: FATAL EXCEPTION: lowpool[2]
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: Process: com.google.android.gms, PID: 17502
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:55.518 17502 17527 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:55.542 17502 17527 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[2]
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: FATAL EXCEPTION: lowpool[6]
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: Process: com.google.android.gms, PID: 17556
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:57.044 17556 17602 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:57.064 17556 17602 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[6]
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: FATAL EXCEPTION: lowpool[4]
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: Process: com.google.android.gms, PID: 17611
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:55:59.446 17611 17646 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:55:59.462 17611 17646 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: Process: com.google.android.gms, PID: 17665
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:00.985 17665 17679 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:01.018 17665 17679 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: Process: com.google.android.gms, PID: 17720
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:02.700 17720 17754 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:02.727 17720 17754 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: Process: com.google.android.gms, PID: 17777
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:04.995 17777 17813 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:05.019 17777 17813 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: Process: com.google.android.gms, PID: 17828
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:06.578 17828 17872 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:06.605 17828 17872 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: Process: com.google.android.gms, PID: 17884
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:08.279 17884 17909 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:08.316 17884 17909 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: Process: com.google.android.gms, PID: 17941
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:09.930 17941 17956 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:09.958 17941 17956 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: Process: com.google.android.gms, PID: 17994
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:10.641 17994 18044 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:10.673 17994 18044 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: Process: com.google.android.gms, PID: 18047
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:12.273 18047 18061 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:12.302 18047 18061 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: Process: com.google.android.gms, PID: 18100
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:13.546 18100 18127 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:13.561 18100 18127 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: Process: com.google.android.gms, PID: 18134
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:13.992 18134 18174 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:14.048 18134 18174 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: Process: com.google.android.gms, PID: 18180
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:15.448 18180 18203 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:15.478 18180 18203 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: Process: com.google.android.gms, PID: 18216
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:16.171 18216 18240 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:16.197 18216 18240 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: Process: com.google.android.gms, PID: 18263
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:17.751 18263 18286 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:17.793 18263 18286 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: Process: com.google.android.gms, PID: 18313
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:19.672 18313 18340 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:19.700 18313 18340 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: Process: com.google.android.gms, PID: 18361
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:21.239 18361 18385 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:21.275 18361 18385 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: Process: com.google.android.gms, PID: 18407
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:21.825 18407 18430 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:21.858 18407 18430 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: Process: com.google.android.gms, PID: 18453
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:23.546 18453 18498 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:23.578 18453 18498 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: FATAL EXCEPTION: lowpool[6]
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: Process: com.google.android.gms, PID: 18509
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:25.271 18509 18551 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:25.327 18509 18551 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[6]
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: Process: com.google.android.gms, PID: 18561
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:27.038 18561 18575 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:27.103 18561 18575 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: FATAL EXCEPTION: lowpool[6]
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: Process: com.google.android.gms, PID: 18611
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:28.812 18611 18655 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:28.858 18611 18655 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[6]
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: Process: com.google.android.gms, PID: 18666
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:30.533 18666 18692 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:30.570 18666 18692 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: FATAL EXCEPTION: lowpool[6]
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: Process: com.google.android.gms, PID: 18719
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:32.801 18719 18769 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:32.831 18719 18769 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[6]
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: Process: com.google.android.gms, PID: 18773
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:34.456 18773 18815 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:34.498 18773 18815 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: FATAL EXCEPTION: lowpool[7]
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: Process: com.google.android.gms, PID: 18824
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:36.157 18824 18873 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:36.179 18824 18873 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[7]
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: Process: com.google.android.gms, PID: 18877
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:37.713 18877 18900 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:37.735 18877 18900 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: Process: com.google.android.gms, PID: 18934
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:38.442 18934 18974 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:38.460 18934 18974 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: FATAL EXCEPTION: lowpool[9]
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: Process: com.google.android.gms, PID: 18988
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:40.053 18988 19037 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:40.080 18988 19037 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[9]
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: Process: com.google.android.gms, PID: 19041
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:41.713 19041 19055 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:41.732 19041 19055 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: Process: com.google.android.gms, PID: 19095
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:43.380 19095 19121 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:43.414 19095 19121 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: Process: com.google.android.gms, PID: 19147
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:44.108 19147 19176 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:44.130 19147 19176 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[3]
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: Process: com.google.android.gms, PID: 19197
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:45.615 19197 19228 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:45.644 19197 19228 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: Process: com.google.android.gms, PID: 19249
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:47.183 19249 19294 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:47.213 19249 19294 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: Process: com.google.android.gms, PID: 19300
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:48.823 19300 19317 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:48.841 19300 19317 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: Process: com.google.android.gms, PID: 19354
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:49.728 19354 19392 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:49.755 19354 19392 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: Process: com.google.android.gms, PID: 19407
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:51.219 19407 19421 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:51.233 19407 19421 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: Process: com.google.android.gms, PID: 19465
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:52.547 19465 19491 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:52.615 19465 19491 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[2]
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: Process: com.google.android.gms, PID: 19503
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:55.309 19503 19526 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:55.329 19503 19526 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: Process: com.google.android.gms, PID: 19550
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:56.608 19550 19581 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:56.628 19550 19581 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[4]
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: Process: com.google.android.gms, PID: 19587
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:56:58.023 19587 19613 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:56:58.075 19587 19613 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: Process: com.google.android.gms, PID: 19642
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:00.782 19642 19656 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:00.803 19642 19656 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: FATAL EXCEPTION: lowpool[0]
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: Process: com.google.android.gms, PID: 19689
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:02.105 19689 19703 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:02.128 19689 19703 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[0]
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: Process: com.google.android.gms, PID: 19736
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:03.553 19736 19759 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:03.567 19736 19759 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: FATAL EXCEPTION: lowpool[3]
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: Process: com.google.android.gms, PID: 19787
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:05.015 19787 19815 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:05.034 19787 19815 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[3]
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: FATAL EXCEPTION: lowpool[7]
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: Process: com.google.android.gms, PID: 19834
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:06.277 19834 19877 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:06.297 19834 19877 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[7]
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: FATAL EXCEPTION: lowpool[4]
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: Process: com.google.android.gms, PID: 19887
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:07.802 19887 19921 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:07.827 19887 19921 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[4]
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: Process: com.google.android.gms, PID: 19937
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:09.067 19937 19960 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:09.094 19937 19960 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: FATAL EXCEPTION: lowpool[6]
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: Process: com.google.android.gms, PID: 19988
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:10.612 19988 20034 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:10.636 19988 20034 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[6]
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: Process: com.google.android.gms, PID: 20043
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:11.793 20043 20066 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:11.816 20043 20066 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[1]
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: FATAL EXCEPTION: lowpool[5]
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: Process: com.google.android.gms, PID: 20100
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: java.lang.IllegalArgumentException: NetworkCapability 37 out of range
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at android.net.NetworkCapabilities.checkValidCapability(NetworkCapabilities.java:2637)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at android.net.NetworkCapabilities.removeCapability(NetworkCapabilities.java:881)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at android.net.NetworkRequest$Builder.removeCapability(NetworkRequest.java:360)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at com.google.android.gms.gcm.connection.ConnectivityManagerVariantImplAsync$AvailableNetworksMonitor.h(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):28)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at croo.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):7)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at butt.d(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):50)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at butt.c(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):5)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at butt.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):32)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at buzx.run(:com.google.android.gms@264832038@26.48.32 (260800-1038320082):8)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	at java.lang.Thread.run(Thread.java:1012)
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 	Suppressed: ijft: 
+12-13 09:57:14.642 20100 20143 E AndroidRuntime: 		at tk_trace.gcm-GcmChimeraService_onCreate(Unknown Source:0)
+12-13 09:57:14.658 20100 20143 E DeviceDoctorHandler: FATAL EXCEPTION: lowpool[5]

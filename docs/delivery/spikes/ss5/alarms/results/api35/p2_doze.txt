@@ -1,0 +1,75 @@
+  min_futurity=+5s0ms
+  min_interval=+1m0s0ms
+  allow_while_idle_quota=72 
+  allow_while_idle_window=+1h0m0s0ms
+  allow_while_idle_compat_quota=7 
+  allow_while_idle_compat_window=+1h0m0s0ms
+  allow_while_idle_whitelist_duration=+10s0ms
+
+=== Doze scenario dz-exact: tier=exact exact-permission=allow mode=exact delay=60s ===
+process after kill: pid='' (empty = dead)
+force-idle: Now forced in to deep idle mode 
+deviceidle deep state: IDLE (light: OVERRIDE), screen: mWakefulness=Asleep
+--- alarm entry while idle ---
+    RTC_WAKEUP #2: Alarm{cd4a266 type 0 origWhen 1797174770427 whenElapsed 195427 top.dudetools.spike.alarms.exact}
+      tag=*walarm*:top.dudetools.spike.alarms.ALARM
+      type=RTC_WAKEUP origWhen=2026-12-13 10:12:50.427 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+      policyWhenElapsed: requester=+49s136ms app_standby=-3s715ms device_idle=-513ms battery_saver=-6s117ms
+      whenElapsed=+49s136ms maxWhenElapsed=+49s136ms
+      operation=PendingIntent{1500e54: PendingIntentRecord{c6be1fd top.dudetools.spike.alarms.exact broadcastIntent}}
+      idle-options=Bundle[{android.pendingIntent.backgroundActivityAllowed=2, android:broadcast.temporaryAppAllowlistReasonCode=302, android:broadcast.temporaryAppAllowlistDuration=10000, android:broadcast.temporaryAppAllowlistReason=, android:broadcast.temporaryAppAllowlistType=0, android:broadcast.flags=8}]
+    ELAPSED_WAKEUP #3: Alarm{f787ef2 type 2 origWhen 745818 whenElapsed 745818 android}
+FIRED while still in Doze (IDLE) after 52s of waiting:
+10:12:50.587 12611 12611 I SS5ALARM: 10:12:50.587 pid=12611 FIRE id=dz-exact now=10:12:50.563 due=10:12:50.427 lateMs=136
+10:12:50.615 12611 12611 I SS5ALARM: 10:12:50.614 pid=12611 NOTIFY posted: "1 reminder is due" ids=dz-exact
+alarm still pending afterwards: 0 lines
+  min_futurity=+5s0ms
+  min_interval=+1m0s0ms
+  allow_while_idle_quota=72 
+  allow_while_idle_window=+1h0m0s0ms
+  allow_while_idle_compat_quota=7 
+  allow_while_idle_compat_window=+1h0m0s0ms
+  allow_while_idle_whitelist_duration=+10s0ms
+
+=== Doze scenario dz-inexact: tier=exact exact-permission=none mode=inexact delay=60s ===
+process after kill: pid='' (empty = dead)
+force-idle: Now forced in to deep idle mode 
+deviceidle deep state: IDLE (light: OVERRIDE), screen: mWakefulness=Asleep
+--- alarm entry while idle ---
+    RTC_WAKEUP #3: Alarm{bdd3b19 type 0 origWhen 1797174841618 whenElapsed 266618 top.dudetools.spike.alarms.exact}
+      tag=*walarm*:top.dudetools.spike.alarms.ALARM
+      type=RTC_WAKEUP origWhen=2026-12-13 10:14:01.618 window=+44s893ms repeatInterval=0 count=0 flags=0x20
+      policyWhenElapsed: requester=+49s275ms app_standby=-3s659ms device_idle=-449ms battery_saver=-6s0ms
+      whenElapsed=+49s275ms maxWhenElapsed=+1m34s168ms
+      operation=PendingIntent{389f7de: PendingIntentRecord{ef85dbf top.dudetools.spike.alarms.exact broadcastIntent}}
+      idle-options=Bundle[{android.pendingIntent.backgroundActivityAllowed=2, android:broadcast.temporaryAppAllowlistReasonCode=-1, android:broadcast.temporaryAppAllowlistDuration=10000, android:broadcast.temporaryAppAllowlistReason=, android:broadcast.temporaryAppAllowlistType=1, android:broadcast.flags=8}]
+    ELAPSED_WAKEUP #4: Alarm{d0a4c8c type 2 origWhen 816912 whenElapsed 816912 android}
+FIRED while still in Doze (IDLE) after 98s of waiting:
+10:14:46.674 16916 16916 I SS5ALARM: 10:14:46.674 pid=16916 FIRE id=dz-inexact now=10:14:46.650 due=10:14:01.618 lateMs=45032
+10:14:46.705 16916 16916 I SS5ALARM: 10:14:46.704 pid=16916 NOTIFY posted: "1 reminder is due" ids=dz-inexact
+alarm still pending afterwards: 0 lines
+  min_futurity=+5s0ms
+  min_interval=+1m0s0ms
+  allow_while_idle_quota=72 
+  allow_while_idle_window=+1h0m0s0ms
+  allow_while_idle_compat_quota=7 
+  allow_while_idle_compat_window=+1h0m0s0ms
+  allow_while_idle_whitelist_duration=+10s0ms
+
+=== Doze scenario dz-plain: tier=exact exact-permission=allow mode=plain delay=60s ===
+process after kill: pid='' (empty = dead)
+force-idle: Now forced in to deep idle mode 
+deviceidle deep state: IDLE (light: OVERRIDE), screen: mWakefulness=Asleep
+--- alarm entry while idle ---
+    RTC_WAKEUP #7: Alarm{8a81318 type 0 origWhen 1797174960757 whenElapsed 1236191 top.dudetools.spike.alarms.exact}
+      tag=*walarm*:top.dudetools.spike.alarms.ALARM
+      type=RTC_WAKEUP origWhen=2026-12-13 10:16:00.757 window=+44s937ms repeatInterval=0 count=0 flags=0x0
+      policyWhenElapsed: requester=+49s50ms app_standby=-3s710ms device_idle=+14m59s484ms battery_saver=-6s91ms
+      whenElapsed=+14m59s484ms maxWhenElapsed=+14m59s484ms
+      operation=PendingIntent{1f1a171: PendingIntentRecord{1785b56 top.dudetools.spike.alarms.exact broadcastIntent}}
+    ELAPSED_WAKEUP #8: Alarm{dac9718 type 2 origWhen 560709 whenElapsed 1236191 android}
+      tag=*walarm*:*job.deadline*
+NOT fired within 150s of Doze (deep=IDLE). Leaving idle (unforce) to see when it fires:
+10:17:42.098 24558 24558 I SS5ALARM: 10:17:42.098 pid=24558 FIRE id=dz-plain now=10:17:42.077 due=10:16:00.757 lateMs=101320
+10:17:42.132 24558 24558 I SS5ALARM: 10:17:42.132 pid=24558 NOTIFY posted: "1 reminder is due" ids=dz-plain
+alarm still pending afterwards: 0 lines

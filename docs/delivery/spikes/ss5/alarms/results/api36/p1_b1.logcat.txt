@@ -1,0 +1,7 @@
+--------- beginning of main
+12-13 10:00:43.224  5060  5060 I SS5ALARM: 10:00:43.219 pid=5060 ACTIVITY start data=null extras=[mode, seed]
+12-13 10:00:43.312  5060  5060 I SS5ALARM: 10:00:43.311 pid=5060 SEED wrote 1 reminders
+12-13 10:00:43.359  5060  5060 I SS5ALARM: 10:00:43.359 pid=5060 SCHEDULE(app-start) id=b1 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:01:43.242 in=59s
+12-13 10:00:43.362  5060  5060 I SS5ALARM: 10:00:43.360 pid=5060 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+12-13 10:01:43.612  5247  5247 I SS5ALARM: 10:01:43.611 pid=5247 FIRE id=b1 now=10:01:43.571 due=10:01:43.242 lateMs=329
+12-13 10:01:43.662  5247  5247 I SS5ALARM: 10:01:43.661 pid=5247 NOTIFY posted: "1 reminder is due" ids=b1

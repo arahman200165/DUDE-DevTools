@@ -1,0 +1,5 @@
+--------- beginning of main
+12-13 10:39:45.437  6177  6177 I SS5ALARM: 10:39:45.436 pid=6177 FIRE id=dn1 now=10:39:45.412 due=10:39:45.276 lateMs=136
+12-13 10:39:45.460  6177  6177 I SS5ALARM: 10:39:45.459 pid=6177 NOTIFY skipped: POST_NOTIFICATIONS granted=false areNotificationsEnabled=false count=1 (in-app overdue state only)
+12-13 10:39:50.673  6177  6177 I SS5ALARM: 10:39:50.673 pid=6177 ACTIVITY start data=null extras=null
+12-13 10:39:50.693  6177  6177 I SS5ALARM: 10:39:50.693 pid=6177 RESCHEDULE(app-start) reminders=1 scheduled=0 overdueUnfired=0

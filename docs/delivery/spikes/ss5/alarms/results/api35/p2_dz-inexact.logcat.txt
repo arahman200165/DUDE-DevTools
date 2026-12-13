@@ -1,0 +1,11 @@
+--------- beginning of main
+12-13 10:13:01.479 13168 13168 I SS5ALARM: 10:13:01.472 pid=13168 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=true ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.exact/files
+12-13 10:13:01.610 13168 13168 I SS5ALARM: 10:13:01.609 pid=13168 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+12-13 10:13:01.689 13168 13168 I SS5ALARM: 10:13:01.687 pid=13168 SEED wrote 1 reminders
+12-13 10:13:01.710 13168 13168 I SS5ALARM: 10:13:01.709 pid=13168 SCHEDULE(app-start) id=dz-inexact mode=inexact canScheduleExactAlarms=false -> setAndAllowWhileIdle due=10:14:01.618 in=59s
+12-13 10:13:01.711 13168 13168 I SS5ALARM: 10:13:01.710 pid=13168 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+12-13 10:13:01.755 13168 13168 I SS5ALARM: 10:13:01.754 pid=13168 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=false
+12-13 10:13:01.765 13168 13168 I SS5ALARM: 10:13:01.764 pid=13168 SCHEDULE(BOOT_COMPLETED) id=dz-inexact mode=inexact canScheduleExactAlarms=false -> setAndAllowWhileIdle due=10:14:01.618 in=59s
+12-13 10:13:01.766 13168 13168 I SS5ALARM: 10:13:01.766 pid=13168 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=1 overdueUnfired=0
+12-13 10:14:46.674 16916 16916 I SS5ALARM: 10:14:46.674 pid=16916 FIRE id=dz-inexact now=10:14:46.650 due=10:14:01.618 lateMs=45032
+12-13 10:14:46.705 16916 16916 I SS5ALARM: 10:14:46.704 pid=16916 NOTIFY posted: "1 reminder is due" ids=dz-inexact

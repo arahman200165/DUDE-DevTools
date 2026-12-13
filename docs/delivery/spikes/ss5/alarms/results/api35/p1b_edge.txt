@@ -1,0 +1,14 @@
+=== d1: tier=inexact (no exact permission declared), mode=exact-force (setExactAndAllowWhileIdle called anyway) ===
+10:10:17.155  2894  2894 I SS5ALARM: 10:10:17.154 pid=2894 SCHEDULE(app-start) id=d1 mode=exact-force canScheduleExactAlarms=false -> SecurityException: Caller top.dudetools.spike.alarms.inexact needs to hold android.permission.SCHEDULE_EXACT_ALARM or android.permission.US due=10:10:47.022 in=29s
+10:10:17.158  2894  2894 I SS5ALARM: 10:10:17.155 pid=2894 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+alarms registered: 0
+
+=== e1: tier=exact, permission denied, mode=auto (the PD-260 default: inexact unless exact was granted) ===
+    RTC_WAKEUP #9: Alarm{1f5bc6e type 0 origWhen 1797174668195 whenElapsed 93195 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:11:08.195 window=+33s621ms repeatInterval=0 count=0 flags=0x20
+    ELAPSED #10: Alarm{d74a2e5 type 3 origWhen 941634 whenElapsed 941634 com.google.android.configupdater}
+process after kill: pid='' (empty = dead)
+10:11:41.964  9632  9632 I SS5ALARM: 10:11:41.964 pid=9632 FIRE id=e1 now=10:11:41.935 due=10:11:08.195 lateMs=33740
+10:10:23.279  3469  3469 I SS5ALARM: 10:10:23.278 pid=3469 SCHEDULE(app-start) id=e1 mode=auto canScheduleExactAlarms=false -> setAndAllowWhileIdle(auto) due=10:11:08.195 in=44s
+10:10:23.280  3469  3469 I SS5ALARM: 10:10:23.279 pid=3469 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+10:11:42.031  9632  9632 I SS5ALARM: 10:11:42.030 pid=9632 NOTIFY posted: "1 reminder is due" ids=e1

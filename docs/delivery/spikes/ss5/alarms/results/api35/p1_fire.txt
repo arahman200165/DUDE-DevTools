@@ -1,0 +1,67 @@
+
+=== scenario a1: tier=exact SCHEDULE_EXACT_ALARM=none mode=inexact delay=60s ===
+Status: ok
+--- alarm registered with AlarmManager (dumpsys alarm) ---
+    RTC_WAKEUP #4: Alarm{5dfd08b type 0 origWhen 1797173626919 whenElapsed 905919 top.dudetools.spike.alarms.exact}
+      tag=*walarm*:top.dudetools.spike.alarms.ALARM
+      type=RTC_WAKEUP origWhen=2026-12-13 09:53:46.919 window=+44s940ms repeatInterval=0 count=0 flags=0x20
+      policyWhenElapsed: requester=+57s270ms app_standby=-2s641ms device_idle=-- battery_saver=-2s641ms
+      whenElapsed=+57s270ms maxWhenElapsed=+1m42s210ms
+      operation=PendingIntent{8585568: PendingIntentRecord{e123d81 top.dudetools.spike.alarms.exact broadcastIntent}}
+      idle-options=Bundle[{android.pendingIntent.backgroundActivityAllowed=2, android:broadcast.temporaryAppAllowlistReasonCode=-1, android:broadcast.temporaryAppAllowlistDuration=10000, android:broadcast.temporaryAppAllowlistReason=, android:broadcast.temporaryAppAllowlistType=1, android:broadcast.flags=8}]
+    ELAPSED #5: Alarm{eebc9db type 3 origWhen 937687 whenElapsed 937687 com.google.android.configupdater}
+process after kill: pid='' (empty = dead)
+foreground now: topResumedActivity=ActivityRecord{e4e6961 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t9}
+--- waiting for the alarm (process is dead) ---
+12-13 09:54:32.027 13525 13525 I SS5ALARM: 09:54:32.027 pid=13525 FIRE id=a1 now=09:54:32.001 due=09:53:46.919 lateMs=45082
+process now: pid='13525' (new pid = the alarm restarted the app process)
+83 lines saved
+09:52:47.010  9447  9447 I SS5ALARM: 09:52:47.009 pid=9447 SCHEDULE(app-start) id=a1 mode=inexact canScheduleExactAlarms=false -> setAndAllowWhileIdle due=09:53:46.919 in=59s
+09:52:47.011  9447  9447 I SS5ALARM: 09:52:47.010 pid=9447 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+09:54:32.027 13525 13525 I SS5ALARM: 09:54:32.027 pid=13525 FIRE id=a1 now=09:54:32.001 due=09:53:46.919 lateMs=45082
+09:54:32.056 13525 13525 I SS5ALARM: 09:54:32.055 pid=13525 NOTIFY posted: "1 reminder is due" ids=a1
+
+=== scenario b1: tier=exact SCHEDULE_EXACT_ALARM=allow mode=exact delay=60s ===
+Status: ok
+--- alarm registered with AlarmManager (dumpsys alarm) ---
+    RTC_WAKEUP #4: Alarm{89ba4bf type 0 origWhen 1797173739604 whenElapsed 1018604 top.dudetools.spike.alarms.exact}
+      tag=*walarm*:top.dudetools.spike.alarms.ALARM
+      type=RTC_WAKEUP origWhen=2026-12-13 09:55:39.604 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+      policyWhenElapsed: requester=+57s431ms app_standby=-2s477ms device_idle=-- battery_saver=-2s477ms
+      whenElapsed=+57s431ms maxWhenElapsed=+57s431ms
+      operation=PendingIntent{131878c: PendingIntentRecord{bab8ed5 top.dudetools.spike.alarms.exact broadcastIntent}}
+      idle-options=Bundle[{android.pendingIntent.backgroundActivityAllowed=2, android:broadcast.temporaryAppAllowlistReasonCode=302, android:broadcast.temporaryAppAllowlistDuration=10000, android:broadcast.temporaryAppAllowlistReason=, android:broadcast.temporaryAppAllowlistType=0, android:broadcast.flags=8}]
+    ELAPSED_WAKEUP #5: Alarm{31516d8 type 2 origWhen 1045618 whenElapsed 1045618 android}
+process after kill: pid='' (empty = dead)
+foreground now: topResumedActivity=ActivityRecord{e4e6961 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t9}
+--- waiting for the alarm (process is dead) ---
+12-13 09:55:39.767 16816 16816 I SS5ALARM: 09:55:39.766 pid=16816 FIRE id=b1 now=09:55:39.746 due=09:55:39.604 lateMs=142
+process now: pid='16816' (new pid = the alarm restarted the app process)
+83 lines saved
+09:54:39.667 13973 13973 I SS5ALARM: 09:54:39.666 pid=13973 SCHEDULE(app-start) id=b1 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=09:55:39.604 in=59s
+09:54:39.667 13973 13973 I SS5ALARM: 09:54:39.667 pid=13973 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+09:54:39.698 13973 13973 I SS5ALARM: 09:54:39.697 pid=13973 SCHEDULE(BOOT_COMPLETED) id=b1 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=09:55:39.604 in=59s
+09:54:39.698 13973 13973 I SS5ALARM: 09:54:39.698 pid=13973 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=1 overdueUnfired=0
+09:55:39.767 16816 16816 I SS5ALARM: 09:55:39.766 pid=16816 FIRE id=b1 now=09:55:39.746 due=09:55:39.604 lateMs=142
+09:55:39.794 16816 16816 I SS5ALARM: 09:55:39.793 pid=16816 NOTIFY posted: "1 reminder is due" ids=b1
+
+=== scenario c1: tier=inexact SCHEDULE_EXACT_ALARM=none mode=clock delay=60s ===
+Status: ok
+--- alarm registered with AlarmManager (dumpsys alarm) ---
+process after kill: pid='' (empty = dead)
+foreground now: topResumedActivity=ActivityRecord{e4e6961 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t9}
+--- waiting for the alarm (process is dead) ---
+TIMEOUT after 210s waiting for /FIRE id=c1/
+process now: pid='' (new pid = the alarm restarted the app process)
+0 lines saved
+09:55:47.583 17215 17215 I SS5ALARM: 09:55:47.582 pid=17215 SCHEDULE(app-start) id=c1 mode=clock canScheduleExactAlarms=false -> SecurityException: Caller top.dudetools.spike.alarms.inexact needs to hold androi
+09:55:47.584 17215 17215 I SS5ALARM: 09:55:47.583 pid=17215 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+09:55:47.650 17215 17215 I SS5ALARM: 09:55:47.649 pid=17215 SCHEDULE(BOOT_COMPLETED) id=c1 mode=clock canScheduleExactAlarms=false -> SecurityException: Caller top.dudetools.spike.alarms.inexact needs to hold a
+09:55:47.651 17215 17215 I SS5ALARM: 09:55:47.650 pid=17215 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=1 overdueUnfired=0
+
+=== scenario d1: tier=inexact SCHEDULE_EXACT_ALARM=none mode=exact-force delay=30s ===
+Status: ok
+--- alarm registered with AlarmManager (dumpsys alarm) ---
+process after kill: pid='' (empty = dead)
+foreground now: topResumedActivity=ActivityRecord{e4e6961 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t9}
+--- waiting for the alarm (process is dead) ---

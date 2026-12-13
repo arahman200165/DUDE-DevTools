@@ -1,0 +1,9 @@
+--------- beginning of main
+12-13 10:41:25.193  2216  2216 I SS5ALARM: 10:41:25.188 pid=2216 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=true ceRead=268 bytes dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.exact/files
+12-13 10:41:29.807  2216  2216 I SS5ALARM: 10:41:29.804 pid=2216 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+12-13 10:41:29.893  2216  2216 I SS5ALARM: 10:41:29.893 pid=2216 SCHEDULE(BOOT_COMPLETED) id=r2-soon mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:41:30.297 in=0s
+12-13 10:41:29.901  2216  2216 I SS5ALARM: 10:41:29.901 pid=2216 SCHEDULE(BOOT_COMPLETED) id=r2-mid mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:45:00.297 in=210s
+12-13 10:41:29.975  2216  2216 I SS5ALARM: 10:41:29.974 pid=2216 SCHEDULE(BOOT_COMPLETED) id=r2-late mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=11:40:00.297 in=3510s
+12-13 10:41:29.975  2216  2216 I SS5ALARM: 10:41:29.975 pid=2216 RESCHEDULE(BOOT_COMPLETED) reminders=3 scheduled=3 overdueUnfired=0
+12-13 10:41:34.907  2216  2216 I SS5ALARM: 10:41:34.906 pid=2216 FIRE id=r2-soon now=10:41:34.902 due=10:41:30.297 lateMs=4605
+12-13 10:41:34.992  2216  2216 I SS5ALARM: 10:41:34.991 pid=2216 NOTIFY posted: "1 reminder is due" ids=r2-soon

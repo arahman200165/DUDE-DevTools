@@ -1,0 +1,11 @@
+--------- beginning of main
+12-13 10:31:10.393 20244 20244 I SS5ALARM: 10:31:10.377 pid=20244 ACTIVITY start data=null extras=android.util.MapCollections$KeySet@690814
+12-13 10:31:10.478 20244 20244 I SS5ALARM: 10:31:10.477 pid=20244 SEED wrote 1 reminders
+12-13 10:31:10.535 20244 20244 I SS5ALARM: 10:31:10.534 pid=20244 SCHEDULE(app-start) id=f1 mode=exact canScheduleExactAlarms=true -> setExactAndAllowWhileIdle due=10:32:30.414 in=79s
+12-13 10:31:10.538 20244 20244 I SS5ALARM: 10:31:10.537 pid=20244 RESCHEDULE(app-start) reminders=1 scheduled=1 overdueUnfired=0
+12-13 10:33:06.800 25472 25472 I SS5ALARM: 10:33:06.797 pid=25472 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=true ceRead=90 bytes dpFilesDir=/data/user_de/0/top.dudetools.spike.alarms.exact/files
+12-13 10:33:06.891 25472 25472 I SS5ALARM: 10:33:06.890 pid=25472 ACTIVITY start data=null extras=null
+12-13 10:33:06.935 25472 25472 I SS5ALARM: 10:33:06.932 pid=25472 RESCHEDULE(app-start) reminders=1 scheduled=0 overdueUnfired=1
+12-13 10:33:06.996 25472 25472 I SS5ALARM: 10:33:06.995 pid=25472 NOTIFY posted: "1 reminder is due" ids=f1
+12-13 10:33:07.046 25472 25472 I SS5ALARM: 10:33:07.045 pid=25472 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+12-13 10:33:07.068 25472 25472 I SS5ALARM: 10:33:07.067 pid=25472 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=0 overdueUnfired=0

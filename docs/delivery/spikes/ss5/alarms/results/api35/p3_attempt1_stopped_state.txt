@@ -1,0 +1,37 @@
+
+############ ROUND r1 (PIN=yes) ############
+set PIN: Pin set to '1234'
+--- before reboot: alarms registered (10:18:17 host time) ---
+    RTC_WAKEUP #6: Alarm{a1d14c5 type 0 origWhen 1797175142385 whenElapsed 567385 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:19:02.385 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    RTC_WAKEUP #7: Alarm{d058328 type 0 origWhen 1797175332385 whenElapsed 757385 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 10:22:12.385 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED_WAKEUP #8: Alarm{3b17a7e type 2 origWhen 936208 whenElapsed 936208 android}
+    RTC_WAKEUP #13: Alarm{2c34327 type 0 origWhen 1797178692385 whenElapsed 4117385 top.dudetools.spike.alarms.exact}
+      type=RTC_WAKEUP origWhen=2026-12-13 11:18:12.385 window=0 exactAllowReason=permission repeatInterval=0 count=0 flags=0x5
+    ELAPSED #14: Alarm{d15d571 type 3 origWhen 7153563 whenElapsed 7153563 android}
+reminders.json before reboot (credential-encrypted app storage): {"reminders":[{"id":"r1-soon","dueAt":1797175142385,"title":"SECRET-TITLE-r1-soon buy medication"},{"id":"r1-mid","dueAt":1797175332385,"title":"SECRET-TITLE-r1-mid buy medication"},{"id":"r1-late","dueAt":1797178692385,"title":"SECRET-TITLE-r1-late buy medication"}]}
+reboot now
+booted (sys.boot_completed=1) ~29s after the reboot command
+--- immediately after boot, before any unlock ---
+user state: State: RUNNING_LOCKED   screen/keyguard: mShowingDream=false mDreamingLockscreen=true
+alarms for the app right after boot: 0 (expected 0: AlarmManager state is lost on reboot)
+beginning of main
+10:18:47.112  1483  1483 I SS5ALARM: 10:18:47.109 pid=1483 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alar
+10:18:47.263  1512  1512 I SS5ALARM: 10:18:47.260 pid=1512 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alar
+--- 20 s later, still locked: user state State: RUNNING_LOCKED; BOOT-RECEIVER lines so far: 0 ---
+typed the PIN at 10:19:13
+10:19:19.646  1483  1483 I SS5ALARM: 10:19:19.634 pid=1483 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=false
+10:19:20.347  1512  1512 I SS5ALARM: 10:19:20.345 pid=1512 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+user state: State: RUNNING_UNLOCKED
+--- after unlock: log, alarms re-registered ---
+beginning of main
+10:18:47.112  1483  1483 I SS5ALARM: 10:18:47.109 pid=1483 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alar
+10:18:47.263  1512  1512 I SS5ALARM: 10:18:47.260 pid=1512 LOCKED-BOOT action=android.intent.action.LOCKED_BOOT_COMPLETED isUserUnlocked=false ceRead=FAILED FileNotFoundException dpFilesDir=/data/user_de/0/top.dudetools.spike.alar
+10:19:19.646  1483  1483 I SS5ALARM: 10:19:19.634 pid=1483 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=false
+10:19:19.839  1483  1483 I SS5ALARM: 10:19:19.838 pid=1483 RESCHEDULE(BOOT_COMPLETED) reminders=1 scheduled=0 overdueUnfired=1
+10:19:19.972  1483  1483 I SS5ALARM: 10:19:19.972 pid=1483 NOTIFY skipped: POST_NOTIFICATIONS granted=false areNotificationsEnabled=false count=1 (in-app overdue state only)
+10:19:20.347  1512  1512 I SS5ALARM: 10:19:20.345 pid=1512 BOOT-RECEIVER action=android.intent.action.BOOT_COMPLETED isUserUnlocked=true canScheduleExactAlarms=true
+10:19:20.480  1512  1512 I SS5ALARM: 10:19:20.478 pid=1512 RESCHEDULE(BOOT_COMPLETED) reminders=0 scheduled=0 overdueUnfired=0
+0 lines saved
+--- waiting for r1-mid (rescheduled by the boot receiver) ---
