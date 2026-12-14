@@ -1,10 +1,12 @@
-// The 32-SS4 bundle budgets (Milestone 996, PD-237, PD-238 row "The initial web bundle budget (PD-203)"): ink, PDF and canvas code is LAZY.
+// The 32-SS4 bundle budgets (Milestone 996, PD-237, PD-238 row "The initial web bundle budget (PD-203)"): ink, PDF and canvas code is LAZY. 32-SS5 Track A
+// (Milestone 1014) adds the structure areas: the formula engine, the query validator and evaluator, and the types, properties, views and searches components.
 //
 // (a) Web: from the production build's `browser-stats.json` (angular.json `statsJson`) it computes the static-import closure of the entry
 //     chunk (everything the page loads before it is interactive) and fails if that closure holds a module of pdf.js, the PDF layer, the ink
-//     engine, the canvas engine, the editor package, Yjs, Tiptap, lib0 or rbush; it fails if a named lazy chunk is missing (a parser that
+//     engine, the canvas engine, the editor package, Yjs, Tiptap, lib0 or rbush, or (Track A) a module of the formula engine
+//     (`packages/savesphere-formula/dist/`) or the portable query model, validator, evaluator, SQL compiler or pruner (`packages/savesphere/dist/query-*.js`); it fails if a named lazy chunk is missing (a parser that
 //     read nothing would pass everything), is over its ceiling, or is not in a LAZY ngsw asset group; and it fails if the `app` (prefetch)
-//     group holds anything but the shell. The initial total itself is held by angular.json (1.4 MB warning, 1.5 MB error) and the prefetch
+//     group holds anything but the shell. The initial total itself is held by angular.json (1.5 MB warning, 1.6 MB error) and the prefetch
 //     total by check-cache-budget.mjs (1600 kB).
 // (b) Android: the three self-contained WebView bundles (note, PDF, canvas) in apps/mobile/assets, raw and gzip, against the ceilings the
 //     packages/savesphere-editor bundle specs hold (the specs keep the same numbers; a test here compares them).
@@ -18,11 +20,15 @@ import { gzipSync } from 'node:zlib';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
-/** Modules that must never be in the static closure of the entry chunk. */
-export const FORBIDDEN_INITIAL = /node_modules\/(pdfjs-dist|yjs|lib0|rbush|@tiptap|tiptap-markdown|y-protocols)\/|packages\/savesphere-(canvas|pdf|ink|editor|doc)\/dist\//;
+/**
+ * Modules that must never be in the static closure of the entry chunk. The Track A part names only the query modules of `packages/savesphere/dist/`
+ * (not the whole package: the shell entry legitimately imports its barrel for ids, limits, tag and mirror helpers, and esbuild keeps only the modules
+ * whose values are used), plus the whole formula engine package, which only the lazy structure areas import.
+ */
+export const FORBIDDEN_INITIAL = /node_modules\/(pdfjs-dist|yjs|lib0|rbush|@tiptap|tiptap-markdown|y-protocols)\/|packages\/savesphere-(canvas|pdf|ink|editor|doc|formula)\/dist\/|packages\/savesphere\/dist\/query-(model|validate|eval|sql|prune)\.js/;
 
 /**
- * The lazy chunks, found by a module each must hold. Ceilings are about 1.35x the Milestone 996 measurement (raw bytes of the chunk), so a
+ * The lazy chunks, found by a module each must hold. The SS4 ceilings are about 1.35x the Milestone 996 measurement (raw bytes of the chunk), so a
  * real growth fails while a small change does not. `marker` is a substring of an input path of the build's metafile.
  */
 export const LAZY_CHUNKS = [
@@ -35,6 +41,17 @@ export const LAZY_CHUNKS = [
   { id: 'pdfjs-worker', marker: 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs', ceiling: 1_700_000 },
   { id: 'ink-engine', marker: 'packages/savesphere-ink/dist/hit-test.js', ceiling: 180_000 },
   { id: 'ink-store', marker: 'packages/savesphere-ink/dist/store.js', ceiling: 12_000 },
+  // 32-SS5 Track A (Milestone 1014). The ceilings were measured at Milestone 1014 (the real production build; raw bytes of each chunk) and are about 1.35x
+  // the measurement, like Milestone 996, with a 60 kB floor for the small chunks: formula-engine 54.7 kB, query-validate 15.0, types-area 53.8, properties-area
+  // 13.6, views-area 157.4, searches-area 12.4. Each marker is a module of the lazy chunk: the formula engine and the query validator are reached only from
+  // lazy code (`evaluateQuery` is not imported by the web at all, so `query-eval.js` has no chunk and cannot be a marker). The four components are `@defer`
+  // blocks of the lazy list and detail routes, so each is its own chunk.
+  { id: 'formula-engine', marker: 'packages/savesphere-formula/dist/interpreter.js', ceiling: 74_000 },
+  { id: 'query-validate', marker: 'packages/savesphere/dist/query-validate.js', ceiling: 60_000 },
+  { id: 'types-area', marker: 'shell/savesphere/types/savesphere-types-page/savesphere-types-page.ts', ceiling: 73_000 },
+  { id: 'properties-area', marker: 'shell/savesphere/properties/savesphere-property-panel/savesphere-property-panel.ts', ceiling: 60_000 },
+  { id: 'views-area', marker: 'shell/savesphere/views/savesphere-views-page/savesphere-views-page.ts', ceiling: 213_000 },
+  { id: 'searches-area', marker: 'shell/savesphere/searches/savesphere-searches-panel/savesphere-searches-panel.ts', ceiling: 60_000 },
 ];
 
 /** The Android WebView bundles (Milestones 861, 979, 994): the SAME ceilings as `packages/savesphere-editor/src/*-webview-bundle.spec.ts`. */
@@ -72,7 +89,7 @@ export function evaluateWebBuild(stats, ngsw) {
   for (const key of files) {
     initialJsBytes += outputs[key].bytes;
     for (const input of Object.keys(outputs[key].inputs ?? {})) {
-      if (FORBIDDEN_INITIAL.test(input)) problems.push(`the initial closure (${key}) holds ${input}: ink, PDF and canvas code must load lazily`);
+      if (FORBIDDEN_INITIAL.test(input)) problems.push(`the initial closure (${key}) holds ${input}: ink, PDF, canvas, formula and query code must load lazily`);
     }
   }
   const lazy = [];
@@ -122,7 +139,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const problems = [];
   if (existsSync(statsFile) && existsSync(ngswFile)) {
     const web = evaluateWebBuild(JSON.parse(readFileSync(statsFile, 'utf8')), JSON.parse(readFileSync(ngswFile, 'utf8')));
-    console.log(`SaveSphere web chunks: the entry closure is ${web.initialFiles} files, ${kb(web.initialJsBytes)} of JavaScript, with no ink, PDF, canvas, Yjs or Tiptap module.`);
+    console.log(`SaveSphere web chunks: the entry closure is ${web.initialFiles} files, ${kb(web.initialJsBytes)} of JavaScript, with no ink, PDF, canvas, formula, query, Yjs or Tiptap module.`);
     for (const l of web.lazy) console.log(`  lazy ${l.id.padEnd(20)} ${l.file.padEnd(24)} ${kb(l.bytes).padStart(10)} (ceiling ${kb(l.ceiling)})`);
     problems.push(...web.problems);
   }

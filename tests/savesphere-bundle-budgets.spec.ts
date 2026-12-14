@@ -4,8 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The 32-SS4 bundle budgets (Milestone 996, PD-237, PD-238): `scripts/check-savesphere-bundle-budgets.mjs` is the gate (a postbuild step); this spec proves its judgement on synthetic build
- * stats (a canvas, PDF, ink, Yjs or Tiptap module in the entry closure fails; a lazy chunk over its ceiling, missing, in the prefetch group or in no group fails), pins its WebView ceilings
+ * The 32-SS4 bundle budgets (Milestone 996, PD-237, PD-238) and the 32-SS5 Track A areas (Milestone 1014): `scripts/check-savesphere-bundle-budgets.mjs` is the gate (a postbuild step); this spec
+ * proves its judgement on synthetic build stats (a canvas, PDF, ink, formula-engine, query-evaluator, Yjs or Tiptap module in the entry closure fails; a lazy chunk over its ceiling, missing, in the prefetch group or in no group fails), pins its WebView ceilings
  * to the ones the bundle specs hold, and, when a production build exists, runs it on the real output and on the three Android WebView bundles.
  */
 const ROOT = path.resolve(__dirname, '..');
@@ -51,9 +51,21 @@ describe('the web chunk budgets judge a build', () => {
     expect(result.lazy).toHaveLength(LAZY_CHUNKS.length);
   });
 
-  it('names the nine lazy chunks of the three features: canvas (page, engine, text editor), PDF (reader, page, pdf.js library and worker) and ink (engine, store)', async () => {
+  it('names the lazy chunks of the SS4 features (canvas, PDF, ink) and of the Track A areas (formula engine, query validator, types, properties, views, searches)', async () => {
     const { LAZY_CHUNKS } = await load();
-    expect(LAZY_CHUNKS.map((c) => c.id).sort()).toEqual(['canvas-engine', 'canvas-page', 'canvas-text-editor', 'ink-engine', 'ink-store', 'pdf-page', 'pdf-reader', 'pdfjs-library', 'pdfjs-worker']);
+    expect(LAZY_CHUNKS.map((c) => c.id).sort()).toEqual([
+      'canvas-engine', 'canvas-page', 'canvas-text-editor', 'formula-engine', 'ink-engine', 'ink-store', 'pdf-page', 'pdf-reader', 'pdfjs-library', 'pdfjs-worker',
+      'properties-area', 'query-validate', 'searches-area', 'types-area', 'views-area',
+    ]);
+  });
+
+  it('every marker names a module, every ceiling is positive and ids are unique', async () => {
+    const { LAZY_CHUNKS } = await load();
+    expect(new Set(LAZY_CHUNKS.map((c) => c.id)).size).toBe(LAZY_CHUNKS.length);
+    for (const c of LAZY_CHUNKS) {
+      expect(c.marker, c.id).toMatch(/\.(ts|js|mjs)$/);
+      expect(c.ceiling, c.id).toBeGreaterThan(0);
+    }
   });
 
   it.each([
@@ -64,10 +76,41 @@ describe('the web chunk budgets judge a build', () => {
     ['Yjs', 'node_modules/yjs/dist/yjs.mjs'],
     ['Tiptap', 'node_modules/@tiptap/core/dist/index.js'],
     ['the editor package', 'packages/savesphere-editor/dist/index.js'],
+    ['the formula engine (interpreter)', 'packages/savesphere-formula/dist/interpreter.js'],
+    ['the formula engine (schema)', 'packages/savesphere-formula/dist/schema.js'],
+    ['the query evaluator', 'packages/savesphere/dist/query-eval.js'],
+    ['the query SQL compiler', 'packages/savesphere/dist/query-sql.js'],
+    ['the query validator', 'packages/savesphere/dist/query-validate.js'],
+    ['the query model', 'packages/savesphere/dist/query-model.js'],
+    ['the query pruner', 'packages/savesphere/dist/query-prune.js'],
   ])('fails when %s is in the entry closure', async (_name, input) => {
     const { evaluateWebBuild } = await load();
     const { stats, ngsw } = await fakeBuild((o) => { o['chunk-shared.js']!.inputs[input] = {}; });
     expect(evaluateWebBuild(stats, ngsw).problems.join('\n')).toContain('must load lazily');
+  });
+
+  it.each([
+    ['ids', 'packages/savesphere/dist/ids.js'],
+    ['limits', 'packages/savesphere/dist/limits.js'],
+    ['the structure models', 'packages/savesphere/dist/structure.js'],
+    ['the item model', 'packages/savesphere/dist/item.js'],
+  ])('does not forbid %s of the portable core in the entry closure (the shell imports its barrel)', async (_name, input) => {
+    const { evaluateWebBuild } = await load();
+    const { stats, ngsw } = await fakeBuild((o) => { o['chunk-shared.js']!.inputs[input] = {}; });
+    expect(evaluateWebBuild(stats, ngsw).problems).toEqual([]);
+  });
+
+  it.each(['formula-engine', 'query-validate', 'types-area', 'properties-area', 'views-area', 'searches-area'])('fails when the Track A chunk %s is over its ceiling, in the entry closure or missing', async (id) => {
+    const { evaluateWebBuild, LAZY_CHUNKS } = await load();
+    const index = LAZY_CHUNKS.findIndex((c) => c.id === id);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const big = await fakeBuild((o) => { o[`chunk-lazy${index}.js`]!.bytes = LAZY_CHUNKS[index]!.ceiling + 1; });
+    expect(evaluateWebBuild(big.stats, big.ngsw).problems.join('\n')).toContain(`lazy chunk ${id}`);
+    expect(evaluateWebBuild(big.stats, big.ngsw).problems.join('\n')).toContain('over its');
+    const asStatic = await fakeBuild((o) => { o['main-AAAA.js']!.imports.push({ path: `chunk-lazy${index}.js`, kind: 'import-statement' }); });
+    expect(evaluateWebBuild(asStatic.stats, asStatic.ngsw).problems.join('\n')).toContain(`lazy chunk ${id}`);
+    const missing = await fakeBuild((o) => { delete o[`chunk-lazy${index}.js`]; });
+    expect(evaluateWebBuild(missing.stats, missing.ngsw).problems.join('\n')).toContain(`lazy chunk ${id}: expected exactly one output`);
   });
 
   it('fails when a lazy chunk becomes a static import of the entry, is over its ceiling, is missing, or sits outside a lazy group', async () => {
@@ -106,15 +149,16 @@ describe('the Android WebView ceilings are the ones the bundle specs hold', () =
 });
 
 const BUILD = path.join(ROOT, 'dist/dude-devtools');
-describe.skipIf(!existsSync(path.join(BUILD, 'browser-stats.json')) || !existsSync(path.join(BUILD, 'browser/ngsw.json')))('the production build on disk (after `npm run build`)', () => {
-  it('has no ink, PDF, canvas, Yjs or Tiptap module in its entry closure, and every lazy chunk is lazy, under its ceiling and in a lazy group', async () => {
+// Skipped, with this title, when dist is absent: it needs `npm run build` (the script prints "skipping the web chunk budgets" in the same case).
+describe.skipIf(!existsSync(path.join(BUILD, 'browser-stats.json')) || !existsSync(path.join(BUILD, 'browser/ngsw.json')))('the production build on disk (skipped without dist: needs `npm run build`)', () => {
+  it('has no ink, PDF, canvas, formula, query, Yjs or Tiptap module in its entry closure, and every lazy chunk (SS4 and Track A) is lazy, under its ceiling and in a lazy group', async () => {
     const { evaluateWebBuild, LAZY_CHUNKS } = await load();
     const stats = JSON.parse(readFileSync(path.join(BUILD, 'browser-stats.json'), 'utf8')) as { outputs: Outputs };
     const ngsw = JSON.parse(readFileSync(path.join(BUILD, 'browser/ngsw.json'), 'utf8')) as Ngsw;
     const result = evaluateWebBuild(stats, ngsw);
     expect(result.problems).toEqual([]);
     expect(result.lazy).toHaveLength(LAZY_CHUNKS.length);
-    // The entry closure plus the stylesheet is the "initial total" angular.json holds under 1.5 MB (the Milestone 996 build: 1.39 MB).
+    // The entry closure plus the stylesheet is the "initial total" angular.json holds (1.5 MB warning, 1.6 MB error; the Milestone 996 build: 1.39 MB); keep the JavaScript under the warning.
     expect(result.initialJsBytes).toBeLessThan(1.5 * 1000 * 1000);
   });
 });
