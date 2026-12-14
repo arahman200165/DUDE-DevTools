@@ -145,26 +145,30 @@
     </select>
   </section>
 
-  <fieldset class="flex flex-wrap items-center gap-2">
-    <legend class="mb-1 text-ui font-semibold text-text">Group by</legend>
-    <select class="dude-input max-w-48" aria-label="Group by property" data-testid="savesphere-group-by" (change)="onGroup($event)">
-      <option value="" [selected]="draft().group === null">No grouping</option>
-      @for (choice of groupChoices(); track choice.id) {
-        <option [value]="choice.id" [selected]="draft().group?.propertyId === choice.id">{{ choice.label }}</option>
-      }
-      @if (draft().group !== null && groupChoice() === undefined) {
-        <option [value]="draft().group!.propertyId" selected>Removed property</option>
-      }
-    </select>
-    @if (groupChoice()?.family === 'date') {
-      <select class="dude-input" aria-label="Group dates by" (change)="onBucket($event)">
-        @for (bucket of buckets; track bucket.value) {
-          <option [value]="bucket.value" [selected]="draft().group?.bucket === bucket.value">{{ bucket.label }}</option>
+  @if (kindSettings()) {
+    <app-savesphere-kind-settings />
+  } @else {
+    <fieldset class="flex flex-wrap items-center gap-2">
+      <legend class="mb-1 text-ui font-semibold text-text">Group by</legend>
+      <select class="dude-input max-w-48" aria-label="Group by property" data-testid="savesphere-group-by" (change)="onGroup($event)">
+        <option value="" [selected]="draft().group === null">No grouping</option>
+        @for (choice of groupChoices(); track choice.id) {
+          <option [value]="choice.id" [selected]="draft().group?.propertyId === choice.id">{{ choice.label }}</option>
+        }
+        @if (draft().group !== null && groupChoice() === undefined) {
+          <option [value]="draft().group!.propertyId" selected>Removed property</option>
         }
       </select>
-    }
-    <span class="text-ui-xs text-text-muted">Select, checkbox, date and relation properties can group.</span>
-  </fieldset>
+      @if (groupChoice()?.family === 'date') {
+        <select class="dude-input" aria-label="Group dates by" (change)="onBucket($event)">
+          @for (bucket of buckets; track bucket.value) {
+            <option [value]="bucket.value" [selected]="draft().group?.bucket === bucket.value">{{ bucket.label }}</option>
+          }
+        </select>
+      }
+      <span class="text-ui-xs text-text-muted">Select, checkbox, date and relation properties can group.</span>
+    </fieldset>
+  }
 
   <section aria-labelledby="savesphere-builder-columns">
     <div class="mb-1 flex flex-wrap items-center gap-2">

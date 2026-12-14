@@ -1,0 +1,49 @@
+@switch (store.kind()) {
+  @case ('board') {
+    <fieldset class="flex flex-wrap items-center gap-2" data-testid="savesphere-kind-settings-board">
+      <legend class="mb-1 text-ui font-semibold text-text">Board columns</legend>
+      <select class="dude-input max-w-48" aria-label="Group the board by" data-testid="savesphere-board-group" (change)="onBoardGroup($event)">
+        <option value="" [selected]="boardGroup() === null">Choose a property…</option>
+        @for (choice of boardChoices(); track choice.id) {
+          <option [value]="choice.id" [selected]="boardGroup()?.id === choice.id">{{ choice.label }}</option>
+        }
+      </select>
+      <span class="text-ui-xs text-text-muted">A select or checkbox property: one column per choice. Moving a card changes that property.</span>
+      @if (boardChoices().length === 0 && store.structureReady()) {
+        <span class="text-ui-xs text-text-muted">No select or checkbox property exists yet. Add one to a type first.</span>
+      }
+    </fieldset>
+  }
+  @case ('calendar') {
+    <fieldset class="flex flex-wrap items-center gap-2" data-testid="savesphere-kind-settings-calendar">
+      <legend class="mb-1 text-ui font-semibold text-text">Calendar</legend>
+      <select class="dude-input max-w-48" aria-label="Place items by the date property" data-testid="savesphere-calendar-property" (change)="onDateProperty($event)">
+        <option value="" [selected]="calendar().property === null">Choose a date property…</option>
+        @for (choice of dateProperties(); track choice.id) {
+          <option [value]="choice.id" [selected]="calendar().property?.id === choice.id">{{ choice.label }}</option>
+        }
+      </select>
+      <select class="dude-input" aria-label="Calendar layout" data-testid="savesphere-calendar-mode" [disabled]="calendar().property === null" (change)="onMode($event)">
+        @for (mode of modes; track mode.value) {
+          <option [value]="mode.value" [selected]="calendar().mode === mode.value">{{ mode.label }}</option>
+        }
+      </select>
+      <span class="text-ui-xs text-text-muted">Items sit on the day of that property. Moving one to another day changes it.</span>
+      @if (dateProperties().length === 0 && store.structureReady()) {
+        <span class="text-ui-xs text-text-muted">No date property exists yet. Add one to a type first.</span>
+      }
+    </fieldset>
+  }
+  @case ('gallery') {
+    <fieldset class="flex flex-wrap items-center gap-2" data-testid="savesphere-kind-settings-gallery">
+      <legend class="mb-1 text-ui font-semibold text-text">Gallery cover</legend>
+      <select class="dude-input max-w-48" aria-label="Cover property" data-testid="savesphere-gallery-cover" (change)="onCover($event)">
+        <option value="" [selected]="cover() === null">The item's first image</option>
+        @for (choice of coverChoices(); track choice.id) {
+          <option [value]="choice.id" [selected]="cover()?.id === choice.id">{{ choice.label }}</option>
+        }
+      </select>
+      <span class="text-ui-xs text-text-muted">A URL property with an image address is the cover; an item without one shows its first image attachment, else its type's icon.</span>
+    </fieldset>
+  }
+}

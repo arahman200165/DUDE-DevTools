@@ -3,6 +3,8 @@ import type { DateBucket, QueryCondition, QuerySource } from '@dude-devtools/sav
 import { SaveSphereStore } from '../../../../core/savesphere/savesphere.store';
 import { SaveSphereStructureStore } from '../../types/structure.store';
 import { SaveSphereConditionRow } from '../savesphere-condition-row/savesphere-condition-row';
+import { SaveSphereKindSettings } from '../savesphere-kind-settings/savesphere-kind-settings';
+import { hasKindSettings } from '../view-kinds';
 import {
   BUCKET_LABELS, LIMITS, LIMIT_TEXT, SORT_FIELD_OPTIONS, SOURCE_KINDS, SOURCE_LABELS, addCondition, addGroup, addSort, canAddCondition, canAddGroup, clampPageSize, defaultColumns, describeIssue, issueText, issuesByArea,
   moveColumn, moveSort, newCondition, propertyIdOfField, removeCondition, removeGroup, removeSort, replaceCondition, setGroupMode, setSortDir, setSortKey, sortKeyOf, toggleColumn, withGroup, withSourceKind,
@@ -16,7 +18,7 @@ import { SaveSphereViewsStore } from '../views.store';
  */
 @Component({
   selector: 'app-savesphere-query-builder',
-  imports: [SaveSphereConditionRow],
+  imports: [SaveSphereConditionRow, SaveSphereKindSettings],
   templateUrl: './savesphere-query-builder.html',
 })
 export class SaveSphereQueryBuilder {
@@ -27,6 +29,8 @@ export class SaveSphereQueryBuilder {
   protected readonly draft = this.store.draft;
   protected readonly choices = this.store.choices;
   protected readonly refusal = signal<string | null>(null);
+  /** A board, calendar or gallery keeps its own settings (its grouping, date property or cover) where "Group by" would be. */
+  protected readonly kindSettings = computed(() => hasKindSettings(this.store.drawnKind().kind));
   protected readonly limits = LIMITS;
   protected readonly limitText = LIMIT_TEXT;
   protected readonly sourceKinds = SOURCE_KINDS.map((kind) => ({ value: kind, label: SOURCE_LABELS[kind] }));

@@ -14,11 +14,12 @@ import { appendPage, emptyPage, pageFromResult, sectionsOf, type PageState, type
 import {
   draftFromView, draftSignature, draftToRaw, draftsEqual, emptyDraft, isStaleIssue, pruneStale, storedFromDraft, type QueryDraft,
 } from './query-builder-model';
-import { DEFAULT_VIEW_KIND, effectiveKind, type ViewKind } from './view-kinds';
+import { DEFAULT_VIEW_KIND, effectiveKind, readsWithOverlay, type ViewKind } from './view-kinds';
 import { buildQueryDefs, propertyChoices } from './view-defs';
 import { QueryRefusedError } from './views-errors';
 import { SAVESPHERE_VIEWS_PORT } from './views.token';
 import { pageHints } from './cell-format';
+import { applyOverlay, overlaysEqual, type EvalOverlay } from './view-overlay';
 
 export type LoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 export type CellStatus = 'idle' | 'saving' | 'failed';
@@ -30,6 +31,18 @@ export interface CellField {
   readonly error: string | null;
   readonly outcome: WriteOutcome | null;
 }
+
+/** The second page a view kind may read beside the main one (the calendar's "Unscheduled" list): its own query, rows and cursor. */
+export interface AuxState {
+  readonly page: PageState;
+  readonly status: LoadStatus;
+  readonly error: SaveSphereError | null;
+  readonly loadingMore: boolean;
+}
+
+export const IDLE_AUX: AuxState = { page: emptyPage(), status: 'idle', error: null, loadingMore: false };
+
+interface Overlaid { readonly owner: string; readonly overlay: EvalOverlay }
 
 export const IDLE_CELL: CellField = { status: 'idle', pending: null, error: null, outcome: null };
 
@@ -81,8 +94,13 @@ export class SaveSphereViewsStore {
   private readonly editingState = signal<{ readonly itemId: string; readonly propertyId: string } | null>(null);
   private readonly cellsState = signal<Readonly<Record<string, CellField>>>({});
   private readonly confirmedState = signal<Readonly<Record<string, StoredValue | null>>>({});
+  private readonly overlayState = signal<Overlaid | null>(null);
+  private readonly auxOverlayState = signal<Overlaid | null>(null);
+  private readonly auxState = signal<AuxState>(IDLE_AUX);
   private readonly held = new Map<string, Held>();
   private request = 0;
+  private auxRequest = 0;
+  private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   readonly views = this.viewsState.asReadonly();
@@ -102,6 +120,7 @@ export class SaveSphereViewsStore {
   readonly rowsStale = this.rowsStaleState.asReadonly();
   readonly editing = this.editingState.asReadonly();
   readonly cells = this.cellsState.asReadonly();
+  readonly aux = this.auxState.asReadonly();
 
   readonly activeView = computed(() => this.viewsState().find((view) => view.id === this.activeState()) ?? null);
   readonly choices = computed(() => propertyChoices(this.structure.allDefs(), this.structure.types()));
@@ -160,6 +179,7 @@ export class SaveSphereViewsStore {
 
   /** Loads the types and every type's property definitions (the builder and the columns need all of them), then the saved views, and opens the first (the default) one. */
   async open(): Promise<void> {
+    this.closed = false;
     if (!this.port.available) return;
     await this.loadStructure();
     await this.loadViews();
@@ -196,8 +216,10 @@ export class SaveSphereViewsStore {
 
   /** Closing the workspace: nothing may fire after it. */
   close(): void {
+    this.closed = true;
     clearTimeout(this.timer);
     this.request++;
+    this.auxRequest++;
   }
 
   // ---- The open view and the draft ---------------------------------------------------------------------------------------------------------------
@@ -224,6 +246,7 @@ export class SaveSphereViewsStore {
     this.editingState.set(null);
     this.cellsState.set({});
     this.confirmedState.set({});
+    this.auxState.set(IDLE_AUX);
     this.held.clear();
   }
 
@@ -271,16 +294,29 @@ export class SaveSphereViewsStore {
     this.timer = setTimeout(() => this.runNow(), AUTO_RUN_DELAY_MS);
   }
 
-  /** The canonical query when the draft validates, else null. */
+  /** The canonical query to evaluate: the draft with the open kind's overlay on top (a calendar's date range), when it validates, else null. */
   private canonical(): SavesphereQuery | null {
-    const v = this.validation();
-    return v !== null && v.ok ? v.query : null;
+    const overlay = this.overlayState();
+    if (overlay === null) {
+      const v = this.validation();
+      return v !== null && v.ok ? v.query : null;
+    }
+    if (!this.structureReadyState()) return null;
+    const v = validateQuery(draftToRaw(applyOverlay(this.draftState(), overlay.overlay)), this.queryDefs());
+    return v.ok ? v.query : null;
   }
 
   /** Runs the first page now. A draft that does not validate is not sent: the diagnostics say why. */
   runNow(): void {
     clearTimeout(this.timer);
     if (!this.port.available) return;
+    this.runAux();
+    if (readsWithOverlay(this.drawnKind().kind) && this.overlayState() === null) {
+      // A board or a calendar reads with its own overlay (its range, its property): reading the plain view first would fetch rows it never shows. Its renderer sets the overlay, which reads.
+      this.request++;
+      this.evalStatusState.set('idle');
+      return;
+    }
     const mine = ++this.request;
     const query = this.canonical();
     if (query === null) {
@@ -313,7 +349,7 @@ export class SaveSphereViewsStore {
   /** A stored, unchanged view is evaluated by its id; a changed or scratch query is evaluated ad hoc (nothing is stored). */
   private evaluate(query: SavesphereQuery, cursor: string | null) {
     const view = this.activeView();
-    if (view !== null && !this.queryDirty()) return this.port.evaluateView(view.id, cursor === null ? {} : { cursor });
+    if (view !== null && !this.queryDirty() && this.overlayState() === null) return this.port.evaluateView(view.id, cursor === null ? {} : { cursor });
     return this.port.evaluateQuery({ ...query, cursor });
   }
 
@@ -338,6 +374,84 @@ export class SaveSphereViewsStore {
       if (mine === this.request) this.moreErrorState.set(error instanceof SaveSphereError ? error : mapSaveSphereError(error));
     } finally {
       if (mine === this.request) this.loadingMoreState.set(false);
+    }
+  }
+
+  // ---- What a view kind adds to its own read ----------------------------------------------------------------------------------------------------
+
+  /**
+   * A view kind's overlay on the evaluated query (a calendar's visible date range, the property a board draws): the open view and the draft are untouched, so nothing here is ever saved. Reads again when the
+   * overlay changes. `owner` names the kind, so a renderer going away releases only its own overlay.
+   */
+  setOverlay(owner: string, overlay: EvalOverlay | null): void {
+    const current = this.overlayState();
+    if (overlay === null) {
+      if (current?.owner !== owner) return;
+      this.overlayState.set(null);
+      // The kind went away (the owner chose another one): the rows it read with its overlay are read again without it, unless another kind took over or the workspace closed meanwhile.
+      queueMicrotask(() => {
+        if (!this.closed && this.overlayState() === null) this.runNow();
+      });
+      return;
+    }
+    if (current?.owner === owner && overlaysEqual(current.overlay, overlay)) return;
+    this.overlayState.set({ owner, overlay });
+    this.runNow();
+  }
+
+  /** The second query a kind reads beside the main one (the calendar's unscheduled items), with its own rows and cursor. */
+  setAuxOverlay(owner: string, overlay: EvalOverlay | null): void {
+    const current = this.auxOverlayState();
+    if (overlay === null) {
+      if (current?.owner === owner) {
+        this.auxOverlayState.set(null);
+        this.auxRequest++;
+        this.auxState.set(IDLE_AUX);
+      }
+      return;
+    }
+    if (current?.owner === owner && overlaysEqual(current.overlay, overlay)) return;
+    this.auxOverlayState.set({ owner, overlay });
+    this.runAux();
+  }
+
+  private auxQuery(cursor: string | null): SavesphereQuery | null {
+    const overlay = this.auxOverlayState();
+    if (overlay === null || !this.structureReadyState()) return null;
+    const v = validateQuery(draftToRaw(applyOverlay(this.draftState(), overlay.overlay), cursor), this.queryDefs());
+    return v.ok ? v.query : null;
+  }
+
+  private runAux(): void {
+    if (this.auxOverlayState() === null || !this.port.available) return;
+    const mine = ++this.auxRequest;
+    const query = this.auxQuery(null);
+    if (query === null) {
+      this.auxState.set(IDLE_AUX);
+      return;
+    }
+    this.auxState.set({ ...IDLE_AUX, status: 'loading' });
+    this.port.evaluateQuery({ ...query, cursor: null }).then(
+      (result) => {
+        if (mine === this.auxRequest) this.auxState.set({ page: pageFromResult(result), status: 'loaded', error: null, loadingMore: false });
+      },
+      (error: unknown) => {
+        if (mine === this.auxRequest) this.auxState.set({ ...IDLE_AUX, status: 'error', error: error instanceof SaveSphereError ? error : mapSaveSphereError(error) });
+      },
+    );
+  }
+
+  async loadMoreAux(): Promise<void> {
+    const state = this.auxState();
+    const query = state.page.nextCursor === null ? null : this.auxQuery(state.page.nextCursor);
+    if (query === null || state.loadingMore) return;
+    const mine = this.auxRequest;
+    this.auxState.update((current) => ({ ...current, loadingMore: true }));
+    try {
+      const result = await this.port.evaluateQuery({ ...query, cursor: state.page.nextCursor });
+      if (mine === this.auxRequest) this.auxState.update((current) => ({ ...current, page: appendPage(current.page, result), loadingMore: false }));
+    } catch (error) {
+      if (mine === this.auxRequest) this.auxState.update((current) => ({ ...current, loadingMore: false, error: error instanceof SaveSphereError ? error : mapSaveSphereError(error) }));
     }
   }
 
@@ -516,6 +630,15 @@ export class SaveSphereViewsStore {
     const confirmed = this.confirmedState();
     if (key in confirmed) return confirmed[key] ?? null;
     return (row.values[propertyId] as StoredValue | undefined) ?? null;
+  }
+
+  /** The value this page holds for a cell outside the row itself (an edit in flight or one the Hub confirmed), or null when it holds none. */
+  localValue(itemId: string, propertyId: string): { readonly value: StoredValue | null } | null {
+    const key = cellKey(itemId, propertyId);
+    const pending = this.cellsState()[key]?.pending;
+    if (pending !== null && pending !== undefined) return pending;
+    const confirmed = this.confirmedState();
+    return key in confirmed ? { value: confirmed[key] ?? null } : null;
   }
 
   cellState(itemId: string, propertyId: string): CellField {

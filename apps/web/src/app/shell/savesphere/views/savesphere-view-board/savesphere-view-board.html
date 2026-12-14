@@ -1,0 +1,133 @@
+<div class="flex min-h-0 flex-1 flex-col" data-testid="savesphere-view-board">
+  @if (groupChoice() === null) {
+    <div class="p-3" data-testid="savesphere-board-needs-group">
+      <p class="mb-2 text-ui text-text">Choose the select or checkbox property this board is grouped by. Each of its choices becomes a column.</p>
+      <app-savesphere-kind-settings />
+    </div>
+  } @else {
+    <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1">
+      <span class="text-ui-xs text-text-muted">Drag a card to another column, or focus it and press Alt and Left or Right. "Move to" lists the columns. Arrow keys move between cards.</span>
+    </div>
+
+    <div role="status" aria-live="polite" class="sr-only" data-testid="savesphere-board-announcer">{{ announcement() }}</div>
+    @if (message(); as note) {
+      <p class="mx-3 mt-1 flex items-start gap-1.5 text-ui" [class]="note.kind === 'error' ? 'text-error' : 'text-text'" role="status" data-testid="savesphere-board-message">
+        <app-status-glyph class="mt-0.5" [kind]="note.kind === 'error' ? 'error' : 'info'" />
+        <span>{{ note.text }}</span>
+        <button type="button" class="dude-chip dude-chip-off ml-1" (click)="message.set(null)">Dismiss</button>
+      </p>
+    }
+    @if (undo(); as last) {
+      <p class="mx-3 mt-1 flex flex-wrap items-center gap-1.5 rounded-sm border border-border bg-panel-elevated px-2 py-1 text-ui text-text" role="status" data-testid="savesphere-board-undo">
+        <span>Moved <strong class="font-semibold">{{ last.title }}</strong> to <strong class="font-semibold">{{ last.toLabel }}</strong>.</span>
+        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-board-undo-button" (click)="undoMove()">Undo</button>
+        <button type="button" class="dude-chip dude-chip-off" (click)="undo.set(null)">Dismiss</button>
+      </p>
+    }
+
+    <div class="min-h-0 flex-1 overflow-auto p-2">
+      <div class="flex min-w-max items-start gap-2" data-board role="group" aria-label="Board columns">
+        @for (column of columns(); track column.id) {
+          <section
+            class="flex w-64 shrink-0 flex-col rounded-sm border bg-panel"
+            [class]="drag()?.target === column.id ? 'border-accent' : 'border-border'"
+            [attr.aria-label]="countLabel(column)"
+            [attr.data-board-column]="column.id"
+            data-testid="savesphere-board-column"
+          >
+            <h3 class="flex items-baseline gap-2 border-b border-border px-2 py-1 text-ui font-semibold text-text">
+              @if (column.dot) {
+                <span class="inline-block size-2 shrink-0 rounded-full" [class]="column.dot" aria-hidden="true"></span>
+              }
+              <span class="min-w-0 truncate" [class.italic]="column.removed">{{ column.label }}</span>
+              <span class="text-ui-xs font-normal text-text-muted" data-testid="savesphere-board-count">{{ countText(column) }}</span>
+            </h3>
+            <ul class="flex min-h-12 flex-col gap-1 p-1" [attr.aria-label]="column.label + ' cards'">
+              @for (row of column.cards; track row.item.id) {
+                <li
+                  class="relative rounded-sm border bg-panel-elevated px-2 py-1 text-ui select-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  [class]="isDragging(row) ? 'z-10 border-accent shadow-sm' : 'border-border'"
+                  [style.transform]="dragStyle(row)"
+                  [attr.tabindex]="tabbable(row) ? 0 : -1"
+                  [attr.data-board-card]="row.item.id"
+                  [attr.aria-label]="title(row) + ', ' + column.label"
+                  [attr.aria-describedby]="movable(row) ? 'savesphere-board-help' : null"
+                  data-testid="savesphere-board-card"
+                  (focusin)="tabCard.set(row.item.id)"
+                  (pointerdown)="onPointerDown($event, row, column)"
+                  (keydown)="onCardKeydown($event, row, column)"
+                >
+                  <div class="flex items-start gap-1">
+                    <app-savesphere-type-icon class="mt-0.5 text-text-muted" [icon]="iconOf(row)" />
+                    <a [routerLink]="['/savesphere', row.item.id]" [attr.tabindex]="tabbable(row) ? 0 : -1" class="min-w-0 flex-1 font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">{{ title(row) }}</a>
+                    @if (movable(row)) {
+                      <span data-drag-handle class="shrink-0 cursor-grab px-1 text-text-muted" style="touch-action: none" aria-hidden="true">&#8942;&#8942;</span>
+                    }
+                  </div>
+                  @for (cell of cells(row); track cell.id) {
+                    <p class="text-ui-xs" [class]="cell.error ? 'text-error' : 'text-text'">
+                      <span class="text-text-muted">{{ cell.label }}:</span>
+                      @if (cell.error) {
+                        <app-status-glyph kind="error" />
+                      }
+                      {{ cell.text }}
+                    </p>
+                  }
+                  @if (refusal(row); as why) {
+                    <p class="text-ui-xs text-text-muted" data-testid="savesphere-board-card-fixed">{{ why }}</p>
+                  } @else {
+                    <div class="mt-0.5">
+                      <button type="button" class="dude-chip dude-chip-off" [attr.tabindex]="tabbable(row) ? 0 : -1" [attr.aria-expanded]="menuFor() === row.item.id" [attr.aria-label]="'Move ' + title(row) + ' to another column'" data-testid="savesphere-board-move" (click)="toggleMenu(row)">Move to…</button>
+                    </div>
+                    @if (menuFor() === row.item.id) {
+                      <div class="mt-1 flex flex-wrap gap-1" role="group" [attr.aria-label]="'Move ' + title(row) + ' to'" data-testid="savesphere-board-move-menu">
+                        @for (target of targets(row, column); track target.id) {
+                          <button type="button" class="dude-chip dude-chip-off" [attr.data-target]="target.id" (click)="moveCard(row, target.key, true)">{{ target.label }}</button>
+                        }
+                      </div>
+                    }
+                  }
+                </li>
+              } @empty {
+                <li class="px-1 py-0.5 text-ui-xs text-text-muted">No cards.</li>
+              }
+            </ul>
+            @if (column.more !== 'none') {
+              <div class="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1">
+                @if (column.more === 'unloaded') {
+                  <span class="text-ui-xs text-text-muted">Not read yet.</span>
+                }
+                <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Load more cards for ' + column.label" data-testid="savesphere-board-load-more" [disabled]="store.loadingMore()" (click)="store.loadMore()">{{ store.loadingMore() ? 'Loading…' : 'Load more' }}</button>
+              </div>
+            }
+          </section>
+        }
+      </div>
+      <p id="savesphere-board-help" class="sr-only">Press Alt and Left or Right to move this card to the next column, or M for a list of columns.</p>
+    </div>
+
+    @switch (store.evalStatus()) {
+      @case ('loading') {
+        <p class="px-3 py-1 text-ui text-text-muted" role="status">Reading from your Hub…</p>
+      }
+      @case ('error') {
+        @if (store.evalError(); as error) {
+          <div class="p-3"><app-savesphere-notice [error]="error" (retry)="store.runNow()" /></div>
+        }
+      }
+      @case ('loaded') {
+        @if (store.page().rows.length === 0) {
+          <p class="px-3 py-1 text-ui text-text-muted" data-testid="savesphere-view-empty">Nothing matches this query, so every column is empty.</p>
+        }
+      }
+    }
+    <div class="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1" data-testid="savesphere-view-footer">
+      @if (store.evalStatus() === 'loaded') {
+        <span class="text-ui-xs text-text-muted" data-testid="savesphere-view-summary">{{ summary() }}</span>
+      }
+      @if (store.moreError(); as error) {
+        <span class="flex items-center gap-1 text-ui-xs text-error" role="alert"><app-status-glyph kind="error" />{{ error.message }}</span>
+      }
+    </div>
+  }
+</div>

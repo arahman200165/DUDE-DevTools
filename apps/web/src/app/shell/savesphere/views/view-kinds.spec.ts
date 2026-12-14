@@ -5,16 +5,18 @@ import { rendererFor } from './view-renderers';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 
 describe('the view-kind registry', () => {
-  it('lists only the kinds that can be drawn (table and list), and Milestone 1012 adds the rest by registering them', () => {
-    expect(selectableKinds().map((kind) => kind.kind)).toEqual(['table', 'list']);
-    expect(isRegisteredKind('board')).toBe(false);
-    expect(VIEW_KIND_REGISTRY.every((descriptor) => rendererFor(descriptor.kind) !== undefined)).toBe(true);
+  it('lists the five kinds the contract knows, each with its own renderer (Milestone 1012 registered board, calendar and gallery)', () => {
+    expect(selectableKinds().map((kind) => kind.kind)).toEqual(['table', 'list', 'board', 'calendar', 'gallery']);
+    expect(isRegisteredKind('board')).toBe(true);
+    expect(isRegisteredKind('timeline')).toBe(false);
+    expect(new Set(VIEW_KIND_REGISTRY.map((descriptor) => rendererFor(descriptor.kind))).size).toBe(5);
   });
 
   it('draws a kind it does not know as the default and says so', () => {
-    expect(effectiveKind('board')).toEqual({ kind: DEFAULT_VIEW_KIND, fallback: true });
+    expect(effectiveKind('timeline' as never)).toEqual({ kind: DEFAULT_VIEW_KIND, fallback: true });
+    expect(effectiveKind('board')).toEqual({ kind: 'board', fallback: false });
     expect(effectiveKind('list')).toEqual({ kind: 'list', fallback: false });
-    expect(rendererFor('calendar')).toBe(rendererFor(DEFAULT_VIEW_KIND));
+    expect(rendererFor('timeline' as never)).toBe(rendererFor(DEFAULT_VIEW_KIND));
     expect(rendererFor('list')).not.toBe(rendererFor('table'));
   });
 });

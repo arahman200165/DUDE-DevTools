@@ -1,0 +1,176 @@
+<div class="flex min-h-0 flex-1 flex-col" data-testid="savesphere-view-calendar">
+  @if (property() === null) {
+    <div class="p-3" data-testid="savesphere-calendar-needs-property">
+      <p class="mb-2 text-ui text-text">Choose the date property this calendar places items by.</p>
+      <app-savesphere-kind-settings />
+    </div>
+  } @else {
+    <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1">
+      <button type="button" class="dude-chip dude-chip-off" aria-label="Previous" data-testid="savesphere-calendar-prev" (click)="step(-1)">Previous</button>
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-calendar-today" (click)="goToday()">Today</button>
+      <button type="button" class="dude-chip dude-chip-off" aria-label="Next" data-testid="savesphere-calendar-next" (click)="step(1)">Next</button>
+      <span class="text-ui font-semibold text-text" role="status" aria-live="polite" data-testid="savesphere-calendar-title">{{ title() }}</span>
+      <span class="ml-auto flex items-center gap-1" role="group" aria-label="Layout">
+        <button type="button" class="dude-chip" [class]="mode() === 'month' ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="mode() === 'month'" data-testid="savesphere-calendar-month" (click)="setMode('month')">Month</button>
+        <button type="button" class="dude-chip" [class]="mode() === 'week' ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="mode() === 'week'" data-testid="savesphere-calendar-week" (click)="setMode('week')">Week</button>
+      </span>
+    </div>
+    <p class="px-3 pt-1 text-ui-xs text-text-muted">Placed by {{ property()!.label }}. Drag an item to another day, or press Alt and an arrow key on it (a day with Left or Right, a week with Up or Down). "Change date" picks a day.</p>
+
+    @if (message(); as note) {
+      <p class="mx-3 mt-1 flex items-start gap-1.5 text-ui" [class]="note.kind === 'error' ? 'text-error' : 'text-text'" role="status" data-testid="savesphere-calendar-message">
+        <app-status-glyph class="mt-0.5" [kind]="note.kind === 'error' ? 'error' : 'info'" />
+        <span>{{ note.text }}</span>
+        <button type="button" class="dude-chip dude-chip-off ml-1" (click)="message.set(null)">Dismiss</button>
+      </p>
+    }
+    @if (changing(); as row) {
+      <form class="mx-3 mt-1 flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel-elevated px-2 py-1" role="group" aria-label="Change date" data-testid="savesphere-calendar-change" (submit)="$event.preventDefault(); submitChange(dateBox)">
+        <label for="savesphere-calendar-change-date" class="text-ui text-text">New day for <strong class="font-semibold">{{ rowTitle(row) }}</strong></label>
+        <input #dateBox id="savesphere-calendar-change-date" type="date" class="dude-input" [value]="changeDefault(row)" data-testid="savesphere-calendar-change-input" />
+        <button type="submit" class="dude-chip dude-chip-on" data-testid="savesphere-calendar-change-apply">Move</button>
+        <button type="button" class="dude-chip dude-chip-off" (click)="changing.set(null)">Cancel</button>
+      </form>
+    }
+
+    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2 lg:flex-row">
+      <div class="min-w-0 flex-1">
+        <div role="grid" class="min-w-168 rounded-sm border border-border" [attr.aria-label]="'Calendar, ' + title()" [attr.aria-colcount]="7" data-testid="savesphere-calendar-grid">
+          <div role="row" class="grid grid-cols-7 border-b border-border bg-panel">
+            @for (name of weekdays; track $index) {
+              <div role="columnheader" class="px-2 py-1 text-ui-xs font-semibold text-text" [attr.aria-label]="weekdaysLong[$index]">{{ name }}</div>
+            }
+          </div>
+          @for (week of weeks(); track week[0].day) {
+            <div role="row" class="grid grid-cols-7">
+              @for (cell of week; track cell.day) {
+                <div
+                  role="gridcell"
+                  class="relative min-h-20 min-w-0 border-b border-r border-border p-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent"
+                  [class]="drag()?.target === cell.day ? 'bg-panel-elevated ring-1 ring-inset ring-accent' : cell.outside ? 'bg-panel' : ''"
+                  [attr.aria-label]="cellLabel(cell)"
+                  [attr.aria-current]="cell.today ? 'date' : null"
+                  [attr.data-day]="cell.day"
+                  [attr.tabindex]="tabDay() === cell.day ? 0 : -1"
+                  data-testid="savesphere-calendar-cell"
+                  (focus)="focusDay.set(cell.day)"
+                  (keydown)="onCellKeydown($event, cell)"
+                >
+                  <div class="flex items-center justify-between">
+                    <span class="text-ui-xs" [class]="cell.today ? 'rounded-sm bg-accent px-1 font-semibold text-on-accent' : cell.outside ? 'text-text-muted' : 'text-text'" aria-hidden="true">{{ dayText(cell.day) }}</span>
+                  </div>
+                  <ul class="mt-0.5 space-y-0.5" [attr.aria-label]="'Items on ' + cell.day">
+                    @for (entry of cell.shown; track entry.id) {
+                      <ng-container *ngTemplateOutlet="itemTpl; context: { $implicit: entry, day: cell.day }" />
+                    }
+                  </ul>
+                  @if (cell.more > 0) {
+                    <button type="button" class="mt-0.5 text-ui-xs text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-expanded]="openDay() === cell.day" [attr.aria-label]="cell.more + ' more items on ' + cell.day" data-testid="savesphere-calendar-more" (click)="toggleDay(cell.day)">+{{ cell.more }} more</button>
+                  }
+                  @if (openDay() === cell.day) {
+                    <div class="absolute left-0 top-full z-20 mt-0.5 w-64 max-w-full rounded-sm border border-border bg-panel-elevated p-1 shadow-sm" role="dialog" [attr.aria-label]="'All items on ' + cell.day" data-testid="savesphere-calendar-popover">
+                      <div class="mb-1 flex items-center justify-between">
+                        <span class="text-ui-xs font-semibold text-text">{{ cell.entries.length }} items on {{ cell.day }}</span>
+                        <button type="button" class="dude-chip dude-chip-off" (click)="openDay.set(null)">Close</button>
+                      </div>
+                      <ul class="space-y-0.5">
+                        @for (entry of cell.entries; track entry.id) {
+                          <ng-container *ngTemplateOutlet="itemTpl; context: { $implicit: entry, day: cell.day }" />
+                        }
+                      </ul>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+        @if (store.page().nextCursor !== null) {
+          <p class="mt-1 flex flex-wrap items-center gap-2 text-ui-xs text-text-muted" data-testid="savesphere-calendar-more-rows">
+            More items in this range have not been read yet.
+            <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-load-more" [disabled]="store.loadingMore()" (click)="store.loadMore()">{{ store.loadingMore() ? 'Loading…' : 'Load more' }}</button>
+          </p>
+        }
+      </div>
+
+      <aside class="w-full shrink-0 rounded-sm border border-border bg-panel lg:w-60" aria-label="Unscheduled items" data-testid="savesphere-calendar-unscheduled">
+        <h3 class="border-b border-border px-2 py-1 text-ui font-semibold text-text">Unscheduled <span class="text-ui-xs font-normal text-text-muted">{{ unscheduled().length }}{{ store.aux().page.nextCursor !== null ? ' so far' : '' }}</span></h3>
+        @switch (store.aux().status) {
+          @case ('loading') {
+            <p class="p-2 text-ui-xs text-text-muted" role="status">Reading from your Hub…</p>
+          }
+          @case ('error') {
+            <p class="p-2 text-ui-xs text-error" role="alert">The unscheduled items could not be read. <button type="button" class="dude-chip dude-chip-off" (click)="store.runNow()">Retry</button></p>
+          }
+        }
+        <ul class="space-y-0.5 p-1">
+          @for (row of unscheduled(); track row.item.id) {
+            <ng-container *ngTemplateOutlet="itemTpl; context: { $implicit: { item: row, id: row.item.id, title: rowTitle(row), time: null }, day: null }" />
+          } @empty {
+            @if (store.aux().status === 'loaded') {
+              <li class="px-1 py-0.5 text-ui-xs text-text-muted">Every item has a date.</li>
+            }
+          }
+        </ul>
+        @if (store.aux().page.nextCursor !== null) {
+          <div class="border-t border-border px-2 py-1">
+            <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-calendar-unscheduled-more" [disabled]="store.aux().loadingMore" (click)="store.loadMoreAux()">{{ store.aux().loadingMore ? 'Loading…' : 'Load more' }}</button>
+          </div>
+        }
+      </aside>
+    </div>
+
+    @switch (store.evalStatus()) {
+      @case ('loading') {
+        <p class="px-3 py-1 text-ui text-text-muted" role="status">Reading from your Hub…</p>
+      }
+      @case ('error') {
+        @if (store.evalError(); as error) {
+          <div class="p-3"><app-savesphere-notice [error]="error" (retry)="store.runNow()" /></div>
+        }
+      }
+      @case ('loaded') {
+        @if (store.page().rows.length === 0) {
+          <p class="px-3 py-1 text-ui text-text-muted" data-testid="savesphere-view-empty">Nothing is dated in this {{ mode() }}.</p>
+        }
+      }
+    }
+    <div class="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1" data-testid="savesphere-view-footer">
+      @if (store.evalStatus() === 'loaded') {
+        <span class="text-ui-xs text-text-muted" data-testid="savesphere-view-summary">{{ summary() }}</span>
+      }
+      @if (store.moreError(); as error) {
+        <span class="flex items-center gap-1 text-ui-xs text-error" role="alert"><app-status-glyph kind="error" />{{ error.message }}</span>
+      }
+    </div>
+  }
+</div>
+
+<ng-template #itemTpl let-entry let-day="day">
+  <li
+    class="select-none rounded-sm border bg-panel-elevated px-1 py-0.5 text-ui-xs"
+    [class]="isDragging(entry.item) ? 'relative z-30 border-accent shadow-sm' : 'border-border'"
+    [style.transform]="dragStyle(entry.item)"
+    [attr.data-calendar-item]="entry.id"
+    data-testid="savesphere-calendar-item"
+    (pointerdown)="onPointerDown($event, entry.item, day)"
+    (keydown)="onItemKeydown($event, entry.item, day)"
+  >
+    <div class="flex items-start gap-1">
+      @if (timeOf(entry.time); as time) {
+        <span class="shrink-0 text-text-muted">{{ time }}</span>
+      }
+      <a [routerLink]="['/savesphere', entry.id]" class="min-w-0 flex-1 truncate font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.title]="entry.title">{{ entry.title }}</a>
+      @if (refusal(entry.item) === null) {
+        <span data-drag-handle class="shrink-0 cursor-grab text-text-muted" style="touch-action: none" aria-hidden="true">&#8942;</span>
+        <button type="button" class="shrink-0 rounded-sm px-1 text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-label]="'Change date of ' + entry.title" data-testid="savesphere-calendar-change-date" (click)="startChange(entry.item)">Date…</button>
+      }
+    </div>
+    @for (cell of cells(entry.item); track cell.id) {
+      <p [class]="cell.error ? 'text-error' : 'text-text-muted'">{{ cell.label }}: {{ cell.text }}</p>
+    }
+    @if (refusal(entry.item); as why) {
+      <p class="text-text-muted">{{ why }}</p>
+    }
+  </li>
+</ng-template>
