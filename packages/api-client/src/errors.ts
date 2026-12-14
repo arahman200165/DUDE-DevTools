@@ -1,7 +1,8 @@
 /** Thrown for non-2xx responses carrying a hub ErrorEnvelope. */
 export class HubApiError extends Error {
   /** `reason` is the SaveSphere reason a `/api/v1/savesphere/*` error carries next to its code (`update-too-large`, `revision-conflict`, `vault-type`, ...); absent elsewhere. */
-  constructor(readonly status: number, readonly code: string, message: string, readonly reason?: string) {
+  /** `issues` is the closed list of problems a `400 invalid-query` of the views routes carries beside its envelope (`SaveSphereQueryIssue`: code, path, message); absent elsewhere. */
+  constructor(readonly status: number, readonly code: string, message: string, readonly reason?: string, readonly issues?: ReadonlyArray<{ code: string; path: string; message: string }>) {
     super(message);
     this.name = 'HubApiError';
   }

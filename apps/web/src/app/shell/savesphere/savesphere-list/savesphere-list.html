@@ -11,7 +11,8 @@
         @if (store.canOpenVault) {
           <a routerLink="/savesphere/vault" class="dude-chip dude-chip-off" data-testid="savesphere-open-vault">Vault</a>
         }
-        <button type="button" class="dude-chip" [class]="typesOpen() ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-open-types" [attr.aria-pressed]="typesOpen()" (click)="typesOpen.set(!typesOpen())">Types</button>
+        <button type="button" class="dude-chip" [class]="typesOpen() ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-open-types" [attr.aria-pressed]="typesOpen()" (click)="typesOpen.set(!typesOpen()); viewsOpen.set(false)">Types</button>
+        <button type="button" class="dude-chip" [class]="viewsOpen() ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-open-views" [attr.aria-pressed]="viewsOpen()" (click)="viewsOpen.set(!viewsOpen()); typesOpen.set(false)">Views</button>
         <button
           type="button"
           class="rounded-sm bg-accent px-2 py-1 text-ui font-semibold text-on-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
@@ -49,6 +50,16 @@
         <p class="p-3 text-ui text-text-muted" role="status">Loading types…</p>
       } @error {
         <p class="p-3 text-ui text-error" role="alert">The types page could not be loaded. Reload the page and try again.</p>
+      }
+    </div>
+  } @else if (viewsOpen()) {
+    <div class="min-h-0 flex-1">
+      @defer (on immediate) {
+        <app-savesphere-views-page (closed)="viewsOpen.set(false)" />
+      } @loading {
+        <p class="p-3 text-ui text-text-muted" role="status">Loading views…</p>
+      } @error {
+        <p class="p-3 text-ui text-error" role="alert">The views page could not be loaded. Reload the page and try again.</p>
       }
     </div>
   } @else {

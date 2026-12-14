@@ -135,6 +135,8 @@ export const SAVESPHERE_ERROR_REASONS = [
   // The structure routes (32-SS5, Milestone 1007, PD-243 to PD-245; the same set is `SAVESPHERE_STRUCTURE_ERROR_REASONS`): a name in use, a built-in that cannot change, a type that still has items, a config or formula that does not fit,
   // a kind change that must be previewed, a property the item's type does not have, a write to a computed property, a value the validator refused.
   'name-taken', 'builtin-protected', 'type-has-items', 'invalid-config', 'invalid-formula', 'kind-change-requires-preview', 'unknown-property', 'computed-property', 'invalid-value',
+  // The views routes (32-SS5, Milestone 1011, PD-246): a query that did not validate (the closed `issues` ride beside the envelope).
+  'invalid-query',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 

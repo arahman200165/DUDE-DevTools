@@ -1,0 +1,188 @@
+<div class="flex flex-wrap items-center gap-1" role="group" [attr.aria-label]="label()" [attr.aria-describedby]="problems().length > 0 ? errorId : null" data-testid="savesphere-condition">
+  <select class="dude-input max-w-48" [attr.aria-label]="label() + ': field'" data-testid="savesphere-condition-field" (change)="onField($event)">
+    @if (stale()) {
+      <option [value]="fieldKey()" selected>Removed property</option>
+    }
+    <optgroup label="Item">
+      @for (field of itemFields; track field.key) {
+        <option [value]="field.key" [selected]="fieldKey() === field.key">{{ field.label }}</option>
+      }
+    </optgroup>
+    @if (choices().length > 0) {
+      <optgroup label="Properties">
+        @for (choice of choices(); track choice.id) {
+          <option [value]="'property:' + choice.id" [selected]="fieldKey() === 'property:' + choice.id">{{ choice.label }}</option>
+        }
+      </optgroup>
+    }
+  </select>
+
+  @if (isFlag()) {
+    <select class="dude-input" [attr.aria-label]="label() + ': flag'" (change)="onFlag($event)">
+      @for (flag of flags; track flag.value) {
+        <option [value]="flag.value" [selected]="fieldKey() === 'flag:' + flag.value">{{ flag.label }}</option>
+      }
+    </select>
+    <select class="dude-input" [attr.aria-label]="label() + ': value'" data-testid="savesphere-condition-flag-value" (change)="onFlagValue($event)">
+      <option value="true" [selected]="boolValue()">is yes</option>
+      <option value="false" [selected]="!boolValue()">is no</option>
+    </select>
+  } @else if (isInbox()) {
+    <select class="dude-input" [attr.aria-label]="label() + ': inbox state'" (change)="onInbox($event)">
+      @for (state of inboxStates; track state.value) {
+        <option [value]="state.value" [selected]="raw()['state'] === state.value">{{ state.label }}</option>
+      }
+    </select>
+  } @else {
+    <select class="dude-input" [attr.aria-label]="label() + ': operator'" data-testid="savesphere-condition-operator" [disabled]="operators().length === 0" (change)="onOperator($event)">
+      @for (operator of operators(); track operator.value) {
+        <option [value]="operator.value" [selected]="op() === operator.value">{{ operator.label }}</option>
+      }
+    </select>
+
+    @switch (operand()) {
+      @case ('text') {
+        <input type="text" class="dude-input min-w-32" autocomplete="off" maxlength="200" [attr.aria-label]="label() + ': value'" data-testid="savesphere-condition-text" [value]="value()" (change)="onText($event)" />
+      }
+      @case ('number') {
+        <input type="text" inputmode="decimal" class="dude-input w-24" autocomplete="off" [attr.aria-label]="label() + ': number'" data-testid="savesphere-condition-number" [value]="value()" (change)="onNumber('value', $event)" />
+      }
+      @case ('number-range') {
+        <input type="text" inputmode="decimal" class="dude-input w-24" autocomplete="off" [attr.aria-label]="label() + ': from'" [value]="from()" (change)="onNumber('from', $event)" />
+        <span class="text-ui-xs text-text-muted">and</span>
+        <input type="text" inputmode="decimal" class="dude-input w-24" autocomplete="off" [attr.aria-label]="label() + ': to'" [value]="to()" (change)="onNumber('to', $event)" />
+      }
+      @case ('bool') {
+        <select class="dude-input" [attr.aria-label]="label() + ': value'" (change)="onBool($event)">
+          <option value="true" [selected]="boolValue()">checked</option>
+          <option value="false" [selected]="!boolValue()">not checked</option>
+        </select>
+      }
+      @case ('date') {
+        <input type="date" class="dude-input" [attr.aria-label]="label() + ': date'" data-testid="savesphere-condition-date" [value]="value()" (change)="onDate('value', $event)" />
+      }
+      @case ('date-range') {
+        <input type="date" class="dude-input" [attr.aria-label]="label() + ': from date'" [value]="from()" (change)="onDate('from', $event)" />
+        <span class="text-ui-xs text-text-muted">and</span>
+        <input type="date" class="dude-input" [attr.aria-label]="label() + ': to date'" [value]="to()" (change)="onDate('to', $event)" />
+      }
+      @case ('relative') {
+        <select class="dude-input" [attr.aria-label]="label() + ': relative date'" (change)="onRelative($event)">
+          @for (rel of relatives; track rel.value) {
+            <option [value]="rel.value" [selected]="relative() === rel.value">{{ rel.label }}</option>
+          }
+        </select>
+        @if (takesDays()) {
+          <input type="text" inputmode="numeric" class="dude-input w-16" autocomplete="off" [attr.aria-label]="label() + ': days'" [value]="days()" (change)="onDays($event)" />
+          <span class="text-ui-xs text-text-muted">days</span>
+        }
+      }
+      @case ('option') {
+        <select class="dude-input" [attr.aria-label]="label() + ': option'" data-testid="savesphere-condition-option" (change)="onOption($event)">
+          <option value="" [selected]="value() === ''">Choose an option</option>
+          @for (option of options(); track option.id) {
+            <option [value]="option.id" [selected]="value() === option.id">{{ option.name }}</option>
+          }
+        </select>
+      }
+      @case ('options') {
+        <fieldset class="flex flex-wrap items-center gap-1">
+          <legend class="sr-only">{{ label() }}: options</legend>
+          @for (option of options(); track option.id) {
+            <label class="flex items-center gap-1 text-ui-xs text-text">
+              <input type="checkbox" [checked]="values().includes(option.id)" (change)="toggleValue(option.id, $any($event.target).checked)" />
+              <span>{{ option.name }}</span>
+            </label>
+          } @empty {
+            <span class="text-ui-xs text-text-muted">This property has no options.</span>
+          }
+        </fieldset>
+      }
+      @case ('tag') {
+        <input type="text" class="dude-input min-w-32" autocomplete="off" [attr.list]="tagsListId" [attr.aria-label]="label() + ': tag'" [value]="value()" (change)="onTag($event)" />
+      }
+      @case ('tags') {
+        <input type="text" class="dude-input min-w-48" autocomplete="off" [attr.list]="tagsListId" placeholder="tag, tag, tag" [attr.aria-label]="label() + ': tags, separated by commas'" [value]="valuesText()" (change)="onTags($event)" />
+      }
+      @case ('collections') {
+        <fieldset class="flex max-h-24 flex-col gap-0.5 overflow-y-auto">
+          <legend class="sr-only">{{ label() }}: notebooks and collections</legend>
+          @for (collection of collections(); track collection.id) {
+            <label class="flex items-center gap-1 text-ui-xs text-text">
+              <input type="checkbox" [checked]="values().includes(collection.id)" (change)="toggleValue(collection.id, $any($event.target).checked)" />
+              <span>{{ collection.path }}</span>
+            </label>
+          } @empty {
+            <span class="text-ui-xs text-text-muted">No notebooks or collections yet.</span>
+          }
+        </fieldset>
+      }
+      @case ('base-kinds') {
+        <fieldset class="flex flex-wrap items-center gap-1">
+          <legend class="sr-only">{{ label() }}: kinds</legend>
+          @for (kind of baseKinds; track kind.value) {
+            <label class="flex items-center gap-1 text-ui-xs text-text">
+              <input type="checkbox" [checked]="values().includes(kind.value)" (change)="toggleValue(kind.value, $any($event.target).checked)" />
+              <span>{{ kind.label }}</span>
+            </label>
+          }
+        </fieldset>
+      }
+      @case ('types') {
+        <fieldset class="flex flex-wrap items-center gap-1">
+          <legend class="sr-only">{{ label() }}: types</legend>
+          @for (type of types(); track type.id) {
+            <label class="flex items-center gap-1 text-ui-xs text-text">
+              <input type="checkbox" [checked]="values().includes(type.id)" (change)="toggleValue(type.id, $any($event.target).checked)" />
+              <span>{{ type.name }}</span>
+            </label>
+          }
+        </fieldset>
+      }
+      @case ('item') {
+        <ul class="flex flex-wrap gap-1" [attr.aria-label]="label() + ': item'">
+          @for (id of itemIds(); track id) {
+            <li class="flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs text-text">
+              <span>{{ itemName(id) }}</span>
+              <button type="button" class="text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-label]="'Remove ' + itemName(id)" (click)="removeItem(id)">&times;</button>
+            </li>
+          }
+        </ul>
+        @if (pickerOpen()) {
+          <app-savesphere-relation-picker [targetTypeId]="targetTypeId()" [excludeIds]="itemIds()" [count]="0" (picked)="onPicked($event)" (closed)="pickerOpen.set(false)" />
+        } @else {
+          <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-condition-pick-item" (click)="pickerOpen.set(true)">{{ itemIds().length === 0 ? 'Choose an item…' : 'Change…' }}</button>
+        }
+      }
+      @case ('items') {
+        <ul class="flex flex-wrap gap-1" [attr.aria-label]="label() + ': items'">
+          @for (id of itemIds(); track id) {
+            <li class="flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs text-text">
+              <span>{{ itemName(id) }}</span>
+              <button type="button" class="text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-label]="'Remove ' + itemName(id)" (click)="removeItem(id)">&times;</button>
+            </li>
+          }
+        </ul>
+        @if (pickerOpen()) {
+          <app-savesphere-relation-picker [targetTypeId]="targetTypeId()" [excludeIds]="itemIds()" [count]="itemIds().length" (picked)="onPicked($event)" (closed)="pickerOpen.set(false)" />
+        } @else {
+          <button type="button" class="dude-chip dude-chip-off" (click)="pickerOpen.set(true)">Add an item…</button>
+        }
+      }
+    }
+  }
+
+  <button type="button" class="dude-chip dude-chip-off ml-auto" [attr.aria-label]="'Remove ' + label()" data-testid="savesphere-condition-remove" (click)="removed.emit()">Remove</button>
+</div>
+<datalist [id]="tagsListId">
+  @for (tag of tags(); track tag.id) {
+    <option [value]="tag.name"></option>
+  }
+</datalist>
+@if (problems().length > 0) {
+  <ul [id]="errorId" class="mt-0.5 space-y-0.5 text-ui-xs text-error" data-testid="savesphere-condition-problems">
+    @for (problem of problems(); track $index) {
+      <li>{{ problem }}</li>
+    }
+  </ul>
+}

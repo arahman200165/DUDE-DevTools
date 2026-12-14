@@ -1,0 +1,213 @@
+<div class="space-y-3 px-3 py-2" data-testid="savesphere-query-builder">
+  <div role="status" aria-live="polite" class="min-h-4">
+    @if (refusal(); as text) {
+      <p class="text-ui-xs text-error" data-testid="savesphere-builder-refusal">{{ text }}</p>
+    }
+  </div>
+
+  <fieldset class="flex flex-wrap items-center gap-2">
+    <legend class="mb-1 text-ui font-semibold text-text">Source</legend>
+    <select class="dude-input" aria-label="Where to read items from" data-testid="savesphere-source-kind" (change)="onSourceKind($event)">
+      @for (kind of sourceKinds; track kind.value) {
+        <option [value]="kind.value" [selected]="draft().source.kind === kind.value">{{ kind.label }}</option>
+      }
+    </select>
+    @switch (draft().source.kind) {
+      @case ('type') {
+        <select class="dude-input max-w-64" aria-label="Type" data-testid="savesphere-source-id" (change)="onSourceId($event)">
+          <option value="" [selected]="draft().source.id === undefined">Choose a type</option>
+          @for (type of types(); track type.id) {
+            <option [value]="type.id" [selected]="draft().source.id === type.id">{{ type.name }}</option>
+          }
+        </select>
+      }
+      @case ('notebook') {
+        <select class="dude-input max-w-64" aria-label="Notebook" data-testid="savesphere-source-id" (change)="onSourceId($event)">
+          <option value="" [selected]="draft().source.id === undefined">Choose a notebook</option>
+          @for (notebook of notebooks(); track notebook.id) {
+            <option [value]="notebook.id" [selected]="draft().source.id === notebook.id">{{ notebook.path }}</option>
+          }
+        </select>
+      }
+      @case ('collection') {
+        <select class="dude-input max-w-64" aria-label="Collection" data-testid="savesphere-source-id" (change)="onSourceId($event)">
+          <option value="" [selected]="draft().source.id === undefined">Choose a collection</option>
+          @for (collection of collections(); track collection.id) {
+            <option [value]="collection.id" [selected]="draft().source.id === collection.id">{{ collection.path }}</option>
+          }
+        </select>
+      }
+    }
+  </fieldset>
+
+  <section aria-labelledby="savesphere-builder-filters">
+    <div class="mb-1 flex flex-wrap items-center gap-2">
+      <h3 id="savesphere-builder-filters" class="text-ui font-semibold text-text">Filters</h3>
+      <span class="text-ui-xs text-text-muted">Groups are combined with AND. {{ draft().filters.length }} of {{ limits.groups }} groups.</span>
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-add-group" [disabled]="!canAddGroup()" (click)="addGroup()">Add filter group</button>
+    </div>
+    @for (group of draft().filters; track $index; let gi = $index) {
+      <div class="mb-2 rounded-sm border border-border bg-panel p-2" role="group" [attr.aria-label]="'Filter group ' + (gi + 1)" data-testid="savesphere-filter-group">
+        <div class="mb-1 flex flex-wrap items-center gap-2">
+          <span class="text-ui-xs font-semibold text-text">Group {{ gi + 1 }}</span>
+          <select class="dude-input" [attr.aria-label]="'Filter group ' + (gi + 1) + ': how its conditions combine'" data-testid="savesphere-group-mode" (change)="onMode(gi, $event)">
+            <option value="and" [selected]="group.mode !== 'or'">Match all conditions (AND)</option>
+            <option value="or" [selected]="group.mode === 'or'">Match any condition (OR)</option>
+          </select>
+          <button type="button" class="dude-chip dude-chip-off ml-auto" [attr.aria-label]="'Remove filter group ' + (gi + 1)" (click)="removeGroup(gi)">Remove group</button>
+        </div>
+        <ul class="space-y-1">
+          @for (condition of group.conditions; track $index; let ci = $index) {
+            <li>
+              <app-savesphere-condition-row
+                [condition]="condition"
+                [choices]="choices()"
+                [issues]="conditionIssues(gi, ci)"
+                [label]="'Filter group ' + (gi + 1) + ', condition ' + (ci + 1)"
+                (changed)="onCondition(gi, ci, $event)"
+                (removed)="onRemoveCondition(gi, ci)"
+              />
+            </li>
+          } @empty {
+            <li class="text-ui-xs text-text-muted">No conditions: everything matches.</li>
+          }
+        </ul>
+        <div class="mt-1 flex items-center gap-2">
+          <select class="dude-input max-w-48" [attr.aria-label]="'Add a condition to filter group ' + (gi + 1)" data-testid="savesphere-add-condition" [disabled]="!canAddCondition(gi)" (change)="onAddCondition(gi, $event)">
+            <option value="">Add a condition…</option>
+            <option value="tags">Tags</option>
+            <option value="collections">Notebook or collection</option>
+            <option value="date:created">Created</option>
+            <option value="date:updated">Updated</option>
+            <option value="date:trashed">Moved to the trash</option>
+            <option value="type">Type</option>
+            <option value="links">Links</option>
+            <option value="inbox">Inbox state</option>
+            <option value="flag:pinned">Pinned</option>
+            <option value="flag:archived">Archived</option>
+            <option value="flag:trashed">In the trash</option>
+            <option value="flag:needs-review">Needs review</option>
+            @for (choice of choices(); track choice.id) {
+              <option [value]="'property:' + choice.id">{{ choice.label }}</option>
+            }
+          </select>
+          <span class="text-ui-xs text-text-muted">{{ group.conditions.length }} of {{ limits.conditions }}</span>
+        </div>
+      </div>
+    } @empty {
+      <p class="text-ui-xs text-text-muted">No filters: every item in the source is shown.</p>
+    }
+  </section>
+
+  <section aria-labelledby="savesphere-builder-sorts">
+    <div class="mb-1 flex flex-wrap items-center gap-2">
+      <h3 id="savesphere-builder-sorts" class="text-ui font-semibold text-text">Sorts</h3>
+      <span class="text-ui-xs text-text-muted">{{ draft().sorts.length }} of {{ limits.sorts }}. Items with an empty value come last.</span>
+    </div>
+    <ol class="space-y-1">
+      @for (sort of draft().sorts; track $index; let si = $index) {
+        <li>
+          <div class="flex flex-wrap items-center gap-1" role="group" [attr.aria-label]="'Sort ' + (si + 1)">
+            <span class="text-ui-xs text-text-muted">{{ si + 1 }}.</span>
+            <select class="dude-input max-w-48" [attr.aria-label]="'Sort ' + (si + 1) + ': field'" (change)="onSortKey(si, $event)">
+              @for (field of sortFields; track field.key) {
+                <option [value]="field.key" [selected]="sortKey(si) === field.key">{{ field.label }}</option>
+              }
+              @for (choice of sortChoices(); track choice.id) {
+                <option [value]="'property:' + choice.id" [selected]="sortKey(si) === 'property:' + choice.id">{{ choice.label }}</option>
+              }
+              @if (sort.by === 'property' && !sortChoices().some(c => c.id === $any(sort).propertyId)) {
+                <option [value]="sortKey(si)" selected>Removed property</option>
+              }
+            </select>
+            <select class="dude-input" [attr.aria-label]="'Sort ' + (si + 1) + ': direction'" (change)="onSortDir(si, $event)">
+              <option value="asc" [selected]="sort.dir === 'asc'">Ascending</option>
+              <option value="desc" [selected]="sort.dir === 'desc'">Descending</option>
+            </select>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="si === 0" [attr.aria-label]="'Move sort ' + (si + 1) + ' up'" (click)="moveSort(si, -1)">Up</button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="si === draft().sorts.length - 1" [attr.aria-label]="'Move sort ' + (si + 1) + ' down'" (click)="moveSort(si, 1)">Down</button>
+            <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Remove sort ' + (si + 1)" (click)="removeSort(si)">Remove</button>
+          </div>
+          @if (sortIssues(si).length > 0) {
+            <p class="text-ui-xs text-error">{{ describedIssueText(sortIssues(si)) }}</p>
+          }
+        </li>
+      }
+    </ol>
+    <select class="dude-input mt-1 max-w-48" aria-label="Add a sort" data-testid="savesphere-add-sort" [disabled]="draft().sorts.length >= limits.sorts" (change)="onAddSort($event)">
+      <option value="">Add a sort…</option>
+      @for (field of sortFields; track field.key) {
+        <option [value]="field.key">{{ field.label }}</option>
+      }
+      @for (choice of sortChoices(); track choice.id) {
+        <option [value]="'property:' + choice.id">{{ choice.label }}</option>
+      }
+    </select>
+  </section>
+
+  <fieldset class="flex flex-wrap items-center gap-2">
+    <legend class="mb-1 text-ui font-semibold text-text">Group by</legend>
+    <select class="dude-input max-w-48" aria-label="Group by property" data-testid="savesphere-group-by" (change)="onGroup($event)">
+      <option value="" [selected]="draft().group === null">No grouping</option>
+      @for (choice of groupChoices(); track choice.id) {
+        <option [value]="choice.id" [selected]="draft().group?.propertyId === choice.id">{{ choice.label }}</option>
+      }
+      @if (draft().group !== null && groupChoice() === undefined) {
+        <option [value]="draft().group!.propertyId" selected>Removed property</option>
+      }
+    </select>
+    @if (groupChoice()?.family === 'date') {
+      <select class="dude-input" aria-label="Group dates by" (change)="onBucket($event)">
+        @for (bucket of buckets; track bucket.value) {
+          <option [value]="bucket.value" [selected]="draft().group?.bucket === bucket.value">{{ bucket.label }}</option>
+        }
+      </select>
+    }
+    <span class="text-ui-xs text-text-muted">Select, checkbox, date and relation properties can group.</span>
+  </fieldset>
+
+  <section aria-labelledby="savesphere-builder-columns">
+    <div class="mb-1 flex flex-wrap items-center gap-2">
+      <h3 id="savesphere-builder-columns" class="text-ui font-semibold text-text">Properties to show</h3>
+      <span class="text-ui-xs text-text-muted">{{ columns().length }} of {{ limits.columns }}. The title is always shown.</span>
+    </div>
+    <ol class="space-y-1">
+      @for (column of columns(); track column.id; let ci = $index) {
+        <li class="flex flex-wrap items-center gap-1" data-testid="savesphere-builder-column">
+          <span class="text-ui text-text">{{ column.choice?.label ?? 'Removed property' }}</span>
+          <button type="button" class="dude-chip dude-chip-off" [disabled]="ci === 0" [attr.aria-label]="'Move ' + (column.choice?.label ?? 'removed property') + ' earlier'" (click)="moveColumn(column.id, -1)">Up</button>
+          <button type="button" class="dude-chip dude-chip-off" [disabled]="ci === columns().length - 1" [attr.aria-label]="'Move ' + (column.choice?.label ?? 'removed property') + ' later'" (click)="moveColumn(column.id, 1)">Down</button>
+          <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Hide ' + (column.choice?.label ?? 'removed property')" (click)="removeColumn(column.id)">Hide</button>
+        </li>
+      }
+    </ol>
+    <select class="dude-input mt-1 max-w-48" aria-label="Show another property" data-testid="savesphere-add-column" [disabled]="addableColumns().length === 0 || columns().length >= limits.columns" (change)="onAddColumn($event)">
+      <option value="">Show a property…</option>
+      @for (choice of addableColumns(); track choice.id) {
+        <option [value]="choice.id">{{ choice.label }}</option>
+      }
+    </select>
+  </section>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <label for="savesphere-builder-page-size" class="text-ui font-semibold text-text">Rows per page</label>
+    <input id="savesphere-builder-page-size" type="number" min="1" [max]="limits.pageMax" class="dude-input w-20" data-testid="savesphere-page-size" [value]="draft().pageSize" (change)="onPageSize($event)" />
+    <span class="text-ui-xs text-text-muted">1 to {{ limits.pageMax }}. "Load more" reads the next page.</span>
+  </div>
+
+  <section aria-labelledby="savesphere-builder-problems" role="status" aria-live="polite" data-testid="savesphere-builder-diagnostics">
+    <h3 id="savesphere-builder-problems" class="text-ui font-semibold text-text">Check</h3>
+    @if (!store.structureReady()) {
+      <p class="text-ui-xs text-text-muted">Reading your properties…</p>
+    } @else if (describedIssues().length === 0) {
+      <p class="text-ui-xs text-text-muted">The query is valid.</p>
+    } @else {
+      <p class="text-ui-xs text-error">{{ describedIssues().length }} {{ describedIssues().length === 1 ? 'problem' : 'problems' }}. The view is not run until they are fixed.</p>
+      <ul class="space-y-0.5 text-ui-xs text-error">
+        @for (issue of describedIssues(); track $index) {
+          <li><span class="font-medium">{{ issue.where }}:</span> {{ issue.text }}</li>
+        }
+      </ul>
+    }
+  </section>
+</div>

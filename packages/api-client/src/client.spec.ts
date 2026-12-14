@@ -375,6 +375,62 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('views and query evaluation (Milestone 1011)', () => {
+    const T = '2026-12-13T00:00:00.000Z';
+    const version = { revision: 1, createdAt: T, updatedAt: T, deletedAt: null, needsReview: false, conflictOf: null };
+    const view = { id: 'v1', name: 'Open', kind: 'table', source: { kind: 'all' }, query: { text: 'x' }, visibleProperties: [], pageSize: 50, position: 0, ...version };
+    const item = {
+      id: 'i1', type: 'note', title: 'N', pinned: false, archived: false, needsReview: false, trashedAt: null, purgeEligible: false, revision: 1, createdAt: T, updatedAt: T, collectionIds: [], tags: [],
+      deletedEdit: false, conflictOf: null, createdByDevice: null,
+    };
+    const result = { rows: [{ item, values: {}, computed: {} }], groups: [], nextCursor: null, plan: 'sql', volatile: false, truncated: false, queryHash: '0123456789abcdef', evaluatedAt: T };
+
+    it('builds the view routes and the two evaluation routes: method, encoded path, query and body', async () => {
+      const seen: HubRequest[] = [];
+      const bodies: unknown[] = [{ views: [view] }, { views: [view] }, view, view, view, view, { views: [view] }, result, result, result];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereListViews('t');
+      await client.saveSphereListViews('t', { includeDeleted: true });
+      await client.saveSphereGetView('t', 'v 1');
+      await client.saveSphereCreateView('t', { name: 'Open', kind: 'table' });
+      await client.saveSphereUpdateView('t', 'v1', { name: 'Renamed', basedOnRevision: 1 });
+      await client.saveSphereDeleteView('t', 'v1');
+      await client.saveSphereReorderViews('t', { orderedIds: ['v1'] });
+      await client.saveSphereEvaluateView('t', 'v1');
+      await client.saveSphereEvaluateView('t', 'v1', { cursor: 'abc', pageSize: 10 });
+      await client.saveSphereEvaluateQuery('t', { text: 'alpha', sorts: [{ by: 'relevance' }] });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/views'],
+        ['GET', '/api/v1/savesphere/views?includeDeleted=true'],
+        ['GET', '/api/v1/savesphere/views/v%201'],
+        ['POST', '/api/v1/savesphere/views'],
+        ['PATCH', '/api/v1/savesphere/views/v1'],
+        ['DELETE', '/api/v1/savesphere/views/v1'],
+        ['POST', '/api/v1/savesphere/views/reorder'],
+        ['POST', '/api/v1/savesphere/views/v1/evaluate'],
+        ['POST', '/api/v1/savesphere/views/v1/evaluate'],
+        ['POST', '/api/v1/savesphere/query/evaluate'],
+      ]);
+      expect(seen[3]).toMatchObject({ body: { name: 'Open', kind: 'table' }, headers: { authorization: 'Bearer t' } });
+      expect(seen[7]).toMatchObject({ body: {} });
+      expect(seen[8]).toMatchObject({ body: { cursor: 'abc', pageSize: 10 } });
+      expect(seen[9]).toMatchObject({ body: { text: 'alpha', sorts: [{ by: 'relevance' }] } });
+    });
+
+    it('validates what the Hub sends back and carries the closed issues of a refused query', async () => {
+      await expect(createHubClient(fake({ body: { ...result, plan: 'memory' } }), opts).saveSphereEvaluateQuery('t', {})).rejects.toBeInstanceOf(HubProtocolError);
+      await expect(createHubClient(fake({ body: { views: [{ ...view, pageSize: 0 }] } }), opts).saveSphereListViews('t')).rejects.toBeInstanceOf(HubProtocolError);
+      const issues = [{ code: 'unknown-key', path: 'filters[0].x', message: 'Unknown key "x".' }];
+      const refused = fake({ status: 400, body: { error: { code: 'invalid-request', message: 'unknown-key at filters[0].x', reason: 'invalid-query' }, issues } });
+      await expect(createHubClient(refused, opts).saveSphereEvaluateQuery('t', {})).rejects.toMatchObject({ status: 400, reason: 'invalid-query', issues });
+      const limit = fake({ status: 409, body: { error: { code: 'conflict', message: 'Too many views.', reason: 'limit-exceeded' } } });
+      const error = await createHubClient(limit, opts).saveSphereCreateView('t', { name: 'x', kind: 'list' }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HubApiError);
+      expect((error as HubApiError).issues).toBeUndefined();
+    });
+  });
+
   describe('attachments and blobs (Milestone 868)', () => {
     const sha = 'ab'.repeat(32);
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);

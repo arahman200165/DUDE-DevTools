@@ -70,3 +70,20 @@ export const PROPERTY_URL_MAX_LENGTH = 2048;
 export const PROPERTY_PASSAGE_MAX_LENGTH = 1000;
 /** Property changes one `PATCH /items/:id/properties` request carries (one per property of a type). */
 export const PROPERTY_WRITES_PER_REQUEST_MAX = PROPERTIES_PER_TYPE_MAX;
+
+/**
+ * Portable query model limits (32-SS5, Milestone 1011, PD-246). The filter-group, sort and page limits above are the PD-246 ones; these bound the rest of one query so a stored or ad hoc query is
+ * cheap to validate, compile and hash.
+ */
+/** Conditions in one filter group. */
+export const QUERY_CONDITIONS_PER_GROUP_MAX = 20;
+/** Values one condition lists (an any-of, has-any or has-all). */
+export const QUERY_VALUES_PER_CONDITION_MAX = 50;
+/** The full-text part of a query, in characters (the search limit). */
+export const QUERY_TEXT_MAX_LENGTH = 256;
+/** A text operand of a condition, in characters. */
+export const QUERY_OPERAND_TEXT_MAX_LENGTH = 200;
+/** The candidate set a computed filter or sort that is not materialized reads in memory, and the members a smart collection shows (PD-246). */
+export const QUERY_CANDIDATE_SCAN_MAX = 5000;
+/** Days a relative date condition can look ahead or back. */
+export const QUERY_RELATIVE_DAYS_MAX = 3650;

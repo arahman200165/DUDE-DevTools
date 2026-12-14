@@ -11,6 +11,7 @@ import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
 import { createPdfPageRenderer, locatePdfCanvasRoot } from '../savesphere/recognition/pdf-page-renderer.js';
 import { promoteSourceMetaJob } from '../savesphere/structure/promotion-job.js';
+import { recomputeFormulasJob } from '../savesphere/structure/recompute-job.js';
 import { createInkRecoverer } from '../savesphere/recognition/samsung/ink-recoverer.js';
 import { registerTesseractEngines } from '../savesphere/recognition/tesseract-engine.js';
 import { registerWindowsInkEngine } from '../savesphere/recognition/windows-ink-engine.js';
@@ -421,6 +422,11 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   if (saveSphere && queueRuntime) {
     queueRuntime.bindStructure(saveSphere.notes.structure.itemProperties);
     saveSphere.notes.structure.bindPromotion((typeId) => { queueRuntime.enqueue(promoteSourceMetaJob(typeId)); });
+    // 32-SS5 (Milestone 1011, PD-245): the Hub's materialized computed columns. A saved view over a deterministic formula or rollup gets a derived column backfilled by `structure.recompute-formulas`; reconcile at start
+    // creates what the saved views need, drops what none uses and rebuilds after a restore (the tables are scrubbed from backups).
+    queueRuntime.bindComputed(saveSphere.notes.structure.computed);
+    saveSphere.notes.structure.computed.bindQueue(() => { queueRuntime.enqueue(recomputeFormulasJob()); });
+    try { saveSphere.notes.structure.computed.reconcile(); } catch { /* the next view save or property change reconciles */ }
   }
   // 32-SS4 (Milestone 980): the `pdf.export-annotated` job ("Export annotated copy"); the PDF work runs in a child process of the same worker pool.
   if (saveSphere?.pdfExport) queueRuntime?.bindPdfExport(saveSphere.pdfExport);

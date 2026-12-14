@@ -43,8 +43,11 @@ export const HUB_KEPT_TABLES = [
  * `vault_primary_wrap` (Milestone 882, PD-175) is the vault data key sealed under THIS machine's key (DPAPI LocalMachine or a 0600 file): machine-bound, so it is
  * emptied in the copy (and on restore) and a restored Hub opens the vault with the recovery key, which rewraps the data key under its own machine. The wrap is a
  * whole table, not a column of the header, because this scrub empties whole tables.
+ * `computed_columns`, `computed_values` and `computed_dirty` (32-SS5, Milestone 1011, migration 0029, PD-245) are DERIVED, like the FTS indexes: the Hub's materialized formula and rollup columns and the
+ * maintenance queue that keeps them current. They are never canonical, never synced and never in the change feed, so a backup carries none of them and a restored Hub finds every needed column missing
+ * (`reconcile` at start) and backfills it again; a view evaluates by candidate scan until then.
  */
-export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill'] as const;
+export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty'] as const;
 
 /**
  * `savesphere.db` tables kept as is. Each content table added by a later milestone is classified here or above, never silently.

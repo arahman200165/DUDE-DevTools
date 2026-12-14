@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SaveSphereActor } from '../context.js';
+import { createItemsService } from '../items-service.js';
 import { createStructureServices } from './index.js';
 import { OWNER as VAULT_OWNER, openVaultFixture } from '../vault/vault-fixture.js';
 import { DEVICE_A, DEVICE_B, fail, openStructureFixture } from './structure-fixture.js';
@@ -182,7 +183,7 @@ describe('item property writes', () => {
   it('answers a vault item (and any unknown item) with not-found, and a vault item is never indexed', () => {
     const vault = openVaultFixture();
     try {
-      const structure = createStructureServices(vault.ctx);
+      const structure = createStructureServices(vault.ctx, { items: createItemsService(vault.ctx, { docs: () => undefined }) });
       const created = vault.vault.create(vault.caller());
       expect(created.status.state).toBe('unlocked');
       const secret = vault.vault.createItem(VAULT_OWNER, { type: 'secure-note', title: 'Wifi', fields: { body: 'router: tulip-8841' } });

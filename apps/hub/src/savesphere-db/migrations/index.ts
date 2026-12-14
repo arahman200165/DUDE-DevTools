@@ -27,6 +27,7 @@ import { saveSphereMigration0025 } from './0025-import-graph.js';
 import { saveSphereMigration0026 } from './0026-document-kinds.js';
 import { saveSphereMigration0027 } from './0027-annotation-layers-recognition.js';
 import { saveSphereMigration0028 } from './0028-structure.js';
+import { saveSphereMigration0029 } from './0029-computed-values.js';
 
 /** The `savesphere.db` sequence. Append only; never edit a shipped migration. Independent of `HUB_MIGRATIONS`. */
 export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
@@ -58,4 +59,5 @@ export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
   saveSphereMigration0026,
   saveSphereMigration0027,
   saveSphereMigration0028,
+  saveSphereMigration0029,
 ];

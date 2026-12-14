@@ -22,6 +22,7 @@ import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereTagsPanel } from '../savesphere-tags-panel/savesphere-tags-panel';
 import { SaveSphereTypePicker } from '../types/savesphere-type-picker/savesphere-type-picker';
 import { SaveSphereTypesPage } from '../types/savesphere-types-page/savesphere-types-page';
+import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-views-page';
 
 /**
  * `/savesphere` -- the SaveSphere list (shell exception #15, `shell/AGENTS.md`): the library, archived and trash views, the filter bar (type, tag, collection,
@@ -32,7 +33,7 @@ import { SaveSphereTypesPage } from '../types/savesphere-types-page/savesphere-t
  */
 @Component({
   selector: 'app-savesphere-list',
-  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage],
+  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage],
   templateUrl: './savesphere-list.html',
 })
 export class SaveSphereList {
@@ -48,6 +49,8 @@ export class SaveSphereList {
   protected readonly creating = signal(false);
   /** The Types page (32-SS5, Milestone 1009) replaces the list while open; it is a deferred, lazy chunk. */
   protected readonly typesOpen = signal(false);
+  /** The Views workspace (32-SS5, Milestone 1011) replaces the list while open; it is a deferred, lazy chunk. */
+  protected readonly viewsOpen = signal(false);
   /** The Notebooks and tags rail; open by default, collapsible so the list can use the whole width. */
   protected readonly railOpen = signal(true);
   private readonly region = viewChild<ElementRef<HTMLElement>>('region');

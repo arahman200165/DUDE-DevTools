@@ -1,0 +1,128 @@
+<div class="flex min-h-0 flex-1 flex-col" data-testid="savesphere-view-table">
+  <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1">
+    <button type="button" class="dude-chip" [class]="columnsOpen() ? 'dude-chip-on' : 'dude-chip-off'" aria-controls="savesphere-table-columns" [attr.aria-expanded]="columnsOpen()" data-testid="savesphere-table-columns-toggle" (click)="columnsOpen.set(!columnsOpen())">Columns</button>
+    <span class="text-ui-xs text-text-muted">Enter or F2 edits a cell, Escape cancels. On a header: Enter sorts (Shift adds a sort), Alt and Left or Right moves the column, Ctrl and Left or Right resizes it.</span>
+    <span role="status" aria-live="polite" class="text-ui-xs text-error" data-testid="savesphere-table-refusal">{{ refusal() }}</span>
+  </div>
+  @if (columnsOpen()) {
+    <div id="savesphere-table-columns" class="border-b border-border bg-panel px-3 py-2" data-testid="savesphere-table-columns">
+      <ol class="space-y-1" aria-label="Shown columns">
+        <li class="text-ui-xs text-text-muted">Title (always first)</li>
+        @for (column of shownColumns(); track column.id; let i = $index) {
+          <li class="flex flex-wrap items-center gap-1">
+            <span class="text-ui text-text">{{ column.label }}</span>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="i === 0" [attr.aria-label]="'Move ' + column.label + ' earlier'" (click)="move(column.id, -1)">Left</button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="i === shownColumns().length - 1" [attr.aria-label]="'Move ' + column.label + ' later'" (click)="move(column.id, 1)">Right</button>
+            <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Hide ' + column.label" (click)="hide(column.id)">Hide</button>
+          </li>
+        }
+      </ol>
+      <select class="dude-input mt-1 max-w-48" aria-label="Show another column" [disabled]="hiddenChoices().length === 0" (change)="show($event)">
+        <option value="">Show a column…</option>
+        @for (choice of hiddenChoices(); track choice.id) {
+          <option [value]="choice.id">{{ choice.label }}</option>
+        }
+      </select>
+      <p class="mt-1 text-ui-xs text-text-muted">The order and which columns show are saved with the view ({{ limitText }}).</p>
+    </div>
+  }
+
+  <div class="min-h-0 flex-1 overflow-auto" tabindex="-1">
+    <div
+      #grid
+      role="grid"
+      aria-label="Items"
+      [attr.aria-rowcount]="store.page().nextCursor === null ? flatCount() + 1 : -1"
+      [attr.aria-colcount]="columns().length"
+      [style.min-width.px]="totalWidth()"
+      (focusin)="onFocusIn($event)"
+      (keydown)="onKeydown($event)"
+    >
+      <div role="row" aria-rowindex="1" class="sticky top-0 z-10 grid border-b border-border bg-panel" [style.grid-template-columns]="template()">
+        @for (column of columns(); track column.id; let ci = $index) {
+          <div
+            role="columnheader"
+            class="relative min-w-0 select-none px-2 py-1 text-ui-xs font-semibold text-text focus:outline-none focus:ring-1 focus:ring-inset focus:ring-accent"
+            [class.cursor-pointer]="column.sortKey !== null"
+            [attr.aria-sort]="ariaSort(column)"
+            [attr.aria-colindex]="ci + 1"
+            [attr.tabindex]="tabbable(-1, ci) ? 0 : -1"
+            [attr.title]="sortTitle(column)"
+            data-row="-1"
+            [attr.data-col]="ci"
+            (click)="onHeaderClick(column, $event)"
+            (keydown)="onHeaderKeydown(column, ci, $event)"
+          >
+            <span class="flex items-center gap-1">
+              <span class="truncate">{{ column.label }}</span>
+              @if (sortGlyph(column); as glyph) {
+                <span aria-hidden="true">{{ glyph }}</span>
+              }
+              @if (rank(column); as rank) {
+                <span class="rounded-sm border border-border px-1 text-ui-xs font-normal text-text-muted" [attr.aria-label]="'sort ' + rank">{{ rank }}</span>
+              }
+            </span>
+            <span
+              role="separator"
+              aria-orientation="vertical"
+              class="absolute right-0 top-0 h-full w-1 cursor-col-resize bg-border"
+              [attr.aria-label]="'Resize ' + column.label"
+              [attr.aria-valuenow]="column.width"
+              (click)="$event.stopPropagation()"
+              (pointerdown)="startResize(column, $event)"
+              (pointermove)="moveResize($event)"
+              (pointerup)="endResize()"
+              (pointercancel)="endResize()"
+            ></span>
+          </div>
+        }
+      </div>
+
+      @for (part of body(); track $index) {
+        @if (part.section.label !== null) {
+          <div role="row" class="grid bg-panel-elevated" data-testid="savesphere-group-header">
+            <div role="gridcell" class="col-span-full border-b border-border px-2 py-1 text-ui font-semibold text-text" [attr.aria-colspan]="columns().length">
+              <span>{{ part.section.label }}</span>
+              <span class="ml-2 text-ui-xs font-normal text-text-muted">{{ countText(part.section) }}</span>
+            </div>
+          </div>
+        }
+        @for (row of part.section.rows; track row.item.id; let ri = $index) {
+          <div role="row" class="grid hover:bg-panel" [attr.aria-rowindex]="part.start + ri + 2" [style.grid-template-columns]="template()" data-testid="savesphere-view-row">
+            @for (column of columns(); track column.id; let ci = $index) {
+              <app-savesphere-table-cell [row]="row" [column]="column" [rowIndex]="part.start + ri" [colIndex]="ci" [tabbable]="tabbable(part.start + ri, ci)" />
+            }
+          </div>
+        }
+      }
+    </div>
+
+    @switch (store.evalStatus()) {
+      @case ('loading') {
+        <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-view-loading">Reading from your Hub…</p>
+      }
+      @case ('error') {
+        @if (store.evalError(); as error) {
+          <div class="p-3"><app-savesphere-notice [error]="error" (retry)="store.runNow()" /></div>
+        }
+      }
+      @case ('loaded') {
+        @if (store.page().rows.length === 0) {
+          <p class="p-3 text-ui text-text-muted" data-testid="savesphere-view-empty">Nothing matches this query.</p>
+        }
+      }
+    }
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1" data-testid="savesphere-view-footer">
+    @if (store.evalStatus() === 'loaded') {
+      <span class="text-ui-xs text-text-muted" data-testid="savesphere-view-summary">{{ summary() }}</span>
+    }
+    @if (store.canLoadMore || store.loadingMore()) {
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-load-more" [disabled]="store.loadingMore()" (click)="store.loadMore()">{{ store.loadingMore() ? 'Loading…' : 'Load more' }}</button>
+    }
+    @if (store.moreError(); as error) {
+      <span class="flex items-center gap-1 text-ui-xs text-error" role="alert"><app-status-glyph kind="error" />{{ error.message }}</span>
+    }
+  </div>
+</div>

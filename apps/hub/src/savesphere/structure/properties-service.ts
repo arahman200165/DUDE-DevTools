@@ -75,10 +75,13 @@ export interface PropertiesService {
 export interface PropertiesHooks {
   /** A definition of this type was created or renamed: a property it matches may now promote `source_meta` keys (the queue job of `promotion.ts`). Called after the commit. */
   definitionChanged?: (typeId: string) => void;
+  /** Called after a definition was created, changed, deleted or had its kind changed or undone (the materialized computed columns reconcile against the definitions, `computed-columns.ts`). Never fails the change. */
+  afterChange?: () => void;
 }
 
 export function createPropertiesService(ctx: SaveSphereContext, hooks: PropertiesHooks = {}): PropertiesService {
   const { db } = ctx;
+  const changed = (): void => { try { hooks.afterChange?.(); } catch { /* the next reconcile repairs it */ } };
 
   const requireDef = (id: string): PropertyDefRecord => {
     const def = loadDef(db, id);
@@ -170,7 +173,7 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
   }
 
   function applyKindChange(id: string, kind: PropertyDefKind, config: unknown, digest: string, actor: SaveSphereActor): KindChangeResult {
-    return commit(ctx, () => {
+    const result = commit(ctx, () => {
       const plan = planKindChange(id, kind, config);
       if (plan.digest !== digest) throw new SaveSphereError('stale-plan', 'The values changed since the preview. Preview the change again.');
       const { def } = plan;
@@ -216,10 +219,12 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
       });
       return { property: loadDef(db, id)!, total: plan.summary.total, converted: plan.summary.convertible, lossy: plan.summary.lossy, dropped: plan.summary.dropped, revisionId };
     });
+    changed();
+    return result;
   }
 
   function undoKindChange(revisionId: string, actor: SaveSphereActor): { restored: number; skipped: number } {
-    return commit(ctx, () => {
+    const result = commit(ctx, () => {
       const revision = loadStructureRevision<PropertyKindChangeLog>(ctx, revisionId, 'property-kind-change');
       if (revision.undoneAt !== null) throw new SaveSphereError('invalid', 'That change was already undone.');
       const { property, values } = revision.payload;
@@ -253,6 +258,8 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
       auditEvent(ctx, { event: 'savesphere.property-changed', actor, at, dedupeKey: `property.kind-undone:${revisionId}`, detail: { propertyId: def.id, typeId: def.typeId, fromKind: newKind, toKind: oldKind, restored, skipped } });
       return { restored, skipped };
     });
+    changed();
+    return result;
   }
 
   return {
@@ -295,6 +302,7 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
         return loadDef(db, id)!;
       });
       hooks.definitionChanged?.(created.typeId);
+      changed();
       return created;
     },
 
@@ -333,11 +341,12 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
         return { def: loadDef(db, id)!, renamed: checked.value.name !== undefined && checked.value.name !== def.name };
       });
       if (updated.renamed) hooks.definitionChanged?.(updated.def.typeId);
+      changed();
       return updated.def;
     },
 
     delete(id, actor) {
-      return commit(ctx, () => {
+      const result = commit(ctx, () => {
         const def = loadDef(db, id);
         if (def === undefined) throw new SaveSphereError('not-found', 'That property does not exist.');
         if (def.deletedAt !== null) return { property: def, brokenDependents: [] };
@@ -354,6 +363,8 @@ export function createPropertiesService(ctx: SaveSphereContext, hooks: Propertie
         auditEvent(ctx, { event: 'savesphere.property-changed', actor, at, dedupeKey: `property.deleted:${id}:${revision}`, detail: { propertyId: id, typeId: def.typeId, deleted: true, brokenDependents: broken.length } });
         return { property: loadDef(db, id)!, brokenDependents: broken };
       });
+      changed();
+      return result;
     },
 
     reorder(typeId, orderedIds, actor) {

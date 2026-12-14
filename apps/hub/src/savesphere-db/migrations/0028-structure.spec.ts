@@ -74,7 +74,7 @@ describe('savesphere.db migration 0028 structure', () => {
     first.db.prepare("INSERT INTO items(id, type, title, created_at, updated_at) VALUES('t', 'task', 'Pay rent', ?, ?)").run(T, T);
     first.close();
     const again = openReady(SAVESPHERE_MIGRATIONS, first.dir);
-    expect(getMeta(again.db, 'schema_version')).toBe('28');
+    expect(getMeta(again.db, 'schema_version')).toBe(String(SAVESPHERE_MIGRATIONS.length)); // the latest version (later migrations add on top of 28)
     expect(count(again.db, 'item_types')).toBe(9);
     expect(count(again.db, 'items')).toBe(1);
     again.close();

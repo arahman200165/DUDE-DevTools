@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createUuidv7Generator } from '@dude-devtools/savesphere';
+import type { QueryIssue } from '@dude-devtools/savesphere';
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { HubAuditEvent, HubAuditOutcome } from '@dude-devtools/contracts/hub';
@@ -82,13 +83,23 @@ export type SaveSphereErrorCode =
   | 'unknown-property'
   | 'computed-property'
   | 'invalid-value'
-  | 'stale-plan';
+  | 'stale-plan'
+  // The views and query routes (32-SS5, Milestone 1011): a query that does not validate; the closed issues travel on `InvalidQueryError`.
+  | 'invalid-query';
 
 /** A refused request. The routes map `code` to a status; the message never carries titles or content. */
 export class SaveSphereError extends Error {
   constructor(readonly code: SaveSphereErrorCode, message: string) {
     super(message);
     this.name = 'SaveSphereError';
+  }
+}
+
+/** A query (ad hoc or stored in a view) that did not validate: every problem with its closed code and path. The routes answer 400 `invalid-query` with `issues`; no value of the query is in the message. */
+export class InvalidQueryError extends SaveSphereError {
+  constructor(readonly issues: readonly QueryIssue[]) {
+    super('invalid-query', issues[0]?.message ?? 'The query is not valid.');
+    this.name = 'InvalidQueryError';
   }
 }
 

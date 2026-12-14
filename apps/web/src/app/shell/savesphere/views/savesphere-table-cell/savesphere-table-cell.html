@@ -1,0 +1,108 @@
+@if (editing()) {
+  <span [id]="labelId" class="sr-only">Editing {{ label() }}</span>
+  <app-savesphere-property-input
+    [def]="choice()!.def"
+    [value]="value()"
+    [labelId]="labelId"
+    [selfItemId]="row().item.id"
+    [invalid]="message() !== null"
+    (commit)="onCommit($event)"
+  />
+  <div class="mt-0.5 flex items-center gap-1">
+    @if (stays()) {
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-cell-done" (click)="stop()">Done</button>
+    }
+    <span class="text-ui-xs text-text-muted">Enter saves, Escape cancels.</span>
+  </div>
+} @else {
+  @switch (display().kind) {
+    @case ('text') {
+      @if (isTitle()) {
+        <a [routerLink]="['/savesphere', row().item.id]" class="block truncate font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.title]="title()" tabindex="-1">{{ title() }}</a>
+      } @else {
+        <span class="block truncate" [attr.title]="plain()">{{ plain() }}</span>
+      }
+    }
+    @case ('check') {
+      @if (notApplicable()) {
+        <span class="text-text-muted" aria-label="Not applicable to this type">&mdash;</span>
+      } @else {
+        <input type="checkbox" tabindex="-1" [attr.aria-label]="label()" data-testid="savesphere-cell-checkbox" [checked]="checked()" [disabled]="!editable() || state().status === 'saving'" (change)="onCheck($event)" />
+      }
+    }
+    @case ('chips') {
+      <ul class="flex flex-wrap gap-0.5" [attr.aria-label]="label()">
+        @for (entry of $any(display()).entries; track $index) {
+          <li class="flex items-center gap-1 rounded-sm border border-border px-1 text-ui-xs text-text" [class.border-dashed]="entry.removed">
+            @if (entry.dot) {
+              <span class="inline-block size-2 rounded-full" [class]="entry.dot" aria-hidden="true"></span>
+            }
+            <span>{{ entry.text }}</span>
+          </li>
+        }
+      </ul>
+    }
+    @case ('relation') {
+      <ul class="flex flex-wrap gap-0.5" [attr.aria-label]="label()">
+        @for (id of $any(display()).ids; track id) {
+          <li class="rounded-sm border border-border px-1 text-ui-xs" [class.border-dashed]="isDeleted(id)">
+            @if (isDeleted(id)) {
+              <span class="text-text-muted">{{ relationName(id) }}</span>
+            } @else {
+              <a [routerLink]="['/savesphere', id]" class="text-text hover:underline" tabindex="-1">{{ relationName(id) }}</a>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @case ('link') {
+      @if ($any(display()).href; as href) {
+        <a [href]="href" target="_blank" rel="noopener noreferrer" class="block truncate text-accent hover:underline" tabindex="-1">{{ $any(display()).text }}</a>
+      } @else {
+        <span class="block truncate" [attr.title]="plain()">{{ plain() }}</span>
+      }
+    }
+    @case ('error') {
+      <span class="flex items-center gap-1 text-error" data-testid="savesphere-cell-error" [attr.title]="$any(display()).message">
+        <app-status-glyph kind="error" />
+        <span class="truncate">{{ $any(display()).label }}</span>
+      </span>
+    }
+    @default {
+      @if (column().stale) {
+        <span class="text-ui-xs text-text-muted">Removed property</span>
+      } @else if (notApplicable()) {
+        <span class="text-text-muted" aria-label="Not applicable to this type">&mdash;</span>
+      } @else {
+        <span class="text-text-muted" [attr.aria-label]="'Empty ' + label()">&nbsp;</span>
+      }
+    }
+  }
+}
+<span role="status" aria-live="polite" class="block">
+  @if (message(); as text) {
+    <span class="block text-ui-xs text-error" data-testid="savesphere-cell-message">{{ text }}</span>
+  }
+  @if (state().status === 'saving') {
+    <span class="block text-ui-xs text-text-muted">Saving…</span>
+  } @else if (state().status === 'failed') {
+    <span class="block text-ui-xs text-error" data-testid="savesphere-cell-failed">{{ state().error }}</span>
+    <span class="flex items-center gap-1">
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-cell-retry" (click)="retry()">Retry</button>
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-cell-discard" (click)="discard()">Discard</button>
+    </span>
+  } @else if (state().outcome; as outcome) {
+    <span class="block text-ui-xs text-text" data-testid="savesphere-cell-outcome">
+      {{ outcome.message }}
+      @if (outcome.notKept !== null) {
+        <span>Not kept: </span><span class="font-medium">{{ outcome.notKept }}</span>
+      }
+    </span>
+    <span class="flex items-center gap-1">
+      @if (outcome.restoreValue !== null) {
+        <button type="button" class="dude-chip dude-chip-on" (click)="restore()">Use this instead</button>
+      }
+      <button type="button" class="dude-chip dude-chip-off" (click)="dismiss()">Dismiss</button>
+    </span>
+  }
+</span>

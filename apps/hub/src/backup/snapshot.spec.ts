@@ -136,3 +136,38 @@ describe('the SaveSphere snapshot and the full-text index (Milestone 869)', () =
     }
   });
 });
+
+describe('the SaveSphere snapshot and the materialized computed columns (Milestone 1011)', () => {
+  it('empties the derived columns, their values and the maintenance queue in the copy, keeps the views they came from and never touches the live columns', async () => {
+    const root = tempRoot('snap-computed');
+    roots.push(root);
+    const opened = openSaveSphereDb(hubPaths(root));
+    if (opened.status !== 'ready') throw new Error('expected ready');
+    const live = opened.store.db;
+    const stamp = '2026-12-13T00:00:00.000Z';
+    try {
+      live.prepare("INSERT INTO items(id, type, title, created_at, updated_at) VALUES('a', 'task', 'A', ?, ?)").run(stamp, stamp);
+      live.prepare("INSERT INTO views(id, name, kind, source, created_at, updated_at) VALUES('v1', 'V', 'list', '{\"kind\":\"all\"}', ?, ?)").run(stamp, stamp);
+      live.prepare("INSERT INTO computed_columns(property_id, signature, result_type, state, created_at, updated_at) VALUES('f1', ?, 'number', 'ready', ?, ?)").run('0'.repeat(64), stamp, stamp);
+      live.prepare("INSERT INTO computed_values(item_id, property_id, value_number, updated_at) VALUES('a', 'f1', 4, ?)").run(stamp);
+      live.prepare("INSERT INTO computed_dirty(item_id, property_id) VALUES('a', '')").run();
+      const snapshot = await createScrubbedSnapshotFile(live, path.join(root, 'work'), SAVESPHERE_SNAPSHOT_SPEC);
+      try {
+        const copy = new DatabaseSync(snapshot.file);
+        try {
+          for (const table of ['computed_columns', 'computed_values', 'computed_dirty']) expect(count(copy, table), table).toBe(0);
+          expect(count(copy, 'views')).toBe(1);
+          expect(count(copy, 'items')).toBe(1);
+        } finally {
+          copy.close();
+        }
+      } finally {
+        snapshot.dispose();
+      }
+      expect(count(live as unknown as DatabaseSync, 'computed_columns')).toBe(1);
+      expect(count(live as unknown as DatabaseSync, 'computed_values')).toBe(1);
+    } finally {
+      opened.store.close();
+    }
+  });
+});

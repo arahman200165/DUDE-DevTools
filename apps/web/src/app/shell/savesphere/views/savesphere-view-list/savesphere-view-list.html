@@ -1,0 +1,72 @@
+<nav aria-label="Saved views" class="py-1" data-testid="savesphere-view-list">
+  <button
+    type="button"
+    class="mx-2 mb-1 block w-full rounded-sm px-2 py-1 text-left text-ui text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+    [class]="store.activeId() === null ? 'bg-panel-elevated' : ''"
+    [attr.aria-current]="store.activeId() === null ? 'true' : null"
+    data-testid="savesphere-view-scratch"
+    (click)="store.select(null)"
+  >
+    Unsaved query
+  </button>
+  <ul>
+    @for (view of store.views(); track view.id; let first = $first; let last = $last) {
+      <li class="border-t border-border px-2 py-1" [attr.data-view-id]="view.id" [attr.aria-busy]="store.isBusy('view:' + view.id)">
+        @if (renamingId() === view.id) {
+          <label class="sr-only" [for]="'savesphere-rename-' + view.id">New name for the view</label>
+          <input
+            [id]="'savesphere-rename-' + view.id"
+            type="text"
+            class="dude-input w-full"
+            maxlength="120"
+            data-testid="savesphere-view-rename"
+            [value]="view.name"
+            (keydown)="onRenameKeydown(view.id, $event)"
+            (blur)="renamingId.set(null)"
+          />
+          <p class="text-ui-xs text-text-muted">Enter saves, Escape cancels.</p>
+        } @else {
+          <button
+            type="button"
+            class="flex w-full items-center gap-1 rounded-sm px-1 py-0.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            [class]="store.activeId() === view.id ? 'bg-panel-elevated' : ''"
+            [attr.aria-current]="store.activeId() === view.id ? 'true' : null"
+            data-testid="savesphere-view-open"
+            (click)="store.select(view.id)"
+          >
+            <span class="min-w-0 flex-1 truncate text-ui font-medium text-text">{{ view.name }}</span>
+            @if (first) {
+              <span class="rounded-sm border border-border px-1 text-ui-xs font-normal text-text-muted">Default</span>
+            }
+          </button>
+        }
+        @if (deleting(view.id)) {
+          <div class="mt-1 rounded-sm border border-border bg-panel p-2" role="group" [attr.aria-label]="'Delete confirmation'" data-testid="savesphere-view-delete-confirm">
+            <p class="text-ui-xs text-text">Delete this view? Its items are not touched; only the saved query goes.</p>
+            @if (store.deleteFlow().error; as error) {
+              <p class="text-ui-xs text-error" role="alert">{{ error }}</p>
+            }
+            <div class="mt-1 flex items-center gap-1">
+              <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-view-delete-confirm-button" [disabled]="store.deleteFlow().phase === 'applying'" (click)="store.confirmDelete()">Delete view</button>
+              <button type="button" class="dude-chip dude-chip-off" [disabled]="store.deleteFlow().phase === 'applying'" (click)="store.cancelDelete()">Keep it</button>
+            </div>
+          </div>
+        } @else if (renamingId() !== view.id) {
+          <div class="mt-0.5 flex flex-wrap gap-1">
+            <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Rename ' + view.name" (click)="startRename(view.id)">Rename</button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="store.isBusy('view:new')" [attr.aria-label]="'Duplicate ' + view.name" (click)="act(store.duplicate(view.id))">Duplicate</button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="first || store.isBusy('views:reorder')" [attr.aria-label]="'Make ' + view.name + ' the default view'" data-testid="savesphere-view-default" (click)="act(store.makeDefault(view.id))">Make default</button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="first || store.isBusy('views:reorder')" [attr.aria-label]="'Move ' + view.name + ' up'" (click)="act(store.move(view.id, 'up'))">Up</button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="last || store.isBusy('views:reorder')" [attr.aria-label]="'Move ' + view.name + ' down'" (click)="act(store.move(view.id, 'down'))">Down</button>
+            <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Delete ' + view.name" data-testid="savesphere-view-delete" (click)="store.askDelete(view.id)">Delete</button>
+          </div>
+        }
+      </li>
+    } @empty {
+      <li class="px-3 py-1 text-ui-xs text-text-muted">No saved views yet. Build a query and use Save as.</li>
+    }
+  </ul>
+  @if (message(); as text) {
+    <p class="px-3 py-1 text-ui-xs text-error" role="alert">{{ text }}</p>
+  }
+</nav>

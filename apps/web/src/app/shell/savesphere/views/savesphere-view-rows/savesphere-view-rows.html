@@ -1,0 +1,65 @@
+<div class="flex min-h-0 flex-1 flex-col" data-testid="savesphere-view-rows">
+  <div class="min-h-0 flex-1 overflow-y-auto">
+    @for (section of sections(); track $index) {
+      <section [attr.aria-label]="section.label ?? 'Items'">
+        @if (section.label !== null) {
+          <h3 class="flex items-baseline gap-2 border-b border-border bg-panel-elevated px-3 py-1 text-ui font-semibold text-text" data-testid="savesphere-group-header">
+            <span>{{ section.label }}</span>
+            <span class="text-ui-xs font-normal text-text-muted">{{ countText(section) }}</span>
+          </h3>
+        }
+        <ul>
+          @for (row of section.rows; track row.item.id) {
+            <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border px-3 py-1 text-ui" data-testid="savesphere-list-row">
+              <a [routerLink]="['/savesphere', row.item.id]" class="min-w-32 font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">{{ title(row) }}</a>
+              <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted">{{ typeName(row) }}</span>
+              @for (cell of cells(row); track cell.id) {
+                <span class="text-ui-xs" [class]="cell.error ? 'text-error' : 'text-text'">
+                  <span class="text-text-muted">{{ cell.label }}:</span>
+                  @if (cell.error) {
+                    <app-status-glyph kind="error" />
+                  }
+                  {{ cell.text }}
+                </span>
+              }
+              @if (row.item.tags.length > 0) {
+                <ul class="flex flex-wrap gap-1" aria-label="Tags">
+                  @for (tag of row.item.tags; track tag) {
+                    <li class="text-ui-xs text-text-muted">#{{ tag }}</li>
+                  }
+                </ul>
+              }
+              <span class="ml-auto text-ui-xs text-text-muted">Updated {{ updated(row) }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    @switch (store.evalStatus()) {
+      @case ('loading') {
+        <p class="p-3 text-ui text-text-muted" role="status">Reading from your Hub…</p>
+      }
+      @case ('error') {
+        @if (store.evalError(); as error) {
+          <div class="p-3"><app-savesphere-notice [error]="error" (retry)="store.runNow()" /></div>
+        }
+      }
+      @case ('loaded') {
+        @if (store.page().rows.length === 0) {
+          <p class="p-3 text-ui text-text-muted" data-testid="savesphere-view-empty">Nothing matches this query.</p>
+        }
+      }
+    }
+  </div>
+  <div class="flex flex-wrap items-center gap-2 border-t border-border px-3 py-1" data-testid="savesphere-view-footer">
+    @if (store.evalStatus() === 'loaded') {
+      <span class="text-ui-xs text-text-muted" data-testid="savesphere-view-summary">{{ summary() }}</span>
+    }
+    @if (store.canLoadMore || store.loadingMore()) {
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-load-more" [disabled]="store.loadingMore()" (click)="store.loadMore()">{{ store.loadingMore() ? 'Loading…' : 'Load more' }}</button>
+    }
+    @if (store.moreError(); as error) {
+      <span class="flex items-center gap-1 text-ui-xs text-error" role="alert"><app-status-glyph kind="error" />{{ error.message }}</span>
+    }
+  </div>
+</div>

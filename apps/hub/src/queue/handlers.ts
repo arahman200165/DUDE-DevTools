@@ -28,6 +28,8 @@ import {
 import type { RecognitionFramework, RecognitionJobKind } from '../savesphere/recognition/recognition-framework.js';
 import { PROMOTE_SOURCE_META_KIND, PROMOTE_SOURCE_META_TIMEOUT_MS, runPromoteSourceMeta } from '../savesphere/structure/promotion-job.js';
 import type { ItemPropertiesService } from '../savesphere/structure/item-properties-service.js';
+import { RECOMPUTE_FORMULAS_KIND, RECOMPUTE_FORMULAS_TIMEOUT_MS, runRecomputeFormulas } from '../savesphere/structure/recompute-job.js';
+import type { ComputedColumnsService } from '../savesphere/structure/computed-columns.js';
 import { PermanentJobError } from './job-error.js';
 import type { JobHandlers } from './job-kinds.js';
 import type { UploadService } from '../uploads/upload-service.js';
@@ -94,6 +96,11 @@ export interface DefaultJobHandlerDeps {
    * properties, in bounded steps in the Hub (it needs the database); it is `inline`, idempotent and never deletes `source_meta`.
    */
   structure?: () => Pick<ItemPropertiesService, 'promoteType'> | undefined;
+  /**
+   * The Hub's materialized computed columns (32-SS5, Milestone 1011, PD-245), bound after the queue runtime. `structure.recompute-formulas` backfills a new or rebuilt column in bounded batches and drains the
+   * maintenance queue; it is `inline`, idempotent and resumable.
+   */
+  computed?: () => Pick<ComputedColumnsService, 'recomputeStep'> | undefined;
 }
 
 const HOUR_MS = 3600_000;
@@ -291,6 +298,17 @@ export function createDefaultJobHandlers(deps: DefaultJobHandlerDeps): JobHandle
         if (typeof typeId !== 'string' || typeId.length === 0 || typeId.length > 64) throw new PermanentJobError('The job payload field "typeId" must be a type id.');
         const result = runPromoteSourceMeta(service, typeId, signal);
         return { summary: result.promoted === 0 ? 'No source_meta key needed promotion.' : `Promoted ${result.promoted} source_meta value${result.promoted === 1 ? '' : 's'} into properties.`, data: { scanned: result.scanned, promoted: result.promoted } };
+      },
+    },
+    [RECOMPUTE_FORMULAS_KIND]: {
+      isolation: 'inline',
+      timeoutMs: RECOMPUTE_FORMULAS_TIMEOUT_MS,
+      maxAttempts: 3,
+      run: async ({ signal }) => {
+        const service = deps.computed?.();
+        if (service === undefined) return { summary: 'Computed columns are not set up on this Hub.' };
+        const result = await runRecomputeFormulas(service, signal, () => new Promise<void>((resolve) => { setImmediate(resolve); }));
+        return { summary: `Recomputed computed columns in ${result.steps} step${result.steps === 1 ? '' : 's'}.`, data: { ...result } };
       },
     },
     'uploads.expire': {

@@ -31,6 +31,7 @@ import {
   saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSphereItemPropertiesPath, saveSphereItemPropertyPath,
   SaveSphereItemTypeEntry, SaveSphereTypesResponse, SaveSphereTypeDetailResponse, SaveSphereTypeMovePreview, SaveSphereTypeMoveResponse, SaveSpherePropertyDef, SaveSpherePropertiesResponse, SaveSpherePropertyDeleteResponse,
   SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
+  HUB_SAVESPHERE_VIEWS_PATH, HUB_SAVESPHERE_VIEWS_REORDER_PATH, HUB_SAVESPHERE_QUERY_EVALUATE_PATH, saveSphereViewPath, saveSphereViewEvaluatePath, SaveSphereQueryIssues, SaveSphereView, SaveSphereViewsResponse, SaveSphereQueryResult,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -60,6 +61,7 @@ import type {
   SaveSphereExportPreviewRequest, SaveSphereExportRequest, SaveSphereImportPreviewRequest, SaveSphereImportRequest, SaveSphereImportStageRequest,
   SaveSphereTypeCreateRequest, SaveSphereTypeUpdateRequest, SaveSphereTypeReorderRequest, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSpherePropertyCreateRequest, SaveSpherePropertyUpdateRequest,
   SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
+  SaveSphereViewCreateRequest, SaveSphereViewUpdateRequest, SaveSphereViewReorderRequest, SaveSphereViewEvaluateRequest, SaveSphereQueryRequest,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -493,6 +495,21 @@ export interface HubClient {
   saveSphereUpdateItemProperties(auth: Bearer, itemId: string, body: SaveSphereItemPropertiesPatchRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
   saveSphereSetItemProperty(auth: Bearer, itemId: string, propertyId: string, body: SaveSphereItemPropertyPutRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
   /**
+   * Views and query evaluation (32-SS5, Milestone 1011, PD-246; owner only; audited `savesphere.view-created|updated|deleted`, evaluation is read-only and audits nothing). A view is a saved query (source, filters,
+   * sorts, group, visible properties, page size) over the portable query model; the Hub validates it against the live property definitions on every write (400 `invalid-query` with the closed `issues`) and allows
+   * at most 200 (409 `limit-exceeded`). `saveSphereDeleteView` is a soft delete and answers the view. `saveSphereReorderViews` puts the requested IDs first. `saveSphereEvaluateView` runs the stored query one page at a time
+   * (`cursor` is the previous page's `nextCursor`, bound to the view's query); `saveSphereEvaluateQuery` runs an ad hoc query the same way and stores nothing. A page carries the rows (item, visible stored values, visible
+   * computed values or their typed errors), the group buckets, `plan` (`sql` or `candidate-scan`), `truncated` (a candidate scan hit its 5,000 cap) and `volatile` (depends on the clock: never cache).
+   */
+  saveSphereListViews(auth: Bearer, options?: { includeDeleted?: boolean }): Promise<SaveSphereViewsResponse>;
+  saveSphereGetView(auth: Bearer, id: string): Promise<SaveSphereView>;
+  saveSphereCreateView(auth: Bearer, body: SaveSphereViewCreateRequest): Promise<SaveSphereView>;
+  saveSphereUpdateView(auth: Bearer, id: string, body: SaveSphereViewUpdateRequest): Promise<SaveSphereView>;
+  saveSphereDeleteView(auth: Bearer, id: string): Promise<SaveSphereView>;
+  saveSphereReorderViews(auth: Bearer, body: SaveSphereViewReorderRequest): Promise<SaveSphereViewsResponse>;
+  saveSphereEvaluateView(auth: Bearer, id: string, body?: SaveSphereViewEvaluateRequest): Promise<SaveSphereQueryResult>;
+  saveSphereEvaluateQuery(auth: Bearer, body: SaveSphereQueryRequest): Promise<SaveSphereQueryResult>;
+  /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
    * is previewed then confirmed like the purge: `saveSphereRecognitionRerunPreview` (needs step-up) changes nothing and returns the counts with a single-use `confirmToken`; `saveSphereRecognitionRerun` (needs
@@ -657,7 +674,8 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     if (res.status < 200 || res.status >= 300) {
       if (Value.Check(ErrorEnvelope, res.body)) {
         const reason = (res.body.error as { reason?: unknown }).reason;
-        throw new HubApiError(res.status, res.body.error.code, res.body.error.message, typeof reason === 'string' ? reason : undefined);
+        const issues = (res.body as { issues?: unknown }).issues;
+        throw new HubApiError(res.status, res.body.error.code, res.body.error.message, typeof reason === 'string' ? reason : undefined, Array.isArray(issues) && Value.Check(SaveSphereQueryIssues, issues) ? issues : undefined);
       }
       throw new HubProtocolError(`Hub returned HTTP ${res.status} without a valid error envelope`, res.status);
     }
@@ -965,6 +983,14 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereGetItemProperties: (auth, itemId) => call(SaveSphereItemPropertiesResponse, { method: 'GET', path: saveSphereItemPropertiesPath(itemId) }, auth),
     saveSphereUpdateItemProperties: (auth, itemId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PATCH', path: saveSphereItemPropertiesPath(itemId), body }, auth),
     saveSphereSetItemProperty: (auth, itemId, propertyId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PUT', path: saveSphereItemPropertyPath(itemId, propertyId), body }, auth),
+    saveSphereListViews: (auth, options) => call(SaveSphereViewsResponse, { method: 'GET', path: `${HUB_SAVESPHERE_VIEWS_PATH}${queryOf({ includeDeleted: options?.includeDeleted })}` }, auth),
+    saveSphereGetView: (auth, id) => call(SaveSphereView, { method: 'GET', path: saveSphereViewPath(id) }, auth),
+    saveSphereCreateView: (auth, body) => call(SaveSphereView, { method: 'POST', path: HUB_SAVESPHERE_VIEWS_PATH, body }, auth),
+    saveSphereUpdateView: (auth, id, body) => call(SaveSphereView, { method: 'PATCH', path: saveSphereViewPath(id), body }, auth),
+    saveSphereDeleteView: (auth, id) => call(SaveSphereView, { method: 'DELETE', path: saveSphereViewPath(id) }, auth),
+    saveSphereReorderViews: (auth, body) => call(SaveSphereViewsResponse, { method: 'POST', path: HUB_SAVESPHERE_VIEWS_REORDER_PATH, body }, auth),
+    saveSphereEvaluateView: (auth, id, body) => call(SaveSphereQueryResult, { method: 'POST', path: saveSphereViewEvaluatePath(id), body: body ?? {} }, auth),
+    saveSphereEvaluateQuery: (auth, body) => call(SaveSphereQueryResult, { method: 'POST', path: HUB_SAVESPHERE_QUERY_EVALUATE_PATH, body }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

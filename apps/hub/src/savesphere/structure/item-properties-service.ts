@@ -78,7 +78,12 @@ function parseSourceMeta(text: string | null): Record<string, unknown> | null {
   }
 }
 
-export function createItemPropertiesService(ctx: SaveSphereContext): ItemPropertiesService {
+export interface ItemPropertiesHooks {
+  /** Called after a request that changed a value has committed (the materialized computed columns drain their maintenance queue, `computed-columns.ts`). A failure never fails the write that was already saved. */
+  afterWrite?: () => void;
+}
+
+export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemPropertiesHooks = {}): ItemPropertiesService {
   const { db } = ctx;
 
   const requireItem = (itemId: string): NonNullable<ReturnType<typeof itemRow>> => {
@@ -95,7 +100,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext): ItemPropert
       if (change.at !== undefined && (typeof change.at !== 'string' || change.at.length > 40 || Number.isNaN(Date.parse(change.at)))) throw new SaveSphereError('invalid', 'The edit time is not a valid date.');
     }
     const deviceId = deviceIdOf(actor);
-    return commit(ctx, () => {
+    const response = commit(ctx, () => {
       const item = requireItem(itemId);
       const defs = new Map(loadLiveDefs(db, item.typeRowId).map((def) => [def.id, def]));
       const typeRow = typeRowOfItem(db);
@@ -183,6 +188,8 @@ export function createItemPropertiesService(ctx: SaveSphereContext): ItemPropert
       }
       return { itemId, results, linksChanged };
     });
+    if (response.results.some((result) => result.status !== 'unchanged')) { try { hooks.afterWrite?.(); } catch { /* maintenance retries on the next evaluation */ } }
+    return response;
   }
 
   /** The stored values of an item's live definitions, in definition order. */

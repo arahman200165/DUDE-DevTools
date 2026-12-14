@@ -1,0 +1,147 @@
+<section class="flex h-full min-h-0 flex-col" aria-labelledby="savesphere-views-title" data-testid="savesphere-views-page">
+  <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+    <h2 id="savesphere-views-title" class="text-sm font-semibold tracking-wide text-text">Views</h2>
+    <div class="flex items-center gap-2">
+      <button type="button" class="dude-chip dude-chip-off" [disabled]="store.viewsStatus() === 'loading'" data-testid="savesphere-views-refresh" (click)="store.retry()">Refresh</button>
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-views-close" (click)="closed.emit()">Back to the list</button>
+    </div>
+  </header>
+
+  @if (!store.available) {
+    <p class="p-3 text-ui text-text-muted" data-testid="savesphere-views-needs-hub">{{ needsHub }}</p>
+  } @else {
+    <div class="flex min-h-0 flex-1 flex-col md:flex-row">
+      <aside aria-label="Views" class="max-h-72 shrink-0 overflow-y-auto border-b border-border bg-panel md:max-h-none md:w-64 md:border-b-0 md:border-r">
+        @switch (store.viewsStatus()) {
+          @case ('error') {
+            <div class="p-2"><app-savesphere-notice [error]="store.viewsError()!" (retry)="store.retry()" /></div>
+          }
+          @default {
+            <app-savesphere-view-list />
+          }
+        }
+      </aside>
+
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div class="border-b border-border px-3 py-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="min-w-0 truncate text-ui font-semibold text-text" data-testid="savesphere-view-title">{{ title() }}</h3>
+            @if (store.dirty()) {
+              <span class="rounded-sm border border-warning px-1 text-ui-xs text-text" data-testid="savesphere-view-dirty">
+                <app-status-glyph kind="warning" /> Unsaved changes
+              </span>
+            }
+            <label for="savesphere-view-kind" class="text-ui-xs text-text-muted">Show as</label>
+            <select id="savesphere-view-kind" class="dude-input" data-testid="savesphere-view-kind" (change)="onKind($event)">
+              @if (!kindKnown()) {
+                <option [value]="store.kind()" selected>{{ store.kind() }} (not drawn yet)</option>
+              }
+              @for (kind of kinds; track kind.kind) {
+                <option [value]="kind.kind" [selected]="store.kind() === kind.kind" [attr.title]="kind.hint">{{ kind.label }}</option>
+              }
+            </select>
+            <label for="savesphere-view-text" class="sr-only">Text search</label>
+            <input id="savesphere-view-text" type="search" class="dude-input min-w-48 flex-1" autocomplete="off" spellcheck="false" maxlength="256" placeholder="Search titles and bodies in this view" data-testid="savesphere-view-text" [value]="store.draft().text" (input)="onText($event)" />
+          </div>
+          <div class="mt-1 flex flex-wrap items-center gap-2">
+            <button type="button" class="dude-chip" [class]="builderOpen() ? 'dude-chip-on' : 'dude-chip-off'" aria-controls="savesphere-view-builder" [attr.aria-expanded]="builderOpen()" data-testid="savesphere-builder-toggle" (click)="builderOpen.set(!builderOpen())">Query builder</button>
+            @if (store.activeView(); as view) {
+              <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-view-save" [disabled]="!store.dirty() || !store.valid() || store.isBusy('view:' + view.id)" (click)="save()">Save</button>
+            }
+            <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-save-as" [attr.aria-expanded]="saveAsOpen()" aria-controls="savesphere-save-as" (click)="saveAsOpen.set(!saveAsOpen())">Save as…</button>
+            @if (store.dirty()) {
+              <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-revert" (click)="revert()">Revert</button>
+            }
+            <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-run" [disabled]="!store.valid() || store.evalStatus() === 'loading'" (click)="store.runNow()">Refresh rows</button>
+            @for (hint of store.hints(); track hint.id) {
+              <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted" [attr.title]="hint.text" [attr.data-hint]="hint.id" tabindex="0">
+                {{ hint.id === 'scan' ? 'Evaluated by scan' : hint.id === 'volatile' ? 'Depends on the clock' : 'Partial scan' }}
+              </span>
+            }
+          </div>
+          @if (saveAsOpen()) {
+            <form id="savesphere-save-as" class="mt-1 flex flex-wrap items-center gap-2" data-testid="savesphere-save-as-form" (submit)="$event.preventDefault(); saveAs(nameBox, kindBox)">
+              <label for="savesphere-save-as-name" class="text-ui-xs text-text-muted">Name</label>
+              <input #nameBox id="savesphere-save-as-name" type="text" class="dude-input min-w-48" maxlength="120" autocomplete="off" data-testid="savesphere-save-as-name" />
+              <label for="savesphere-save-as-kind" class="text-ui-xs text-text-muted">Show as</label>
+              <select #kindBox id="savesphere-save-as-kind" class="dude-input">
+                @for (kind of kinds; track kind.kind) {
+                  <option [value]="kind.kind" [selected]="store.kind() === kind.kind">{{ kind.label }}</option>
+                }
+              </select>
+              <button type="submit" class="dude-chip dude-chip-on" [disabled]="store.isBusy('view:new')">Create view</button>
+            </form>
+          }
+        </div>
+
+        <div role="status" aria-live="polite" class="px-3">
+          @if (message(); as text) {
+            <p class="mt-1 text-ui text-error" data-testid="savesphere-views-message">{{ text }}</p>
+          }
+          @if (store.notice(); as notice) {
+            <p class="mt-1 flex items-start gap-1.5 text-ui" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'" data-testid="savesphere-views-notice">
+              <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" />
+              <span>{{ notice.text }}</span>
+              <button type="button" class="dude-chip dude-chip-off ml-1" (click)="store.dismissNotice()">Dismiss</button>
+            </p>
+          }
+        </div>
+
+        @if (store.hubUnavailable()) {
+          <div class="mx-3 mt-1 flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel px-2 py-1 text-ui" role="alert" data-testid="savesphere-hub-unavailable">
+            <app-status-glyph kind="offline" />
+            <span><strong class="font-semibold">Hub unavailable.</strong> The Hub did not answer, so no rows are shown and nothing was changed.</span>
+            <button type="button" class="dude-chip dude-chip-on ml-auto" (click)="store.retry()">Retry</button>
+          </div>
+        }
+
+        @if (hasStale()) {
+          <div class="mx-3 mt-1 flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel px-2 py-1 text-ui" role="status" data-testid="savesphere-stale-notice">
+            <app-status-glyph kind="warning" />
+            <span>This view refers to a property, formula or option that no longer exists. Remove those references, then save the view.</span>
+            <button type="button" class="dude-chip dude-chip-on ml-auto" data-testid="savesphere-remove-stale" (click)="store.removeStaleReferences()">Remove stale references</button>
+          </div>
+        }
+
+        @if (store.refusedIssues().length > 0) {
+          <ul class="mx-3 mt-1 space-y-0.5 text-ui-xs text-error" data-testid="savesphere-refused-issues" aria-label="Problems the Hub found">
+            @for (issue of refused(); track $index) {
+              <li><span class="font-medium">{{ issue.where }}:</span> {{ issue.text }}</li>
+            }
+          </ul>
+        }
+
+        @if (store.rowsStale()) {
+          <p class="mx-3 mt-1 flex flex-wrap items-center gap-2 text-ui-xs text-text-muted" data-testid="savesphere-rows-stale">
+            A value changed. Sorting, filters and computed columns update when the rows are read again.
+            <button type="button" class="dude-chip dude-chip-off" (click)="store.runNow()">Refresh rows</button>
+          </p>
+        }
+
+        @if (store.drawnKind().fallback) {
+          <p class="mx-3 mt-1 text-ui-xs text-text-muted">{{ fallbackText }}</p>
+        }
+
+        @if (builderOpen()) {
+          <div id="savesphere-view-builder" class="max-h-96 overflow-y-auto border-b border-border bg-panel">
+            <app-savesphere-query-builder />
+          </div>
+        } @else if (described().length > 0) {
+          <ul class="mx-3 mt-1 space-y-0.5 text-ui-xs text-error" data-testid="savesphere-query-problems" aria-label="Problems in the query">
+            @for (issue of described(); track $index) {
+              <li><span class="font-medium">{{ issue.where }}:</span> {{ issue.text }}</li>
+            }
+          </ul>
+        }
+
+        @if (!store.valid() && store.structureReady()) {
+          <p class="p-3 text-ui text-text-muted" data-testid="savesphere-view-invalid">Fix the problems above to read the view.</p>
+        } @else if (!store.structureReady()) {
+          <p class="p-3 text-ui text-text-muted" role="status">Reading your properties from the Hub…</p>
+        } @else {
+          <ng-container *ngComponentOutlet="renderer()" />
+        }
+      </div>
+    </div>
+  }
+</section>

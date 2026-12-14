@@ -150,6 +150,14 @@ describe('backup scrub classification covers every table of both databases', () 
     }
   });
 
+  it('scrubs the materialized computed columns, their values and the maintenance queue: derived like the FTS indexes, rebuilt after a restore (32-SS5, Milestone 1011, PD-245)', () => {
+    for (const table of ['computed_columns', 'computed_values', 'computed_dirty']) {
+      expect(saveSphereTables).toContain(table);
+      expect(SAVESPHERE_SCRUBBED_TABLES).toContain(table);
+      expect(SAVESPHERE_KEPT_TABLES).not.toContain(table);
+    }
+  });
+
   it('scrubs the in-flight Graph import tables and keeps the Graph version memory (32-SS3, Milestone 918)', () => {
     for (const table of ['import_graph_runs', 'import_graph_items', 'import_graph_requests']) {
       expect(saveSphereTables).toContain(table);

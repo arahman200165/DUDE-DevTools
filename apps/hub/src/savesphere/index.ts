@@ -62,7 +62,7 @@ export function createNotesServices(options: SaveSphereContextOptions): NotesSer
     attachments: createAttachmentsService(ctx, { items }),
     search: createSearchService(ctx, { items }),
     ops: createMetadataOpApplier(ctx, { items, collections, tags, links }),
-    structure: createStructureServices(ctx),
+    structure: createStructureServices(ctx, { items }),
     bindDocs: (bound) => { docs = bound; },
   };
 }

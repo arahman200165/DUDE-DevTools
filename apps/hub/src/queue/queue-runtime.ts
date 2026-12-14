@@ -25,6 +25,7 @@ import type { InkRecognitionService } from '../savesphere/recognition/ink-recogn
 import type { PdfExportService } from '../savesphere/pdf-export/export-service.js';
 import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import type { ItemPropertiesService } from '../savesphere/structure/item-properties-service.js';
+import type { ComputedColumnsService } from '../savesphere/structure/computed-columns.js';
 import { MAIL_POLL_INTERVAL_MS, MAIL_POLL_KIND } from '../savesphere/mail/gmail/gmail-job.js';
 import { createDefaultJobHandlers } from './handlers.js';
 import { createJobQueue } from './job-queue.js';
@@ -93,6 +94,8 @@ export interface QueueRuntime {
   bindRecognition(service: Pick<RecognitionFramework, 'runJob'>): void;
   /** Binds the item property service (Milestone 1007), built after the runtime like the link-fetch service; until then `structure.promote-source-meta` does nothing. */
   bindStructure(service: Pick<ItemPropertiesService, 'promoteType'>): void;
+  /** Binds the materialized computed columns (Milestone 1011); until then `structure.recompute-formulas` does nothing. */
+  bindComputed(service: Pick<ComputedColumnsService, 'recomputeStep'>): void;
   /** The worker pool the queue runs its `worker` jobs in; the readable-text extractor runs its child processes in it (`savesphere/processing/extraction-runner.ts`). */
   readonly workers: WorkerRunner;
   /** Starts the runner (recovers interrupted jobs first) and reports into the job registry. */
@@ -132,7 +135,8 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
   let pdfExport: Pick<PdfExportService, 'run'> | undefined;
   let recognition: Pick<RecognitionFramework, 'runJob'> | undefined;
   let structure: Pick<ItemPropertiesService, 'promoteType'> | undefined;
-  const handlers = createDefaultJobHandlers({ db: store.db, blobs, drainAudit, uploads, inkRecognition: () => inkRecognition, pdfExport: () => pdfExport, recognition: () => recognition, structure: () => structure, linkFetch: () => linkFetch, readableText: () => readableText, extractText: () => extractText, archive: () => archive, gmail: () => gmail, graph: () => graph, imap: () => imap, importRuns: () => importRuns });
+  let computed: Pick<ComputedColumnsService, 'recomputeStep'> | undefined;
+  const handlers = createDefaultJobHandlers({ db: store.db, blobs, drainAudit, uploads, inkRecognition: () => inkRecognition, pdfExport: () => pdfExport, recognition: () => recognition, structure: () => structure, computed: () => computed, linkFetch: () => linkFetch, readableText: () => readableText, extractText: () => extractText, archive: () => archive, gmail: () => gmail, graph: () => graph, imap: () => imap, importRuns: () => importRuns });
   let runner: QueueRunner | undefined;
   return {
     status: () => queue.status(),
@@ -149,6 +153,7 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
     bindPdfExport: (service) => { pdfExport = service; },
     bindRecognition: (service) => { recognition = service; },
     bindStructure: (service) => { structure = service; },
+    bindComputed: (service) => { computed = service; },
     workers,
     db: store.db,
     uploads,
