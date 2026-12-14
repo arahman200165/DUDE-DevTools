@@ -1,5 +1,5 @@
 import {
-  PROPERTY_WRITES_PER_REQUEST_MAX, createPropertyRecord, isComputedPropertyKind, mergePropertyValue, planSourceMetaPromotion, propertyValuesEqual, setPropertyKey, validatePropertyValue,
+  PROPERTY_WRITES_PER_REQUEST_MAX, RECURRENCE_PROPERTY_ID, createPropertyRecord, isComputedPropertyKind, mergePropertyValue, planSourceMetaPromotion, propertyValuesEqual, setPropertyKey, validatePropertyValue, validateRecurrenceValue,
 } from '@dude-devtools/savesphere';
 import type { ItemPropertyValue, PropertyDefRecord, PropertyKind, PropertyMergeConflict } from '@dude-devtools/savesphere';
 import { announceBuiltinProperties } from './builtin-seed.js';
@@ -20,6 +20,9 @@ import { clearedRevision, deleteValueRow, feedItemProperty, itemRow, loadLiveDef
  * A change names the revision of the value the editor saw (`basedOnRevision`, 0: none). At the current revision it applies as written. At an older one it is merged three ways with `mergePropertyValue` against the
  * editor's `base` (absent: the row's stored base): a multi-select or relation value is an ADD-WINS set, a text value is merged HERE with `mergeText3` (the Hub owns the order, a replica adopts the result), everything
  * else is last-writer-wins with a `conflict` marker naming the value that lost. All changes of a request commit together or not at all, and a request names a property at most once.
+ *
+ * The recurrence rule of a task (`builtin:task:recurrence`, Milestone 1016, PD-248) is a text property the Hub additionally checks with the portable `validateRecurrenceValue` (a typed `invalid-value` refusal naming
+ * the closed error code), on a direct write and on a merged one alike. A write that moves a task's `due` or `status` re-derives the task's reminders in the same transaction (`hooks.afterTaskChange`).
  *
  * A relation value keeps its `property` links (`relations.ts`), and the item's property passages are rebuilt (`property-index.ts`), in the same transaction. Audit rows carry ids and counts only.
  */
@@ -66,6 +69,9 @@ export interface ItemPropertiesService {
   promoteType(typeId: string, options?: { limit?: number; after?: string }): PromotionResult;
 }
 
+const TASK_STATUS_PROPERTY_ID = 'builtin:task:status';
+const TASK_DUE_PROPERTY_ID = 'builtin:task:due';
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function parseSourceMeta(text: string | null): Record<string, unknown> | null {
@@ -81,6 +87,8 @@ function parseSourceMeta(text: string | null): Record<string, unknown> | null {
 export interface ItemPropertiesHooks {
   /** Called after a request that changed a value has committed (the materialized computed columns drain their maintenance queue, `computed-columns.ts`). A failure never fails the write that was already saved. */
   afterWrite?: () => void;
+  /** Called INSIDE the write's transaction after a request changed a value of a task's `status` or `due` (Milestone 1016: the reminders of the task are re-derived). */
+  afterTaskChange?: (taskId: string, at: number, deviceId: string | null) => void;
 }
 
 export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemPropertiesHooks = {}): ItemPropertiesService {
@@ -110,6 +118,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
       const results: PropertyWriteResult[] = [];
       let linksChanged = 0;
       let changed = 0;
+      let taskTimingChanged = false;
 
       for (const change of changes) {
         const def = defs.get(change.propertyId);
@@ -121,6 +130,10 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
         if (change.value !== null) {
           const checked = validatePropertyValue(def, change.value, { typeRowOfItem: typeRow });
           if (!checked.ok) throw new SaveSphereError('invalid-value', `The value of "${def.name}" is not valid (${checked.code}): ${checked.message}`);
+          if (def.id === RECURRENCE_PROPERTY_ID) {
+            const rule = validateRecurrenceValue(checked.value);
+            if (!rule.ok) throw new SaveSphereError('invalid-value', `The value of "${def.name}" is not valid (recurrence-${rule.code}): that is not a recurrence rule this app understands.`);
+          }
           if (kind === 'relation' && Array.isArray(checked.value) && checked.value.includes(itemId)) throw new SaveSphereError('invalid-value', `The value of "${def.name}" is not valid (self-relation): an item cannot relate to itself.`);
           incoming = checked.value;
         }
@@ -155,7 +168,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
           if (target !== null) {
             // A merged value is checked like any other (a merged text can pass the cap); one that no longer fits keeps the stored value and names the incoming one as lost.
             const again = validatePropertyValue(def, target);
-            if (!again.ok) {
+            if (!again.ok || (def.id === RECURRENCE_PROPERTY_ID && !validateRecurrenceValue(again.value).ok)) {
               conflict = { reason: 'limit-exceeded', lost: incoming };
               target = stored?.value ?? null;
             } else target = again.value;
@@ -176,6 +189,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
           feedItemProperty(db, itemId, def.id, 'upsert', revision, now, deviceId);
           results.push({ propertyId: def.id, status: merging ? 'merged' : 'applied', value: target, revision, updatedAt: stamp, conflict });
         }
+        if (def.id === TASK_STATUS_PROPERTY_ID || def.id === TASK_DUE_PROPERTY_ID) taskTimingChanged = true;
         if (kind === 'relation') linksChanged += syncPropertyLinks(ctx, itemId, def.id, target === null ? [] : (target as string[]), now, deviceId);
         changed += 1;
       }
@@ -184,6 +198,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
         const bumped = bumpItem(ctx, itemId, now);
         appendFeed(db, { kind: 'item', id: itemId, op: 'upsert', revision: bumped.revision, at: now, deviceId });
         rebuildPropertyPassages(db, itemId);
+        if (taskTimingChanged && item.type === 'task') hooks.afterTaskChange?.(itemId, now, deviceId);
         auditEvent(ctx, { event: 'savesphere.item-updated', actor, at: now, dedupeKey: `item.updated:${itemId}:${bumped.revision}`, detail: { itemId, revision: bumped.revision, changed, properties: changed, linksChanged } });
       }
       return { itemId, results, linksChanged };

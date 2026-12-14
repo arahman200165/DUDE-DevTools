@@ -4,7 +4,7 @@ import { hubCsrf } from '../../../core/hub/hub-csrf';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { mapTasksError } from './tasks-errors';
 import { TASKS_NEED_HUB, type SaveSphereTasksPort } from './tasks.port';
-import { TASK_TYPE_ID } from './tasks-model';
+import { PROP_DUE, PROP_RECURRENCE, PROP_STATUS, TASK_TYPE_ID } from './tasks-model';
 
 type ApiClientModule = typeof import('@dude-devtools/api-client');
 
@@ -40,7 +40,18 @@ export function createHubWebTasks(options: HubWebTasksOptions): SaveSphereTasksP
     kind: 'hub-web',
     available: true,
     evaluate: (body) => run((c) => c.saveSphereEvaluateQuery(undefined, body)),
-    complete: (taskId) => run((c) => c.saveSphereCompleteTask(undefined, taskId, {})),
+    complete: (taskId, tz) => run((c) => c.saveSphereCompleteTask(undefined, taskId, tz === undefined ? {} : { tz })),
+    skip: (taskId, tz) => run((c) => c.saveSphereSkipTask(undefined, taskId, tz === undefined ? {} : { tz })),
+    undoSkip: (taskId, body) => run((c) => c.saveSphereUndoTaskSkip(undefined, taskId, body)),
+    readTask: (taskId) =>
+      run(async (c) => {
+        const values = (await c.saveSphereGetItemProperties(undefined, taskId)).values;
+        const text = (id: string): string | null => {
+          const value = values.find((entry) => entry.propertyId === id)?.value;
+          return typeof value === 'string' && value !== '' ? value : null;
+        };
+        return { status: text(PROP_STATUS), due: text(PROP_DUE), recurrence: text(PROP_RECURRENCE) };
+      }),
     undoComplete: (taskId, body) => run((c) => c.saveSphereUndoTaskCompletion(undefined, taskId, body)),
     summary: () => run((c) => c.saveSphereTasksSummary(undefined)),
     createTask: (title) => run((c) => c.saveSphereCreateItem(undefined, { type: 'task', typeId: TASK_TYPE_ID, title })),
@@ -63,5 +74,5 @@ export function createHubWebTasks(options: HubWebTasksOptions): SaveSphereTasksP
 /** Pages, standalone web and a desktop (its renderer holds no Hub credential): every call says tasks need the Hub. Never reaches a network. */
 export function createUnavailableTasks(): SaveSphereTasksPort {
   const reject = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', TASKS_NEED_HUB));
-  return { kind: 'unavailable', available: false, evaluate: reject, complete: reject, undoComplete: reject, summary: reject, createTask: reject, writeProperties: reject, linkToSource: reject, sourceLinks: reject };
+  return { kind: 'unavailable', available: false, evaluate: reject, complete: reject, undoComplete: reject, skip: reject, undoSkip: reject, readTask: reject, summary: reject, createTask: reject, writeProperties: reject, linkToSource: reject, sourceLinks: reject };
 }

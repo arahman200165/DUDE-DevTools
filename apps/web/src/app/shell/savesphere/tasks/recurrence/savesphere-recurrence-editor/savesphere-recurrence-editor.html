@@ -1,0 +1,118 @@
+<form class="flex flex-col gap-1.5" aria-label="Repeat" data-testid="savesphere-recurrence-editor" (submit)="$event.preventDefault(); save()">
+  <label class="flex items-center gap-1.5 text-ui text-text">
+    <input type="checkbox" class="size-4 accent-accent" [checked]="repeats()" [disabled]="!editable() || busy()" data-testid="savesphere-recurrence-toggle" (change)="setRepeats($any($event.target).checked)" />
+    Repeat this task
+  </label>
+
+  @if (stored().error; as problem) {
+    <p class="flex items-start gap-1 text-ui-xs text-error" role="alert" data-testid="savesphere-recurrence-stored-error"><app-status-glyph class="mt-0.5" kind="warning" />{{ problem }}</p>
+  }
+
+  @if (repeats()) {
+    <div class="flex flex-wrap items-end gap-2">
+      <label class="flex flex-col text-ui-xs text-text-muted">
+        Every
+        <input
+          type="number"
+          min="1"
+          max="999"
+          step="1"
+          class="dude-input w-20"
+          [value]="draft().interval"
+          [disabled]="!editable() || busy()"
+          data-testid="savesphere-recurrence-interval"
+          (input)="setInterval($event)"
+        />
+      </label>
+      <label class="flex flex-col text-ui-xs text-text-muted">
+        Unit
+        <select class="dude-input" [disabled]="!editable() || busy()" data-testid="savesphere-recurrence-freq" (change)="setFreq($event)">
+          @for (option of frequencies; track option.id) {
+            <option [value]="option.id" [selected]="draft().freq === option.id">{{ option.unit }}{{ draft().interval === 1 ? '' : 's' }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui text-text" [disabled]="!editable() || busy()">
+      <legend class="text-ui-xs text-text-muted">When the next one is due</legend>
+      <label class="flex items-center gap-1"><input type="radio" class="accent-accent" [name]="id + '-mode'" [checked]="draft().mode === 'fixed'" (change)="setMode('fixed')" />On a fixed schedule</label>
+      <label class="flex items-center gap-1"><input type="radio" class="accent-accent" [name]="id + '-mode'" [checked]="draft().mode === 'after-completion'" data-testid="savesphere-recurrence-after" (change)="setMode('after-completion')" />After I complete it</label>
+    </fieldset>
+
+    @if (draft().mode === 'fixed') {
+      @if (draft().freq === 'weekly') {
+        <fieldset class="flex flex-wrap items-center gap-1" [disabled]="!editable() || busy()">
+          <legend class="text-ui-xs text-text-muted">On these days (none: the weekday of the due date)</legend>
+          @for (day of weekdays; track day) {
+            <label class="dude-chip" [class]="draft().weekdays.includes(day) ? 'dude-chip-on' : 'dude-chip-off'">
+              <input type="checkbox" class="sr-only" [checked]="draft().weekdays.includes(day)" [attr.aria-label]="long(day)" (change)="toggle(day)" />
+              <span aria-hidden="true">{{ short(day) }}</span>
+            </label>
+          }
+        </fieldset>
+      }
+      @if (draft().freq === 'monthly') {
+        <fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui text-text" [disabled]="!editable() || busy()">
+          <legend class="text-ui-xs text-text-muted">On</legend>
+          <label class="flex items-center gap-1">
+            <input type="radio" class="accent-accent" [name]="id + '-monthly'" [checked]="draft().monthlyKind === 'day'" (change)="setMonthlyKind('day')" />
+            Day
+            <input
+              type="number"
+              min="1"
+              max="31"
+              class="dude-input w-16"
+              aria-label="Day of the month"
+              [value]="draft().dayOfMonth"
+              [disabled]="draft().monthlyKind !== 'day'"
+              (input)="patch({ dayOfMonth: number($event) })"
+            />
+          </label>
+          <label class="flex items-center gap-1">
+            <input type="radio" class="accent-accent" [name]="id + '-monthly'" [checked]="draft().monthlyKind === 'weekday'" data-testid="savesphere-recurrence-weekday-kind" (change)="setMonthlyKind('weekday')" />
+            The
+            <select class="dude-input" aria-label="Which one" [disabled]="draft().monthlyKind !== 'weekday'" (change)="setPosition($event)">
+              @for (option of positions; track option.id) {
+                <option [value]="option.id" [selected]="draft().position === option.id">{{ option.label }}</option>
+              }
+            </select>
+            <select class="dude-input" aria-label="Weekday" [disabled]="draft().monthlyKind !== 'weekday'" (change)="setWeekday($event)">
+              @for (day of weekdays; track day) {
+                <option [value]="day" [selected]="draft().weekday === day">{{ long(day) }}</option>
+              }
+            </select>
+          </label>
+        </fieldset>
+      }
+    }
+
+    <fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui text-text" [disabled]="!editable() || busy()">
+      <legend class="text-ui-xs text-text-muted">Ends</legend>
+      <label class="flex items-center gap-1"><input type="radio" class="accent-accent" [name]="id + '-end'" [checked]="draft().end === 'never'" (change)="setEnd('never')" />Never</label>
+      <label class="flex items-center gap-1">
+        <input type="radio" class="accent-accent" [name]="id + '-end'" [checked]="draft().end === 'count'" data-testid="savesphere-recurrence-end-count" (change)="setEnd('count')" />
+        After
+        <input type="number" min="1" max="10000" class="dude-input w-20" aria-label="Number of times" [value]="draft().count" [disabled]="draft().end !== 'count'" (input)="patch({ count: number($event) })" />
+        times
+      </label>
+      <label class="flex items-center gap-1">
+        <input type="radio" class="accent-accent" [name]="id + '-end'" [checked]="draft().end === 'until'" (change)="setEnd('until')" />
+        On
+        <input type="date" class="dude-input" aria-label="End date" [value]="draft().until" [disabled]="draft().end !== 'until'" (input)="patch({ until: text($event) })" />
+      </label>
+    </fieldset>
+
+    <div role="status" aria-live="polite" class="min-h-4 text-ui-xs">
+      @if (result().error; as problem) {
+        <p class="flex items-start gap-1 text-error" data-testid="savesphere-recurrence-error"><app-status-glyph class="mt-0.5" kind="warning" />{{ problem }}</p>
+      } @else if (summary(); as text) {
+        <p class="text-text" data-testid="savesphere-recurrence-summary">{{ text }}</p>
+      }
+    </div>
+  }
+
+  <div class="flex flex-wrap items-center gap-1">
+    <button type="submit" class="dude-chip dude-chip-on" data-testid="savesphere-recurrence-save" [disabled]="!canSave()">{{ repeats() ? 'Save repeat' : 'Remove repeat' }}</button>
+  </div>
+</form>

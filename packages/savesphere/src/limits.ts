@@ -96,3 +96,6 @@ export const TASKS_SOFT_LIMIT = 20000;
 export const TASK_COMPLETION_LOG_LIMIT = 1000;
 /** Characters of a quick-add phrase that are parsed; the rest is dropped (the capture box shows the same ceiling). */
 export const QUICK_ADD_MAX_LENGTH = 500;
+
+/** Reminders one item carries (derived due and before reminders plus custom ones; PD-248). A task's default offsets past this are dropped, the smallest offsets first kept. */
+export const REMINDERS_PER_ITEM_LIMIT = 10;

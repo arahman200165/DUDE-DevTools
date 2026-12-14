@@ -1,8 +1,10 @@
 import type { SaveSphereQueryCondition, SaveSphereQueryRequest, SaveSphereQueryRow, SaveSphereTasksSummary } from '@dude-devtools/contracts/hub';
 import {
-  QUICK_ADD_MAX_LENGTH, TITLE_MAX_LENGTH, bucketOf, defaultLocalDateOf, isTaskPriority, isTaskStatus, parseChecklistLine, parseQuickAdd, planTaskFromChecklist, priorityOptionId, zonedDateTimeToInstant,
+  QUICK_ADD_MAX_LENGTH, RECURRENCE_PROPERTY_ID, TITLE_MAX_LENGTH, bucketOf, defaultLocalDateOf, formatRecurrence, isTaskPriority, isTaskStatus, parseChecklistLine, parseQuickAdd,
+  parseRecurrencePhrase, planTaskFromChecklist, priorityOptionId, zonedDateTimeToInstant,
   type AgendaBucket, type ChecklistLine, type QuickAddResult, type QuickAddToken, type TaskFromChecklist, type TaskPriority, type TaskStatus,
 } from '@dude-devtools/savesphere';
+import { summarizeRecurrence } from './recurrence/recurrence-model';
 
 /**
  * The pure rules of Tasks on the web (32-SS5, Milestone 1015; PD-246, PD-247): the five Agenda buckets as ordinary PD-246 queries, a query row as a task, the quick-add preview the owner sees BEFORE saving,
@@ -16,6 +18,8 @@ export const PROP_STATUS = 'builtin:task:status';
 export const PROP_DUE = 'builtin:task:due';
 export const PROP_PRIORITY = 'builtin:task:priority';
 export const PROP_COMPLETED_AT = 'builtin:task:completed_at';
+/** The serialized recurrence rule (a text property, Milestone 1016, PD-248). */
+export const PROP_RECURRENCE = RECURRENCE_PROPERTY_ID;
 
 /** Rows per Agenda page (PD-247 surfaces: paged at 50). */
 export const AGENDA_PAGE_SIZE = 50;
@@ -41,7 +45,7 @@ export const AGENDA_BUCKETS: readonly BucketInfo[] = [
 export const isAgendaBucket = (value: unknown): value is AgendaBucket => AGENDA_BUCKETS.some((bucket) => bucket.id === value);
 export const bucketLabel = (id: AgendaBucket): string => AGENDA_BUCKETS.find((bucket) => bucket.id === id)?.label ?? id;
 
-const VISIBLE = [PROP_STATUS, PROP_DUE, PROP_PRIORITY, PROP_COMPLETED_AT];
+const VISIBLE = [PROP_STATUS, PROP_DUE, PROP_PRIORITY, PROP_COMPLETED_AT, PROP_RECURRENCE];
 const kindIsTask: SaveSphereQueryCondition = { field: 'type', op: 'kind-is', values: ['task'] };
 /** `is-not` matches an empty value, so a task with no status yet is open. */
 const openStatus: SaveSphereQueryCondition[] = [
@@ -86,6 +90,8 @@ export interface TaskView {
   readonly due: string | null;
   readonly priority: TaskPriority;
   readonly completedAt: string | null;
+  /** The serialized recurrence rule, or null for a task that does not repeat. */
+  readonly recurrence: string | null;
 }
 
 const asText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
@@ -100,6 +106,7 @@ export function taskOfRow(row: SaveSphereQueryRow): TaskView {
     due: asText(row.values[PROP_DUE]),
     priority: isTaskPriority(priority) ? priority : 'none',
     completedAt: asText(row.values[PROP_COMPLETED_AT]),
+    recurrence: asText(row.values[PROP_RECURRENCE]),
   };
 }
 
@@ -177,7 +184,8 @@ export interface TaskWrite { readonly propertyId: string; readonly value: string
 
 export interface PreviewChip { readonly kind: 'due' | 'priority' | 'recurrence'; readonly label: string; readonly text: string }
 
-export const RECURRENCE_NOTICE = 'Recurring tasks arrive with the next update.';
+/** Shown when a repeat phrase was found but is not one the rule engine can store, so it is not saved. */
+export const RECURRENCE_UNREADABLE_NOTICE = 'That repeat could not be read as a rule, so it will not be saved. Set the repeat on the task after adding it.';
 
 export interface TaskPreview {
   readonly title: string;
@@ -185,18 +193,20 @@ export interface TaskPreview {
   readonly dueLabel: string | null;
   readonly priority: TaskPriority | null;
   readonly recurrencePhrase: string | null;
+  /** The serialized rule the phrase became (what is written to the recurrence property), or null. */
+  readonly recurrence: string | null;
   readonly chips: readonly PreviewChip[];
-  /** Muted copy shown only when a recurrence phrase was understood (it is shown, not saved, until Milestone 1016). */
+  /** Muted copy shown only when a repeat phrase was found but cannot be saved. */
   readonly recurrenceNotice: string | null;
   readonly canSave: boolean;
   /** Why it cannot be saved, or null. */
   readonly problem: string | null;
-  /** The property writes that follow creating the item: status, then due and priority when present. */
+  /** The property writes that follow creating the item: status, then due, priority and recurrence when present. */
   readonly writes: readonly TaskWrite[];
   readonly tokens: readonly QuickAddToken[];
 }
 
-const EMPTY_PREVIEW: TaskPreview = { title: '', due: null, dueLabel: null, priority: null, recurrencePhrase: null, chips: [], recurrenceNotice: null, canSave: false, problem: null, writes: [], tokens: [] };
+const EMPTY_PREVIEW: TaskPreview = { title: '', due: null, dueLabel: null, priority: null, recurrencePhrase: null, recurrence: null, chips: [], recurrenceNotice: null, canSave: false, problem: null, writes: [], tokens: [] };
 
 export interface PreviewContext { readonly now: string; readonly tz: string }
 
@@ -212,18 +222,22 @@ function previewOfParsed(parsed: QuickAddResult, title: string, context: Preview
   const dueLabel = formatDue(due, context.now, context.tz);
   const priority = parsed.priority === undefined || parsed.priority === 'none' ? null : parsed.priority;
   const phrase = parsed.recurrencePhrase ?? null;
+  // The day a weekly, monthly or yearly phrase repeats on is pinned to the due date (or today), so a month-end clamp never drifts it.
+  const rule = phrase === null ? null : parseRecurrencePhrase(phrase, parsed.due?.date ?? localToday(context.now, context.tz));
+  const recurrence = rule === null ? null : formatRecurrence(rule);
   const textOf = (kinds: ReadonlyArray<QuickAddToken['kind']>): string => parsed.tokens.filter((token) => kinds.includes(token.kind)).map((token) => token.text).join(' ');
   const chips: PreviewChip[] = [];
   if (dueLabel !== null) chips.push({ kind: 'due', label: `Due ${dueLabel}`, text: textOf(['date', 'time']) });
   if (priority !== null) chips.push({ kind: 'priority', label: PRIORITY_LABELS[priority], text: textOf(['priority']) });
-  if (phrase !== null) chips.push({ kind: 'recurrence', label: `Repeats: ${phrase}`, text: phrase });
+  if (phrase !== null) chips.push({ kind: 'recurrence', label: `Repeats: ${rule === null ? phrase : summarizeRecurrence(rule).replace(/^Every/, 'every')}`, text: phrase });
   const writes: TaskWrite[] = [{ propertyId: PROP_STATUS, value: status }];
   if (due !== null) writes.push({ propertyId: PROP_DUE, value: due });
   const option = priority === null ? null : priorityOptionId(priority);
   if (option !== null) writes.push({ propertyId: PROP_PRIORITY, value: option });
+  if (recurrence !== null) writes.push({ propertyId: PROP_RECURRENCE, value: recurrence });
   const trimmed = title.trim();
   return {
-    title: trimmed, due, dueLabel, priority, recurrencePhrase: phrase, chips, recurrenceNotice: phrase === null ? null : RECURRENCE_NOTICE,
+    title: trimmed, due, dueLabel, priority, recurrencePhrase: phrase, recurrence, chips, recurrenceNotice: phrase !== null && recurrence === null ? RECURRENCE_UNREADABLE_NOTICE : null,
     canSave: trimmed !== '', problem: trimmed === '' ? 'Add a title: the words left after the date, priority and repeat are taken out.' : null, writes, tokens: parsed.tokens,
   };
 }
@@ -315,4 +329,10 @@ export function nextBucket(key: string, current: AgendaBucket): AgendaBucket | n
 export const softLimitBanner = (summary: SaveSphereTasksSummary | null): string | null => (summary !== null && summary.overSoftLimit ? SOFT_LIMIT_TEXT : null);
 
 /** The sentence after a completion. */
-export const completionMessage = (title: string, advanced: boolean): string => (advanced ? `Completed “${title}”. It moved on to its next occurrence.` : `Completed “${title}”.`);
+export function completionMessage(title: string, advanced: boolean, next: string | null = null): string {
+  if (!advanced) return `Completed “${title}”.`;
+  return next === null ? `Completed “${title}”. It moved on to its next occurrence.` : `Completed “${title}”. Next: ${next}.`;
+}
+
+/** The sentence after skipping an occurrence: the due it moved to. */
+export const skipMessage = (title: string, next: string | null): string => (next === null ? `Skipped “${title}”.` : `Skipped “${title}”. Next: ${next}.`);

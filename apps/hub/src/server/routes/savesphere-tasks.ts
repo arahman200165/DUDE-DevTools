@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_SAVESPHERE_TASKS_PATH, HUB_SAVESPHERE_TASKS_SUMMARY_PATH, SaveSphereErrorEnvelope, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteResponse, SaveSphereTaskCompleteUndoRequest,
-  SaveSphereTaskCompleteUndoResponse, SaveSphereTaskCompletionsQuery, SaveSphereTaskCompletionsResponse, SaveSphereTaskParams, SaveSphereTasksSummary,
+  SaveSphereTaskCompleteUndoResponse, SaveSphereTaskCompletionsQuery, SaveSphereTaskCompletionsResponse, SaveSphereTaskParams, SaveSphereTaskSkipRequest, SaveSphereTaskSkipResponse, SaveSphereTaskSkipUndoRequest, SaveSphereTaskSkipUndoResponse, SaveSphereTasksSummary,
 } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
 import { SaveSphereError } from '../../savesphere/context.js';
@@ -21,7 +21,8 @@ const ERRORS = { 400: SaveSphereErrorEnvelope, 401: SaveSphereErrorEnvelope, 403
 
 /**
  * The SaveSphere task routes (32-SS5, Milestone 1015, PD-247; contract `@dude-devtools/contracts/hub` `savesphere-tasks-routes.schema.ts`, which lists them): complete a task, undo that completion, the completion log
- * and the task count.
+ * and the task count, and (Milestone 1016, PD-248) skipping an occurrence of a recurring task and undoing that. `tz` on a complete or a skip is the IANA zone a recurring task's wall time is read in (absent: the
+ * owner's stored zone, default UTC); an unknown zone is 400.
  *
  * Credential type: OWNER on every route (owner cookie plus CSRF in the browser, owner bearer on the desktop), no step-up: a completion is one undoable revision, not a destructive action. A device token is 403, an
  * ingest token or anything else 401, an anonymous request 401, and none of these routes is in the gating allowlist. A replica completes on its own store and syncs the log through the feed. The routes only
@@ -50,8 +51,8 @@ export function registerSaveSphereTasksRoutes(app: FastifyInstance, options: Sav
 
   typed.post(`${HUB_SAVESPHERE_TASKS_PATH}/:id/complete`, { preHandler, schema: { params: SaveSphereTaskParams, body: SaveSphereTaskCompleteRequest, response: { 200: SaveSphereTaskCompleteResponse, ...ERRORS } } },
     async (request, reply) => run(reply, (notes) => {
-      const { id } = request.body;
-      return reply.code(200).send(notes.structure.tasks.complete(request.params.id, id === undefined ? {} : { id }, actorOf(request)));
+      const { id, tz } = request.body;
+      return reply.code(200).send(notes.structure.tasks.complete(request.params.id, { ...(id === undefined ? {} : { id }), ...(tz === undefined ? {} : { tz }) }, actorOf(request)));
     }));
 
   typed.post(`${HUB_SAVESPHERE_TASKS_PATH}/:id/complete/undo`, { preHandler, schema: { params: SaveSphereTaskParams, body: SaveSphereTaskCompleteUndoRequest, response: { 200: SaveSphereTaskCompleteUndoResponse, ...ERRORS } } },
@@ -59,6 +60,15 @@ export function registerSaveSphereTasksRoutes(app: FastifyInstance, options: Sav
       const { revisionId, completionId } = request.body;
       return reply.code(200).send(notes.structure.tasks.undoComplete(request.params.id, { ...(revisionId === undefined ? {} : { revisionId }), ...(completionId === undefined ? {} : { completionId }) }, actorOf(request)));
     }));
+
+  typed.post(`${HUB_SAVESPHERE_TASKS_PATH}/:id/skip`, { preHandler, schema: { params: SaveSphereTaskParams, body: SaveSphereTaskSkipRequest, response: { 200: SaveSphereTaskSkipResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, (notes) => {
+      const { tz } = request.body;
+      return reply.code(200).send(notes.structure.tasks.skip(request.params.id, tz === undefined ? {} : { tz }, actorOf(request)));
+    }));
+
+  typed.post(`${HUB_SAVESPHERE_TASKS_PATH}/:id/skip/undo`, { preHandler, schema: { params: SaveSphereTaskParams, body: SaveSphereTaskSkipUndoRequest, response: { 200: SaveSphereTaskSkipUndoResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, (notes) => reply.code(200).send(notes.structure.tasks.undoSkip(request.params.id, { revisionId: request.body.revisionId }, actorOf(request)))));
 
   typed.get(`${HUB_SAVESPHERE_TASKS_PATH}/:id/completions`, { preHandler, schema: { params: SaveSphereTaskParams, querystring: SaveSphereTaskCompletionsQuery, response: { 200: SaveSphereTaskCompletionsResponse, ...ERRORS } } },
     async (request, reply) => run(reply, (notes) => {

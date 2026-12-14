@@ -763,6 +763,29 @@ describe('entity bodies', () => {
     expect(plain.json.items.map((i: any) => i.id)).toEqual([task.id]);
   }, 60_000);
 
+  it('serves reminder rows from the Hub (Milestone 1016): a live row in the contract shape, a deleted, a trashed-item and an unknown id as missing, and the key only when asked', async () => {
+    const dev = await confirmed();
+    const note = await ownerOk('POST', `${B}/items`, { type: 'note', title: `Note ${nonce()}` }, 201);
+    const gone = await ownerOk('POST', `${B}/items`, { type: 'note', title: `Gone ${nonce()}` }, 201);
+    const keep = await ownerOk('POST', `${B}/reminders`, { itemId: note.id, at: '2026-12-18T09:00:00.000Z', id: `k-${nonce()}` }, 201);
+    const deleted = await ownerOk('POST', `${B}/reminders`, { itemId: note.id, at: '2026-12-19T09:00:00.000Z', id: `d-${nonce()}` }, 201);
+    const hidden = await ownerOk('POST', `${B}/reminders`, { itemId: gone.id, at: '2026-12-19T09:00:00.000Z', id: `h-${nonce()}` }, 201);
+    await ownerOk('DELETE', `${B}/reminders/${deleted.id}`, undefined);
+    await ownerOk('POST', `${B}/items/${gone.id}/trash`, {});
+    const feed = await dev.call('GET', `${R}/feed?afterSeq=0&limit=1000`);
+    expect(feed.status, feed.raw.body).toBe(200);
+    const kinds = (feed.json.entries as Array<{ entityKind: string; entityId: string; op: string }>).filter((e) => e.entityKind === 'reminder' && e.entityId === deleted.id);
+    expect(kinds.map((e) => e.op)).toEqual(['upsert', 'delete']);
+    const res = await entities(dev, [{ kind: 'reminder', id: keep.id }, { kind: 'reminder', id: deleted.id }, { kind: 'reminder', id: hidden.id }, { kind: 'reminder', id: 'no-such-reminder' }]);
+    expect(res.status, res.raw.body).toBe(200);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, res.json)).toBe(true);
+    expect(res.json.reminders).toEqual([{ id: keep.id, itemId: note.id, kind: 'custom', at: '2026-12-18T09:00:00.000Z', state: 'pending', snoozedUntil: null, updatedAt: keep.updatedAt }]);
+    expect(res.json.missing).toEqual([{ kind: 'reminder', id: deleted.id }, { kind: 'reminder', id: hidden.id }, { kind: 'reminder', id: 'no-such-reminder' }]);
+    expect(res.json.items).toEqual([]);
+    const plain = await entities(dev, [{ kind: 'item', id: note.id }]);
+    expect(plain.json.reminders).toBeUndefined();
+  }, 60_000);
+
   it('limits a call to 100 references and refuses bad shapes, touching nothing', async () => {
     const dev = await confirmed();
     const note = await newNote('Limits');

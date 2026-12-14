@@ -1,0 +1,56 @@
+@if (available) {
+  <section aria-labelledby="savesphere-task-heading" class="rounded-sm border border-border bg-panel px-2 py-1.5" data-testid="savesphere-task-panel">
+    <h2 id="savesphere-task-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Task</h2>
+
+    @switch (status()) {
+      @case ('error') {
+        <div class="mt-1"><app-savesphere-notice [error]="error()!" (retry)="load()" /></div>
+      }
+      @case ('loaded') {
+        <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-text">
+          <span data-testid="savesphere-task-status">{{ statusText() }}</span>
+          <span class="text-text-muted" data-testid="savesphere-task-due-text">{{ dueText() ? 'Due ' + dueText() : 'No due date' }}</span>
+          @if (repeatText(); as text) {
+            <span class="rounded-sm border border-border px-1 text-ui-xs" data-testid="savesphere-task-repeat-text">Repeats: {{ text }}</span>
+          }
+        </p>
+        <div class="mt-1 flex flex-wrap items-center gap-1">
+          @if (open()) {
+            <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-task-complete" [disabled]="!editable() || busy()" (click)="complete()">Complete</button>
+            @if (repeatText() !== null) {
+              <button
+                type="button"
+                class="dude-chip dude-chip-off"
+                data-testid="savesphere-task-skip-occurrence"
+                [disabled]="!editable() || busy() || state()?.due === null"
+                [attr.title]="state()?.due === null ? 'Give the task a due date to skip an occurrence.' : null"
+                (click)="skip()"
+              >Skip this occurrence</button>
+            }
+          }
+        </div>
+
+        <div role="status" aria-live="polite" class="mt-1 min-h-4 text-ui-xs" data-testid="savesphere-task-notice">
+          @if (store.notice(); as notice) {
+            <p class="flex items-start gap-1" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'">
+              <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" /><span>{{ notice.text }}</span>
+            </p>
+          }
+          @if (offer(); as undoOffer) {
+            <p class="mt-0.5 flex flex-wrap items-center gap-1 text-text">
+              @if (undoOffer.nextLabel; as next) { <span data-testid="savesphere-task-next">Next: {{ next }}</span> }
+              <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-task-undo" [disabled]="busy()" (click)="undo()">Undo</button>
+            </p>
+          }
+        </div>
+
+        <div class="mt-1.5 border-t border-border pt-1.5">
+          <app-savesphere-recurrence-editor [value]="state()?.recurrence ?? null" [anchorDate]="anchorDate()" [editable]="editable()" [busy]="busy()" (saved)="saveRecurrence($event)" />
+        </div>
+      }
+      @default {
+        <p class="mt-1 text-ui text-text-muted" role="status">Loading the task…</p>
+      }
+    }
+  </section>
+}

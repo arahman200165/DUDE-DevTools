@@ -6,9 +6,9 @@ import { iso } from '../context.js';
 /**
  * The undo log of the two bulk structure operations (32-SS5, Milestone 1007, PD-243, PD-244: a property kind change and a move of items between types are "one undoable revision"). Migration 0028's
  * `structure_revisions` holds one row per applied operation, written in the SAME transaction, with what the operation replaced; `undo` of the services reads it back. The log is Hub-only (it is never replicated),
- * kept in a backup, and holds owner content, so it is never audited, logged or sent anywhere: the audit rows of the operation carry ids and counts only. Milestone 1013 added the freeze of a smart collection and Milestone 1015 (PD-247) a task completion (kind `task-complete`, migration 0031) as further kinds.
+ * kept in a backup, and holds owner content, so it is never audited, logged or sent anywhere: the audit rows of the operation carry ids and counts only. Milestone 1013 added the freeze of a smart collection and Milestone 1015 (PD-247) a task completion (kind `task-complete`, migration 0031) and Milestone 1016 (PD-248) the skip of a recurring task's occurrence (kind `task-skip`, migration 0032) as further kinds.
  */
-export type StructureRevisionKind = 'property-kind-change' | 'type-move' | 'smart-collection-freeze' | 'task-complete';
+export type StructureRevisionKind = 'property-kind-change' | 'type-move' | 'smart-collection-freeze' | 'task-complete' | 'task-skip';
 
 /** One stored value as the log keeps it. */
 export interface LoggedValue {

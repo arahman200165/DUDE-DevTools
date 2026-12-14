@@ -57,7 +57,7 @@ describe('SaveSphereTasksStore: reading a bucket', () => {
 });
 
 describe('SaveSphereTasksStore: completing and undoing', () => {
-  const task = { id: 'a', title: 'Pay rent', status: 'todo' as const, due: '2026-12-11', priority: 'none' as const, completedAt: null };
+  const task = { id: 'a', title: 'Pay rent', status: 'todo' as const, due: '2026-12-11', priority: 'none' as const, completedAt: null, recurrence: null };
 
   it('completes, removes the row at once and offers Undo for 10 seconds', async () => {
     vi.useFakeTimers();
@@ -65,7 +65,7 @@ describe('SaveSphereTasksStore: completing and undoing', () => {
     await store.select('today');
     port.evaluate.mockImplementation(async () => queryResult([]));
     expect(await store.complete(task)).toBe(true);
-    expect(port.complete).toHaveBeenCalledExactlyOnceWith('a');
+    expect(port.complete).toHaveBeenCalledExactlyOnceWith('a', 'America/New_York');
     expect(store.tasks()).toEqual([]);
     expect(store.undoOffer()).toMatchObject({ taskId: 'a', title: 'Pay rent', revisionId: 'rev-1' });
     await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS - 1);
@@ -108,6 +108,45 @@ describe('SaveSphereTasksStore: completing and undoing', () => {
     expect(store.tasks().map((t) => t.due)).toEqual(['2026-12-18']);
   });
 
+  it('a recurring task that advanced says what is next and keeps the zone with the request', async () => {
+    const { port, store } = setup({ complete: vi.fn(async (id: string) => completeResponse(id, { advanced: true, task: { itemId: id, status: 'todo', due: '2026-12-18', completedAt: null, itemRevision: 2 } })) });
+    await store.complete(task);
+    expect(port.complete).toHaveBeenCalledWith('a', 'America/New_York');
+    expect(store.notice()).toEqual({ kind: 'info', text: 'Completed “Pay rent”. Next: Fri, Dec 18.' });
+    expect(store.undoOffer()).toMatchObject({ kind: 'complete', advanced: true, nextLabel: 'Fri, Dec 18' });
+  });
+
+  it('skips an occurrence with the zone, says what is next and offers Undo that restores it', async () => {
+    const { port, store } = setup();
+    expect(await store.skip(task)).toBe(true);
+    expect(port.skip).toHaveBeenCalledExactlyOnceWith('a', 'America/New_York');
+    expect(port.complete).not.toHaveBeenCalled();
+    expect(store.notice()).toEqual({ kind: 'info', text: 'Skipped “Pay rent”. Next: Fri, Dec 18.' });
+    expect(store.undoOffer()).toMatchObject({ kind: 'skip', taskId: 'a', revisionId: 'skip-1', nextLabel: 'Fri, Dec 18' });
+    expect(await store.undo()).toBe(true);
+    expect(port.undoSkip).toHaveBeenCalledExactlyOnceWith('a', { revisionId: 'skip-1' });
+    expect(port.undoComplete).not.toHaveBeenCalled();
+    expect(store.undoOffer()).toBeNull();
+  });
+
+  it('a skip the Hub refuses (the task does not repeat) leaves a fixed sentence and no offer', async () => {
+    const { store } = setup({ skip: vi.fn(async () => { throw Object.assign(new Error('no'), { name: 'HubApiError', status: 400, reason: 'invalid' }); }) });
+    expect(await store.skip(task)).toBe(false);
+    expect(store.notice()).toEqual({ kind: 'error', text: expect.stringContaining('not a task') });
+    expect(store.undoOffer()).toBeNull();
+  });
+
+  it('writes the recurrence rule as an ordinary property write and can clear it', async () => {
+    const { port, store } = setup();
+    await store.setRecurrence(task, 'FREQ=WEEKLY;BYDAY=MO');
+    await store.setRecurrence(task, null, { refresh: false });
+    expect(port.writeProperties.mock.calls.map((call) => call.slice(0, 2))).toEqual([
+      ['a', [{ propertyId: 'builtin:task:recurrence', value: 'FREQ=WEEKLY;BYDAY=MO' }]],
+      ['a', [{ propertyId: 'builtin:task:recurrence', value: null }]],
+    ]);
+    expect(port.evaluate).toHaveBeenCalledTimes(1);
+  });
+
   it('a second press while the first is in flight does nothing', async () => {
     let release: () => void = () => undefined;
     const { port, store } = setup({ complete: vi.fn(() => new Promise((resolve) => { release = () => resolve(completeResponse('a')); })) });
@@ -121,7 +160,7 @@ describe('SaveSphereTasksStore: completing and undoing', () => {
 });
 
 describe('SaveSphereTasksStore: editing, creating and converting', () => {
-  const task = { id: 'a', title: 'Pay rent', status: 'todo' as const, due: null, priority: 'none' as const, completedAt: null };
+  const task = { id: 'a', title: 'Pay rent', status: 'todo' as const, due: null, priority: 'none' as const, completedAt: null, recurrence: null };
 
   it('sets and clears the due and the priority as ordinary property writes', async () => {
     const { port, store } = setup();

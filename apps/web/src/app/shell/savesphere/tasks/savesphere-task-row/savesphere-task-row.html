@@ -30,14 +30,28 @@
       @if (statusText(); as text) {
         <span class="rounded-sm border border-border px-1 text-text">{{ text }}</span>
       }
+      @if (repeatText(); as text) {
+        <span class="rounded-sm border border-border px-1 text-text" data-testid="savesphere-task-repeat">Repeats: {{ text }}</span>
+      }
     </p>
   </div>
+  @if (!done() && repeatText() !== null) {
+    <button
+      type="button"
+      class="dude-chip dude-chip-off shrink-0"
+      data-testid="savesphere-task-skip"
+      [attr.aria-label]="'Skip this occurrence of ' + task().title"
+      [disabled]="busy() || task().due === null"
+      [attr.title]="task().due === null ? 'Give the task a due date to skip an occurrence.' : null"
+      (click)="skipped.emit()"
+    >Skip</button>
+  }
   @if (!done()) {
     <button
       type="button"
       class="dude-chip dude-chip-off shrink-0"
       [attr.aria-expanded]="editing()"
-      [attr.aria-label]="'Edit due date and priority of ' + task().title"
+      [attr.aria-label]="'Edit due date, priority and repeat of ' + task().title"
       [disabled]="busy()"
       (click)="editing() ? closeEditor() : openEditor()"
     >Edit</button>
@@ -64,5 +78,14 @@
       <button type="submit" class="dude-chip dude-chip-on">Save</button>
       <button type="button" class="dude-chip dude-chip-off" (click)="closeEditor()">Cancel</button>
     </form>
+    <div class="w-full pl-6">
+      @defer (on immediate) {
+        <app-savesphere-recurrence-editor [value]="task().recurrence" [anchorDate]="anchorDate()" [busy]="busy()" (saved)="recurrenceChanged.emit($event)" />
+      } @loading {
+        <p class="text-ui-xs text-text-muted" role="status">Loading the repeat editor…</p>
+      } @error {
+        <p class="text-ui-xs text-error" role="alert">The repeat editor could not be loaded. Reload the page and try again.</p>
+      }
+    </div>
   }
 </div>

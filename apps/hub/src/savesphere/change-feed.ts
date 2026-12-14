@@ -19,9 +19,11 @@ import { iso } from './context.js';
  * add-wins) means the value was cleared. A computed value (a formula or a rollup) is never in the feed, and a vault id never writes a structure row.
  * A `task-completion` row (32-SS5, Milestone 1015, PD-247) is an upsert of one append-only completion log row (`revision` always 1); a `delete` (with a tombstone, add-wins) means an undo withdrew it. A prune to the
  * newest 1,000 rows per task writes no row (a replica prunes by the same rule). Never written for a vault id.
+ * A `reminder` row (Milestone 1016, PD-248) is an upsert of one reminder (`revision` bumped on every write; last writer wins by its `updatedAt`); a `delete` (with a tombstone) means a derived reminder no longer
+ * applies or a custom one was deleted. Never written for a vault id.
  */
 export const FEED_ENTITY_KINDS = [
-  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion',
+  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder',
 ] as const;
 export type FeedEntityKind = (typeof FEED_ENTITY_KINDS)[number];
 export type FeedOp = 'upsert' | 'delete';

@@ -102,8 +102,10 @@ export type SaveSphereUpdateStatus = (typeof SAVESPHERE_UPDATE_STATUSES)[number]
  * A computed value (a formula or a rollup, PD-245) is never in the feed.
  * A `task-completion` row (32-SS5, Milestone 1015, PD-247) is an upsert of one append-only completion log row (id: the completion's, `revision` always 1; a row never changes), answered in `taskCompletions`; a `delete`
  * (with a tombstone, add-wins) means an undo withdrew it. The log merges as a union.
+ * A `reminder` row (32-SS5, Milestone 1016, PD-248) is an upsert of one reminder (derived `due`/`before` or `custom`; `revision` bumped on every write, last writer wins by `updatedAt`); a `delete` (with a tombstone)
+ * means a derived reminder no longer applies (the task completed, lost its due or an offset was removed) or a custom one was deleted.
  */
-export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion'] as const;
+export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder'] as const;
 export type SaveSphereFeedEntityKind = (typeof SAVESPHERE_FEED_ENTITY_KINDS)[number];
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });

@@ -3,6 +3,7 @@ import { PROPERTIES_PER_TYPE_MAX } from './limits.js';
 import {
   BUILTIN_BODY_TEMPLATES, BUILTIN_PROPERTY_DEFS, TASK_STATUS_OPTIONS, builtinBodyTemplate, builtinPropertyDefSeed, builtinPropertyDefsOf, builtinRequiredOptionIds, isBuiltinPropertyDefId,
 } from './structure-builtins.js';
+import { RECURRENCE_PROPERTY_SEED } from './recurrence.js';
 import { BUILTIN_ITEM_TYPES, isPropertyDefId, isValidPropertyName, isValidItemTypeTemplate, sanitizePropertyConfig, structureNameKey } from './structure.js';
 
 describe('built-in properties and templates', () => {
@@ -29,12 +30,12 @@ describe('built-in properties and templates', () => {
     expect(builtinPropertyDefsOf('builtin:note')).toEqual([]);
     expect(builtinPropertyDefsOf('builtin:canvas')).toEqual([]);
     expect(builtinPropertyDefsOf('builtin:task').map((d) => d.id)).toEqual([
-      'builtin:task:status', 'builtin:task:due', 'builtin:task:start', 'builtin:task:priority', 'builtin:task:completed_at', 'builtin:task:parent', 'builtin:task:project',
+      'builtin:task:status', 'builtin:task:due', 'builtin:task:start', 'builtin:task:priority', 'builtin:task:completed_at', 'builtin:task:parent', 'builtin:task:project', 'builtin:task:recurrence',
     ]);
     expect(builtinPropertyDefsOf('builtin:person').map((d) => d.kind)).toEqual(['text', 'text', 'text', 'date', 'relation']);
     expect(builtinPropertyDefSeed('builtin:event:attendees')!.config).toEqual({ targetTypeId: 'builtin:person' });
     expect(isBuiltinPropertyDefId('builtin:task:status')).toBe(true);
-    expect(isBuiltinPropertyDefId('builtin:task:recurrence')).toBe(false);
+    expect(builtinPropertyDefSeed('builtin:task:recurrence')).toEqual(RECURRENCE_PROPERTY_SEED); // Milestone 1016: one definition, seeded by the Hub
   });
 
   it('the task status keeps its four PD-247 options and requires them', () => {

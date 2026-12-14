@@ -5,6 +5,7 @@ import {
   HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN, SAVESPHERE_METADATA_OP_TYPES, SAVESPHERE_UPDATE_STATUSES, SaveSphereCollection, SaveSphereFeedEntry, SaveSphereItem, SaveSphereLink,
   SaveSphereMetadataOpEnvelope, SaveSphereTag,
 } from './savesphere-notes.schema.js';
+import { SaveSphereReminder } from './savesphere-reminders-routes.schema.js';
 import { SaveSphereTaskCompletion } from './savesphere-tasks-routes.schema.js';
 import { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from './savesphere-structure.schema.js';
 
@@ -194,9 +195,9 @@ export const SAVESPHERE_REPLICA_ENTITIES_MAX = 100;
  * A `bookmark` row (Milestone 898) names the bookmark item's id and is answered in `bookmarks`. A `passages` row (Milestone 988) names an item's id and is answered in `passages`.
  * The five structure kinds (32-SS5, Milestone 1007) name the entity's own id and are answered in `itemTypes`, `propertyDefs`, `itemProperties`, `views` and `savedSearches`; an `item-property` row's id is
  * `<itemId>:<propertyId>` (split at the first colon) and, because a seeded built-in type or property id has colons too, a reference id may hold colons (`SAVESPHERE_REPLICA_REF_ID_PATTERN`).
- * A `task-completion` row (32-SS5, Milestone 1015, PD-247) names one completion log row by its id and is answered in `taskCompletions`.
+ * A `task-completion` row (32-SS5, Milestone 1015, PD-247) names one completion log row by its id and is answered in `taskCompletions`. A `reminder` row (Milestone 1016, PD-248) names one reminder by its id and is answered in `reminders`.
  */
-export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion'] as const;
+export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion', 'reminder'] as const;
 export type SaveSphereReplicaEntityKind = (typeof SAVESPHERE_REPLICA_ENTITY_KINDS)[number];
 
 /** The derived passage kinds a replica is fed (PD-232): recognized text of scans and images, and annotation text. `ink` is derived on the replica, never fed. */
@@ -276,6 +277,8 @@ export const SaveSphereReplicaEntitiesResponse = Type.Object({
    * gone or is not a task a replica may hold (a vault id included) is in `missing`.
    */
   taskCompletions: Type.Optional(Type.Array(SaveSphereTaskCompletion)),
+  /** The reminders asked for with kind `reminder` (Milestone 1016, PD-248), present ONLY when at least one such reference was sent. A deleted reminder, or one whose item is gone, trashed or not replicable, is in `missing`. */
+  reminders: Type.Optional(Type.Array(SaveSphereReminder)),
   missing: Type.Array(SaveSphereReplicaEntityRef),
 }, { additionalProperties: false });
 export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaEntitiesResponse>;

@@ -81,6 +81,14 @@ export class SaveSphereAgendaPage {
     void this.store.setDue(task, due);
   }
 
+  protected skip(task: TaskView): void {
+    void this.store.skip(task);
+  }
+
+  protected setRecurrence(task: TaskView, rule: string | null): void {
+    void this.store.setRecurrence(task, rule);
+  }
+
   protected setPriority(task: TaskView, priority: TaskPriority): void {
     void this.store.setPriority(task, priority);
   }

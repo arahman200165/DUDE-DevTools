@@ -1,4 +1,5 @@
 import { isPropertyKind, parseItemPropertyKey } from '@dude-devtools/savesphere';
+import type { SaveSphereReminder } from '@dude-devtools/contracts/hub';
 import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, TaskCompletionRecord, ViewRecord } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { sanitizeStoredQuery, sanitizeStoredSource, sanitizeStoredVisible } from './stored-shape.js';
@@ -54,6 +55,22 @@ export function loadTaskCompletions(db: Db, ids: readonly string[], replicable: 
     const row = stmt.get(id) as { id: string; task_id: string; completed_at: string; satisfied_due: string | null } | undefined;
     if (row === undefined || !replicable(row.task_id)) missing.push(id);
     else found.push({ id: row.id, taskId: row.task_id, completedAt: row.completed_at, satisfiedDue: row.satisfied_due });
+  }
+  return { found, missing };
+}
+
+/**
+ * The reminder rows of the replica feed (32-SS5, Milestone 1016, PD-248): what `POST /replica/entities` answers for the kind `reminder`. A row that exists AND whose item is live (not trashed) and one a replica may
+ * hold (the caller's `replicable`, which a vault id never satisfies) is returned; a deleted row, an unknown id, a trashed or foreign item is `missing`, which tells the replica to drop its copy.
+ */
+export function loadReminders(db: Db, ids: readonly string[], replicable: (itemId: string) => boolean): { found: SaveSphereReminder[]; missing: string[] } {
+  const stmt = db.prepare('SELECT r.id AS id, r.item_id AS item_id, r.kind AS kind, r.at AS at, r.state AS state, r.snoozed_until AS snoozed_until, r.updated_at AS updated_at FROM reminders r JOIN items i ON i.id = r.item_id WHERE r.id = ? AND i.trashed_at IS NULL');
+  const found: SaveSphereReminder[] = [];
+  const missing: string[] = [];
+  for (const id of ids) {
+    const row = stmt.get(id) as { id: string; item_id: string; kind: SaveSphereReminder['kind']; at: string; state: SaveSphereReminder['state']; snoozed_until: string | null; updated_at: string } | undefined;
+    if (row === undefined || !replicable(row.item_id)) missing.push(id);
+    else found.push({ id: row.id, itemId: row.item_id, kind: row.kind, at: row.at, state: row.state, snoozedUntil: row.snoozed_until, updatedAt: row.updated_at });
   }
   return { found, missing };
 }

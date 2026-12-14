@@ -97,6 +97,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereAgendaPage', () => import('../../shell/savesphere/tasks/savesphere-agenda-page/savesphere-agenda-page').then((m) => m.SaveSphereAgendaPage)),
       },
+      // Reminders (32-SS5, Milestone 1016, PD-248): lazy, Hub web only; declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/reminders',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereRemindersPage', () => import('../../shell/savesphere/reminders/savesphere-reminders-page/savesphere-reminders-page').then((m) => m.SaveSphereRemindersPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

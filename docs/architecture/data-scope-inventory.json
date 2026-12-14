@@ -15,7 +15,7 @@
     "agent-table": 52,
     "hub-table": 34,
     "mobile-table": 34,
-    "setting-definition": 6,
+    "setting-definition": 7,
     "policy-rule": 784,
     "entity-codec": 10
   },
@@ -814,7 +814,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 246,
+      "line": 251,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -822,7 +822,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 256,
+      "line": 261,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -5016,7 +5016,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 246,
+      "line": 251,
       "operation": "this.session.set(new SaveSphereDocSession({ itemId, doc, transport: this.transport }))",
       "namespace": null,
       "key": null,
@@ -5030,7 +5030,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 256,
+      "line": 261,
       "operation": "this.session.set(null)",
       "namespace": null,
       "key": null,
@@ -5040,6 +5040,20 @@
       "scope": "local-only",
       "sensitivity": "sensitive",
       "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/shell/savesphere/reminders/reminders.store.ts",
+      "line": 31,
+      "operation": "inject(PersistenceService).signal<string>('__device__', 'saveSphereReminderZone', 'local', '', { writeDefault: false })",
+      "namespace": "__device__",
+      "key": "saveSphereReminderZone",
+      "storage": "PersistenceService",
+      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:__device__:saveSphereReminderZone",
+      "retention": "local",
+      "scope": "local-only",
+      "sensitivity": "non-sensitive",
+      "classificationBasis": "setting-definition",
       "syncConsent": "not granted"
     },
     {

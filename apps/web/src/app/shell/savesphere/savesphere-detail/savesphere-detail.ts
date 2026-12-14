@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { COLLECTIONS_PER_ITEM_MAX } from '@dude-devtools/savesphere/limits';
+import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { MARK_REVIEWED_NEEDS_HUB, reviewReason } from '../../../core/savesphere/savesphere-conflicts';
 import { originalOf, toAttachmentRow } from '../../../core/savesphere/savesphere-attachments';
@@ -22,6 +23,8 @@ import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereStateChip } from '../savesphere-state-chip/savesphere-state-chip';
 import { SaveSphereTagInput } from '../savesphere-tag-input/savesphere-tag-input';
 import { SaveSphereSearchesStore } from '../searches/searches.store';
+import { SaveSphereRemindersPanel } from '../reminders/savesphere-reminders-panel/savesphere-reminders-panel';
+import { SaveSphereTaskPanel } from '../tasks/savesphere-task-panel/savesphere-task-panel';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -33,7 +36,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -43,6 +46,11 @@ export class SaveSphereDetail {
   private readonly injector = inject(Injector);
 
   protected readonly itemId = toSignal(this.route.paramMap.pipe(map((params) => params.get('itemId'))), { initialValue: this.route.snapshot.paramMap.get('itemId') });
+
+  /** Tasks and reminders (32-SS5, Milestone 1016) are Hub web only; their panels are deferred chunks, so a host without the Hub never loads them. */
+  protected readonly hubWeb = inject(SaveSphereCaptureStore).available;
+  /** `?remind=<token>` (Ctrl+K "Remind me about this...") opens the "Remind me..." form of the reminders panel; a new token opens it again. */
+  protected readonly remindToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('remind'))), { initialValue: this.route.snapshot.queryParamMap.get('remind') });
 
   protected readonly reviewReasonOf = reviewReason;
   protected readonly markReviewedNeedsHub = MARK_REVIEWED_NEEDS_HUB;

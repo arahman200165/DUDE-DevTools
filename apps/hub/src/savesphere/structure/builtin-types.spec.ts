@@ -14,7 +14,7 @@ describe('built-in property seeding (Milestone 1009)', () => {
     fx = openStructureFixture();
     expect(defCount()).toBe(BUILTIN_PROPERTY_DEFS.length);
     const task = fx.structure.properties.list('builtin:task');
-    expect(task.map((d) => d.id)).toEqual(['builtin:task:status', 'builtin:task:due', 'builtin:task:start', 'builtin:task:priority', 'builtin:task:completed_at', 'builtin:task:parent', 'builtin:task:project']);
+    expect(task.map((d) => d.id)).toEqual(['builtin:task:status', 'builtin:task:due', 'builtin:task:start', 'builtin:task:priority', 'builtin:task:completed_at', 'builtin:task:parent', 'builtin:task:project', 'builtin:task:recurrence']);
     expect(task[0]).toMatchObject({ builtin: true, kind: 'select', revision: 1, createdAt: '2026-12-13T00:00:00.000Z', typeId: 'builtin:task', needsReview: false });
     expect(task[0]!.config).toEqual({ options: [expect.objectContaining({ id: 'todo' }), expect.objectContaining({ id: 'doing' }), expect.objectContaining({ id: 'done' }), expect.objectContaining({ id: 'cancelled' })] });
     expect(fx.structure.properties.list('builtin:event').find((d) => d.id === 'builtin:event:attendees')!.config).toEqual({ targetTypeId: 'builtin:person' });
@@ -22,7 +22,7 @@ describe('built-in property seeding (Milestone 1009)', () => {
     for (const kind of ['note', 'file', 'bookmark', 'canvas']) expect(fx.structure.properties.list(`builtin:${kind}`)).toEqual([]);
     expect(fx.feed()).toEqual([]);
     expect(fx.outbox().filter((row) => row.event.startsWith('savesphere.property'))).toEqual([]);
-    expect(fx.structure.types.list().find((t) => t.id === 'builtin:task')!.propertyCount).toBe(7);
+    expect(fx.structure.types.list().find((t) => t.id === 'builtin:task')!.propertyCount).toBe(8);
   });
 
   it('is idempotent: a second run inserts nothing, an owner edit is never reverted, a missing row (a restored older store) is seeded again', () => {
@@ -69,7 +69,7 @@ describe('announcing the definitions to replicas', () => {
     fx.items.create({ type: 'event', title: 'Another' }, fx.owner);
     expect(defFeed()).toHaveLength(4);
     fx.items.create({ type: 'task' }, fx.owner);
-    expect(defFeed()).toHaveLength(4 + 7);
+    expect(defFeed()).toHaveLength(4 + 8);
   });
 
   it('a value written on a built-in item announces the type, and an owner edit made first is not announced twice', () => {
@@ -94,7 +94,7 @@ describe('built-in property protections', () => {
     expect(fail(() => fx.structure.properties.update('builtin:task:status', { kind: 'text' }, fx.owner)).code).toBe('kind-change-requires-preview');
     expect(fx.structure.properties.update('builtin:task:priority', { name: 'Urgency' }, fx.owner)).toMatchObject({ name: 'Urgency', revision: 2, builtin: true });
     const mine = fx.property('builtin:task', 'Effort', 'number');
-    expect(mine).toMatchObject({ builtin: false, position: 7 });
+    expect(mine).toMatchObject({ builtin: false, position: 8 });
     const order = ['builtin:task:due', 'builtin:task:status', ...fx.structure.properties.list('builtin:task').map((d) => d.id).filter((id) => !['builtin:task:due', 'builtin:task:status'].includes(id))];
     expect(fx.structure.properties.reorder('builtin:task', order, fx.owner).map((d) => d.id).slice(0, 2)).toEqual(['builtin:task:due', 'builtin:task:status']);
     expect(fx.structure.properties.get('builtin:task:status')!.builtin).toBe(true);

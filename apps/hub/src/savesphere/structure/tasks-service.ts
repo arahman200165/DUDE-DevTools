@@ -1,10 +1,12 @@
-import { TASKS_SOFT_LIMIT, TASK_COMPLETION_LOG_LIMIT, completeTask, isTaskStatus, uncompleteTask } from '@dude-devtools/savesphere';
+import { RECURRENCE_PROPERTY_ID, TASKS_SOFT_LIMIT, TASK_COMPLETION_LOG_LIMIT, completeTask, isTaskStatus, makeAdvanceDue, parseRecurrence, uncompleteTask } from '@dude-devtools/savesphere';
 import type { TaskCompletionRecord, TaskStatus } from '@dude-devtools/savesphere';
+import { isValidTimeZone } from '@dude-devtools/persistence';
 import { SAVESPHERE_TASK_COMPLETIONS_PAGE_DEFAULT, SAVESPHERE_TASK_COMPLETIONS_PAGE_MAX, SAVESPHERE_TASK_COMPLETION_ID_PATTERN } from '@dude-devtools/contracts/hub';
 import { appendFeed } from '../change-feed.js';
 import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, deviceIdOf, encodeCursor, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import type { ItemPropertiesService, PropertyChangeInput } from './item-properties-service.js';
+import { readReminderSettings } from './reminder-settings.js';
 import { loadStructureRevision, markStructureRevisionUndone, recordStructureRevision } from './revisions.js';
 import { clearedRevision, itemRow, readStoredValue } from './store.js';
 
@@ -14,8 +16,12 @@ import { clearedRevision, itemRow, readStoredValue } from './store.js';
  * the item's revision) and, in the SAME transaction, appends one `task_completions` row (the `task-completion` feed kind), prunes the task's log to the newest 1,000 and writes ONE `structure_revisions` row
  * (kind `task-complete`) that the undo reads. The portable `completeTask` and `uncompleteTask` decide WHAT changes; nothing here duplicates that logic.
  *
- * A task that does not recur becomes `done`; the recurrence engine (Milestone 1016) plugs in through `advanceDue`, which returns the next occurrence of a recurring task or null (not recurring, or the series is over).
- * Without it every completion is final. A vault id has no `items` row, so it answers `not-found` like an unknown or trashed item; an item that is not a task is `invalid`; a task that is already done or cancelled is
+ * A task that does not recur becomes `done`; the recurrence engine (Milestone 1016, PD-248) plugs in through `advanceDue`, which returns the next occurrence of a recurring task or null (not recurring, or the series is over;
+ * a series that is over completes the task for good and keeps the completion row). The hook is handed the task's recurrence text, the owner time zone (the request's `tz`, else the stored owner zone) and the number of
+ * occurrences so far (the completion log plus the skips, plus the one in hand). Without a hook every completion is final.
+ *
+ * `skip` (PD-248) advances a RECURRING task to its first occurrence after now WITHOUT a completion row: one `task-skip` revision, undone by `undoSkip` (the due the skip replaced comes back; refused `stale-plan` once the due
+ * moved since). A task that does not recur, is finished, or has no occurrence left is `invalid`. A vault id has no `items` row, so it answers `not-found` like an unknown or trashed item; an item that is not a task is `invalid`; a task that is already done or cancelled is
  * `invalid` too (complete it again by reopening it first).
  *
  * The undo is refused (`stale-plan`) when any of the three properties a completion wrote has been written since (its revision moved), and a revision can be undone once. A completion that was pruned from the log
@@ -28,9 +34,29 @@ export const TASK_STATUS_PROPERTY = 'builtin:task:status';
 export const TASK_DUE_PROPERTY = 'builtin:task:due';
 export const TASK_COMPLETED_AT_PROPERTY = 'builtin:task:completed_at';
 
+/** What the recurrence hook is told about the task being completed or skipped. */
+export interface TaskAdvanceInput {
+  id: string;
+  due: string | null;
+  /** The stored `builtin:task:recurrence` text, or null when the task has none. */
+  recurrence?: string | null;
+  /** The owner's IANA zone for this call. */
+  tz?: string;
+  /** Occurrences already happened including this one (completions in the log, skips, and this one). */
+  occurrencesSoFar?: number;
+  /** True for a skip: advance to the first occurrence after `now`. */
+  skip?: boolean;
+}
+
 export interface TasksServiceHooks {
-  /** The next occurrence of a recurring task completed at `now` (Milestone 1016), or null when it does not recur or the series is over. Absent: no task recurs. */
-  advanceDue?: (task: { id: string; due: string | null }, now: string) => string | null;
+  /** The next occurrence of a recurring task completed (or skipped) at `now` (Milestone 1016), or null when it does not recur or the series is over. Absent: no task recurs. */
+  advanceDue?: (task: TaskAdvanceInput, now: string) => string | null;
+}
+
+/** The default recurrence hook: reads the rule text with the portable engine and advances `due` (a skip catches up to after now). Not recurring, an invalid rule or an exhausted series: null. */
+export function recurrenceAdvanceDue(task: TaskAdvanceInput, now: string): string | null {
+  if (task.recurrence === undefined || task.recurrence === null || !parseRecurrence(task.recurrence).ok) return null;
+  return makeAdvanceDue(task.recurrence, { tz: task.tz ?? 'UTC', now, occurrencesSoFar: task.occurrencesSoFar ?? 1, ...(task.skip === true ? { catchUp: true } : {}) })(task.due);
 }
 
 export interface TaskState { itemId: string; status: TaskStatus; due: string | null; completedAt: string | null; itemRevision: number }
@@ -44,6 +70,8 @@ export interface CompleteTaskResult {
   replayed: boolean;
 }
 
+export interface SkipTaskResult { task: TaskState; revisionId: string; skippedDue: string | null }
+export interface UndoSkipResult { task: TaskState }
 export interface UndoCompleteInput { revisionId?: string; completionId?: string }
 export interface UndoCompleteResult { task: TaskState; removedCompletionId: string }
 export interface CompletionsPage { completions: TaskCompletionRecord[]; nextCursor: string | null }
@@ -51,8 +79,11 @@ export interface TasksSummary { total: number; softLimit: number; overSoftLimit:
 
 export interface TasksService {
   /** Completes a task at `now` (default: the context clock). `id` is the writer-minted completion id (default a new UUIDv7); a replay of an id the log holds for this task changes nothing. */
-  complete(taskId: string, options: { now?: number; id?: string }, actor: SaveSphereActor): CompleteTaskResult;
+  complete(taskId: string, options: { now?: number; id?: string; tz?: string }, actor: SaveSphereActor): CompleteTaskResult;
   undoComplete(taskId: string, input: UndoCompleteInput, actor: SaveSphereActor): UndoCompleteResult;
+  /** Skips the current occurrence of a recurring task (no completion row); one undoable revision. */
+  skip(taskId: string, options: { now?: number; tz?: string }, actor: SaveSphereActor): SkipTaskResult;
+  undoSkip(taskId: string, input: { revisionId: string }, actor: SaveSphereActor): UndoSkipResult;
   /** The log of one task, newest first (`completedAt`, then id, descending). */
   listCompletions(taskId: string, options?: { limit?: number; cursor?: string }): CompletionsPage;
   /** Appends a completion recorded elsewhere (a replica): idempotent by id, no property change, no revision, no audit. Returns whether a row was added. */
@@ -66,6 +97,9 @@ const COLUMNS = 'id, task_id, completed_at, satisfied_due';
 const toRecord = (row: CompletionRow): TaskCompletionRecord => ({ id: row.id, taskId: row.task_id, completedAt: row.completed_at, satisfiedDue: row.satisfied_due });
 
 const ID_RE = new RegExp(SAVESPHERE_TASK_COMPLETION_ID_PATTERN);
+
+/** What `task-skip` revisions keep: the due the skip replaced and the revision the new due got, so an undo can tell that the task moved on. */
+interface SkipLog { before: { due: string | null }; after: Record<string, number> }
 
 /** What `task-complete` revisions keep: what the completion replaced (as stored) and the revisions it wrote, so an undo can tell that the task moved on. */
 interface CompleteLog {
@@ -138,9 +172,31 @@ export function createTasksService(ctx: SaveSphereContext, deps: { itemPropertie
     return row?.id;
   }
 
+  /** The zone of this call: the request's, else the owner's stored zone. A name the platform does not know is `invalid`. */
+  function zoneOf(requested: string | undefined): string {
+    if (requested !== undefined) {
+      if (!isValidTimeZone(requested)) throw new SaveSphereError('invalid', 'That is not a time zone this Hub knows.');
+      return requested;
+    }
+    return readReminderSettings(db).ownerTimeZone;
+  }
+
+  const recurrenceOf = (taskId: string): string | null => {
+    const value = readStoredValue(db, taskId, RECURRENCE_PROPERTY_ID, 'text')?.value;
+    return typeof value === 'string' ? value : null;
+  };
+
+  /** Occurrences that already happened: the completion log, the skips not undone, and the one in hand. */
+  function occurrencesSoFar(taskId: string): number {
+    const done = (db.prepare('SELECT COUNT(*) AS n FROM task_completions WHERE task_id = ?').get(taskId) as { n: number }).n;
+    const skipped = (db.prepare("SELECT COUNT(*) AS n FROM structure_revisions WHERE kind = 'task-skip' AND entity_id = ? AND undone_at IS NULL").get(taskId) as { n: number }).n;
+    return done + skipped + 1;
+  }
+
   return {
     complete(taskId, options, actor) {
       if (options.id !== undefined && !ID_RE.test(options.id)) throw new SaveSphereError('invalid', 'The completion id is not valid.');
+      const tz = hooks.advanceDue === undefined ? undefined : zoneOf(options.tz);
       return commit(ctx, () => {
         requireTask(taskId);
         const completionId = options.id ?? ctx.newId();
@@ -155,7 +211,9 @@ export function createTasksService(ctx: SaveSphereContext, deps: { itemPropertie
         if (before.status === 'done' || before.status === 'cancelled') throw new SaveSphereError('invalid', `That task is already ${before.status}.`);
         const result = completeTask({ id: taskId, status: before.status, due: before.due, completedAt: before.completedAt }, now, {
           id: completionId,
-          ...(hooks.advanceDue === undefined ? {} : { advanceDue: (due) => hooks.advanceDue!({ id: taskId, due }, now) }),
+          ...(hooks.advanceDue === undefined ? {} : {
+            advanceDue: (due) => hooks.advanceDue!({ id: taskId, due, recurrence: recurrenceOf(taskId), ...(tz === undefined ? {} : { tz }), occurrencesSoFar: occurrencesSoFar(taskId) }, now),
+          }),
         });
         const log: CompleteLog = {
           completionId,
@@ -210,6 +268,43 @@ export function createTasksService(ctx: SaveSphereContext, deps: { itemPropertie
         markStructureRevisionUndone(ctx, revisionId, at);
         auditEvent(ctx, { event: 'savesphere.task-completion-undone', actor, at, dedupeKey: `task.completion-undone:${revisionId}`, detail: { taskId, completionId: undo.removeCompletionId, removed } });
         return { task: stateOf(taskId), removedCompletionId: undo.removeCompletionId };
+      });
+    },
+
+    skip(taskId, options, actor) {
+      const tz = zoneOf(options.tz);
+      return commit(ctx, () => {
+        requireTask(taskId);
+        const before = stateOf(taskId);
+        if (before.status === 'done' || before.status === 'cancelled') throw new SaveSphereError('invalid', `That task is already ${before.status}.`);
+        const recurrence = recurrenceOf(taskId);
+        if (recurrence === null || hooks.advanceDue === undefined) throw new SaveSphereError('invalid', 'That task does not recur.');
+        const at = options.now ?? ctx.now();
+        const next = hooks.advanceDue({ id: taskId, due: before.due, recurrence, tz, occurrencesSoFar: occurrencesSoFar(taskId), skip: true }, iso(at));
+        if (next === null) throw new SaveSphereError('invalid', 'That task has no occurrence left to skip to: complete or cancel it instead.');
+        const log: SkipLog = { before: { due: text(stored(taskId, TASK_DUE_PROPERTY, 'date')?.value) }, after: {} };
+        log.after = writeProperties(taskId, { [TASK_DUE_PROPERTY]: next }, actor);
+        const revisionId = recordStructureRevision(ctx, 'task-skip', taskId, 1, log, at);
+        auditEvent(ctx, { event: 'savesphere.task-skipped', actor, at, dedupeKey: `task.skipped:${revisionId}`, detail: { taskId, revisionId } });
+        return { task: stateOf(taskId), revisionId, skippedDue: before.due };
+      });
+    },
+
+    undoSkip(taskId, input, actor) {
+      return commit(ctx, () => {
+        requireTask(taskId);
+        const revision = loadStructureRevision<SkipLog>(ctx, input.revisionId, 'task-skip');
+        if (revision.entityId !== taskId) throw new SaveSphereError('not-found', 'That revision does not exist.');
+        if (revision.undoneAt !== null) throw new SaveSphereError('invalid', 'That skip was already undone.');
+        const log = revision.payload;
+        for (const [propertyId, revisionAfter] of Object.entries(log.after)) {
+          if (revisionOf(taskId, propertyId, propertyKind(propertyId)) !== revisionAfter) throw new SaveSphereError('stale-plan', 'The task changed after the skip. The skip can no longer be undone.');
+        }
+        const at = ctx.now();
+        writeProperties(taskId, { [TASK_DUE_PROPERTY]: log.before.due }, actor);
+        markStructureRevisionUndone(ctx, input.revisionId, at);
+        auditEvent(ctx, { event: 'savesphere.task-skip-undone', actor, at, dedupeKey: `task.skip-undone:${input.revisionId}`, detail: { taskId, revisionId: input.revisionId } });
+        return { task: stateOf(taskId) };
       });
     },
 

@@ -40,8 +40,8 @@ describe('tasks service: complete', () => {
     expect(rows('SELECT id, task_id, completed_at, satisfied_due, prior_status, revision FROM task_completions')).toEqual([
       { id: result.completion.id, task_id: t.id, completed_at: now, satisfied_due: '2026-12-20', prior_status: 'todo', revision: 1 },
     ]);
-    // The feed: the two ordinary item-property rows, the item row, and the completion row.
-    expect(rows(`SELECT entity_kind, entity_id, op FROM change_feed WHERE seq > ${feedBefore} ORDER BY seq`).map((r) => `${r.entity_kind}:${r.op}`)).toEqual(['item-property:upsert', 'item-property:upsert', 'item:upsert', 'task-completion:upsert']);
+    // The feed: the two ordinary item-property rows, the item row, the derived due reminder the completion withdraws (Milestone 1016), and the completion row.
+    expect(rows(`SELECT entity_kind, entity_id, op FROM change_feed WHERE seq > ${feedBefore} ORDER BY seq`).map((r) => `${r.entity_kind}:${r.op}`)).toEqual(['item-property:upsert', 'item-property:upsert', 'item:upsert', 'reminder:delete', 'task-completion:upsert']);
     expect(feedOf('task-completion')).toEqual([{ entity_id: result.completion.id, op: 'upsert', revision: 1 }]);
     expect(rows("SELECT kind, entity_id, affected, undone_at FROM structure_revisions WHERE kind = 'task-complete'")).toEqual([{ kind: 'task-complete', entity_id: t.id, affected: 1, undone_at: null }]);
     const audit = fx.outbox().filter((row) => row.event === 'savesphere.task-completed');

@@ -305,6 +305,43 @@ export const taskCompletionCodec: EntityCodec<TaskCompletionEntity> = {
   encode: (completion) => ({ ...completion }),
 };
 
+/**
+ * One reminder row (32-SS5, Milestone 1016, PD-248): `reminders` on the Hub (migration 0032), the change feed kind `reminder`. A reminder is DERIVED (kinds `due` and `before`, id `rem:<itemId>:<kind>:<offset>`, so two
+ * offline replicas derive the same rows) or custom (kind `custom`, a writer-minted id). `at` is an absolute UTC instant; `state` and `snoozedUntil` change by last-writer-wins on `updatedAt`. The structural copy of the
+ * closed sets below is pinned by `structure-contract-parity.spec.ts`.
+ */
+const REMINDER_KINDS = ['due', 'before', 'custom'] as const;
+const REMINDER_STATES = ['pending', 'fired', 'snoozed', 'dismissed'] as const;
+
+export interface ReminderEntity {
+  readonly id: string;
+  readonly itemId: string;
+  readonly kind: (typeof REMINDER_KINDS)[number];
+  readonly at: string;
+  readonly state: (typeof REMINDER_STATES)[number];
+  readonly snoozedUntil: string | null;
+  readonly updatedAt: string;
+}
+
+export const reminderCodec: EntityCodec<ReminderEntity> = {
+  entityType: 'savesphere-reminder',
+  schemaVersion: 1,
+  scope: 'environment',
+  sensitivity: 'sensitive',
+  journaled: false,
+  idOf: (reminder) => reminder.id,
+  decode(raw) {
+    if (!isRecord(raw)) return null;
+    const snoozed = raw['snoozedUntil'] === null || raw['snoozedUntil'] === undefined ? null : raw['snoozedUntil'];
+    const kind = raw['kind'];
+    const state = raw['state'];
+    if (!isId(raw['id']) || !isId(raw['itemId']) || !isInstant(raw['at']) || !isInstant(raw['updatedAt']) || (snoozed !== null && !isInstant(snoozed))) return null;
+    if (typeof kind !== 'string' || !(REMINDER_KINDS as readonly string[]).includes(kind) || typeof state !== 'string' || !(REMINDER_STATES as readonly string[]).includes(state)) return null;
+    return { id: raw['id'], itemId: raw['itemId'], kind: kind as ReminderEntity['kind'], at: raw['at'], state: state as ReminderEntity['state'], snoozedUntil: snoozed, updatedAt: raw['updatedAt'] };
+  },
+  encode: (reminder) => ({ ...reminder }),
+};
+
 /** Every structure codec by entity type. Deliberately NOT merged into `ENTITY_CODECS` (see the file comment). */
 export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<any>>> = {
   [itemTypeCodec.entityType]: itemTypeCodec,
@@ -313,4 +350,5 @@ export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<an
   [viewCodec.entityType]: viewCodec,
   [savedSearchCodec.entityType]: savedSearchCodec,
   [taskCompletionCodec.entityType]: taskCompletionCodec,
+  [reminderCodec.entityType]: reminderCodec,
 };

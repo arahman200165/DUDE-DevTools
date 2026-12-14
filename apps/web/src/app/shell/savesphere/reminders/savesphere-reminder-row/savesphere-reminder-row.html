@@ -1,0 +1,51 @@
+<div class="flex flex-wrap items-start gap-2 border-b border-border px-2 py-1.5" [attr.data-reminder-id]="reminder().id" [attr.aria-busy]="busy()">
+  <div class="min-w-0 flex-1">
+    <p class="text-ui text-text">
+      @if (itemTitle() !== null) {
+        <a [routerLink]="['/savesphere', reminder().itemId]" class="font-medium hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-reminder-item">{{ itemTitle() === '' ? 'Untitled item' : itemTitle() }}</a>
+        <span class="text-text-muted"> · </span>
+      }
+      <span data-testid="savesphere-reminder-kind">{{ reminder().kindLabel }}</span>
+    </p>
+    <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-ui-xs text-text-muted">
+      <span data-testid="savesphere-reminder-when">{{ reminder().state === 'snoozed' ? 'Snoozed until ' : '' }}{{ reminder().whenLabel }}</span>
+      <span class="rounded-sm border border-border px-1 text-text" data-testid="savesphere-reminder-state">{{ reminder().stateLabel }}</span>
+    </p>
+  </div>
+  @if (editable()) {
+    @if (reminder().active) {
+      <button
+        type="button"
+        class="dude-chip dude-chip-off shrink-0"
+        data-testid="savesphere-reminder-snooze"
+        [attr.aria-expanded]="menuOpen()"
+        [attr.aria-controls]="id + '-menu'"
+        [attr.aria-label]="'Snooze ' + label()"
+        [disabled]="busy()"
+        (click)="toggleMenu()"
+      >Snooze</button>
+      <button type="button" class="dude-chip dude-chip-off shrink-0" data-testid="savesphere-reminder-dismiss" [attr.aria-label]="'Dismiss ' + label()" [disabled]="busy()" (click)="dismissed.emit()">Dismiss</button>
+    }
+    @if (reminder().custom) {
+      <button type="button" class="dude-chip dude-chip-off shrink-0" data-testid="savesphere-reminder-delete" [attr.aria-label]="'Delete ' + label()" [disabled]="busy()" (click)="deleted.emit()">Delete</button>
+    }
+  }
+  @if (menuOpen()) {
+    <div [id]="id + '-menu'" role="group" aria-label="Snooze until" class="flex w-full flex-wrap items-end gap-1 pl-2">
+      @for (choice of choices; track choice.id) {
+        <button type="button" class="dude-chip dude-chip-off" [attr.data-snooze]="choice.id" [disabled]="busy()" (click)="choose(choice.id)">{{ choice.label }}</button>
+      }
+      <button type="button" class="dude-chip" [class]="picking() ? 'dude-chip-on' : 'dude-chip-off'" data-snooze="pick" [attr.aria-expanded]="picking()" (click)="startPick()">Pick…</button>
+      @if (picking()) {
+        <form class="flex w-full flex-wrap items-end gap-2" aria-label="Snooze until a date and time" (submit)="$event.preventDefault(); applyPick()">
+          <label class="flex flex-col text-ui-xs text-text-muted">Date<input type="date" class="dude-input" [value]="dateDraft()" data-testid="savesphere-snooze-date" (input)="dateDraft.set(value($event))" /></label>
+          <label class="flex flex-col text-ui-xs text-text-muted">Time<input type="time" class="dude-input" [value]="timeDraft()" data-testid="savesphere-snooze-time" (input)="timeDraft.set(value($event))" /></label>
+          <button type="submit" class="dude-chip dude-chip-on" data-testid="savesphere-snooze-apply" [disabled]="busy()">Snooze</button>
+          @if (pickError(); as error) {
+            <span class="text-ui-xs text-error" role="alert" data-testid="savesphere-snooze-error">{{ error }}</span>
+          }
+        </form>
+      }
+    </div>
+  }
+</div>

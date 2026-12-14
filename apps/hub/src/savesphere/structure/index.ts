@@ -15,6 +15,8 @@ import { createSavedSearchesService } from './saved-searches-service.js';
 import type { SavedSearchesService } from './saved-searches-service.js';
 import { createSmartCollectionsService } from './smart-collections-service.js';
 import type { SmartCollectionsService } from './smart-collections-service.js';
+import { createRemindersService } from './reminders-service.js';
+import type { RemindersService } from './reminders-service.js';
 import { createTasksService } from './tasks-service.js';
 import type { TasksService, TasksServiceHooks } from './tasks-service.js';
 import { createTypesService } from './types-service.js';
@@ -35,6 +37,8 @@ export * from './types-service.js';
 export * from './saved-searches-service.js';
 export * from './smart-collections-service.js';
 export * from './tasks-service.js';
+export * from './reminders-service.js';
+export * from './reminder-settings.js';
 export * from './views-service.js';
 
 /**
@@ -53,6 +57,8 @@ export interface StructureServices {
   smartCollections: SmartCollectionsService;
   /** Task completion, its undo, the append-only completion log and the task count (Milestone 1015, PD-247). */
   tasks: TasksService;
+  /** Reminders: derived due and before rows, custom ones, snooze and dismiss, reschedule and the owner's reminder settings (Milestone 1016, PD-248). */
+  reminders: RemindersService;
   /** Query evaluation: a stored view, a saved search and an ad hoc query (Milestones 1011, 1013). */
   queries: QueryService;
   /** The Hub's materialized computed columns (Milestone 1011, PD-245): the schema state, the maintenance walk, the backfill. */
@@ -70,11 +76,12 @@ export function createStructureServices(ctx: SaveSphereContext, deps: { items: I
     definitionChanged: (typeId) => { try { promote?.(typeId); } catch { /* a queue that refuses never fails the definition that was already saved */ } },
     afterChange: () => { computed.reconcile(); },
   });
-  const itemProperties = createItemPropertiesService(ctx, { afterWrite: () => { computed.flush(); } });
+  const reminders = createRemindersService(ctx);
+  const itemProperties = createItemPropertiesService(ctx, { afterWrite: () => { computed.flush(); }, afterTaskChange: (taskId, at, deviceId) => { reminders.recomputeTask(taskId, at, deviceId); } });
   const tasks = createTasksService(ctx, { itemProperties }, deps.tasks);
   const views = createViewsService(ctx, { computed });
   const savedSearches = createSavedSearchesService(ctx, { computed });
   const queries = createQueryService(ctx, { items: deps.items, computed, views, savedSearches });
   const smartCollections = createSmartCollectionsService(ctx, { collections: deps.collections ?? createCollectionsService(ctx), savedSearches, queries, computed });
-  return { types, properties, itemProperties, views, savedSearches, smartCollections, tasks, queries, computed, bindPromotion: (queue) => { promote = queue; } };
+  return { types, properties, itemProperties, views, savedSearches, smartCollections, tasks, reminders, queries, computed, bindPromotion: (queue) => { promote = queue; } };
 }

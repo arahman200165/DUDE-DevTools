@@ -495,6 +495,49 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('recurrence and reminders (Milestone 1016)', () => {
+    const T = '2026-12-14T00:00:00.000Z';
+    const task = { itemId: 'task1', status: 'todo', due: '2026-12-21', completedAt: null, itemRevision: 3 };
+    const reminder = { id: 'rem:task1:due:0', itemId: 'task1', kind: 'due', at: T, state: 'pending', snoozedUntil: null, updatedAt: T };
+
+    it('builds the skip and reminder routes: method, encoded path, query and body', async () => {
+      const seen: HubRequest[] = [];
+      const settings = { defaultOffsetsMinutes: [0], quietHours: null, ownerTimeZone: 'UTC' };
+      const bodies: unknown[] = [
+        { task, revisionId: 'r1', skippedDue: '2026-12-14' }, { task },
+        { reminders: [reminder], nextCursor: null }, reminder, { ...reminder, state: 'dismissed' }, { id: 'rem:task1:due:0', deleted: true }, { tasks: 1, upserted: 1, removed: 0 }, settings, settings,
+      ];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereSkipTask('t', 'task 1', { tz: 'UTC' });
+      await client.saveSphereUndoTaskSkip('t', 'task1', { revisionId: 'r1' });
+      await client.saveSphereListReminders('t', { itemId: 'task1', state: 'pending', limit: 5 });
+      await client.saveSphereCreateReminder('t', { itemId: 'task1', at: T });
+      await client.saveSphereUpdateReminder('t', 'rem:task1:due:0', { state: 'dismissed' });
+      await client.saveSphereDeleteReminder('t', 'rem:task1:due:0');
+      await client.saveSphereRescheduleReminders('t', { kind: 'zone-changed', newTz: 'Europe/Paris' });
+      await client.saveSphereReminderSettings('t');
+      await client.saveSphereUpdateReminderSettings('t', { quietHours: null });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['POST', '/api/v1/savesphere/tasks/task%201/skip'],
+        ['POST', '/api/v1/savesphere/tasks/task1/skip/undo'],
+        ['GET', '/api/v1/savesphere/reminders?itemId=task1&state=pending&limit=5'],
+        ['POST', '/api/v1/savesphere/reminders'],
+        ['PATCH', '/api/v1/savesphere/reminders/rem%3Atask1%3Adue%3A0'],
+        ['DELETE', '/api/v1/savesphere/reminders/rem%3Atask1%3Adue%3A0'],
+        ['POST', '/api/v1/savesphere/reminders/reschedule'],
+        ['GET', '/api/v1/savesphere/reminders/settings'],
+        ['PUT', '/api/v1/savesphere/reminders/settings'],
+      ]);
+      expect(seen[0]).toMatchObject({ body: { tz: 'UTC' }, headers: { authorization: 'Bearer t' } });
+      expect(seen[6]).toMatchObject({ body: { kind: 'zone-changed', newTz: 'Europe/Paris' } });
+    });
+
+    it('validates what the Hub sends back', async () => {
+      await expect(createHubClient(fake({ body: { ...reminder, kind: 'weekly' } }), opts).saveSphereCreateReminder('t', { itemId: 'task1', at: T })).rejects.toBeInstanceOf(HubProtocolError);
+    });
+  });
+
   describe('tasks (Milestone 1015)', () => {
     const T = '2026-12-14T00:00:00.000Z';
     const task = { itemId: 'task1', status: 'done', due: null, completedAt: T, itemRevision: 2 };

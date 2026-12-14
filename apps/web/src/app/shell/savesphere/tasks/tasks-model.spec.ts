@@ -5,7 +5,7 @@ import {
 import type { SaveSphereQueryRow } from '@dude-devtools/contracts/hub';
 import { item } from '../../../core/savesphere/testing/fake-savesphere-port';
 import {
-  AGENDA_BUCKETS, AGENDA_PAGE_SIZE, PROP_COMPLETED_AT, PROP_DUE, PROP_PRIORITY, PROP_STATUS, RECURRENCE_NOTICE, agendaQuery, completionMessage, convertPlan, convertRefusal, dueFromInputs, formatDue,
+  AGENDA_BUCKETS, AGENDA_PAGE_SIZE, PROP_COMPLETED_AT, PROP_DUE, PROP_PRIORITY, PROP_STATUS, PROP_RECURRENCE, agendaQuery, completionMessage, convertPlan, convertRefusal, dueFromInputs, formatDue,
   highlightSegments, inputsFromDue, isTaskOverdue, nextBucket, nextRowIndex, noteTasksQuery, quickAddPreview, softLimitBanner, taskOfRow,
 } from './tasks-model';
 
@@ -66,7 +66,7 @@ describe('a row as a task', () => {
 
   it('reads status, due, priority and completion, with safe defaults', () => {
     expect(taskOfRow(row({ [PROP_STATUS]: 'doing', [PROP_DUE]: '2026-12-12', [PROP_PRIORITY]: 'high', [PROP_COMPLETED_AT]: '2026-12-11T10:00:00.000Z' }))).toEqual({
-      id: 't1', title: 'Pay rent', status: 'doing', due: '2026-12-12', priority: 'high', completedAt: '2026-12-11T10:00:00.000Z',
+      id: 't1', title: 'Pay rent', status: 'doing', due: '2026-12-12', priority: 'high', completedAt: '2026-12-11T10:00:00.000Z', recurrence: null,
     });
     expect(taskOfRow(row({}, '  '))).toMatchObject({ title: 'Untitled task', status: 'todo', due: null, priority: 'none' });
     expect(taskOfRow(row({ [PROP_STATUS]: 'bogus', [PROP_PRIORITY]: 7 }))).toMatchObject({ status: 'todo', priority: 'none' });
@@ -120,12 +120,16 @@ describe('quick add preview', () => {
     expect(quickAddPreview('water the plants', context)).toMatchObject({ title: 'water the plants', due: null, chips: [], writes: [{ propertyId: PROP_STATUS, value: 'todo' }] });
   });
 
-  it('shows a repeat phrase but never writes it, and says so only when one was understood', () => {
+  it('turns a repeat phrase into a chip and a recurrence write (Milestone 1016), anchored to the due date', () => {
     const preview = quickAddPreview('water plants every monday', context);
     expect(preview.recurrencePhrase).not.toBeNull();
-    expect(preview.chips.some((chip) => chip.kind === 'recurrence')).toBe(true);
-    expect(preview.recurrenceNotice).toBe(RECURRENCE_NOTICE);
-    expect(preview.writes.map((write) => write.propertyId)).toEqual([PROP_STATUS]);
+    expect(preview.chips.find((chip) => chip.kind === 'recurrence')?.label).toBe('Repeats: every Monday');
+    expect(preview.recurrenceNotice).toBeNull();
+    expect(preview.recurrence).toBe('FREQ=WEEKLY;BYDAY=MO');
+    expect(preview.writes).toContainEqual({ propertyId: PROP_RECURRENCE, value: 'FREQ=WEEKLY;BYDAY=MO' });
+    const monthly = quickAddPreview('pay rent monthly friday', context);
+    expect(monthly.recurrence).toBe('FREQ=MONTHLY;BYMONTHDAY=18');
+    expect(quickAddPreview('stretch every 2 weeks', context).recurrence).toBe('FREQ=WEEKLY;BYDAY=FR;INTERVAL=2');
   });
 
   it('cannot save an empty line, a line with no title or a line that is too long', () => {

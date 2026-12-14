@@ -110,8 +110,8 @@ export type ReplicaBookmark = SaveSphereBookmark;
 export interface ReplicaFeedEntry {
   seq: number;
   // The 32-SS5 structure kinds (Milestone 1006, PD-243 to PD-246) are stored from schema 6 (`structure.ts`); `item-property` is field-level (its id is `<itemId>:<propertyId>`).
-  // `task-completion` (32-SS5, Milestone 1015) is served by the Hub; the replica storage for the completion log is Milestone 1021, until then a row of this kind is read past and ignored.
-  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion';
+  // `task-completion` (32-SS5, Milestone 1015) is served by the Hub; the replica storage for the completion log is Milestone 1021, until then a row of this kind is read past and ignored. `reminder` (Milestone 1016) is served the same way; the replica's own reminder storage and derivation is Milestone 1017 and later.
+  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder';
   entityId: string;
   op: 'upsert' | 'delete';
   revision: number;

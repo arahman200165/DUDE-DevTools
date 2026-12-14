@@ -22,6 +22,11 @@ export {
   decodeRecognitionLanguage, decodeRecognitionConfidenceThreshold, decodeRecognitionCloudProvider, decodeRecognitionCloudPageCap,
 } from './settings/recognition-settings.js';
 export type { RecognitionSettingLanguage, RecognitionCloudProviderSetting } from './settings/recognition-settings.js';
+export {
+  REMINDER_SETTINGS_NAMESPACE, REMINDER_DEFAULT_OFFSETS_KEY, REMINDER_QUIET_HOURS_KEY, OWNER_TIME_ZONE_NAMESPACE, OWNER_TIME_ZONE_KEY, REMINDER_DEFAULT_OFFSETS, OWNER_TIME_ZONE_DEFAULT,
+  REMINDER_DEFAULT_OFFSETS_MAX_COUNT, REMINDER_OFFSET_MAX_MINUTES_SETTING, isValidTimeZone, strictReminderOffsets, strictQuietHours, decodeReminderOffsets, decodeQuietHours, decodeOwnerTimeZone,
+} from './settings/reminder-settings.js';
+export type { ReminderQuietHoursSetting } from './settings/reminder-settings.js';
 export { resolveToolKeyScope } from './settings/scope-rules.js';
 export { resolveKvScope, createManifestScopeLookup } from './settings/kv-scope.js';
 export type { ManifestScopeLookup } from './settings/kv-scope.js';

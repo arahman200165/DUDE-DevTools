@@ -47,14 +47,16 @@ describe('app-savesphere-quick-add', () => {
     expect(root.querySelector<HTMLInputElement>('[data-testid="savesphere-quick-add-input"]')!.value).toBe('');
   });
 
-  it('says a repeat is not saved yet only when a repeat phrase was understood, and never writes it', async () => {
+  it('shows a repeat phrase as a chip and saves it as the recurrence property', async () => {
     const { fixture, root, port, type } = await render();
-    await type('water plants every monday');
-    expect(root.querySelector('[data-testid="savesphere-quick-add-recurrence"]')?.textContent).toContain('Recurring tasks arrive with the next update');
+    await type('water plants every 2 weeks');
+    expect(root.querySelector('[data-chip="recurrence"]')?.textContent).toBe('Repeats: every 2 weeks on Fri');
+    expect(root.querySelector('[data-testid="savesphere-quick-add-recurrence"]')).toBeNull();
     root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     await flush(fixture);
-    const writes = port.writeProperties.mock.calls[0]![1] as Array<{ propertyId: string }>;
-    expect(writes.map((write) => write.propertyId)).toEqual(['builtin:task:status']);
+    const writes = port.writeProperties.mock.calls[0]![1] as Array<{ propertyId: string; value: string }>;
+    expect(writes.map((write) => write.propertyId)).toEqual(['builtin:task:status', 'builtin:task:recurrence']);
+    expect(writes[1]!.value).toBe('FREQ=WEEKLY;BYDAY=FR;INTERVAL=2');
   });
 
   it('a line with only a date has no title and cannot be added', async () => {

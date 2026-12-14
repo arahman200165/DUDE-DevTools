@@ -1,0 +1,85 @@
+@if (store.available) {
+  <section aria-labelledby="savesphere-reminders-heading" class="rounded-sm border border-border bg-panel px-2 py-1.5" data-testid="savesphere-reminders-panel">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="savesphere-reminders-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Reminders</h2>
+      <button
+        type="button"
+        class="dude-chip"
+        [class]="formOpen() ? 'dude-chip-on' : 'dude-chip-off'"
+        data-testid="savesphere-reminders-new"
+        [attr.aria-expanded]="formOpen()"
+        [attr.aria-controls]="id + '-form'"
+        [disabled]="!editable() || full()"
+        [attr.title]="full() ? 'This item already has ' + limit + ' reminders.' : null"
+        (click)="formOpen() ? formOpen.set(false) : startForm()"
+      >Remind me…</button>
+    </div>
+
+    <div class="mt-1"><app-savesphere-reminder-zone-prompt /></div>
+
+    @if (formOpen()) {
+      <div [id]="id + '-form'" class="mt-1 flex flex-col gap-1.5 rounded-sm border border-border px-2 py-1.5" role="group" aria-label="Remind me about this" data-testid="savesphere-reminders-form">
+        <div class="flex flex-wrap items-center gap-1">
+          @for (preset of presets(); track preset.id) {
+            <button
+              type="button"
+              class="dude-chip dude-chip-off"
+              [attr.data-preset]="preset.id"
+              [disabled]="preset.at === null || store.isBusy(newKey())"
+              [attr.title]="preset.at === null ? 'It is too late in the day for this one.' : null"
+              (click)="addPreset(preset)"
+            >{{ preset.label }}</button>
+          }
+        </div>
+        <form class="flex flex-wrap items-end gap-2" aria-label="Remind me at a date and time" (submit)="$event.preventDefault(); addPicked()">
+          <label class="flex flex-col text-ui-xs text-text-muted">Date<input type="date" class="dude-input" [value]="dateDraft()" data-testid="savesphere-reminders-date" (input)="dateDraft.set(value($event))" /></label>
+          <label class="flex flex-col text-ui-xs text-text-muted">Time<input type="time" class="dude-input" [value]="timeDraft()" data-testid="savesphere-reminders-time" (input)="timeDraft.set(value($event))" /></label>
+          <button type="submit" class="dude-chip dude-chip-on" data-testid="savesphere-reminders-add" [disabled]="store.isBusy(newKey())">Add reminder</button>
+          @if (formError(); as error) {
+            <span class="text-ui-xs text-error" role="alert" data-testid="savesphere-reminders-form-error">{{ error }}</span>
+          }
+        </form>
+      </div>
+    }
+
+    <div role="status" aria-live="polite" class="mt-1 min-h-4 text-ui-xs" data-testid="savesphere-reminders-notice">
+      @if (store.notice(); as notice) {
+        <p class="flex items-start gap-1" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'">
+          <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" /><span>{{ notice.text }}</span>
+          <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="store.dismissNotice()">Dismiss</button>
+        </p>
+      }
+    </div>
+
+    @switch (store.status()) {
+      @case ('error') {
+        <app-savesphere-notice [error]="store.error()!" (retry)="store.open(itemId())" />
+      }
+      @case ('loaded') {
+        <ul aria-label="Reminders of this item" data-testid="savesphere-reminders-list">
+          @for (reminder of store.forItem(); track reminder.id) {
+            <li>
+              <app-savesphere-reminder-row
+                [reminder]="reminder"
+                [now]="store.now()"
+                [timeZone]="store.browserZone"
+                [busy]="store.isBusy(reminder.id)"
+                [editable]="editable()"
+                (snoozed)="store.snooze(reminder, $event)"
+                (dismissed)="store.dismiss(reminder)"
+                (deleted)="store.remove(reminder)"
+              />
+            </li>
+          } @empty {
+            <li class="text-ui-xs text-text-muted" data-testid="savesphere-reminders-empty">No reminders for this item.</li>
+          }
+        </ul>
+      }
+      @default {
+        <p class="text-ui-xs text-text-muted" role="status">Loading reminders…</p>
+      }
+    }
+
+    <p class="mt-1 text-ui-xs text-text-muted" data-testid="savesphere-reminders-note">{{ note }}</p>
+  </section>
+}

@@ -86,6 +86,8 @@
                   (completed)="complete(task)"
                   (dueChanged)="setDue(task, $event)"
                   (priorityChanged)="setPriority(task, $event)"
+                  (recurrenceChanged)="setRecurrence(task, $event)"
+                  (skipped)="skip(task)"
                 />
               </li>
             }
@@ -108,7 +110,7 @@
         @if (store.undoOffer(); as offer) {
           <div class="flex flex-wrap items-center gap-2 border-t border-border bg-panel-elevated px-3 py-1.5 text-ui text-text">
             <app-status-glyph kind="success" />
-            <span>Completed “{{ offer.title }}”.</span>
+            <span>{{ offer.kind === 'skip' ? 'Skipped' : 'Completed' }} “{{ offer.title }}”.@if (offer.nextLabel; as next) { Next: {{ next }}. }</span>
             <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-agenda-undo-button" [disabled]="store.isBusy(offer.taskId)" (click)="store.undo()">Undo</button>
             <span class="text-ui-xs text-text-muted">Available for {{ undoSeconds }} seconds.</span>
           </div>

@@ -4,6 +4,7 @@ import { CanvasCardAdderRegistry } from './canvas/canvas-card-adder';
 import { SaveSphereNavigator } from './savesphere-navigator';
 import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
+import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
 import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
 import { SaveSphereTasksCommandSource } from './savesphere-tasks-command-source';
 import { SAVESPHERE } from './savesphere.token';
@@ -85,4 +86,7 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // Tasks (Milestone 1015): three static entries, no code from the lazy Agenda chunk and nothing read on startup.
   SaveSphereTasksCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereTasksCommandSource, multi: true },
+  // Reminders (Milestone 1016): static entries, no code from the lazy reminders chunks and nothing read on startup.
+  SaveSphereRemindersCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereRemindersCommandSource, multi: true },
 ];

@@ -37,3 +37,5 @@ export * from './query-sql.js';
 export * from './task.js';
 export * from './quick-add.js';
 export * from './task-checklist.js';
+export * from './recurrence.js';
+export * from './reminder.js';

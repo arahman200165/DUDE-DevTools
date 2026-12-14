@@ -156,6 +156,14 @@ function zonedParts(ms: number, tz: string): ZonedParts {
   return out;
 }
 
+/** The local wall-clock date (`YYYY-MM-DD`) and time (`HH:mm`, seconds dropped) of an instant in an IANA zone, or `null` for an unreadable instant. An unknown zone is read as UTC. */
+export function instantToZonedWall(instantIso: string, tz: string): { date: string; time: string } | null {
+  const ms = Date.parse(instantIso);
+  if (Number.isNaN(ms)) return null;
+  const p = zonedParts(ms, tz);
+  return { date: `${pad(p.year, 4)}-${pad(p.month, 2)}-${pad(p.day, 2)}`, time: `${pad(p.hour, 2)}:${pad(p.minute, 2)}` };
+}
+
 /**
  * The UTC instant (`YYYY-MM-DDTHH:MM:00.000Z`) of a local date and time in an IANA zone, or `null` for a malformed input. A time that falls in a DST gap resolves to the instant after the gap; one that occurs twice
  * resolves to the first occurrence. An unknown zone is read as UTC.

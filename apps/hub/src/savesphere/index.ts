@@ -14,7 +14,7 @@ import { createMetadataOpApplier } from './metadata-ops.js';
 import type { MetadataOpApplier } from './metadata-ops.js';
 import { createSearchService } from './search-service.js';
 import type { SearchService } from './search-service.js';
-import { createStructureServices } from './structure/index.js';
+import { createStructureServices, recurrenceAdvanceDue } from './structure/index.js';
 import type { StructureServices } from './structure/index.js';
 import { createTagsService } from './tags-service.js';
 import type { TagsService } from './tags-service.js';
@@ -62,7 +62,7 @@ export function createNotesServices(options: SaveSphereContextOptions): NotesSer
     attachments: createAttachmentsService(ctx, { items }),
     search: createSearchService(ctx, { items }),
     ops: createMetadataOpApplier(ctx, { items, collections, tags, links }),
-    structure: createStructureServices(ctx, { items, collections }),
+    structure: createStructureServices(ctx, { items, collections, tasks: { advanceDue: recurrenceAdvanceDue } }),
     bindDocs: (bound) => { docs = bound; },
   };
 }

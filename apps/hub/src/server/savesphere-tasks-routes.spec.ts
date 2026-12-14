@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
-import { SaveSphereTaskCompleteResponse, SaveSphereTaskCompleteUndoResponse, SaveSphereTaskCompletionsResponse, SaveSphereTasksSummary } from '@dude-devtools/contracts/hub';
+import { SaveSphereTaskCompleteResponse, SaveSphereTaskCompleteUndoResponse, SaveSphereTaskCompletionsResponse, SaveSphereTaskSkipResponse, SaveSphereTaskSkipUndoResponse, SaveSphereTasksSummary } from '@dude-devtools/contracts/hub';
 import { listAudit } from '../security/audit.js';
 import { B, reasonOf, startStructureHub } from './savesphere-structure-test-helpers.js';
 import type { StructureHub } from './savesphere-structure-test-helpers.js';
@@ -127,5 +127,74 @@ describe('refusals', () => {
     const stale = await t.call('POST', `${B}/tasks/${finished.id}/complete/undo`, { revisionId: done.revisionId });
     expect([stale.status, reasonOf(stale)]).toEqual([409, 'stale-plan']);
     expect([count('change_feed'), count('task_completions')]).toEqual(afterEdit);
+  });
+});
+
+describe('recurrence: complete with a zone, skip and its undo (Milestone 1016, PD-248)', () => {
+  const setProperty = async (id: string, propertyId: string, value: string): Promise<void> => {
+    const current = (await t.ok('GET', `${B}/items/${id}/properties`)).values.find((v: any) => v.propertyId === propertyId);
+    await t.ok('PUT', `${B}/items/${id}/properties/${propertyId}`, { value, basedOnRevision: current?.revision ?? 0 });
+  };
+  const recurring = async (due: string, rule: string): Promise<any> => {
+    const task = await newTask('Water the plants');
+    await setProperty(task.id, 'builtin:task:due', due);
+    await setProperty(task.id, 'builtin:task:recurrence', rule);
+    return task;
+  };
+
+  it('completes a recurring task in the request zone (advanced, still todo), and refuses an unknown zone and an invalid rule', async () => {
+    const task = await recurring('2026-03-07T14:00:00.000Z', 'FREQ=DAILY');
+    const bad = await t.call('POST', `${B}/tasks/${task.id}/complete`, { tz: 'Mars/Base' });
+    expect([bad.status, reasonOf(bad)]).toEqual([400, 'invalid']);
+    expect((await t.call('POST', `${B}/tasks/${task.id}/complete`, { tz: 'not a zone' })).status).toBe(400);
+    const done = await t.ok('POST', `${B}/tasks/${task.id}/complete`, { tz: 'America/New_York' });
+    expect(Value.Check(SaveSphereTaskCompleteResponse, done)).toBe(true);
+    expect(done).toMatchObject({ advanced: true, task: { status: 'todo', due: '2026-03-08T13:00:00.000Z' }, completion: { satisfiedDue: '2026-03-07T14:00:00.000Z' } });
+    const refused = await t.call('PUT', `${B}/items/${task.id}/properties/builtin:task:recurrence`, { value: 'every sunday', basedOnRevision: 1 });
+    expect(refused.status).toBe(400);
+  });
+
+  it('skips with no completion row, answers the contract shape, undoes, and audits ids only', async () => {
+    const task = await recurring('2026-10-24', 'FREQ=WEEKLY');
+    const skipped = await t.ok('POST', `${B}/tasks/${task.id}/skip`, {});
+    expect(Value.Check(SaveSphereTaskSkipResponse, skipped)).toBe(true);
+    expect(skipped).toMatchObject({ skippedDue: '2026-10-24', task: { itemId: task.id, status: 'todo' } });
+    expect(skipped.task.due > '2026-10-24').toBe(true);
+    expect(t.rows(`SELECT COUNT(*) AS n FROM task_completions WHERE task_id = '${task.id}'`)).toEqual([{ n: 0 }]);
+    const undone = await t.ok('POST', `${B}/tasks/${task.id}/skip/undo`, { revisionId: skipped.revisionId });
+    expect(Value.Check(SaveSphereTaskSkipUndoResponse, undone)).toBe(true);
+    expect(undone.task.due).toBe('2026-10-24');
+    const events = listAudit(t.h.hub.hub.db, { limit: 400 }).filter((row) => row.event.startsWith('savesphere.task-skip') && JSON.stringify(row).includes(task.id));
+    expect(events.map((row) => row.event).sort()).toEqual(['savesphere.task-skip-undone', 'savesphere.task-skipped']);
+    expect(JSON.stringify(events)).not.toContain('Water the plants');
+  });
+
+  it('maps a task that does not recur, an unknown id, a stale undo and bad input to typed refusals and writes nothing', async () => {
+    const plain = await newTask();
+    await setProperty(plain.id, 'builtin:task:due', '2026-12-20');
+    const task = await recurring('2026-10-24', 'FREQ=WEEKLY');
+    const skipped = await t.ok('POST', `${B}/tasks/${task.id}/skip`, {});
+    await setProperty(task.id, 'builtin:task:due', '2027-01-01');
+    const before = [count('change_feed'), count('structure_revisions'), count('audit_outbox')];
+    const notRecurring = await t.call('POST', `${B}/tasks/${plain.id}/skip`, {});
+    expect([notRecurring.status, reasonOf(notRecurring)]).toEqual([400, 'invalid']);
+    expect((await t.call('POST', `${B}/tasks/${GONE}/skip`, {})).status).toBe(404);
+    expect((await t.call('POST', `${B}/tasks/${task.id}/skip`, { tz: 'Mars/Base' })).status).toBe(400);
+    expect((await t.call('POST', `${B}/tasks/${task.id}/skip`, { now: 'x' })).status).toBe(400);
+    expect((await t.call('POST', `${B}/tasks/${task.id}/skip/undo`, {})).status).toBe(400);
+    expect((await t.call('POST', `${B}/tasks/${task.id}/skip/undo`, { revisionId: 'nope' })).status).toBe(404);
+    const stale = await t.call('POST', `${B}/tasks/${task.id}/skip/undo`, { revisionId: skipped.revisionId });
+    expect([stale.status, reasonOf(stale)]).toEqual([409, 'stale-plan']);
+    expect([count('change_feed'), count('structure_revisions'), count('audit_outbox')]).toEqual(before);
+  });
+
+  it('refuses anonymous (401), a cookie without CSRF (403) and a device token (403) on both skip routes', async () => {
+    const task = await recurring('2026-10-24', 'FREQ=WEEKLY');
+    for (const [path, body] of [[`${B}/tasks/${task.id}/skip`, {}], [`${B}/tasks/${task.id}/skip/undo`, { revisionId: 'x' }]] as const) {
+      expect((await t.h.call('POST', path, { noOrigin: true, body })).status).toBe(401);
+      expect((await t.h.call('POST', path, { cookie: t.owner.cookie, body })).status).toBe(403);
+      expect((await t.h.call('POST', path, { bearer: t.device, noOrigin: true, body })).status).toBe(403);
+    }
+    expect(count('task_completions') >= 0 && t.rows(`SELECT COUNT(*) AS n FROM structure_revisions WHERE kind = 'task-skip' AND entity_id = '${task.id}'`)).toEqual([{ n: 0 }]);
   });
 });

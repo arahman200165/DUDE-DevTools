@@ -5,7 +5,7 @@ import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { mapTasksError } from './tasks-errors';
 import { appendPage, emptyPage, pageFromResult, type PageState } from '../views/paging-model';
 import {
-  AGENDA_TICK_MS, UNDO_WINDOW_MS, agendaQuery, completionMessage, localToday, noteTasksQuery, softLimitBanner, taskOfRow, PROP_PRIORITY, PROP_DUE,
+  AGENDA_TICK_MS, UNDO_WINDOW_MS, agendaQuery, completionMessage, formatDue, localToday, noteTasksQuery, skipMessage, softLimitBanner, taskOfRow, PROP_PRIORITY, PROP_DUE, PROP_RECURRENCE,
   type ConvertPlan, type TaskPreview, type TaskView, type TaskWrite,
 } from './tasks-model';
 import { SAVESPHERE_TASKS_PORT, TASKS_ENVIRONMENT } from './tasks.token';
@@ -22,14 +22,20 @@ export interface BucketState {
 
 const IDLE: BucketState = { status: 'idle', page: emptyPage(), error: null, loadingMore: false, moreError: null };
 
-/** What the Undo offer holds: the completion that can still be taken back, and until when. */
+/** What the Undo offer holds: the completion (or, for `kind: 'skip'`, the skipped occurrence) that can still be taken back, and until when. */
 export interface UndoOffer {
+  readonly kind: 'complete' | 'skip';
   readonly taskId: string;
   readonly title: string;
   readonly revisionId: string | null;
   readonly completionId: string;
   readonly advanced: boolean;
+  /** The due the task moved to ("Mon, Dec 21"), for the "Next:" line of a recurring task; null otherwise. */
+  readonly nextLabel: string | null;
 }
+
+/** What a caller outside the Agenda (the task panel of the detail screen) asks of an action: no re-read of the open bucket. */
+export interface TaskActionOptions { readonly refresh?: boolean }
 
 /** A converted checklist line as the note shows it: the block it came from and the task's state. */
 export interface NoteTaskChip { readonly blockId: string; readonly taskId: string; readonly title: string; readonly status: TaskView['status'] }
@@ -178,19 +184,45 @@ export class SaveSphereTasksStore {
 
   // ---- Completing and undoing ---------------------------------------------------------------------------------------------------------------------
 
-  /** Completes a task now. The row leaves the open bucket, and Undo is offered for 10 seconds. A recurring task (Milestone 1016) stays, with its next due. */
-  async complete(task: TaskView): Promise<boolean> {
+  /**
+   * Completes a task now. The row leaves the open bucket, and Undo is offered for 10 seconds. A recurring task (Milestone 1016) stays, with its next due: the Hub advances it, the answer carries the new due
+   * and the message says "Next: ...". The browser's time zone goes with the request, so a recurring task's wall time is read in the zone the owner is in.
+   */
+  async complete(task: Pick<TaskView, 'id' | 'title'>, options: TaskActionOptions = {}): Promise<boolean> {
     if (this.isBusy(task.id)) return false;
     this.setBusy(task.id, true);
     this.noticeState.set(null);
     try {
-      const response = await this.port.complete(task.id);
-      this.offerUndo({ taskId: task.id, title: task.title, revisionId: response.revisionId, completionId: response.completion.id, advanced: response.advanced });
-      this.info(completionMessage(task.title, response.advanced));
-      const bucket = this.bucketState();
-      const page = this.bucketsState()[bucket].page;
-      if (!response.advanced) this.patchBucket(bucket, { page: { ...page, rows: page.rows.filter((row) => row.item.id !== task.id), groups: [] } });
-      void this.load(bucket, { silent: true });
+      const response = await this.port.complete(task.id, this.timeZone);
+      const nextLabel = response.advanced ? formatDue(response.task.due, this.nowState(), this.timeZone) : null;
+      this.offerUndo({ kind: 'complete', taskId: task.id, title: task.title, revisionId: response.revisionId, completionId: response.completion.id, advanced: response.advanced, nextLabel });
+      this.info(completionMessage(task.title, response.advanced, nextLabel));
+      if (options.refresh !== false) {
+        const bucket = this.bucketState();
+        const page = this.bucketsState()[bucket].page;
+        if (!response.advanced) this.patchBucket(bucket, { page: { ...page, rows: page.rows.filter((row) => row.item.id !== task.id), groups: [] } });
+        void this.load(bucket, { silent: true });
+      }
+      return true;
+    } catch (error) {
+      this.failure(error);
+      return false;
+    } finally {
+      this.setBusy(task.id, false);
+    }
+  }
+
+  /** Skips the current occurrence of a recurring task: it moves to the first occurrence after now, with no completion row, and Undo is offered for 10 seconds. A task that does not repeat is refused by the Hub. */
+  async skip(task: Pick<TaskView, 'id' | 'title'>, options: TaskActionOptions = {}): Promise<boolean> {
+    if (this.isBusy(task.id)) return false;
+    this.setBusy(task.id, true);
+    this.noticeState.set(null);
+    try {
+      const response = await this.port.skip(task.id, this.timeZone);
+      const nextLabel = formatDue(response.task.due, this.nowState(), this.timeZone);
+      this.offerUndo({ kind: 'skip', taskId: task.id, title: task.title, revisionId: response.revisionId, completionId: '', advanced: true, nextLabel });
+      this.info(skipMessage(task.title, nextLabel));
+      if (options.refresh !== false) void this.load(this.bucketState(), { silent: true });
       return true;
     } catch (error) {
       this.failure(error);
@@ -207,16 +239,17 @@ export class SaveSphereTasksStore {
   }
 
   /** Takes the offered completion back: the status, completion time and due the completion replaced are restored, and its log row is withdrawn. Refused when the task changed since. */
-  async undo(): Promise<boolean> {
+  async undo(options: TaskActionOptions = {}): Promise<boolean> {
     const offer = this.undoState();
     if (offer === null || this.isBusy(offer.taskId)) return false;
     this.setBusy(offer.taskId, true);
     try {
-      await this.port.undoComplete(offer.taskId, offer.revisionId !== null ? { revisionId: offer.revisionId } : { completionId: offer.completionId });
+      if (offer.kind === 'skip') await this.port.undoSkip(offer.taskId, { revisionId: offer.revisionId ?? '' });
+      else await this.port.undoComplete(offer.taskId, offer.revisionId !== null ? { revisionId: offer.revisionId } : { completionId: offer.completionId });
       clearTimeout(this.undoTimer);
       this.undoState.set(null);
       this.info(`Restored “${offer.title}”.`);
-      await this.load(this.bucketState(), { silent: true });
+      if (options.refresh !== false) await this.load(this.bucketState(), { silent: true });
       return true;
     } catch (error) {
       clearTimeout(this.undoTimer);
@@ -235,6 +268,11 @@ export class SaveSphereTasksStore {
 
   // ---- Editing in place ---------------------------------------------------------------------------------------------------------------------------
 
+  /** Sets (or clears, with null) the recurrence rule of a task: an ordinary write of the `builtin:task:recurrence` text property. */
+  async setRecurrence(task: Pick<TaskView, 'id'>, rule: string | null, options: TaskActionOptions = {}): Promise<boolean> {
+    return this.write(task, [{ propertyId: PROP_RECURRENCE, value: rule }], options);
+  }
+
   /** Sets (or clears, with null) the due of a task: an ordinary property write. */
   async setDue(task: TaskView, due: string | null): Promise<boolean> {
     return this.write(task, [{ propertyId: PROP_DUE, value: due }]);
@@ -245,12 +283,12 @@ export class SaveSphereTasksStore {
     return this.write(task, [{ propertyId: PROP_PRIORITY, value: priority === 'none' ? null : priority }]);
   }
 
-  private async write(task: TaskView, writes: readonly TaskWrite[]): Promise<boolean> {
+  private async write(task: Pick<TaskView, 'id'>, writes: readonly TaskWrite[], options: TaskActionOptions = {}): Promise<boolean> {
     if (this.isBusy(task.id)) return false;
     this.setBusy(task.id, true);
     try {
       await this.port.writeProperties(task.id, writes);
-      await this.load(this.bucketState(), { silent: true });
+      if (options.refresh !== false) await this.load(this.bucketState(), { silent: true });
       return true;
     } catch (error) {
       this.failure(error);
@@ -263,8 +301,7 @@ export class SaveSphereTasksStore {
   // ---- Creating -----------------------------------------------------------------------------------------------------------------------------------
 
   /**
-   * Creates a task from a quick-add preview: the item, then its status, due and priority. A failure after the item exists leaves the task and says what did not happen. The recurrence phrase of the preview is
-   * not saved (Milestone 1016).
+   * Creates a task from a quick-add preview: the item, then its status, due, priority and recurrence rule (Milestone 1016). A failure after the item exists leaves the task and says what did not happen.
    */
   async createFromPreview(preview: TaskPreview): Promise<SaveSphereItem | null> {
     if (!preview.canSave) return null;
@@ -278,7 +315,7 @@ export class SaveSphereTasksStore {
     try {
       await this.port.writeProperties(item.id, preview.writes, { fresh: true });
     } catch (error) {
-      this.noticeState.set({ kind: 'error', text: `The task was created, but its date and priority were not saved. ${mapTasksError(error).message} Set them on the task.` });
+      this.noticeState.set({ kind: 'error', text: `The task was created, but its date, priority or repeat were not saved. ${mapTasksError(error).message} Set them on the task.` });
       return item;
     }
     this.info(`Added “${item.title === '' ? preview.title : item.title}”.`);

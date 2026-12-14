@@ -15,17 +15,18 @@ import { SaveSphereMailStatusPanel } from './hub/savesphere-mail-status-panel';
 import { SaveSphereMicrosoftPanel } from './hub/savesphere-microsoft-panel';
 import { SaveSphereMirrorPanel } from './hub/savesphere-mirror-panel';
 import { SaveSphereRecognitionPanel } from './hub/savesphere-recognition-panel';
+import { SaveSphereReminderSettingsPanel } from './hub/savesphere-reminder-settings-panel';
 import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
 
 /**
- * Settings > SaveSphere (32-SS3; PD-189, PD-193). Hub web: the capture tokens and the extension-origin allowlist (Milestone 900 part B), Mail (907 part B: counters, sender allowlist and the Cloudflare setup) and,
+ * Settings > SaveSphere (32-SS3; PD-189, PD-193; Reminders from 32-SS5 Milestone 1016, a lazy `@defer` panel beside Text recognition). Hub web: the capture tokens and the extension-origin allowlist (Milestone 900 part B), Mail (907 part B: counters, sender allowlist and the Cloudflare setup) and,
  * from Milestone 908 part B, the Gmail and Microsoft connections and (909) the IMAP mailbox and, from Milestone 913, Import and export (the importers, the DUDE-DevTools-format export and import, lazy under `@defer`), behind the owner gate like Devices and Security (the routes need the owner session, so those panels only exist, and only load, while there is
  * one). The Ink panel (Milestone 970, PD-221: the per-device "Draw with finger or mouse" switch and the default tool, colour and widths) is likewise owner-free. The Work device switch is a per-device setting with no owner session behind it, so it is shown first and also on the desktop, where it is, with the read-only "Import a folder" action (913) and the "Markdown mirror"
  * card (919 part B, previewed two-step `filesystem-write`; each renders nothing where its bridge is absent), the only items (the Hub panels have no desktop adapter).
  */
 @Component({
   selector: 'app-savesphere-settings',
-  imports: [OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
+  imports: [OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereReminderSettingsPanel, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
   template: `
     <div class="flex flex-col gap-4">
       <app-savesphere-work-device-panel />
@@ -36,6 +37,7 @@ import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
           <app-savesphere-capture-tokens-panel />
           <app-savesphere-extension-origins-panel />
           <app-savesphere-recognition-panel />
+          @defer (on immediate) { <app-savesphere-reminder-settings-panel /> }
           <app-savesphere-mail-status-panel />
           <app-savesphere-mail-allowlist-panel />
           <app-savesphere-mail-setup-panel />

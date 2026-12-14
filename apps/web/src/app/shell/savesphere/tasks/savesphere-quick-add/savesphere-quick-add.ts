@@ -10,7 +10,7 @@ let nextId = 0;
 
 /**
  * Quick add (32-SS5, Milestone 1015; PD-247): one line of natural English ("buy milk tomorrow 5pm !high"), read by the deterministic parser, with the result shown BEFORE anything is saved: the cleaned title, the
- * due date and time, the priority and a repeat phrase as chips, and the understood words marked in an echo of the line. Enter adds the task, Escape closes. A repeat phrase is shown but not saved yet. Reached
+ * due date and time, the priority and a repeat phrase as chips, and the understood words marked in an echo of the line. Enter adds the task, Escape closes. A repeat phrase ("every monday", "every 2 weeks") is shown as a chip and saved as the task's recurrence rule (Milestone 1016). Reached
  * from the capture box area of the library, from the Agenda and from Ctrl+K "New task…". Lazy (`@defer`); Hub web only.
  */
 @Component({

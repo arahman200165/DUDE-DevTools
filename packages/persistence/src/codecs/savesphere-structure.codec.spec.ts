@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, viewCodec } from './index.js';
+import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, viewCodec } from './index.js';
 
 const T = '2026-12-13T00:00:00.000Z';
 const ITEM = '01890000-0000-7000-8000-000000000001';
@@ -15,7 +15,7 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
       expect(isKnownEntityType(codec.entityType)).toBe(false);
       expect(Object.values(ENTITY_CODECS)).not.toContain(codec);
     }
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
   });
 
   it('round-trips an owner type and a built-in type, and refuses a built-in that breaks its rules', () => {
@@ -85,5 +85,17 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
     expect(taskCompletionCodec.decode({ ...completion, id: 'x'.repeat(129) }, undefined)).toBeNull();
     expect(taskCompletionCodec.decode({ ...completion, satisfiedDue: 5 }, undefined)).toBeNull();
     expect(taskCompletionCodec.decode(null, undefined)).toBeNull();
+  });
+  it('round-trips a reminder (Milestone 1016) and refuses a malformed one', () => {
+    const reminder = { id: `rem:${ITEM}:due:0`, itemId: ITEM, kind: 'due' as const, at: T, state: 'snoozed' as const, snoozedUntil: '2026-12-14T01:00:00.000Z', updatedAt: T };
+    expect(trip(reminderCodec, reminder)).toEqual(reminder);
+    expect(reminderCodec.idOf(reminder)).toBe(reminder.id);
+    expect(reminderCodec.decode({ ...reminder, snoozedUntil: undefined }, undefined)).toEqual({ ...reminder, snoozedUntil: null });
+    expect(reminderCodec.decode({ ...reminder, kind: 'weekly' }, undefined)).toBeNull();
+    expect(reminderCodec.decode({ ...reminder, state: 'ringing' }, undefined)).toBeNull();
+    expect(reminderCodec.decode({ ...reminder, at: 'soon' }, undefined)).toBeNull();
+    expect(reminderCodec.decode({ ...reminder, itemId: '' }, undefined)).toBeNull();
+    expect(reminderCodec.decode({ ...reminder, snoozedUntil: 5 }, undefined)).toBeNull();
+    expect(reminderCodec.decode(null, undefined)).toBeNull();
   });
 });

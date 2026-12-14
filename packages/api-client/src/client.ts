@@ -36,7 +36,9 @@ import {
   saveSphereCollectionFreezePreviewPath, saveSphereCollectionFreezeConfirmPath, saveSphereCollectionFreezeUndoPath, SaveSphereSavedSearch, SaveSphereSavedSearchesResponse, SaveSphereSmartCollection,
   SaveSphereSmartCollectionFreezePreview, SaveSphereSmartCollectionFreezeResponse, SaveSphereSmartCollectionFreezeUndoResponse,
   HUB_SAVESPHERE_TASKS_SUMMARY_PATH, saveSphereTaskCompletePath, saveSphereTaskCompleteUndoPath, saveSphereTaskCompletionsPath, SaveSphereTaskCompleteResponse, SaveSphereTaskCompleteUndoResponse,
-  SaveSphereTaskCompletionsResponse, SaveSphereTasksSummary,
+  SaveSphereTaskCompletionsResponse, SaveSphereTasksSummary, saveSphereTaskSkipPath, saveSphereTaskSkipUndoPath, SaveSphereTaskSkipResponse, SaveSphereTaskSkipUndoResponse,
+  HUB_SAVESPHERE_REMINDERS_PATH, HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, saveSphereReminderPath, SaveSphereReminder, SaveSphereReminderDeleteResponse,
+  SaveSphereReminderSettings, SaveSphereRemindersRescheduleResponse, SaveSphereRemindersResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -68,7 +70,8 @@ import type {
   SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
   SaveSphereViewCreateRequest, SaveSphereViewUpdateRequest, SaveSphereViewReorderRequest, SaveSphereViewEvaluateRequest, SaveSphereQueryRequest,
   SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
-  SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest,
+  SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest, SaveSphereTaskSkipRequest, SaveSphereTaskSkipUndoRequest,
+  SaveSphereReminderCreateRequest, SaveSphereReminderUpdateRequest, SaveSphereRemindersQuery, SaveSphereRemindersRescheduleRequest, SaveSphereReminderSettingsUpdate,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -547,6 +550,28 @@ export interface HubClient {
   saveSphereUndoTaskCompletion(auth: Bearer, taskId: string, body: SaveSphereTaskCompleteUndoRequest): Promise<SaveSphereTaskCompleteUndoResponse>;
   saveSphereListTaskCompletions(auth: Bearer, taskId: string, options?: { limit?: number; cursor?: string }): Promise<SaveSphereTaskCompletionsResponse>;
   saveSphereTasksSummary(auth: Bearer): Promise<SaveSphereTasksSummary>;
+  /**
+   * Recurrence (32-SS5, Milestone 1016, PD-248; owner only, no step-up). `saveSphereCompleteTask` accepts `tz` (the IANA zone a recurring task's wall time is read in; absent, the owner's stored zone) and, for a recurring
+   * task, advances `due` instead of finishing it (`advanced: true`). `saveSphereSkipTask` advances a recurring task to its first occurrence after now WITHOUT a completion row and answers the `revisionId` to undo it
+   * (audited `savesphere.task-skipped`); 400 for a task that does not recur or has no occurrence left. `saveSphereUndoTaskSkip` restores the due the skip replaced (409 `stale-plan` once the task changed; audited
+   * `savesphere.task-skip-undone`).
+   */
+  saveSphereSkipTask(auth: Bearer, taskId: string, body?: SaveSphereTaskSkipRequest): Promise<SaveSphereTaskSkipResponse>;
+  saveSphereUndoTaskSkip(auth: Bearer, taskId: string, body: SaveSphereTaskSkipUndoRequest): Promise<SaveSphereTaskSkipUndoResponse>;
+  /**
+   * Reminders (32-SS5, Milestone 1016, PD-248; owner only, no step-up; audited `savesphere.reminder-created`, `reminder-updated`, `reminder-deleted` and `savesphere.settings-changed`, ids and counts only).
+   * `saveSphereListReminders` pages the reminders soonest first (filters `itemId`, `state`, `from`, `to`). `saveSphereCreateReminder` makes a CUSTOM reminder on a live item (404 for a vault, unknown or trashed id; 400
+   * `limit-exceeded` at ten per item). `saveSphereUpdateReminder` snoozes, dismisses, marks fired or resets one (last writer wins; replaying it changes nothing) and moves a custom one. `saveSphereDeleteReminder`
+   * deletes a custom one (a derived one is dismissed instead: 400). `saveSphereRescheduleReminders` recomputes the local-time reminders after a zone change (`newTz` is also stored) and answers counts only.
+   * `saveSphereReminderSettings` and `saveSphereUpdateReminderSettings` read and change the default offsets, quiet hours and owner time zone (a change re-derives every task's reminders).
+   */
+  saveSphereListReminders(auth: Bearer, query?: { itemId?: string; state?: SaveSphereRemindersQuery['state']; from?: string; to?: string; limit?: number; cursor?: string }): Promise<SaveSphereRemindersResponse>;
+  saveSphereCreateReminder(auth: Bearer, body: SaveSphereReminderCreateRequest): Promise<SaveSphereReminder>;
+  saveSphereUpdateReminder(auth: Bearer, reminderId: string, body: SaveSphereReminderUpdateRequest): Promise<SaveSphereReminder>;
+  saveSphereDeleteReminder(auth: Bearer, reminderId: string): Promise<SaveSphereReminderDeleteResponse>;
+  saveSphereRescheduleReminders(auth: Bearer, body: SaveSphereRemindersRescheduleRequest): Promise<SaveSphereRemindersRescheduleResponse>;
+  saveSphereReminderSettings(auth: Bearer): Promise<SaveSphereReminderSettings>;
+  saveSphereUpdateReminderSettings(auth: Bearer, body: SaveSphereReminderSettingsUpdate): Promise<SaveSphereReminderSettings>;
   /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
@@ -1045,6 +1070,15 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereUndoTaskCompletion: (auth, taskId, body) => call(SaveSphereTaskCompleteUndoResponse, { method: 'POST', path: saveSphereTaskCompleteUndoPath(taskId), body }, auth),
     saveSphereListTaskCompletions: (auth, taskId, options) => call(SaveSphereTaskCompletionsResponse, { method: 'GET', path: `${saveSphereTaskCompletionsPath(taskId)}${queryOf({ limit: options?.limit, cursor: options?.cursor })}` }, auth),
     saveSphereTasksSummary: (auth) => call(SaveSphereTasksSummary, { method: 'GET', path: HUB_SAVESPHERE_TASKS_SUMMARY_PATH }, auth),
+    saveSphereSkipTask: (auth, taskId, body) => call(SaveSphereTaskSkipResponse, { method: 'POST', path: saveSphereTaskSkipPath(taskId), body: body ?? {} }, auth),
+    saveSphereUndoTaskSkip: (auth, taskId, body) => call(SaveSphereTaskSkipUndoResponse, { method: 'POST', path: saveSphereTaskSkipUndoPath(taskId), body }, auth),
+    saveSphereListReminders: (auth, query) => call(SaveSphereRemindersResponse, { method: 'GET', path: `${HUB_SAVESPHERE_REMINDERS_PATH}${queryOf({ itemId: query?.itemId, state: query?.state, from: query?.from, to: query?.to, limit: query?.limit, cursor: query?.cursor })}` }, auth),
+    saveSphereCreateReminder: (auth, body) => call(SaveSphereReminder, { method: 'POST', path: HUB_SAVESPHERE_REMINDERS_PATH, body }, auth),
+    saveSphereUpdateReminder: (auth, reminderId, body) => call(SaveSphereReminder, { method: 'PATCH', path: saveSphereReminderPath(reminderId), body }, auth),
+    saveSphereDeleteReminder: (auth, reminderId) => call(SaveSphereReminderDeleteResponse, { method: 'DELETE', path: saveSphereReminderPath(reminderId) }, auth),
+    saveSphereRescheduleReminders: (auth, body) => call(SaveSphereRemindersRescheduleResponse, { method: 'POST', path: HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, body }, auth),
+    saveSphereReminderSettings: (auth) => call(SaveSphereReminderSettings, { method: 'GET', path: HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH }, auth),
+    saveSphereUpdateReminderSettings: (auth, body) => call(SaveSphereReminderSettings, { method: 'PUT', path: HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

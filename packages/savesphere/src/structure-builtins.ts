@@ -8,7 +8,7 @@ import type { PropertyConfig, PropertyDefKind } from './structure.js';
  * - A built-in property cannot be deleted or change kind; it may be renamed and reordered, and the owner may add properties beside it. A select keeps the option ids listed here (a `status` without `doing` would
  *   break the Agenda views of PD-247), and may gain more.
  * - The item TITLE is the name of a task, a person, an event and a flashcard's front line, so there is no `name` property. A flashcard's front and back are Markdown body sections (PD-250) and its deck is a
- *   collection, so only the card kind is a property. Recurrence and the completion log are Milestones 1015 and 1016 and are not seeded here.
+ *   collection, so only the card kind is a property. Recurrence (Milestone 1016, a text property holding the rule) is seeded with the task properties; the completion log is its own table, not a property.
  * - A body template is the owner's to replace: the type row's own `bodyTemplate` wins; this text applies only while the row has none.
  */
 export interface BuiltinPropertyDefSeed {
@@ -49,6 +49,7 @@ export const BUILTIN_PROPERTY_DEFS: readonly BuiltinPropertyDefSeed[] = [
     ['completed_at', 'Completed at', 'date', DATE_TIME],
     ['parent', 'Parent task', 'relation', { targetTypeId: 'builtin:task' }],
     ['project', 'Project', 'relation', { targetTypeId: null }],
+    ['recurrence', 'Recurrence', 'text'], // Milestone 1016, PD-248: the RECURRENCE_PROPERTY_SEED of recurrence.ts; the Hub validates every write with `validateRecurrenceValue`
   ]),
   ...defs('journal', [
     ['date', 'Date', 'date', DATE_ONLY],

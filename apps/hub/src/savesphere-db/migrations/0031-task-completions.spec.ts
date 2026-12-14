@@ -26,7 +26,7 @@ describe('savesphere.db migration 0031 task completions', () => {
     const before = openReady(SAVESPHERE_MIGRATIONS.slice(0, 30));
     before.db.prepare('INSERT INTO structure_revisions(id, kind, entity_id, affected, payload, created_at, undone_at) VALUES(?, ?, ?, ?, ?, ?, ?)').run('keep', 'smart-collection-freeze', 'c1', 4, '{"x":1}', T, T);
     before.close();
-    const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
+    const after = openReady(SAVESPHERE_MIGRATIONS.slice(0, 31), before.dir);
     expect(getMeta(after.db, 'schema_version')).toBe('31');
     expect(after.db.prepare('SELECT id, kind, entity_id, affected, payload, created_at, undone_at FROM structure_revisions').all()).toEqual([
       { id: 'keep', kind: 'smart-collection-freeze', entity_id: 'c1', affected: 4, payload: '{"x":1}', created_at: T, undone_at: T },
@@ -36,7 +36,7 @@ describe('savesphere.db migration 0031 task completions', () => {
   });
 
   it('accepts the fourth revision kind, refuses an unknown one, and keeps the entity index', () => {
-    const { db, close } = openReady();
+    const { db, close } = openReady(SAVESPHERE_MIGRATIONS.slice(0, 31));
     const insert = db.prepare('INSERT INTO structure_revisions(id, kind, entity_id, affected, payload, created_at) VALUES(?, ?, ?, ?, ?, ?)');
     expect(() => insert.run('a', 'task-complete', 't', 1, '{}', T)).not.toThrow();
     expect(() => insert.run('b', 'type-move', 't', 0, '{}', T)).not.toThrow();
@@ -47,7 +47,7 @@ describe('savesphere.db migration 0031 task completions', () => {
   });
 
   it('creates task_completions: a row per completion, indexed by task and time, removed with its task, with a bounded status', () => {
-    const { db, close } = openReady();
+    const { db, close } = openReady(SAVESPHERE_MIGRATIONS.slice(0, 31));
     addTask(db, 'task1');
     const insert = db.prepare('INSERT INTO task_completions(id, task_id, completed_at, satisfied_due, prior_status, created_at) VALUES(?, ?, ?, ?, ?, ?)');
     insert.run('c1', 'task1', T, '2026-12-14', 'todo', T);

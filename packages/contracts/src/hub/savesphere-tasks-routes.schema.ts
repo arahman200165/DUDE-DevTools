@@ -13,6 +13,9 @@ import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.s
  *                                     writer-minted completion id: a replay of the same id changes nothing and answers `replayed: true`. 404 for an unknown, trashed or vault id, 400 for an item that is not a task.  Audit `savesphere.task-completed`.
  * - `POST /tasks/:id/complete/undo`   restores the status, `completed_at` and `due` the completion replaced and withdraws its log row; the body names the `revisionId` the completion answered, or the `completionId`. Refused (409
  *                                     `stale-plan`) when the task changed since.  Audit `savesphere.task-completion-undone`.
+ * - `POST /tasks/:id/skip`            (Milestone 1016, PD-248) skips the current occurrence of a RECURRING task: `due` advances to the first occurrence after now, nothing is appended to the completion log, the
+ *                                     status stays. 400 for a task that does not recur, is done or cancelled, or whose series has no occurrence left.  Audit `savesphere.task-skipped`.
+ * - `POST /tasks/:id/skip/undo`       restores the `due` the skip replaced; the body names the `revisionId` the skip answered. 409 `stale-plan` once the task's due changed since.  Audit `savesphere.task-skip-undone`.
  * - `GET  /tasks/:id/completions`     the completion log, newest first, one page (`limit`, `cursor`); at most 1,000 rows are kept per task.
  * - `GET  /tasks/summary`             `{ total, softLimit, overSoftLimit }`: live tasks against the 20,000-task soft limit. A soft limit never refuses a write.
  *
@@ -23,6 +26,8 @@ export const HUB_SAVESPHERE_TASKS_PATH = `${HUB_SAVESPHERE_PATH}/tasks`;
 export const HUB_SAVESPHERE_TASKS_SUMMARY_PATH = `${HUB_SAVESPHERE_TASKS_PATH}/summary`;
 export const saveSphereTaskCompletePath = (id: string): string => `${HUB_SAVESPHERE_TASKS_PATH}/${encodeURIComponent(id)}/complete`;
 export const saveSphereTaskCompleteUndoPath = (id: string): string => `${saveSphereTaskCompletePath(id)}/undo`;
+export const saveSphereTaskSkipPath = (id: string): string => `${HUB_SAVESPHERE_TASKS_PATH}/${encodeURIComponent(id)}/skip`;
+export const saveSphereTaskSkipUndoPath = (id: string): string => `${saveSphereTaskSkipPath(id)}/undo`;
 export const saveSphereTaskCompletionsPath = (id: string): string => `${HUB_SAVESPHERE_TASKS_PATH}/${encodeURIComponent(id)}/completions`;
 
 /** Tasks one Hub holds before the soft-limit banner (PD-247). */
@@ -51,7 +56,10 @@ export type SaveSphereTaskCompletion = Static<typeof SaveSphereTaskCompletion>;
 
 export const SaveSphereTaskParams = Type.Object({ id: Id });
 
-export const SaveSphereTaskCompleteRequest = Type.Object({ id: Type.Optional(CompletionId) }, { additionalProperties: false });
+/** An IANA time zone name (`Europe/Paris`, `UTC`): the Hub checks it against the platform's zone database. The zone a recurring task's wall time is read in; absent, the owner's stored zone (default UTC). */
+export const SaveSphereTimeZone = Type.String({ minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_+/-]{1,64}$' });
+
+export const SaveSphereTaskCompleteRequest = Type.Object({ id: Type.Optional(CompletionId), tz: Type.Optional(SaveSphereTimeZone) }, { additionalProperties: false });
 export type SaveSphereTaskCompleteRequest = Static<typeof SaveSphereTaskCompleteRequest>;
 
 /** The task fields a completion or an undo moved. */
@@ -91,6 +99,18 @@ export type SaveSphereTaskCompleteUndoRequest = Static<typeof SaveSphereTaskComp
 
 export const SaveSphereTaskCompleteUndoResponse = Type.Object({ task: SaveSphereTaskState, removedCompletionId: CompletionId }, { additionalProperties: false });
 export type SaveSphereTaskCompleteUndoResponse = Static<typeof SaveSphereTaskCompleteUndoResponse>;
+
+export const SaveSphereTaskSkipRequest = Type.Object({ tz: Type.Optional(SaveSphereTimeZone) }, { additionalProperties: false });
+export type SaveSphereTaskSkipRequest = Static<typeof SaveSphereTaskSkipRequest>;
+
+export const SaveSphereTaskSkipResponse = Type.Object({ task: SaveSphereTaskState, revisionId: Type.String({ minLength: 1, maxLength: 64 }), skippedDue: NullableInstant }, { additionalProperties: false });
+export type SaveSphereTaskSkipResponse = Static<typeof SaveSphereTaskSkipResponse>;
+
+export const SaveSphereTaskSkipUndoRequest = Type.Object({ revisionId: Type.String({ minLength: 1, maxLength: 64 }) }, { additionalProperties: false });
+export type SaveSphereTaskSkipUndoRequest = Static<typeof SaveSphereTaskSkipUndoRequest>;
+
+export const SaveSphereTaskSkipUndoResponse = Type.Object({ task: SaveSphereTaskState }, { additionalProperties: false });
+export type SaveSphereTaskSkipUndoResponse = Static<typeof SaveSphereTaskSkipUndoResponse>;
 
 export const SaveSphereTaskCompletionsQuery = Type.Object(
   { limit: Type.Optional(Type.String({ pattern: '^[0-9]{1,3}$' })), cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })) },
