@@ -68,7 +68,13 @@ describe('canvas rows and the item operations on a canvas (Milestone 994)', () =
     expect(row.typeLabel).toBe('Canvas');
     expect(row.link).toEqual(['/savesphere', 'c1', 'canvas']);
     expect(toItemRow(item('n1'), Date.now()).link).toEqual(['/savesphere', 'n1']);
-    expect(Object.keys(TYPE_LABELS).map((t) => typeIconOf(t as keyof typeof TYPE_LABELS))).toEqual(['note', 'file', 'bookmark', 'canvas', 'secure', 'secure', 'secure']);
+    const icons = Object.fromEntries(Object.keys(TYPE_LABELS).map((t) => [t, typeIconOf(t as keyof typeof TYPE_LABELS)]));
+    expect(icons).toEqual({
+      note: 'note', file: 'file', bookmark: 'bookmark', canvas: 'canvas',
+      task: 'note', journal: 'note', flashcard: 'note', person: 'note', event: 'note',
+      'secure-note': 'secure', credential: 'secure', 'id-record': 'secure',
+    });
+    for (const kind of ['task', 'journal', 'flashcard', 'person', 'event'] as const) expect(typeIconOf(kind)).not.toBe('secure');
   });
 
   it('list maintenance is type blind: view membership, dragging as a card', () => {

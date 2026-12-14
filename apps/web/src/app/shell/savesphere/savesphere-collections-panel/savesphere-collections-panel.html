@@ -54,7 +54,7 @@
             [attr.aria-current]="selectedId() === row.node.id ? 'true' : null"
             [attr.title]="rowLabel(row)"
             (click)="select(row.node.id)"
-          >{{ row.node.name }}</button>
+          >@if (isSmart(row.node.id)) {<app-savesphere-search-icon class="mr-1 align-middle" [smart]="true" />}{{ row.node.name }}@if (isSmart(row.node.id)) { <span class="ml-1 rounded-sm border border-border px-1 text-ui-xs font-normal text-text-muted" data-testid="savesphere-smart-label">Smart</span>}</button>
           <button
             type="button"
             [id]="'savesphere-collection-manage-' + row.node.id"

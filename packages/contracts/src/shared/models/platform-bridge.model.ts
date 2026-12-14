@@ -441,6 +441,18 @@ export interface DesktopSaveSphereBridge {
   listNeedsReview(params?: SaveSphereParams<'savesphere.items.needsReview'>): SaveSphereCall<'savesphere.items.needsReview'>;
   listTags(): SaveSphereCall<'savesphere.tags.list'>;
   listCollections(params?: SaveSphereParams<'savesphere.collections.list'>): SaveSphereCall<'savesphere.collections.list'>;
+  /**
+   * Views, saved searches, smart collections and ad hoc queries (32-SS5, Milestone 1013, PD-246), evaluated on this device with the same compiler and formula engine as the Hub: a collection's members (a smart
+   * collection's saved search, read-only, at most 5,000), the views and saved searches themselves, and their evaluation (`hub-only` for hybrid or semantic search, `invalid-query`, `not-found`).
+   * Optional ONLY so a renderer fake built before Milestone 1013 still compiles; the real preload always provides every one.
+   */
+  listCollectionMembers?(params: SaveSphereParams<'savesphere.collections.members'>): SaveSphereCall<'savesphere.collections.members'>;
+  countCollectionMembers?(): SaveSphereCall<'savesphere.collections.counts'>;
+  listViews?(params?: SaveSphereParams<'savesphere.views.list'>): SaveSphereCall<'savesphere.views.list'>;
+  listSavedSearches?(params?: SaveSphereParams<'savesphere.savedSearches.list'>): SaveSphereCall<'savesphere.savedSearches.list'>;
+  evaluateView?(params: SaveSphereParams<'savesphere.views.evaluate'>): SaveSphereCall<'savesphere.views.evaluate'>;
+  evaluateSavedSearch?(params: SaveSphereParams<'savesphere.savedSearches.evaluate'>): SaveSphereCall<'savesphere.savedSearches.evaluate'>;
+  evaluateQuery?(params: SaveSphereParams<'savesphere.query.evaluate'>): SaveSphereCall<'savesphere.query.evaluate'>;
   listLinks(params: SaveSphereParams<'savesphere.links.list'>): SaveSphereCall<'savesphere.links.list'>;
   listBacklinks(params: SaveSphereParams<'savesphere.backlinks.list'>): SaveSphereCall<'savesphere.backlinks.list'>;
   listAttachments(params: SaveSphereParams<'savesphere.attachments.list'>): SaveSphereCall<'savesphere.attachments.list'>;

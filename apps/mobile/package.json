@@ -18,6 +18,7 @@
     "@dude-devtools/domain": "*",
     "@dude-devtools/persistence": "*",
     "@dude-devtools/savesphere": "*",
+    "@dude-devtools/savesphere-formula": "*",
     "@dude-devtools/shared-types": "*",
     "@dude-devtools/sync": "*",
     "@dude-devtools/tool-engine": "*",

@@ -2,12 +2,12 @@ import type {
   SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSpherePropertyDef,
   SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
-import type { DocKind, PassageFieldKind } from '@dude-devtools/savesphere';
+import type { DocKind, PassageFieldKind, QueryIssue } from '@dude-devtools/savesphere';
 
 /** The closed reasons a replica service refuses a call (a caller bug or a rule, never a Hub answer). */
 export type ReplicaErrorCode =
   | 'vault-type' | 'unknown-item' | 'not-a-note' | 'invalid' | 'update-too-large' | 'doc-too-large' | 'gap' | 'stale-snapshot' | 'not-enabled'
-  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit';
+  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit' | 'invalid-query' | 'hub-only' | 'not-found';
 
 /** The closed inbox reasons (PD-183; `INBOX_REASONS` in `@dude-devtools/savesphere`). */
 export type ReplicaInboxReason = 'capture' | 'duplicate' | 'needs-review' | 'import-report';
@@ -16,6 +16,25 @@ export class ReplicaError extends Error {
   constructor(readonly code: ReplicaErrorCode, message: string) {
     super(message);
     this.name = 'ReplicaError';
+  }
+}
+
+/** A query the portable validator refused (32-SS5, Milestone 1013): `issues` are the closed codes and paths of `validateQuery`; the message lists them, so it survives an RPC that carries only a message. */
+export class ReplicaQueryError extends ReplicaError {
+  constructor(readonly issues: readonly QueryIssue[]) {
+    super('invalid-query', `The query is not valid: ${issues.slice(0, 5).map((issue) => `${issue.code}${issue.path === '' ? '' : ` at ${issue.path}`}`).join(', ')}${issues.length > 5 ? `, and ${issues.length - 5} more` : ''}.`);
+    this.name = 'ReplicaQueryError';
+  }
+}
+
+/** Why a replica refuses a view or search: the closed `hub-only` reasons. Hybrid and semantic search need the Hub's vector index (PD-255, PD-246). */
+export const REPLICA_HUB_ONLY_REASONS = ['vector-search'] as const;
+export type ReplicaHubOnlyReason = (typeof REPLICA_HUB_ONLY_REASONS)[number];
+
+export class ReplicaHubOnlyError extends ReplicaError {
+  constructor(readonly reason: ReplicaHubOnlyReason, message: string) {
+    super('hub-only', message);
+    this.name = 'ReplicaHubOnlyError';
   }
 }
 

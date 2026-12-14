@@ -13,6 +13,8 @@ import * as outbox from './outbox';
 import * as query from './query';
 import * as saves from './save-state';
 import * as structure from './structure';
+import { createReplicaViews } from './views';
+import type { ReplicaViews } from './views';
 import { ReplicaError } from './types';
 import type {
   ApplyFeedResult, DerivedData, DocRef, DocTarget, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaBookmark, ReplicaChange, ReplicaEntities, ReplicaEntityRef,
@@ -101,6 +103,15 @@ export interface MobileReplica {
   /** True while operations or document updates have not reached the Hub. */
   hasPendingChanges(): Promise<boolean>;
   listCollections(options?: { includeTrashed?: boolean }): Promise<query.CollectionRow[]>;
+  // -- views, saved searches and smart collections (32-SS5, Milestone 1013): evaluated on this device (`views.ts`)
+  /** The same query model, compiler and formula engine as the Hub; computed values at read time; `hub-only` for hybrid or semantic search. */
+  evaluateQuery: ReplicaViews['evaluateQuery'];
+  evaluateView: ReplicaViews['evaluateView'];
+  evaluateSavedSearch: ReplicaViews['evaluateSavedSearch'];
+  /** The members of a collection; a smart collection lists its saved search (read-only, at most 5,000, `truncated`). */
+  collectionMembers: ReplicaViews['collectionMembers'];
+  collectionCounts: ReplicaViews['collectionCounts'];
+  smartSearchOf: ReplicaViews['smartSearchOf'];
   listTags(): ReturnType<typeof query.listTags>;
   // -- structure (32-SS5, Milestone 1006: read-only here; the Hub is canonical)
   /** Every item type in `position` order: the nine seeded `builtin:*` rows and the owner types (soft-deleted ones only with `includeDeleted`). */
@@ -158,6 +169,7 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     },
   };
   const { db } = ctx;
+  const views = createReplicaViews({ db, now });
   const stateRow = async (c: SqlConnection = db): Promise<StateRow> => (await c.first<StateRow>('SELECT * FROM replica_state WHERE id = 1')) as StateRow;
   const budget = async (): Promise<number> => (await stateRow()).budget_bytes;
 
@@ -243,7 +255,13 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     planDocPulls: (limit) => docs.planDocPulls(db, limit),
     getItem: (itemId) => readItem(db, itemId),
     getBookmark: (itemId) => query.getBookmark(db, itemId),
-    listItems: (filter) => query.listItems(db, filter),
+    // A smart collection has no `item_collections` rows: its list is its saved search (the other filters do not apply to it).
+    async listItems(filter) {
+      if (filter?.collectionId !== undefined && await views.smartSearchOf(filter.collectionId) !== null) {
+        return (await views.smartCollectionItems(filter.collectionId, { limit: Math.min(filter.limit ?? query.LIST_DEFAULT_LIMIT, query.LIST_MAX_LIMIT), offset: filter.offset ?? 0 })).items;
+      }
+      return query.listItems(db, filter);
+    },
     needsReview: (limit) => query.needsReview(db, limit),
     search: (q, o) => query.searchItems(db, q, o),
     backlinks: (itemId, o) => query.backlinks(db, itemId, o),
@@ -255,6 +273,12 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     saveSummary: () => saves.saveSummary(db),
     hasPendingChanges: () => outbox.hasPendingChanges(db),
     listCollections: (o) => query.listCollections(db, o),
+    evaluateQuery: views.evaluateQuery,
+    evaluateView: views.evaluateView,
+    evaluateSavedSearch: views.evaluateSavedSearch,
+    collectionMembers: views.collectionMembers,
+    collectionCounts: views.collectionCounts,
+    smartSearchOf: views.smartSearchOf,
     listTags: () => query.listTags(db),
     listItemTypes: (o) => structure.listItemTypes(db, o),
     listPropertyDefs: (typeId, o) => structure.listPropertyDefs(db, typeId, o),

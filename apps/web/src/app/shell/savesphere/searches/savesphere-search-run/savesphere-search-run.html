@@ -1,0 +1,92 @@
+<section class="flex min-h-0 flex-1 flex-col" aria-labelledby="savesphere-run-title" data-testid="savesphere-search-run" [attr.data-kind]="isSmartTarget() ? 'smart' : 'saved'">
+  <header class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+    <app-savesphere-search-icon [smart]="isSmartTarget()" />
+    <h2 id="savesphere-run-title" #heading tabindex="-1" class="min-w-0 truncate text-ui-sm font-semibold text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">{{ store.activeTitle() }}</h2>
+    <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted" data-testid="savesphere-run-kind">{{ isSmartTarget() ? 'Smart collection' : 'Saved search' }}</span>
+    <div class="ml-auto flex flex-wrap items-center gap-1">
+      <button type="button" class="dude-chip dude-chip-off" [disabled]="run().status === 'loading'" (click)="store.rerun()">Run again</button>
+      @if (store.activeSearch()) {
+        <button type="button" class="dude-chip" [class]="store.panel() === 'edit' ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-run-edit" [attr.aria-pressed]="store.panel() === 'edit'" [disabled]="offline()" (click)="togglePanel('edit')">Edit query</button>
+      }
+      @if (store.activeIsSmart()) {
+        <button type="button" class="dude-chip" [class]="store.panel() === 'freeze' ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-run-freeze" [attr.aria-pressed]="store.panel() === 'freeze'" [disabled]="offline()" (click)="togglePanel('freeze')">Freeze…</button>
+      }
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-run-back" (click)="back()">Back to the library</button>
+    </div>
+  </header>
+
+  @if (isSmartTarget()) {
+    <p class="border-b border-border px-3 py-1 text-ui-xs text-text-muted" data-testid="savesphere-readonly-note">{{ readonlyNote }}</p>
+  }
+
+  @if (store.panel() === 'edit' && store.activeSearch(); as search) {
+    <app-savesphere-search-editor [search]="search" (closed)="store.setPanel('none')" />
+  }
+  @if ((store.panel() === 'freeze' || frozen()) && collectionId(); as id) {
+    <div class="border-b border-border px-3 py-2">
+      <app-savesphere-freeze-panel [collectionId]="id" (closed)="store.setPanel('none')" />
+      @if (frozen()) {
+        <button type="button" class="dude-chip dude-chip-off mt-2" data-testid="savesphere-run-open-collection" (click)="openAsCollection()">Open it as a normal collection</button>
+      }
+    </div>
+  }
+
+  <div class="min-h-0 flex-1 overflow-y-auto" tabindex="-1">
+    <div role="status" aria-live="polite" class="px-3 pt-1.5" data-testid="savesphere-run-notice">
+      @if (store.notice(); as notice) {
+        <p class="flex items-start gap-1.5 text-ui" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'">
+          <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" />
+          <span>{{ notice.text }}</span>
+          <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="store.dismissNotice()">Dismiss</button>
+        </p>
+      }
+    </div>
+
+    @if (!frozen()) {
+      @switch (run().status) {
+        @case ('error') {
+          @if (run().error; as error) {
+            <div class="p-3" data-testid="savesphere-run-error"><app-savesphere-notice [error]="error" (retry)="store.rerun()" /></div>
+          }
+        }
+        @case ('loaded') {
+          @if (truncatedNote(); as note) {
+            <p class="flex items-start gap-1.5 px-3 pt-1.5 text-ui text-text" data-testid="savesphere-run-truncated"><app-status-glyph class="mt-0.5" kind="warning" /><span>{{ note }}</span></p>
+          }
+          @if (rows().length === 0) {
+            <p class="p-3 text-ui text-text-muted" data-testid="savesphere-run-empty">{{ isSmartTarget() ? 'Nothing matches this smart collection’s search right now.' : 'Nothing matches this search.' }}</p>
+          } @else {
+            <ul aria-label="Results" class="mt-1">
+              @for (row of rows(); track row.item.id) {
+                <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border px-3 py-1 text-ui" data-testid="savesphere-run-row">
+                  <a [routerLink]="['/savesphere', row.item.id]" class="min-w-32 font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">{{ title(row.item) }}</a>
+                  <span class="rounded-sm border border-border px-1 text-ui-xs text-text-muted">{{ typeLabel(row.item) }}</span>
+                  @if (row.item.tags.length > 0) {
+                    <ul class="flex flex-wrap gap-1" aria-label="Tags">
+                      @for (tag of row.item.tags; track tag) {
+                        <li class="text-ui-xs text-text-muted">#{{ tag }}</li>
+                      }
+                    </ul>
+                  }
+                  <span class="ml-auto text-ui-xs text-text-muted">Updated {{ updated(row.item) }}</span>
+                </li>
+              }
+            </ul>
+          }
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2" data-testid="savesphere-run-footer">
+            <span class="text-ui-xs text-text-muted" data-testid="savesphere-run-summary">{{ summary() }}</span>
+            @if (store.canLoadMore() || run().loadingMore) {
+              <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-run-load-more" [disabled]="run().loadingMore" (click)="store.loadMore()">{{ run().loadingMore ? 'Loading…' : 'Load more' }}</button>
+            }
+            @if (run().moreError; as error) {
+              <span class="text-ui-xs text-error" role="alert">{{ error.message }}</span>
+            }
+          </div>
+        }
+        @default {
+          <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-run-loading">Reading from your Hub…</p>
+        }
+      }
+    }
+  </div>
+</section>

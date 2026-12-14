@@ -137,6 +137,8 @@ export const SAVESPHERE_ERROR_REASONS = [
   'name-taken', 'builtin-protected', 'type-has-items', 'invalid-config', 'invalid-formula', 'kind-change-requires-preview', 'unknown-property', 'computed-property', 'invalid-value',
   // The views routes (32-SS5, Milestone 1011, PD-246): a query that did not validate (the closed `issues` ride beside the envelope).
   'invalid-query',
+  // The saved-search and smart-collection routes (32-SS5, Milestone 1013, PD-246): a smart collection takes no members, a plain collection has none to list or freeze, a saved search a smart collection still uses.
+  'smart-collection-readonly', 'not-smart-collection', 'saved-search-in-use',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 

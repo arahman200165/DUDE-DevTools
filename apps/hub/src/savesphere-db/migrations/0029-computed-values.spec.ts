@@ -26,7 +26,7 @@ describe('savesphere.db migration 0029 computed values', () => {
     const before = openReady(SAVESPHERE_MIGRATIONS.slice(0, 28));
     before.close();
     const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
-    expect(getMeta(after.db, 'schema_version')).toBe('29');
+    expect(getMeta(after.db, 'schema_version')).toBe(String(SAVESPHERE_MIGRATIONS.length)); // the latest version (later migrations add on top of 29)
     expect(after.db.prepare('SELECT COUNT(*) AS n FROM computed_columns').get()).toEqual({ n: 0 });
     after.close();
     expect(openSaveSphereDb(hubPaths(before.dir), { migrations: SAVESPHERE_MIGRATIONS.slice(0, 28) }).status).toBe('incompatible');

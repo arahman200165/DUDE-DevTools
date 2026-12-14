@@ -8,6 +8,7 @@ import { InvalidQueryError, SaveSphereError, iso } from '../context.js';
 import type { SaveSphereContext } from '../context.js';
 import type { ItemsService, ItemView } from '../items-service.js';
 import type { ComputedColumnsService } from './computed-columns.js';
+import type { SavedSearchesService } from './saved-searches-service.js';
 import type { ViewsService } from './views-service.js';
 import { pruneStaleReferences } from './views-service.js';
 
@@ -42,14 +43,29 @@ export interface QueryEvaluation {
   evaluatedAt: string;
 }
 
+/** One page of ids only (no item or cell loading): what a smart collection's membership and its freeze read. */
+export interface QueryIdsPage {
+  ids: string[];
+  nextCursor: string | null;
+  plan: 'sql' | 'candidate-scan';
+  volatile: boolean;
+  truncated: boolean;
+  queryHash: string;
+  evaluatedAt: string;
+}
+
 export interface QueryService {
   evaluate(raw: unknown): QueryEvaluation;
   evaluateView(viewId: string, request: { cursor?: string | null; pageSize?: number }): QueryEvaluation;
+  /** A stored saved search (its own query, source `all`), one page (Milestone 1013). `visibleProperties` names the properties whose values the rows carry. */
+  evaluateSavedSearch(searchId: string, request: { cursor?: string | null; pageSize?: number; visibleProperties?: readonly string[] }): QueryEvaluation;
+  /** The ids of one page of a raw query, in order (no item rows): the saved search's members for a smart collection. */
+  evaluateIds(raw: unknown): QueryIdsPage;
 }
 
 const parseJson = (text: string): unknown => { try { return JSON.parse(text) as unknown; } catch { return null; } };
 
-export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsService; computed: ComputedColumnsService; views: ViewsService }): QueryService {
+export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsService; computed: ComputedColumnsService; views: ViewsService; savedSearches: SavedSearchesService }): QueryService {
   const { db } = ctx;
 
   function validate(raw: unknown, defs: readonly QueryPropertyDef[]): SavesphereQuery {
@@ -131,7 +147,8 @@ export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsS
     };
   }
 
-  function run(rawQuery: unknown, viewDefs?: readonly QueryPropertyDef[]): QueryEvaluation {
+  /** Validates, expands, compiles and runs a raw query down to the ids of one page (the cells are loaded by `run`). */
+  function planAndPage(rawQuery: unknown, viewDefs?: readonly QueryPropertyDef[]) {
     const flushed = deps.computed.flush();
     const state = deps.computed.schemaState();
     const defs = viewDefs ?? state.queryDefs;
@@ -170,6 +187,11 @@ export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsS
       volatile = volatile || result.volatile;
     }
 
+    return { ids, groups, nextCursor, plan, volatile, truncated, query, now, defs, evaluator };
+  }
+
+  function run(rawQuery: unknown): QueryEvaluation {
+    const { ids, groups, nextCursor, plan, volatile, truncated, query, now, defs, evaluator } = planAndPage(rawQuery);
     // The cells of the page: the stored values and the computed values of the visible properties only.
     const defMap = new Map(defs.map((d) => [d.id, d]));
     const visible = query.visibleProperties;
@@ -189,6 +211,15 @@ export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsS
 
   return {
     evaluate: (raw) => run(raw),
+    evaluateIds(raw) {
+      const page = planAndPage(raw);
+      return { ids: page.ids, nextCursor: page.nextCursor, plan: page.plan, volatile: page.volatile, truncated: page.truncated, queryHash: queryHash(page.query), evaluatedAt: page.now };
+    },
+    evaluateSavedSearch(searchId, request) {
+      const search = deps.savedSearches.get(searchId);
+      if (search === undefined || search.deletedAt !== null) throw new SaveSphereError('not-found', 'That saved search does not exist.');
+      return run(deps.savedSearches.storedQueryInput(search, request));
+    },
     evaluateView(viewId, request) {
       const view = deps.views.get(viewId);
       if (view === undefined || view.deletedAt !== null) throw new SaveSphereError('not-found', 'That view does not exist.');

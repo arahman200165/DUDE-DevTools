@@ -1,0 +1,111 @@
+@if (store.available) {
+  <section aria-labelledby="savesphere-searches-heading" class="border-t border-border p-2" data-testid="savesphere-searches-panel">
+    <h2 id="savesphere-searches-heading" tabindex="-1" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted focus-visible:outline-none">Saved searches</h2>
+    <p class="mt-0.5 text-ui-xs text-text-muted">A saved search runs again each time you open it. Use Save this search above the list.</p>
+
+    @if (store.status() === 'error' && store.error(); as error) {
+      <div class="mt-1"><app-savesphere-notice [error]="error" (retry)="store.load()" /></div>
+    }
+
+    <ul class="mt-1" aria-label="Saved searches and smart collections">
+      @for (entry of store.entries(); track entry.search.id; let first = $first; let last = $last) {
+        <li [attr.data-search-id]="entry.search.id" [attr.aria-busy]="isBusy(entry)">
+          <div class="flex items-center gap-0.5 rounded-sm" [class.bg-panel-elevated]="isOpen(entry)">
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-1 rounded-sm px-1 py-0.5 text-left text-ui text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              [class.font-semibold]="isOpen(entry)"
+              [attr.aria-current]="isOpen(entry) ? 'true' : null"
+              [attr.title]="entry.smart ? entry.label + ', smart collection' : entry.label + ', saved search'"
+              data-testid="savesphere-search-open"
+              (click)="open(entry)"
+            >
+              <app-savesphere-search-icon [smart]="entry.smart" />
+              <span class="min-w-0 flex-1 truncate">{{ entry.label }}</span>
+              @if (entry.smart) {
+                <span class="shrink-0 rounded-sm border border-border px-1 text-ui-xs font-normal text-text-muted" data-testid="savesphere-smart-label">Smart</span>
+              }
+            </button>
+            <button
+              type="button"
+              [id]="'savesphere-search-manage-' + entry.search.id"
+              class="dude-chip dude-chip-off shrink-0"
+              [attr.aria-expanded]="managing() === entry.search.id"
+              [attr.aria-label]="'Manage ' + entry.label"
+              (click)="manage(entry.search.id)"
+            >Manage</button>
+          </div>
+
+          @if (managing() === entry.search.id) {
+            <div class="mt-0.5 ml-4 flex flex-col gap-1 border-l border-border pl-1.5"  data-testid="savesphere-search-actions">
+              <div class="flex flex-wrap gap-1">
+                <button type="button" class="dude-chip dude-chip-off" [disabled]="isBusy(entry)" (click)="openForm({ kind: 'rename', id: entry.search.id }, entry)">Rename</button>
+                <button type="button" class="dude-chip dude-chip-off" [disabled]="isBusy(entry)" (click)="edit(entry)">Edit query</button>
+                @if (entry.smart) {
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-search-freeze" [disabled]="isBusy(entry)" (click)="freeze(entry)">Freeze…</button>
+                } @else {
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-search-make-smart" [disabled]="isBusy(entry)" (click)="openForm({ kind: 'smart', id: entry.search.id }, entry)">Make smart collection…</button>
+                }
+                <button type="button" class="dude-chip dude-chip-off" [disabled]="first || store.isBusy('searches:reorder') || offline()" [attr.aria-label]="'Move ' + entry.label + ' up'" (click)="move(entry, 'up')">Up</button>
+                <button type="button" class="dude-chip dude-chip-off" [disabled]="last || store.isBusy('searches:reorder') || offline()" [attr.aria-label]="'Move ' + entry.label + ' down'" (click)="move(entry, 'down')">Down</button>
+                @if (!entry.smart) {
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-search-delete" [disabled]="isBusy(entry)" [attr.aria-label]="'Delete ' + entry.label" (click)="ask(entry)">Delete</button>
+                }
+              </div>
+
+              @if (entry.smart) {
+                <p class="text-ui-xs text-text-muted">A smart collection is deleted from Notebooks. Freeze it first to keep its items.</p>
+              }
+
+              @if (mode(); as current) {
+                @if (current.id === entry.search.id) {
+                  <form class="flex flex-col gap-1" (submit)="$event.preventDefault(); submit(entry)" (keydown.escape)="closeForm()">
+                    <label for="savesphere-searches-name" class="text-ui-xs text-text-muted">{{ current.kind === 'rename' ? 'New name' : 'Name of the new smart collection' }}</label>
+                    <input id="savesphere-searches-name" type="text" autocomplete="off" class="dude-input" [attr.maxlength]="nameMax" [value]="draft()" (input)="onDraft($event)" />
+                    @if (current.kind === 'smart') {
+                      <p class="text-ui-xs text-text-muted">This creates a new, empty collection whose members are whatever the search finds. Items are never added to it by hand.</p>
+                    }
+                    <div class="flex gap-1">
+                      <button type="submit" class="dude-chip dude-chip-on" [disabled]="isBusy(entry)">{{ current.kind === 'rename' ? 'Save' : 'Make smart collection' }}</button>
+                      <button type="button" class="dude-chip dude-chip-off" (click)="closeForm()">Cancel</button>
+                    </div>
+                  </form>
+                }
+              }
+
+              @if (deleting(entry)) {
+                <div class="rounded-sm border border-border bg-panel p-1.5" role="group" aria-label="Delete confirmation" data-testid="savesphere-search-delete-confirm" (keydown.escape)="store.cancelDelete()">
+                  <p class="text-ui-xs text-text">Delete this saved search? Your items are not touched; only the saved query goes.</p>
+                  @if (store.deleteFlow().error; as error) {
+                    <p class="text-ui-xs text-error" role="alert">{{ error }}</p>
+                  }
+                  <div class="mt-1 flex items-center gap-1">
+                    <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-search-delete-confirm-button" [disabled]="store.deleteFlow().phase === 'applying'" (click)="confirmDelete()">Delete saved search</button>
+                    <button type="button" class="dude-chip dude-chip-off" [disabled]="store.deleteFlow().phase === 'applying'" (click)="store.cancelDelete()">Keep it</button>
+                  </div>
+                </div>
+              }
+
+              @if (message(); as text) {
+                <p class="text-ui-xs text-error" role="alert">{{ text }}</p>
+              }
+            </div>
+          }
+        </li>
+      } @empty {
+        <li class="px-1 py-0.5 text-ui-xs text-text-muted" data-testid="savesphere-searches-empty">
+          {{ store.status() === 'loading' || store.status() === 'idle' ? 'Loading…' : store.status() === 'error' ? 'Saved searches could not be loaded.' : 'No saved searches yet.' }}
+        </li>
+      }
+    </ul>
+
+    <div role="status" aria-live="polite" data-testid="savesphere-searches-notice">
+      @if (store.notice(); as notice) {
+        <p class="mt-1 flex items-start gap-1 text-ui-xs" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'">
+          <span class="min-w-0 flex-1">{{ notice.text }}</span>
+          <button type="button" class="dude-chip dude-chip-off shrink-0" (click)="store.dismissNotice()">Dismiss</button>
+        </p>
+      }
+    </div>
+  </section>
+}

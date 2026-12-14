@@ -32,6 +32,9 @@ import {
   SaveSphereItemTypeEntry, SaveSphereTypesResponse, SaveSphereTypeDetailResponse, SaveSphereTypeMovePreview, SaveSphereTypeMoveResponse, SaveSpherePropertyDef, SaveSpherePropertiesResponse, SaveSpherePropertyDeleteResponse,
   SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
   HUB_SAVESPHERE_VIEWS_PATH, HUB_SAVESPHERE_VIEWS_REORDER_PATH, HUB_SAVESPHERE_QUERY_EVALUATE_PATH, saveSphereViewPath, saveSphereViewEvaluatePath, SaveSphereQueryIssues, SaveSphereView, SaveSphereViewsResponse, SaveSphereQueryResult,
+  HUB_SAVESPHERE_SAVED_SEARCHES_PATH, HUB_SAVESPHERE_SAVED_SEARCHES_REORDER_PATH, saveSphereSavedSearchPath, saveSphereSavedSearchEvaluatePath, saveSphereSavedSearchSmartCollectionPath, saveSphereCollectionMembersPath,
+  saveSphereCollectionFreezePreviewPath, saveSphereCollectionFreezeConfirmPath, saveSphereCollectionFreezeUndoPath, SaveSphereSavedSearch, SaveSphereSavedSearchesResponse, SaveSphereSmartCollection,
+  SaveSphereSmartCollectionFreezePreview, SaveSphereSmartCollectionFreezeResponse, SaveSphereSmartCollectionFreezeUndoResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -62,6 +65,8 @@ import type {
   SaveSphereTypeCreateRequest, SaveSphereTypeUpdateRequest, SaveSphereTypeReorderRequest, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSpherePropertyCreateRequest, SaveSpherePropertyUpdateRequest,
   SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
   SaveSphereViewCreateRequest, SaveSphereViewUpdateRequest, SaveSphereViewReorderRequest, SaveSphereViewEvaluateRequest, SaveSphereQueryRequest,
+  SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
+  SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -509,6 +514,27 @@ export interface HubClient {
   saveSphereReorderViews(auth: Bearer, body: SaveSphereViewReorderRequest): Promise<SaveSphereViewsResponse>;
   saveSphereEvaluateView(auth: Bearer, id: string, body?: SaveSphereViewEvaluateRequest): Promise<SaveSphereQueryResult>;
   saveSphereEvaluateQuery(auth: Bearer, body: SaveSphereQueryRequest): Promise<SaveSphereQueryResult>;
+  /**
+   * Saved searches and smart collections (32-SS5, Milestone 1013, PD-246; owner only; audited `savesphere.saved-search-created|updated|deleted`, `savesphere.smart-collection-frozen`; evaluation and members are read-only and audit
+   * nothing). A saved search is a name plus a query (no source: it searches everything), validated against the live property definitions on every write (400 `invalid-query` with `HubApiError.issues`), at most 100
+   * (409 `limit-exceeded`). `saveSphereDeleteSavedSearch` is a soft delete and answers the search; one that backs a smart collection is 409 `saved-search-in-use`. `saveSphereEvaluateSavedSearch` re-runs the stored
+   * query one page at a time. `saveSphereMakeSmartCollection` creates a new, empty collection whose membership IS the search (`smartCollectionOf`); an item cannot be added to it (409 `smart-collection-readonly`).
+   * `saveSphereSmartCollectionMembers` evaluates it now, at most 5,000 members (`truncated`); a plain collection is 409 `not-smart-collection`. The freeze is two steps: `saveSphereFreezeCollectionPreview` changes
+   * nothing and answers the count and a single-use 60-second `confirmToken`; `saveSphereFreezeCollection` (403 `confirmation-required`, 409 `stale-plan`) turns it into a normal collection holding those members as ONE
+   * revision; `saveSphereUndoFreezeCollection` (with the `revisionId` the freeze answered) puts the smart collection back.
+   */
+  saveSphereListSavedSearches(auth: Bearer, options?: { includeDeleted?: boolean }): Promise<SaveSphereSavedSearchesResponse>;
+  saveSphereGetSavedSearch(auth: Bearer, id: string): Promise<SaveSphereSavedSearch>;
+  saveSphereCreateSavedSearch(auth: Bearer, body: SaveSphereSavedSearchCreateRequest): Promise<SaveSphereSavedSearch>;
+  saveSphereUpdateSavedSearch(auth: Bearer, id: string, body: SaveSphereSavedSearchUpdateRequest): Promise<SaveSphereSavedSearch>;
+  saveSphereDeleteSavedSearch(auth: Bearer, id: string): Promise<SaveSphereSavedSearch>;
+  saveSphereReorderSavedSearches(auth: Bearer, body: SaveSphereSavedSearchReorderRequest): Promise<SaveSphereSavedSearchesResponse>;
+  saveSphereEvaluateSavedSearch(auth: Bearer, id: string, body?: SaveSphereSavedSearchEvaluateRequest): Promise<SaveSphereQueryResult>;
+  saveSphereMakeSmartCollection(auth: Bearer, savedSearchId: string, body?: SaveSphereSmartCollectionCreateRequest): Promise<SaveSphereSmartCollection>;
+  saveSphereSmartCollectionMembers(auth: Bearer, collectionId: string, options?: { cursor?: string; pageSize?: number }): Promise<SaveSphereQueryResult>;
+  saveSphereFreezeCollectionPreview(auth: Bearer, collectionId: string): Promise<SaveSphereSmartCollectionFreezePreview>;
+  saveSphereFreezeCollection(auth: Bearer, collectionId: string, body: SaveSphereSmartCollectionFreezeRequest): Promise<SaveSphereSmartCollectionFreezeResponse>;
+  saveSphereUndoFreezeCollection(auth: Bearer, collectionId: string, body: SaveSphereSmartCollectionFreezeUndoRequest): Promise<SaveSphereSmartCollectionFreezeUndoResponse>;
   /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
@@ -991,6 +1017,18 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereReorderViews: (auth, body) => call(SaveSphereViewsResponse, { method: 'POST', path: HUB_SAVESPHERE_VIEWS_REORDER_PATH, body }, auth),
     saveSphereEvaluateView: (auth, id, body) => call(SaveSphereQueryResult, { method: 'POST', path: saveSphereViewEvaluatePath(id), body: body ?? {} }, auth),
     saveSphereEvaluateQuery: (auth, body) => call(SaveSphereQueryResult, { method: 'POST', path: HUB_SAVESPHERE_QUERY_EVALUATE_PATH, body }, auth),
+    saveSphereListSavedSearches: (auth, options) => call(SaveSphereSavedSearchesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SAVED_SEARCHES_PATH}${queryOf({ includeDeleted: options?.includeDeleted })}` }, auth),
+    saveSphereGetSavedSearch: (auth, id) => call(SaveSphereSavedSearch, { method: 'GET', path: saveSphereSavedSearchPath(id) }, auth),
+    saveSphereCreateSavedSearch: (auth, body) => call(SaveSphereSavedSearch, { method: 'POST', path: HUB_SAVESPHERE_SAVED_SEARCHES_PATH, body }, auth),
+    saveSphereUpdateSavedSearch: (auth, id, body) => call(SaveSphereSavedSearch, { method: 'PATCH', path: saveSphereSavedSearchPath(id), body }, auth),
+    saveSphereDeleteSavedSearch: (auth, id) => call(SaveSphereSavedSearch, { method: 'DELETE', path: saveSphereSavedSearchPath(id) }, auth),
+    saveSphereReorderSavedSearches: (auth, body) => call(SaveSphereSavedSearchesResponse, { method: 'POST', path: HUB_SAVESPHERE_SAVED_SEARCHES_REORDER_PATH, body }, auth),
+    saveSphereEvaluateSavedSearch: (auth, id, body) => call(SaveSphereQueryResult, { method: 'POST', path: saveSphereSavedSearchEvaluatePath(id), body: body ?? {} }, auth),
+    saveSphereMakeSmartCollection: (auth, savedSearchId, body) => call(SaveSphereSmartCollection, { method: 'POST', path: saveSphereSavedSearchSmartCollectionPath(savedSearchId), body: body ?? {} }, auth),
+    saveSphereSmartCollectionMembers: (auth, collectionId, options) => call(SaveSphereQueryResult, { method: 'GET', path: `${saveSphereCollectionMembersPath(collectionId)}${queryOf({ cursor: options?.cursor, pageSize: options?.pageSize })}` }, auth),
+    saveSphereFreezeCollectionPreview: (auth, collectionId) => call(SaveSphereSmartCollectionFreezePreview, { method: 'POST', path: saveSphereCollectionFreezePreviewPath(collectionId), body: {} }, auth),
+    saveSphereFreezeCollection: (auth, collectionId, body) => call(SaveSphereSmartCollectionFreezeResponse, { method: 'POST', path: saveSphereCollectionFreezeConfirmPath(collectionId), body }, auth),
+    saveSphereUndoFreezeCollection: (auth, collectionId, body) => call(SaveSphereSmartCollectionFreezeUndoResponse, { method: 'POST', path: saveSphereCollectionFreezeUndoPath(collectionId), body }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

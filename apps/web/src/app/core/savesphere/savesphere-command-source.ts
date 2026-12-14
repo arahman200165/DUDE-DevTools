@@ -4,6 +4,7 @@ import { CanvasCardAdderRegistry } from './canvas/canvas-card-adder';
 import { SaveSphereNavigator } from './savesphere-navigator';
 import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
+import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
 import { SAVESPHERE } from './savesphere.token';
 
 /** How many matching notes the palette lists (the full results are on the library page). */
@@ -77,4 +78,7 @@ export class SaveSphereCommandSource implements CommandSource {
 export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   SaveSphereCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereCommandSource, multi: true },
+  // Saved searches and smart collections (32-SS5, Milestone 1013): its entries come from a lazy chunk, only for a typed text.
+  SaveSphereSearchesCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereSearchesCommandSource, multi: true },
 ];

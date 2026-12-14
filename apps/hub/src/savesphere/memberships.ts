@@ -105,7 +105,11 @@ export function memberDiff(ctx: SaveSphereContext, itemId: string, desired: read
   const exists = ctx.db.prepare('SELECT 1 AS x FROM collections WHERE id = ?');
   for (const id of wanted) if (exists.get(id) === undefined) throw new SaveSphereError('not-found', 'A collection does not exist.');
   const have = new Set(loadCollectionIds(ctx, itemId));
-  return { add: wanted.filter((id) => !have.has(id)), remove: [...have].filter((id) => !wanted.includes(id)) };
+  const add = wanted.filter((id) => !have.has(id));
+  // A smart collection's membership is its saved search (32-SS5, Milestone 1013, PD-246): it takes no stored member, whichever route (a collection route, an item's `collectionIds`, a replica operation) asks.
+  const smart = ctx.db.prepare('SELECT 1 AS x FROM saved_searches WHERE smart_collection_of = ? AND deleted_at IS NULL AND conflict_of IS NULL');
+  for (const id of add) if (smart.get(id) !== undefined) throw new SaveSphereError('smart-collection-readonly', 'A smart collection is read-only: its members come from its saved search.');
+  return { add, remove: [...have].filter((id) => !wanted.includes(id)) };
 }
 
 export interface TagRow {

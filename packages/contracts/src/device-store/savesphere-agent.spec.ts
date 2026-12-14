@@ -237,3 +237,112 @@ describe('push events', () => {
     expect(JSON.stringify(parsed)).not.toContain('leak');
   });
 });
+
+describe('views, saved searches and smart collections (Milestone 1013)', () => {
+  const cursor = 'eyJoIjoiMDAwMDAwMDAwMDAwMDAwMCIsImsiOltdLCJpZCI6ImEifQ';
+  it('accepts exactly the documented shapes', () => {
+    expect(ok('savesphere.views.list', {})).toEqual({});
+    expect(ok('savesphere.views.list', { includeDeleted: true })).toEqual({ includeDeleted: true });
+    expect(ok('savesphere.savedSearches.list', { includeDeleted: false })).toEqual({ includeDeleted: false });
+    expect(ok('savesphere.collections.counts', {})).toEqual({});
+    expect(ok('savesphere.collections.members', { collectionId: 'c1' })).toEqual({ collectionId: 'c1' });
+    expect(ok('savesphere.collections.members', { collectionId: 'c1', cursor, pageSize: 200 })).toEqual({ collectionId: 'c1', cursor, pageSize: 200 });
+    expect(ok('savesphere.collections.members', { collectionId: 'c1', cursor: null })).toEqual({ collectionId: 'c1', cursor: null });
+    expect(ok('savesphere.views.evaluate', { viewId: 'v1' })).toEqual({ viewId: 'v1' });
+    expect(ok('savesphere.views.evaluate', { viewId: 'v1', cursor, pageSize: 1, searchMode: 'fts' })).toEqual({ viewId: 'v1', cursor, pageSize: 1, searchMode: 'fts' });
+    expect(ok('savesphere.savedSearches.evaluate', { savedSearchId: 's1', searchMode: 'hybrid' })).toEqual({ savedSearchId: 's1', searchMode: 'hybrid' });
+    expect(ok('savesphere.query.evaluate', { query: {} })).toEqual({ query: {} });
+    expect(ok('savesphere.query.evaluate', { query: { source: { kind: 'all' }, text: 'x', filters: [{ mode: 'and', conditions: [{ field: 'flag', flag: 'pinned', value: true }] }], pageSize: 20 }, searchMode: 'semantic' })).toBeTruthy();
+  });
+
+  it('refuses ids that are not the Hub\'s shape, in every id position', () => {
+    for (const id of ['', '../x', 'a/b', 'a b', 'a'.repeat(65), 5, null, {}, ['a'], 'a\u0000b', 'é']) {
+      refused('savesphere.collections.members', { collectionId: id });
+      refused('savesphere.views.evaluate', { viewId: id });
+      refused('savesphere.savedSearches.evaluate', { savedSearchId: id });
+    }
+  });
+
+  it('bounds the cursor, the page size and the search mode', () => {
+    for (const bad of ['', 'x'.repeat(2049), 5, {}, [], true]) {
+      refused('savesphere.views.evaluate', { viewId: 'v', cursor: bad });
+      refused('savesphere.savedSearches.evaluate', { savedSearchId: 's', cursor: bad });
+      refused('savesphere.collections.members', { collectionId: 'c', cursor: bad });
+    }
+    for (const size of [0, -1, 201, 1.5, NaN, Infinity, '20', null]) {
+      refused('savesphere.views.evaluate', { viewId: 'v', pageSize: size });
+      refused('savesphere.collections.members', { collectionId: 'c', pageSize: size });
+    }
+    for (const mode of ['', 'FTS', 'vector', 'hybrid ', 5, null, {}, ['fts']]) {
+      refused('savesphere.views.evaluate', { viewId: 'v', searchMode: mode });
+      refused('savesphere.query.evaluate', { query: {}, searchMode: mode });
+    }
+    refused('savesphere.collections.members', { collectionId: 'c', searchMode: 'fts' });
+    refused('savesphere.views.list', { includeDeleted: 'yes' });
+    refused('savesphere.collections.counts', { collectionId: 'c' });
+  });
+
+  it('keeps an ad hoc query a bounded, plain, closed-key object', () => {
+    refused('savesphere.query.evaluate', {});
+    refused('savesphere.query.evaluate', { query: [] });
+    refused('savesphere.query.evaluate', { query: 'text' });
+    refused('savesphere.query.evaluate', { query: { bogus: 1 } });
+    refused('savesphere.query.evaluate', { query: {}, extra: 1 });
+    refused('savesphere.query.evaluate', { query: JSON.parse('{"__proto__":{"text":"x"}}') });
+    refused('savesphere.query.evaluate', { query: { filters: [JSON.parse('{"__proto__":{"a":1}}')] } });
+    refused('savesphere.query.evaluate', { query: { filters: [{ constructor: 1 }] } });
+    refused('savesphere.query.evaluate', { query: { text: 'x'.repeat(64 * 1024) } });
+    refused('savesphere.query.evaluate', { query: { filters: Array.from({ length: 201 }, () => ({})) } });
+    refused('savesphere.query.evaluate', { query: { filters: [{ a: { b: { c: { d: { e: { f: { g: { h: 1 } } } } } } } }] } });
+    refused('savesphere.query.evaluate', { query: { text: NaN } });
+    refused('savesphere.query.evaluate', { query: { pageSize: Infinity } });
+    expect(parse('savesphere.query.evaluate', { query: { text: 1n } }).ok).toBe(false);
+    refused('savesphere.query.evaluate', { query: { text: () => 1 } });
+    refused('savesphere.query.evaluate', { query: { text: Symbol('s') } });
+    refused('savesphere.query.evaluate', { query: { text: new Map() } });
+    refused('savesphere.query.evaluate', { query: { source: Object.create({ kind: 'all' }) } });
+    refused('savesphere.query.evaluate', { query: Object.create({ text: 'x' }) });
+    const wide: Record<string, unknown> = {};
+    for (let i = 0; i < 41; i++) wide[`k${i}`] = 1;
+    refused('savesphere.query.evaluate', { query: { source: wide } });
+  });
+
+  it('survives seeded mutation: a request either parses to known keys of the right shape or is refused, and nothing throws', () => {
+    let a = 0x1013 >>> 0;
+    const rand = (): number => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pool: unknown[] = [
+      'v1', '', 'fts', 'hybrid', 'semantic', cursor, 'x'.repeat(2049), 0, 1, 200, 201, -1, NaN, 1.5, Infinity, null, undefined, true, [], {}, ['a'], Symbol('s'), () => 1, 1n, new Uint8Array(2),
+      Object.create(null) as object, JSON.parse('{"__proto__":{"viewId":"v1"}}') as object, { filters: [] }, { text: 'x' },
+    ];
+    const keys = ['viewId', 'savedSearchId', 'collectionId', 'cursor', 'pageSize', 'searchMode', 'query', 'includeDeleted', '__proto__x', 'constructor', 'extra'];
+    const methods: SaveSphereAgentMethod[] = ['savesphere.views.evaluate', 'savesphere.savedSearches.evaluate', 'savesphere.collections.members', 'savesphere.query.evaluate', 'savesphere.views.list'];
+    const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
+    const allowed: Record<string, string[]> = {
+      'savesphere.views.evaluate': ['viewId', 'cursor', 'pageSize', 'searchMode'], 'savesphere.savedSearches.evaluate': ['savedSearchId', 'cursor', 'pageSize', 'searchMode'],
+      'savesphere.collections.members': ['collectionId', 'cursor', 'pageSize'], 'savesphere.query.evaluate': ['query', 'searchMode'], 'savesphere.views.list': ['includeDeleted'],
+    };
+    for (let i = 0; i < 2000; i++) {
+      const method = pick(methods);
+      const base: Record<string, unknown> = {};
+      if (method === 'savesphere.views.evaluate') base['viewId'] = pick(['v1', 'v1', '../x', 5]);
+      if (method === 'savesphere.savedSearches.evaluate') base['savedSearchId'] = pick(['s1', 's1', '', null]);
+      if (method === 'savesphere.collections.members') base['collectionId'] = pick(['c1', 'c1', 'a b', undefined]);
+      if (method === 'savesphere.query.evaluate') base['query'] = pick([{}, { text: 'x' }, [], 'q', { zzz: 1 }]);
+      for (let m = 0; m < Math.floor(rand() * 4); m++) base[pick(keys)] = pick(pool);
+      let result: { ok: boolean; params?: unknown } | undefined;
+      expect(() => { result = parse(method, base); }).not.toThrow();
+      if (result!.ok) {
+        const params = result!.params as Record<string, unknown>;
+        expect(Object.keys(params).every((k) => allowed[method]!.includes(k))).toBe(true);
+        if ('pageSize' in params) expect(Number.isSafeInteger(params['pageSize']) && (params['pageSize'] as number) >= 1 && (params['pageSize'] as number) <= 200).toBe(true);
+        if ('searchMode' in params) expect(['fts', 'hybrid', 'semantic']).toContain(params['searchMode']);
+        if ('cursor' in params && params['cursor'] !== null) expect(typeof params['cursor'] === 'string' && (params['cursor'] as string).length <= 2048).toBe(true);
+      }
+    }
+  });
+});

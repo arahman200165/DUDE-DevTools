@@ -1,0 +1,42 @@
+<div class="flex flex-wrap items-center gap-2" data-testid="savesphere-save-search">
+  <button
+    type="button"
+    class="dude-chip"
+    [class]="open() ? 'dude-chip-on' : 'dude-chip-off'"
+    data-testid="savesphere-save-search-open"
+    aria-describedby="savesphere-save-search-hint"
+    [attr.aria-expanded]="open()"
+    [disabled]="!savable() || store.atLimit()"
+    (click)="open() ? cancel() : begin()"
+  >Save this search</button>
+  <span id="savesphere-save-search-hint" class="text-ui-xs text-text-muted">
+    @if (store.atLimit()) {
+      You have 100 saved searches, the most there can be. Delete one first.
+    } @else if (!savable()) {
+      Type a search or choose a filter first.
+    } @else {
+      Keeps the text and filters as a saved search that runs again when you open it.
+    }
+  </span>
+</div>
+@if (open()) {
+  <form class="mt-1.5 flex flex-col gap-1 rounded-sm border border-border bg-panel p-2" data-testid="savesphere-save-search-form" aria-label="Save this search" (submit)="$event.preventDefault(); save()" (keydown.escape)="cancel()">
+    <label for="savesphere-save-search-name" class="text-ui-xs text-text-muted">Name</label>
+    <input id="savesphere-save-search-name" type="text" autocomplete="off" class="dude-input max-w-96" [attr.maxlength]="nameMax" [value]="name()" (input)="onName($event)" />
+    <p class="text-ui-xs text-text-muted">This will be saved:</p>
+    <ul class="list-disc pl-4 text-ui-xs text-text" aria-label="What will be saved" data-testid="savesphere-save-search-lines">
+      @for (line of lines(); track $index) {
+        <li>{{ line }}</li>
+      } @empty {
+        <li>Everything.</li>
+      }
+    </ul>
+    <div class="flex gap-1">
+      <button type="submit" class="dude-chip dude-chip-on" data-testid="savesphere-save-search-submit" [disabled]="busy()">Save</button>
+      <button type="button" class="dude-chip dude-chip-off" (click)="cancel()">Cancel</button>
+    </div>
+    @if (message(); as text) {
+      <p class="text-ui-xs text-error" role="alert" data-testid="savesphere-save-search-error">{{ text }}</p>
+    }
+  </form>
+}

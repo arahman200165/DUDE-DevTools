@@ -4,6 +4,8 @@ import {
 } from '../../../core/savesphere/savesphere-collections';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { Disclosure } from '../../../shared/components/disclosure/disclosure';
+import { SaveSphereSearchIcon } from '../searches/savesphere-search-icon/savesphere-search-icon';
+import { SaveSphereSearchesStore } from '../searches/searches.store';
 
 /** What the open inline form is doing: create under a parent (null: a new notebook), or rename, move or trash one collection. */
 type PanelMode = { readonly kind: 'create'; readonly parentId: string | null } | { readonly kind: 'rename' | 'move' | 'trash'; readonly id: string };
@@ -18,11 +20,13 @@ const ROOT = '@root';
  */
 @Component({
   selector: 'app-savesphere-collections-panel',
-  imports: [Disclosure],
+  imports: [Disclosure, SaveSphereSearchIcon],
   templateUrl: './savesphere-collections-panel.html',
 })
 export class SaveSphereCollectionsPanel {
   protected readonly store = inject(SaveSphereStore);
+  /** A smart collection (32-SS5, Milestone 1013) is a collection a saved search points at: it carries the word "Smart" and opens its members, read-only, instead of filtering by stored membership. */
+  protected readonly searches = inject(SaveSphereSearchesStore);
   private readonly injector = inject(Injector);
 
   protected readonly expanded = signal<ReadonlySet<string>>(new Set());
@@ -35,7 +39,10 @@ export class SaveSphereCollectionsPanel {
   protected readonly trashOpen = signal(false);
   protected readonly root = ROOT;
 
-  protected readonly selectedId = computed(() => this.store.filters().collectionId);
+  protected readonly selectedId = computed(() => {
+    const target = this.searches.target();
+    return target?.kind === 'smart' ? target.collectionId : this.store.filters().collectionId;
+  });
   protected readonly selectedNode = computed(() => {
     const id = this.selectedId();
     return id === null ? null : findNode(this.store.collectionTree(), id);
@@ -58,6 +65,7 @@ export class SaveSphereCollectionsPanel {
   });
 
   constructor() {
+    this.searches.ensureLoaded();
     effect(() => {
       if (this.trashOpen()) untracked(() => void this.store.loadTrashedCollections());
     });
@@ -81,7 +89,17 @@ export class SaveSphereCollectionsPanel {
   }
 
   protected select(id: string | null): void {
+    if (id !== null && this.isSmart(id)) {
+      if (id === this.selectedId()) this.searches.close();
+      else this.searches.open({ kind: 'smart', collectionId: id });
+      return;
+    }
+    this.searches.close();
     this.store.selectCollection(id === this.selectedId() ? null : id);
+  }
+
+  protected isSmart(id: string): boolean {
+    return this.searches.smartIds().has(id);
   }
 
   protected onIncludeDescendants(event: Event): void {
@@ -175,6 +193,6 @@ export class SaveSphereCollectionsPanel {
   }
 
   protected rowLabel(row: TreeRow): string {
-    return `${row.node.name}, ${row.node.kind}`;
+    return `${row.node.name}, ${this.isSmart(row.node.id) ? 'smart collection' : row.node.kind}`;
   }
 }

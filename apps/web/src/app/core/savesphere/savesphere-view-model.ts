@@ -77,14 +77,21 @@ export function itemFlags(item: SaveSphereItem): readonly string[] {
 
 export type ItemTypeIcon = 'note' | 'file' | 'bookmark' | 'canvas' | 'secure';
 
-/** The glyph for an item type (the vault types share one). */
+/** The glyph for an item type. `secure` (the padlock) is the vault types' alone; the structured kinds (task, journal, flashcard, person, event) draw the note glyph. */
 export function typeIconOf(type: SaveSphereItem['type']): ItemTypeIcon {
   switch (type) {
-    case 'note': return 'note';
+    case 'note':
+    case 'task':
+    case 'journal':
+    case 'flashcard':
+    case 'person':
+    case 'event': return 'note';
     case 'file': return 'file';
     case 'bookmark': return 'bookmark';
     case 'canvas': return 'canvas';
-    default: return 'secure';
+    case 'secure-note':
+    case 'credential':
+    case 'id-record': return 'secure';
   }
 }
 

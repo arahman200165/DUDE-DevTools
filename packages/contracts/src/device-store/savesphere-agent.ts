@@ -1,4 +1,5 @@
 import type { SaveSphereReplicaPreview } from '../hub/savesphere-replica.schema.js';
+import type { SaveSphereSavedSearch, SaveSphereView } from '../hub/savesphere-structure.schema.js';
 
 /**
  * The SaveSphere replica as the Device Agent serves it to desktop main (32-SS2, Milestone 878, PD-169, PD-171). The Agent owns
@@ -23,6 +24,13 @@ export const SAVESPHERE_DERIVED_MAX = { passages: 10_000, links: 10_000, passage
 export const SAVESPHERE_SAVE_STATES_MAX_IDS = 200;
 /** Item ids one `savesphere.changed` event names before it says `itemsTruncated` and the renderer reloads what it shows. */
 export const SAVESPHERE_CHANGE_ITEMS_MAX = 200;
+/** The candidate set of a computed filter or sort on a replica, and the members a smart collection shows (PD-246; the Hub's `SAVESPHERE_QUERY_CANDIDATE_SCAN_MAX`, repeated here). */
+export const SAVESPHERE_LOCAL_QUERY_CANDIDATE_MAX = 5000;
+/** The most rows one replica view page holds (`SAVESPHERE_STRUCTURE_LIMITS.viewPageSizeMax`). */
+export const SAVESPHERE_LOCAL_QUERY_PAGE_MAX = 200;
+/** An ad hoc query's JSON, in characters, and the deepest nesting the parser lets through (the Agent's validator then checks every field). */
+export const SAVESPHERE_LOCAL_QUERY_MAX_JSON = 64 * 1024;
+export const SAVESPHERE_LOCAL_QUERY_MAX_DEPTH = 8;
 
 // ---- Wire types ---------------------------------------------------------------------------------------------------------------------------
 
@@ -62,6 +70,13 @@ export interface SaveSphereLocalItem {
 
 export interface SaveSphereLocalCollection {
   id: string; kind: string; name: string; parentId: string | null; sort: number; revision: number; createdAt: string; updatedAt: string; trashedAt: string | null;
+  /**
+   * A smart collection (PD-246, Milestone 1013): the collection some live saved search names in `smartCollectionOf`. Its membership is that search evaluated at read time (read-only, at most
+   * 5,000 members), never `item_collections`. Optional so a renderer built before it still compiles.
+   */
+  smart?: boolean;
+  /** The saved search that is the membership of a smart collection; null (or absent) for a plain collection. */
+  smartSearchId?: string | null;
 }
 export interface SaveSphereLocalTag { name: string; id: string | null; itemCount: number }
 export interface SaveSphereLocalLink {
@@ -213,6 +228,51 @@ export interface SaveSphereLocalAttachmentSlice {
   fetchedFromHub: boolean;
 }
 
+// ---- Views, saved searches and smart collections (32-SS5, Milestone 1013, PD-246) ---------------------------------------------------------------
+
+/** A stored property value as the replica returns it (a multi-select or relation is a list of ids). */
+export type SaveSphereLocalPropertyValue = string | number | boolean | string[];
+export type SaveSphereLocalComputedScalar = null | number | string | boolean;
+/** A formula or rollup of one row: its value, or the typed error the formula engine reported (never a stale value). */
+export type SaveSphereLocalComputedCell =
+  | { ok: true; value: SaveSphereLocalComputedScalar | SaveSphereLocalComputedScalar[] }
+  | { ok: false; code: string; message?: string };
+
+export interface SaveSphereLocalQueryRow {
+  item: SaveSphereLocalItem;
+  /** The stored values of the visible stored properties the item has, by property id. */
+  values: Record<string, SaveSphereLocalPropertyValue>;
+  /** The computed values of the visible formula and rollup properties of the item's type, by property id. */
+  computed: Record<string, SaveSphereLocalComputedCell>;
+}
+export interface SaveSphereLocalQueryGroup { key: string | null; itemIds: string[] }
+
+/** The Hub's query response, computed here (`SaveSphereQueryResult`): `plan` is `sql` (one statement) or `candidate-scan` (SQL candidates, then the formula engine over them, capped at 5,000: `truncated`). */
+export interface SaveSphereLocalQueryResult {
+  rows: SaveSphereLocalQueryRow[];
+  groups: SaveSphereLocalQueryGroup[];
+  nextCursor: string | null;
+  plan: 'sql' | 'candidate-scan';
+  /** The result depends on the clock or on a `now()`/`today()` property: do not cache it. */
+  volatile: boolean;
+  /** The answer covers only the first 5,000 candidates (a candidate scan), or a smart collection stopped at its 5,000 members. */
+  truncated: boolean;
+  queryHash: string;
+  evaluatedAt: string;
+}
+/** The members of a collection: an ordinary query result for a plain one; for a smart collection the saved search evaluated here, read-only. */
+export interface SaveSphereLocalCollectionMembers extends SaveSphereLocalQueryResult { smart: boolean; savedSearchId: string | null }
+export interface SaveSphereLocalCollectionCount { collectionId: string; count: number; smart: boolean; truncated: boolean }
+
+/**
+ * How a query's text is searched. A replica only has full-text (`fts`); `hybrid` and `semantic` search need the Hub's vector index (PD-255) and are refused with the closed `hub-only` code, never answered
+ * with a different result.
+ */
+export type SaveSphereLocalSearchMode = 'fts' | 'hybrid' | 'semantic';
+export const SAVESPHERE_LOCAL_SEARCH_MODES: readonly SaveSphereLocalSearchMode[] = ['fts', 'hybrid', 'semantic'];
+
+export interface SaveSphereLocalEvaluateRequest { cursor?: string | null; pageSize?: number; searchMode?: SaveSphereLocalSearchMode }
+
 type None = Record<string, never>;
 
 export interface SaveSphereAgentMethodMap {
@@ -235,6 +295,21 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.items.needsReview': { params: { limit?: number }; result: SaveSphereLocalItem[] };
   'savesphere.tags.list': { params: None; result: SaveSphereLocalTag[] };
   'savesphere.collections.list': { params: { includeTrashed?: boolean }; result: SaveSphereLocalCollection[] };
+  /**
+   * The members of a collection, paged by an opaque cursor. A plain collection is a query with that collection as its source. A smart collection (one a live saved search names in `smartCollectionOf`) lists
+   * that saved search evaluated here: read-only, at most 5,000 members (`truncated` when it would be more), with the same page shape. `not-found` for an unknown collection.
+   */
+  'savesphere.collections.members': { params: { collectionId: string; cursor?: string | null; pageSize?: number }; result: SaveSphereLocalCollectionMembers };
+  /** The live member count of every collection; a smart collection's is its saved search evaluated here, capped at 5,000 (`truncated`). */
+  'savesphere.collections.counts': { params: None; result: SaveSphereLocalCollectionCount[] };
+  /** The saved views in order (soft-deleted ones only with `includeDeleted`). */
+  'savesphere.views.list': { params: { includeDeleted?: boolean }; result: SaveSphereView[] };
+  'savesphere.savedSearches.list': { params: { includeDeleted?: boolean }; result: SaveSphereSavedSearch[] };
+  /** Runs a view's stored query over this device's data (computed properties evaluated here). `invalid-query` (the closed issues in the message), `not-found`, `hub-only` (hybrid or semantic search). */
+  'savesphere.views.evaluate': { params: { viewId: string } & SaveSphereLocalEvaluateRequest; result: SaveSphereLocalQueryResult };
+  'savesphere.savedSearches.evaluate': { params: { savedSearchId: string } & SaveSphereLocalEvaluateRequest; result: SaveSphereLocalQueryResult };
+  /** An ad hoc query (`validateQuery` on the Agent checks every field; a `saved-search` source expands here). */
+  'savesphere.query.evaluate': { params: { query: Record<string, unknown>; searchMode?: SaveSphereLocalSearchMode }; result: SaveSphereLocalQueryResult };
   'savesphere.links.list': { params: { itemId: string }; result: SaveSphereLocalLink[] };
   'savesphere.backlinks.list': { params: { itemId: string; includeTrashed?: boolean }; result: SaveSphereLocalBacklink[] };
   'savesphere.attachments.list': { params: { itemId: string }; result: SaveSphereLocalAttachment[] };
@@ -423,6 +498,72 @@ function parseDerived(v: unknown): SaveSphereLocalDerived | null {
 
 const OP_STATES = ['pending', 'inflight', 'acked', 'conflict', 'rejected'] as const;
 
+const CURSOR_MAX = 2048;
+const QUERY_KEYS = ['source', 'text', 'filters', 'sorts', 'group', 'visibleProperties', 'pageSize', 'cursor'] as const;
+const FORBIDDEN_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
+
+/** A cursor (an opaque string the Agent issued, or null for the first page): the Agent's decoder is the real check, this bounds it. */
+function optCursor(v: unknown): string | null | undefined | false {
+  if (v === undefined || v === null) return v;
+  return typeof v === 'string' && v.length > 0 && v.length <= CURSOR_MAX ? v : false;
+}
+
+function optSearchMode(v: unknown): SaveSphereLocalSearchMode | undefined | false {
+  if (v === undefined) return undefined;
+  return typeof v === 'string' && (SAVESPHERE_LOCAL_SEARCH_MODES as readonly string[]).includes(v) ? (v as SaveSphereLocalSearchMode) : false;
+}
+
+/** The request fields every evaluate call shares, from an already key-checked record; null when one is not valid. */
+function evaluateRequest(o: Record<string, unknown>): SaveSphereLocalEvaluateRequest | null {
+  const cursor = optCursor(o['cursor']);
+  if (cursor === false) return null;
+  if (o['pageSize'] !== undefined && !isInt(o['pageSize'], 1, SAVESPHERE_LOCAL_QUERY_PAGE_MAX)) return null;
+  const searchMode = optSearchMode(o['searchMode']);
+  if (searchMode === false) return null;
+  return {
+    ...(cursor === undefined ? {} : { cursor }), ...(o['pageSize'] === undefined ? {} : { pageSize: o['pageSize'] as number }), ...(searchMode === undefined ? {} : { searchMode }),
+  };
+}
+
+/**
+ * Whether `v` is a bounded JSON value: plain objects and arrays only, finite numbers, no prototype-pollution keys, nesting at most `SAVESPHERE_LOCAL_QUERY_MAX_DEPTH` and a total size under
+ * `SAVESPHERE_LOCAL_QUERY_MAX_JSON` characters. The shape of a query is the validator's to judge (it reports every problem); this only keeps a hostile value from reaching it.
+ */
+function boundedJson(v: unknown): boolean {
+  let budget = SAVESPHERE_LOCAL_QUERY_MAX_JSON;
+  let nodes = 0;
+  const walk = (value: unknown, depth: number): boolean => {
+    if (++nodes > 4000 || depth > SAVESPHERE_LOCAL_QUERY_MAX_DEPTH) return false;
+    if (value === null || typeof value === 'boolean') { budget -= 5; return budget >= 0; }
+    if (typeof value === 'number') { budget -= 8; return Number.isFinite(value) && budget >= 0; }
+    if (typeof value === 'string') { budget -= value.length + 2; return budget >= 0; }
+    if (Array.isArray(value)) return value.length <= 200 && value.every((entry) => walk(entry, depth + 1));
+    if (!isPlain(value)) return false;
+    const keys = Object.keys(value);
+    if (keys.length > 40) return false;
+    for (const key of keys) {
+      if (FORBIDDEN_KEYS.includes(key) || key.length > 64) return false;
+      budget -= key.length + 3;
+      if (!walk(value[key], depth + 1)) return false;
+    }
+    return budget >= 0;
+  };
+  return walk(v, 0);
+}
+
+const evaluateByKey = <K extends 'viewId' | 'savedSearchId'>(idKey: K): SaveSphereParser<{ [P in K]: string } & SaveSphereLocalEvaluateRequest> => (v) => {
+  const o = closed(v, [idKey, 'cursor', 'pageSize', 'searchMode']);
+  if (o === null || !isId(o[idKey])) return bad(`Expected { ${idKey}, cursor?, pageSize?, searchMode? }.`);
+  const request = evaluateRequest(o);
+  return request === null ? bad('cursor, pageSize (1 to 200) or searchMode is not valid.') : { ok: true, params: { [idKey]: o[idKey] as string, ...request } as { [P in K]: string } & SaveSphereLocalEvaluateRequest };
+};
+
+const includeDeletedOnly: SaveSphereParser<{ includeDeleted?: boolean }> = (v) => {
+  const o = closed(v, ['includeDeleted']);
+  if (o === null || (o['includeDeleted'] !== undefined && !isBool(o['includeDeleted']))) return bad('Expected { includeDeleted? }.');
+  return { ok: true, params: o['includeDeleted'] === undefined ? {} : { includeDeleted: o['includeDeleted'] } };
+};
+
 interface MethodDefinition<M extends SaveSphereAgentMethod> {
   readonly channel: string;
   /** Exact number of arguments the renderer passes: 0, or 1 (one plain object). */
@@ -488,6 +629,32 @@ export const SAVESPHERE_METHODS = {
       const o = closed(v, ['includeTrashed']);
       if (o === null || (o['includeTrashed'] !== undefined && !isBool(o['includeTrashed']))) return bad('Expected { includeTrashed? }.');
       return { ok: true, params: o['includeTrashed'] === undefined ? {} : { includeTrashed: o['includeTrashed'] } };
+    },
+  },
+  'savesphere.collections.members': {
+    channel: 'dude:savesphere:collections:members', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['collectionId', 'cursor', 'pageSize']);
+      if (o === null || !isId(o['collectionId'])) return bad('Expected { collectionId, cursor?, pageSize? }.');
+      const request = evaluateRequest({ cursor: o['cursor'], pageSize: o['pageSize'] });
+      return request === null ? bad('cursor or pageSize (1 to 200) is not valid.') : { ok: true, params: { collectionId: o['collectionId'], ...(request.cursor === undefined ? {} : { cursor: request.cursor }), ...(request.pageSize === undefined ? {} : { pageSize: request.pageSize }) } };
+    },
+  },
+  'savesphere.collections.counts': { channel: 'dude:savesphere:collections:counts', arity: 0, parse: none },
+  'savesphere.views.list': { channel: 'dude:savesphere:views:list', arity: 1, parse: includeDeletedOnly },
+  'savesphere.savedSearches.list': { channel: 'dude:savesphere:savedSearches:list', arity: 1, parse: includeDeletedOnly },
+  'savesphere.views.evaluate': { channel: 'dude:savesphere:views:evaluate', arity: 1, parse: evaluateByKey('viewId') },
+  'savesphere.savedSearches.evaluate': {
+    channel: 'dude:savesphere:savedSearches:evaluate', arity: 1, parse: evaluateByKey('savedSearchId'),
+  },
+  'savesphere.query.evaluate': {
+    channel: 'dude:savesphere:query:evaluate', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['query', 'searchMode']);
+      if (o === null || closed(o['query'], QUERY_KEYS) === null || !boundedJson(o['query'])) return bad('Expected { query, searchMode? } with a bounded query object.');
+      const searchMode = optSearchMode(o['searchMode']);
+      if (searchMode === false) return bad('searchMode is not valid.');
+      return { ok: true, params: { query: o['query'] as Record<string, unknown>, ...(searchMode === undefined ? {} : { searchMode }) } };
     },
   },
   'savesphere.links.list': { channel: 'dude:savesphere:links:list', arity: 1, parse: itemIdOnly },

@@ -67,9 +67,23 @@
   @if (railOpen()) {
     <aside id="savesphere-rail" aria-label="Notebooks and tags" class="max-h-64 shrink-0 overflow-y-auto border-b border-border bg-panel md:max-h-none md:w-60 md:border-b-0 md:border-r" data-testid="savesphere-rail">
       <app-savesphere-collections-panel />
+      @if (searches.available) {
+        @defer (on immediate) {
+          <app-savesphere-searches-panel />
+        }
+      }
       <app-savesphere-tags-panel />
     </aside>
   }
+  @if (searches.target() !== null) {
+    @defer (on immediate) {
+      <app-savesphere-search-run />
+    } @loading {
+      <p class="min-w-0 flex-1 p-3 text-ui text-text-muted" role="status">Loading…</p>
+    } @error {
+      <p class="min-w-0 flex-1 p-3 text-ui text-error" role="alert">The saved search could not be loaded. Reload the page and try again.</p>
+    }
+  } @else {
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
   <div class="border-b border-border px-3 py-1.5">
     <div class="mb-1.5 flex flex-wrap items-center gap-2" role="search">
@@ -132,7 +146,7 @@
       <select class="dude-input max-w-48" aria-label="Filter by collection" (change)="onCollection($event)">
         <option value="">All collections</option>
         @for (collection of store.collections(); track collection.id) {
-          <option [value]="collection.id" [selected]="store.filters().collectionId === collection.id">{{ '  '.repeat(collection.depth) }}{{ collection.name }}</option>
+          <option [value]="collection.id" [selected]="store.filters().collectionId === collection.id">{{ '  '.repeat(collection.depth) }}{{ collection.name }}{{ searches.smartIds().has(collection.id) ? ' (smart collection)' : '' }}</option>
         }
       </select>
 
@@ -147,6 +161,13 @@
         <button type="button" class="dude-chip dude-chip-off" (click)="store.clearFilters()">Clear filters ({{ filterCount() }})</button>
       }
     </div>
+    @if (searches.available) {
+      <div class="mt-1.5">
+        @defer (on idle) {
+          <app-savesphere-save-search />
+        }
+      </div>
+    }
     @if (store.searching()) {
       <div class="mt-1.5 flex flex-wrap items-center gap-2" role="group" aria-label="Search dates" data-testid="savesphere-search-dates">
         <label for="savesphere-search-field" class="text-ui-xs text-text-muted">Date</label>
@@ -333,6 +354,7 @@
     }
   </div>
   </div>
+  }
   </div>
   }
 </section>

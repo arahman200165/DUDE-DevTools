@@ -21,6 +21,7 @@ import { SaveSpherePropertyPanel } from '../properties/savesphere-property-panel
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereStateChip } from '../savesphere-state-chip/savesphere-state-chip';
 import { SaveSphereTagInput } from '../savesphere-tag-input/savesphere-tag-input';
+import { SaveSphereSearchesStore } from '../searches/searches.store';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -37,6 +38,7 @@ const TITLE_DEBOUNCE_MS = 800;
 })
 export class SaveSphereDetail {
   protected readonly store = inject(SaveSphereStore);
+  private readonly searches = inject(SaveSphereSearchesStore);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
 
@@ -60,16 +62,19 @@ export class SaveSphereDetail {
   });
   protected readonly created = computed(() => this.when(this.store.detailItem()?.createdAt));
   protected readonly updated = computed(() => this.when(this.store.detailItem()?.updatedAt));
-  /** The collections the item is not in yet, for the "Add to a collection" picker. */
+  /** The collections the item is not in yet, for the "Add to a collection" picker. A smart collection is never offered: its members are what its saved search finds (32-SS5, Milestone 1013, PD-246). */
   protected readonly addableCollections = computed(() => {
     const member = new Set(this.store.detailItem()?.collectionIds ?? []);
-    return this.store.collections().filter((option) => !member.has(option.id));
+    const smart = this.searches.smartIds();
+    return this.store.collections().filter((option) => !member.has(option.id) && !smart.has(option.id));
   });
   protected readonly collectionsFull = computed(() => (this.store.detailItem()?.collectionIds.length ?? 0) >= COLLECTIONS_PER_ITEM_MAX);
   /** Saving is idle: nothing queued or in flight, so trash and restore cannot race an edit. */
   protected readonly settled = this.store.saveSettled;
 
   constructor() {
+    // Which collections are smart (nothing is read where the host has no Hub).
+    this.searches.ensureLoaded();
     effect(() => {
       const id = this.itemId();
       if (id !== null) untracked(() => void this.store.openItem(id));

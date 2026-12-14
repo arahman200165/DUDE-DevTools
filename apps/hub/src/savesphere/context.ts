@@ -85,7 +85,11 @@ export type SaveSphereErrorCode =
   | 'invalid-value'
   | 'stale-plan'
   // The views and query routes (32-SS5, Milestone 1011): a query that does not validate; the closed issues travel on `InvalidQueryError`.
-  | 'invalid-query';
+  | 'invalid-query'
+  // The saved searches and smart collections (32-SS5, Milestone 1013, PD-246): a smart collection is read-only as a membership list, a plain collection has no smart membership, a saved search a smart collection uses.
+  | 'smart-collection-readonly'
+  | 'not-smart-collection'
+  | 'saved-search-in-use';
 
 /** A refused request. The routes map `code` to a status; the message never carries titles or content. */
 export class SaveSphereError extends Error {

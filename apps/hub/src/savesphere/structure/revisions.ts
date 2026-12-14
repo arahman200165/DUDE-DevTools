@@ -8,7 +8,7 @@ import { iso } from '../context.js';
  * `structure_revisions` holds one row per applied operation, written in the SAME transaction, with what the operation replaced; `undo` of the services reads it back. The log is Hub-only (it is never replicated),
  * kept in a backup, and holds owner content, so it is never audited, logged or sent anywhere: the audit rows of the operation carry ids and counts only.
  */
-export type StructureRevisionKind = 'property-kind-change' | 'type-move';
+export type StructureRevisionKind = 'property-kind-change' | 'type-move' | 'smart-collection-freeze';
 
 /** One stored value as the log keeps it. */
 export interface LoggedValue {

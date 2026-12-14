@@ -431,6 +431,70 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('saved searches, smart collections and the freeze (Milestone 1013)', () => {
+    const T = '2026-12-13T00:00:00.000Z';
+    const version = { revision: 1, createdAt: T, updatedAt: T, deletedAt: null, needsReview: false, conflictOf: null };
+    const search = { id: 's1', name: 'Open', query: { text: 'x' }, smartCollectionOf: null, position: 0, ...version };
+    const collection = { id: 'c1', kind: 'notebook', name: 'Open', parentId: null, sort: 0, revision: 1, createdAt: T, updatedAt: T, trashedAt: null };
+    const result = { rows: [], groups: [], nextCursor: null, plan: 'sql', volatile: false, truncated: false, queryHash: '0123456789abcdef', evaluatedAt: T };
+    const preview = { confirmToken: 'tok', expiresAt: T, consequenceClass: ['database-write'], summary: { action: 'savesphere.smart-collection-freeze', collectionId: 'c1', savedSearchId: 's1', members: 2, skippedTrashed: 0, truncated: false, limit: 5000 } };
+    const frozen = { collection, frozen: 2, skippedTrashed: 0, truncated: false, revisionId: 'r1' };
+
+    it('builds the saved-search, members and freeze routes: method, encoded path, query and body', async () => {
+      const seen: HubRequest[] = [];
+      const bodies: unknown[] = [
+        { savedSearches: [search] }, { savedSearches: [search] }, search, search, search, search, { savedSearches: [search] }, result, { collection, savedSearch: { ...search, smartCollectionOf: 'c1' } },
+        result, result, preview, frozen, { collection, savedSearch: search, removed: 2 },
+      ];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereListSavedSearches('t');
+      await client.saveSphereListSavedSearches('t', { includeDeleted: true });
+      await client.saveSphereGetSavedSearch('t', 's 1');
+      await client.saveSphereCreateSavedSearch('t', { name: 'Open', query: { text: 'x' } });
+      await client.saveSphereUpdateSavedSearch('t', 's1', { name: 'Renamed', basedOnRevision: 1 });
+      await client.saveSphereDeleteSavedSearch('t', 's1');
+      await client.saveSphereReorderSavedSearches('t', { orderedIds: ['s1'] });
+      await client.saveSphereEvaluateSavedSearch('t', 's1');
+      await client.saveSphereMakeSmartCollection('t', 's1', { name: 'Open' });
+      await client.saveSphereSmartCollectionMembers('t', 'c1');
+      await client.saveSphereSmartCollectionMembers('t', 'c1', { cursor: '50.abc', pageSize: 25 });
+      await client.saveSphereFreezeCollectionPreview('t', 'c1');
+      await client.saveSphereFreezeCollection('t', 'c1', { confirmToken: 'tok' });
+      await client.saveSphereUndoFreezeCollection('t', 'c1', { revisionId: 'r1' });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/saved-searches'],
+        ['GET', '/api/v1/savesphere/saved-searches?includeDeleted=true'],
+        ['GET', '/api/v1/savesphere/saved-searches/s%201'],
+        ['POST', '/api/v1/savesphere/saved-searches'],
+        ['PATCH', '/api/v1/savesphere/saved-searches/s1'],
+        ['DELETE', '/api/v1/savesphere/saved-searches/s1'],
+        ['POST', '/api/v1/savesphere/saved-searches/reorder'],
+        ['POST', '/api/v1/savesphere/saved-searches/s1/evaluate'],
+        ['POST', '/api/v1/savesphere/saved-searches/s1/smart-collection'],
+        ['GET', '/api/v1/savesphere/collections/c1/members'],
+        ['GET', '/api/v1/savesphere/collections/c1/members?cursor=50.abc&pageSize=25'],
+        ['POST', '/api/v1/savesphere/collections/c1/freeze/preview'],
+        ['POST', '/api/v1/savesphere/collections/c1/freeze/confirm'],
+        ['POST', '/api/v1/savesphere/collections/c1/freeze/undo'],
+      ]);
+      expect(seen[3]).toMatchObject({ body: { name: 'Open', query: { text: 'x' } }, headers: { authorization: 'Bearer t' } });
+      expect(seen[7]).toMatchObject({ body: {} });
+      expect(seen[11]).toMatchObject({ body: {} });
+      expect(seen[12]).toMatchObject({ body: { confirmToken: 'tok' } });
+      expect(seen[13]).toMatchObject({ body: { revisionId: 'r1' } });
+    });
+
+    it('validates what the Hub sends back and maps the typed refusals', async () => {
+      await expect(createHubClient(fake({ body: { savedSearches: [{ ...search, smartCollectionOf: 5 }] } }), opts).saveSphereListSavedSearches('t')).rejects.toBeInstanceOf(HubProtocolError);
+      await expect(createHubClient(fake({ body: { ...preview, summary: { ...preview.summary, members: -1 } } }), opts).saveSphereFreezeCollectionPreview('t', 'c1')).rejects.toBeInstanceOf(HubProtocolError);
+      const readonly = fake({ status: 409, body: { error: { code: 'conflict', message: 'A smart collection is read-only.', reason: 'smart-collection-readonly' } } });
+      await expect(createHubClient(readonly, opts).saveSphereSmartCollectionMembers('t', 'c1')).rejects.toMatchObject({ status: 409, reason: 'smart-collection-readonly' });
+      const confirm = fake({ status: 403, body: { error: { code: 'forbidden', message: 'No.', reason: 'confirmation-required' } } });
+      await expect(createHubClient(confirm, opts).saveSphereFreezeCollection('t', 'c1', { confirmToken: 'x' })).rejects.toMatchObject({ status: 403, reason: 'confirmation-required' });
+    });
+  });
+
   describe('attachments and blobs (Milestone 868)', () => {
     const sha = 'ab'.repeat(32);
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);

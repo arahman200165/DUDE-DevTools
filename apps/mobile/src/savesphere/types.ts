@@ -3,17 +3,37 @@ import type {
   SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind } from '@dude-devtools/savesphere/doc-kinds';
+import type { QueryIssue } from '@dude-devtools/savesphere/query-model';
 import type { PassageFieldKind } from '@dude-devtools/savesphere/item';
 
 /** The closed reasons a replica service refuses a call (a caller bug or a rule, never a Hub answer). */
 export type ReplicaErrorCode =
   | 'vault-type' | 'unknown-item' | 'not-a-note' | 'not-a-canvas' | 'invalid' | 'update-too-large' | 'doc-too-large' | 'gap' | 'stale-snapshot' | 'not-enabled'
-  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit';
+  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit' | 'invalid-query' | 'hub-only' | 'not-found';
 
 export class ReplicaError extends Error {
   constructor(readonly code: ReplicaErrorCode, message: string) {
     super(message);
     this.name = 'ReplicaError';
+  }
+}
+
+/** A query the portable validator refused (32-SS5, Milestone 1013): `issues` are the closed codes and paths of `validateQuery`; the message lists them. */
+export class ReplicaQueryError extends ReplicaError {
+  constructor(readonly issues: readonly QueryIssue[]) {
+    super('invalid-query', `The query is not valid: ${issues.slice(0, 5).map(issue => `${issue.code}${issue.path === '' ? '' : ` at ${issue.path}`}`).join(', ')}${issues.length > 5 ? `, and ${issues.length - 5} more` : ''}.`);
+    this.name = 'ReplicaQueryError';
+  }
+}
+
+/** Why a replica refuses a view or search: the closed `hub-only` reasons. Hybrid and semantic search need the Hub's vector index (PD-255, PD-246). */
+export const REPLICA_HUB_ONLY_REASONS = ['vector-search'] as const;
+export type ReplicaHubOnlyReason = (typeof REPLICA_HUB_ONLY_REASONS)[number];
+
+export class ReplicaHubOnlyError extends ReplicaError {
+  constructor(readonly reason: ReplicaHubOnlyReason, message: string) {
+    super('hub-only', message);
+    this.name = 'ReplicaHubOnlyError';
   }
 }
 
@@ -240,3 +260,43 @@ export type ReplicaChange =
   | { kind: 'doc'; itemId: string; docId?: string }
   | { kind: 'outbox' }
   | { kind: 'blobs'; sha256s: string[] };
+
+// ---- Views, saved searches and smart collections (32-SS5, Milestone 1013, PD-245, PD-246) -------------------------------------------------------------
+
+/** A stored property value as the replica returns it (a multi-select or relation is a list of ids). */
+export type ReplicaPropertyValue = string | number | boolean | string[];
+export type ReplicaComputedScalar = null | number | string | boolean;
+/** A formula or rollup of one row: its value, or the typed error the formula engine reported (never a stale value). */
+export type ReplicaComputedCell =
+  | { ok: true; value: ReplicaComputedScalar | ReplicaComputedScalar[] }
+  | { ok: false; code: string; message?: string };
+
+export interface ReplicaQueryRow {
+  item: ReplicaItem;
+  /** The stored values of the visible stored properties the item has, by property id. */
+  values: Record<string, ReplicaPropertyValue>;
+  /** The computed values of the visible formula and rollup properties of the item's type, by property id. */
+  computed: Record<string, ReplicaComputedCell>;
+}
+export interface ReplicaQueryGroup { key: string | null; itemIds: string[] }
+
+/** The Hub's query response, computed on this device: `plan` is `sql` (one statement) or `candidate-scan` (SQL candidates, then the formula engine over them, capped at 5,000: `truncated`). */
+export interface ReplicaQueryResult {
+  rows: ReplicaQueryRow[];
+  groups: ReplicaQueryGroup[];
+  nextCursor: string | null;
+  plan: 'sql' | 'candidate-scan';
+  /** The result depends on the clock or on a `now()`/`today()` property: do not cache it. */
+  volatile: boolean;
+  /** The answer covers only the first 5,000 candidates (a candidate scan), or a smart collection stopped at its 5,000 members. */
+  truncated: boolean;
+  queryHash: string;
+  evaluatedAt: string;
+}
+/** The members of a collection: an ordinary query result for a plain one; for a smart collection the saved search evaluated here, read-only. */
+export interface ReplicaCollectionMembers extends ReplicaQueryResult { smart: boolean; savedSearchId: string | null }
+export interface ReplicaCollectionCount { collectionId: string; count: number; smart: boolean; truncated: boolean }
+
+/** How a query's text is searched: a replica has full text only; `hybrid` and `semantic` need the Hub's vector index (PD-255) and are refused `hub-only`. */
+export type ReplicaSearchMode = 'fts' | 'hybrid' | 'semantic';
+export interface ReplicaEvaluateRequest { cursor?: string | null; pageSize?: number; searchMode?: ReplicaSearchMode }

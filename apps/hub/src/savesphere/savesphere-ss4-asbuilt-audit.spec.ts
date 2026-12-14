@@ -270,7 +270,8 @@ function auditBundleLazy(): void {
   expect(routes).toMatch(/import\('\.\.\/\.\.\/shell\/savesphere\/savesphere-pdf-page\/savesphere-pdf-page'\)/);
   const angular = JSON.parse(read('angular.json')) as { projects: Record<string, { architect: { build: { configurations: { production: { budgets: Array<{ type: string; maximumWarning?: string; maximumError?: string }> } } } } }> };
   const budgets = Object.values(angular.projects)[0]!.architect.build.configurations.production.budgets;
-  expect(budgets.find((b) => b.type === 'initial')).toMatchObject({ maximumWarning: '1.4MB', maximumError: '1.5MB' });
+  // The budget was 1.4MB warning / 1.5MB error at 32-SS4; it was raised to 1.5MB / 1.6MB at 32-SS5 Milestone 1013 (PD-262 amendment).
+  expect(budgets.find((b) => b.type === 'initial')).toMatchObject({ maximumWarning: '1.5MB', maximumError: '1.6MB' });
   // 800 kB until Milestone 999, which raised it to 1600 kB with the Angular 22.3 update (the builder folds the shared initial chunks into main; the initial total and transfer size did not grow).
   expect(read('scripts/check-cache-budget.mjs')).toMatch(/PREFETCH_BUDGET_BYTES = 1600 \* 1024/);
   expect(JSON.parse(read('package.json')).scripts.postbuild).toContain('scripts/check-savesphere-bundle-budgets.mjs');

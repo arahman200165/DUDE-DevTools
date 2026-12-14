@@ -22,6 +22,10 @@ import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereTagsPanel } from '../savesphere-tags-panel/savesphere-tags-panel';
 import { SaveSphereTypePicker } from '../types/savesphere-type-picker/savesphere-type-picker';
 import { SaveSphereTypesPage } from '../types/savesphere-types-page/savesphere-types-page';
+import { SaveSphereSaveSearch } from '../searches/savesphere-save-search/savesphere-save-search';
+import { SaveSphereSearchRun } from '../searches/savesphere-search-run/savesphere-search-run';
+import { SaveSphereSearchesPanel } from '../searches/savesphere-searches-panel/savesphere-searches-panel';
+import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-views-page';
 
 /**
@@ -33,12 +37,14 @@ import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-v
  */
 @Component({
   selector: 'app-savesphere-list',
-  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage],
+  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch],
   templateUrl: './savesphere-list.html',
 })
 export class SaveSphereList {
   protected readonly store = inject(SaveSphereStore);
   protected readonly trashStore = inject(SaveSphereTrashStore);
+  /** Saved searches and smart collections (32-SS5, Milestone 1013): the open one replaces the list in the main column; its UI is a deferred, lazy chunk. */
+  protected readonly searches = inject(SaveSphereSearchesStore);
   /** Capture (the box and the drop zone) exists on Hub web only (`capabilities.inbox`). */
   protected readonly canCapture = inject(SaveSphereCaptureStore).available;
   private readonly router = inject(Router);
@@ -73,6 +79,14 @@ export class SaveSphereList {
         this.store.clearSearchFocusRequest();
       }, { injector: this.injector });
     });
+    // Choosing another slice (a filter, a notebook, a tag) leaves the open saved search; opening one does not change the filters, so it is never closed by its own opening.
+    let seenFilters = this.store.filters();
+    effect(() => {
+      const filters = this.store.filters();
+      if (filters === seenFilters) return;
+      seenFilters = filters;
+      untracked(() => this.searches.close());
+    });
     // The trash header (counts, retention) is read when the Trash view is shown, never otherwise.
     effect(() => {
       const inTrash = this.store.filters().view === 'trash';
@@ -95,7 +109,14 @@ export class SaveSphereList {
   }
 
   protected onCollection(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+    const select = event.target as HTMLSelectElement;
+    const value = select.value;
+    // A smart collection has no stored members to filter by: it opens its own members view instead (and the box goes back to the filter in force).
+    if (value !== '' && this.searches.smartIds().has(value)) {
+      select.value = this.store.filters().collectionId ?? '';
+      this.searches.open({ kind: 'smart', collectionId: value });
+      return;
+    }
     this.store.setFilters({ collectionId: value === '' ? null : value });
   }
 

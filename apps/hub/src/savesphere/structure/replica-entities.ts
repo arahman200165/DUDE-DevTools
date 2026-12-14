@@ -1,6 +1,7 @@
 import { isPropertyKind, parseItemPropertyKey } from '@dude-devtools/savesphere';
 import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, ViewRecord } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
+import { sanitizeStoredQuery, sanitizeStoredSource, sanitizeStoredVisible } from './stored-shape.js';
 import { DEF_COLUMNS, TYPE_COLUMNS, loadDef, readStoredValue, toDefRecord, toTypeRecord } from './store.js';
 
 /**
@@ -72,7 +73,7 @@ export function loadStructureEntities(db: Db, refs: StructureRefs, replicable: (
     const row = viewStmt.get(id) as ViewRow | undefined;
     if (row === undefined) { out.missing.push({ kind: 'view', id }); continue; }
     out.views.push({
-      id: row.id, name: row.name, kind: row.kind as ViewRecord['kind'], source: json(row.source, { kind: 'all' } as ViewRecord['source']), query: json(row.query, {}), visibleProperties: json(row.visible_properties, []),
+      id: row.id, name: row.name, kind: row.kind as ViewRecord['kind'], source: sanitizeStoredSource(json<unknown>(row.source, null)), query: sanitizeStoredQuery(json<unknown>(row.query, null)), visibleProperties: sanitizeStoredVisible(json<unknown>(row.visible_properties, null)),
       pageSize: row.page_size, position: row.position, revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at, needsReview: row.needs_review === 1, conflictOf: row.conflict_of,
     });
   }
@@ -82,7 +83,7 @@ export function loadStructureEntities(db: Db, refs: StructureRefs, replicable: (
     const row = searchStmt.get(id) as SearchRow | undefined;
     if (row === undefined) { out.missing.push({ kind: 'saved-search', id }); continue; }
     out.savedSearches.push({
-      id: row.id, name: row.name, query: json(row.query, {}), smartCollectionOf: row.smart_collection_of, position: row.position, revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at,
+      id: row.id, name: row.name, query: sanitizeStoredQuery(json<unknown>(row.query, null)), smartCollectionOf: row.smart_collection_of, position: row.position, revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at,
       deletedAt: row.deleted_at, needsReview: row.needs_review === 1, conflictOf: row.conflict_of,
     });
   }

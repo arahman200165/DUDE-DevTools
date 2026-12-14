@@ -462,7 +462,7 @@ export function queryInputFromStored(parts: StoredQueryParts, request: { pageSiz
   if (q.sorts !== undefined) input.sorts = q.sorts;
   const group = groupFromKey(q.groupBy);
   if (group !== null) input.group = group;
-  if (parts.visibleProperties !== undefined) input.visibleProperties = [...parts.visibleProperties];
+  if (parts.visibleProperties !== undefined) input.visibleProperties = Array.isArray(parts.visibleProperties) ? [...parts.visibleProperties] : [];
   const pageSize = request.pageSize ?? parts.pageSize;
   if (pageSize !== undefined) input.pageSize = pageSize;
   if (request.cursor !== undefined && request.cursor !== null) input.cursor = request.cursor;

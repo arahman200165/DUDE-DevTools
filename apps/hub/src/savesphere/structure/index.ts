@@ -1,3 +1,5 @@
+import { createCollectionsService } from '../collections-service.js';
+import type { CollectionsService } from '../collections-service.js';
 import type { SaveSphereContext } from '../context.js';
 import type { ItemsService } from '../items-service.js';
 import { seedBuiltinProperties } from './builtin-seed.js';
@@ -9,6 +11,10 @@ import { createPropertiesService } from './properties-service.js';
 import type { PropertiesService } from './properties-service.js';
 import { createQueryService } from './query-service.js';
 import type { QueryService } from './query-service.js';
+import { createSavedSearchesService } from './saved-searches-service.js';
+import type { SavedSearchesService } from './saved-searches-service.js';
+import { createSmartCollectionsService } from './smart-collections-service.js';
+import type { SmartCollectionsService } from './smart-collections-service.js';
 import { createTypesService } from './types-service.js';
 import type { TypesService } from './types-service.js';
 import { createViewsService } from './views-service.js';
@@ -24,6 +30,8 @@ export * from './property-index.js';
 export * from './revisions.js';
 export * from './query-service.js';
 export * from './types-service.js';
+export * from './saved-searches-service.js';
+export * from './smart-collections-service.js';
 export * from './views-service.js';
 
 /**
@@ -36,7 +44,11 @@ export interface StructureServices {
   itemProperties: ItemPropertiesService;
   /** Saved views (Milestone 1011, PD-246). */
   views: ViewsService;
-  /** Query evaluation: a stored view and an ad hoc query (Milestone 1011). */
+  /** Saved searches (Milestone 1013, PD-246). */
+  savedSearches: SavedSearchesService;
+  /** Smart collections and the freeze (Milestone 1013, PD-246). */
+  smartCollections: SmartCollectionsService;
+  /** Query evaluation: a stored view, a saved search and an ad hoc query (Milestones 1011, 1013). */
   queries: QueryService;
   /** The Hub's materialized computed columns (Milestone 1011, PD-245): the schema state, the maintenance walk, the backfill. */
   computed: ComputedColumnsService;
@@ -44,7 +56,7 @@ export interface StructureServices {
   bindPromotion(queue: (typeId: string) => void): void;
 }
 
-export function createStructureServices(ctx: SaveSphereContext, deps: { items: ItemsService }): StructureServices {
+export function createStructureServices(ctx: SaveSphereContext, deps: { items: ItemsService; collections?: CollectionsService }): StructureServices {
   let promote: ((typeId: string) => void) | undefined;
   seedBuiltinProperties(ctx);
   const computed = createComputedColumns(ctx);
@@ -55,6 +67,8 @@ export function createStructureServices(ctx: SaveSphereContext, deps: { items: I
   });
   const itemProperties = createItemPropertiesService(ctx, { afterWrite: () => { computed.flush(); } });
   const views = createViewsService(ctx, { computed });
-  const queries = createQueryService(ctx, { items: deps.items, computed, views });
-  return { types, properties, itemProperties, views, queries, computed, bindPromotion: (queue) => { promote = queue; } };
+  const savedSearches = createSavedSearchesService(ctx, { computed });
+  const queries = createQueryService(ctx, { items: deps.items, computed, views, savedSearches });
+  const smartCollections = createSmartCollectionsService(ctx, { collections: deps.collections ?? createCollectionsService(ctx), savedSearches, queries, computed });
+  return { types, properties, itemProperties, views, savedSearches, smartCollections, queries, computed, bindPromotion: (queue) => { promote = queue; } };
 }

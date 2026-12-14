@@ -23,6 +23,8 @@ export const SAVESPHERE_REASON_MESSAGES: Readonly<Record<string, string>> = {
   exists: 'Something with that name already exists.',
   'limit-exceeded': 'That would go past a limit (50 tags or collections per item, 1,000 links per item).',
   'vault-type': 'That kind of item is not handled here.',
+  // Smart collections (Milestone 1013, PD-246): an item is never added to one by hand.
+  'smart-collection-readonly': 'That is a smart collection: it lists what its saved search finds, so items cannot be added to it. Edit its search, or freeze it into a normal collection first.',
   'upload-not-complete': 'The Hub has not finished receiving that file. Retry the upload.',
   'storage-full': 'The Hub does not have enough free disk space for this file. Nothing was kept.',
   'upload-abandoned': 'This upload can no longer be continued (it was cancelled, failed or expired). Start it again.',

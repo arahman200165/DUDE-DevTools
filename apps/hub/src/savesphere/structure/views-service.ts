@@ -6,6 +6,7 @@ import { InvalidQueryError, SaveSphereError, auditEvent, commit, deviceIdOf, iso
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { structureError } from './issues.js';
 import type { ComputedColumnsService } from './computed-columns.js';
+import { sanitizeStoredQuery, sanitizeStoredSource, sanitizeStoredVisible } from './stored-shape.js';
 
 /**
  * Saved views (32-SS5, Milestone 1011, PD-246): a view is a stored query (source, filters, sorts, group, visible properties, page size) plus a kind (list, table, board, calendar, gallery). At most 200 live views;
@@ -45,7 +46,7 @@ const json = <T>(text: string, fallback: T): T => { try { return JSON.parse(text
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const toViewRecord = (row: ViewRow): ViewRecord => ({
-  id: row.id, name: row.name, kind: row.kind as ViewKind, source: json<ViewSource>(row.source, { kind: 'all' }), query: json<ViewQuery>(row.query, {}), visibleProperties: json<string[]>(row.visible_properties, []),
+  id: row.id, name: row.name, kind: row.kind as ViewKind, source: sanitizeStoredSource(json<unknown>(row.source, null)), query: sanitizeStoredQuery(json<unknown>(row.query, null)), visibleProperties: sanitizeStoredVisible(json<unknown>(row.visible_properties, null)),
   pageSize: row.page_size, position: row.position, revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at, needsReview: row.needs_review === 1, conflictOf: row.conflict_of,
 });
 

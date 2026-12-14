@@ -196,12 +196,23 @@ export interface CollectionRow {
   createdAt: string;
   updatedAt: string;
   trashedAt: string | null;
+  /** A smart collection (PD-246, Milestone 1013): a live saved search names it in `smartCollectionOf`. Its members are that search evaluated at read time, never `item_collections`. */
+  smart: boolean;
+  /** The saved search that is the membership of a smart collection; null for an ordinary one. */
+  smartSearchId: string | null;
 }
 
 export function listCollections(db: Db, options: { includeTrashed?: boolean } = {}): CollectionRow[] {
+  const smart = new Map<string, string>();
+  for (const row of allRows<{ id: string; smart_collection_of: string }>(
+    db.prepare('SELECT id, smart_collection_of FROM saved_searches WHERE smart_collection_of IS NOT NULL AND deleted_at IS NULL AND conflict_of IS NULL ORDER BY position, id'),
+  )) if (!smart.has(row.smart_collection_of)) smart.set(row.smart_collection_of, row.id);
   return allRows<{ collection_id: string; kind: string; name: string; parent_id: string | null; sort: number; revision: number; created_at: string; updated_at: string; trashed_at: string | null }>(
     db.prepare(`SELECT * FROM collections ${options.includeTrashed === true ? '' : 'WHERE trashed_at IS NULL'} ORDER BY COALESCE(parent_id, ''), sort, name COLLATE NOCASE`),
-  ).map((r) => ({ id: r.collection_id, kind: r.kind, name: r.name, parentId: r.parent_id, sort: r.sort, revision: r.revision, createdAt: r.created_at, updatedAt: r.updated_at, trashedAt: r.trashed_at }));
+  ).map((r) => ({
+    id: r.collection_id, kind: r.kind, name: r.name, parentId: r.parent_id, sort: r.sort, revision: r.revision, createdAt: r.created_at, updatedAt: r.updated_at, trashedAt: r.trashed_at,
+    smart: smart.has(r.collection_id), smartSearchId: smart.get(r.collection_id) ?? null,
+  }));
 }
 
 export function listTags(db: Db): Array<{ name: string; id: string | null; itemCount: number }> {

@@ -15,6 +15,8 @@ import * as outbox from './replica-outbox.js';
 import * as query from './replica-query.js';
 import * as saves from './replica-save-state.js';
 import * as structure from './replica-structure.js';
+import { createReplicaViews } from './replica-views.js';
+import type { ReplicaViews } from './replica-views.js';
 import { ReplicaError } from './replica-types.js';
 import type {
   ApplyFeedResult, DerivedData, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaChange, ReplicaEntities, ReplicaEntityRef,
@@ -99,6 +101,15 @@ export interface SaveSphereReplica {
   /** True while operations or document updates have not reached the Hub. */
   hasPendingChanges(): boolean;
   listCollections(options?: { includeTrashed?: boolean }): query.CollectionRow[];
+  // -- views, saved searches and smart collections (32-SS5, Milestone 1013): evaluated on this device (`replica-views.ts`)
+  /** The same query model, compiler and formula engine as the Hub; computed values at read time; `hub-only` for hybrid or semantic search. */
+  evaluateQuery: ReplicaViews['evaluateQuery'];
+  evaluateView: ReplicaViews['evaluateView'];
+  evaluateSavedSearch: ReplicaViews['evaluateSavedSearch'];
+  /** The members of a collection; a smart collection lists its saved search (read-only, at most 5,000, `truncated`). */
+  collectionMembers: ReplicaViews['collectionMembers'];
+  collectionCounts: ReplicaViews['collectionCounts'];
+  smartSearchOf: ReplicaViews['smartSearchOf'];
   // -- structure (32-SS5, Milestone 1006): read-only; the replica holds what the Hub feeds, the nine `builtin:*` types included
   /** The item types in display order (the built-ins first); soft-deleted ones only with `includeDeleted`. */
   listItemTypes(options?: structure.StructureListOptions): SaveSphereItemTypeDef[];
@@ -142,6 +153,7 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     },
   };
   const { db } = ctx;
+  const views = createReplicaViews({ db, now: ctx.now });
   const stateRow = (): StateRow => getRow<StateRow>(db.prepare('SELECT * FROM replica_state WHERE id = 1')) as StateRow;
   const budget = (): number => stateRow().budget_bytes;
 
@@ -225,7 +237,13 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     planDocPulls: (limit) => docs.planDocPulls(ctx, limit),
     getItem: (itemId) => readItem(db, itemId),
     getBookmark: (itemId) => query.readBookmark(db, itemId),
-    listItems: (filter) => query.listItems(db, filter),
+    // A smart collection has no `item_collections` rows: its list is its saved search (the other filters do not apply to it).
+    listItems(filter) {
+      if (filter?.collectionId !== undefined && views.smartSearchOf(filter.collectionId) !== null) {
+        return views.smartCollectionItems(filter.collectionId, { limit: Math.min(filter.limit ?? query.LIST_DEFAULT_LIMIT, query.LIST_MAX_LIMIT), offset: filter.offset ?? 0 }).items;
+      }
+      return query.listItems(db, filter);
+    },
     needsReview: (limit) => query.needsReview(db, limit),
     search: (q, o) => query.searchItems(db, q, o),
     backlinks: (itemId, o) => query.backlinks(db, itemId, o),
@@ -236,6 +254,12 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     saveSummary: () => saves.saveSummary(db),
     hasPendingChanges: () => outbox.hasPendingChanges(ctx),
     listCollections: (o) => query.listCollections(db, o),
+    evaluateQuery: views.evaluateQuery,
+    evaluateView: views.evaluateView,
+    evaluateSavedSearch: views.evaluateSavedSearch,
+    collectionMembers: views.collectionMembers,
+    collectionCounts: views.collectionCounts,
+    smartSearchOf: views.smartSearchOf,
     listItemTypes: (o) => structure.listItemTypes(db, o),
     listPropertyDefs: (typeId, o) => structure.listPropertyDefs(db, typeId, o),
     itemProperties: (itemIds) => structure.itemProperties(db, itemIds),
