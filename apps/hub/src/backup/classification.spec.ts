@@ -143,7 +143,7 @@ describe('backup scrub classification covers every table of both databases', () 
   });
 
   it('keeps the structure tables (types, property definitions and values, views, saved searches) as owner content and scrubs none (32-SS5, Milestone 1006, PD-243 to PD-246, PD-264)', () => {
-    for (const table of ['item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'structure_revisions', 'task_completions', 'reminders']) {
+    for (const table of ['item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'structure_revisions', 'task_completions', 'reminders', 'card_state', 'card_reviews']) {
       expect(saveSphereTables).toContain(table);
       expect(SAVESPHERE_KEPT_TABLES).toContain(table);
       expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain(table);

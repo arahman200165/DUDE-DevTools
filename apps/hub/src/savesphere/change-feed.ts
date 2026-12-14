@@ -21,9 +21,11 @@ import { iso } from './context.js';
  * newest 1,000 rows per task writes no row (a replica prunes by the same rule). Never written for a vault id.
  * A `reminder` row (Milestone 1016, PD-248) is an upsert of one reminder (`revision` bumped on every write; last writer wins by its `updatedAt`); a `delete` (with a tombstone) means a derived reminder no longer
  * applies or a custom one was deleted. Never written for a vault id.
+ * A `card-review` row (Milestone 1018, PD-250) is an upsert of one row of the append-only review log (`revision` always 1; an undo is a compensating row, never a `delete`); a `card-state` row (id `<itemId>:<ordinal>`) is an
+ * upsert of a card's DERIVED scheduling state at its `revision` (bumped on every recompute). A purge of the item removes both with no row of its own. Never written for a vault id.
  */
 export const FEED_ENTITY_KINDS = [
-  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder',
+  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder', 'card-review', 'card-state',
 ] as const;
 export type FeedEntityKind = (typeof FEED_ENTITY_KINDS)[number];
 export type FeedOp = 'upsert' | 'delete';

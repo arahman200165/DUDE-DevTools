@@ -6,6 +6,7 @@ import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
 import { SaveSphereJournalCommandSource } from './savesphere-journal-command-source';
 import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
+import { SaveSphereReviewCommandSource } from './savesphere-review-command-source';
 import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
 import { SaveSphereTasksCommandSource } from './savesphere-tasks-command-source';
 import { SAVESPHERE } from './savesphere.token';
@@ -93,4 +94,7 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // The journal (Milestone 1017): static entries that navigate to the lazy journal route; the date is worked out only when one runs.
   SaveSphereJournalCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereJournalCommandSource, multi: true },
+  // Flashcards (Milestone 1018): static entries that navigate to the lazy review route or the note's panel; nothing is read on startup.
+  SaveSphereReviewCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereReviewCommandSource, multi: true },
 ];

@@ -39,9 +39,10 @@ interface CollectionRow {
   revision: number;
   created_at: string;
   updated_at: string;
+  is_deck: number;
 }
 
-const COLUMNS = 'id, parent_id, name, sort, trashed_at, revision, created_at, updated_at';
+const COLUMNS = 'id, parent_id, name, sort, trashed_at, revision, created_at, updated_at, is_deck';
 
 const toView = (row: CollectionRow): CollectionView => ({
   id: row.id,
@@ -53,6 +54,8 @@ const toView = (row: CollectionRow): CollectionView => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   trashedAt: row.trashed_at,
+  // The flashcard deck flag (PD-250, Milestone 1018): present only when set, so a plain collection keeps its shape.
+  ...(row.is_deck === 1 ? { deck: true } : {}),
 });
 
 export interface CollectionsService {

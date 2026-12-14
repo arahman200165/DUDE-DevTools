@@ -18,6 +18,7 @@ import { loadBookmarks } from '../../savesphere/capture/bookmark-rows.js';
 import { readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
 import { loadReplicaPassages } from '../../savesphere/replica-passages.js';
 import { loadReminders, loadStructureEntities, loadTaskCompletions } from '../../savesphere/structure/replica-entities.js';
+import { loadCardReviews, loadCardStates } from '../../savesphere/srs/replica-cards.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import { docRefOf } from '../../savesphere/docs/doc-store.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
@@ -268,7 +269,7 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       const notes = options.notes();
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
       const wanted: Record<SaveSphereReplicaEntityRef['kind'], string[]> = {
-        item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [], 'item-type': [], 'property-def': [], 'item-property': [], view: [], 'saved-search': [], 'task-completion': [], reminder: [],
+        item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [], 'item-type': [], 'property-def': [], 'item-property': [], view: [], 'saved-search': [], 'task-completion': [], reminder: [], 'card-review': [], 'card-state': [],
       };
       for (const ref of request.body.refs) if (!wanted[ref.kind].includes(ref.id)) wanted[ref.kind].push(ref.id);
       const body: EntitiesResponse = { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] };
@@ -334,6 +335,17 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
         const reminders = loadReminders(notes.ctx.db, wanted.reminder, replicable);
         body.reminders = reminders.found;
         for (const id of reminders.missing) gone('reminder', id);
+      }
+      // The flashcard review log rows and card states (Milestone 1018, PD-250): each key is present only when one was asked for; a row of a gone, trashed or foreign item is missing.
+      if (wanted['card-review'].length > 0) {
+        const reviews = loadCardReviews(notes.ctx.db, wanted['card-review'], replicable);
+        body.cardReviews = reviews.found;
+        for (const id of reviews.missing) gone('card-review', id);
+      }
+      if (wanted['card-state'].length > 0) {
+        const states = loadCardStates(notes.ctx.db, wanted['card-state'], replicable);
+        body.cardStates = states.found;
+        for (const id of states.missing) gone('card-state', id);
       }
       return reply.code(200).send(body);
     }),

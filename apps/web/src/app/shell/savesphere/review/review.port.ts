@@ -1,0 +1,29 @@
+import type {
+  SaveSphereCardReviewRequest, SaveSphereCardReviewResponse, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakePreview, SaveSphereCardsMakeRequest, SaveSphereCardsMakeResponse,
+  SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetPreview, SaveSphereCardsResetRequest, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoRequest, SaveSphereCardsResetUndoResponse,
+  SaveSphereDecksResponse, SaveSphereQueueResponse, SaveSphereSrsSettings, SaveSphereSrsSettingsUpdate,
+} from '@dude-devtools/contracts/hub';
+
+/**
+ * The flashcard port (32-SS5, Milestone 1018; PD-250): the decks with their counts, a deck's queue for today, one rating and its undo, "Make flashcards from this note" and "Reset scheduling" (each a preview then a
+ * confirm) and the daily limits, over the typed `saveSphere*Card*`, `saveSphereListDecks` and `saveSphereDeckQueue` api-client methods with the credential taken out (the owner cookie plus CSRF on Hub web). A
+ * sibling of `SAVESPHERE_JOURNAL_PORT`, kept under `/savesphere`'s lazy `review/` folder so nothing here reaches the eager bundle (PD-262). Only Hub web answers: every other host rejects with a `SaveSphereError`
+ * of kind `unavailable` (offline review on the desktop and Android is Milestone 1021). Every method rejects with a `SaveSphereError`.
+ */
+export interface SaveSphereReviewPort {
+  readonly kind: 'hub-web' | 'unavailable';
+  readonly available: boolean;
+  decks(): Promise<SaveSphereDecksResponse>;
+  queue(deckId: string, limit?: number): Promise<SaveSphereQueueResponse>;
+  rate(itemId: string, ordinal: number, body: SaveSphereCardReviewRequest): Promise<SaveSphereCardReviewResponse>;
+  undoRate(itemId: string, ordinal: number, body: SaveSphereCardReviewUndoRequest): Promise<SaveSphereCardReviewResponse>;
+  previewMake(body: SaveSphereCardsMakeRequest): Promise<SaveSphereCardsMakePreview>;
+  confirmMake(body: SaveSphereCardsMakeConfirmRequest): Promise<SaveSphereCardsMakeResponse>;
+  previewReset(body: SaveSphereCardsResetRequest): Promise<SaveSphereCardsResetPreview>;
+  confirmReset(body: SaveSphereCardsResetConfirmRequest): Promise<SaveSphereCardsResetResponse>;
+  undoReset(body: SaveSphereCardsResetUndoRequest): Promise<SaveSphereCardsResetUndoResponse>;
+  settings(): Promise<SaveSphereSrsSettings>;
+  updateSettings(body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
+}
+
+export const REVIEW_NEEDS_HUB = 'Flashcard review needs the Hub for now: open DUDE-DevTools from your Hub in a browser. Offline review on the desktop and Android comes later.';

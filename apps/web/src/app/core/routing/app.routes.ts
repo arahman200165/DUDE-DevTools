@@ -114,6 +114,17 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereJournalPage', () => import('../../shell/savesphere/journal/savesphere-journal-page/savesphere-journal-page').then((m) => m.SaveSphereJournalPage)),
       },
+      // Flashcard review (32-SS5, Milestone 1018, PD-250): lazy, Hub web only; the deck picker and a deck's session share one page. Declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/review',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereReviewPage', () => import('../../shell/savesphere/review/savesphere-review-page/savesphere-review-page').then((m) => m.SaveSphereReviewPage)),
+      },
+      {
+        path: 'savesphere/review/:deckId',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereReviewPage', () => import('../../shell/savesphere/review/savesphere-review-page/savesphere-review-page').then((m) => m.SaveSphereReviewPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

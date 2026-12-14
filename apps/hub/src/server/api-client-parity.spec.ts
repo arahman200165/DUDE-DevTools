@@ -148,6 +148,18 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereRescheduleReminders: ['t', { kind: 'time-set' }],
   saveSphereReminderSettings: ['t'],
   saveSphereUpdateReminderSettings: ['t', { quietHours: null }],
+  // 32-SS5 (Milestone 1018): flashcards.
+  saveSphereCardsMakePreview: ['t', { noteId: ID, deckId: ID }],
+  saveSphereCardsMakeConfirm: ['t', { noteId: ID, deckId: ID, confirmToken: 'x' }],
+  saveSphereListDecks: ['t'],
+  saveSphereDeckQueue: ['t', ID, { limit: 5 }],
+  saveSphereRateCard: ['t', ID, 0, { id: 'r1', rating: 3 }],
+  saveSphereUndoCardReview: ['t', ID, 0, { id: 'u1' }],
+  saveSphereCardsResetPreview: ['t', { deckId: ID }],
+  saveSphereCardsResetConfirm: ['t', { deckId: ID, confirmToken: 'x' }],
+  saveSphereUndoCardsReset: ['t', { revisionId: 'x' }],
+  saveSphereCardsSettings: ['t'],
+  saveSphereUpdateCardsSettings: ['t', { newPerDay: 10 }],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],
@@ -320,7 +332,7 @@ const NOT_REQUESTS = new Set(['compatibility']);
 
 const normaliseTemplate = (url: string): string => url.replace(/:[^/]+/g, ':p').replace(/\/+$/, '');
 const normaliseClientPath = (path: string): string =>
-  (path.split('?')[0] ?? '').split('/').map((s, i, all) => (s === ID || (all[i - 1] === 'chunks' && /^[0-9]+$/.test(s)) || (all[i - 1] === 'history' && /^(doc|meta)\./.test(s)) || (all[i - 1] === 'revisions' && /^[0-9]+$/.test(s)) ? ':p' : s)).join('/').replace(/\/+$/, '');
+  (path.split('?')[0] ?? '').split('/').map((s, i, all) => (s === ID || (all[i - 1] === 'chunks' && /^[0-9]+$/.test(s)) || (all[i - 1] === 'history' && /^(doc|meta)\./.test(s)) || (all[i - 1] === 'revisions' && /^[0-9]+$/.test(s)) || (all[i - 1] === ID && /^[0-9]+$/.test(s)) ? ':p' : s)).join('/').replace(/\/+$/, '');
 
 describe('api-client / Hub route parity', () => {
   let hub: TestHub;

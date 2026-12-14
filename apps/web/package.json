@@ -33,6 +33,7 @@
     "@dude-devtools/savesphere-formula": "*",
     "@dude-devtools/savesphere-ink": "*",
     "@dude-devtools/savesphere-pdf": "*",
+    "@dude-devtools/savesphere-srs": "*",
     "@dude-devtools/shared-types": "*",
     "@dude-devtools/sync": "*",
     "@dude-devtools/tool-engine": "*",

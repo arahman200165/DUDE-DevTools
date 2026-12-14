@@ -105,7 +105,7 @@ export type SaveSphereUpdateStatus = (typeof SAVESPHERE_UPDATE_STATUSES)[number]
  * A `reminder` row (32-SS5, Milestone 1016, PD-248) is an upsert of one reminder (derived `due`/`before` or `custom`; `revision` bumped on every write, last writer wins by `updatedAt`); a `delete` (with a tombstone)
  * means a derived reminder no longer applies (the task completed, lost its due or an offset was removed) or a custom one was deleted.
  */
-export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder'] as const;
+export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder', 'card-review', 'card-state'] as const;
 export type SaveSphereFeedEntityKind = (typeof SAVESPHERE_FEED_ENTITY_KINDS)[number];
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
@@ -385,6 +385,8 @@ export const SaveSphereCollection = Type.Object({
   createdAt: Instant,
   updatedAt: Instant,
   trashedAt: NullableInstant,
+  /** PD-250 (Milestone 1018): present and true only for a flashcard deck, an ordinary collection that carries the deck flag (migration 0033); absent for every other collection. */
+  deck: Type.Optional(Type.Boolean()),
 });
 export type SaveSphereCollection = Static<typeof SaveSphereCollection>;
 
@@ -400,6 +402,7 @@ export const SaveSphereCollectionNode = Type.Cyclic({
     createdAt: Instant,
     updatedAt: Instant,
     trashedAt: NullableInstant,
+    deck: Type.Optional(Type.Boolean()),
     children: Type.Array(Type.Ref('SaveSphereCollectionNode')),
   }),
 }, 'SaveSphereCollectionNode');

@@ -93,6 +93,8 @@ export interface CollectionRecord {
   createdAt: string;
   updatedAt: string;
   trashedAt: string | null;
+  /** True only for a flashcard deck (PD-250, Milestone 1018): an ordinary collection that carries the deck flag. Absent otherwise. */
+  deck?: boolean;
 }
 
 export interface TagRecord {

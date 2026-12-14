@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, viewCodec } from './index.js';
+import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, viewCodec } from './index.js';
 
 const T = '2026-12-13T00:00:00.000Z';
 const ITEM = '01890000-0000-7000-8000-000000000001';
@@ -15,7 +15,7 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
       expect(isKnownEntityType(codec.entityType)).toBe(false);
       expect(Object.values(ENTITY_CODECS)).not.toContain(codec);
     }
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-card-review', 'savesphere-card-state', 'savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
   });
 
   it('round-trips an owner type and a built-in type, and refuses a built-in that breaks its rules', () => {
@@ -97,5 +97,27 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
     expect(reminderCodec.decode({ ...reminder, itemId: '' }, undefined)).toBeNull();
     expect(reminderCodec.decode({ ...reminder, snoozedUntil: 5 }, undefined)).toBeNull();
     expect(reminderCodec.decode(null, undefined)).toBeNull();
+  });
+  it('round-trips a card state and a card review (Milestone 1018) and refuses malformed ones', () => {
+    const scheduling = { due: T, stability: 2.5, difficulty: 5.1, elapsedDays: 1, scheduledDays: 3, learningStep: 0, reps: 2, lapses: 0, state: 'review' as const, lastReview: T };
+    const card = { ...scheduling, itemId: ITEM, ordinal: 2, cardKey: 'fc_abc', kind: 'cloze' as const, updatedAt: T, revision: 3 };
+    expect(trip(cardStateCodec, card)).toEqual(card);
+    expect(cardStateCodec.idOf(card)).toBe(`${ITEM}:2`);
+    expect(cardStateCodec.decode({ ...card, cardKey: undefined, lastReview: undefined }, undefined)).toEqual({ ...card, cardKey: null, lastReview: null });
+    for (const bad of [{ ordinal: 99 }, { ordinal: -1 }, { state: 'lost' }, { kind: 'x' }, { revision: 0 }, { due: 'soon' }, { stability: -1 }, { reps: 1.5 }, { itemId: '' }, { cardKey: '' }]) {
+      expect(cardStateCodec.decode({ ...card, ...bad }, undefined), JSON.stringify(bad)).toBeNull();
+    }
+    const review = { id: '0198f8a0-0000-7000-8000-000000000009', itemId: ITEM, ordinal: 0, kind: 'review' as const, rating: 3, reviewedAt: T, durationMs: 1200, stateBefore: { ...scheduling, state: 'new' as const, lastReview: null }, targetId: null };
+    expect(trip(cardReviewCodec, review)).toEqual(review);
+    const undo = { id: 'u-1', itemId: ITEM, ordinal: 0, kind: 'undo' as const, rating: null, reviewedAt: T, durationMs: 0, stateBefore: null, targetId: review.id };
+    expect(trip(cardReviewCodec, undo)).toEqual(undo);
+    for (const bad of [{ id: 'has:colon' }, { id: '' }, { rating: 5 }, { rating: 0 }, { rating: null }, { targetId: 'x' }, { durationMs: -1 }, { reviewedAt: 'x' }, { ordinal: 99 }, { stateBefore: { due: 'x' } }, { kind: 'redo' }]) {
+      expect(cardReviewCodec.decode({ ...review, ...bad }, undefined), JSON.stringify(bad)).toBeNull();
+    }
+    for (const bad of [{ rating: 3 }, { targetId: 'has:colon' }, { targetId: null }, { stateBefore: review.stateBefore }]) {
+      expect(cardReviewCodec.decode({ ...undo, ...bad }, undefined), JSON.stringify(bad)).toBeNull();
+    }
+    expect(cardReviewCodec.decode(null, undefined)).toBeNull();
+    expect(cardStateCodec.decode('x', undefined)).toBeNull();
   });
 });

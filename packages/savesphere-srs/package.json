@@ -1,0 +1,34 @@
+{
+  "name": "@dude-devtools/savesphere-srs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Portable SaveSphere spaced-repetition core (PD-250): card kinds and cloze parsing, the Make flashcards planner, a deterministic ts-fsrs scheduler wrapper, the append-only review log with merge, replay and undo, and the daily-limit queue. No Node built-ins, no host globals, clocks injected",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "cd ../.. && npm run build:packages && vitest run --config vitest.packages.config.mts --passWithNoTests packages/savesphere-srs"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.8"
+  },
+  "dependencies": {
+    "ts-fsrs": "6.0.1"
+  }
+}

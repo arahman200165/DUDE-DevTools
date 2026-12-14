@@ -6,6 +6,7 @@ import {
   SaveSphereMetadataOpEnvelope, SaveSphereTag,
 } from './savesphere-notes.schema.js';
 import { SaveSphereReminder } from './savesphere-reminders-routes.schema.js';
+import { SaveSphereCardReview, SaveSphereCardState } from './savesphere-srs-routes.schema.js';
 import { SaveSphereTaskCompletion } from './savesphere-tasks-routes.schema.js';
 import { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from './savesphere-structure.schema.js';
 
@@ -196,8 +197,9 @@ export const SAVESPHERE_REPLICA_ENTITIES_MAX = 100;
  * The five structure kinds (32-SS5, Milestone 1007) name the entity's own id and are answered in `itemTypes`, `propertyDefs`, `itemProperties`, `views` and `savedSearches`; an `item-property` row's id is
  * `<itemId>:<propertyId>` (split at the first colon) and, because a seeded built-in type or property id has colons too, a reference id may hold colons (`SAVESPHERE_REPLICA_REF_ID_PATTERN`).
  * A `task-completion` row (32-SS5, Milestone 1015, PD-247) names one completion log row by its id and is answered in `taskCompletions`. A `reminder` row (Milestone 1016, PD-248) names one reminder by its id and is answered in `reminders`.
+ * A `card-review` row (Milestone 1018, PD-250) names one row of the append-only review log by its id and is answered in `cardReviews`; a `card-state` row names one card's derived state by `<itemId>:<ordinal>` and is answered in `cardStates`.
  */
-export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion', 'reminder'] as const;
+export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion', 'reminder', 'card-review', 'card-state'] as const;
 export type SaveSphereReplicaEntityKind = (typeof SAVESPHERE_REPLICA_ENTITY_KINDS)[number];
 
 /** The derived passage kinds a replica is fed (PD-232): recognized text of scans and images, and annotation text. `ink` is derived on the replica, never fed. */
@@ -279,6 +281,10 @@ export const SaveSphereReplicaEntitiesResponse = Type.Object({
   taskCompletions: Type.Optional(Type.Array(SaveSphereTaskCompletion)),
   /** The reminders asked for with kind `reminder` (Milestone 1016, PD-248), present ONLY when at least one such reference was sent. A deleted reminder, or one whose item is gone, trashed or not replicable, is in `missing`. */
   reminders: Type.Optional(Type.Array(SaveSphereReminder)),
+  /** The review log rows asked for with kind `card-review` (Milestone 1018, PD-250), present ONLY when at least one such reference was sent. A row whose item is gone, trashed or not replicable is in `missing`. */
+  cardReviews: Type.Optional(Type.Array(SaveSphereCardReview)),
+  /** The card states asked for with kind `card-state` (Milestone 1018), present ONLY when at least one such reference was sent. A state whose item is gone, trashed or not replicable is in `missing`. */
+  cardStates: Type.Optional(Type.Array(SaveSphereCardState)),
   missing: Type.Array(SaveSphereReplicaEntityRef),
 }, { additionalProperties: false });
 export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaEntitiesResponse>;

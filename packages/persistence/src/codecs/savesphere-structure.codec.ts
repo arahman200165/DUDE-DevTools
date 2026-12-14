@@ -342,6 +342,126 @@ export const reminderCodec: EntityCodec<ReminderEntity> = {
   encode: (reminder) => ({ ...reminder }),
 };
 
+/**
+ * The flashcard entities (32-SS5, Milestone 1018, PD-250): the append-only review log `card_reviews` (change feed kind `card-review`) and a card's derived scheduling state `card_state` (kind `card-state`), migration
+ * 0033. The LOG is the source of truth and moves as a union by `id` (a row never changes; an undo is a compensating row of kind `undo`, never a delete); the state is DERIVED by a deterministic replay of the log and
+ * synced only as a cache (`revision` bumps on every recompute). A card is the pair (item, ordinal): a flashcard item has one card per ordinal (basic 0, reversed 0 and 1, a cloze the number minus 1). The closed sets and
+ * bounds are a structural copy of `@dude-devtools/savesphere-srs`, pinned by `structure-contract-parity.spec.ts`.
+ */
+const CARD_KINDS = ['basic', 'reversed', 'cloze'] as const;
+const CARD_STATES = ['new', 'learning', 'review', 'relearning'] as const;
+const CARD_REVIEW_KINDS = ['review', 'undo'] as const;
+const CARD_ORDINAL_MAX = 98;
+const REVIEW_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const CARD_KEY_MAX = 64;
+const DURATION_MAX_MS = 86_400_000;
+
+const isOrdinal = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= CARD_ORDINAL_MAX;
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1_000_000_000;
+const isFiniteNonNegative = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1e9;
+
+/** The scheduler state a card (or a review's `stateBefore`) carries: the `CardState` of `savesphere-srs`. */
+export interface CardSchedulingEntity {
+  readonly due: string;
+  readonly stability: number;
+  readonly difficulty: number;
+  readonly elapsedDays: number;
+  readonly scheduledDays: number;
+  readonly learningStep: number;
+  readonly reps: number;
+  readonly lapses: number;
+  readonly state: (typeof CARD_STATES)[number];
+  readonly lastReview: string | null;
+}
+
+function decodeScheduling(raw: unknown): CardSchedulingEntity | null {
+  if (!isRecord(raw)) return null;
+  const last = raw['lastReview'] === null || raw['lastReview'] === undefined ? null : raw['lastReview'];
+  const state = raw['state'];
+  if (!isInstant(raw['due']) || (last !== null && !isInstant(last))) return null;
+  if (!isFiniteNonNegative(raw['stability']) || !isFiniteNonNegative(raw['difficulty'])) return null;
+  if (!isCount(raw['elapsedDays']) || !isCount(raw['scheduledDays']) || !isCount(raw['learningStep']) || !isCount(raw['reps']) || !isCount(raw['lapses'])) return null;
+  if (typeof state !== 'string' || !(CARD_STATES as readonly string[]).includes(state)) return null;
+  return {
+    due: raw['due'], stability: raw['stability'], difficulty: raw['difficulty'], elapsedDays: raw['elapsedDays'], scheduledDays: raw['scheduledDays'], learningStep: raw['learningStep'], reps: raw['reps'], lapses: raw['lapses'],
+    state: state as CardSchedulingEntity['state'], lastReview: last,
+  };
+}
+
+export interface CardStateEntity extends CardSchedulingEntity {
+  readonly itemId: string;
+  readonly ordinal: number;
+  /** The deterministic card key of a card made from a note (null for any other card). */
+  readonly cardKey: string | null;
+  readonly kind: (typeof CARD_KINDS)[number];
+  readonly updatedAt: string;
+  readonly revision: number;
+}
+
+export const cardStateCodec: EntityCodec<CardStateEntity> = {
+  entityType: 'savesphere-card-state',
+  schemaVersion: 1,
+  scope: 'environment',
+  sensitivity: 'sensitive',
+  journaled: false,
+  idOf: (card) => `${card.itemId}:${card.ordinal}`,
+  decode(raw) {
+    if (!isRecord(raw)) return null;
+    const scheduling = decodeScheduling(raw);
+    const key = raw['cardKey'] === null || raw['cardKey'] === undefined ? null : raw['cardKey'];
+    const kind = raw['kind'];
+    if (scheduling === null || !isId(raw['itemId']) || !isOrdinal(raw['ordinal']) || !isInstant(raw['updatedAt']) || !isRevision(raw['revision'])) return null;
+    if (key !== null && (typeof key !== 'string' || key.length === 0 || key.length > CARD_KEY_MAX)) return null;
+    if (typeof kind !== 'string' || !(CARD_KINDS as readonly string[]).includes(kind)) return null;
+    return { ...scheduling, itemId: raw['itemId'], ordinal: raw['ordinal'], cardKey: key, kind: kind as CardStateEntity['kind'], updatedAt: raw['updatedAt'], revision: raw['revision'] };
+  },
+  encode: (card) => ({ ...card }),
+};
+
+export interface CardReviewEntity {
+  /** UUIDv7, writer-minted (letters, digits, hyphen and underscore only: a replica entity reference id). */
+  readonly id: string;
+  readonly itemId: string;
+  readonly ordinal: number;
+  readonly kind: (typeof CARD_REVIEW_KINDS)[number];
+  /** 1 to 4 for a review, null for an undo. */
+  readonly rating: number | null;
+  readonly reviewedAt: string;
+  readonly durationMs: number;
+  /** The card's state before the rating (a review only; documentary, the replay recomputes it). */
+  readonly stateBefore: CardSchedulingEntity | null;
+  /** The review an undo cancels (an undo only). */
+  readonly targetId: string | null;
+}
+
+export const cardReviewCodec: EntityCodec<CardReviewEntity> = {
+  entityType: 'savesphere-card-review',
+  schemaVersion: 1,
+  scope: 'environment',
+  sensitivity: 'sensitive',
+  journaled: false,
+  idOf: (review) => review.id,
+  decode(raw) {
+    if (!isRecord(raw)) return null;
+    const kind = raw['kind'] === undefined ? 'review' : raw['kind'];
+    const rating = raw['rating'] === null || raw['rating'] === undefined ? null : raw['rating'];
+    const target = raw['targetId'] === null || raw['targetId'] === undefined ? null : raw['targetId'];
+    const duration = raw['durationMs'] === undefined ? 0 : raw['durationMs'];
+    const before = raw['stateBefore'] === null || raw['stateBefore'] === undefined ? null : decodeScheduling(raw['stateBefore']);
+    if (typeof raw['id'] !== 'string' || !REVIEW_ID_PATTERN.test(raw['id']) || !isId(raw['itemId']) || !isOrdinal(raw['ordinal']) || !isInstant(raw['reviewedAt'])) return null;
+    if (typeof kind !== 'string' || !(CARD_REVIEW_KINDS as readonly string[]).includes(kind)) return null;
+    if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 0 || duration > DURATION_MAX_MS) return null;
+    if (raw['stateBefore'] !== null && raw['stateBefore'] !== undefined && before === null) return null;
+    if (kind === 'review') {
+      if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 4 || target !== null) return null;
+    } else if (rating !== null || typeof target !== 'string' || !REVIEW_ID_PATTERN.test(target) || before !== null) return null;
+    return {
+      id: raw['id'], itemId: raw['itemId'], ordinal: raw['ordinal'], kind: kind as CardReviewEntity['kind'], rating, reviewedAt: raw['reviewedAt'], durationMs: duration, stateBefore: before, targetId: target,
+    };
+  },
+  encode: (review) => ({ ...review }),
+};
+
 /** Every structure codec by entity type. Deliberately NOT merged into `ENTITY_CODECS` (see the file comment). */
 export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<any>>> = {
   [itemTypeCodec.entityType]: itemTypeCodec,
@@ -351,4 +471,6 @@ export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<an
   [savedSearchCodec.entityType]: savedSearchCodec,
   [taskCompletionCodec.entityType]: taskCompletionCodec,
   [reminderCodec.entityType]: reminderCodec,
+  [cardReviewCodec.entityType]: cardReviewCodec,
+  [cardStateCodec.entityType]: cardStateCodec,
 };

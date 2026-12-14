@@ -30,8 +30,8 @@ describe('structure: the portable package, the contracts, the codecs and the Hub
     expect([...SAVESPHERE_ROLLUP_AGGREGATES]).toEqual([...ROLLUP_AGGREGATES]);
     expect([...SAVESPHERE_DATE_TIME_ZONE_RULES]).toEqual([...DATE_TIME_ZONE_RULES]);
     expect([...FEED_ENTITY_KINDS]).toEqual([...SAVESPHERE_FEED_ENTITY_KINDS]);
-    expect(FEED_ENTITY_KINDS.slice(-STRUCTURE_FEED_KINDS.length - 2, -2)).toEqual([...STRUCTURE_FEED_KINDS]);
-    expect(FEED_ENTITY_KINDS.slice(-2)).toEqual(['task-completion', 'reminder']); // 32-SS5, Milestone 1015 (the append-only completion log) and 1016 (reminders)
+    expect(FEED_ENTITY_KINDS.slice(-STRUCTURE_FEED_KINDS.length - 4, -4)).toEqual([...STRUCTURE_FEED_KINDS]);
+    expect(FEED_ENTITY_KINDS.slice(-4)).toEqual(['task-completion', 'reminder', 'card-review', 'card-state']); // 32-SS5, Milestone 1015 (the append-only completion log), 1016 (reminders) and 1018 (the append-only review log and the card states)
     // The change_feed.entity_kind column holds at most 32 characters.
     for (const kind of STRUCTURE_FEED_KINDS) expect(kind.length).toBeLessThanOrEqual(32);
   });
@@ -71,6 +71,6 @@ describe('structure: the portable package, the contracts, the codecs and the Hub
     expect(itemPropertyCodec.decode({ ...value, value: 'x'.repeat(PROPERTY_TEXT_MAX_LENGTH + 1) }, undefined)).toBeNull();
     expect(itemPropertyCodec.decode({ ...value, value: Array.from({ length: RELATIONS_PER_PROPERTY_MAX }, (_, i) => `i${i}`) }, undefined)).not.toBeNull();
     expect(itemPropertyCodec.decode({ ...value, value: Array.from({ length: RELATIONS_PER_PROPERTY_MAX + 1 }, (_, i) => `i${i}`) }, undefined)).toBeNull();
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS)).toHaveLength(7); // the five structure entities and, from Milestones 1015 and 1016, the task completion log row and the reminder
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS)).toHaveLength(9); // the five structure entities and, from Milestones 1015, 1016 and 1018, the task completion log row, the reminder, the card review and the card state
   });
 });

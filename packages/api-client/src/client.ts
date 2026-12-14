@@ -39,6 +39,9 @@ import {
   SaveSphereTaskCompletionsResponse, SaveSphereTasksSummary, saveSphereTaskSkipPath, saveSphereTaskSkipUndoPath, SaveSphereTaskSkipResponse, SaveSphereTaskSkipUndoResponse,
   HUB_SAVESPHERE_REMINDERS_PATH, HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, saveSphereReminderPath, SaveSphereReminder, SaveSphereReminderDeleteResponse,
   SaveSphereReminderSettings, SaveSphereRemindersRescheduleResponse, SaveSphereRemindersResponse,
+  HUB_SAVESPHERE_CARDS_MAKE_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_MAKE_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH,
+  HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_PATH, saveSphereCardPath, saveSphereDeckQueuePath, SaveSphereCardReviewResponse, SaveSphereCardsMakePreview, SaveSphereCardsMakeResponse,
+  SaveSphereCardsResetPreview, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoResponse, SaveSphereDecksResponse, SaveSphereQueueResponse, SaveSphereSrsSettings,
   HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH, HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH, HUB_SAVESPHERE_JOURNAL_OPEN_PATH, SaveSphereJournalEntriesResponse, SaveSphereJournalOnThisDayResponse, SaveSphereJournalOpenResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
@@ -73,6 +76,7 @@ import type {
   SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
   SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest, SaveSphereTaskSkipRequest, SaveSphereTaskSkipUndoRequest,
   SaveSphereReminderCreateRequest, SaveSphereReminderUpdateRequest, SaveSphereRemindersQuery, SaveSphereRemindersRescheduleRequest, SaveSphereReminderSettingsUpdate, SaveSphereJournalOpenRequest,
+  SaveSphereCardReviewRequest, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakeRequest, SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetRequest, SaveSphereCardsResetUndoRequest, SaveSphereSrsSettingsUpdate,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -573,6 +577,25 @@ export interface HubClient {
   saveSphereRescheduleReminders(auth: Bearer, body: SaveSphereRemindersRescheduleRequest): Promise<SaveSphereRemindersRescheduleResponse>;
   saveSphereReminderSettings(auth: Bearer): Promise<SaveSphereReminderSettings>;
   saveSphereUpdateReminderSettings(auth: Bearer, body: SaveSphereReminderSettingsUpdate): Promise<SaveSphereReminderSettings>;
+  /**
+   * Flashcards (32-SS5, Milestone 1018, PD-250; owner only, no step-up; audited `savesphere.cards-created`, `savesphere.card-reviewed`, `savesphere.cards-reset` and `savesphere.settings-changed`, ids and counts only).
+   * `saveSphereCardsMakePreview` plans the cards of a note into a deck and answers the plan with a single-use 60-second token (nothing changes); `saveSphereCardsMakeConfirm` re-plans and creates them (403 `confirmation-required`
+   * for a missing, used or foreign token, 409 `stale-plan` when the note changed, 404 for a vault, unknown or trashed note). `saveSphereListDecks` answers each deck with its due and new counts; `saveSphereDeckQueue` the
+   * day's queue under the daily limits. `saveSphereRateCard` appends a review (idempotent on its id) and `saveSphereUndoCardReview` cancels the last one with a compensating entry. `saveSphereCardsResetPreview` and
+   * `saveSphereCardsResetConfirm` are the two steps of Reset scheduling (a deck or one card; the log keeps every review) and `saveSphereUndoCardsReset` re-appends what a reset cancelled (409 `stale-plan` after a newer review).
+   * `saveSphereCardsSettings` and `saveSphereUpdateCardsSettings` read and change the daily new and review limits.
+   */
+  saveSphereCardsMakePreview(auth: Bearer, body: SaveSphereCardsMakeRequest): Promise<SaveSphereCardsMakePreview>;
+  saveSphereCardsMakeConfirm(auth: Bearer, body: SaveSphereCardsMakeConfirmRequest): Promise<SaveSphereCardsMakeResponse>;
+  saveSphereListDecks(auth: Bearer): Promise<SaveSphereDecksResponse>;
+  saveSphereDeckQueue(auth: Bearer, deckId: string, query?: { limit?: number }): Promise<SaveSphereQueueResponse>;
+  saveSphereRateCard(auth: Bearer, itemId: string, ordinal: number, body: SaveSphereCardReviewRequest): Promise<SaveSphereCardReviewResponse>;
+  saveSphereUndoCardReview(auth: Bearer, itemId: string, ordinal: number, body: SaveSphereCardReviewUndoRequest): Promise<SaveSphereCardReviewResponse>;
+  saveSphereCardsResetPreview(auth: Bearer, body: SaveSphereCardsResetRequest): Promise<SaveSphereCardsResetPreview>;
+  saveSphereCardsResetConfirm(auth: Bearer, body: SaveSphereCardsResetConfirmRequest): Promise<SaveSphereCardsResetResponse>;
+  saveSphereUndoCardsReset(auth: Bearer, body: SaveSphereCardsResetUndoRequest): Promise<SaveSphereCardsResetUndoResponse>;
+  saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
+  saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
    * The journal (32-SS5, Milestone 1017, PD-249; owner only, no step-up). `saveSphereOpenJournalEntry` returns the entry of a day or an ISO week (`localDate` is the caller's local date, any date of the week for a `week`)
    * or creates it idempotently under its deterministic id; a trashed entry of that day is restored (`restored: true`); the answer carries the key date and the effective `builtin:journal` body `template`, which the CLIENT
@@ -1089,6 +1112,17 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereRescheduleReminders: (auth, body) => call(SaveSphereRemindersRescheduleResponse, { method: 'POST', path: HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, body }, auth),
     saveSphereReminderSettings: (auth) => call(SaveSphereReminderSettings, { method: 'GET', path: HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH }, auth),
     saveSphereUpdateReminderSettings: (auth, body) => call(SaveSphereReminderSettings, { method: 'PUT', path: HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, body }, auth),
+    saveSphereCardsMakePreview: (auth, body) => call(SaveSphereCardsMakePreview, { method: 'POST', path: HUB_SAVESPHERE_CARDS_MAKE_PREVIEW_PATH, body }, auth),
+    saveSphereCardsMakeConfirm: (auth, body) => call(SaveSphereCardsMakeResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_MAKE_CONFIRM_PATH, body }, auth),
+    saveSphereListDecks: (auth) => call(SaveSphereDecksResponse, { method: 'GET', path: HUB_SAVESPHERE_DECKS_PATH }, auth),
+    saveSphereDeckQueue: (auth, deckId, query) => call(SaveSphereQueueResponse, { method: 'GET', path: `${saveSphereDeckQueuePath(deckId)}${queryOf({ limit: query?.limit })}` }, auth),
+    saveSphereRateCard: (auth, itemId, ordinal, body) => call(SaveSphereCardReviewResponse, { method: 'POST', path: `${saveSphereCardPath(itemId, ordinal)}/review`, body }, auth),
+    saveSphereUndoCardReview: (auth, itemId, ordinal, body) => call(SaveSphereCardReviewResponse, { method: 'POST', path: `${saveSphereCardPath(itemId, ordinal)}/review/undo`, body }, auth),
+    saveSphereCardsResetPreview: (auth, body) => call(SaveSphereCardsResetPreview, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH, body }, auth),
+    saveSphereCardsResetConfirm: (auth, body) => call(SaveSphereCardsResetResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, body }, auth),
+    saveSphereUndoCardsReset: (auth, body) => call(SaveSphereCardsResetUndoResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH, body }, auth),
+    saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
+    saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),
     saveSphereOpenJournalEntry: (auth, body) => call(SaveSphereJournalOpenResponse, { method: 'POST', path: HUB_SAVESPHERE_JOURNAL_OPEN_PATH, body }, auth),
     saveSphereListJournalEntries: (auth, range) => call(SaveSphereJournalEntriesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH}${queryOf({ from: range.from, to: range.to })}` }, auth),
     saveSphereJournalOnThisDay: (auth, today, options) => call(SaveSphereJournalOnThisDayResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH}${queryOf({ today, maxYears: options?.maxYears })}` }, auth),

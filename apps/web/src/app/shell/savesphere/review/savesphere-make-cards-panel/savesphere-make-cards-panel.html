@@ -1,0 +1,121 @@
+<section aria-labelledby="savesphere-make-cards-heading" class="rounded-sm border border-border bg-panel px-2 py-1.5" data-testid="savesphere-make-cards-panel">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 id="savesphere-make-cards-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Flashcards</h2>
+    <button
+      type="button"
+      class="dude-chip"
+      [class]="open() ? 'dude-chip-on' : 'dude-chip-off'"
+      data-testid="savesphere-make-cards-toggle"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="id + '-body'"
+      [disabled]="!editable()"
+      (click)="toggle()"
+    >Make flashcards…</button>
+  </div>
+
+  @if (open()) {
+    <div [id]="id + '-body'" class="mt-1 space-y-2 text-ui" data-testid="savesphere-make-cards-body" [attr.aria-busy]="working()">
+      <p class="text-ui-xs text-text-muted">Makes cards from the <code>Q:</code> / <code>A:</code> lines and the {{ clozeExample }} deletions of this note. You see the cards first; nothing is made until you confirm.</p>
+
+      <div class="flex flex-wrap items-end gap-2">
+        <label class="flex flex-col text-ui-xs text-text-muted">Deck
+          <select class="dude-input" data-testid="savesphere-make-cards-deck" [value]="choice()" [disabled]="working() || flow().phase === 'ready'" (change)="choice.set(value($event))">
+            <option value="">Choose a deck…</option>
+            @for (option of options(); track option.id) {
+              <option [value]="option.id" [selected]="choice() === option.id">{{ option.label }}</option>
+            }
+            <option [value]="newDeckValue" [selected]="choice() === newDeckValue">A new deck…</option>
+          </select>
+        </label>
+        @if (choice() === newDeckValue) {
+          <label class="flex flex-col text-ui-xs text-text-muted">Name of the new deck
+            <input type="text" class="dude-input" maxlength="120" [value]="newName()" data-testid="savesphere-make-cards-new-name" (input)="newName.set(value($event))" />
+          </label>
+          <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-make-cards-create-deck" [disabled]="creating()" (click)="createDeck()">{{ creating() ? 'Creating…' : 'Create deck' }}</button>
+        }
+      </div>
+      @if (choice() === newDeckValue) {
+        <p class="text-ui-xs text-text-muted">Create deck adds an empty collection now (no card is made); then it is selected.</p>
+      }
+      @if (createError(); as message) {
+        <p class="text-ui-xs text-error" role="alert" data-testid="savesphere-make-cards-create-error">{{ message }}</p>
+      }
+
+      <h3 #heading tabindex="-1" class="sr-only focus-visible:outline-none" data-testid="savesphere-make-cards-preview-heading">Preview of the cards</h3>
+
+      <div role="status" aria-live="polite" data-testid="savesphere-make-cards-status">
+        @switch (flow().phase) {
+          @case ('previewing') {
+            <p class="text-text-muted">Planning the cards. Nothing is made yet…</p>
+          }
+          @case ('applying') {
+            <p class="text-text-muted">Making the cards…</p>
+          }
+        }
+        @if (flow().phase === 'done' && resultText() !== '') {
+          <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-make-cards-result"><app-status-glyph class="mt-0.5" kind="success" /><span>{{ resultText() }}</span></p>
+        }
+      </div>
+
+      @if (flow().error; as message) {
+        <p class="flex items-start gap-1.5 text-error" role="alert" data-testid="savesphere-make-cards-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+      }
+
+      @if (preview() && (flow().phase === 'ready' || flow().phase === 'applying')) {
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="savesphere-make-cards-rows">
+          @for (row of rows(); track row.label) {
+            <dt class="text-text-muted">{{ row.label }}</dt>
+            <dd class="text-text">{{ row.value }}</dd>
+          }
+        </dl>
+        @if (empty()) {
+          <p class="text-ui-xs text-text-muted" data-testid="savesphere-make-cards-empty">No card can be made from this note yet. Add <code>Q:</code> / <code>A:</code> lines or a {{ clozeExample }} deletion.</p>
+        }
+        @if (cards().length > 0) {
+          <ul class="max-h-64 space-y-1 overflow-y-auto" aria-label="Cards that would be made" data-testid="savesphere-make-cards-list">
+            @for (card of cards(); track card.key) {
+              <li class="rounded-sm border border-border px-1.5 py-1" data-testid="savesphere-make-cards-card">
+                <p class="text-ui-xs text-text-muted">{{ card.kind }}</p>
+                <p class="text-text"><span class="text-text-muted">Front: </span>{{ card.front }}</p>
+                <p class="text-text"><span class="text-text-muted">Back: </span>{{ card.back }}</p>
+              </li>
+            }
+          </ul>
+        }
+        @if (skipped().length > 0) {
+          <div data-testid="savesphere-make-cards-skipped">
+            <p class="text-ui-xs font-semibold text-text-muted">Skipped lines</p>
+            <ul class="text-ui-xs text-text">
+              @for (group of skipped(); track group.reason) {
+                <li>{{ group.text }} ({{ group.count }})</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (view().expiryText; as text) {
+          <p class="text-ui-xs" [class]="view().expired ? 'text-error' : 'text-text-muted'" data-testid="savesphere-make-cards-expiry">{{ text }}</p>
+        }
+      }
+
+      <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+        @if (flow().phase === 'idle' || flow().phase === 'failed' || flow().phase === 'previewing') {
+          <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-make-cards-preview" [disabled]="working() || deckId() === ''" (click)="previewNow()">
+            {{ flow().phase === 'previewing' ? 'Planning…' : flow().phase === 'failed' ? 'Preview again' : 'Preview cards' }}
+          </button>
+        }
+        @if (flow().phase === 'ready' || flow().phase === 'applying') {
+          @if (!empty()) {
+            <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-make-cards-confirm" [disabled]="!view().confirmEnabled" (click)="confirm()">{{ confirmLabel() }}</button>
+          }
+          @if (view().expired) {
+            <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-make-cards-preview-again" (click)="previewNow()">Preview again</button>
+          }
+        }
+        @if (flow().phase === 'done' && outcome(); as made) {
+          <a [routerLink]="['/savesphere/review', made.deckId]" class="dude-chip dude-chip-on" data-testid="savesphere-make-cards-review-now">Review now</a>
+        }
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-make-cards-close" [disabled]="flow().phase === 'applying'" (click)="close()">{{ flow().phase === 'done' ? 'Close' : 'Cancel' }}</button>
+      </div>
+    </div>
+  }
+</section>

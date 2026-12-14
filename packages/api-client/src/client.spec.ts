@@ -538,6 +538,53 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('flashcards (Milestone 1018)', () => {
+    const T = '2026-12-14T00:00:00.000Z';
+    const scheduling = { due: T, stability: 0, difficulty: 0, elapsedDays: 0, scheduledDays: 0, learningStep: 0, reps: 0, lapses: 0, state: 'new', lastReview: null };
+    const card = { itemId: 'c1', ordinal: 0, cardKey: 'k', kind: 'basic', ...scheduling, updatedAt: T, revision: 1 };
+    const review = { id: 'r1', itemId: 'c1', ordinal: 0, kind: 'review', rating: 3, reviewedAt: T, durationMs: 0, stateBefore: scheduling, targetId: null };
+
+    it('builds the flashcard routes: method, encoded path, query and body', async () => {
+      const seen: HubRequest[] = [];
+      const bodies: unknown[] = [
+        { confirmToken: 'x', expiresAt: T, consequenceClass: ['database-write'], summary: { action: 'savesphere.cards-make', noteId: 'n1', deckId: 'd1', deckIsNew: true, items: 0, cards: 0, skipped: [], limit: 200 }, cards: [] },
+        { deckId: 'd1', noteId: 'n1', items: 0, cards: 0, skipped: 0, itemIds: [] },
+        { decks: [] },
+        { deckId: 'd1', now: T, queue: [], counts: { learning: 0, review: 0, new: 0, reviewDeferred: 0, newDeferred: 0 }, limits: { newPerDay: 20, reviewsPerDay: 200, doneNew: 0, doneReview: 0 } },
+        { review, card, duplicate: false }, { review: { ...review, id: 'u1', kind: 'undo', rating: null, stateBefore: null, targetId: 'r1' }, card, duplicate: false },
+        { confirmToken: 'x', expiresAt: T, consequenceClass: ['database-write'], summary: { action: 'savesphere.cards-reset', deckId: 'd1', itemId: null, cards: 0, reviews: 0, limit: 50000 } },
+        { cards: 0, reviews: 0, revisionId: 'r' }, { cards: 0, reviews: 0 }, { newPerDay: 20, reviewsPerDay: 200 }, { newPerDay: 10, reviewsPerDay: 200 },
+      ];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereCardsMakePreview('t', { noteId: 'n1', deckId: 'd1' });
+      await client.saveSphereCardsMakeConfirm('t', { noteId: 'n1', deckId: 'd1', confirmToken: 'x' });
+      await client.saveSphereListDecks('t');
+      await client.saveSphereDeckQueue('t', 'd 1', { limit: 5 });
+      await client.saveSphereRateCard('t', 'c1', 0, { id: 'r1', rating: 3 });
+      await client.saveSphereUndoCardReview('t', 'c1', 0, { id: 'u1' });
+      await client.saveSphereCardsResetPreview('t', { deckId: 'd1' });
+      await client.saveSphereCardsResetConfirm('t', { deckId: 'd1', confirmToken: 'x' });
+      await client.saveSphereUndoCardsReset('t', { revisionId: 'r' });
+      await client.saveSphereCardsSettings('t');
+      await client.saveSphereUpdateCardsSettings('t', { newPerDay: 10 });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['POST', '/api/v1/savesphere/cards/make/preview'],
+        ['POST', '/api/v1/savesphere/cards/make/confirm'],
+        ['GET', '/api/v1/savesphere/decks'],
+        ['GET', '/api/v1/savesphere/decks/d%201/queue?limit=5'],
+        ['POST', '/api/v1/savesphere/cards/c1/0/review'],
+        ['POST', '/api/v1/savesphere/cards/c1/0/review/undo'],
+        ['POST', '/api/v1/savesphere/cards/reset/preview'],
+        ['POST', '/api/v1/savesphere/cards/reset/confirm'],
+        ['POST', '/api/v1/savesphere/cards/reset/undo'],
+        ['GET', '/api/v1/savesphere/cards/settings'],
+        ['PUT', '/api/v1/savesphere/cards/settings'],
+      ]);
+      expect(seen[4]).toMatchObject({ body: { id: 'r1', rating: 3 }, headers: { authorization: 'Bearer t' } });
+    });
+  });
+
   describe('the journal (Milestone 1017)', () => {
     it('builds the open, entries and on-this-day routes: method, path, query and body', async () => {
       const seen: HubRequest[] = [];

@@ -27,6 +27,10 @@ export {
   REMINDER_DEFAULT_OFFSETS_MAX_COUNT, REMINDER_OFFSET_MAX_MINUTES_SETTING, isValidTimeZone, strictReminderOffsets, strictQuietHours, decodeReminderOffsets, decodeQuietHours, decodeOwnerTimeZone,
 } from './settings/reminder-settings.js';
 export type { ReminderQuietHoursSetting } from './settings/reminder-settings.js';
+export {
+  SRS_SETTINGS_NAMESPACE, SRS_NEW_PER_DAY_KEY, SRS_REVIEWS_PER_DAY_KEY, SRS_NEW_PER_DAY_DEFAULT, SRS_NEW_PER_DAY_MAX, SRS_REVIEWS_PER_DAY_DEFAULT, SRS_REVIEWS_PER_DAY_MAX,
+  strictNewPerDay, strictReviewsPerDay, decodeNewPerDay, decodeReviewsPerDay,
+} from './settings/srs-settings.js';
 export { resolveToolKeyScope } from './settings/scope-rules.js';
 export { resolveKvScope, createManifestScopeLookup } from './settings/kv-scope.js';
 export type { ManifestScopeLookup } from './settings/kv-scope.js';

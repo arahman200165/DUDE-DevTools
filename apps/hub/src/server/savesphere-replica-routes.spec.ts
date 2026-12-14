@@ -10,6 +10,7 @@ import {
 } from '@dude-devtools/contracts/hub';
 import { createNoteDoc, updateFromBase64, updateToBase64 } from '@dude-devtools/savesphere-doc';
 import { addParagraph, replica } from '../savesphere/docs/doc-test-helpers.js';
+import { buildCaptureBody } from '../savesphere/capture/capture-body.js';
 import { deleteDerivedPassages, replaceOcrPagePassages } from '../savesphere/processing/derived-passages.js';
 import { transaction } from '@dude-devtools/sqlite-store';
 import { SAVESPHERE_REPLICA_REFUSED_AUDIT_INTERVAL_MS } from './routes/savesphere-replica.js';
@@ -784,6 +785,34 @@ describe('entity bodies', () => {
     expect(res.json.items).toEqual([]);
     const plain = await entities(dev, [{ kind: 'item', id: note.id }]);
     expect(plain.json.reminders).toBeUndefined();
+  }, 60_000);
+
+  it('serves flashcard review and card-state rows from the Hub (Milestone 1018): live rows in the contract shape, the feed carries both kinds, a trashed card and an unknown id are missing, and the keys appear only when asked', async () => {
+    const dev = await confirmed();
+    const note = await ownerOk('POST', `${B}/items`, { type: 'note', title: `Cards ${nonce()}` }, 201);
+    const built = buildCaptureBody({ text: 'Q: Capital of France?\nA: Paris\n\nQ: Capital of Spain?\nA: Madrid' });
+    hub.ss!.docs.importUpdates(note.id, built!.updates, Date.now());
+    hub.ss!.docs.materializer.run(note.id);
+    const deck = await ownerOk('POST', `${B}/collections`, { name: `Deck ${nonce()}` }, 201);
+    const preview = await ownerOk('POST', `${B}/cards/make/preview`, { noteId: note.id, deckId: deck.id });
+    const made = await ownerOk('POST', `${B}/cards/make/confirm`, { noteId: note.id, deckId: deck.id, confirmToken: preview.confirmToken });
+    const [keep, hidden] = made.itemIds as [string, string];
+    const reviewId = `rv-${nonce()}`;
+    const rated = await ownerOk('POST', `${B}/cards/${keep}/0/review`, { id: reviewId, rating: 3 });
+    await ownerOk('POST', `${B}/items/${hidden}/trash`, {});
+    const feed = await dev.call('GET', `${R}/feed?afterSeq=0&limit=1000`);
+    expect(feed.status, feed.raw.body).toBe(200);
+    const kinds = new Set((feed.json.entries as Array<{ entityKind: string; entityId: string }>).filter((e) => e.entityId === reviewId || e.entityId === `${keep}:0`).map((e) => e.entityKind));
+    expect([...kinds].sort()).toEqual(['card-review', 'card-state']);
+    const res = await entities(dev, [{ kind: 'card-review', id: reviewId }, { kind: 'card-review', id: 'no-such-review' }, { kind: 'card-state', id: `${keep}:0` }, { kind: 'card-state', id: `${hidden}:0` }, { kind: 'card-state', id: 'nonsense' }]);
+    expect(res.status, res.raw.body).toBe(200);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, res.json)).toBe(true);
+    expect(res.json.cardReviews).toEqual([{ id: reviewId, itemId: keep, ordinal: 0, kind: 'review', rating: 3, reviewedAt: rated.review.reviewedAt, durationMs: 0, stateBefore: expect.objectContaining({ state: 'new' }), targetId: null }]);
+    expect(res.json.cardStates).toEqual([expect.objectContaining({ itemId: keep, ordinal: 0, kind: 'basic', state: rated.card.state, revision: rated.card.revision })]);
+    expect(res.json.missing).toEqual([{ kind: 'card-review', id: 'no-such-review' }, { kind: 'card-state', id: `${hidden}:0` }, { kind: 'card-state', id: 'nonsense' }]);
+    const plain = await entities(dev, [{ kind: 'item', id: note.id }]);
+    expect(plain.json.cardReviews).toBeUndefined();
+    expect(plain.json.cardStates).toBeUndefined();
   }, 60_000);
 
   it('limits a call to 100 references and refuses bad shapes, touching nothing', async () => {

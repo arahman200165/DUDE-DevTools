@@ -39,6 +39,7 @@ export * from './savesphere-views-routes.schema.js';
 export * from './savesphere-searches-routes.schema.js';
 export * from './savesphere-tasks-routes.schema.js';
 export * from './savesphere-reminders-routes.schema.js';
+export * from './savesphere-srs-routes.schema.js';
 export * from './savesphere-journal-routes.schema.js';
 export * from './savesphere-attachments.schema.js';
 export * from './savesphere-annotation-layer.schema.js';

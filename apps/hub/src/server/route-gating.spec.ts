@@ -32,7 +32,7 @@ const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const STRING_CANDIDATES = [
   'PARAMID', '123e4567-e89b-42d3-a456-426614174000', 'a'.repeat(43), 'a'.repeat(64), 'a'.repeat(86), '1', '0', 'AAAA-AAAA-AAAA-AAAA', 'abc-def',
-  '2026-10-27T00:00:00.000Z', 'markdown-doc:m1', 'a:b', 'a.b', 'general', 'dude-1', 'a'.repeat(20), 'a'.repeat(8), '0123456789abcdef', 'a'.repeat(16), 'a'.repeat(32), 'f'.repeat(40), 'x'.repeat(32), 'meta.1', 'user@example.com', 'https://example.com/',
+  '2026-10-27T00:00:00.000Z', '2026-10-27', 'markdown-doc:m1', 'a:b', 'a.b', 'general', 'dude-1', 'a'.repeat(20), 'a'.repeat(8), '0123456789abcdef', 'a'.repeat(16), 'a'.repeat(32), 'f'.repeat(40), 'x'.repeat(32), 'meta.1', 'user@example.com', 'https://example.com/',
 ];
 
 type JsonSchema = { type?: string; properties?: Record<string, JsonSchema>; required?: string[]; items?: JsonSchema; anyOf?: JsonSchema[]; oneOf?: JsonSchema[]; enum?: unknown[]; const?: unknown; minItems?: number; minimum?: number; default?: unknown; minLength?: number; minProperties?: number };

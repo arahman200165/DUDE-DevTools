@@ -1,0 +1,72 @@
+<section class="space-y-2 rounded-sm border border-warning bg-panel p-2 text-ui" aria-labelledby="reset-cards-title" data-testid="savesphere-reset-panel" [attr.aria-busy]="working()">
+  <h3 id="reset-cards-title" #heading tabindex="-1" class="flex items-center gap-1.5 text-ui font-semibold text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">
+    <app-status-glyph kind="warning" />
+    <span>Reset scheduling for <span data-testid="savesphere-reset-deck">{{ deckName() }}</span></span>
+  </h3>
+  <p class="text-ui-xs text-text-muted">{{ explain }}</p>
+
+  <div role="status" aria-live="polite" data-testid="savesphere-reset-status">
+    @switch (flow().phase) {
+      @case ('previewing') {
+        <p class="text-text-muted">Checking what would change. Nothing is reset yet…</p>
+      }
+      @case ('applying') {
+        <p class="text-text-muted">Resetting…</p>
+      }
+    }
+    @if (resultText() !== '') {
+      <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-reset-result"><app-status-glyph class="mt-0.5" kind="success" /><span>{{ resultText() }}</span></p>
+    }
+    @if (undoneText() !== '') {
+      <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-reset-undone"><app-status-glyph class="mt-0.5" kind="success" /><span>{{ undoneText() }}</span></p>
+    }
+  </div>
+
+  @if (flow().error; as message) {
+    <p class="flex items-start gap-1.5 text-error" role="alert" data-testid="savesphere-reset-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+  @if (undoError(); as message) {
+    <p class="flex items-start gap-1.5 text-error" role="alert" data-testid="savesphere-reset-undo-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  @if (preview() && (flow().phase === 'ready' || flow().phase === 'applying')) {
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="savesphere-reset-rows">
+      @for (row of rows(); track row.label) {
+        <dt class="text-text-muted">{{ row.label }}</dt>
+        <dd class="text-text">{{ row.value }}</dd>
+      }
+    </dl>
+    @if (empty()) {
+      <p class="text-ui-xs text-text-muted" data-testid="savesphere-reset-empty">No card of this deck has been reviewed, so there is nothing to reset.</p>
+    }
+    @if (view().expiryText; as text) {
+      <p class="text-ui-xs" [class]="view().expired ? 'text-error' : 'text-text-muted'" data-testid="savesphere-reset-expiry">{{ text }}</p>
+    }
+  }
+
+  <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+    @if (flow().phase === 'idle' || flow().phase === 'failed' || flow().phase === 'previewing') {
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-reset-preview" [disabled]="working()" (click)="previewNow()">
+        {{ flow().phase === 'previewing' ? 'Checking…' : flow().phase === 'failed' ? 'Preview again' : 'Preview reset' }}
+      </button>
+    }
+    @if (flow().phase === 'ready' || flow().phase === 'applying') {
+      @if (!empty()) {
+        <button
+          type="button"
+          class="rounded-sm border border-warning px-2 py-1 text-ui font-semibold text-warning hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+          data-testid="savesphere-reset-confirm"
+          [disabled]="!view().confirmEnabled"
+          (click)="confirm()"
+        >{{ flow().phase === 'applying' ? 'Resetting…' : 'Reset ' + preview()!.summary.cards + ' cards' }}</button>
+      }
+      @if (view().expired) {
+        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-reset-preview-again" (click)="previewNow()">Preview again</button>
+      }
+    }
+    @if (outcome() && outcome()!.undone === null) {
+      <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-reset-undo" (click)="undo()">Undo reset</button>
+    }
+    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-reset-close" [disabled]="flow().phase === 'applying'" (click)="close()">{{ flow().phase === 'done' ? 'Close' : 'Cancel' }}</button>
+  </div>
+</section>

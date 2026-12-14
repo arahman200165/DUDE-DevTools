@@ -189,6 +189,16 @@
               }
             }
 
+            @if (hubWeb && item.trashedAt === null && (item.type === 'note' || item.type === 'journal')) {
+              @defer (on immediate) {
+                <app-savesphere-make-cards-panel [itemId]="item.id" [editable]="store.detailEditable()" [openToken]="cardsToken()" />
+              } @placeholder {
+                <p class="text-ui-xs text-text-muted" role="status">Loading flashcards…</p>
+              } @error {
+                <p class="text-ui-xs text-error" role="alert">The flashcards section could not be loaded. Reload the page and try again.</p>
+              }
+            }
+
             <section aria-labelledby="savesphere-tags-heading">
               <h2 id="savesphere-tags-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Tags</h2>
               <app-savesphere-tag-input class="mt-1 block" [tags]="item.tags" [known]="store.tags()" [disabled]="!store.detailEditable()" (tagsChange)="setTags($event)" />

@@ -1,0 +1,128 @@
+<ng-template #side let-lines>
+  <div class="space-y-1 text-ui text-text">
+    @for (line of lines; track $index) {
+      @if (line.blank) {
+        <div class="h-1.5" aria-hidden="true"></div>
+      } @else {
+        <p class="break-words">@for (run of line.runs; track $index) {<span [class]="runClass(run)">{{ run.text }}</span>}</p>
+      }
+    }
+  </div>
+</ng-template>
+
+<section class="flex h-full flex-col" aria-labelledby="savesphere-review-title" data-testid="savesphere-review-page">
+  <header class="border-b-2 border-border px-3 py-2">
+    <a routerLink="/savesphere" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">&larr; All items</a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 id="savesphere-review-title" class="text-sm font-semibold tracking-wide text-text" data-testid="savesphere-review-heading">{{ deckId() === null ? 'Review flashcards' : deckName() ?? 'Review' }}</h1>
+      @if (deckId() !== null) {
+        <div class="flex flex-wrap items-center gap-2">
+          @if (limits(); as text) {
+            <span class="text-ui-xs text-text-muted" data-testid="savesphere-review-limits">{{ text.newText }} &middot; {{ text.reviewText }}</span>
+          }
+          <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-undo" [disabled]="!store.canUndo()" aria-keyshortcuts="U Control+Z" (click)="run({ kind: 'undo' })">Undo (U)</button>
+          <a routerLink="/savesphere/review" class="dude-chip dude-chip-off" data-testid="savesphere-review-leave" aria-keyshortcuts="Escape">Leave (Esc)</a>
+        </div>
+      }
+    </div>
+  </header>
+
+  <p class="sr-only" role="status" aria-live="polite" data-testid="savesphere-review-live">{{ announcement() }}</p>
+
+  <div class="min-h-0 flex-1 overflow-y-auto p-3">
+    @if (!store.available) {
+      <p class="flex items-start gap-1.5 text-ui text-text-muted" role="status" data-testid="savesphere-review-needs-hub"><app-status-glyph class="mt-0.5" kind="info" /><span>{{ needsHub }}</span></p>
+    } @else if (deckId() === null) {
+      <!-- The deck picker -->
+      @if (store.decksError(); as error) {
+        <app-savesphere-notice [error]="error" (retry)="store.loadDecks()" />
+      } @else if (store.decksStatus() === 'loading' && store.decks().length === 0) {
+        <p class="text-ui text-text-muted" role="status">Loading decks…</p>
+      } @else {
+        <ul class="flex flex-col gap-1.5" aria-label="Decks" data-testid="savesphere-review-decks">
+          @for (row of deckRows(); track row.deck.id) {
+            <li class="rounded-sm border border-border bg-panel px-2 py-1.5" data-testid="savesphere-review-deck">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="truncate text-ui font-semibold text-text">{{ row.deck.name }}</p>
+                  <p class="text-ui-xs text-text-muted">{{ row.counts }}</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <a [routerLink]="['/savesphere/review', row.deck.id]" class="dude-chip dude-chip-on" data-testid="savesphere-review-start" [attr.aria-label]="'Review ' + row.deck.name + ', ' + row.deck.queue + ' cards today'">Review ({{ row.deck.queue }})</a>
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-reset" [attr.aria-expanded]="resetFor() === row.deck.id" (click)="toggleReset(row.deck.id)">Reset scheduling…</button>
+                </div>
+              </div>
+              @if (resetFor() === row.deck.id) {
+                <div class="mt-1.5"><app-savesphere-reset-cards-panel [deckId]="row.deck.id" [deckName]="row.deck.name" (closed)="resetFor.set(null)" /></div>
+              }
+            </li>
+          } @empty {
+            <li class="text-ui text-text-muted" data-testid="savesphere-review-no-decks">No decks yet. Open a note and choose “Make flashcards…” to make cards from its Q:/A: lines or {{ clozeExample }} deletions.</li>
+          }
+        </ul>
+      }
+
+      <form class="mt-3 flex flex-wrap items-end gap-2" aria-label="Daily limits" data-testid="savesphere-review-settings" (submit)="$event.preventDefault(); saveSettings()">
+        <label class="flex flex-col text-ui-xs text-text-muted">New cards per day<input type="number" min="0" max="1000" class="dude-input w-24" [value]="newDraft()" data-testid="savesphere-review-new-per-day" (input)="newDraft.set(value($event))" /></label>
+        <label class="flex flex-col text-ui-xs text-text-muted">Reviews per day<input type="number" min="0" max="9999" class="dude-input w-24" [value]="reviewsDraft()" data-testid="savesphere-review-reviews-per-day" (input)="reviewsDraft.set(value($event))" /></label>
+        <button type="submit" class="dude-chip dude-chip-on" data-testid="savesphere-review-save-settings">Save limits</button>
+        @if (settingsMessage(); as message) {
+          <span class="text-ui-xs" [class]="message.ok ? 'text-text-muted' : 'text-error'" role="status" data-testid="savesphere-review-settings-message">{{ message.text }}</span>
+        }
+      </form>
+    } @else {
+      <!-- A session -->
+      @if (store.status() === 'loading') {
+        <p class="text-ui text-text-muted" role="status" data-testid="savesphere-review-loading">Loading today's cards…</p>
+      } @else if (store.status() === 'error' && store.error(); as error) {
+        <app-savesphere-notice [error]="error" (retry)="store.retry()" />
+      } @else if (store.status() === 'ready') {
+        @if (store.notice(); as notice) {
+          <p class="mb-2 flex items-start gap-1.5 text-ui text-error" role="alert" data-testid="savesphere-review-notice"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ notice }}</span> <button type="button" class="dude-chip dude-chip-off" (click)="store.dismissNotice()">Dismiss</button></p>
+        }
+        @if (view(); as current) {
+          <p class="mb-1 flex flex-wrap items-center justify-between gap-2 text-ui-xs text-text-muted" data-testid="savesphere-review-progress">
+            <span>Card {{ store.position() }} of {{ store.total() }} &middot; {{ current.kindLabel }}</span>
+            <span>{{ store.remaining().new }} new &middot; {{ store.remaining().learning }} learning &middot; {{ store.remaining().review }} due</span>
+          </p>
+          <div #cardRegion tabindex="-1" class="rounded-sm border border-border bg-panel p-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" aria-label="Flashcard" data-testid="savesphere-review-card">
+            <div data-testid="savesphere-review-question">
+              <h2 class="mb-1 text-ui-xs font-semibold uppercase tracking-wider text-text-muted">Question</h2>
+              <ng-container [ngTemplateOutlet]="side" [ngTemplateOutletContext]="{ $implicit: current.question }" />
+            </div>
+            @if (store.answerShown()) {
+              <div class="mt-3 border-t border-border pt-2" data-testid="savesphere-review-answer">
+                <h2 class="mb-1 text-ui-xs font-semibold uppercase tracking-wider text-text-muted">Answer</h2>
+                <ng-container [ngTemplateOutlet]="side" [ngTemplateOutletContext]="{ $implicit: current.answer }" />
+              </div>
+            }
+          </div>
+          @if (!store.answerShown()) {
+            <div class="mt-2"><button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-review-show" aria-keyshortcuts="Space Enter" (click)="run({ kind: 'show' })">Show answer (Space)</button></div>
+          } @else {
+            <div class="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="group" aria-label="How well did you remember it?" data-testid="savesphere-review-ratings">
+              @for (button of current.buttons; track button.rating) {
+                <button type="button" class="dude-chip dude-chip-off flex flex-col items-center" [attr.data-rating]="button.rating" [attr.aria-keyshortcuts]="button.key" [attr.title]="button.hint" (click)="run({ kind: 'rate', rating: button.rating })">
+                  <span class="font-semibold">{{ button.name }} ({{ button.key }})</span>
+                  <span class="text-ui-xs text-text-muted">{{ button.interval }}</span>
+                </button>
+              }
+            </div>
+          }
+        } @else {
+          <div class="rounded-sm border border-border bg-panel p-3" data-testid="savesphere-review-done">
+            <h2 class="flex items-center gap-1.5 text-ui font-semibold text-text"><app-status-glyph kind="success" /><span>Review finished</span></h2>
+            <p class="mt-1 text-ui text-text" data-testid="savesphere-review-summary">{{ summary() }}</p>
+            @if (store.limits(); as limits) {
+              <p class="mt-0.5 text-ui-xs text-text-muted">{{ limits.doneNew }} of {{ limits.newPerDay }} new cards and {{ limits.doneReview }} of {{ limits.reviewsPerDay }} reviews done today.</p>
+            }
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-more" (click)="store.studyMore()">Check for more</button>
+              <a routerLink="/savesphere/review" class="dude-chip dude-chip-on" data-testid="savesphere-review-decks-link">Back to decks</a>
+            </div>
+          </div>
+        }
+      }
+    }
+  </div>
+</section>

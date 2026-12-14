@@ -37,6 +37,7 @@
         <button type="button" class="dude-chip" [class]="quickAddOpen() ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-open-quick-add" [attr.aria-expanded]="quickAddOpen()" (click)="quickAddOpen.set(!quickAddOpen())">New task…</button>
         <a routerLink="/savesphere/agenda" class="dude-chip dude-chip-off" data-testid="savesphere-open-agenda">Agenda</a>
         <a routerLink="/savesphere/journal" class="dude-chip dude-chip-off" data-testid="savesphere-open-journal">Today's journal</a>
+        <a routerLink="/savesphere/review" class="dude-chip dude-chip-off" data-testid="savesphere-open-review">Review</a>
       </div>
       @if (quickAddOpen()) {
         <div class="mt-1.5">
