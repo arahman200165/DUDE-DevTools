@@ -17,9 +17,11 @@ import { iso } from './context.js';
  * (a soft delete is an upsert with `deleted_at` set; a purge is a `delete` with a tombstone; a seeded built-in `item_types` row is never written until the owner edits it). `item-property` is FIELD-LEVEL: its id is
  * `pairKey(itemId, propertyId)` (the first colon splits it: an item id has none, a built-in property id has), its `revision` the value's own, an `upsert` means "read this one value again" and a `delete` (with a tombstone,
  * add-wins) means the value was cleared. A computed value (a formula or a rollup) is never in the feed, and a vault id never writes a structure row.
+ * A `task-completion` row (32-SS5, Milestone 1015, PD-247) is an upsert of one append-only completion log row (`revision` always 1); a `delete` (with a tombstone, add-wins) means an undo withdrew it. A prune to the
+ * newest 1,000 rows per task writes no row (a replica prunes by the same rule). Never written for a vault id.
  */
 export const FEED_ENTITY_KINDS = [
-  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property',
+  'item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion',
 ] as const;
 export type FeedEntityKind = (typeof FEED_ENTITY_KINDS)[number];
 export type FeedOp = 'upsert' | 'delete';

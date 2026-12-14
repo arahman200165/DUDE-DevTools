@@ -278,6 +278,33 @@ export const savedSearchCodec: EntityCodec<SavedSearchEntity> = {
   encode: (search) => ({ ...search }),
 };
 
+/**
+ * One task completion log row (32-SS5, Milestone 1015, PD-247): the append-only record of a completion, `task_completions` on the Hub (migration 0031), the change feed kind `task-completion`. It has no revision and
+ * no soft delete: a row never changes, an undo withdraws it (a feed `delete`) and the log merges as a union by `id`, pruned to the newest 1,000 per task. Its id is a writer-minted id of at most 128 characters.
+ */
+export interface TaskCompletionEntity {
+  readonly id: string;
+  readonly taskId: string;
+  readonly completedAt: string;
+  readonly satisfiedDue: string | null;
+}
+
+export const taskCompletionCodec: EntityCodec<TaskCompletionEntity> = {
+  entityType: 'savesphere-task-completion',
+  schemaVersion: 1,
+  scope: 'environment',
+  sensitivity: 'sensitive',
+  journaled: false,
+  idOf: (completion) => completion.id,
+  decode(raw) {
+    if (!isRecord(raw)) return null;
+    const due = raw['satisfiedDue'] === null || raw['satisfiedDue'] === undefined ? null : raw['satisfiedDue'];
+    if (!isId(raw['id']) || !isId(raw['taskId']) || !isInstant(raw['completedAt']) || (due !== null && !isInstant(due))) return null;
+    return { id: raw['id'], taskId: raw['taskId'], completedAt: raw['completedAt'], satisfiedDue: due };
+  },
+  encode: (completion) => ({ ...completion }),
+};
+
 /** Every structure codec by entity type. Deliberately NOT merged into `ENTITY_CODECS` (see the file comment). */
 export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<any>>> = {
   [itemTypeCodec.entityType]: itemTypeCodec,
@@ -285,4 +312,5 @@ export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<an
   [itemPropertyCodec.entityType]: itemPropertyCodec,
   [viewCodec.entityType]: viewCodec,
   [savedSearchCodec.entityType]: savedSearchCodec,
+  [taskCompletionCodec.entityType]: taskCompletionCodec,
 };

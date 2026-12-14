@@ -100,7 +100,8 @@ export interface ReplicaEntities {
 export interface ReplicaFeedEntry {
   seq: number;
   // The 32-SS5 structure kinds (Milestone 1006) are applied by `replica-structure.ts` (replica version 5).
-  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property';
+  // `task-completion` (32-SS5, Milestone 1015) is served by the Hub; the replica storage for the completion log is Milestone 1021, until then a row of this kind is read past and ignored.
+  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion';
   entityId: string;
   op: 'upsert' | 'delete';
   revision: number;

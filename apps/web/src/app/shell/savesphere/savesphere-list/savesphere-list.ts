@@ -27,6 +27,7 @@ import { SaveSphereSearchRun } from '../searches/savesphere-search-run/savespher
 import { SaveSphereSearchesPanel } from '../searches/savesphere-searches-panel/savesphere-searches-panel';
 import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-views-page';
+import { SaveSphereQuickAdd } from '../tasks/savesphere-quick-add/savesphere-quick-add';
 
 /**
  * `/savesphere` -- the SaveSphere list (shell exception #15, `shell/AGENTS.md`): the library, archived and trash views, the filter bar (type, tag, collection,
@@ -37,7 +38,7 @@ import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-v
  */
 @Component({
   selector: 'app-savesphere-list',
-  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch],
+  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch, SaveSphereQuickAdd],
   templateUrl: './savesphere-list.html',
 })
 export class SaveSphereList {
@@ -53,6 +54,8 @@ export class SaveSphereList {
   protected readonly views = SAVESPHERE_VIEWS;
   protected readonly filterCount = computed(() => activeFilterCount(this.store.filters()));
   protected readonly creating = signal(false);
+  /** Quick add of a task (32-SS5, Milestone 1015) opens under the capture box; it is a deferred, lazy chunk. */
+  protected readonly quickAddOpen = signal(false);
   /** The Types page (32-SS5, Milestone 1009) replaces the list while open; it is a deferred, lazy chunk. */
   protected readonly typesOpen = signal(false);
   /** The Views workspace (32-SS5, Milestone 1011) replaces the list while open; it is a deferred, lazy chunk. */

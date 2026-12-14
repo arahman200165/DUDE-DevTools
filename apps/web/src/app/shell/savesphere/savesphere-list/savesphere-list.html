@@ -33,6 +33,21 @@
     </div>
     @if (canCapture) {
       <div class="mt-1.5" data-testid="savesphere-list-capture"><app-capture-box /></div>
+      <div class="mt-1 flex flex-wrap items-center gap-2">
+        <button type="button" class="dude-chip" [class]="quickAddOpen() ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-open-quick-add" [attr.aria-expanded]="quickAddOpen()" (click)="quickAddOpen.set(!quickAddOpen())">New task…</button>
+        <a routerLink="/savesphere/agenda" class="dude-chip dude-chip-off" data-testid="savesphere-open-agenda">Agenda</a>
+      </div>
+      @if (quickAddOpen()) {
+        <div class="mt-1.5">
+          @defer (on immediate) {
+            <app-savesphere-quick-add (closed)="quickAddOpen.set(false)" />
+          } @loading {
+            <p class="text-ui text-text-muted" role="status">Loading…</p>
+          } @error {
+            <p class="text-ui text-error" role="alert">Quick add could not be loaded. Reload the page and try again.</p>
+          }
+        </div>
+      }
     }
     <app-disclosure class="mt-0.5 block" label="About SaveSphere" summary="stored on your Hub">
       <p class="text-ui-xs text-text-muted">

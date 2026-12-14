@@ -741,6 +741,28 @@ describe('entity bodies', () => {
     expect(rows<{ type: string }>('SELECT DISTINCT type FROM items').every((r) => ['note', 'file', 'bookmark', 'canvas'].includes(r.type))).toBe(true);
   });
 
+  it('serves task-completion rows from the Hub (Milestone 1015): a live row in the contract shape, a withdrawn, a foreign and an unknown id as missing, and the key only when asked', async () => {
+    const dev = await confirmed();
+    const task = await ownerOk('POST', `${B}/items`, { type: 'task', title: `Task ${nonce()}` }, 201);
+    const done = await ownerOk('POST', `${B}/tasks/${task.id}/complete`, { id: `c-${nonce()}` });
+    const withdrawn = await ownerOk('POST', `${B}/tasks/${task.id}/complete/undo`, { revisionId: done.revisionId });
+    expect(withdrawn.removedCompletionId).toBe(done.completion.id);
+    const second = await ownerOk('POST', `${B}/tasks/${task.id}/complete`, { id: `d-${nonce()}` });
+    const feed = await dev.call('GET', `${R}/feed?afterSeq=0&limit=1000`);
+    expect(feed.status, feed.raw.body).toBe(200);
+    const kinds = (feed.json.entries as Array<{ entityKind: string; entityId: string; op: string }>).filter((e) => e.entityKind === 'task-completion' && [done.completion.id, second.completion.id].includes(e.entityId));
+    expect(kinds.map((e) => `${e.entityId === done.completion.id ? 'first' : 'second'}:${e.op}`)).toEqual(['first:upsert', 'first:delete', 'second:upsert']);
+    const res = await entities(dev, [{ kind: 'task-completion', id: second.completion.id }, { kind: 'task-completion', id: done.completion.id }, { kind: 'task-completion', id: 'no-such-completion' }]);
+    expect(res.status, res.raw.body).toBe(200);
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, res.json)).toBe(true);
+    expect(res.json.taskCompletions).toEqual([{ id: second.completion.id, taskId: task.id, completedAt: second.completion.completedAt, satisfiedDue: null }]);
+    expect(res.json.missing).toEqual([{ kind: 'task-completion', id: done.completion.id }, { kind: 'task-completion', id: 'no-such-completion' }]);
+    expect(res.json.items).toEqual([]);
+    const plain = await entities(dev, [{ kind: 'item', id: task.id }]);
+    expect(plain.json.taskCompletions).toBeUndefined();
+    expect(plain.json.items.map((i: any) => i.id)).toEqual([task.id]);
+  }, 60_000);
+
   it('limits a call to 100 references and refuses bad shapes, touching nothing', async () => {
     const dev = await confirmed();
     const note = await newNote('Limits');

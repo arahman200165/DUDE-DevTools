@@ -1,0 +1,76 @@
+<form class="flex flex-col gap-1" aria-label="Add a task" data-testid="savesphere-quick-add" (submit)="$event.preventDefault(); submit()">
+  <div class="flex items-center gap-1.5">
+    <label [for]="id" class="sr-only">New task: type a title, with a date, a time, a priority or a repeat if you like</label>
+    <input
+      #field
+      [id]="id"
+      type="text"
+      class="dude-input min-w-0 flex-1"
+      placeholder="New task, for example: pay rent friday 9am !high"
+      autocomplete="off"
+      spellcheck="true"
+      [value]="text()"
+      [attr.maxlength]="max + 100"
+      [attr.aria-describedby]="id + '-preview'"
+      data-testid="savesphere-quick-add-input"
+      (input)="onInput($event)"
+      (keydown)="onKeydown($event)"
+    />
+    <button
+      type="submit"
+      class="shrink-0 rounded-sm bg-accent px-2 py-1 text-ui font-semibold text-on-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-60"
+      data-testid="savesphere-quick-add-save"
+      [disabled]="saving() || !preview().canSave"
+    >{{ saving() ? 'Adding…' : 'Add task' }}</button>
+    <button type="button" class="dude-chip dude-chip-off shrink-0" (click)="closed.emit()">Close</button>
+  </div>
+
+  <div [id]="id + '-preview'" role="group" aria-label="How this will be saved" class="min-h-5 text-ui-xs" data-testid="savesphere-quick-add-preview">
+    @if (text().trim() !== '') {
+      @let current = preview();
+      @if (current.canSave) {
+        <p class="text-text">
+          <span class="text-text-muted">Task:</span> <strong class="font-semibold" data-testid="savesphere-quick-add-title">{{ current.title }}</strong>
+        </p>
+        <ul class="mt-0.5 flex flex-wrap items-center gap-1" aria-label="Understood from the line">
+          @for (chip of current.chips; track chip.kind) {
+            <li class="rounded-sm border border-border px-1 text-text" [attr.data-chip]="chip.kind">{{ chip.label }}</li>
+          }
+          @if (current.chips.length === 0) {
+            <li class="text-text-muted">No date, priority or repeat found.</li>
+          }
+        </ul>
+        <p class="mt-0.5 text-text-muted" aria-hidden="true">
+          @for (segment of segments(); track $index) {
+            @if (segment.kind === null) {
+              <span>{{ segment.text }}</span>
+            } @else {
+              <mark class="rounded-sm border border-accent bg-transparent px-0.5 text-text">{{ segment.text }}</mark>
+            }
+          }
+        </p>
+        @if (current.recurrenceNotice; as notice) {
+          <p class="text-text-muted" data-testid="savesphere-quick-add-recurrence">{{ notice }}</p>
+        }
+      } @else if (current.problem; as problem) {
+        <p class="flex items-start gap-1 text-text"><app-status-glyph class="mt-0.5" kind="warning" />{{ problem }}</p>
+      }
+    } @else {
+      <p class="text-text-muted">Enter adds the task. Try “tomorrow 5pm”, “next friday”, “in 3 days”, “!high”, or “every monday”.</p>
+    }
+  </div>
+
+  <div role="status" aria-live="polite" class="min-h-4 text-ui-xs">
+    @if (added(); as task) {
+      <span class="inline-flex flex-wrap items-center gap-1 text-text" data-testid="savesphere-quick-add-added">
+        <app-status-glyph kind="success" />Added “{{ task.title }}”.
+        <a [routerLink]="['/savesphere', task.id]" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">Open</a>
+      </span>
+    }
+    @if (store.notice(); as notice) {
+      @if (notice.kind === 'error') {
+        <span class="text-error" role="alert">{{ notice.text }}</span>
+      }
+    }
+  </div>
+</form>

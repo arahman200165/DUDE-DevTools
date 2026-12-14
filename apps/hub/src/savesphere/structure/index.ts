@@ -15,6 +15,8 @@ import { createSavedSearchesService } from './saved-searches-service.js';
 import type { SavedSearchesService } from './saved-searches-service.js';
 import { createSmartCollectionsService } from './smart-collections-service.js';
 import type { SmartCollectionsService } from './smart-collections-service.js';
+import { createTasksService } from './tasks-service.js';
+import type { TasksService, TasksServiceHooks } from './tasks-service.js';
 import { createTypesService } from './types-service.js';
 import type { TypesService } from './types-service.js';
 import { createViewsService } from './views-service.js';
@@ -32,6 +34,7 @@ export * from './query-service.js';
 export * from './types-service.js';
 export * from './saved-searches-service.js';
 export * from './smart-collections-service.js';
+export * from './tasks-service.js';
 export * from './views-service.js';
 
 /**
@@ -48,6 +51,8 @@ export interface StructureServices {
   savedSearches: SavedSearchesService;
   /** Smart collections and the freeze (Milestone 1013, PD-246). */
   smartCollections: SmartCollectionsService;
+  /** Task completion, its undo, the append-only completion log and the task count (Milestone 1015, PD-247). */
+  tasks: TasksService;
   /** Query evaluation: a stored view, a saved search and an ad hoc query (Milestones 1011, 1013). */
   queries: QueryService;
   /** The Hub's materialized computed columns (Milestone 1011, PD-245): the schema state, the maintenance walk, the backfill. */
@@ -56,7 +61,7 @@ export interface StructureServices {
   bindPromotion(queue: (typeId: string) => void): void;
 }
 
-export function createStructureServices(ctx: SaveSphereContext, deps: { items: ItemsService; collections?: CollectionsService }): StructureServices {
+export function createStructureServices(ctx: SaveSphereContext, deps: { items: ItemsService; collections?: CollectionsService; tasks?: TasksServiceHooks }): StructureServices {
   let promote: ((typeId: string) => void) | undefined;
   seedBuiltinProperties(ctx);
   const computed = createComputedColumns(ctx);
@@ -66,9 +71,10 @@ export function createStructureServices(ctx: SaveSphereContext, deps: { items: I
     afterChange: () => { computed.reconcile(); },
   });
   const itemProperties = createItemPropertiesService(ctx, { afterWrite: () => { computed.flush(); } });
+  const tasks = createTasksService(ctx, { itemProperties }, deps.tasks);
   const views = createViewsService(ctx, { computed });
   const savedSearches = createSavedSearchesService(ctx, { computed });
   const queries = createQueryService(ctx, { items: deps.items, computed, views, savedSearches });
   const smartCollections = createSmartCollectionsService(ctx, { collections: deps.collections ?? createCollectionsService(ctx), savedSearches, queries, computed });
-  return { types, properties, itemProperties, views, savedSearches, smartCollections, queries, computed, bindPromotion: (queue) => { promote = queue; } };
+  return { types, properties, itemProperties, views, savedSearches, smartCollections, tasks, queries, computed, bindPromotion: (queue) => { promote = queue; } };
 }

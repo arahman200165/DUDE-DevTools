@@ -195,6 +195,12 @@
       </div>
     }
 
+    @if (canConvertTasks) {
+      @defer (on idle) {
+        <app-savesphere-convert-task [editor]="taskEditor()" [noteId]="itemId()" [editable]="editable()" />
+      }
+    }
+
     @if (linkOpen()) {
       <form class="flex flex-wrap items-center gap-1" data-testid="savesphere-link-form" (submit)="$event.preventDefault(); applyLink()" (keydown.escape)="closeLink()">
         <label for="savesphere-link-input" class="sr-only">Link address</label>

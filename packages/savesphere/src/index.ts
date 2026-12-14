@@ -34,3 +34,6 @@ export * from './query-model.js';
 export * from './query-validate.js';
 export * from './query-eval.js';
 export * from './query-sql.js';
+export * from './task.js';
+export * from './quick-add.js';
+export * from './task-checklist.js';

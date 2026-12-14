@@ -91,6 +91,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereCapturePage', () => import('../../shell/savesphere/savesphere-capture-page/savesphere-capture-page').then((m) => m.SaveSphereCapturePage)),
       },
+      // The Agenda (32-SS5, Milestone 1015, PD-247): lazy, Hub web only (it needs the tasks port); declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/agenda',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereAgendaPage', () => import('../../shell/savesphere/tasks/savesphere-agenda-page/savesphere-agenda-page').then((m) => m.SaveSphereAgendaPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

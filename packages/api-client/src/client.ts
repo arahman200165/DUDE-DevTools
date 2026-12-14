@@ -35,6 +35,8 @@ import {
   HUB_SAVESPHERE_SAVED_SEARCHES_PATH, HUB_SAVESPHERE_SAVED_SEARCHES_REORDER_PATH, saveSphereSavedSearchPath, saveSphereSavedSearchEvaluatePath, saveSphereSavedSearchSmartCollectionPath, saveSphereCollectionMembersPath,
   saveSphereCollectionFreezePreviewPath, saveSphereCollectionFreezeConfirmPath, saveSphereCollectionFreezeUndoPath, SaveSphereSavedSearch, SaveSphereSavedSearchesResponse, SaveSphereSmartCollection,
   SaveSphereSmartCollectionFreezePreview, SaveSphereSmartCollectionFreezeResponse, SaveSphereSmartCollectionFreezeUndoResponse,
+  HUB_SAVESPHERE_TASKS_SUMMARY_PATH, saveSphereTaskCompletePath, saveSphereTaskCompleteUndoPath, saveSphereTaskCompletionsPath, SaveSphereTaskCompleteResponse, SaveSphereTaskCompleteUndoResponse,
+  SaveSphereTaskCompletionsResponse, SaveSphereTasksSummary,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -66,7 +68,7 @@ import type {
   SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
   SaveSphereViewCreateRequest, SaveSphereViewUpdateRequest, SaveSphereViewReorderRequest, SaveSphereViewEvaluateRequest, SaveSphereQueryRequest,
   SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
-  SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest,
+  SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -535,6 +537,16 @@ export interface HubClient {
   saveSphereFreezeCollectionPreview(auth: Bearer, collectionId: string): Promise<SaveSphereSmartCollectionFreezePreview>;
   saveSphereFreezeCollection(auth: Bearer, collectionId: string, body: SaveSphereSmartCollectionFreezeRequest): Promise<SaveSphereSmartCollectionFreezeResponse>;
   saveSphereUndoFreezeCollection(auth: Bearer, collectionId: string, body: SaveSphereSmartCollectionFreezeUndoRequest): Promise<SaveSphereSmartCollectionFreezeUndoResponse>;
+  /**
+   * Tasks (32-SS5, Milestone 1015, PD-247; owner only, no step-up; audited `savesphere.task-completed` and `savesphere.task-completion-undone`, ids and counts only). `saveSphereCompleteTask` completes the task now
+   * (a non-recurring task becomes `done`; an optional writer-minted `id` makes a replay harmless: `replayed: true`) and answers the task state, the completion log row and the `revisionId` to undo it; 404 for an unknown,
+   * trashed or vault id, 400 for an item that is not a task or one that is already done. `saveSphereUndoTaskCompletion` (the `revisionId` or the `completionId`) restores what the completion replaced; 409 `stale-plan`
+   * once the task changed. `saveSphereListTaskCompletions` is the log, newest first, one page (`nextCursor`). `saveSphereTasksSummary` counts live tasks against the 20,000-task soft limit.
+   */
+  saveSphereCompleteTask(auth: Bearer, taskId: string, body?: SaveSphereTaskCompleteRequest): Promise<SaveSphereTaskCompleteResponse>;
+  saveSphereUndoTaskCompletion(auth: Bearer, taskId: string, body: SaveSphereTaskCompleteUndoRequest): Promise<SaveSphereTaskCompleteUndoResponse>;
+  saveSphereListTaskCompletions(auth: Bearer, taskId: string, options?: { limit?: number; cursor?: string }): Promise<SaveSphereTaskCompletionsResponse>;
+  saveSphereTasksSummary(auth: Bearer): Promise<SaveSphereTasksSummary>;
   /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
@@ -1029,6 +1041,10 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereFreezeCollectionPreview: (auth, collectionId) => call(SaveSphereSmartCollectionFreezePreview, { method: 'POST', path: saveSphereCollectionFreezePreviewPath(collectionId), body: {} }, auth),
     saveSphereFreezeCollection: (auth, collectionId, body) => call(SaveSphereSmartCollectionFreezeResponse, { method: 'POST', path: saveSphereCollectionFreezeConfirmPath(collectionId), body }, auth),
     saveSphereUndoFreezeCollection: (auth, collectionId, body) => call(SaveSphereSmartCollectionFreezeUndoResponse, { method: 'POST', path: saveSphereCollectionFreezeUndoPath(collectionId), body }, auth),
+    saveSphereCompleteTask: (auth, taskId, body) => call(SaveSphereTaskCompleteResponse, { method: 'POST', path: saveSphereTaskCompletePath(taskId), body: body ?? {} }, auth),
+    saveSphereUndoTaskCompletion: (auth, taskId, body) => call(SaveSphereTaskCompleteUndoResponse, { method: 'POST', path: saveSphereTaskCompleteUndoPath(taskId), body }, auth),
+    saveSphereListTaskCompletions: (auth, taskId, options) => call(SaveSphereTaskCompletionsResponse, { method: 'GET', path: `${saveSphereTaskCompletionsPath(taskId)}${queryOf({ limit: options?.limit, cursor: options?.cursor })}` }, auth),
+    saveSphereTasksSummary: (auth) => call(SaveSphereTasksSummary, { method: 'GET', path: HUB_SAVESPHERE_TASKS_SUMMARY_PATH }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

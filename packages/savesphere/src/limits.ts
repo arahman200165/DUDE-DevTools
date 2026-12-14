@@ -87,3 +87,12 @@ export const QUERY_OPERAND_TEXT_MAX_LENGTH = 200;
 export const QUERY_CANDIDATE_SCAN_MAX = 5000;
 /** Days a relative date condition can look ahead or back. */
 export const QUERY_RELATIVE_DAYS_MAX = 3650;
+
+/**
+ * Task limits (32-SS5, Milestone 1015, PD-247). The task count is a SOFT limit: the Hub shows a banner past it and keeps accepting writes. The completion log is pruned to the newest entries per task.
+ */
+export const TASKS_SOFT_LIMIT = 20000;
+/** Completion log records kept per task (the newest by `completedAt`, then ID). */
+export const TASK_COMPLETION_LOG_LIMIT = 1000;
+/** Characters of a quick-add phrase that are parsed; the rest is dropped (the capture box shows the same ceiling). */
+export const QUICK_ADD_MAX_LENGTH = 500;

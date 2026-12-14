@@ -133,6 +133,11 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereFreezeCollectionPreview: ['t', ID],
   saveSphereFreezeCollection: ['t', ID, { confirmToken: 'x' }],
   saveSphereUndoFreezeCollection: ['t', ID, { revisionId: 'x' }],
+  // 32-SS5 (Milestone 1015): tasks, their completion log and the task count.
+  saveSphereCompleteTask: ['t', ID, { id: 'c1' }],
+  saveSphereUndoTaskCompletion: ['t', ID, { revisionId: 'x' }],
+  saveSphereListTaskCompletions: ['t', ID, { limit: 5 }],
+  saveSphereTasksSummary: ['t'],
   saveSphereListItems: ['t', { tag: 'x', limit: 5 }],
   saveSphereSearch: ['t', 'needle', { tag: 'x', limit: 5 }],
   saveSphereGetItem: ['t', ID],

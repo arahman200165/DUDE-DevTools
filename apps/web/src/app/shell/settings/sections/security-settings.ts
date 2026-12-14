@@ -153,6 +153,8 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.saved-search-updated': 'Saved search changed',
   'savesphere.saved-search-deleted': 'Saved search deleted',
   'savesphere.smart-collection-frozen': 'Smart collection frozen into a normal collection',
+  'savesphere.task-completed': 'Task completed',
+  'savesphere.task-completion-undone': 'Task completion undone',
   'savesphere.attachment-trashed': 'Attachment moved to the trash',
   'savesphere.attachment-restored': 'Attachment restored from the trash',
   'savesphere.history-thinned': 'Old note history thinned',

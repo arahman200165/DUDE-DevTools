@@ -1,0 +1,68 @@
+<div class="flex flex-wrap items-start gap-2 border-b border-border px-3 py-1.5" [attr.data-task-id]="task().id" [attr.aria-busy]="busy()">
+  <input
+    type="checkbox"
+    data-task-check
+    class="mt-1 size-4 accent-accent"
+    [checked]="done()"
+    [disabled]="done() || busy()"
+    [attr.aria-label]="done() ? task().title + ' is ' + (task().status === 'cancelled' ? 'cancelled' : 'done') : 'Complete ' + task().title"
+    (change)="completed.emit()"
+  />
+  <div class="min-w-0 flex-1">
+    <a
+      [routerLink]="['/savesphere', task().id]"
+      class="text-ui font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+      [class.line-through]="done()"
+      data-testid="savesphere-task-title"
+    >{{ task().title }}</a>
+    <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-ui-xs">
+      @if (overdue()) {
+        <span class="inline-flex items-center gap-1 rounded-sm border border-error px-1 text-error" data-testid="savesphere-task-overdue"><app-status-glyph kind="warning" />Overdue</span>
+      }
+      @if (dueText(); as text) {
+        <span [class]="overdue() ? 'text-error' : 'text-text-muted'" data-testid="savesphere-task-due">Due {{ text }}</span>
+      } @else {
+        <span class="text-text-muted">No due date</span>
+      }
+      @if (priorityText(); as text) {
+        <span class="rounded-sm border border-border px-1" [class]="task().priority === 'high' ? 'text-error' : 'text-text'" data-testid="savesphere-task-priority">{{ text }}</span>
+      }
+      @if (statusText(); as text) {
+        <span class="rounded-sm border border-border px-1 text-text">{{ text }}</span>
+      }
+    </p>
+  </div>
+  @if (!done()) {
+    <button
+      type="button"
+      class="dude-chip dude-chip-off shrink-0"
+      [attr.aria-expanded]="editing()"
+      [attr.aria-label]="'Edit due date and priority of ' + task().title"
+      [disabled]="busy()"
+      (click)="editing() ? closeEditor() : openEditor()"
+    >Edit</button>
+  }
+  @if (editing()) {
+    <form class="flex w-full flex-wrap items-end gap-2 pl-6" aria-label="Edit task" (submit)="$event.preventDefault(); save()">
+      <label class="flex flex-col text-ui-xs text-text-muted">
+        Due date
+        <input type="date" class="dude-input" [value]="dateDraft()" (input)="dateDraft.set(input($event))" />
+      </label>
+      <label class="flex flex-col text-ui-xs text-text-muted">
+        Time
+        <input type="time" class="dude-input" [value]="timeDraft()" [disabled]="dateDraft() === ''" (input)="timeDraft.set(input($event))" />
+      </label>
+      <label class="flex flex-col text-ui-xs text-text-muted">
+        Priority
+        <select class="dude-input" [value]="priorityDraft()" (change)="priorityDraft.set($any(input($event)))">
+          @for (priority of priorities; track priority) {
+            <option [value]="priority" [selected]="priorityDraft() === priority">{{ priorityLabels[priority] }}</option>
+          }
+        </select>
+      </label>
+      <button type="button" class="dude-chip dude-chip-off" (click)="clearDue()">Clear due date</button>
+      <button type="submit" class="dude-chip dude-chip-on">Save</button>
+      <button type="button" class="dude-chip dude-chip-off" (click)="closeEditor()">Cancel</button>
+    </form>
+  }
+</div>

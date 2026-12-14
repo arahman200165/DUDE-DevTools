@@ -495,6 +495,45 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('tasks (Milestone 1015)', () => {
+    const T = '2026-12-14T00:00:00.000Z';
+    const task = { itemId: 'task1', status: 'done', due: null, completedAt: T, itemRevision: 2 };
+    const completion = { id: 'c1', taskId: 'task1', completedAt: T, satisfiedDue: null };
+
+    it('builds the task routes: method, encoded path, query and body', async () => {
+      const seen: HubRequest[] = [];
+      const bodies: unknown[] = [
+        { task, completion, advanced: false, revisionId: 'r1', replayed: false }, { task, completion, advanced: false, revisionId: 'r1', replayed: true },
+        { task: { ...task, status: 'todo', completedAt: null }, removedCompletionId: 'c1' }, { completions: [completion], nextCursor: null }, { completions: [], nextCursor: 'abc' }, { total: 3, softLimit: 20000, overSoftLimit: false },
+      ];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereCompleteTask('t', 'task 1');
+      await client.saveSphereCompleteTask('t', 'task1', { id: 'c1' });
+      await client.saveSphereUndoTaskCompletion('t', 'task1', { revisionId: 'r1' });
+      await client.saveSphereListTaskCompletions('t', 'task1');
+      await client.saveSphereListTaskCompletions('t', 'task1', { limit: 10, cursor: 'abc' });
+      await client.saveSphereTasksSummary('t');
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['POST', '/api/v1/savesphere/tasks/task%201/complete'],
+        ['POST', '/api/v1/savesphere/tasks/task1/complete'],
+        ['POST', '/api/v1/savesphere/tasks/task1/complete/undo'],
+        ['GET', '/api/v1/savesphere/tasks/task1/completions'],
+        ['GET', '/api/v1/savesphere/tasks/task1/completions?limit=10&cursor=abc'],
+        ['GET', '/api/v1/savesphere/tasks/summary'],
+      ]);
+      expect(seen[0]).toMatchObject({ body: {}, headers: { authorization: 'Bearer t' } });
+      expect(seen[1]).toMatchObject({ body: { id: 'c1' } });
+      expect(seen[2]).toMatchObject({ body: { revisionId: 'r1' } });
+    });
+
+    it('validates what the Hub sends back and maps the typed refusals', async () => {
+      await expect(createHubClient(fake({ body: { total: -1, softLimit: 20000, overSoftLimit: false } }), opts).saveSphereTasksSummary('t')).rejects.toBeInstanceOf(HubProtocolError);
+      const stale = fake({ status: 409, body: { error: { code: 'conflict', message: 'The task changed.', reason: 'stale-plan' } } });
+      await expect(createHubClient(stale, opts).saveSphereUndoTaskCompletion('t', 'task1', { revisionId: 'r1' })).rejects.toMatchObject({ status: 409, reason: 'stale-plan' });
+    });
+  });
+
   describe('attachments and blobs (Milestone 868)', () => {
     const sha = 'ab'.repeat(32);
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);

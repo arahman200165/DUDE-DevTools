@@ -1,0 +1,63 @@
+<section class="flex flex-col gap-1" aria-label="Tasks from this note" data-testid="savesphere-convert-task">
+  <div class="flex flex-wrap items-center gap-1.5">
+    @if (editable()) {
+      @if (lineChip(); as chip) {
+        <span class="text-ui-xs text-text-muted">This line is a task:</span>
+        <a [routerLink]="['/savesphere', chip.taskId]" class="rounded-sm border border-border px-1 text-ui-xs text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-convert-line-chip">{{ chip.title }} · {{ statusLabels[chip.status] }}</a>
+      } @else {
+        <button
+          type="button"
+          class="dude-chip dude-chip-off"
+          data-testid="savesphere-convert-button"
+          [disabled]="refusal() !== null || busy() || plan() !== null"
+          [attr.aria-describedby]="'savesphere-convert-hint'"
+          (mousedown)="$event.preventDefault()"
+          (click)="review()"
+        >Convert to task</button>
+        <span id="savesphere-convert-hint" class="text-ui-xs text-text-muted">{{ refusal() ?? 'Turns this checklist line into a task that links back here.' }}</span>
+      }
+    }
+  </div>
+
+  @if (plan(); as current) {
+    <div class="rounded-sm border border-border bg-panel-elevated px-2 py-1.5 text-ui" role="group" aria-label="Task to create" data-testid="savesphere-convert-preview">
+      <p class="text-text"><span class="text-text-muted">Task:</span> <strong class="font-semibold">{{ current.preview.title }}</strong></p>
+      <ul class="mt-0.5 flex flex-wrap items-center gap-1 text-ui-xs" aria-label="Understood from the line">
+        @for (chip of current.preview.chips; track chip.kind) {
+          <li class="rounded-sm border border-border px-1 text-text">{{ chip.label }}</li>
+        }
+        @if (current.plan.status === 'done') {
+          <li class="rounded-sm border border-border px-1 text-text">Already checked: created as done</li>
+        }
+        @if (current.preview.chips.length === 0 && current.plan.status !== 'done') {
+          <li class="text-text-muted">No date, priority or repeat found.</li>
+        }
+      </ul>
+      @if (current.preview.recurrenceNotice; as notice) {
+        <p class="text-ui-xs text-text-muted">{{ notice }}</p>
+      }
+      <div class="mt-1 flex flex-wrap items-center gap-1">
+        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-convert-create" [disabled]="busy() || !current.preview.canSave" (click)="create()">{{ busy() ? 'Creating…' : 'Create task' }}</button>
+        <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" (click)="cancel()">Cancel</button>
+      </div>
+    </div>
+  }
+
+  <div role="status" aria-live="polite" class="text-ui-xs">
+    @if (message(); as note) {
+      <p class="flex items-start gap-1" [class]="note.kind === 'error' ? 'text-error' : 'text-text'">
+        <app-status-glyph class="mt-0.5" [kind]="note.kind === 'error' ? 'error' : 'info'" />{{ note.text }}
+      </p>
+    }
+  </div>
+
+  @if (chips().length > 0) {
+    <ul class="flex flex-wrap items-center gap-1" aria-label="Tasks made from checklist lines of this note" data-testid="savesphere-convert-chips">
+      @for (chip of chips(); track chip.taskId) {
+        <li>
+          <a [routerLink]="['/savesphere', chip.taskId]" class="rounded-sm border border-border px-1 text-ui-xs text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">Task: {{ chip.title }} · {{ statusLabels[chip.status] }}</a>
+        </li>
+      }
+    </ul>
+  }
+</section>

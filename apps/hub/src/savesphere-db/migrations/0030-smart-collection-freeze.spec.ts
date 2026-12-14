@@ -25,7 +25,7 @@ describe('savesphere.db migration 0030 smart collection freeze', () => {
     const before = openReady(SAVESPHERE_MIGRATIONS.slice(0, 29));
     before.db.prepare('INSERT INTO structure_revisions(id, kind, entity_id, affected, payload, created_at, undone_at) VALUES(?, ?, ?, ?, ?, ?, ?)').run('keep', 'type-move', 't1', 4, '{"x":1}', T, T);
     before.close();
-    const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
+    const after = openReady(SAVESPHERE_MIGRATIONS.slice(0, 30), before.dir);
     expect(getMeta(after.db, 'schema_version')).toBe('30');
     expect(after.db.prepare('SELECT id, kind, entity_id, affected, payload, created_at, undone_at FROM structure_revisions').all()).toEqual([
       { id: 'keep', kind: 'type-move', entity_id: 't1', affected: 4, payload: '{"x":1}', created_at: T, undone_at: T },

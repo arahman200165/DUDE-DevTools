@@ -15,7 +15,7 @@ describe('SaveSphere structure entity contract (Milestone 1006)', () => {
       expect(Value.Check(SaveSphereFeedEntry, { seq: 1, entityKind: kind, entityId: 'x', op: 'upsert', revision: 1, at: T, deviceId: null })).toBe(true);
     }
     expect(Value.Check(SaveSphereFeedEntry, { seq: 1, entityKind: 'item_type', entityId: 'x', op: 'upsert', revision: 1, at: T, deviceId: null })).toBe(false);
-    expect(SAVESPHERE_FEED_ENTITY_KINDS).toHaveLength(15);
+    expect(SAVESPHERE_FEED_ENTITY_KINDS).toHaveLength(16);
     expect(SAVESPHERE_LINK_KINDS).toContain('property');
     expect(SAVESPHERE_MANUAL_LINK_KINDS).not.toContain('property');
   });

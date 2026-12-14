@@ -120,7 +120,7 @@ describe('SaveSphere notes contracts', () => {
   it('describes the change feed, with a doc kind and a cursor', () => {
     expect(SAVESPHERE_FEED_ENTITY_KINDS).toContain('doc');
     expect(SAVESPHERE_FEED_ENTITY_KINDS).toContain('attachment');
-    expect(SAVESPHERE_FEED_ENTITY_KINDS.slice(-5)).toEqual(['item-type', 'property-def', 'view', 'saved-search', 'item-property']); // 32-SS5, Milestone 1006
+    expect(SAVESPHERE_FEED_ENTITY_KINDS.slice(-6)).toEqual(['item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion']); // 32-SS5, Milestone 1006
     const entry = { seq: 1, entityKind: 'doc', entityId: ID, op: 'upsert', revision: 4, at: T, deviceId: null };
     expect(Value.Check(SaveSphereFeedResponse, { entries: [entry], nextSeq: 1, hasMore: false })).toBe(true);
     expect(Value.Check(SaveSphereFeedResponse, { entries: [{ ...entry, entityKind: 'vault' }], nextSeq: 1, hasMore: false })).toBe(false);

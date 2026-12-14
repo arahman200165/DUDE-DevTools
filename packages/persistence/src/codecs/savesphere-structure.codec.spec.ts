@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, viewCodec } from './index.js';
+import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, viewCodec } from './index.js';
 
 const T = '2026-12-13T00:00:00.000Z';
 const ITEM = '01890000-0000-7000-8000-000000000001';
@@ -15,7 +15,7 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
       expect(isKnownEntityType(codec.entityType)).toBe(false);
       expect(Object.values(ENTITY_CODECS)).not.toContain(codec);
     }
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-saved-search', 'savesphere-view']);
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
   });
 
   it('round-trips an owner type and a built-in type, and refuses a built-in that breaks its rules', () => {
@@ -74,5 +74,16 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
         if (out !== null) expect(codec.decode(JSON.parse(JSON.stringify(codec.encode(out))), undefined)).toEqual(JSON.parse(JSON.stringify(out)));
       }
     }), { numRuns: 200 });
+  });
+  it('round-trips a task completion (Milestone 1015) and refuses a malformed one', () => {
+    const completion = { id: `${ITEM}-c1`, taskId: ITEM, completedAt: T, satisfiedDue: '2026-12-14' };
+    expect(trip(taskCompletionCodec, completion)).toEqual(completion);
+    expect(taskCompletionCodec.idOf(completion)).toBe(completion.id);
+    expect(taskCompletionCodec.decode({ ...completion, satisfiedDue: undefined }, undefined)).toEqual({ ...completion, satisfiedDue: null });
+    expect(taskCompletionCodec.decode({ ...completion, completedAt: 'tomorrow' }, undefined)).toBeNull();
+    expect(taskCompletionCodec.decode({ ...completion, taskId: '' }, undefined)).toBeNull();
+    expect(taskCompletionCodec.decode({ ...completion, id: 'x'.repeat(129) }, undefined)).toBeNull();
+    expect(taskCompletionCodec.decode({ ...completion, satisfiedDue: 5 }, undefined)).toBeNull();
+    expect(taskCompletionCodec.decode(null, undefined)).toBeNull();
   });
 });

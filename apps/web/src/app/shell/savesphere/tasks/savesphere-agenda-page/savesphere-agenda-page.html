@@ -1,0 +1,119 @@
+<section class="flex h-full flex-col" aria-labelledby="savesphere-agenda-title" data-testid="savesphere-agenda">
+  <header class="border-b-2 border-border px-3 py-2">
+    <a routerLink="/savesphere" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">&larr; All items</a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 id="savesphere-agenda-title" class="text-sm font-semibold tracking-wide text-text">Agenda</h1>
+      <button type="button" class="dude-chip" [class]="quickOpen() ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-expanded]="quickOpen()" data-testid="savesphere-agenda-new" (click)="quickOpen.set(!quickOpen())">New task…</button>
+    </div>
+    @if (quickOpen()) {
+      <div class="mt-1.5">
+        @defer (on immediate) {
+          <app-savesphere-quick-add (closed)="closeQuickAdd()" />
+        } @loading {
+          <p class="text-ui text-text-muted" role="status">Loading…</p>
+        } @error {
+          <p class="text-ui text-error" role="alert">Quick add could not be loaded. Reload the page and try again.</p>
+        }
+      </div>
+    }
+  </header>
+
+  <div role="status" aria-live="polite" data-testid="savesphere-agenda-banner">
+    @if (store.banner(); as text) {
+      <p class="flex items-start gap-1.5 border-b border-border bg-panel px-3 py-1.5 text-ui text-text">
+        <app-status-glyph class="mt-0.5" kind="warning" /><span>{{ text }}</span>
+      </p>
+    }
+  </div>
+
+  <div class="flex min-h-0 flex-1 flex-col md:flex-row">
+    <nav #rail aria-label="Agenda buckets" class="shrink-0 overflow-x-auto border-b border-border bg-panel md:w-44 md:border-b-0 md:border-r" (keydown)="onRailKeydown($event)">
+      <ul class="flex gap-1 p-1.5 md:flex-col">
+        @for (bucket of buckets; track bucket.id) {
+          <li>
+            <button
+              type="button"
+              class="dude-chip w-full justify-start"
+              [class]="store.bucket() === bucket.id ? 'dude-chip-on' : 'dude-chip-off'"
+              [attr.aria-current]="store.bucket() === bucket.id ? 'page' : null"
+              [attr.data-bucket]="bucket.id"
+              (click)="choose(bucket.id)"
+            >{{ bucket.label }}</button>
+          </li>
+        }
+      </ul>
+    </nav>
+
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <div role="status" aria-live="polite" class="px-3 pt-1.5" data-testid="savesphere-agenda-notice">
+          @if (store.notice(); as notice) {
+            <p class="flex items-start gap-1.5 text-ui" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'">
+              <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" />
+              <span>{{ notice.text }}</span>
+              <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="store.dismissNotice()">Dismiss</button>
+            </p>
+          }
+        </div>
+
+        <h2 class="px-3 pt-1.5 text-ui-sm font-semibold uppercase tracking-wider text-text-muted">{{ bucketInfo().label }}</h2>
+
+        @switch (store.current().status) {
+          @case ('error') {
+            <div class="p-3"><app-savesphere-notice [error]="store.current().error!" (retry)="store.load()" /></div>
+          }
+          @case ('idle') {
+            <p class="p-3 text-ui text-text-muted" role="status">Loading from your Hub…</p>
+          }
+          @case ('loading') {
+            @if (store.tasks().length === 0) {
+              <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-agenda-loading">Loading from your Hub…</p>
+            }
+          }
+        }
+        @if (store.current().status === 'loaded' && store.tasks().length === 0) {
+          <p class="p-3 text-ui text-text-muted" data-testid="savesphere-agenda-empty">{{ bucketInfo().empty }}</p>
+        }
+        @if (store.tasks().length > 0) {
+          <ul #list [attr.aria-label]="bucketInfo().label + ' tasks'" data-testid="savesphere-agenda-list" (keydown)="onListKeydown($event)">
+            @for (task of store.tasks(); track task.id) {
+              <li>
+                <app-savesphere-task-row
+                  [task]="task"
+                  [now]="store.now()"
+                  [timeZone]="store.timeZone"
+                  [busy]="store.isBusy(task.id)"
+                  (completed)="complete(task)"
+                  (dueChanged)="setDue(task, $event)"
+                  (priorityChanged)="setPriority(task, $event)"
+                />
+              </li>
+            }
+          </ul>
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2">
+            @if (store.canLoadMore() || store.current().loadingMore) {
+              <button type="button" class="dude-chip dude-chip-off" [disabled]="store.current().loadingMore" (click)="store.loadMore()">{{ store.current().loadingMore ? 'Loading…' : 'Load more' }}</button>
+            } @else {
+              <span class="text-ui-xs text-text-muted">{{ store.tasks().length }} shown. That is everything.</span>
+            }
+            @if (store.current().moreError; as error) {
+              <span class="text-ui-xs text-error">{{ error.message }}</span>
+            }
+          </div>
+          <p class="px-3 pb-2 text-ui-xs text-text-muted">Space completes the focused task. Arrow keys, J and K move between tasks.</p>
+        }
+      </div>
+
+      <div role="status" aria-live="polite" data-testid="savesphere-agenda-undo">
+        @if (store.undoOffer(); as offer) {
+          <div class="flex flex-wrap items-center gap-2 border-t border-border bg-panel-elevated px-3 py-1.5 text-ui text-text">
+            <app-status-glyph kind="success" />
+            <span>Completed “{{ offer.title }}”.</span>
+            <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-agenda-undo-button" [disabled]="store.isBusy(offer.taskId)" (click)="store.undo()">Undo</button>
+            <span class="text-ui-xs text-text-muted">Available for {{ undoSeconds }} seconds.</span>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</section>

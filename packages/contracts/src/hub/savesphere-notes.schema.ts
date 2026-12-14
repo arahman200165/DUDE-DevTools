@@ -100,8 +100,10 @@ export type SaveSphereUpdateStatus = (typeof SAVESPHERE_UPDATE_STATUSES)[number]
  * (a soft delete is an upsert with `deletedAt` set; a purge is a `delete` with a tombstone; a seeded built-in type row is never written until the owner edits it). `item-property` is FIELD-LEVEL: its ID is
  * `<itemId>:<propertyId>` (the first colon splits it), its `revision` is the value's own, an `upsert` means "read this one value again" and a `delete` (with a tombstone, add-wins) means the value was cleared.
  * A computed value (a formula or a rollup, PD-245) is never in the feed.
+ * A `task-completion` row (32-SS5, Milestone 1015, PD-247) is an upsert of one append-only completion log row (id: the completion's, `revision` always 1; a row never changes), answered in `taskCompletions`; a `delete`
+ * (with a tombstone, add-wins) means an undo withdrew it. The log merges as a union.
  */
-export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property'] as const;
+export const SAVESPHERE_FEED_ENTITY_KINDS = ['item', 'collection', 'member', 'tag', 'item-tag', 'link', 'doc', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion'] as const;
 export type SaveSphereFeedEntityKind = (typeof SAVESPHERE_FEED_ENTITY_KINDS)[number];
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });

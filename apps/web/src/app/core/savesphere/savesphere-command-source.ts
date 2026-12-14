@@ -5,6 +5,7 @@ import { SaveSphereNavigator } from './savesphere-navigator';
 import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
 import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
+import { SaveSphereTasksCommandSource } from './savesphere-tasks-command-source';
 import { SAVESPHERE } from './savesphere.token';
 
 /** How many matching notes the palette lists (the full results are on the library page). */
@@ -81,4 +82,7 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // Saved searches and smart collections (32-SS5, Milestone 1013): its entries come from a lazy chunk, only for a typed text.
   SaveSphereSearchesCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereSearchesCommandSource, multi: true },
+  // Tasks (Milestone 1015): three static entries, no code from the lazy Agenda chunk and nothing read on startup.
+  SaveSphereTasksCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereTasksCommandSource, multi: true },
 ];

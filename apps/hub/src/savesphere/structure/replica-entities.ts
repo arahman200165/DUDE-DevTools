@@ -1,5 +1,5 @@
 import { isPropertyKind, parseItemPropertyKey } from '@dude-devtools/savesphere';
-import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, ViewRecord } from '@dude-devtools/savesphere';
+import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, TaskCompletionRecord, ViewRecord } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { sanitizeStoredQuery, sanitizeStoredSource, sanitizeStoredVisible } from './stored-shape.js';
 import { DEF_COLUMNS, TYPE_COLUMNS, loadDef, readStoredValue, toDefRecord, toTypeRecord } from './store.js';
@@ -39,6 +39,23 @@ interface ViewRow {
 interface SearchRow {
   id: string; name: string; query: string; smart_collection_of: string | null; position: number;
   revision: number; created_at: string; updated_at: string; deleted_at: string | null; needs_review: number; conflict_of: string | null;
+}
+
+/**
+ * The task completion log rows of the replica feed (32-SS5, Milestone 1015, PD-247): what `POST /replica/entities` answers for the kind `task-completion`. A row that exists AND whose task is an item a replica may
+ * hold (the caller's `replicable`, which a vault id never satisfies) is returned; anything else (a withdrawn or pruned row, an unknown id, a task that is gone, or not a task) is `missing`, which tells the replica to
+ * drop its copy. The replica's own storage for the log is Milestone 1021.
+ */
+export function loadTaskCompletions(db: Db, ids: readonly string[], replicable: (itemId: string) => boolean): { found: TaskCompletionRecord[]; missing: string[] } {
+  const stmt = db.prepare('SELECT c.id AS id, c.task_id AS task_id, c.completed_at AS completed_at, c.satisfied_due AS satisfied_due FROM task_completions c JOIN items i ON i.id = c.task_id WHERE c.id = ? AND i.type = \'task\'');
+  const found: TaskCompletionRecord[] = [];
+  const missing: string[] = [];
+  for (const id of ids) {
+    const row = stmt.get(id) as { id: string; task_id: string; completed_at: string; satisfied_due: string | null } | undefined;
+    if (row === undefined || !replicable(row.task_id)) missing.push(id);
+    else found.push({ id: row.id, taskId: row.task_id, completedAt: row.completed_at, satisfiedDue: row.satisfied_due });
+  }
+  return { found, missing };
 }
 
 const json = <T>(text: string, fallback: T): T => {
