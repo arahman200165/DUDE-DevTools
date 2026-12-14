@@ -608,6 +608,30 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('graph (Milestone 1020)', () => {
+    const answer = { nodes: [], edges: [], aggregated: false, truncated: false, clusters: [], refusedExpansions: [], counts: { nodes: 0, edges: 0, orphans: 0 }, layoutCacheKey: '0123456789abcdef' };
+
+    it('builds the graph routes: encoded path, depth, comma-separated lists and the orphans flag', async () => {
+      const seen: HubRequest[] = [];
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: answer } as HubResponse; } } as never, opts);
+      await client.saveSphereGraphLocal('t', 'item 1');
+      await client.saveSphereGraphLocal('t', 'item1', { depth: 3 });
+      await client.saveSphereGraphGlobal('t');
+      await client.saveSphereGraphGlobal('t', { types: ['note', 'task'], tags: ['a b'], collectionIds: ['c1', 'c2'], from: '2026-01-01', to: '2026-12-31', q: 'seed', showOrphans: false, expand: ['unfiled'] });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/graph/local/item%201'],
+        ['GET', '/api/v1/savesphere/graph/local/item1?depth=3'],
+        ['GET', '/api/v1/savesphere/graph/global'],
+        ['GET', '/api/v1/savesphere/graph/global?types=note%2Ctask&tags=a+b&collections=c1%2Cc2&from=2026-01-01&to=2026-12-31&q=seed&orphans=false&expand=unfiled'],
+      ]);
+      expect(seen[0]).toMatchObject({ headers: { authorization: 'Bearer t' } });
+    });
+
+    it('validates what the Hub sends back', async () => {
+      await expect(createHubClient(fake({ body: { ...answer, layoutCacheKey: 'nope' } }), opts).saveSphereGraphGlobal('t')).rejects.toBeInstanceOf(HubProtocolError);
+    });
+  });
+
   describe('tasks (Milestone 1015)', () => {
     const T = '2026-12-14T00:00:00.000Z';
     const task = { itemId: 'task1', status: 'done', due: null, completedAt: T, itemRevision: 2 };

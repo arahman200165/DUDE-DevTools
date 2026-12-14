@@ -42,7 +42,7 @@ import {
   HUB_SAVESPHERE_CARDS_MAKE_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_MAKE_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH,
   HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_EXPORT_PATH, HUB_SAVESPHERE_DECKS_PATH, saveSphereCardPath, saveSphereDeckQueuePath, SaveSphereCardReviewResponse, SaveSphereCardsMakePreview, SaveSphereCardsMakeResponse,
   SaveSphereCardsResetPreview, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoResponse, SaveSphereDecksResponse, SaveSphereQueueResponse, SaveSphereSrsSettings,
-  HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH, HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH, HUB_SAVESPHERE_JOURNAL_OPEN_PATH, SaveSphereJournalEntriesResponse, SaveSphereJournalOnThisDayResponse, SaveSphereJournalOpenResponse,
+  HUB_SAVESPHERE_GRAPH_GLOBAL_PATH, HUB_SAVESPHERE_GRAPH_LOCAL_PATH, HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH, HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH, HUB_SAVESPHERE_JOURNAL_OPEN_PATH, SaveSphereGraphResponse, SaveSphereJournalEntriesResponse, SaveSphereJournalOnThisDayResponse, SaveSphereJournalOpenResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -611,6 +611,15 @@ export interface HubClient {
   saveSphereListJournalEntries(auth: Bearer, range: { from: string; to: string }): Promise<SaveSphereJournalEntriesResponse>;
   saveSphereJournalOnThisDay(auth: Bearer, today: string, options?: { maxYears?: number }): Promise<SaveSphereJournalOnThisDayResponse>;
   /**
+   * The graph (32-SS5, Milestone 1020, PD-251; owner only, no step-up, READ only: no audit row, no write operation). `saveSphereGraphLocal` answers an item and the items within `depth` links (1 to 3, default 1) in either
+   * direction with every link among them (404 for an unknown, trashed or vault id; `truncated` when the walk stopped at 5,000 nodes). `saveSphereGraphGlobal` answers the filtered live graph: `types`, `tags` and `collectionIds`
+   * are lists (any member matches), `from` and `to` bound `updatedAt` (a date-only bound covers its day), `q` is a title substring, `showOrphans` (default false) shows the items with no link. Over 5,000 nodes or 20,000 edges
+   * the answer is AGGREGATED into one cluster node per collection (`aggregated: true`, `clusters` listing them, node `type` `cluster`) and `expand` (cluster keys: a collection id, `unfiled`, `other`) re-expands collections
+   * one at a time; what does not fit is in `refusedExpansions`. `layoutCacheKey` is the stable hash of the answer's node ids, edge ids and the default layout seed (the portable `layoutCacheKey`).
+   */
+  saveSphereGraphLocal(auth: Bearer, itemId: string, options?: { depth?: number }): Promise<SaveSphereGraphResponse>;
+  saveSphereGraphGlobal(auth: Bearer, query?: { types?: readonly string[]; tags?: readonly string[]; collectionIds?: readonly string[]; from?: string; to?: string; q?: string; showOrphans?: boolean; expand?: readonly string[] }): Promise<SaveSphereGraphResponse>;
+  /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
    * is previewed then confirmed like the purge: `saveSphereRecognitionRerunPreview` (needs step-up) changes nothing and returns the counts with a single-use `confirmToken`; `saveSphereRecognitionRerun` (needs
@@ -1141,6 +1150,14 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereOpenJournalEntry: (auth, body) => call(SaveSphereJournalOpenResponse, { method: 'POST', path: HUB_SAVESPHERE_JOURNAL_OPEN_PATH, body }, auth),
     saveSphereListJournalEntries: (auth, range) => call(SaveSphereJournalEntriesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH}${queryOf({ from: range.from, to: range.to })}` }, auth),
     saveSphereJournalOnThisDay: (auth, today, options) => call(SaveSphereJournalOnThisDayResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH}${queryOf({ today, maxYears: options?.maxYears })}` }, auth),
+    saveSphereGraphLocal: (auth, itemId, options) => call(SaveSphereGraphResponse, { method: 'GET', path: `${HUB_SAVESPHERE_GRAPH_LOCAL_PATH}/${seg(itemId)}${queryOf({ depth: options?.depth })}` }, auth),
+    saveSphereGraphGlobal: (auth, query) => call(SaveSphereGraphResponse, {
+      method: 'GET',
+      path: `${HUB_SAVESPHERE_GRAPH_GLOBAL_PATH}${queryOf({
+        types: query?.types?.join(','), tags: query?.tags?.join(','), collections: query?.collectionIds?.join(','), from: query?.from, to: query?.to, q: query?.q,
+        orphans: query?.showOrphans === undefined ? undefined : query.showOrphans, expand: query?.expand?.join(','),
+      })}`,
+    }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

@@ -1,0 +1,54 @@
+<section aria-labelledby="savesphere-local-graph-heading" data-testid="savesphere-local-graph">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 id="savesphere-local-graph-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Graph</h2>
+    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-local-graph-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="id" (click)="toggle()">{{ open() ? 'Hide graph' : 'Show graph' }}</button>
+  </div>
+  @if (open()) {
+    <div [id]="id" class="mt-1 flex flex-col gap-1.5">
+      @if (!store.available) {
+        <p class="flex items-start gap-1.5 text-ui text-text-muted" role="status" data-testid="savesphere-local-graph-needs-hub"><app-status-glyph class="mt-0.5" kind="info" /><span>{{ needsHub }}</span></p>
+      } @else {
+        <div class="flex flex-wrap items-center gap-2">
+          <span role="group" aria-label="Depth" class="flex items-center gap-1">
+            @for (d of depths; track d) {
+              <button type="button" class="dude-chip" [class]="depth() === d ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="depth() === d" [attr.data-testid]="'savesphere-local-graph-depth-' + d" (click)="setDepth(d)">Depth {{ d }}</button>
+            }
+          </span>
+          <button type="button" class="dude-chip" [class]="showList() ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="showList()" [disabled]="canvasMissing()" data-testid="savesphere-local-graph-list-toggle" (click)="listView.set(!listView())">List view</button>
+          <a routerLink="/savesphere/graph" class="dude-chip dude-chip-off" data-testid="savesphere-local-graph-global">Open the full graph</a>
+          <span class="text-ui-xs text-text-muted" data-testid="savesphere-local-graph-counts">{{ counts() }}</span>
+        </div>
+        @if (store.error(); as error) {
+          <app-savesphere-notice [error]="error" (retry)="retry()" />
+        } @else if (store.status() === 'loading' && response() === null) {
+          <p class="text-ui text-text-muted" role="status">Loading the graph…</p>
+        } @else if (response(); as answer) {
+          @if (answer.truncated) {
+            <p class="flex items-start gap-1.5 text-ui-xs text-text-muted" role="status"><app-status-glyph class="mt-0.5" kind="info" /><span>{{ truncatedNotice }}</span></p>
+          }
+          @if (empty()) {
+            <p class="text-ui text-text-muted" role="status" data-testid="savesphere-local-graph-empty">{{ emptyText }}</p>
+          } @else if (showList()) {
+            @if (canvasMissing()) {
+              <p class="text-ui-xs text-text-muted" role="status">This browser cannot draw the graph, so the list view is shown.</p>
+            }
+            <app-savesphere-graph-table [graph]="graph()" [selectedId]="itemId()" (openNode)="openItem($event)" />
+          } @else {
+            <app-savesphere-graph-view
+              class="h-72 rounded-sm border border-border"
+              [nodes]="nodes()"
+              [edges]="edges()"
+              [layoutKey]="store.layoutKey()"
+              [scope]="'local:' + itemId()"
+              [rootId]="itemId()"
+              [selectedId]="itemId()"
+              (openNode)="openItem($event)"
+              (selectNode)="$event !== null && openItem($event)"
+              (canvasUnavailable)="canvasMissing.set(true)"
+            />
+          }
+        }
+      }
+    </div>
+  }
+</section>

@@ -199,6 +199,16 @@
               }
             }
 
+            @if (hubWeb && item.trashedAt === null) {
+              @defer (on immediate) {
+                <app-savesphere-local-graph [itemId]="item.id" [openToken]="graphToken()" />
+              } @placeholder {
+                <p class="text-ui-xs text-text-muted" role="status">Loading the graph section…</p>
+              } @error {
+                <p class="text-ui-xs text-error" role="alert">The graph section could not be loaded. Reload the page and try again.</p>
+              }
+            }
+
             <section aria-labelledby="savesphere-tags-heading">
               <h2 id="savesphere-tags-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Tags</h2>
               <app-savesphere-tag-input class="mt-1 block" [tags]="item.tags" [known]="store.tags()" [disabled]="!store.detailEditable()" (tagsChange)="setTags($event)" />

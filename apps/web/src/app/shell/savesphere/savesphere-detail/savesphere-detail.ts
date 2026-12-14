@@ -25,6 +25,7 @@ import { SaveSphereTagInput } from '../savesphere-tag-input/savesphere-tag-input
 import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { SaveSphereRemindersPanel } from '../reminders/savesphere-reminders-panel/savesphere-reminders-panel';
 import { SaveSphereMakeCardsPanel } from '../review/savesphere-make-cards-panel/savesphere-make-cards-panel';
+import { SaveSphereLocalGraph } from '../graph/savesphere-local-graph/savesphere-local-graph';
 import { SaveSphereTaskPanel } from '../tasks/savesphere-task-panel/savesphere-task-panel';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
@@ -37,7 +38,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -55,6 +56,7 @@ export class SaveSphereDetail {
 
   /** `?cards=<token>` (Ctrl+K "Make flashcards from this note") opens the "Make flashcards" panel; a new token opens it again. */
   protected readonly cardsToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('cards'))), { initialValue: this.route.snapshot.queryParamMap.get('cards') });
+  protected readonly graphToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('graph'))), { initialValue: this.route.snapshot.queryParamMap.get('graph') });
 
   protected readonly reviewReasonOf = reviewReason;
   protected readonly markReviewedNeedsHub = MARK_REVIEWED_NEEDS_HUB;

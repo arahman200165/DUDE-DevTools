@@ -1,0 +1,29 @@
+<div class="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1" role="toolbar" aria-label="Graph view" data-testid="savesphere-graph-toolbar">
+  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-zoom-in" aria-label="Zoom in" (click)="zoomIn()">+</button>
+  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-zoom-out" aria-label="Zoom out" (click)="zoomOut()">&minus;</button>
+  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-fit" (click)="fit()">Fit</button>
+  <span class="text-ui-xs text-text-muted" role="status" data-testid="savesphere-graph-status">{{ statusText() }}</span>
+  <ul class="flex flex-wrap items-center gap-2 text-ui-xs text-text-muted" aria-label="Legend" data-testid="savesphere-graph-legend">
+    @for (entry of legend(); track entry.label) {
+      <li class="flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full" [style.background-color]="entry.color" aria-hidden="true"></span>{{ entry.label }}</li>
+    }
+  </ul>
+</div>
+<div #frame class="relative min-h-0 flex-1 bg-bg" data-testid="savesphere-graph-frame">
+  <canvas
+    #canvas
+    role="img"
+    tabindex="0"
+    class="absolute inset-0 h-full w-full touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    [attr.aria-label]="summary()"
+    [attr.aria-describedby]="id + '-help'"
+    aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter + - 0 Escape"
+    data-testid="savesphere-graph-canvas"
+    (keydown)="onKey($event)"
+    (focus)="onFocus($event)"
+    (blur)="onBlur()"
+  ></canvas>
+</div>
+<p class="min-h-4 truncate border-t border-border px-2 py-0.5 text-ui-xs text-text" data-testid="savesphere-graph-details">{{ details() }}</p>
+<p [id]="id + '-help'" class="px-2 pb-1 text-ui-xs text-text-muted" data-testid="savesphere-graph-help">{{ help }}</p>
+<p class="sr-only" role="status" aria-live="polite" data-testid="savesphere-graph-live">{{ announcement() }}</p>

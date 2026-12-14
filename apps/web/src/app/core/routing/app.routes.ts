@@ -125,6 +125,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereReviewPage', () => import('../../shell/savesphere/review/savesphere-review-page/savesphere-review-page').then((m) => m.SaveSphereReviewPage)),
       },
+      // The graph (32-SS5, Milestone 1020, PD-251): lazy, Hub web only; the layout Worker is its own lazy chunk. Declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/graph',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereGraphPage', () => import('../../shell/savesphere/graph/savesphere-graph-page/savesphere-graph-page').then((m) => m.SaveSphereGraphPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

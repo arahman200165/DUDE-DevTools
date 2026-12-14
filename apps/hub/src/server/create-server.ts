@@ -48,6 +48,7 @@ import { registerSaveSphereViewsRoutes } from './routes/savesphere-views.js';
 import { registerSaveSphereSearchesRoutes } from './routes/savesphere-searches.js';
 import { registerSaveSphereTasksRoutes } from './routes/savesphere-tasks.js';
 import { registerSaveSphereRemindersRoutes } from './routes/savesphere-reminders.js';
+import { registerSaveSphereItemGraphRoutes } from './routes/savesphere-item-graph.js';
 import { registerSaveSphereJournalRoutes } from './routes/savesphere-journal.js';
 import { registerSaveSphereSrsRoutes } from './routes/savesphere-srs.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
@@ -483,6 +484,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereRemindersRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // 32-SS5 (Milestone 1017, PD-249): the journal (open or create a day or week entry, the calendar's entry dates, On this day). Owner credential only, no step-up.
   registerSaveSphereJournalRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
+  // 32-SS5 (Milestone 1020, PD-251): the link graph (the local neighborhood of an item and the filtered global graph). Owner credential only, no step-up, reads only.
+  registerSaveSphereItemGraphRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // 32-SS5 (Milestone 1018, PD-250): flashcards (previewed and confirmed Make flashcards, decks, the daily queue, rating and its undo, previewed and confirmed Reset scheduling, the daily limits). Owner credential only, no step-up.
   registerSaveSphereSrsRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, confirmations, now, blobs: () => options.saveSphereNotes?.blobs, ...(options.saveSphereDecksExport === undefined ? {} : { decksExportDir: options.saveSphereDecksExport.dir }) });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.

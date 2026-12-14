@@ -7,6 +7,7 @@ import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-mo
 import { SaveSphereJournalCommandSource } from './savesphere-journal-command-source';
 import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
 import { SaveSphereReviewCommandSource } from './savesphere-review-command-source';
+import { SaveSphereGraphCommandSource } from './savesphere-graph-command-source';
 import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
 import { SaveSphereTasksCommandSource } from './savesphere-tasks-command-source';
 import { SAVESPHERE } from './savesphere.token';
@@ -97,4 +98,7 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // Flashcards (Milestone 1018): static entries that navigate to the lazy review route or the note's panel; nothing is read on startup.
   SaveSphereReviewCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereReviewCommandSource, multi: true },
+  // The graph (Milestone 1020): static entries that navigate to the lazy graph route or the item's graph section; nothing is read on startup.
+  SaveSphereGraphCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereGraphCommandSource, multi: true },
 ];

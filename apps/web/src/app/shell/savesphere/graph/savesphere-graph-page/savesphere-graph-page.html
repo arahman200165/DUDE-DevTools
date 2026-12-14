@@ -1,0 +1,139 @@
+<section class="flex h-full flex-col" aria-labelledby="savesphere-graph-title" data-testid="savesphere-graph-page">
+  <header class="border-b-2 border-border px-3 py-2">
+    <a routerLink="/savesphere" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">&larr; All items</a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 id="savesphere-graph-title" class="text-sm font-semibold tracking-wide text-text">Graph</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-ui-xs text-text-muted" role="status" data-testid="savesphere-graph-counts">{{ counts() }}</span>
+        <button type="button" class="dude-chip" [class]="showList() ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="showList()" [disabled]="canvasMissing()" data-testid="savesphere-graph-list-toggle" (click)="listView.set(!listView())">List view</button>
+      </div>
+    </div>
+  </header>
+
+  @if (!store.available) {
+    <p class="flex items-start gap-1.5 p-3 text-ui text-text-muted" role="status" data-testid="savesphere-graph-needs-hub"><app-status-glyph class="mt-0.5" kind="info" /><span>{{ needsHub }}</span></p>
+  } @else {
+    <form class="flex flex-col gap-1.5 border-b border-border px-3 py-2" aria-label="Graph filters" data-testid="savesphere-graph-filters" (submit)="$event.preventDefault()">
+      <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Types">
+        @for (type of types; track type) {
+          <button type="button" class="dude-chip" [class]="filter().types.includes(type) ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="filter().types.includes(type)" [attr.data-testid]="'savesphere-graph-type-' + type" (click)="toggleType(type)">{{ typeLabel(type) }}</button>
+        }
+      </div>
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="flex flex-col text-ui-xs text-text-muted">Title contains
+          <input type="search" class="dude-input" data-testid="savesphere-graph-q" [value]="filter().q" (input)="patch({ q: value($event) })" />
+        </label>
+        <label class="flex flex-col text-ui-xs text-text-muted">Changed from
+          <input type="date" class="dude-input" data-testid="savesphere-graph-from" [value]="filter().from" (change)="patch({ from: value($event) })" />
+        </label>
+        <label class="flex flex-col text-ui-xs text-text-muted">Changed to
+          <input type="date" class="dude-input" data-testid="savesphere-graph-to" [value]="filter().to" (change)="patch({ to: value($event) })" />
+        </label>
+        <label class="flex flex-col text-ui-xs text-text-muted">Tag
+          <span class="flex items-center gap-1">
+            <input type="text" list="savesphere-graph-tags" class="dude-input" data-testid="savesphere-graph-tag" [value]="tagDraft()" (input)="tagDraft.set(value($event))" (keydown.enter)="$event.preventDefault(); addTag()" />
+            <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-tag-add" (click)="addTag()">Add</button>
+          </span>
+          <datalist id="savesphere-graph-tags">
+            @for (tag of tagOptions(); track tag) {<option [value]="tag"></option>}
+          </datalist>
+        </label>
+        <label class="flex flex-col text-ui-xs text-text-muted">Collection
+          <select class="dude-input" data-testid="savesphere-graph-collection" [value]="collectionDraft()" (change)="addCollection(value($event))">
+            <option value="">Add a collection…</option>
+            @for (option of collectionOptions(); track option.id) {<option [value]="option.id">{{ option.path }}</option>}
+          </select>
+        </label>
+        <label class="flex items-center gap-1 text-ui text-text">
+          <input type="checkbox" data-testid="savesphere-graph-orphans" [checked]="filter().showOrphans" (change)="patch({ showOrphans: checked($event) })" />
+          Show orphans
+        </label>
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-reset" [disabled]="filterCount() === 0 && !filter().showOrphans" (click)="store.resetFilter()">Reset filters</button>
+      </div>
+      @if (filter().tags.length > 0 || chosenCollections().length > 0) {
+        <ul class="flex flex-wrap items-center gap-1" aria-label="Chosen tags and collections" data-testid="savesphere-graph-chosen">
+          @for (tag of filter().tags; track tag) {
+            <li class="flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs text-text">
+              <span>#{{ tag }}</span>
+              <button type="button" class="text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-label]="'Remove tag ' + tag" (click)="removeTag(tag)">&times;</button>
+            </li>
+          }
+          @for (collection of chosenCollections(); track collection.id) {
+            <li class="flex items-center gap-1 rounded-sm border border-border px-1.5 py-0.5 text-ui-xs text-text">
+              <span>{{ collection.name }}</span>
+              <button type="button" class="text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-label]="'Remove collection ' + collection.name" (click)="removeCollection(collection.id)">&times;</button>
+            </li>
+          }
+        </ul>
+      }
+    </form>
+
+    @if (banner(); as text) {
+      <p class="flex items-start gap-1.5 border-b border-border px-3 py-1.5 text-ui text-text" role="status" data-testid="savesphere-graph-banner"><app-status-glyph class="mt-0.5" kind="info" /><span>{{ text }}</span></p>
+    }
+    @if (response(); as answer) {
+      @if (answer.truncated) {
+        <p class="flex items-start gap-1.5 border-b border-border px-3 py-1.5 text-ui-xs text-text-muted" role="status" data-testid="savesphere-graph-truncated"><app-status-glyph class="mt-0.5" kind="warning" /><span>{{ truncatedNotice }}</span></p>
+      }
+      @if (refused(); as text) {
+        <div class="border-b border-border px-3 py-1.5 text-ui" role="alert" data-testid="savesphere-graph-refused">
+          <p class="flex items-start gap-1.5 text-text"><app-status-glyph class="mt-0.5" kind="warning" /><span>{{ text }}</span></p>
+        </div>
+      }
+      @if (answer.clusters.length > 0) {
+        <details class="border-b border-border px-3 py-1.5" data-testid="savesphere-graph-clusters">
+          <summary class="cursor-pointer text-ui text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">Collections ({{ answer.clusters.length }})</summary>
+          <ul class="mt-1 flex max-h-40 flex-col gap-0.5 overflow-y-auto" aria-label="Collections in this graph">
+            @for (cluster of answer.clusters; track cluster.key) {
+              <li class="flex items-center justify-between gap-2 text-ui">
+                <span class="min-w-0 truncate">{{ cluster.title }} <span class="text-ui-xs text-text-muted">{{ cluster.memberCount }} {{ cluster.memberCount === 1 ? 'item' : 'items' }}</span></span>
+                @if (cluster.expanded) {
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-cluster-close" [attr.aria-label]="'Close ' + cluster.title" (click)="collapse(cluster.key)">Close</button>
+                } @else {
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-cluster-open" [attr.aria-label]="'Open ' + cluster.title" (click)="expand(cluster.key)">Open</button>
+                }
+              </li>
+            }
+          </ul>
+        </details>
+      }
+    }
+
+    @if (selected(); as node) {
+      <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1" data-testid="savesphere-graph-selected">
+        <span class="min-w-0 truncate text-ui text-text">{{ node.title === '' ? 'Untitled' : node.title }}</span>
+        <span class="text-ui-xs text-text-muted">{{ typeLabel(node.type) }}</span>
+        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-graph-selected-open" (click)="openItem(node.id)">Open</button>
+      </div>
+    }
+
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      @if (store.error(); as error) {
+        <div class="p-3"><app-savesphere-notice [error]="error" (retry)="store.loadGlobal()" /></div>
+      } @else if (response() === null) {
+        <p class="p-3 text-ui text-text-muted" role="status">Loading the graph…</p>
+      } @else if (empty()) {
+        <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-graph-empty">{{ emptyText }}</p>
+      } @else if (showList()) {
+        @if (canvasMissing()) {
+          <p class="px-3 pt-2 text-ui-xs text-text-muted" role="status" data-testid="savesphere-graph-canvas-missing">This browser cannot draw the graph, so the list view is shown.</p>
+        }
+        <app-savesphere-graph-table [graph]="store.graph()" [selectedId]="selectedId()" (openNode)="openItem($event)" (expandCluster)="expand($event)" />
+      } @else {
+        <app-savesphere-graph-view
+          class="min-h-96 flex-1"
+          [nodes]="nodes()"
+          [edges]="edges()"
+          [layoutKey]="store.layoutKey()"
+          scope="global"
+          [aggregated]="response()!.aggregated"
+          [selectedId]="selectedId()"
+          (selectNode)="selectedId.set($event)"
+          (openNode)="openItem($event)"
+          (expandCluster)="expand($event)"
+          (canvasUnavailable)="canvasMissing.set(true)"
+        />
+      }
+    </div>
+  }
+</section>

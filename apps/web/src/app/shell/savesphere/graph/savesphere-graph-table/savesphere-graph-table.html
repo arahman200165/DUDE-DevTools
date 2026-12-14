@@ -1,0 +1,52 @@
+<div class="overflow-auto" data-testid="savesphere-graph-table-wrap">
+  <table class="w-full border-collapse text-left text-ui" data-testid="savesphere-graph-table">
+    <caption class="sr-only">Items in the graph and the items each is linked to</caption>
+    <thead>
+      <tr class="border-b border-border text-ui-xs text-text-muted">
+        @for (column of columns; track column.key) {
+          <th scope="col" class="px-2 py-1 font-semibold" [attr.aria-sort]="ariaSort(column.key)">
+            <button type="button" class="hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.data-testid]="'savesphere-graph-sort-' + column.key" (click)="sortBy(column.key)">
+              {{ column.label }}@if (ariaSort(column.key) !== 'none') {<span aria-hidden="true"> {{ ariaSort(column.key) === 'ascending' ? '▲' : '▼' }}</span>}
+            </button>
+          </th>
+        }
+        <th scope="col" class="px-2 py-1 font-semibold">Linked items</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of visible(); track row.id) {
+        <tr class="border-b border-border align-top" [class.bg-panel-elevated]="row.id === selectedId()" data-testid="savesphere-graph-row" [attr.data-node-id]="row.id">
+          <th scope="row" class="px-2 py-1 font-normal">
+            <button type="button" class="text-left text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-graph-row-open" (click)="openRow(row.id)">
+              {{ row.title === '' ? 'Untitled' : row.title }}@if (isCluster(row.id)) {<span class="text-text-muted"> (open collection)</span>}
+            </button>
+          </th>
+          <td class="px-2 py-1 text-text-muted">{{ label(row.type) }}</td>
+          <td class="px-2 py-1 text-text-muted" data-testid="savesphere-graph-row-degree">{{ row.degree }}</td>
+          <td class="px-2 py-1">
+            @if (row.neighbors.length === 0) {
+              <span class="text-text-muted">No links</span>
+            } @else {
+              <details>
+                <summary class="cursor-pointer text-text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">{{ row.neighbors.length }} linked {{ row.neighbors.length === 1 ? 'item' : 'items' }}</summary>
+                <ul class="mt-1 flex flex-col gap-0.5" [attr.aria-label]="'Items linked to ' + row.title">
+                  @for (neighbor of row.neighbors; track neighbor.id) {
+                    <li>
+                      <button type="button" class="text-left text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-graph-neighbor" (click)="openRow(neighbor.id)">{{ neighbor.title === '' ? 'Untitled' : neighbor.title }}</button>
+                      <span class="text-ui-xs text-text-muted"> {{ kinds(neighbor.kinds) }}</span>
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+@if (rows().length > visible().length) {
+  <p class="px-2 py-1">
+    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-graph-show-more" (click)="showMore()">Show more ({{ rows().length - visible().length }} left)</button>
+  </p>
+}
