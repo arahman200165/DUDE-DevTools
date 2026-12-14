@@ -23,6 +23,7 @@ import { createImportCommit, runCollectionName } from './import-commit.js';
 import { MAIL_IMPORT_KIND, heldMailThread } from './importers/mbox-eml/mail-held.js';
 import type { ImportCommitDeps } from './import-commit.js';
 import { IMPORT_PARSE_WORKER_KIND } from './import-parse-worker.js';
+import type { ApkgParseOutcome } from '../srs/anki/apkg-worker.js';
 import { createShortLinkResolver } from './import-short-links.js';
 import type { ShortLinkDeps } from './import-short-links.js';
 import { TIKTOK_IMPORT_KIND } from './importers/tiktok/tiktok-links.js';
@@ -35,6 +36,9 @@ import type { GraphImportEngine } from './graph/graph-import.js';
 import type { GraphImportAccess } from '../mail/graph/graph-connector.js';
 import type { ImporterRegistry } from './importer-registry.js';
 import type { ImportLimits } from './importer-types.js';
+import type { AnkiImportEngine } from '../srs/anki/anki-import.js';
+import { SAVESPHERE_IMPORT_ANKI_REFUSALS } from '@dude-devtools/contracts/hub';
+import type { SaveSphereImportAnkiRefusal } from '@dude-devtools/contracts/hub';
 import { DEFAULT_ARCHIVE_LIMITS } from './import-archive.js';
 
 /**
@@ -114,6 +118,11 @@ export interface ImportRunServiceDeps {
    * OneNote and the Teams self-chat through Microsoft Graph (Milestone 918, `graph/graph-import.ts`): the M908 connector's import access. Without it the Graph sources are not offered and `createGraph` refuses.
    * `tuning` is for specs (a fake clock, a short slice, a restart after N requests).
    */
+  /**
+   * The Anki package importer's engine (Milestone 1019, `srs/anki/anki-import.ts`): a run of an importer whose plugin says `engine: 'anki'` is staged, previewed and committed by it (its own worker kind, cards, decks, media
+   * and review log) instead of the note pipeline. Without it the Anki source is not offered.
+   */
+  anki?: AnkiImportEngine;
   graph?: { access: GraphImportAccess; tuning?: Pick<NonNullable<Parameters<typeof createGraphImportEngine>[0]>, 'sleep' | 'random' | 'sliceBudgetMs' | 'maxInlineWaitMs' | 'maxRequestsPerSlice'> };
 }
 
@@ -189,11 +198,17 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
   const view = (row: RunRow): SaveSphereImportRun => {
     const base = toRunView(row);
     const graph = graphEngine?.status(row.id);
-    return graph === undefined ? base : { ...base, graph };
+    const withGraph = graph === undefined ? base : { ...base, graph };
+    return row.error === 'anki-refused' ? { ...withGraph, refusal: refusalOf(row) } : withGraph;
   };
   const graphPhase = (id: string): string | undefined => graphEngine?.store.getRun(id)?.phase;
   const graphMoving = (id: string): boolean => { const phase = graphPhase(id); return phase === 'listing' || phase === 'fetching'; };
 
+  /** The closed reason an Anki package was refused, kept as the one warning code of the failed run. */
+  const refusalOf = (row: RunRow): SaveSphereImportAnkiRefusal => {
+    const code = warningsOf(row)[0]?.code;
+    return (SAVESPHERE_IMPORT_ANKI_REFUSALS as readonly string[]).includes(code ?? '') ? (code as SaveSphereImportAnkiRefusal) : 'malformed-zip';
+  };
   const ownerActor = (principal: ImportRunPrincipal): SaveSphereActor => ({ kind: 'owner', id: principal.id });
   const requireRun = (id: string): RunRow => {
     const row = getRun(db, id);
@@ -210,15 +225,16 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
   }
 
   /** Ends a run as failed: a closed code, the staging dropped, the archive reference released, one `import-refused` audit row. */
-  function failRun(id: string, code: SaveSphereImportRunFailure, stage: 'stage' | 'parse' | 'commit' | 'fetch'): void {
+  function failRun(id: string, code: SaveSphereImportRunFailure, stage: 'stage' | 'parse' | 'commit' | 'fetch', refusal?: SaveSphereImportAnkiRefusal): void {
     commit(ctx, () => {
       const row = getRun(db, id);
       if (row === undefined || FINAL_STATES.has(row.state)) return;
       dropStaging(id);
       graphEngine?.drop(id);
       releaseArchive(row);
-      touch(id, "state = 'failed', error = ?, finished_at = ?", code, iso(ctx.now()));
-      audit('savesphere.import-refused', SYSTEM_ACTOR, { runId: id, sourceKind: row.source_kind, reason: code, stage });
+      if (refusal === undefined) touch(id, "state = 'failed', error = ?, finished_at = ?", code, iso(ctx.now()));
+      else touch(id, "state = 'failed', error = ?, finished_at = ?, warnings_json = ?", code, iso(ctx.now()), JSON.stringify([{ code: refusal, count: 1, sourceIds: [] }]));
+      audit('savesphere.import-refused', SYSTEM_ACTOR, { runId: id, sourceKind: row.source_kind, reason: code, stage, ...(refusal === undefined ? {} : { refusal }) });
     });
   }
 
@@ -334,7 +350,10 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
     if (row.state !== 'staged' && row.state !== 'parsing') return { summary: 'That import is not waiting to be read.' };
     // A Microsoft run still listing or fetching has no archive yet: its own job hands it over.
     if (graphMoving(id)) return { summary: 'That import is still being fetched.' };
-    if (deps.registry.get(row.source_kind) === undefined) { failRun(id, 'source-unsupported', 'parse'); return { summary: 'The import source is no longer available.' }; }
+    const plugin = deps.registry.get(row.source_kind);
+    if (plugin === undefined) { failRun(id, 'source-unsupported', 'parse'); return { summary: 'The import source is no longer available.' }; }
+    const anki = plugin.engine === 'anki' ? deps.anki : undefined;
+    if (plugin.engine === 'anki' && anki === undefined) { failRun(id, 'source-unsupported', 'parse'); return { summary: 'The import source is no longer available.' }; }
     if (row.archive_sha256 === null || getBlobRow(db, row.archive_sha256)?.state !== 'ok') { failRun(id, 'archive-missing', 'parse'); return { summary: 'The uploaded file is gone.' }; }
     touch(id, "state = 'parsing'");
     // A retry starts from nothing: a half-written staging of an earlier attempt is dropped.
@@ -356,12 +375,17 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       }
       const request: ImportParsePayload = { kind: row.source_kind, inputPath, outputDir, fileName: row.file_name, limits };
       let outcome: ImportParseOutcome | undefined;
+      let ankiOutcome: ApkgParseOutcome | undefined;
       try {
-        const result = await deps.workers.run(
-          { jobId: `import-${process.pid}-${counter}`, kind: workerKind, attempt, timeoutMs: deps.parseTimeoutMs ?? IMPORT_PARSE_TIMEOUT_MS, memoryLimitMb: deps.parseMemoryMb ?? IMPORT_PARSE_MEMORY_MB, payload: request },
-          signal === undefined ? {} : { signal },
-        );
-        outcome = result.data as unknown as ImportParseOutcome | undefined;
+        if (anki !== undefined) {
+          ankiOutcome = await anki.runWorker({ jobId: `anki-${process.pid}-${counter}`, attempt, inputPath, outputDir, ...(signal === undefined ? {} : { signal }) });
+        } else {
+          const result = await deps.workers.run(
+            { jobId: `import-${process.pid}-${counter}`, kind: workerKind, attempt, timeoutMs: deps.parseTimeoutMs ?? IMPORT_PARSE_TIMEOUT_MS, memoryLimitMb: deps.parseMemoryMb ?? IMPORT_PARSE_MEMORY_MB, payload: request },
+            signal === undefined ? {} : { signal },
+          );
+          outcome = result.data as unknown as ImportParseOutcome | undefined;
+        }
       } catch (error) {
         if (error instanceof WorkerJobError && error.code === 'timeout') { failRun(id, 'parse-timeout', 'parse'); return { summary: 'The archive took too long to read.' }; }
         if (error instanceof WorkerJobError && error.code === 'oom') { failRun(id, 'parse-out-of-memory', 'parse'); return { summary: 'The archive needed too much memory to read.' }; }
@@ -369,8 +393,11 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
         failRun(id, 'parse-failed', 'parse');
         return { summary: 'The archive could not be read.' };
       }
-      if (outcome === undefined || (outcome.outcome !== 'ok' && outcome.outcome !== 'refused')) { failRun(id, 'parse-failed', 'parse'); return { summary: 'The archive could not be read.' }; }
-      if (outcome.outcome === 'refused') {
+      if (anki !== undefined) {
+        if (ankiOutcome?.outcome === 'refused') { failRun(id, 'anki-refused', 'parse', ankiOutcome.reason); return { summary: 'The package was refused.', data: { reason: 'anki-refused', refusal: ankiOutcome.reason } }; }
+        if (ankiOutcome?.outcome !== 'ok') { failRun(id, 'parse-failed', 'parse'); return { summary: 'The package could not be read.' }; }
+      } else if (outcome === undefined || (outcome.outcome !== 'ok' && outcome.outcome !== 'refused')) { failRun(id, 'parse-failed', 'parse'); return { summary: 'The archive could not be read.' }; }
+      else if (outcome.outcome === 'refused') {
         const code: SaveSphereImportRunFailure = outcome.reason === 'archive-refused' || outcome.reason === 'too-many-items' || outcome.reason === 'staging-too-large' || outcome.reason === 'source-unsupported' ? outcome.reason : 'parse-failed';
         failRun(id, code, 'parse');
         return { summary: 'The archive was refused.', data: { reason: code, ...(outcome.detail === undefined ? {} : { detail: outcome.detail }) } };
@@ -379,7 +406,9 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       const cancelled = (): void => { if (getRun(db, id)?.state !== 'parsing') throw new ImportRunError('state', 'The import was cancelled.'); };
       let staged;
       try {
-        staged = await ingestParseOutput({ db, blobs: deps.blobs, runId: id, outputDir, now: ctx.now, checkpoint: cancelled });
+        staged = anki !== undefined && ankiOutcome?.outcome === 'ok'
+          ? await anki.stage({ runId: id, outputDir, outcome: ankiOutcome, checkpoint: cancelled })
+          : await ingestParseOutput({ db, blobs: deps.blobs, runId: id, outputDir, now: ctx.now, checkpoint: cancelled });
       } catch (error) {
         if (error instanceof ImportRunError) { commit(ctx, () => dropStaging(id)); return { summary: 'The import was cancelled.' }; }
         if (signal?.aborted === true || attempt < IMPORT_JOB_MAX_ATTEMPTS) throw error;
@@ -402,6 +431,11 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
   function preview(id: string): SaveSphereImportRunPreview {
     const row = requireRun(id);
     if (row.state !== 'previewed' || row.preview_digest === null) throw new ImportRunError('state', 'That import is not ready to preview.');
+    const ankiEngine = deps.registry.get(row.source_kind)?.engine === 'anki' ? deps.anki : undefined;
+    if (ankiEngine !== undefined) {
+      const shown = ankiEngine.preview(row);
+      return { run: view(row), sample: [], plan: shown.plan, types: { notes: row.staged_items, bookmarks: 0, files: 0 }, digest: row.preview_digest, anki: shown.anki };
+    }
     const counts = db.prepare(
       `SELECT COUNT(*) AS total,
               COALESCE(SUM(CASE WHEN src.item_id IS NULL THEN 1 ELSE 0 END), 0) AS fresh,
@@ -447,6 +481,7 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
     parts.push(`Imported from ${label} on ${iso(ctx.now()).slice(0, 10)}. The items are in the collection "${runCollectionName(label, Date.parse(row.created_at))}".`);
     const c = report.counts;
     parts.push(`Created ${c.created}. New versions ${c.versioned}. Unchanged ${c.unchanged}. Skipped ${c.skipped}. Failed ${c.failed}. Stored as files because they are too large for a note ${c.tooLarge}.`);
+    if (report.anki !== undefined) parts.push(`Decks ${report.anki.decks}. Cards created ${report.anki.cardsCreated}, already there ${report.anki.cardsExisting}. Media files attached ${report.anki.mediaAttached}. Reviews added ${report.anki.reviewsAppended}, already there ${report.anki.reviewsDuplicate}. Cards scheduled from their history ${report.anki.cardsReplayed}.`);
     if (report.warnings.length > 0) parts.push(`Warnings: ${report.warnings.map((w) => `${w.code} (${w.count})`).join(', ')}.`);
     if (report.tooLarge.length > 0) parts.push(`Too large for a note, stored as files:\n${report.tooLarge.map((t) => `${t.title.length > 0 ? t.title : t.sourceId} (${t.reason})`).join('\n')}`);
     if (report.failed.length > 0) parts.push(`Not imported:\n${report.failed.map((f) => `${f.sourceId} (${f.reason})`).join('\n')}`);
@@ -454,6 +489,7 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
   }
 
   function buildReport(row: RunRow): SaveSphereImportReport {
+    const ankiBlock = deps.registry.get(row.source_kind)?.engine === 'anki' ? deps.anki?.reportBlock(row) : undefined;
     const tooLarge = (db.prepare("SELECT source_id, title, body_bytes, detail FROM import_staged_items WHERE run_id = ? AND detail IN ('source-too-large', 'state-too-large') ORDER BY ordinal LIMIT ?").all(row.id, REPORT_LIST_MAX) as unknown as
       Array<{ source_id: string; title: string; body_bytes: number; detail: 'source-too-large' | 'state-too-large' }>).map((t) => ({ sourceId: t.source_id, title: t.title.slice(0, 300), bytes: Number(t.body_bytes), reason: t.detail }));
     const failed = (db.prepare("SELECT source_id, detail FROM import_staged_items WHERE run_id = ? AND state = 'failed' ORDER BY ordinal LIMIT ?").all(row.id, REPORT_LIST_MAX) as unknown as Array<{ source_id: string; detail: string | null }>)
@@ -462,6 +498,7 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       runId: row.id, sourceKind: row.source_kind, state: row.state, createdAt: row.created_at, finishedAt: row.finished_at, collectionId: row.collection_id, reportItemId: row.report_item_id,
       counts: { staged: row.staged_items, created: row.created_items, versioned: row.versioned_items, unchanged: row.unchanged_items, skipped: row.skipped_items, failed: row.failed_items, tooLarge: row.too_large_items, attachments: row.staged_attachments },
       warnings: warningsOf(row), tooLarge, failed,
+      ...(ankiBlock === undefined ? {} : { anki: ankiBlock }),
     };
   }
 
@@ -507,7 +544,8 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
     if (row === undefined) return { summary: 'That import no longer exists.' };
     if (row.state !== 'committing') return { summary: 'That import is not committing.' };
     try {
-      const result = await committer.run(id, labelOf(row.source_kind), signal);
+      const ankiEngine = deps.registry.get(row.source_kind)?.engine === 'anki' ? deps.anki : undefined;
+      const result = ankiEngine === undefined ? await committer.run(id, labelOf(row.source_kind), signal) : await ankiEngine.commit(id, labelOf(row.source_kind), signal);
       if (result === 'stopped') return { summary: 'The import stopped.' };
       finishCommit(id);
       const done = getRun(db, id)!;
@@ -617,7 +655,7 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
   }
 
   return {
-    sources: () => deps.registry.list().filter((plugin) => plugin.uploadable !== false || graphEngine !== undefined).map((plugin) => ({
+    sources: () => deps.registry.list().filter((plugin) => (plugin.engine !== 'anki' || deps.anki !== undefined) && (plugin.uploadable !== false || graphEngine !== undefined)).map((plugin) => ({
       kind: plugin.kind, label: plugin.label,
       accepts: plugin.uploadable === false ? ['graph' as const] : [...plugin.accepts, ...(graphEngine !== undefined && plugin.kind === 'teams' ? ['graph' as const] : [])],
     })),

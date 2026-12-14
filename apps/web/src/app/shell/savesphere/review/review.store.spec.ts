@@ -208,3 +208,35 @@ describe('SaveSphereReviewStore: the two-step flows', () => {
   });
 });
 
+describe('SaveSphereReviewStore: export a deck (Milestone 1019)', () => {
+  it('reads the deck as a file from the Hub and hands it to the browser, one export at a time', async () => {
+    const { store, port, env } = setup();
+    expect(await store.exportDeck('deck-1', 'apkg')).toBeNull();
+    expect(port.exportDeck).toHaveBeenCalledExactlyOnceWith({ format: 'apkg', deckId: 'deck-1' });
+    expect(env.download).toHaveBeenCalledExactlyOnceWith(new Uint8Array([80, 75, 3, 4]), 'deck.apkg', 'application/octet-stream');
+    expect(store.exportMessage()).toEqual({ deckId: 'deck-1', ok: true, text: 'Exported the deck as Anki package. Your browser saved the file.' });
+    expect(store.exporting()).toBeNull();
+  });
+
+  it('a second export while one runs does nothing', async () => {
+    let release!: () => void;
+    const exportDeck = vi.fn(() => new Promise((resolve) => { release = () => resolve({ bytes: new Uint8Array(1), fileName: 'd.csv', mediaType: 'text/csv' }); }));
+    const { store } = setup({ exportDeck });
+    const first = store.exportDeck('deck-1', 'csv');
+    expect(store.exporting()).toBe('deck-1');
+    await store.exportDeck('deck-1', 'markdown');
+    expect(exportDeck).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    expect(store.exporting()).toBeNull();
+  });
+
+  it('a refusal is a fixed sentence, nothing is downloaded, and no field of the deck is in it', async () => {
+    const { store, env } = setup({ exportDeck: vi.fn().mockRejectedValue(Object.assign(new Error('Deck "Secret" holds 50001 cards'), { name: 'HubApiError', status: 409, code: 'limit-exceeded', reason: 'limit-exceeded' })) });
+    const text = await store.exportDeck('deck-1', 'apkg');
+    expect(text).toBe('That deck holds more cards than one export takes (50,000). Nothing was exported.');
+    expect(env.download).not.toHaveBeenCalled();
+    expect(store.exportMessage()).toEqual({ deckId: 'deck-1', ok: false, text });
+    expect(text).not.toContain('Secret');
+  });
+});

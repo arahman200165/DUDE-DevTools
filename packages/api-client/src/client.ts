@@ -40,7 +40,7 @@ import {
   HUB_SAVESPHERE_REMINDERS_PATH, HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, saveSphereReminderPath, SaveSphereReminder, SaveSphereReminderDeleteResponse,
   SaveSphereReminderSettings, SaveSphereRemindersRescheduleResponse, SaveSphereRemindersResponse,
   HUB_SAVESPHERE_CARDS_MAKE_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_MAKE_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH,
-  HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_PATH, saveSphereCardPath, saveSphereDeckQueuePath, SaveSphereCardReviewResponse, SaveSphereCardsMakePreview, SaveSphereCardsMakeResponse,
+  HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_EXPORT_PATH, HUB_SAVESPHERE_DECKS_PATH, saveSphereCardPath, saveSphereDeckQueuePath, SaveSphereCardReviewResponse, SaveSphereCardsMakePreview, SaveSphereCardsMakeResponse,
   SaveSphereCardsResetPreview, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoResponse, SaveSphereDecksResponse, SaveSphereQueueResponse, SaveSphereSrsSettings,
   HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH, HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH, HUB_SAVESPHERE_JOURNAL_OPEN_PATH, SaveSphereJournalEntriesResponse, SaveSphereJournalOnThisDayResponse, SaveSphereJournalOpenResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
@@ -76,7 +76,7 @@ import type {
   SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
   SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest, SaveSphereTaskSkipRequest, SaveSphereTaskSkipUndoRequest,
   SaveSphereReminderCreateRequest, SaveSphereReminderUpdateRequest, SaveSphereRemindersQuery, SaveSphereRemindersRescheduleRequest, SaveSphereReminderSettingsUpdate, SaveSphereJournalOpenRequest,
-  SaveSphereCardReviewRequest, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakeRequest, SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetRequest, SaveSphereCardsResetUndoRequest, SaveSphereSrsSettingsUpdate,
+  SaveSphereDeckExportFormat, SaveSphereCardReviewRequest, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakeRequest, SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetRequest, SaveSphereCardsResetUndoRequest, SaveSphereSrsSettingsUpdate,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -596,6 +596,11 @@ export interface HubClient {
   saveSphereUndoCardsReset(auth: Bearer, body: SaveSphereCardsResetUndoRequest): Promise<SaveSphereCardsResetUndoResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
+  /**
+   * Exports a deck and its sub-collections (every deck without `deckId`) as an Anki package (`apkg`), a Markdown list or a CSV (Milestone 1019, PD-250; owner only, no step-up, a read audited `savesphere.deck-exported`, ids
+   * and counts only). Answers the file bytes with the server's file name and media type (the transport must support `responseType: 'bytes'`); 404 for an unknown deck, 409 `limit-exceeded` past 50,000 cards.
+   */
+  saveSphereExportDeck(auth: Bearer, options: { format: SaveSphereDeckExportFormat; deckId?: string }): Promise<{ bytes: Uint8Array; fileName: string; mediaType: string }>;
   /**
    * The journal (32-SS5, Milestone 1017, PD-249; owner only, no step-up). `saveSphereOpenJournalEntry` returns the entry of a day or an ISO week (`localDate` is the caller's local date, any date of the week for a `week`)
    * or creates it idempotently under its deterministic id; a trashed entry of that day is restored (`restored: true`); the answer carries the key date and the effective `builtin:journal` body `template`, which the CLIENT
@@ -1123,6 +1128,16 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereUndoCardsReset: (auth, body) => call(SaveSphereCardsResetUndoResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH, body }, auth),
     saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
     saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),
+    saveSphereExportDeck: async (auth, options) => {
+      const res = await transport.request(authorized({ method: 'GET', path: `${HUB_SAVESPHERE_DECKS_EXPORT_PATH}${queryOf({ format: options.format, deckId: options.deckId })}`, responseType: 'bytes' }, auth));
+      if (res.status < 200 || res.status >= 300) {
+        if (Value.Check(SaveSphereErrorEnvelope, res.body)) throw new HubApiError(res.status, res.body.error.code, res.body.error.message, res.body.error.reason);
+        throw new HubProtocolError(`Hub returned HTTP ${res.status} without a valid error envelope`, res.status);
+      }
+      if (!(res.body instanceof Uint8Array)) throw new HubProtocolError('The transport did not return the deck export as bytes', res.status);
+      const named = /filename="([^"\\/\r\n]{1,200})"/.exec(headerOf(res.headers, 'content-disposition') ?? '')?.[1];
+      return { bytes: res.body, fileName: named ?? `dude-deck.${options.format === 'markdown' ? 'md' : options.format}`, mediaType: headerOf(res.headers, 'content-type') ?? 'application/octet-stream' };
+    },
     saveSphereOpenJournalEntry: (auth, body) => call(SaveSphereJournalOpenResponse, { method: 'POST', path: HUB_SAVESPHERE_JOURNAL_OPEN_PATH, body }, auth),
     saveSphereListJournalEntries: (auth, range) => call(SaveSphereJournalEntriesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH}${queryOf({ from: range.from, to: range.to })}` }, auth),
     saveSphereJournalOnThisDay: (auth, today, options) => call(SaveSphereJournalOnThisDayResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH}${queryOf({ today, maxYears: options?.maxYears })}` }, auth),

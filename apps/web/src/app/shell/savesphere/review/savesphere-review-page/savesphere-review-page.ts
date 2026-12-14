@@ -6,7 +6,7 @@ import { map } from 'rxjs';
 import { StatusGlyph } from '../../../../shared/components/status-glyph/status-glyph';
 import { SaveSphereNotice } from '../../savesphere-notice/savesphere-notice';
 import {
-  answerAnnouncement, cardView, deckCountsText, doneText, limitsText, questionAnnouncement, reviewKeyAction, totalRated, type CardRun, type ReviewAction,
+  DECK_EXPORT_FORMATS, DECK_EXPORT_NOTE, answerAnnouncement, cardView, deckCountsText, doneText, limitsText, questionAnnouncement, reviewKeyAction, totalRated, type CardRun, type ReviewAction,
 } from '../review-model';
 import { SaveSphereReviewStore } from '../review.store';
 import { REVIEW_NEEDS_HUB } from '../review.port';
@@ -54,6 +54,9 @@ export class SaveSphereReviewPage {
   });
   protected readonly deckRows = computed(() => this.store.decks().map((deck) => ({ deck, counts: deckCountsText(deck) })));
   protected readonly resetFor = signal<string | null>(null);
+  protected readonly exportFor = signal<string | null>(null);
+  protected readonly exportFormats = DECK_EXPORT_FORMATS;
+  protected readonly exportNote = DECK_EXPORT_NOTE;
   protected readonly newDraft = signal('');
   protected readonly reviewsDraft = signal('');
   protected readonly settingsMessage = signal<{ readonly ok: boolean; readonly text: string } | null>(null);
@@ -116,6 +119,10 @@ export class SaveSphereReviewPage {
       case 'undo': void this.store.undo(); break;
       case 'leave': void this.router.navigate(['/savesphere/review']); break;
     }
+  }
+
+  protected toggleExport(deckId: string): void {
+    this.exportFor.set(this.exportFor() === deckId ? null : deckId);
   }
 
   protected toggleReset(deckId: string): void {

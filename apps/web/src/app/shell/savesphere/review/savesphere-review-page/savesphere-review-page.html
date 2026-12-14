@@ -49,9 +49,27 @@
                 </div>
                 <div class="flex items-center gap-2">
                   <a [routerLink]="['/savesphere/review', row.deck.id]" class="dude-chip dude-chip-on" data-testid="savesphere-review-start" [attr.aria-label]="'Review ' + row.deck.name + ', ' + row.deck.queue + ' cards today'">Review ({{ row.deck.queue }})</a>
+                  <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-export" [attr.aria-expanded]="exportFor() === row.deck.id" (click)="toggleExport(row.deck.id)">Export deck…</button>
                   <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-reset" [attr.aria-expanded]="resetFor() === row.deck.id" (click)="toggleReset(row.deck.id)">Reset scheduling…</button>
                 </div>
               </div>
+              @if (exportFor() === row.deck.id) {
+                <div class="mt-1.5 flex flex-col gap-1" data-testid="savesphere-review-export-panel">
+                  <p class="text-ui-xs text-text-muted">Export this deck and its sub-decks as a file. {{ exportNote }}</p>
+                  <div class="flex flex-wrap items-center gap-2" role="group" [attr.aria-label]="'Export ' + row.deck.name + ' as'">
+                    @for (f of exportFormats; track f.format) {
+                      <button type="button" class="dude-chip dude-chip-off" [attr.data-testid]="'savesphere-review-export-' + f.format" [attr.title]="f.hint" [disabled]="store.exporting() !== null" (click)="store.exportDeck(row.deck.id, f.format)">{{ f.label }}</button>
+                    }
+                  </div>
+                  @if (store.exporting() === row.deck.id) {
+                    <p class="text-ui-xs text-text-muted" role="status">Making the file…</p>
+                  } @else if (store.exportMessage(); as message) {
+                    @if (message.deckId === row.deck.id) {
+                      <p class="text-ui-xs" [class]="message.ok ? 'text-text-muted' : 'text-error'" role="status" data-testid="savesphere-review-export-message">{{ message.text }}</p>
+                    }
+                  }
+                </div>
+              }
               @if (resetFor() === row.deck.id) {
                 <div class="mt-1.5"><app-savesphere-reset-cards-panel [deckId]="row.deck.id" [deckName]="row.deck.name" (closed)="resetFor.set(null)" /></div>
               }

@@ -2,6 +2,7 @@ import { OCR_WORKER_KIND, ocrWorker } from '../savesphere/recognition/ocr-worker
 import { INK_RECOVERY_WORKER_KIND, inkRecoveryWorker } from '../savesphere/recognition/samsung/ink-recovery-worker.js';
 import { PDF_RENDER_WORKER_KIND, pdfRenderWorker } from '../savesphere/recognition/pdf-render-worker.js';
 import { IMPORT_PARSE_WORKER_KIND, importParseWorker } from '../savesphere/import/import-parse-worker.js';
+import { APKG_WORKER_KIND, apkgImportWorker } from '../savesphere/srs/anki/apkg-worker.js';
 import { DKIM_WORKER_KIND, dkimWorker } from '../savesphere/mail/dkim-worker.js';
 import { MAIL_WORKER_KIND, mailParseWorker } from '../savesphere/mail/mail-worker.js';
 import { DOCUMENT_WORKER_KIND, documentExtractWorker } from '../savesphere/processing/document-worker.js';
@@ -43,6 +44,10 @@ import type { WorkerJobImplementations } from './job-worker-host.js';
  *
  * 32-SS4 (Milestone 987): `samsung.recover-pdf-page`, the vector ink of ONE PDF page recovered into strokes (the pdf.js operator list, no canvas, bounded: `savesphere/recognition/samsung/ink-recoverer.ts`). Not a queue kind either: the
  * `samsung.recover-ink` job runs in the Hub and hands the PDF to this implementation through the worker pool.
+ *
+ * 32-SS5 (Milestone 1019): `srs.apkg-import`, the staging and parse of ONE Anki `.apkg`/`.colpkg` (the central-directory pre-check, bounded zip and zstd extraction, a read-only authorized `node:sqlite` open and the portable mapping layer;
+ * `savesphere/srs/anki/apkg-worker.ts`). Not a queue kind either: the Anki import run runs in the Hub (it needs the database and the blob store) and hands the package to this implementation through the worker pool, with
+ * `APKG_WORKER_MEMORY_MB` of heap and a wall-clock kill.
  */
 export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [READABLE_WORKER_KIND]: readableExtractWorker,
@@ -54,4 +59,5 @@ export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [OCR_WORKER_KIND]: ocrWorker,
   [PDF_RENDER_WORKER_KIND]: pdfRenderWorker,
   [INK_RECOVERY_WORKER_KIND]: inkRecoveryWorker,
+  [APKG_WORKER_KIND]: apkgImportWorker,
 };

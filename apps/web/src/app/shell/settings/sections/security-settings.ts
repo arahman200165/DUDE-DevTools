@@ -164,6 +164,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.cards-created': 'Flashcards made from a note',
   'savesphere.card-reviewed': 'Flashcard reviewed',
   'savesphere.cards-reset': 'Flashcard scheduling reset',
+  'savesphere.deck-exported': 'Flashcard deck exported',
   'savesphere.attachment-trashed': 'Attachment moved to the trash',
   'savesphere.attachment-restored': 'Attachment restored from the trash',
   'savesphere.history-thinned': 'Old note history thinned',

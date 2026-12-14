@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { UPLOAD_MAX_SIZE } from './savesphere-upload';
 import {
-  FAILURE_WORDS, IMPORT_COMMIT_CONSEQUENCE_CLASS, IMPORT_POLL_MAX_MS, IMPORT_POLL_MS, IMPORT_SOURCE_KINDS, NO_SOURCES_MESSAGE, buildSourceOptions, canCancelRun, canCommitPreview, checkImportFile, failureWords,
+  ANKI_REEXPORT_HINT, FAILURE_WORDS, IMPORT_COMMIT_CONSEQUENCE_CLASS, IMPORT_POLL_MAX_MS, IMPORT_POLL_MS, IMPORT_SOURCE_KINDS, NO_SOURCES_MESSAGE, buildSourceOptions, canCancelRun, canCommitPreview, ankiRefusalWords, checkImportFile, failureWords, toAnkiPreviewView,
   GRAPH_RESUME_DIGEST, graphActions, graphConnectionChoices, graphEstimateLine, graphListingLine, graphPauseWords, graphProgressLine, isGraphBusy, notFetchedLine, runStateViewOf,
   isRunBusy, nextPollDelay, refusalWords, runPercent, runProgressLine, runStateView, safeRunFileName, sortRuns, toImportPreviewView, toImportReportView, toRunRow, uploadPercent, warningWords,
 } from './savesphere-import';
 import { importReport, importRun, runPreview } from './savesphere-import.spec-helper';
 import { graphConnection } from './savesphere-mail-connections.spec-helper';
-import type { SaveSphereImportGraphStatus } from '@dude-devtools/contracts/hub';
+import { APKG_REFUSED_REASONS, APKG_WARNING_CODES } from '@dude-devtools/savesphere-srs/anki';
+import { SAVESPHERE_IMPORT_ANKI_REFUSALS } from '@dude-devtools/contracts/hub';
+import type { SaveSphereImportAnkiPreview, SaveSphereImportGraphStatus } from '@dude-devtools/contracts/hub';
 
 describe('the closed source list', () => {
   it('is exactly the ten kinds of PD-197', () => {
-    expect(IMPORT_SOURCE_KINDS.map((s) => s.kind)).toEqual(['samsung-notes-pdf', 'evernote-enex', 'onenote', 'whatsapp', 'teams', 'instagram', 'tiktok', 'mbox-eml', 'folder-markdown', 'browser-bookmarks']);
+    expect(IMPORT_SOURCE_KINDS.map((s) => s.kind)).toEqual(['samsung-notes-pdf', 'evernote-enex', 'onenote', 'whatsapp', 'teams', 'instagram', 'tiktok', 'mbox-eml', 'folder-markdown', 'anki-apkg', 'browser-bookmarks']);
   });
 
   it('marks only the kinds the Hub reports as available, the rest "Not available yet"', () => {
     const options = buildSourceOptions([{ kind: 'evernote-enex' }, { kind: 'folder-markdown' }, { kind: 'unknown-kind' }]);
-    expect(options).toHaveLength(10);
+    expect(options).toHaveLength(11);
     expect(options.filter((o) => o.available).map((o) => o.kind)).toEqual(['evernote-enex', 'folder-markdown']);
     expect(options.find((o) => o.kind === 'whatsapp')).toMatchObject({ available: false, startable: false, status: 'Not available yet' });
     expect(options.find((o) => o.kind === 'unknown-kind')).toBeUndefined();
@@ -244,5 +246,66 @@ describe('Microsoft sources (OneNote and Teams)', () => {
     expect(runStateViewOf(gRun({ state: 'previewed' })).label).toBe('Listed, ready to fetch');
     expect(runStateViewOf(importRun({ state: 'staged' })).label).toBe('Reading the archive');
     expect(toRunRow(gRun({ state: 'staged' }, { phase: 'fetching' }))).toMatchObject({ source: 'OneNote', fileName: '', busy: true });
+  });
+});
+
+
+describe('the Anki importer (Milestone 1019)', () => {
+  const anki = (over: Partial<SaveSphereImportAnkiPreview> = {}): SaveSphereImportAnkiPreview => ({
+    format: 'latest', schema: 18, deckCount: 2, decks: [{ name: 'Spike::Languages <b>x</b>', cards: 12 }, { name: 'Spike::Hostile', cards: 3 }],
+    notes: { total: 12, basic: 6, reversed: 2, cloze: 2, other: 2 }, cards: { total: 15, basic: 8, reversed: 4, cloze: 3 }, media: { count: 2, bytes: 90 }, reviews: { total: 7, cardsWithHistory: 4 },
+    fsrs: { fromLog: true, cardsFromLog: 4, cardsNew: 11 }, legacy: { cardsSeen: 15, newCards: 10, learning: 1, review: 4, relearning: 0, suspended: 1, buried: 0 }, ...over,
+  });
+
+  it('offers .apkg and .colpkg for the Anki source and refuses other files', () => {
+    expect(checkImportFile('anki-apkg', { name: 'Spanish.apkg', size: 10 })).toEqual({ ok: true, fileName: 'Spanish.apkg' });
+    expect(checkImportFile('anki-apkg', { name: 'all.COLPKG', size: 10 }).ok).toBe(true);
+    expect(checkImportFile('anki-apkg', { name: 'deck.zip', size: 10 }).ok).toBe(false);
+  });
+
+  it('words every closed refusal reason with one sentence, and offers the re-export hint for the three newer-version reasons only', () => {
+    expect([...SAVESPHERE_IMPORT_ANKI_REFUSALS]).toEqual([...APKG_REFUSED_REASONS]);
+    for (const reason of APKG_REFUSED_REASONS) {
+      const words = ankiRefusalWords(reason);
+      expect(words.length).toBeGreaterThan(20);
+      expect(words.includes(ANKI_REEXPORT_HINT)).toBe(['package-too-new', 'schema-too-new', 'schema-unsupported'].includes(reason));
+    }
+    expect(ankiRefusalWords('made-up-by-a-newer-hub')).toBe('The Anki package was refused.');
+    expect(ankiRefusalWords(undefined)).toBe('The Anki package was refused.');
+  });
+
+  it('a refused run reads as its reason, not as a generic failure', () => {
+    const run = importRun({ sourceKind: 'anki-apkg', state: 'failed', error: 'anki-refused', refusal: 'package-too-new' });
+    expect(runProgressLine(run)).toBe(ankiRefusalWords('package-too-new'));
+    expect(runProgressLine(run)).toContain('Support older Anki versions');
+    expect(runProgressLine(importRun({ sourceKind: 'anki-apkg', state: 'failed', error: 'anki-refused', refusal: 'zip-encrypted' }))).not.toContain('Support older');
+    expect(toRunRow(run).source).toBe('Anki');
+  });
+
+  it('has a sentence for every closed warning code', () => {
+    for (const code of APKG_WARNING_CODES) expect(warningWords(code)).not.toBe('Something in the archive needed attention.');
+  });
+
+  it('builds the preview from counts and fixed sentences; deck names are data only, and no sentence carries package text', () => {
+    const view = toAnkiPreviewView(anki());
+    expect(view.summary).toBe('This is a recent Anki package (collection schema 18) with 2 decks, 12 notes and 15 cards.');
+    expect(view.counts.find((c) => c.key === 'cards')?.value).toBe(15);
+    expect(view.history).toContain('4 cards with history will be scheduled again by replaying it');
+    expect(view.history).toContain('the other 11 stay new');
+    expect(view.legacy).toContain('1 suspended and 0 buried');
+    expect(view.decks[0]!.name).toBe('Spike::Languages <b>x</b>');
+    expect([view.summary, view.history, view.legacy, view.decksNote].join(' ')).not.toContain('Spike');
+    expect(toAnkiPreviewView(anki({ fsrs: { fromLog: false, cardsFromLog: 0, cardsNew: 15 }, reviews: { total: 0, cardsWithHistory: 0 } })).history).toBe('The package has no review history, so every card starts as new.');
+    expect(toAnkiPreviewView(anki({ deckCount: 500 })).decksNote).toContain('The first 2 of 500 decks.');
+  });
+
+  it('the run preview carries the Anki block and anki-specific counts; the report words the cards, media and reviews', () => {
+    const pv = toImportPreviewView(runPreview({ run: importRun({ sourceKind: 'anki-apkg' }), anki: anki(), sample: [], types: { notes: 12, bookmarks: 0, files: 0 }, plan: { create: 12, newVersion: 0, unchanged: 0 } }));
+    expect(pv.anki?.decks).toHaveLength(2);
+    expect(pv.staged.map((r) => r.label)).toEqual(['Notes found', 'Media files']);
+    expect(canCommitPreview(pv, false)).toBe(true);
+    expect(toImportPreviewView(runPreview()).anki).toBeNull();
+    const rep = toImportReportView(importReport({ sourceKind: 'anki-apkg', anki: { decks: 3, cardsCreated: 15, cardsExisting: 0, mediaAttached: 2, reviewsAppended: 7, reviewsDuplicate: 0, cardsReplayed: 4 } }));
+    expect(Object.fromEntries(rep.counts.map((r) => [r.key, r.value]))).toMatchObject({ decks: 3, cards: 15, media: 2, reviews: 7, replayed: 4 });
   });
 });

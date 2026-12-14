@@ -1,8 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { SaveSphereCardsMakeResponse, SaveSphereDeck, SaveSphereQueueCard, SaveSphereQueueResponse, SaveSphereSrsSettings } from '@dude-devtools/contracts/hub';
+import type { SaveSphereDeckExportFormat, SaveSphereCardsMakeResponse, SaveSphereDeck, SaveSphereQueueCard, SaveSphereQueueResponse, SaveSphereSrsSettings } from '@dude-devtools/contracts/hub';
 import type { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { applyDone, applyFailed, beginApply, beginPreview, closeFlow, idleFlow, previewArrived, previewFailed } from '../types/confirm-flow';
-import { NO_RATINGS, isNewCard, ratingDurationMs, type MakeFlow, type Rating, type RatingCounts, type ResetFlow } from './review-model';
+import { NO_RATINGS, deckExportDoneText, isNewCard, ratingDurationMs, type MakeFlow, type Rating, type RatingCounts, type ResetFlow } from './review-model';
 import { mapReviewError } from './review-errors';
 import { REVIEW_ENVIRONMENT, SAVESPHERE_REVIEW_PORT } from './review.token';
 
@@ -344,6 +344,33 @@ export class SaveSphereReviewStore {
       return null;
     } catch (error) {
       return mapReviewError(error).message;
+    }
+  }
+
+  // ---- Export a deck (Milestone 1019) ----
+
+  private readonly exportingState = signal<string | null>(null);
+  private readonly exportMessageState = signal<{ readonly deckId: string; readonly ok: boolean; readonly text: string } | null>(null);
+  /** The deck whose file is being made (one at a time). */
+  readonly exporting = this.exportingState.asReadonly();
+  readonly exportMessage = this.exportMessageState.asReadonly();
+
+  /** Reads the deck as a file from the Hub and hands it to the browser. Null on success, otherwise a fixed sentence (also kept in `exportMessage`). */
+  async exportDeck(deckId: string, format: SaveSphereDeckExportFormat): Promise<string | null> {
+    if (this.exportingState() !== null) return null;
+    this.exportingState.set(deckId);
+    this.exportMessageState.set(null);
+    try {
+      const file = await this.port.exportDeck({ format, deckId });
+      this.env.download(file.bytes, file.fileName, file.mediaType);
+      this.exportMessageState.set({ deckId, ok: true, text: deckExportDoneText(format) });
+      return null;
+    } catch (error) {
+      const text = mapReviewError(error).message;
+      this.exportMessageState.set({ deckId, ok: false, text });
+      return text;
+    } finally {
+      this.exportingState.set(null);
     }
   }
 

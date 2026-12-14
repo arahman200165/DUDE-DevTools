@@ -125,6 +125,20 @@ type Phase = 'idle' | 'uploading' | 'staging';
               <div class="flex flex-col gap-2" data-testid="import-preview">
                 <h4 class="text-ui font-semibold text-text">Review before importing</h4>
                 <p class="text-ui text-text-muted" data-testid="import-preview-nothing">{{ pv.nothingYet }}</p>
+                @if (pv.anki; as ak) {
+                  <div class="flex flex-col gap-1" data-testid="import-anki">
+                    <p class="text-ui text-text">{{ ak.summary }}</p>
+                    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-ui" aria-label="What the package holds">
+                      @for (row of ak.counts; track row.key) { <dt class="text-text-muted">{{ row.label }}</dt><dd class="text-text" [attr.data-testid]="'import-anki-' + row.key">{{ row.value }}</dd> }
+                    </dl>
+                    <p class="text-ui-sm text-text-muted">{{ ak.decksNote }}</p>
+                    <ul class="flex flex-col gap-0.5" aria-label="Decks" data-testid="import-anki-decks">
+                      @for (d of ak.decks; track d.name) { <li class="text-ui"><q class="break-words font-mono text-ui-sm text-text">{{ d.name }}</q> <span class="text-ui-sm text-text-muted">{{ d.cards }} cards</span></li> }
+                    </ul>
+                    <p class="text-ui text-text" data-testid="import-anki-history">{{ ak.history }}</p>
+                    <p class="text-ui-sm text-text-muted" data-testid="import-anki-legacy">{{ ak.legacy }}</p>
+                  </div>
+                }
                 <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-ui" aria-label="What was found">
                   @for (row of pv.staged; track row.key) { <dt class="text-text-muted">{{ row.label }}</dt><dd class="text-text" [attr.data-testid]="'import-count-' + row.key">{{ row.value }}</dd> }
                 </dl>
@@ -156,7 +170,7 @@ type Phase = 'idle' | 'uploading' | 'staging';
                 }
                 <div class="flex flex-wrap items-center gap-2">
                   <button type="button" class="rounded-sm border border-accent px-3 py-1 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" data-testid="import-commit" [disabled]="!canCommit()" (click)="commit()">
-                    {{ committing() ? 'Importing...' : 'Import ' + (pv.plan[0].value + pv.plan[1].value) + ' items' }}
+                    {{ committing() ? 'Importing...' : 'Import ' + (pv.plan[0].value + pv.plan[1].value) + (pv.anki === null ? ' items' : ' notes') }}
                   </button>
                   <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated disabled:opacity-50" data-testid="import-cancel" [disabled]="committing()" (click)="cancel(run.id)">Cancel this import</button>
                   @if (pv.empty) { <span class="text-ui-sm text-text-muted">Nothing was found to import.</span> }

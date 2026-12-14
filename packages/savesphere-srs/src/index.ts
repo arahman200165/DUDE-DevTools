@@ -10,3 +10,4 @@ export {
   compareEntries, isUndo, liveReviews, mergeReviewLogs, replayAllCards, replayCardState, selectDueCards, undoLastReview, undoneIds,
 } from './review-log.js';
 export type { DueQueue, LogEntry, QueueCard, QueueOptions, ReplayOptions, ReviewLogEntry, UndoLogEntry } from './review-log.js';
+export * as anki from './anki/index.js';

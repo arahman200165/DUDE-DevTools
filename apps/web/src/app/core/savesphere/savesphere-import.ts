@@ -1,5 +1,6 @@
+import { APKG_REEXPORT_HINT_REASONS, APKG_REFUSED_MESSAGES, APKG_WARNING_MESSAGES } from '@dude-devtools/savesphere-srs/anki';
 import type {
-  GraphConnection, SaveSphereImportGraphStatus, SaveSphereImportReport, SaveSphereImportRun, SaveSphereImportRunPreview, SaveSphereImportRunState, SaveSphereImportSource,
+  GraphConnection, SaveSphereImportAnkiPreview, SaveSphereImportAnkiRefusal, SaveSphereImportGraphStatus, SaveSphereImportReport, SaveSphereImportRun, SaveSphereImportRunPreview, SaveSphereImportRunState, SaveSphereImportSource,
 } from '@dude-devtools/contracts/hub';
 import { UPLOAD_MAX_SIZE } from './savesphere-upload';
 import { formatBytes } from './savesphere-view-model';
@@ -39,6 +40,7 @@ export const IMPORT_SOURCE_KINDS: readonly ImportSourceKind[] = [
   { kind: 'tiktok', label: 'TikTok', upload: { extensions: ['.zip', '.json'], hint: 'The JSON download from TikTok.' }, note: 'Favorites and likes become bookmarks; short links are resolved in the background.' },
   { kind: 'mbox-eml', label: 'Mail (mbox or eml)', upload: { extensions: ['.mbox', '.eml', '.zip'], hint: 'An .mbox file, an .eml file or a .zip of them.' }, note: 'Messages arrive with their threads.' },
   { kind: 'folder-markdown', label: 'A folder of files or Markdown', upload: { extensions: ['.zip', '.md', '.markdown', '.txt'], hint: 'A .zip of the folder, or one Markdown or text file. On the desktop app you can pick the folder itself.' }, note: 'Folders become collections.' },
+  { kind: 'anki-apkg', label: 'Anki', upload: { extensions: ['.apkg', '.colpkg'], hint: 'An Anki package (.apkg or .colpkg) exported from Anki.' }, note: 'Decks become deck collections; cards keep their review history and are scheduled again from it.' },
   { kind: 'browser-bookmarks', label: 'Browser bookmarks', upload: { extensions: ['.html', '.htm'], hint: 'The bookmarks file your browser exports (HTML).' }, note: 'Folders become collections.' },
 ];
 
@@ -164,7 +166,59 @@ export const FAILURE_WORDS: Readonly<Record<string, string>> = {
   'graph-chat-not-found': 'Microsoft has no chat with yourself for this account, so there is nothing to import.',
   'graph-denied': 'Microsoft refused the read. The account may not allow it; check the connection and your permissions.',
   'graph-fetch-failed': 'Microsoft kept failing to answer, so the import stopped. What was already fetched is kept. Start it again later.',
+  // Milestone 1019 (Anki): the reason itself comes from `ankiRefusalWords`.
+  'anki-refused': 'The Anki package was refused.',
 };
+
+// ---- Anki (Milestone 1019) -------------------------------------------------------------------------------------------------------------------------
+
+/** The hint is offered for the three newer-version reasons only (PD-250). */
+export const ANKI_REEXPORT_HINT = 'In Anki, export the deck again with "Support older Anki versions" ticked, then import that file.';
+
+/** One sentence for a closed refusal reason: the reader's own sentence, plus the re-export hint for a newer package or schema. A code a newer Hub invented is worded safely, never echoed. */
+export function ankiRefusalWords(reason: string | undefined): string {
+  const known = reason === undefined ? undefined : (APKG_REFUSED_MESSAGES as Readonly<Record<string, string>>)[reason];
+  if (known === undefined) return 'The Anki package was refused.';
+  return (APKG_REEXPORT_HINT_REASONS as readonly string[]).includes(reason ?? '') ? `${known} ${ANKI_REEXPORT_HINT}` : `${known} Nothing was imported.`;
+}
+
+export interface AnkiPreviewView {
+  readonly summary: string;
+  /** Deck names are data from the package: shown in their own list, never in a sentence. */
+  readonly decks: readonly { readonly name: string; readonly cards: number }[];
+  readonly decksNote: string;
+  readonly counts: readonly CountRow[];
+  readonly history: string;
+  readonly legacy: string;
+}
+
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+const FORMAT_WORDS: Readonly<Record<string, string>> = { 'legacy-1': 'an older Anki package', 'legacy-2': 'an Anki package', latest: 'a recent Anki package' };
+
+/** The Anki block of the preview: counts, the decks, what review history maps and where the scheduling state comes from. Every sentence is fixed text over counts; no field content is ever shown. */
+export function toAnkiPreviewView(anki: SaveSphereImportAnkiPreview): AnkiPreviewView {
+  const l = anki.legacy;
+  return {
+    summary: `This is ${FORMAT_WORDS[anki.format] ?? 'an Anki package'} (collection schema ${anki.schema}) with ${plural(anki.deckCount, 'deck')}, ${plural(anki.notes.total, 'note')} and ${plural(anki.cards.total, 'card')}.`,
+    decks: anki.decks,
+    decksNote: anki.deckCount > anki.decks.length ? `The first ${anki.decks.length} of ${anki.deckCount} decks. Deck names come from the package and are shown as they are.` : 'Deck names come from the package and are shown as they are.',
+    counts: [
+      { key: 'notes', label: 'Notes', value: anki.notes.total },
+      { key: 'basic', label: 'Basic notes', value: anki.notes.basic },
+      { key: 'reversed', label: 'Reversed notes (two cards each)', value: anki.notes.reversed },
+      { key: 'cloze', label: 'Cloze notes', value: anki.notes.cloze },
+      { key: 'other', label: 'Other note types (imported as basic)', value: anki.notes.other },
+      { key: 'cards', label: 'Cards', value: anki.cards.total },
+      { key: 'media', label: 'Media files', value: anki.media.count },
+      { key: 'reviews', label: 'Reviews in the history', value: anki.reviews.total },
+    ],
+    history: anki.fsrs.fromLog
+      ? `The review history is kept in full. ${plural(anki.fsrs.cardsFromLog, 'card')} with history will be scheduled again by replaying it, so their next review date is recalculated, not copied; the other ${anki.fsrs.cardsNew} stay new.`
+      : 'The package has no review history, so every card starts as new.',
+    legacy: `What Anki had recorded: ${l.newCards} new, ${l.learning} learning, ${l.review} review, ${l.relearning} relearning; ${l.suspended} suspended and ${l.buried} buried (those two states are not carried over).`,
+  };
+}
+
 
 export const failureWords = (code: string | null): string => (code === null ? '' : FAILURE_WORDS[code] ?? 'The import failed.');
 
@@ -202,7 +256,7 @@ export function runProgressLine(run: SaveSphereImportRun): string {
     case 'cancelled':
       return 'Cancelled. Nothing more will be imported.';
     case 'failed':
-      return failureWords(run.error);
+      return run.error === 'anki-refused' ? ankiRefusalWords(run.refusal) : failureWords(run.error);
     default:
       return '';
   }
@@ -293,6 +347,8 @@ export const WARNING_WORDS: Readonly<Record<string, string>> = {
   // Importer codes (Milestone 918).
   'pages-not-fetched': 'Some pages were not fetched yet, so they are not part of this import. Fetch again later to bring them in.',
   'page-fetch-failed': 'Microsoft could not give some pages (deleted, too large or unreadable); they are left out.',
+  // Anki codes (Milestone 1019): the importer's own closed sentences.
+  ...APKG_WARNING_MESSAGES,
 };
 
 export const warningWords = (code: string): string => WARNING_WORDS[code] ?? 'Something in the archive needed attention.';
@@ -435,6 +491,8 @@ export interface ImportPreviewView {
   readonly warnings: readonly WarningRowView[];
   readonly empty: boolean;
   readonly nothingYet: string;
+  /** Set for an Anki package: the decks, the counts and what the review history becomes. */
+  readonly anki: AnkiPreviewView | null;
 }
 
 const TYPE_LABELS: Readonly<Record<string, string>> = { note: 'Note', bookmark: 'Bookmark', file: 'File' };
@@ -445,7 +503,7 @@ export function toImportPreviewView(preview: SaveSphereImportRunPreview): Import
   return {
     runId: run.id,
     digest: preview.digest,
-    staged: [
+    staged: preview.anki !== undefined ? [{ key: 'items', label: 'Notes found', value: total }, { key: 'attachments', label: 'Media files', value: run.staged.attachments }] : [
       { key: 'items', label: 'Items found', value: total },
       { key: 'notes', label: 'Notes', value: types.notes },
       { key: 'bookmarks', label: 'Bookmarks', value: types.bookmarks },
@@ -469,6 +527,7 @@ export function toImportPreviewView(preview: SaveSphereImportRunPreview): Import
     warnings: toWarningRows(run.warnings),
     empty: total === 0,
     nothingYet: 'Nothing has been imported yet. Nothing is searchable, synced or sent to AI until you import.',
+    anki: preview.anki === undefined ? null : toAnkiPreviewView(preview.anki),
   };
 }
 
@@ -498,7 +557,7 @@ export function toImportReportView(report: SaveSphereImportReport): ImportReport
   const headline = report.state === 'committed' ? 'The import is finished.' : report.state === 'cancelled' ? 'The import was cancelled; what was already written stays.' : report.state === 'failed' ? 'The import stopped; what was already written stays.' : 'The import is not finished yet.';
   return {
     headline,
-    counts: [
+    counts: report.anki === undefined ? [
       { key: 'staged', label: 'Items in the archive', value: c.staged },
       { key: 'created', label: 'Created', value: c.created },
       { key: 'versioned', label: 'New versions', value: c.versioned },
@@ -507,6 +566,20 @@ export function toImportReportView(report: SaveSphereImportReport): ImportReport
       { key: 'failed', label: 'Failed', value: c.failed },
       { key: 'tooLarge', label: 'Stored as files (too large for a note)', value: c.tooLarge },
       { key: 'attachments', label: 'Attachments', value: c.attachments },
+    ] : [
+      { key: 'staged', label: 'Notes in the package', value: c.staged },
+      { key: 'created', label: 'Notes created', value: c.created },
+      { key: 'versioned', label: 'Notes updated (tags, cards, media added)', value: c.versioned },
+      { key: 'unchanged', label: 'Already imported and unchanged (skipped)', value: c.unchanged },
+      { key: 'skipped', label: 'Skipped', value: c.skipped },
+      { key: 'failed', label: 'Failed', value: c.failed },
+      { key: 'decks', label: 'Deck collections', value: report.anki.decks },
+      { key: 'cards', label: 'Cards created', value: report.anki.cardsCreated },
+      { key: 'cardsExisting', label: 'Cards already there', value: report.anki.cardsExisting },
+      { key: 'media', label: 'Media files attached', value: report.anki.mediaAttached },
+      { key: 'reviews', label: 'Reviews added to the history', value: report.anki.reviewsAppended },
+      { key: 'reviewsDuplicate', label: 'Reviews already in the history', value: report.anki.reviewsDuplicate },
+      { key: 'replayed', label: 'Cards scheduled again from their history', value: report.anki.cardsReplayed },
     ],
     warnings: toWarningRows(report.warnings),
     tooLarge: report.tooLarge.map((row) => ({ sourceId: row.sourceId, title: row.title, size: formatBytes(row.bytes), reason: TOO_LARGE_WORDS[row.reason] ?? 'Too large for a note.' })),

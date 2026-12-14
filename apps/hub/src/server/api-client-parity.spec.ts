@@ -262,6 +262,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereExportJob: ['t', ID],
   saveSphereExportDelete: ['t', ID],
   saveSphereExportDownload: ['t', ID, { range: { start: 0, end: 9 } }],
+  saveSphereExportDeck: ['t', { format: 'apkg', deckId: ID }],
   saveSphereImportPreview: ['t', { uploadId: ID }],
   saveSphereImportStart: ['t', { uploadId: ID, mode: 'merge-as-copies', confirmToken: 'x'.repeat(43) }],
   saveSphereImportJobs: ['t'],

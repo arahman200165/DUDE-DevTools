@@ -33,9 +33,9 @@ describe('Import panel', () => {
     expect(byId(fixture.nativeElement, 'import')).toBeNull();
   });
 
-  it('lists all ten sources and enables only those the Hub reports, the others as "Not available yet"', async () => {
+  it('lists all eleven sources and enables only those the Hub reports, the others as "Not available yet"', async () => {
     const { el } = await setup();
-    expect(el.querySelectorAll('input[name="import-source"]')).toHaveLength(10);
+    expect(el.querySelectorAll('input[name="import-source"]')).toHaveLength(11);
     expect((byId(el, 'import-kind-evernote-enex') as HTMLInputElement).disabled).toBe(false);
     expect((byId(el, 'import-kind-folder-markdown') as HTMLInputElement).disabled).toBe(false);
     for (const kind of ['whatsapp', 'tiktok', 'onenote', 'samsung-notes-pdf']) expect((byId(el, `import-kind-${kind}`) as HTMLInputElement).disabled).toBe(true);
@@ -98,6 +98,37 @@ describe('Import panel', () => {
     expect(text).toContain('Warning: Some attachments were skipped. (3)');
     expect(text).toContain('Something in the archive needed attention.');
     expect(text).not.toContain('made-up-code');
+  });
+
+  it('an Anki package shows its decks and counts in the review, fixed sentences and no card text, and a refused package its closed reason (Milestone 1019)', async () => {
+    const run = importRun({ sourceKind: 'anki-apkg', fileName: 'Spanish.apkg', warnings: [{ code: 'orphan-card', count: 1, sourceIds: ['4099'] }] });
+    const anki = {
+      format: 'latest' as const, schema: 18, deckCount: 1, decks: [{ name: 'Spanish <i>1</i>', cards: 12 }], notes: { total: 12, basic: 6, reversed: 2, cloze: 2, other: 2 }, cards: { total: 15, basic: 8, reversed: 4, cloze: 3 },
+      media: { count: 2, bytes: 90 }, reviews: { total: 7, cardsWithHistory: 4 }, fsrs: { fromLog: true, cardsFromLog: 4, cardsNew: 11 }, legacy: { cardsSeen: 15, newCards: 10, learning: 1, review: 4, relearning: 0, suspended: 1, buried: 0 },
+    };
+    const { fixture, el } = await setup({
+      stageImportRun: vi.fn(async () => run), getImportRun: vi.fn(async () => run),
+      previewImportRun: vi.fn(async () => runPreview({ run, sample: [], anki, plan: { create: 12, newVersion: 0, unchanged: 0 }, types: { notes: 12, bookmarks: 0, files: 0 } })),
+    });
+    await stageOne(fixture, el);
+    await settle(fixture);
+    expect(byId(el, 'import-anki-cards')?.textContent).toBe('15');
+    expect(byId(el, 'import-anki-decks')?.textContent).toContain('Spanish <i>1</i>');
+    expect(el.querySelector('[data-testid="import-anki-decks"] i')).toBeNull();
+    expect(byId(el, 'import-anki-history')?.textContent).toContain('scheduled again by replaying it');
+    expect(byId(el, 'import-warning-orphan-card')?.textContent).toContain('A card whose note is missing was skipped. (1)');
+    expect((byId(el, 'import-commit') as HTMLButtonElement).textContent).toContain('Import 12 notes');
+  });
+
+  it('a refused Anki package shows its closed reason and the re-export hint, and offers no import (Milestone 1019)', async () => {
+    const refused = importRun({ sourceKind: 'anki-apkg', state: 'failed', error: 'anki-refused', refusal: 'schema-too-new' });
+    const { fixture, el } = await setup({ stageImportRun: vi.fn(async () => refused), getImportRun: vi.fn(async () => refused) });
+    await stageOne(fixture, el);
+    await settle(fixture);
+    const line = byId(el, 'import-run-line')?.textContent ?? '';
+    expect(line).toContain('newer Anki schema');
+    expect(line).toContain('Support older Anki versions');
+    expect(byId(el, 'import-commit')).toBeNull();
   });
 
   it('commits only from the review, with its digest, once, then follows progress to Imported', async () => {

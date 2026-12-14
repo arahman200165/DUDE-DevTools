@@ -47,6 +47,7 @@ export function createHubWebReview(options: HubWebReviewOptions): SaveSphereRevi
     previewReset: (body) => run((c) => c.saveSphereCardsResetPreview(undefined, body)),
     confirmReset: (body) => run((c) => c.saveSphereCardsResetConfirm(undefined, body)),
     undoReset: (body) => run((c) => c.saveSphereUndoCardsReset(undefined, body)),
+    exportDeck: (options) => run((c) => c.saveSphereExportDeck(undefined, options)),
     settings: () => run((c) => c.saveSphereCardsSettings(undefined)),
     updateSettings: (body) => run((c) => c.saveSphereUpdateCardsSettings(undefined, body)),
   };
@@ -56,6 +57,6 @@ export function createHubWebReview(options: HubWebReviewOptions): SaveSphereRevi
 export function createUnavailableReview(): SaveSphereReviewPort {
   const reject = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', REVIEW_NEEDS_HUB));
   return {
-    kind: 'unavailable', available: false, decks: reject, queue: reject, rate: reject, undoRate: reject, previewMake: reject, confirmMake: reject, previewReset: reject, confirmReset: reject, undoReset: reject, settings: reject, updateSettings: reject,
+    kind: 'unavailable', available: false, decks: reject, queue: reject, rate: reject, undoRate: reject, previewMake: reject, confirmMake: reject, previewReset: reject, confirmReset: reject, undoReset: reject, exportDeck: reject, settings: reject, updateSettings: reject,
   };
 }

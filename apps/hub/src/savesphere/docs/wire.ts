@@ -46,6 +46,8 @@ import { createImportRunService } from '../import/import-run-service.js';
 import type { ImportRunService, ImportRunServiceDeps } from '../import/import-run-service.js';
 import type { ShortLinkDeps } from '../import/import-short-links.js';
 import { defaultImporterRegistry } from '../import/importers.js';
+import { createAnkiImportEngine } from '../srs/anki/anki-import.js';
+import { cardsServiceOf } from '../srs/index.js';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { createInkRecognitionService } from '../recognition/ink-recognition-service.js';
 import type { InkRecognitionService, InkRecognitionServiceDeps, RecognitionSweepResult } from '../recognition/ink-recognition-service.js';
@@ -307,7 +309,10 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   const graph = graphOptions === undefined ? undefined : createGraphConnector(notes.ctx, { ...graphOptions, mail, capture });
   const imap = imapOptions === undefined ? undefined : createImapConnector(notes.ctx, { ...imapOptions, mail });
   const importRuns = importRunOptions === undefined ? undefined : createImportRunService(notes.ctx, {
-    items: notes.items, collections: notes.collections, tags: notes.tags, attachments: notes.attachments, docs, registry: defaultImporterRegistry, ...(graph === undefined ? {} : { graph: { access: graph.importAccess } }), ...importRunOptions,
+    items: notes.items, collections: notes.collections, tags: notes.tags, attachments: notes.attachments, docs, registry: defaultImporterRegistry, ...(graph === undefined ? {} : { graph: { access: graph.importAccess } }),
+    // Milestone 1019: the Anki package importer's engine (decks, cards, media and the review log), over the same cards service the routes use.
+    anki: createAnkiImportEngine({ ctx: notes.ctx, cards: cardsServiceOf(notes, docs), collections: notes.collections, tags: notes.tags, items: notes.items, attachments: notes.attachments, docs, blobs: importRunOptions.blobs, workers: importRunOptions.workers }),
+    ...importRunOptions,
     // Milestone 916: the TikTok short links resolve through the capture service (PD-185), the link-fetch switch and the queue.
     shortLinks: { capture, enabled: () => linkFetch.getSettings().metadata, ...(importRunOptions.enqueue === undefined ? {} : { enqueue: importRunOptions.enqueue }), ...importRunOptions.shortLinks },
   });

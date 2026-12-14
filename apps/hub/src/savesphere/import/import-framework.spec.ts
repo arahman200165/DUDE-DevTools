@@ -43,7 +43,8 @@ describe('the importer registry', () => {
   it('ships the Milestone 914 to 918 importers and the synthetic one is not among them', () => {
     expect(PRODUCTION_IMPORTERS.map((p) => p.kind).slice(0, 7)).toEqual(['evernote-enex', 'browser-bookmarks', 'folder-markdown', 'mbox-eml', 'whatsapp', 'instagram', 'tiktok']);
     expect(PRODUCTION_IMPORTERS.slice(-2).map((p) => [p.kind, p.uploadable])).toEqual([['onenote', false], ['teams', undefined]]);
-    expect(defaultImporterRegistry.list()).toHaveLength(PRODUCTION_IMPORTERS.length);
+    expect(defaultImporterRegistry.list()).toHaveLength(PRODUCTION_IMPORTERS.length + 1); // plus the Anki package importer (Milestone 1019)
+    expect(defaultImporterRegistry.get('anki-apkg')).toMatchObject({ engine: 'anki', accepts: ['zip'] });
     expect(PRODUCTION_IMPORTERS).not.toContain(testSourceImporter);
   });
 });

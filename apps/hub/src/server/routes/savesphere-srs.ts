@@ -1,17 +1,21 @@
+import { createReadStream } from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_SAVESPHERE_CARDS_MAKE_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_MAKE_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_PATH, HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH,
-  HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH, HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_PATH, SAVESPHERE_CARDS_MAKE_ACTION, SAVESPHERE_CARDS_MAKE_CONSEQUENCE_CLASS,
+  HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH, HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_EXPORT_PATH, HUB_SAVESPHERE_DECKS_PATH, SAVESPHERE_CARDS_MAKE_ACTION, SAVESPHERE_CARDS_MAKE_CONSEQUENCE_CLASS,
   SAVESPHERE_CARDS_PLAN_MAX, SAVESPHERE_CARDS_RESET_ACTION, SAVESPHERE_CARDS_RESET_CONSEQUENCE_CLASS, SAVESPHERE_CARDS_RESET_REVIEWS_MAX, SaveSphereCardParams, SaveSphereCardReviewRequest,
   SaveSphereCardReviewResponse, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakePreview, SaveSphereCardsMakeRequest, SaveSphereCardsMakeResponse,
   SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetPreview, SaveSphereCardsResetRequest, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoRequest, SaveSphereCardsResetUndoResponse,
-  SaveSphereDeckParams, SaveSphereDecksResponse, SaveSphereErrorEnvelope, SaveSphereQueueQuery, SaveSphereQueueResponse, SaveSphereSrsSettings, SaveSphereSrsSettingsUpdate,
+  SaveSphereDeckExportBytes, SaveSphereDeckExportQuery, SaveSphereDeckParams, SaveSphereDecksResponse, SaveSphereErrorEnvelope, SaveSphereQueueQuery, SaveSphereQueueResponse, SaveSphereSrsSettings, SaveSphereSrsSettingsUpdate,
 } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
+import type { BlobStore } from '../../blobs/blob-store.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
 import type { NotesServices } from '../../savesphere/index.js';
+import { createDeckExporter } from '../../savesphere/srs/anki/deck-export.js';
+import type { DeckExporter } from '../../savesphere/srs/anki/deck-export.js';
 import { cardsServiceOf } from '../../savesphere/srs/index.js';
 import type { CardsService, ResetTarget } from '../../savesphere/srs/index.js';
 import { ConfirmationStore } from '../../security/confirmation-store.js';
@@ -28,6 +32,10 @@ export interface SaveSphereSrsRouteOptions {
   /** The Hub's single-use confirmation store: the two previews issue a token over their plan's digest, the confirmations spend it. */
   confirmations: ConfirmationStore;
   now: () => number;
+  /** The blob store (a deck export streams its media from it); without it, or without `decksExportDir`, the export route answers 409 `unavailable`. */
+  blobs?: () => BlobStore | undefined;
+  /** The scratch directory of deck exports (`storage/exports/decks`); created on demand and swept of day-old leftovers when the first export starts. */
+  decksExportDir?: string;
 }
 
 const ERRORS = { 400: SaveSphereErrorEnvelope, 401: SaveSphereErrorEnvelope, 403: SaveSphereErrorEnvelope, 404: SaveSphereErrorEnvelope, 409: SaveSphereErrorEnvelope } as const;
@@ -51,6 +59,12 @@ export function registerSaveSphereSrsRoutes(app: FastifyInstance, options: SaveS
   const actorOf = (request: FastifyRequest): { kind: 'owner'; id: string } => ({ kind: 'owner', id: (request.owner as OwnerContext).ownerId });
   const sessionOf = (request: FastifyRequest): string => (request.owner as OwnerContext).sessionHash;
 
+  const refuse = (reply: FastifyReply, error: unknown): FastifyReply => {
+    if (!(error instanceof SaveSphereError)) throw error;
+    const failure = error.code === 'limit-exceeded' ? { status: 409, code: 'conflict' as const } : failureOf(error.code);
+    return saveSphereFail(reply, failure.status, failure.code, error.message, error.code);
+  };
+
   const run = (reply: FastifyReply, work: (cards: CardsService) => FastifyReply): FastifyReply => {
     void reply.header('Cache-Control', 'no-store');
     const notes = options.notes();
@@ -59,10 +73,15 @@ export function registerSaveSphereSrsRoutes(app: FastifyInstance, options: SaveS
     try {
       return work(cardsServiceOf(notes, docs));
     } catch (error) {
-      if (!(error instanceof SaveSphereError)) throw error;
-      const failure = error.code === 'limit-exceeded' ? { status: 409, code: 'conflict' as const } : failureOf(error.code);
-      return saveSphereFail(reply, failure.status, failure.code, error.message, error.code);
+      return refuse(reply, error);
     }
+  };
+
+  /** The deck exporter, made on first use over the live services and kept while they are the same ones. */
+  let exporter: { notes: NotesServices; docs: DocStore; blobs: BlobStore; value: DeckExporter } | undefined;
+  const exporterOf = (notes: NotesServices, docs: DocStore, blobs: BlobStore, dir: string): DeckExporter => {
+    if (exporter === undefined || exporter.notes !== notes || exporter.docs !== docs || exporter.blobs !== blobs) exporter = { notes, docs, blobs, value: createDeckExporter({ ctx: notes.ctx, docs, blobs, dir }) };
+    return exporter.value;
   };
 
   const consume = (request: FastifyRequest, reply: FastifyReply, token: string, action: string, digest: string | undefined, moved: string): FastifyReply | undefined => {
@@ -123,6 +142,33 @@ export function registerSaveSphereSrsRoutes(app: FastifyInstance, options: SaveS
       const limit = request.query.limit === undefined ? undefined : Number(request.query.limit);
       return reply.code(200).send(cards.queue(request.params.id, limit === undefined ? {} : { limit }));
     }));
+
+  // ---- Deck export (Milestone 1019; `/decks/export` never meets `/decks/:id/queue`: the segment counts differ) ----------
+
+  typed.get(HUB_SAVESPHERE_DECKS_EXPORT_PATH, { preHandler, schema: { querystring: SaveSphereDeckExportQuery, response: { 200: SaveSphereDeckExportBytes, ...ERRORS } } },
+    async (request, reply) => {
+      void reply.header('Cache-Control', 'no-store');
+      const notes = options.notes();
+      const docs = options.docs();
+      const blobs = options.blobs?.();
+      const dir = options.decksExportDir;
+      if (notes === undefined || docs === undefined || blobs === undefined || dir === undefined) return saveSphereFail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
+      const service = exporterOf(notes, docs, blobs, dir);
+      // A client that goes away before the file is built stops the work.
+      const controller = new AbortController();
+      reply.raw.once('close', () => { if (!reply.raw.writableEnded) controller.abort(); });
+      try {
+        const made = await service.exportDeck({ deckId: request.query.deckId ?? null, format: request.query.format, actor: actorOf(request), signal: controller.signal });
+        const stream = createReadStream(made.file);
+        stream.once('close', () => service.release(made.file));
+        void reply.code(200).header('Content-Type', made.mediaType).header('Content-Disposition', `attachment; filename="${made.fileName}"`).header('Content-Length', String(made.bytes));
+        // A stream bypasses the response serializer; the schema documents the bytes.
+        const out: FastifyReply = reply;
+        return out.send(stream);
+      } catch (error) {
+        return refuse(reply, error);
+      }
+    });
 
   // ---- Rating and its undo --------------------------------------------------------------------------------------------------------------------------
 

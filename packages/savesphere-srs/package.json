@@ -14,6 +14,11 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./anki": {
+      "types": "./dist/anki/index.d.ts",
+      "import": "./dist/anki/index.js",
+      "default": "./dist/anki/index.js"
+    },
     "./*": {
       "types": "./dist/*.d.ts",
       "import": "./dist/*.js",

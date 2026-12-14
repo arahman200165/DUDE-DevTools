@@ -1,4 +1,5 @@
 import { InjectionToken, inject } from '@angular/core';
+import { downloadFile } from '../../../shared/utils/download-file';
 import { loadHubClient } from '../../../core/hub/hub-client-loader';
 import { PlatformService } from '../../../core/platform/platform.service';
 import { createHubWebReview, createUnavailableReview } from './review.adapter';
@@ -18,9 +19,11 @@ export interface ReviewEnvironment {
   /** Epoch milliseconds. */
   now(): number;
   newId(): string;
+  /** Hands a finished file to the browser's Save As (Milestone 1019: the deck export). */
+  download(bytes: Uint8Array, fileName: string, mediaType: string): void;
 }
 
 export const REVIEW_ENVIRONMENT = new InjectionToken<ReviewEnvironment>('DUDE-DevTools SaveSphere review clock', {
   providedIn: 'root',
-  factory: () => ({ now: () => Date.now(), newId: () => globalThis.crypto.randomUUID() }),
+  factory: () => ({ now: () => Date.now(), newId: () => globalThis.crypto.randomUUID(), download: downloadFile }),
 });

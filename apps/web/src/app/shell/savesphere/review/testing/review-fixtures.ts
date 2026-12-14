@@ -60,6 +60,7 @@ export function createFakeReviewPort(overrides: Partial<Record<keyof SaveSphereR
     previewReset: vi.fn(async (_body: unknown) => resetPreview()),
     confirmReset: vi.fn(async (_body: unknown) => ({ cards: 7, reviews: 31, revisionId: 'rev-1' })),
     undoReset: vi.fn(async (_body: unknown) => ({ cards: 7, reviews: 31 })),
+    exportDeck: vi.fn(async (options: { format: string; deckId?: string }) => ({ bytes: new Uint8Array([80, 75, 3, 4]), fileName: `deck.${options.format === 'markdown' ? 'md' : options.format}`, mediaType: 'application/octet-stream' })),
     settings: vi.fn(async () => ({ newPerDay: 20, reviewsPerDay: 200 })),
     updateSettings: vi.fn(async (body: { newPerDay?: number; reviewsPerDay?: number }) => ({ newPerDay: body.newPerDay ?? 20, reviewsPerDay: body.reviewsPerDay ?? 200 })),
   };
@@ -67,8 +68,8 @@ export function createFakeReviewPort(overrides: Partial<Record<keyof SaveSphereR
 }
 
 /** A clock the spec moves by hand and ids that count up. */
-export function createFakeEnvironment(start = Date.parse(AT)): ReviewEnvironment & { advance(ms: number): void } {
+export function createFakeEnvironment(start = Date.parse(AT)): ReviewEnvironment & { advance(ms: number): void; download: ReturnType<typeof vi.fn<ReviewEnvironment['download']>> } {
   let now = start;
   let n = 0;
-  return { now: () => now, newId: () => `id-${++n}`, advance: (ms: number) => { now += ms; } };
+  return { now: () => now, newId: () => `id-${++n}`, advance: (ms: number) => { now += ms; }, download: vi.fn<ReviewEnvironment['download']>() };
 }

@@ -679,6 +679,16 @@ describe('SaveSphere notes methods', () => {
       ]);
     });
 
+    it('exports a deck as bytes with the server\'s file name and media type, and maps a refusal', async () => {
+      const t = blob({ status: 200, headers: { 'Content-Disposition': 'attachment; filename="dude-bio-20261214.csv"', 'Content-Type': 'text/csv; charset=utf-8' } });
+      const c = createHubClient(t, opts);
+      expect(await c.saveSphereExportDeck('tok', { format: 'csv', deckId: 'd 1' })).toEqual({ bytes, fileName: 'dude-bio-20261214.csv', mediaType: 'text/csv; charset=utf-8' });
+      expect(t.seen[0]).toMatchObject({ method: 'GET', path: '/api/v1/savesphere/decks/export?format=csv&deckId=d+1', responseType: 'bytes', headers: { authorization: 'Bearer tok' } });
+      expect(await createHubClient(blob({ status: 200 }), opts).saveSphereExportDeck('tok', { format: 'markdown' })).toMatchObject({ fileName: 'dude-deck.md', mediaType: 'application/octet-stream' });
+      const refused = blob({ status: 404, body: { error: { code: 'not-found', message: 'That deck does not exist.', reason: 'not-found' } } });
+      await expect(createHubClient(refused, opts).saveSphereExportDeck('tok', { format: 'apkg' })).rejects.toMatchObject({ status: 404, reason: 'not-found' });
+    });
+
     it('asks for bytes with an inclusive Range header and the disposition, and returns the whole blob as a 200', async () => {
       const t = blob({ status: 200 });
       const c = createHubClient(t, opts);

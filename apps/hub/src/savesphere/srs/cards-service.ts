@@ -2,7 +2,7 @@ import { cardReviewCodec } from '@dude-devtools/persistence';
 import { dueInstantOf } from '@dude-devtools/savesphere';
 import { noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
 import {
-  createScheduler, filterNewCards, parseCards, planDigest, planFlashcards, replayCardState, selectDueCards, undoLastReview,
+  createScheduler, filterNewCards, hash128, parseCards, planDigest, planFlashcards, replayCardState, selectDueCards, undoLastReview,
 } from '@dude-devtools/savesphere-srs';
 import type { CardKind, CardState, CardStateName, FlashcardPlan, LogEntry, PlannedCard, QueueCard, Scheduler, UndoLogEntry } from '@dude-devtools/savesphere-srs';
 import {
@@ -128,6 +128,15 @@ export interface UndoInput { id: string; at?: string }
 export interface ReviewOutcome { review: SaveSphereCardReview; card: SaveSphereCardState; duplicate: boolean }
 export interface AppendResult { appended: number; duplicates: number; cards: number; rejected: Array<{ id: string; reason: 'invalid' | 'unknown-card' | 'conflict' | 'future' }> }
 export type ResetTarget = { deckId: string } | { itemId: string };
+
+/** One flashcard item an importer makes (Milestone 1019): its Front/Back Markdown body, tags, deck and the card ordinals it holds. `keyBase` is the source's stable id: the card keys derive from it, so a re-import never duplicates. */
+export interface ImportedCardItemInput { deckId: string; title: string; kind: CardKind; body: string; tags: readonly string[]; ordinals: readonly number[]; keyBase: string }
+/** One imported review: the card, the instant and the rating (the id is deterministic, minted by the importer). */
+export interface ImportedReviewInput { id: string; itemId: string; ordinal: number; rating: 1 | 2 | 3 | 4; at: string; durationMs: number; stateBefore: CardState }
+export interface ImportedReviewsResult { appended: number; duplicates: number; skipped: number }
+
+/** The deterministic card key of an imported card (at most 64 characters, so it fits the unique index of `card_state`). */
+export const importedCardKey = (keyBase: string, ordinal: number): string => `imp-${hash128(`${keyBase}|${ordinal}`)}`;
 export interface ResetPlan { digest: string; target: ResetTarget; cards: number; reviews: number }
 export interface ResetResult { cards: number; reviews: number; revisionId: string }
 
@@ -149,6 +158,17 @@ export interface CardsService {
   undoReset(revisionId: string, actor: SaveSphereActor): { cards: number; reviews: number };
   settings(): SaveSphereSrsSettings;
   updateSettings(input: unknown, actor: SaveSphereActor): SaveSphereSrsSettings;
+  /**
+   * The importer's surface (Milestone 1019, PD-250). All of these write inside the CALLER's transaction (the import commit's batch, each item in its own savepoint) and audit nothing themselves: the import run audits
+   * its own counts. `importCardItem` creates one flashcard item with a new `card_state` row per ordinal (`card_key` from `keyBase`, a unique index); `addImportedCards` adds the ordinals an existing item lacks;
+   * `markDeck` flags a collection as a deck; `importReviews` appends reviews to the log (idempotent by id AND by card, instant and rating, so a package exported again still never duplicates a review) without
+   * recomputing; `recomputeCard` replays one card's log and stores the state (true when it changed).
+   */
+  importCardItem(input: ImportedCardItemInput, actor: SaveSphereActor): { itemId: string };
+  addImportedCards(itemId: string, kind: CardKind, keyBase: string, ordinals: readonly number[], actor: SaveSphereActor): number;
+  markDeck(collectionId: string, actor: SaveSphereActor): boolean;
+  importReviews(entries: readonly ImportedReviewInput[], actor: SaveSphereActor): ImportedReviewsResult;
+  recomputeCard(itemId: string, ordinal: number, actor: SaveSphereActor): boolean;
 }
 
 export interface CardsServiceDeps {
@@ -222,6 +242,66 @@ export function createCardsService(ctx: SaveSphereContext, deps: CardsServiceDep
     ).run(state.due, state.stability, state.difficulty, state.elapsedDays, state.scheduledDays, state.learningStep, state.reps, state.lapses, state.state, state.lastReview ?? null, iso(at), revision, itemId, ordinal);
     appendFeed(db, { kind: 'card-state', id: cardIdOf(itemId, ordinal), op: 'upsert', revision, at, deviceId });
     return cardRow(itemId, ordinal) as CardRow;
+  }
+
+  // ---- Import (Milestone 1019) --------------------------------------------------------------------------------------------------------------------
+
+  function markDeck(collectionId: string, actor: SaveSphereActor): boolean {
+    const row = db.prepare('SELECT is_deck, revision, trashed_at FROM collections WHERE id = ?').get(collectionId) as { is_deck: number; revision: number; trashed_at: string | null } | undefined;
+    if (row === undefined || row.trashed_at !== null) throw new SaveSphereError('not-found', 'That collection does not exist.');
+    if (row.is_deck === 1) return false;
+    const at = ctx.now();
+    db.prepare('UPDATE collections SET is_deck = 1, revision = ?, updated_at = ? WHERE id = ?').run(row.revision + 1, iso(at), collectionId);
+    appendFeed(db, { kind: 'collection', id: collectionId, op: 'upsert', revision: row.revision + 1, at, deviceId: deviceIdOf(actor) });
+    return true;
+  }
+
+  function importCardItem(input: ImportedCardItemInput, actor: SaveSphereActor): { itemId: string } {
+    const at = ctx.now();
+    const deviceId = deviceIdOf(actor);
+    const item = deps.items.create({ type: 'flashcard', typeId: 'builtin:flashcard', title: input.title.trim() === '' ? 'Flashcard' : input.title, tags: [...input.tags], collectionIds: [input.deckId] }, actor);
+    deps.itemProperties.write(item.id, [{ propertyId: FLASHCARD_KIND_PROPERTY, value: input.kind, basedOnRevision: 0 }], actor);
+    const built = buildCaptureBody({ text: input.body });
+    if (built !== null) deps.docs.importUpdates(item.id, built.updates, at);
+    deps.docs.materializer.run(item.id);
+    const base = scheduler.newCardState(createdAtOf(item.id));
+    for (const ordinal of input.ordinals) insertCard(item.id, ordinal, importedCardKey(input.keyBase, ordinal), input.kind, base, at, deviceId);
+    return { itemId: item.id };
+  }
+
+  function addImportedCards(itemId: string, kind: CardKind, keyBase: string, ordinals: readonly number[], actor: SaveSphereActor): number {
+    const at = ctx.now();
+    const deviceId = deviceIdOf(actor);
+    const base = scheduler.newCardState(createdAtOf(itemId));
+    let added = 0;
+    for (const ordinal of ordinals) {
+      if (cardRow(itemId, ordinal) !== undefined) continue;
+      insertCard(itemId, ordinal, importedCardKey(keyBase, ordinal), kind, base, at, deviceId);
+      added += 1;
+    }
+    return added;
+  }
+
+  function importReviews(entries: readonly ImportedReviewInput[], actor: SaveSphereActor): ImportedReviewsResult {
+    const at = ctx.now();
+    const deviceId = deviceIdOf(actor);
+    const result: ImportedReviewsResult = { appended: 0, duplicates: 0, skipped: 0 };
+    for (const entry of entries) {
+      const reviewedAt = isoOrNull(entry.at);
+      if (reviewedAt === null || !REVIEW_ID_RE.test(entry.id) || cardRow(entry.itemId, entry.ordinal) === undefined) { result.skipped += 1; continue; }
+      if (reviewRow(entry.id) !== undefined) { result.duplicates += 1; continue; }
+      const same = db.prepare("SELECT 1 AS x FROM card_reviews WHERE item_id = ? AND ordinal = ? AND kind = 'review' AND reviewed_at = ? AND rating = ?").get(entry.itemId, entry.ordinal, reviewedAt, entry.rating);
+      if (same !== undefined) { result.duplicates += 1; continue; }
+      insertReview({ id: entry.id, itemId: entry.itemId, ordinal: entry.ordinal, kind: 'review', rating: entry.rating, reviewedAt, durationMs: Math.min(Math.max(0, Math.trunc(entry.durationMs) || 0), 86_400_000), stateBefore: toScheduling(entry.stateBefore), targetId: null }, at, deviceId);
+      result.appended += 1;
+    }
+    return result;
+  }
+
+  function recomputeCard(itemId: string, ordinal: number, actor: SaveSphereActor): boolean {
+    const before = cardRow(itemId, ordinal);
+    if (before === undefined) return false;
+    return recompute(itemId, ordinal, ctx.now(), deviceIdOf(actor)).revision !== before.revision;
   }
 
   // ---- Make flashcards ----------------------------------------------------------------------------------------------------------------------------
@@ -593,5 +673,10 @@ export function createCardsService(ctx: SaveSphereContext, deps: CardsServiceDep
     undoReset,
     settings: () => readSrsSettings(db),
     updateSettings: (input, actor) => writeSrsSettings(ctx, input, actor),
+    importCardItem,
+    addImportedCards,
+    markDeck,
+    importReviews,
+    recomputeCard,
   };
 }

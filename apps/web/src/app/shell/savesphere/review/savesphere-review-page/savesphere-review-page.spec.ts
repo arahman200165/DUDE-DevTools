@@ -110,6 +110,30 @@ describe('app-savesphere-review-page: the review flow', () => {
     expect(port.updateSettings).toHaveBeenCalledWith({ newPerDay: 5, reviewsPerDay: 200 });
   });
 
+  it('each deck offers Export as an Anki package, Markdown or CSV, and a click saves that file (Milestone 1019)', async () => {
+    const { q, root, port, settle } = await render('/savesphere/review');
+    expect(q('savesphere-review-export-panel')).toBeNull();
+    q<HTMLButtonElement>('savesphere-review-export')!.click();
+    await settle();
+    expect(q('savesphere-review-export-panel')?.textContent).toContain('The vault is never part of a deck export.');
+    expect([...root.querySelectorAll('[data-testid^="savesphere-review-export-"]')].filter((b) => b.tagName === 'BUTTON').map((b) => b.getAttribute('data-testid'))).toEqual([
+      'savesphere-review-export-apkg', 'savesphere-review-export-markdown', 'savesphere-review-export-csv',
+    ]);
+    q<HTMLButtonElement>('savesphere-review-export-markdown')!.click();
+    await settle();
+    expect(port.exportDeck).toHaveBeenCalledExactlyOnceWith({ format: 'markdown', deckId: 'deck-1' });
+    expect(q('savesphere-review-export-message')?.textContent).toBe('Exported the deck as Markdown. Your browser saved the file.');
+  });
+
+  it('a failed export says so with a fixed sentence', async () => {
+    const { q, settle } = await render('/savesphere/review', { exportDeck: vi.fn().mockRejectedValue(new Error('offline')) });
+    q<HTMLButtonElement>('savesphere-review-export')!.click();
+    await settle();
+    q<HTMLButtonElement>('savesphere-review-export-csv')!.click();
+    await settle();
+    expect(q('savesphere-review-export-message')?.className).toContain('text-error');
+  });
+
   it('a host without the Hub (the port is unavailable) shows the needs-Hub sentence', async () => {
     const { q } = await render('/savesphere/review', { available: false, decks: vi.fn() });
     expect(q('savesphere-review-needs-hub')).not.toBeNull();

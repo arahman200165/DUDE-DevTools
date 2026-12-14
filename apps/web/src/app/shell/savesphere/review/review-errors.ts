@@ -10,6 +10,7 @@ export const REVIEW_REASON_MESSAGES: Readonly<Record<string, string>> = {
   'confirmation-required': 'The confirmation expired or was already used, so nothing was changed. Preview again to continue.',
   'not-found': 'That note, deck or card no longer exists.',
   invalid: 'Cards cannot be made from that item.',
+  'limit-exceeded': 'That deck holds more cards than one export takes (50,000). Nothing was exported.',
 };
 
 interface ErrorShape { name?: unknown; status?: unknown; reason?: unknown; code?: unknown }

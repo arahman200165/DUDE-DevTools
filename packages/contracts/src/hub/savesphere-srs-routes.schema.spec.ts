@@ -4,7 +4,7 @@ import { Value } from 'typebox/value';
 import { HUB_AUDIT_EVENTS } from './audit.js';
 import {
   HUB_SAVESPHERE_CARDS_MAKE_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_MAKE_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH, HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH,
-  HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_PATH, SAVESPHERE_CARDS_MAKE_ACTION, SAVESPHERE_CARDS_MAKE_CONSEQUENCE_CLASS, SAVESPHERE_CARDS_RESET_ACTION,
+  HUB_SAVESPHERE_CARDS_SETTINGS_PATH, HUB_SAVESPHERE_DECKS_EXPORT_PATH, HUB_SAVESPHERE_DECKS_PATH, SAVESPHERE_DECK_EXPORT_FORMATS, SaveSphereDeckExportQuery, SAVESPHERE_CARDS_MAKE_ACTION, SAVESPHERE_CARDS_MAKE_CONSEQUENCE_CLASS, SAVESPHERE_CARDS_RESET_ACTION,
   SAVESPHERE_CARDS_RESET_CONSEQUENCE_CLASS, SaveSphereCardParams, SaveSphereCardReview, SaveSphereCardReviewRequest, SaveSphereCardReviewUndoRequest, SaveSphereCardState,
   SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakeRequest, SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetRequest, SaveSphereQueueQuery, SaveSphereSrsSettings,
   SaveSphereSrsSettingsUpdate, saveSphereCardPath, saveSphereDeckQueuePath,
@@ -31,7 +31,18 @@ describe('SaveSphere flashcard routes contract (Milestone 1018)', () => {
     expect(SAVESPHERE_CARDS_RESET_ACTION).toBe('savesphere.cards-reset');
     expect([...SAVESPHERE_CARDS_MAKE_CONSEQUENCE_CLASS]).toEqual(['database-write']);
     expect([...SAVESPHERE_CARDS_RESET_CONSEQUENCE_CLASS]).toEqual(['database-write']);
-    expect(HUB_AUDIT_EVENTS).toEqual(expect.arrayContaining(['savesphere.cards-created', 'savesphere.card-reviewed', 'savesphere.cards-reset']));
+    expect(HUB_AUDIT_EVENTS).toEqual(expect.arrayContaining(['savesphere.cards-created', 'savesphere.card-reviewed', 'savesphere.cards-reset', 'savesphere.deck-exported']));
+  });
+
+  it('validates the deck export query: a closed format, an optional id, nothing else (Milestone 1019)', () => {
+    expect(HUB_SAVESPHERE_DECKS_EXPORT_PATH).toBe('/api/v1/savesphere/decks/export');
+    expect([...SAVESPHERE_DECK_EXPORT_FORMATS]).toEqual(['apkg', 'markdown', 'csv']);
+    expect(ok(SaveSphereDeckExportQuery, { format: 'csv' })).toBe(true);
+    expect(ok(SaveSphereDeckExportQuery, { format: 'apkg', deckId: ID })).toBe(true);
+    expect(ok(SaveSphereDeckExportQuery, { format: 'zip' })).toBe(false);
+    expect(ok(SaveSphereDeckExportQuery, {})).toBe(false);
+    expect(ok(SaveSphereDeckExportQuery, { format: 'csv', deckId: 'a b' })).toBe(false);
+    expect(ok(SaveSphereDeckExportQuery, { format: 'csv', extra: 1 })).toBe(false);
   });
 
   it('validates the requests: closed objects, a bounded rating and review id, a deck or an item (never both) to reset', () => {

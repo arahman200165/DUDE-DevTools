@@ -88,6 +88,11 @@ export interface ImporterPlugin {
   accepts: readonly ImporterAccepts[];
   /** False for a source that is read through the network, never from an upload (Milestone 918: OneNote through Microsoft Graph). Default true. */
   uploadable?: boolean;
+  /**
+   * `anki` (Milestone 1019): the source is read, staged and committed by its own engine (`srs/anki/anki-import.ts`, its own worker kind) because it produces cards, decks, media and a review log rather than items. The
+   * import run service delegates such a run; `parse` is never called by the note pipeline's worker (which refuses the kind as `source-unsupported`).
+   */
+  engine?: 'anki';
   parse(archive: ImportArchive, ctx: ImporterContext): Promise<void>;
 }
 

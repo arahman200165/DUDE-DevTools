@@ -22,6 +22,9 @@ import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.s
  * - `POST /cards/reset/confirm`  `{ deckId } | { itemId }` and `confirmToken`: appends one undo entry per live review (the log itself is never deleted) so the cards are new again on every replica, and records ONE undoable
  *                                revision. Audit `savesphere.cards-reset`.
  * - `POST /cards/reset/undo`     `{ revisionId }`: re-appends the cancelled reviews as new entries with their original times, so the cards return to the state they had. Refused (409 `stale-plan`) once a card was reviewed since.
+ * - `GET  /decks/export`          `?format=apkg|markdown|csv&deckId=` (Milestone 1019): the deck and its sub-collections (every deck without `deckId`) as an Anki package (legacy schema 11 `.apkg`, with media and the review history), a
+ *                                Markdown list or a CSV (`front,back,deck,tags`, formula-injection safe). A READ that streams the finished file as an attachment (`Cache-Control: no-store`), 404 for an unknown or trashed deck,
+ *                                409 `limit-exceeded` past 50,000 cards. Audit `savesphere.deck-exported` (ids, format and counts only: never a deck name or a card text).
  * - `GET/PUT /cards/settings`    the daily new-card and review limits (defaults 20 and 200). Audit `savesphere.settings-changed`.
  *
  * Audit events are the closed `savesphere.*` list of PD-263 and carry ids and counts only: never a card text, a title or a deck name.
@@ -35,6 +38,7 @@ export const HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH = `${HUB_SAVESPHERE_CARDS_P
 export const HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH = `${HUB_SAVESPHERE_CARDS_PATH}/reset/undo`;
 export const HUB_SAVESPHERE_CARDS_SETTINGS_PATH = `${HUB_SAVESPHERE_CARDS_PATH}/settings`;
 export const HUB_SAVESPHERE_DECKS_PATH = `${HUB_SAVESPHERE_PATH}/decks`;
+export const HUB_SAVESPHERE_DECKS_EXPORT_PATH = `${HUB_SAVESPHERE_DECKS_PATH}/export`;
 export const saveSphereCardPath = (itemId: string, ordinal: number): string => `${HUB_SAVESPHERE_CARDS_PATH}/${encodeURIComponent(itemId)}/${ordinal}`;
 export const saveSphereDeckQueuePath = (deckId: string): string => `${HUB_SAVESPHERE_DECKS_PATH}/${encodeURIComponent(deckId)}/queue`;
 
@@ -325,3 +329,20 @@ export const SaveSphereSrsSettingsUpdate = Type.Object(
   { additionalProperties: false, minProperties: 1 },
 );
 export type SaveSphereSrsSettingsUpdate = Static<typeof SaveSphereSrsSettingsUpdate>;
+
+// ---- Deck export (Milestone 1019) ----------------------------------------------------------------------------------------------------------------
+
+export const SAVESPHERE_DECK_EXPORT_FORMATS = ['apkg', 'markdown', 'csv'] as const;
+export type SaveSphereDeckExportFormat = (typeof SAVESPHERE_DECK_EXPORT_FORMATS)[number];
+/** The most cards one export holds (a larger deck is refused, never truncated). */
+export const SAVESPHERE_DECK_EXPORT_CARDS_MAX = 50_000;
+
+/** `GET /decks/export`: the format, and the deck to export (every deck when absent). */
+export const SaveSphereDeckExportQuery = Type.Object(
+  { format: strEnum(SAVESPHERE_DECK_EXPORT_FORMATS), deckId: Type.Optional(Id) },
+  { additionalProperties: false },
+);
+export type SaveSphereDeckExportQuery = Static<typeof SaveSphereDeckExportQuery>;
+
+/** The bytes of the exported file (the schema documents a stream, which bypasses the serializer). */
+export const SaveSphereDeckExportBytes = Type.Unsafe<Uint8Array>({ type: 'string', format: 'binary' });

@@ -1,7 +1,7 @@
 import type {
   SaveSphereCardReviewRequest, SaveSphereCardReviewResponse, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakePreview, SaveSphereCardsMakeRequest, SaveSphereCardsMakeResponse,
   SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetPreview, SaveSphereCardsResetRequest, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoRequest, SaveSphereCardsResetUndoResponse,
-  SaveSphereDecksResponse, SaveSphereQueueResponse, SaveSphereSrsSettings, SaveSphereSrsSettingsUpdate,
+  SaveSphereDeckExportFormat, SaveSphereDecksResponse, SaveSphereQueueResponse, SaveSphereSrsSettings, SaveSphereSrsSettingsUpdate,
 } from '@dude-devtools/contracts/hub';
 
 /**
@@ -22,6 +22,8 @@ export interface SaveSphereReviewPort {
   previewReset(body: SaveSphereCardsResetRequest): Promise<SaveSphereCardsResetPreview>;
   confirmReset(body: SaveSphereCardsResetConfirmRequest): Promise<SaveSphereCardsResetResponse>;
   undoReset(body: SaveSphereCardsResetUndoRequest): Promise<SaveSphereCardsResetUndoResponse>;
+  /** A deck (and its sub-decks; every deck without `deckId`) as an Anki package, a Markdown list or a CSV: the file bytes with the Hub's file name and media type (Milestone 1019). */
+  exportDeck(options: { format: SaveSphereDeckExportFormat; deckId?: string }): Promise<{ bytes: Uint8Array; fileName: string; mediaType: string }>;
   settings(): Promise<SaveSphereSrsSettings>;
   updateSettings(body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
 }

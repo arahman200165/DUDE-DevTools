@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyDone, applyFailed, beginApply, beginPreview, idleFlow, previewArrived } from '../types/confirm-flow';
 import {
-  answerAnnouncement, cardView, deckNameProblem, doneText, flowView, intervalLabel, limitsText, makeRows, plainText, questionAnnouncement, ratingDurationMs, renderCardText, reviewKeyAction, skipGroups,
+  DECK_EXPORT_FORMATS, deckExportDoneText, answerAnnouncement, cardView, deckNameProblem, doneText, flowView, intervalLabel, limitsText, makeRows, plainText, questionAnnouncement, ratingDurationMs, renderCardText, reviewKeyAction, skipGroups,
   type KeyInput, type KeyState,
 } from './review-model';
 import { clozeCard, makePreview, queueCard } from './testing/review-fixtures';
@@ -130,5 +130,13 @@ describe('the make-flashcards preview', () => {
     expect(deckNameProblem('  ')).not.toBeNull();
     expect(deckNameProblem('x'.repeat(121))).not.toBeNull();
     expect(deckNameProblem(' Spanish ')).toBeNull();
+  });
+});
+
+describe('deck export wording (Milestone 1019)', () => {
+  it('offers the three formats with a fixed sentence each, and the done text names only the format', () => {
+    expect(DECK_EXPORT_FORMATS.map((f) => f.format)).toEqual(['apkg', 'markdown', 'csv']);
+    expect(deckExportDoneText('csv')).toBe('Exported the deck as CSV. Your browser saved the file.');
+    for (const f of DECK_EXPORT_FORMATS) expect(f.hint.length).toBeGreaterThan(10);
   });
 });

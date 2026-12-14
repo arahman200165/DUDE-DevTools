@@ -1,4 +1,4 @@
-import type { SaveSphereCardsMakePreview, SaveSphereCardsResetPreview, SaveSphereCardsResetResponse, SaveSphereCardsMakeResponse, SaveSphereDeck, SaveSphereQueueCard, SaveSphereQueueResponse } from '@dude-devtools/contracts/hub';
+import type { SaveSphereDeckExportFormat, SaveSphereCardsMakePreview, SaveSphereCardsResetPreview, SaveSphereCardsResetResponse, SaveSphereCardsMakeResponse, SaveSphereDeck, SaveSphereQueueCard, SaveSphereQueueResponse } from '@dude-devtools/contracts/hub';
 import type { CardKind } from '@dude-devtools/savesphere-srs';
 import { CONFIRM_TTL_MS, canConfirm, previewExpired, type TwoStepState } from '../types/confirm-flow';
 
@@ -246,6 +246,16 @@ export function resetRows(preview: SaveSphereCardsResetPreview): PreviewRow[] {
     { label: 'Reviews that are cancelled', value: preview.summary.reviews.toLocaleString('en-US') },
   ];
 }
+
+/** The export formats a deck can be taken out in (Milestone 1019, PD-250): the chip label and what the file is for. */
+export const DECK_EXPORT_FORMATS: readonly { readonly format: SaveSphereDeckExportFormat; readonly label: string; readonly hint: string }[] = [
+  { format: 'apkg', label: 'Anki package', hint: 'A .apkg file Anki opens, with the media and the review history.' },
+  { format: 'markdown', label: 'Markdown', hint: 'A plain list of the cards, one section per deck.' },
+  { format: 'csv', label: 'CSV', hint: 'A spreadsheet with front, back, deck and tags columns.' },
+];
+
+export const deckExportDoneText = (format: SaveSphereDeckExportFormat): string => `Exported the deck as ${DECK_EXPORT_FORMATS.find((f) => f.format === format)?.label ?? 'a file'}. Your browser saved the file.`;
+export const DECK_EXPORT_NOTE = 'The vault is never part of a deck export.';
 
 export const RESET_EXPLAIN = 'Resetting makes every card of the deck new again, on every device. The review history is kept (each review is cancelled by a new entry, never deleted), and the reset can be undone right after.';
 

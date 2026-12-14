@@ -10,6 +10,7 @@ import { samsungNotesImporter } from './importers/samsung-notes/samsung-notes-im
 import { teamsImporter } from './importers/teams/teams-importer.js';
 import { tiktokImporter } from './importers/tiktok/tiktok-importer.js';
 import { whatsappImporter } from './importers/whatsapp/whatsapp-importer.js';
+import { ankiApkgImporter } from '../srs/anki/anki-importer.js';
 
 /**
  * The importers this Hub ships (32-SS3, PD-197). Milestone 912 built the framework; Milestone 914 registers Evernote ENEX, browser bookmarks (Netscape HTML) and folders of files and Markdown (each in its own
@@ -18,5 +19,9 @@ import { whatsappImporter } from './importers/whatsapp/whatsapp-importer.js';
  */
 export const PRODUCTION_IMPORTERS: readonly ImporterPlugin[] = [enexImporter, bookmarksImporter, folderImporter, mboxEmlImporter, whatsappImporter, instagramImporter, tiktokImporter, samsungNotesImporter, onenoteImporter, teamsImporter];
 
-/** The registry the Hub's staging routes and the production parse worker use. */
-export const defaultImporterRegistry = createImporterRegistry(PRODUCTION_IMPORTERS);
+/**
+ * The registry the Hub's staging routes and the production parse worker use: the note importers above plus the Anki package importer (Milestone 1019, `anki-apkg`, `engine: 'anki'`). The Anki importer produces decks,
+ * cards, media and a review log rather than notes, bookmarks and files, so it is read and committed by its own engine (`srs/anki/anki-import.ts`) and is NOT in `PRODUCTION_IMPORTERS`, whose list the note-pipeline
+ * suites and the per-importer fixtures iterate; its own specs are `srs/anki/anki-import.spec.ts` and `anki-roundtrip.spec.ts`.
+ */
+export const defaultImporterRegistry = createImporterRegistry([...PRODUCTION_IMPORTERS, ankiApkgImporter]);

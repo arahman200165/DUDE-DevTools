@@ -92,7 +92,7 @@ async function* chunksOf(stream: AsyncIterable<Buffer | string>): AsyncGenerator
 /** The core of the worker, callable in-process (specs, and the Hub when no pool is configured). */
 export async function runImportParse(request: ImportParsePayload, registry: ImporterRegistry = defaultImporterRegistry): Promise<ImportParseOutcome> {
   const plugin = registry.get(request.kind);
-  if (plugin === undefined) return { outcome: 'refused', reason: 'source-unsupported' };
+  if (plugin === undefined || plugin.engine !== undefined) return { outcome: 'refused', reason: 'source-unsupported' };
   const { limits } = request;
   await mkdir(request.outputDir, { recursive: true });
   const itemsStream: WriteStream = createWriteStream(path.join(request.outputDir, IMPORT_ITEMS_FILE), { flags: 'w' });

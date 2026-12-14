@@ -70,6 +70,8 @@ export const SAVESPHERE_IMPORT_RUN_FAILURES = [
   'interrupted', 'commit-failed',
   // Milestone 918 (Graph sources): the connection was removed, the Teams self-chat does not exist, Microsoft denied the read, the fetch kept failing for a reason that is none of those.
   'graph-connection-missing', 'graph-chat-not-found', 'graph-denied', 'graph-fetch-failed',
+  // Milestone 1019 (the Anki package importer): the package was refused; the closed reason is the run's `refusal`.
+  'anki-refused',
 ] as const;
 export type SaveSphereImportRunFailure = (typeof SAVESPHERE_IMPORT_RUN_FAILURES)[number];
 
@@ -85,6 +87,22 @@ export const SAVESPHERE_IMPORT_WARNING_CODE_PATTERN = '^[a-z][a-z0-9-]{0,39}$';
 
 /** The importer kinds are lower-case words and hyphens, chosen by the registry (`evernote`, `whatsapp`, ...). */
 export const SAVESPHERE_IMPORT_KIND_PATTERN = '^[a-z][a-z0-9-]{1,39}$';
+
+/**
+ * The Anki package importer (32-SS5, Milestone 1019, PD-250): the `.apkg` and `.colpkg` source. It runs the whole pipeline of this contract (stage, preview, commit, report) but its staging is cards, decks, media and a
+ * review log rather than notes: the preview carries an `anki` block, the report an `anki` block, and a refused package ends the run `failed` with error `anki-refused` and one of the closed `refusal` reasons below, which
+ * the screen turns into one owner-facing sentence (`@dude-devtools/savesphere-srs/anki` `APKG_REFUSED_MESSAGES`; "re-export with Support older Anki versions" is offered only for `package-too-new`, `schema-too-new` and
+ * `schema-unsupported`). Warnings are the closed `APKG_WARNING_CODES` of the same package with counts and example ids, never field content.
+ */
+export const SAVESPHERE_IMPORT_ANKI_KIND = 'anki-apkg';
+export const SAVESPHERE_IMPORT_ANKI_REFUSALS = [
+  'too-large-compressed', 'malformed-zip', 'zip-unsupported', 'zip-encrypted', 'zip-symlink', 'too-many-entries', 'declared-too-large', 'unsafe-path', 'duplicate-path', 'entry-too-large', 'too-large', 'ratio', 'too-deep',
+  'meta-invalid', 'package-too-new', 'no-collection', 'media-map-invalid', 'too-many-media', 'sqlite-malformed', 'sqlite-too-large', 'sqlite-hostile-schema', 'sqlite-not-anki', 'schema-too-new', 'schema-unsupported',
+  'too-many-notes', 'too-many-cards', 'too-many-reviews', 'timeout', 'aborted',
+] as const;
+export type SaveSphereImportAnkiRefusal = (typeof SAVESPHERE_IMPORT_ANKI_REFUSALS)[number];
+/** The decks a preview lists at most (the rest are counted in `deckCount`). */
+export const SAVESPHERE_IMPORT_ANKI_DECKS_MAX = 200;
 
 /** Why a note was stored as a file instead (PD-204): its Markdown source is over 2 MiB, or its encoded state would pass 3.5 MiB. */
 export const SAVESPHERE_IMPORT_TOO_LARGE_REASONS = ['source-too-large', 'state-too-large'] as const;
@@ -215,6 +233,8 @@ export const SaveSphereImportRun = Type.Object({
   error: Type.Union([strEnum(SAVESPHERE_IMPORT_RUN_FAILURES), Type.Null()]),
   /** Present for OneNote and Teams runs started from a Microsoft connection (Milestone 918). */
   graph: Type.Optional(SaveSphereImportGraphStatus),
+  /** Present when `error` is `anki-refused`: why the Anki package was refused (Milestone 1019). */
+  refusal: Type.Optional(strEnum(SAVESPHERE_IMPORT_ANKI_REFUSALS)),
 }, { additionalProperties: false });
 export type SaveSphereImportRun = Static<typeof SaveSphereImportRun>;
 
@@ -240,6 +260,25 @@ export const SaveSphereImportSampleItem = Type.Object({
 }, { additionalProperties: false });
 export type SaveSphereImportSampleItem = Static<typeof SaveSphereImportSampleItem>;
 
+/**
+ * What an Anki package would import (Milestone 1019): counts only, plus the deck names (the owner's own). `fsrs.fromLog` says the scheduling state of a card with history comes from replaying its imported review log;
+ * every other card starts new. `legacy` summarises Anki's own schedule of the cards (state, suspended, buried), which is kept for the report only and never used for scheduling. Warnings are on `run.warnings`.
+ */
+export const SaveSphereImportAnkiPreview = Type.Object({
+  format: strEnum(['legacy-1', 'legacy-2', 'latest'] as const),
+  schema: Count,
+  deckCount: Count,
+  /** The decks that would be created (at most `SAVESPHERE_IMPORT_ANKI_DECKS_MAX`), by name, with their card counts. */
+  decks: Type.Array(Type.Object({ name: Type.String({ maxLength: 600 }), cards: Count }, { additionalProperties: false }), { maxItems: 200 }),
+  notes: Type.Object({ total: Count, basic: Count, reversed: Count, cloze: Count, other: Count }, { additionalProperties: false }),
+  cards: Type.Object({ total: Count, basic: Count, reversed: Count, cloze: Count }, { additionalProperties: false }),
+  media: Type.Object({ count: Count, bytes: Count }, { additionalProperties: false }),
+  reviews: Type.Object({ total: Count, cardsWithHistory: Count }, { additionalProperties: false }),
+  fsrs: Type.Object({ fromLog: Type.Boolean(), cardsFromLog: Count, cardsNew: Count }, { additionalProperties: false }),
+  legacy: Type.Object({ cardsSeen: Count, newCards: Count, learning: Count, review: Count, relearning: Count, suspended: Count, buried: Count }, { additionalProperties: false }),
+}, { additionalProperties: false });
+export type SaveSphereImportAnkiPreview = Static<typeof SaveSphereImportAnkiPreview>;
+
 export const SaveSphereImportRunPreview = Type.Object({
   run: SaveSphereImportRun,
   /** The first staged items, in archive order (at most 20). */
@@ -249,6 +288,8 @@ export const SaveSphereImportRunPreview = Type.Object({
   /** The staged items by type. */
   types: Type.Object({ notes: Count, bookmarks: Count, files: Count }, { additionalProperties: false }),
   digest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+  /** Present for an Anki package (Milestone 1019). */
+  anki: Type.Optional(SaveSphereImportAnkiPreview),
 }, { additionalProperties: false });
 export type SaveSphereImportRunPreview = Static<typeof SaveSphereImportRunPreview>;
 
@@ -271,5 +312,9 @@ export const SaveSphereImportReport = Type.Object({
   }, { additionalProperties: false }), { maxItems: 100 }),
   /** Items that could not be written, at most 100 (the source id and a closed reason). */
   failed: Type.Array(Type.Object({ sourceId: SourceId, reason: WarningCode }, { additionalProperties: false }), { maxItems: 100 }),
+  /** Present for an Anki package (Milestone 1019): what the commit did with decks, cards and the review log. Counts only. */
+  anki: Type.Optional(Type.Object({
+    decks: Count, cardsCreated: Count, cardsExisting: Count, mediaAttached: Count, reviewsAppended: Count, reviewsDuplicate: Count, cardsReplayed: Count,
+  }, { additionalProperties: false })),
 }, { additionalProperties: false });
 export type SaveSphereImportReport = Static<typeof SaveSphereImportReport>;
