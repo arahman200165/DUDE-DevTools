@@ -7,6 +7,8 @@ import { createComputedColumns } from './computed-columns.js';
 import type { ComputedColumnsService } from './computed-columns.js';
 import { createItemPropertiesService } from './item-properties-service.js';
 import type { ItemPropertiesService } from './item-properties-service.js';
+import { createJournalService } from './journal-service.js';
+import type { JournalService } from './journal-service.js';
 import { createPropertiesService } from './properties-service.js';
 import type { PropertiesService } from './properties-service.js';
 import { createQueryService } from './query-service.js';
@@ -28,6 +30,7 @@ export * from './builtin-seed.js';
 export * from './computed-columns.js';
 export * from './recompute-job.js';
 export * from './item-properties-service.js';
+export * from './journal-service.js';
 export * from './promotion-job.js';
 export * from './properties-service.js';
 export * from './property-index.js';
@@ -57,6 +60,8 @@ export interface StructureServices {
   smartCollections: SmartCollectionsService;
   /** Task completion, its undo, the append-only completion log and the task count (Milestone 1015, PD-247). */
   tasks: TasksService;
+  /** The journal: the deterministic day and week entries, the calendar's entry dates and "On this day" (Milestone 1017, PD-249). */
+  journal: JournalService;
   /** Reminders: derived due and before rows, custom ones, snooze and dismiss, reschedule and the owner's reminder settings (Milestone 1016, PD-248). */
   reminders: RemindersService;
   /** Query evaluation: a stored view, a saved search and an ad hoc query (Milestones 1011, 1013). */
@@ -79,9 +84,10 @@ export function createStructureServices(ctx: SaveSphereContext, deps: { items: I
   const reminders = createRemindersService(ctx);
   const itemProperties = createItemPropertiesService(ctx, { afterWrite: () => { computed.flush(); }, afterTaskChange: (taskId, at, deviceId) => { reminders.recomputeTask(taskId, at, deviceId); } });
   const tasks = createTasksService(ctx, { itemProperties }, deps.tasks);
+  const journal = createJournalService(ctx, { items: deps.items, itemProperties, types });
   const views = createViewsService(ctx, { computed });
   const savedSearches = createSavedSearchesService(ctx, { computed });
   const queries = createQueryService(ctx, { items: deps.items, computed, views, savedSearches });
   const smartCollections = createSmartCollectionsService(ctx, { collections: deps.collections ?? createCollectionsService(ctx), savedSearches, queries, computed });
-  return { types, properties, itemProperties, views, savedSearches, smartCollections, tasks, reminders, queries, computed, bindPromotion: (queue) => { promote = queue; } };
+  return { types, properties, itemProperties, views, savedSearches, smartCollections, tasks, reminders, journal, queries, computed, bindPromotion: (queue) => { promote = queue; } };
 }

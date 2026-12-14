@@ -160,6 +160,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.reminder-created': 'Reminder created',
   'savesphere.reminder-updated': 'Reminder changed',
   'savesphere.reminder-deleted': 'Reminder deleted',
+  'savesphere.journal-opened': 'Journal entry opened',
   'savesphere.attachment-trashed': 'Attachment moved to the trash',
   'savesphere.attachment-restored': 'Attachment restored from the trash',
   'savesphere.history-thinned': 'Old note history thinned',

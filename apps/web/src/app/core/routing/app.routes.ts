@@ -103,6 +103,17 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereRemindersPage', () => import('../../shell/savesphere/reminders/savesphere-reminders-page/savesphere-reminders-page').then((m) => m.SaveSphereRemindersPage)),
       },
+      // The journal (32-SS5, Milestone 1017, PD-249): lazy, Hub web only; the bare route opens today's entry. Declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/journal',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereJournalPage', () => import('../../shell/savesphere/journal/savesphere-journal-page/savesphere-journal-page').then((m) => m.SaveSphereJournalPage)),
+      },
+      {
+        path: 'savesphere/journal/:period/:date',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereJournalPage', () => import('../../shell/savesphere/journal/savesphere-journal-page/savesphere-journal-page').then((m) => m.SaveSphereJournalPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

@@ -70,7 +70,16 @@ export function createMetadataOpApplier(ctx: SaveSphereContext, services: Metada
       const { op } = envelope;
       const run = (): MetadataOpOutcome => {
         switch (op.type) {
-          case 'item.create':
+          case 'item.create': {
+            // A journal entry has a DETERMINISTIC id (Milestone 1017, PD-249): two replicas that each created today's entry offline send the same id. The second create is an OPEN of the item that exists
+            // (a trashed one is restored), never an `exists` refusal and never a `conflict-of` copy; their `date` and `period` property writes are equal values and merge as `unchanged`.
+            if (op.itemType === 'journal') {
+              const existing = services.items.get(op.id);
+              if (existing?.type === 'journal') {
+                if (existing.trashedAt !== null) services.items.restore(op.id, actor);
+                return { type: op.type };
+              }
+            }
             services.items.create({
               id: op.id,
               type: op.itemType,
@@ -81,6 +90,7 @@ export function createMetadataOpApplier(ctx: SaveSphereContext, services: Metada
               ...(op.collectionIds === undefined ? {} : { collectionIds: op.collectionIds }),
             }, actor);
             return { type: op.type };
+          }
           case 'item.update': {
             const result = services.items.update(op.id, { basedOnRevision: op.basedOnRevision, patch: op.patch, at: envelope.at, ...(op.base === undefined ? {} : { base: op.base }) }, actor);
             return {

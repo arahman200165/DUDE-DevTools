@@ -4,6 +4,7 @@ import { CanvasCardAdderRegistry } from './canvas/canvas-card-adder';
 import { SaveSphereNavigator } from './savesphere-navigator';
 import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
+import { SaveSphereJournalCommandSource } from './savesphere-journal-command-source';
 import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
 import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
 import { SaveSphereTasksCommandSource } from './savesphere-tasks-command-source';
@@ -89,4 +90,7 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // Reminders (Milestone 1016): static entries, no code from the lazy reminders chunks and nothing read on startup.
   SaveSphereRemindersCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereRemindersCommandSource, multi: true },
+  // The journal (Milestone 1017): static entries that navigate to the lazy journal route; the date is worked out only when one runs.
+  SaveSphereJournalCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereJournalCommandSource, multi: true },
 ];

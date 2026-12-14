@@ -1,4 +1,4 @@
-import { createNoteDoc } from '@dude-devtools/savesphere-doc';
+import { createNoteDoc, noteToMarkdown } from '@dude-devtools/savesphere-doc';
 import { applyMarkdownEdit } from '@dude-devtools/savesphere-doc/markdown-apply';
 import { SaveSphereDocSession } from '../../../core/savesphere/doc-session';
 import type { SaveSphereDocTransport } from '../../../core/savesphere/savesphere-doc-transport';
@@ -8,12 +8,15 @@ import type { SaveSphereDocTransport } from '../../../core/savesphere/savesphere
  * body, the change is flushed to the Hub and acknowledged, and the session is closed. Lazy: it pulls Yjs and the Markdown reader, so only the "New" flow imports it, and only when a template exists.
  * `frontMatter: 'keep'` so a template that starts with `---` stays body text; block IDs in the template are never trusted (`trustBlockIds` off).
  */
-export type TemplateApplyResult = 'applied' | 'failed';
+/** `not-empty` only with `onlyIfEmpty`: the body had content once the session was synced, so nothing was written. */
+export type TemplateApplyResult = 'applied' | 'failed' | 'not-empty';
 
 export interface TemplateApplyOptions {
   /** How long to wait for the Hub's document to be live, and then for the change to be acknowledged. */
   readonly timeoutMs?: number;
   readonly pollMs?: number;
+  /** Journal entries (Milestone 1017): write only when the synced body is still empty, checked right before the write, so a template another replica already applied is never applied twice. */
+  readonly onlyIfEmpty?: boolean;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -33,6 +36,7 @@ export async function applyBodyTemplate(itemId: string, markdown: string, transp
   };
   try {
     if (!(await until(() => session.synced() && session.writable()))) return 'failed';
+    if (options.onlyIfEmpty === true && noteToMarkdown(doc).trim() !== '') return 'not-empty';
     applyMarkdownEdit(doc, '', markdown, { frontMatter: 'keep' });
     session.flush();
     return (await until(() => session.outstanding() === 0)) ? 'applied' : 'failed';

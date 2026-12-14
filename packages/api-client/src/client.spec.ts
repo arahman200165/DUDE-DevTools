@@ -538,6 +538,29 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the journal (Milestone 1017)', () => {
+    it('builds the open, entries and on-this-day routes: method, path, query and body', async () => {
+      const seen: HubRequest[] = [];
+      const item = { id: 'j1', type: 'journal', title: 'Monday, 14 December 2026', pinned: false, archived: false, needsReview: false, trashedAt: null, purgeEligible: false, revision: 1, createdAt: '2026-12-14T00:00:00.000Z', updatedAt: '2026-12-14T00:00:00.000Z', collectionIds: [], tags: [], deletedEdit: false, conflictOf: null, createdByDevice: null, inboxAt: null, inboxReason: null, snoozedUntil: null };
+      const bodies: unknown[] = [{ item, period: 'day', localDate: '2026-12-14', created: true, restored: false, template: null }, { entries: [{ id: 'j1', date: '2026-12-14', period: 'day' }] }, { entries: [] }];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereOpenJournalEntry('t', { period: 'day', localDate: '2026-12-14' });
+      await client.saveSphereListJournalEntries('t', { from: '2026-12-01', to: '2026-12-31' });
+      await client.saveSphereJournalOnThisDay('t', '2026-12-14', { maxYears: 5 });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['POST', '/api/v1/savesphere/journal/open'],
+        ['GET', '/api/v1/savesphere/journal/entries?from=2026-12-01&to=2026-12-31'],
+        ['GET', '/api/v1/savesphere/journal/on-this-day?today=2026-12-14&maxYears=5'],
+      ]);
+      expect(seen[0]).toMatchObject({ body: { period: 'day', localDate: '2026-12-14' }, headers: { authorization: 'Bearer t' } });
+    });
+
+    it('validates what the Hub sends back', async () => {
+      await expect(createHubClient(fake({ body: { entries: [{ id: 'j1', date: 'nope', period: 'day' }] } }), opts).saveSphereListJournalEntries('t', { from: '2026-12-01', to: '2026-12-31' })).rejects.toBeInstanceOf(HubProtocolError);
+    });
+  });
+
   describe('tasks (Milestone 1015)', () => {
     const T = '2026-12-14T00:00:00.000Z';
     const task = { itemId: 'task1', status: 'done', due: null, completedAt: T, itemRevision: 2 };

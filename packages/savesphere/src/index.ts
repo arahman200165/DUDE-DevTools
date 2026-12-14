@@ -39,3 +39,4 @@ export * from './quick-add.js';
 export * from './task-checklist.js';
 export * from './recurrence.js';
 export * from './reminder.js';
+export * from './journal.js';

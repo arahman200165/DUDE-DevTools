@@ -1,0 +1,87 @@
+<section class="flex h-full flex-col" aria-labelledby="savesphere-journal-title" data-testid="savesphere-journal-page">
+  <header class="border-b-2 border-border px-3 py-2">
+    <a routerLink="/savesphere" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">&larr; All items</a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 id="savesphere-journal-title" class="text-sm font-semibold tracking-wide text-text" data-testid="savesphere-journal-heading">{{ title() }}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-journal-previous" [attr.aria-label]="'Previous ' + unit()" [disabled]="store.target() === null" (click)="go(store.previous())">&larr; Previous</button>
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-journal-today" (click)="today()">Today</button>
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-journal-next" [attr.aria-label]="'Next ' + unit()" [disabled]="store.target() === null" (click)="go(store.next())">Next &rarr;</button>
+        <span role="group" aria-label="Entry period" class="flex items-center gap-1">
+          <button type="button" class="dude-chip" [class]="unit() === 'day' ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="unit() === 'day'" data-testid="savesphere-journal-day" (click)="setPeriod('day')">Day</button>
+          <button type="button" class="dude-chip" [class]="unit() === 'week' ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="unit() === 'week'" data-testid="savesphere-journal-week" (click)="setPeriod('week')">Week</button>
+        </span>
+        @if (store.entry(); as entry) {
+          <a [routerLink]="['/savesphere', entry.id]" class="dude-chip dude-chip-off" data-testid="savesphere-journal-details">Details</a>
+        }
+      </div>
+    </div>
+  </header>
+
+  <div class="min-h-0 flex-1 overflow-y-auto">
+    <div class="grid gap-3 p-3 md:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+      <div class="flex min-w-0 flex-col gap-3">
+        @if (store.calendar(); as view) {
+          <app-savesphere-journal-calendar
+            [view]="view"
+            [month]="store.month()"
+            [selected]="selected()"
+            (openDay)="openDay($event)"
+            (openWeek)="openWeek($event)"
+            (monthStep)="store.shiftMonth($event)"
+          />
+        }
+        <section aria-labelledby="savesphere-journal-on-this-day" data-testid="savesphere-journal-on-this-day">
+          <h2 id="savesphere-journal-on-this-day" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">On this day</h2>
+          <ul class="mt-1 flex flex-col gap-0.5">
+            @for (row of onThisDayRows(); track row.id) {
+              <li>
+                <a [routerLink]="row.link" class="flex items-baseline justify-between gap-2 rounded-sm px-1 py-0.5 text-ui text-text hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-journal-on-this-day-row">
+                  <span>{{ row.title }}</span><span class="text-ui-xs text-text-muted">{{ row.ago }}</span>
+                </a>
+              </li>
+            } @empty {
+              <li class="text-ui text-text-muted" data-testid="savesphere-journal-on-this-day-empty">No entries from earlier years on this day.</li>
+            }
+          </ul>
+        </section>
+      </div>
+
+      <div class="flex min-w-0 flex-col gap-2">
+        <div role="status" aria-live="polite" class="min-h-4 text-ui" data-testid="savesphere-journal-notice">
+          @if (store.notice(); as notice) {
+            <p class="flex items-start gap-1.5" [class]="notice.kind === 'error' ? 'text-error' : 'text-text'">
+              <app-status-glyph class="mt-0.5" [kind]="notice.kind === 'error' ? 'error' : 'info'" /><span>{{ notice.text }}</span>
+              <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="store.dismissNotice()">Dismiss</button>
+            </p>
+          }
+        </div>
+        @if (invalidLink()) {
+          <p class="text-ui text-text" role="alert" data-testid="savesphere-journal-invalid">That link is not a journal entry. <button type="button" class="dude-chip dude-chip-on" (click)="today()">Open today</button></p>
+        } @else {
+          @switch (store.status()) {
+            @case ('error') {
+              <app-savesphere-notice [error]="store.error()!" (retry)="store.retry()" />
+            }
+            @case ('ready') {
+              @if (store.entry(); as entry) {
+                @defer (on immediate) {
+                  <app-savesphere-editor [itemId]="entry.id" [readOnly]="entry.trashedAt !== null" />
+                } @placeholder {
+                  <p class="text-ui text-text-muted" role="status">Loading the editor…</p>
+                } @loading {
+                  <p class="text-ui text-text-muted" role="status">Loading the editor…</p>
+                } @error {
+                  <p class="text-ui text-error" role="alert">The editor could not be loaded, so the entry cannot be shown. Check your connection, then reload the page. The entry on your Hub is untouched.</p>
+                }
+              }
+            }
+            @default {
+              <p class="text-ui text-text-muted" role="status" data-testid="savesphere-journal-opening">Opening the entry…</p>
+            }
+          }
+        }
+      </div>
+    </div>
+  </div>
+</section>

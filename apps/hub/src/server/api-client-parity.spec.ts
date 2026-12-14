@@ -148,6 +148,10 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereRescheduleReminders: ['t', { kind: 'time-set' }],
   saveSphereReminderSettings: ['t'],
   saveSphereUpdateReminderSettings: ['t', { quietHours: null }],
+  // 32-SS5 (Milestone 1017): the journal.
+  saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
+  saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],
+  saveSphereJournalOnThisDay: ['t', '2026-12-14', { maxYears: 5 }],
   saveSphereListItems: ['t', { tag: 'x', limit: 5 }],
   saveSphereSearch: ['t', 'needle', { tag: 'x', limit: 5 }],
   saveSphereGetItem: ['t', ID],

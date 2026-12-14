@@ -39,6 +39,7 @@ import {
   SaveSphereTaskCompletionsResponse, SaveSphereTasksSummary, saveSphereTaskSkipPath, saveSphereTaskSkipUndoPath, SaveSphereTaskSkipResponse, SaveSphereTaskSkipUndoResponse,
   HUB_SAVESPHERE_REMINDERS_PATH, HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, saveSphereReminderPath, SaveSphereReminder, SaveSphereReminderDeleteResponse,
   SaveSphereReminderSettings, SaveSphereRemindersRescheduleResponse, SaveSphereRemindersResponse,
+  HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH, HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH, HUB_SAVESPHERE_JOURNAL_OPEN_PATH, SaveSphereJournalEntriesResponse, SaveSphereJournalOnThisDayResponse, SaveSphereJournalOpenResponse,
   SaveSpherePdfExportStatus, saveSpherePdfExportPath, saveSpherePdfExportJobPath,
   SaveSphereAnnotationLayer, saveSphereAnnotationLayerPath, saveSphereReplicaAnnotationLayerPath, SaveSphereAttachment, SaveSphereAttachmentsResponse, saveSphereItemAttachmentsPath, saveSphereAttachmentTrashPath, saveSphereAttachmentRestorePath, saveSphereBlobPath,
   HUB_SAVESPHERE_REPLICA_PATHS, saveSphereReplicaBlobPath, saveSphereReplicaItemAttachmentsPath, saveSphereReplicaItemDocPath, saveSphereReplicaItemDocUpdatesPath,
@@ -71,7 +72,7 @@ import type {
   SaveSphereViewCreateRequest, SaveSphereViewUpdateRequest, SaveSphereViewReorderRequest, SaveSphereViewEvaluateRequest, SaveSphereQueryRequest,
   SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
   SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest, SaveSphereTaskSkipRequest, SaveSphereTaskSkipUndoRequest,
-  SaveSphereReminderCreateRequest, SaveSphereReminderUpdateRequest, SaveSphereRemindersQuery, SaveSphereRemindersRescheduleRequest, SaveSphereReminderSettingsUpdate,
+  SaveSphereReminderCreateRequest, SaveSphereReminderUpdateRequest, SaveSphereRemindersQuery, SaveSphereRemindersRescheduleRequest, SaveSphereReminderSettingsUpdate, SaveSphereJournalOpenRequest,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -572,6 +573,15 @@ export interface HubClient {
   saveSphereRescheduleReminders(auth: Bearer, body: SaveSphereRemindersRescheduleRequest): Promise<SaveSphereRemindersRescheduleResponse>;
   saveSphereReminderSettings(auth: Bearer): Promise<SaveSphereReminderSettings>;
   saveSphereUpdateReminderSettings(auth: Bearer, body: SaveSphereReminderSettingsUpdate): Promise<SaveSphereReminderSettings>;
+  /**
+   * The journal (32-SS5, Milestone 1017, PD-249; owner only, no step-up). `saveSphereOpenJournalEntry` returns the entry of a day or an ISO week (`localDate` is the caller's local date, any date of the week for a `week`)
+   * or creates it idempotently under its deterministic id; a trashed entry of that day is restored (`restored: true`); the answer carries the key date and the effective `builtin:journal` body `template`, which the CLIENT
+   * applies to an empty body (audited `savesphere.journal-opened`; 400 for a malformed date). `saveSphereListJournalEntries` answers the ids, key dates and periods of the live entries in `from`..`to` (at most 400 days;
+   * the calendar's dots). `saveSphereJournalOnThisDay` answers the day entries of prior years on `today`'s month and day.
+   */
+  saveSphereOpenJournalEntry(auth: Bearer, body: SaveSphereJournalOpenRequest): Promise<SaveSphereJournalOpenResponse>;
+  saveSphereListJournalEntries(auth: Bearer, range: { from: string; to: string }): Promise<SaveSphereJournalEntriesResponse>;
+  saveSphereJournalOnThisDay(auth: Bearer, today: string, options?: { maxYears?: number }): Promise<SaveSphereJournalOnThisDayResponse>;
   /**
    * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
    * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
@@ -1079,6 +1089,9 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereRescheduleReminders: (auth, body) => call(SaveSphereRemindersRescheduleResponse, { method: 'POST', path: HUB_SAVESPHERE_REMINDERS_RESCHEDULE_PATH, body }, auth),
     saveSphereReminderSettings: (auth) => call(SaveSphereReminderSettings, { method: 'GET', path: HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH }, auth),
     saveSphereUpdateReminderSettings: (auth, body) => call(SaveSphereReminderSettings, { method: 'PUT', path: HUB_SAVESPHERE_REMINDERS_SETTINGS_PATH, body }, auth),
+    saveSphereOpenJournalEntry: (auth, body) => call(SaveSphereJournalOpenResponse, { method: 'POST', path: HUB_SAVESPHERE_JOURNAL_OPEN_PATH, body }, auth),
+    saveSphereListJournalEntries: (auth, range) => call(SaveSphereJournalEntriesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ENTRIES_PATH}${queryOf({ from: range.from, to: range.to })}` }, auth),
+    saveSphereJournalOnThisDay: (auth, today, options) => call(SaveSphereJournalOnThisDayResponse, { method: 'GET', path: `${HUB_SAVESPHERE_JOURNAL_ON_THIS_DAY_PATH}${queryOf({ today, maxYears: options?.maxYears })}` }, auth),
     saveSphereRecognitionStatus: (auth) => call(SaveSphereRecognitionStatus, { method: 'GET', path: HUB_SAVESPHERE_RECOGNITION_PATH }, auth),
     saveSphereUpdateRecognitionSettings: (auth, body) => call(SaveSphereRecognitionSettings, { method: 'PUT', path: HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, body }, auth),
     saveSphereRecognitionRerunPreview: (auth) => call(SaveSphereRecognitionRerunPreview, { method: 'POST', path: HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, body: {} }, auth),

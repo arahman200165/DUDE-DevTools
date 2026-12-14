@@ -48,6 +48,7 @@ import { registerSaveSphereViewsRoutes } from './routes/savesphere-views.js';
 import { registerSaveSphereSearchesRoutes } from './routes/savesphere-searches.js';
 import { registerSaveSphereTasksRoutes } from './routes/savesphere-tasks.js';
 import { registerSaveSphereRemindersRoutes } from './routes/savesphere-reminders.js';
+import { registerSaveSphereJournalRoutes } from './routes/savesphere-journal.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
 import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import { registerSaveSphereReplicaRoutes } from './routes/savesphere-replica.js';
@@ -477,6 +478,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereTasksRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // 32-SS5 (Milestone 1016, PD-248): reminders (list, custom create, snooze or dismiss, delete, reschedule) and the owner's reminder settings. Owner credential only, no step-up.
   registerSaveSphereRemindersRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
+  // 32-SS5 (Milestone 1017, PD-249): the journal (open or create a day or week entry, the calendar's entry dates, On this day). Owner credential only, no step-up.
+  registerSaveSphereJournalRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;
   const replicas = (): ReplicaService | undefined => {
