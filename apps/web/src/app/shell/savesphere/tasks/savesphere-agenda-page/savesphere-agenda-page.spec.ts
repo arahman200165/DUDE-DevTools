@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { SAVESPHERE_TASKS_PORT, TASKS_ENVIRONMENT } from '../tasks.token';
-import { createFakeTasksPort, fixedEnvironment, queryResult, taskRow } from '../testing/tasks-fixtures';
+import { completeResponse, createFakeTasksPort, fixedEnvironment, queryResult, taskRow } from '../testing/tasks-fixtures';
 import { SaveSphereAgendaPage } from './savesphere-agenda-page';
 
 const flush = async (fixture: { detectChanges(): void; whenStable(): Promise<void> }): Promise<void> => {
@@ -20,7 +20,7 @@ async function render(overrides: Parameters<typeof createFakeTasksPort>[0] = {})
     evaluate: vi.fn(async () => queryResult(rows)),
     complete: vi.fn(async (id: string) => {
       rows = rows.filter((row) => row.item.id !== id);
-      return (await import('../testing/tasks-fixtures')).completeResponse(id);
+      return completeResponse(id);
     }),
     undoComplete: vi.fn(async (id: string) => {
       rows = [taskRow('a', { status: 'todo', due: '2026-12-10', priority: 'high' }, 'Pay rent'), ...rows.filter((row) => row.item.id !== id)];
