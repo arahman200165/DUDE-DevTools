@@ -33,6 +33,13 @@ describe('card previews from the replica (Milestone 993, PD-234)', () => {
     expect(firstLines([passage(`${'x'.repeat(299)}😀`)]).length).toBe(299);
   });
 
+  it('a task, journal, flashcard, person or event card reads as its own kind (Milestone 1021)', async () => {
+    for (const type of ['task', 'journal', 'flashcard', 'person', 'event'] as const) {
+      const { d } = deps({ x1: item({ id: 'x1', type }) }, { x1: [passage('First line')] });
+      expect(await loadCardPreview(d, 'x1')).toMatchObject({ state: 'ready', itemType: type, text: 'First line' });
+    }
+  });
+
   it('a file or bookmark card has its words but no body and no thumbnail', async () => {
     const { d } = deps({ f1: item({ id: 'f1', type: 'file' }) }, { f1: [passage('ocr text')] });
     const answer = await loadCardPreview(d, 'f1');

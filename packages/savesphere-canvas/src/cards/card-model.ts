@@ -31,10 +31,12 @@ export const CARD_STATES = ['ready', 'loading', 'tombstone', 'trashed', 'vault-l
 export type CardState = (typeof CARD_STATES)[number];
 
 /** The item types a card can show a word for (the closed SaveSphere set plus what a missing one reads as). */
-export const CARD_TYPE_KEYS = ['note', 'file', 'bookmark', 'canvas'] as const;
+export const CARD_TYPE_KEYS = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event'] as const;
 export type CardTypeKey = (typeof CARD_TYPE_KEYS)[number];
 
-export const CARD_TYPE_LABELS: Readonly<Record<CardTypeKey, string>> = { note: 'Note', file: 'File', bookmark: 'Bookmark', canvas: 'Canvas' };
+export const CARD_TYPE_LABELS: Readonly<Record<CardTypeKey, string>> = {
+  note: 'Note', file: 'File', bookmark: 'Bookmark', canvas: 'Canvas', task: 'Task', journal: 'Journal', flashcard: 'Flashcard', person: 'Person', event: 'Event',
+};
 
 /** The words a card without content shows. */
 export const CARD_WORDS = {

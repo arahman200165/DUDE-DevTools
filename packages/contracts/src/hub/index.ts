@@ -62,6 +62,7 @@ export * from './savesphere-imap.schema.js';
 export * from './savesphere-mail.schema.js';
 export * from './savesphere-mail-worker.schema.js';
 export * from './savesphere-replica.schema.js';
+export * from './savesphere-replica-structure-ops.schema.js';
 export * from './savesphere-vault.schema.js';
 export { defaultHubNotificationPreferences, parseNotificationEvent, sanitizeHubNotificationPreferences } from './notification-event.js';
 export type { HubNotificationPreferences } from './notification-event.js';

@@ -42,9 +42,9 @@ const insertItem = (db: NodeSql, id: string, over: { type?: string; title?: stri
 };
 
 describe('mobile migration 3 (Milestone 898): bookmark type, inbox fields, bookmarks', () => {
-  it('is the third migration (the schema is now at version 6, see migrations 4, 5 and 6 below)', () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(6);
-    expect(MOBILE_MIGRATIONS).toHaveLength(6);
+  it('is the third migration (the schema is now at version 7, see migrations 4, 5, 6 and 7 below)', () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(7);
+    expect(MOBILE_MIGRATIONS).toHaveLength(7);
   });
 
   it('rebuilds items keeping every row, rid, column value, index, FTS entry and trigger', async () => {
@@ -159,9 +159,9 @@ describe('mobile migration 4 (Milestone 967, PD-218): document kinds, doc_id and
     return db;
   };
 
-  it('raises the version to 6 (migration 4 is the fourth, migrations 5 and 6 follow) and is the fourth migration', async () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(6);
-    expect(MOBILE_MIGRATIONS).toHaveLength(6);
+  it('raises the version to 7 (migration 4 is the fourth, migrations 5, 6 and 7 follow) and is the fourth migration', async () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(7);
+    expect(MOBILE_MIGRATIONS).toHaveLength(7);
     const db = seedVersion3();
     await migrateMobileDatabase(db);
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
@@ -280,12 +280,12 @@ describe('mobile migration 6 (Milestone 1006, PD-243 to PD-246): structure', () 
   };
   const cols = 'rid, item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state, base_json, inbox_at, inbox_reason, snoozed_until';
 
-  it('raises the version to 6 and is the sixth migration', async () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(6);
-    expect(MOBILE_MIGRATIONS).toHaveLength(6);
+  it('raises the version to 7 (migration 6 is the sixth, migration 7 follows)', async () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(7);
+    expect(MOBILE_MIGRATIONS).toHaveLength(7);
     const db = seedVersion5();
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(6);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
   });
 
@@ -359,5 +359,66 @@ describe('mobile migration 6 (Milestone 1006, PD-243 to PD-246): structure', () 
     await migrateMobileDatabase(db);
     await migrateMobileDatabase(db);
     expect(await db.first('SELECT COUNT(*) AS n FROM item_types')).toEqual({ n: 9 });
+  });
+});
+
+/** A database exactly as the app at schema 6 (Milestone 1006 to 1020) left it. */
+function atVersion6(): NodeSql {
+  const db = new NodeSql(); opened.push(db);
+  for (const sql of MOBILE_MIGRATIONS.slice(0, 6)) db.db.exec(sql);
+  db.db.exec('PRAGMA user_version=6');
+  return db;
+}
+
+describe('mobile migration 7 (Milestone 1021, PD-247 to PD-250): task completions, reminders and flashcards', () => {
+  const seedVersion6 = (): NodeSql => {
+    const db = atVersion6();
+    insertItem(db, 't1', { type: 'task', title: 'Pay rent', syncState: 'pending' });
+    insertItem(db, 'n1', { title: 'Alpha note' });
+    db.db.prepare("INSERT INTO item_properties(item_id, property_id, value_text, revision, updated_at) VALUES('t1', 'builtin:task:status', 'todo', 3, ?)").run(T);
+    db.db.prepare("INSERT INTO outbox_ops(op_id, ord, op_type, item_id, envelope, created_at, updated_at) VALUES('op1', 1, 'item.update', 'n1', '{}', ?, ?)").run(T, T);
+    db.db.prepare("UPDATE replica_state SET feed_seq = 42, enabled = 1, confirmed = 1 WHERE id = 1").run();
+    return db;
+  };
+
+  it('is the seventh migration and keeps every row of a version 6 database', async () => {
+    const db = seedVersion6();
+    const before = {
+      items: db.db.prepare('SELECT * FROM items ORDER BY rid').all(),
+      props: db.db.prepare('SELECT * FROM item_properties').all(),
+      ops: db.db.prepare('SELECT * FROM outbox_ops').all(),
+    };
+    await migrateMobileDatabase(db);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(7);
+    expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
+    expect(await db.all('SELECT * FROM items ORDER BY rid')).toEqual(before.items);
+    expect(await db.all('SELECT * FROM item_properties')).toEqual(before.props);
+    expect(await db.all('SELECT * FROM outbox_ops')).toEqual(before.ops);
+    expect(await db.first('SELECT feed_seq, enabled, confirmed, owner_key FROM replica_state WHERE id = 1')).toEqual({ feed_seq: 42, enabled: 1, confirmed: 1, owner_key: null });
+    for (const table of ['task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending']) expect(await db.all(`SELECT * FROM ${table}`)).toEqual([]);
+  });
+
+  it('creates the tables with the Agent column names and its CHECKs', async () => {
+    const db = new NodeSql(); opened.push(db);
+    await migrateMobileDatabase(db);
+    const columns = async (table: string): Promise<string[]> => (await db.all<{ name: string }>(`SELECT name FROM pragma_table_info('${table}') ORDER BY cid`)).map((r) => r.name);
+    expect(await columns('task_completions')).toEqual(['id', 'task_id', 'completed_at', 'satisfied_due', 'local', 'withdrawn', 'prior_json']);
+    expect(await columns('reminders')).toEqual(['id', 'item_id', 'kind', 'at', 'state', 'snoozed_until', 'updated_at', 'local', 'withdrawn', 'prior_json']);
+    expect(await columns('card_state')).toEqual(['item_id', 'ordinal', 'card_key', 'kind', 'due', 'stability', 'difficulty', 'elapsed_days', 'scheduled_days', 'learning_step', 'reps', 'lapses', 'state', 'last_review', 'updated_at', 'revision']);
+    expect(await columns('card_reviews')).toEqual(['id', 'item_id', 'ordinal', 'kind', 'rating', 'reviewed_at', 'duration_ms', 'state_before', 'target_id', 'local']);
+    expect(await columns('property_pending')).toEqual(['item_id', 'property_id', 'base_json', 'base_revision']);
+    expect((await columns('replica_state')).at(-1)).toBe('owner_key');
+    await expect(db.run("INSERT INTO reminders(id, item_id, kind, at, updated_at) VALUES('r', 'n1', 'weekly', ?, ?)", T, T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("INSERT INTO card_reviews(id, item_id, ordinal, kind, rating, reviewed_at) VALUES('x', 'f', 0, 'review', NULL, ?)", T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("INSERT INTO card_reviews(id, item_id, ordinal, kind, rating, reviewed_at, target_id) VALUES('u', 'f', 0, 'undo', NULL, ?, 'x')", T)).resolves.toBeUndefined();
+    await expect(db.run("INSERT INTO card_state(item_id, ordinal, kind, due, updated_at) VALUES('f', 99, 'basic', ?, ?)", T, T)).rejects.toThrow(/CHECK/);
+    await expect(db.run("UPDATE replica_state SET owner_key = '' WHERE id = 1")).rejects.toThrow(/CHECK/);
+  });
+
+  it('is idempotent on a fresh database', async () => {
+    const db = new NodeSql(); opened.push(db);
+    await migrateMobileDatabase(db);
+    await migrateMobileDatabase(db);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(7);
   });
 });

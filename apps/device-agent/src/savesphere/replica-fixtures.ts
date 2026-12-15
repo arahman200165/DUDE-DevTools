@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { HubApiError } from '@dude-devtools/api-client';
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereReplicaOpEnvelope, SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult,
   SaveSphereReplicaPassage,
 } from '@dude-devtools/contracts/hub';
 import { createMemoryBlobStore } from './blob-store.js';
@@ -15,14 +15,18 @@ import type { ReplicaEntities, ReplicaEntityRef, ReplicaFeedEntry } from './repl
 
 export const T0 = '2026-12-06T10:00:00.000Z';
 
-export function makeReplica(options: { now?: () => Date; idPrefix?: string } = {}): { replica: SaveSphereReplica; blobs: ReturnType<typeof createMemoryBlobStore>; close(): void } {
+export function makeReplica(options: { now?: () => Date; idPrefix?: string; ownerKey?: string | null } = {}): { replica: SaveSphereReplica; blobs: ReturnType<typeof createMemoryBlobStore>; close(): void } {
   const opened = openReplicaDatabase(':memory:', { now: () => new Date(T0) });
   if (opened.status !== 'ready') throw new Error(opened.message);
   let n = 0;
   const blobs = createMemoryBlobStore();
   const replica = createSaveSphereReplica({ db: opened.db, blobs, now: options.now ?? (() => new Date(T0)), newId: () => `${options.idPrefix ?? 'id'}-${String(++n).padStart(4, '0')}` });
+  // The owner key the Hub told this device (Milestone 1021); `null` is a replica that has not heard it yet.
+  if (options.ownerKey !== null) replica.setOwnerKey(options.ownerKey ?? OWNER_KEY);
   return { replica, blobs, close: () => replica.close() };
 }
+
+export const OWNER_KEY = 'owner-test-1';
 
 export const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -182,7 +186,7 @@ export class FakeHub implements SaveSphereHubPort {
       this.enter('readEntities');
       this.readEntitiesSizes.push(refs.length);
       const out: Required<ReplicaEntities> = {
-        items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [],
+        items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
       };
       for (const ref of refs) {
         if (ref.kind === 'item') { const v = this.items.get(ref.id); if (v) (out.items as SaveSphereItem[]).push(v); }
@@ -196,7 +200,7 @@ export class FakeHub implements SaveSphereHubPort {
     };
   }
 
-  async pushOps(ops: readonly SaveSphereMetadataOpEnvelope[]): Promise<{ results: SaveSphereReplicaOpResult[]; headSeq: number }> {
+  async pushOps(ops: readonly SaveSphereReplicaOpEnvelope[]): Promise<{ results: SaveSphereReplicaOpResult[]; headSeq: number }> {
     this.enter('pushOps');
     const results: SaveSphereReplicaOpResult[] = [];
     for (const env of ops) {

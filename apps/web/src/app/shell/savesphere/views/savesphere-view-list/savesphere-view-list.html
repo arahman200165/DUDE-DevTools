@@ -51,7 +51,7 @@
               <button type="button" class="dude-chip dude-chip-off" [disabled]="store.deleteFlow().phase === 'applying'" (click)="store.cancelDelete()">Keep it</button>
             </div>
           </div>
-        } @else if (renamingId() !== view.id) {
+        } @else if (renamingId() !== view.id && store.canEdit) {
           <div class="mt-0.5 flex flex-wrap gap-1">
             <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Rename ' + view.name" (click)="startRename(view.id)">Rename</button>
             <button type="button" class="dude-chip dude-chip-off" [disabled]="store.isBusy('view:new')" [attr.aria-label]="'Duplicate ' + view.name" (click)="act(store.duplicate(view.id))">Duplicate</button>

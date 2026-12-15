@@ -1,11 +1,12 @@
-import type { SaveSphereItemMeta, SaveSphereItemPatch, SaveSphereMetadataOp, SaveSphereMetadataOpEnvelope } from '@dude-devtools/contracts/hub';
+import type { SaveSphereItemMeta, SaveSphereItemPatch, SaveSphereMetadataOp, SaveSphereReplicaOp, SaveSphereReplicaOpEnvelope } from '@dude-devtools/contracts/hub';
 import { SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SAVESPHERE_REPLICA_OPS_MAX } from '@dude-devtools/contracts/hub';
 import { COLLECTIONS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, TITLE_MAX_LENGTH } from '@dude-devtools/savesphere/limits';
 import { isVaultItemType, normalizeTagName } from '@dude-devtools/savesphere/item';
 import type { SqlConnection } from '../storage/sql';
 import type { ReplicaContext } from './context';
-import { hasLiveOps, inTransaction, isoNow, itemRow, readItem } from './context';
+import { hasLiveItemOps, inTransaction, isoNow, itemRow, readItem } from './context';
 import { removeItem } from './feed';
+import { isStructureOpType, reconcileApplied, reconcileRejected } from './structure-reconcile';
 import { ReplicaError } from './types';
 import type { OpResultInput, OpState, OutboxSummary, ReplicaInboxReason, ReplicaItem, ReplicaOp } from './types';
 
@@ -28,17 +29,18 @@ interface OpRow {
 }
 
 const toOp = (r: OpRow): ReplicaOp => ({
-  opId: r.op_id, order: r.ord, type: r.op_type, itemId: r.item_id, envelope: JSON.parse(r.envelope) as SaveSphereMetadataOpEnvelope, state: r.state, status: r.status,
+  opId: r.op_id, order: r.ord, type: r.op_type, itemId: r.item_id, envelope: JSON.parse(r.envelope) as SaveSphereReplicaOpEnvelope, state: r.state, status: r.status,
   conflictCopyId: r.conflict_copy_id, deletedEdit: r.deleted_edit === 1, appliedSeq: r.applied_seq, reason: r.reason, message: r.message, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 const invalid = (message: string): ReplicaError => new ReplicaError('invalid', message);
 
-async function enqueue(c: SqlConnection, ctx: ReplicaContext, op: SaveSphereMetadataOp, itemId: string | null): Promise<string> {
+/** Appends an operation to the outbox (a metadata operation or, from Milestone 1021, a structure operation). Used inside the caller's transaction. */
+export async function enqueue(c: SqlConnection, ctx: ReplicaContext, op: SaveSphereReplicaOp, itemId: string | null): Promise<string> {
   const next = ((await c.first<{ n: number }>('SELECT COALESCE(MAX(ord), 0) + 1 AS n FROM outbox_ops'))?.n) ?? 1;
   const opId = ctx.newId();
   const at = isoNow(ctx);
-  const envelope: SaveSphereMetadataOpEnvelope = { opId, at, op };
+  const envelope: SaveSphereReplicaOpEnvelope = { opId, at, op };
   await c.run('INSERT INTO outbox_ops(op_id, ord, op_type, item_id, envelope, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)', opId, next, op.type, itemId, JSON.stringify(envelope), at, at);
   return opId;
 }
@@ -77,7 +79,7 @@ async function writeSets(c: SqlConnection, itemId: string, patch: { tags?: reado
 
 export interface CreateItemInput {
   id?: string;
-  /** Only `note` can be created on a device (a file needs an upload); a vault type is always refused. */
+  /** Only a `note` or a `task` (the built-in task type; Milestone 1021, the quick add) can be created on a device (a file needs an upload); a vault type is always refused. */
   type: string;
   title?: string;
   pinned?: boolean;
@@ -88,7 +90,8 @@ export interface CreateItemInput {
 
 export async function createItem(ctx: ReplicaContext, input: CreateItemInput): Promise<ReplicaItem> {
   if (isVaultItemType(input.type)) throw new ReplicaError('vault-type', 'Vault items are never stored on a replica.');
-  if (input.type !== 'note') throw invalid('Only a note can be created on this device; a file item needs an upload on the Hub.');
+  if (input.type !== 'note' && input.type !== 'task') throw invalid('Only a note or a task can be created on this device; a file item needs an upload on the Hub.');
+  const kind: 'note' | 'task' = input.type;
   const title = input.title ?? '';
   checkTitle(title);
   const tags = normalizeTags(input.tags ?? []);
@@ -99,11 +102,11 @@ export async function createItem(ctx: ReplicaContext, input: CreateItemInput): P
   const created = await inTransaction(ctx, async (c) => {
     if (await itemRow(c, id) !== null) throw invalid('An item with this id already exists.');
     await c.run(
-      `INSERT INTO items(item_id, type, title, pinned, archived, revision, created_at, updated_at, sync_state) VALUES(?, 'note', ?, ?, ?, 1, ?, ?, 'pending')`,
-      id, title, +(input.pinned ?? false), +(input.archived ?? false), at, at,
+      `INSERT INTO items(item_id, type, title, pinned, archived, revision, created_at, updated_at, sync_state) VALUES(?, ?, ?, ?, ?, 1, ?, ?, 'pending')`,
+      id, kind, title, +(input.pinned ?? false), +(input.archived ?? false), at, at,
     );
     await writeSets(c, id, { tags, collectionIds });
-    await enqueue(c, ctx, { type: 'item.create', id, itemType: 'note', title, pinned: input.pinned ?? false, archived: input.archived ?? false, tags, collectionIds }, id);
+    await enqueue(c, ctx, { type: 'item.create', id, itemType: kind, title, pinned: input.pinned ?? false, archived: input.archived ?? false, tags, collectionIds }, id);
     return (await readItem(c, id)) as ReplicaItem;
   });
   ctx.emit({ kind: 'items', itemIds: [id] });
@@ -153,6 +156,12 @@ function inboxChange(patch: SaveSphereItemPatch, before: ReplicaItem): { wire: I
   return { wire: { snoozedUntil: until }, row: { at: before.inboxAt, reason: before.inboxReason, until } };
 }
 
+/** Records what the Hub last confirmed, once, before the first optimistic edit. */
+export async function ensureBase(c: SqlConnection, itemId: string, before: ReplicaItem): Promise<void> {
+  const row = (await itemRow(c, itemId))!;
+  if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', JSON.stringify(metaOfRow(before)), itemId);
+}
+
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The newest op of an item, when it is still unsent: an edit can be folded into it. */
@@ -187,14 +196,14 @@ export async function editItem(ctx: ReplicaContext, itemId: string, patch: SaveS
     if (inboxRow !== null) await c.run('UPDATE items SET inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?', inboxRow.at, inboxRow.reason, inboxRow.until, itemId);
     await writeSets(c, itemId, next);
     if (create !== undefined) {
-      const envelope = JSON.parse(create.envelope) as SaveSphereMetadataOpEnvelope;
+      const envelope = JSON.parse(create.envelope) as SaveSphereReplicaOpEnvelope;
       envelope.op = { ...envelope.op, ...next } as SaveSphereMetadataOp;
       await c.run('UPDATE outbox_ops SET envelope = ?, updated_at = ? WHERE op_id = ?', JSON.stringify(envelope), at, create.op_id);
     } else {
       const row = (await itemRow(c, itemId))!;
       if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', JSON.stringify(metaOfRow(before)), itemId);
       const fold = await foldTarget(c, itemId, 'item.update');
-      const envelope = fold === undefined ? undefined : JSON.parse(fold.envelope) as SaveSphereMetadataOpEnvelope;
+      const envelope = fold === undefined ? undefined : JSON.parse(fold.envelope) as SaveSphereReplicaOpEnvelope;
       if (fold !== undefined && envelope !== undefined && envelope.op.type === 'item.update') {
         // An inbox change is last-writer-wins by the operation's `at`, so a folded edit that carries one is stamped with the time of the newest edit.
         const earlier: SaveSphereItemPatch = { ...envelope.op.patch };
@@ -238,8 +247,8 @@ export const restoreItem = (ctx: ReplicaContext, itemId: string): Promise<Replic
 
 /** Queues a metadata operation that has no optimistic row here (collections, membership, tags, links); its result arrives through the feed. */
 export async function queueOp(ctx: ReplicaContext, op: SaveSphereMetadataOp): Promise<string> {
-  if (op.type === 'item.create' && (isVaultItemType(op.itemType) || op.itemType !== 'note')) {
-    throw isVaultItemType(op.itemType) ? new ReplicaError('vault-type', 'Vault items are never stored on a replica.') : invalid('Only a note can be created on this device.');
+  if (op.type === 'item.create' && (isVaultItemType(op.itemType) || (op.itemType !== 'note' && op.itemType !== 'task'))) {
+    throw isVaultItemType(op.itemType) ? new ReplicaError('vault-type', 'Vault items are never stored on a replica.') : invalid('Only a note or a task can be created on this device.');
   }
   if (op.type === 'item.create' || op.type === 'item.update' || op.type === 'item.trash' || op.type === 'item.restore') {
     throw invalid('Item operations go through createItem, editItem, trashItem and restoreItem.');
@@ -262,7 +271,7 @@ export async function recoverInflight(ctx: ReplicaContext): Promise<number> {
 }
 
 /** Claims the oldest pending operations for one push: at most 100 and about 384 KiB of JSON, in order (at least one). */
-export async function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_OPS_MAX): Promise<SaveSphereMetadataOpEnvelope[]> {
+export async function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_OPS_MAX): Promise<SaveSphereReplicaOpEnvelope[]> {
   return inTransaction(ctx, async (c) => {
     const rows = await c.all<OpRow>("SELECT * FROM outbox_ops WHERE state = 'pending' ORDER BY ord LIMIT ?", Math.min(maxOps, SAVESPHERE_REPLICA_OPS_MAX));
     const taken: OpRow[] = [];
@@ -274,7 +283,7 @@ export async function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_
     }
     const at = isoNow(ctx);
     for (const row of taken) await c.run("UPDATE outbox_ops SET state = 'inflight', updated_at = ? WHERE op_id = ?", at, row.op_id);
-    return taken.map((r) => JSON.parse(r.envelope) as SaveSphereMetadataOpEnvelope);
+    return taken.map((r) => JSON.parse(r.envelope) as SaveSphereReplicaOpEnvelope);
   });
 }
 
@@ -315,21 +324,29 @@ export async function applyOpResults(ctx: ReplicaContext, results: readonly OpRe
       if (row.state === 'acked' || row.state === 'conflict' || row.state === 'rejected') continue;
       if (result.status === 'applied') {
         const outcome = result.outcome;
-        const conflict = outcome.status === 'conflict-copied' || outcome.deletedEdit === true;
-        await c.run('UPDATE outbox_ops SET state = ?, status = ?, conflict_copy_id = ?, deleted_edit = ?, applied_seq = ?, updated_at = ? WHERE op_id = ?',
-          conflict ? 'conflict' : 'acked', outcome.status ?? 'applied', outcome.conflictCopyId ?? null, outcome.deletedEdit === true ? 1 : 0, result.appliedSeq, at, row.op_id);
+        // A structure operation (Milestone 1021) is reconciled first: the Hub's outcome is adopted, and a property value that lost is a conflict the owner sees, with the reason.
+        const lost = isStructureOpType(row.op_type) ? await reconcileApplied(c, ctx, row, outcome) : null;
+        const conflict = outcome.status === 'conflict-copied' || outcome.deletedEdit === true || lost !== null;
+        await c.run('UPDATE outbox_ops SET state = ?, status = ?, conflict_copy_id = ?, deleted_edit = ?, applied_seq = ?, reason = ?, message = ?, updated_at = ? WHERE op_id = ?',
+          conflict ? 'conflict' : 'acked', outcome.status ?? 'applied', outcome.conflictCopyId ?? null, outcome.deletedEdit === true ? 1 : 0, result.appliedSeq, lost?.reason ?? null, lost?.message ?? null, at, row.op_id);
         if (conflict) summary.conflicts++; else summary.applied++;
         if (outcome.conflictCopyId !== undefined) summary.conflictCopyIds.push(outcome.conflictCopyId);
       } else if (result.status === 'duplicate') {
+        if (isStructureOpType(row.op_type)) await reconcileApplied(c, ctx, row, undefined);
         await c.run("UPDATE outbox_ops SET state = 'acked', status = 'duplicate', applied_seq = ?, updated_at = ? WHERE op_id = ?", result.appliedSeq, at, row.op_id);
         summary.duplicates++;
       } else {
         await c.run("UPDATE outbox_ops SET state = 'rejected', reason = ?, message = ?, updated_at = ? WHERE op_id = ?", result.reason, result.message.slice(0, 300), at, row.op_id);
         summary.rejected++;
-        if (row.item_id !== null) {
+        if (isStructureOpType(row.op_type)) await reconcileRejected(c, ctx, row);
+        if (row.item_id !== null && (!isStructureOpType(row.op_type) || row.op_type === 'journal.open')) {
           // The refused edit leaves the optimistic row (nothing else is queued): the record stays in the outbox until dismissed. A refused create keeps its row, flagged failed.
           if (row.op_type === 'item.create') await c.run("UPDATE items SET sync_state = 'failed' WHERE item_id = ?", row.item_id);
-          else if (!await hasLiveOps(c, row.item_id)) await revertOptimistic(c, row.item_id);
+          else if (row.op_type === 'journal.open') {
+            // A refused open keeps the entry it created as `failed` until dismissed; one that restored a trashed entry reverts to its base.
+            const kept = await itemRow(c, row.item_id);
+            if (kept !== null && kept.base_json !== null) { if (!await hasLiveItemOps(c, row.item_id)) await revertOptimistic(c, row.item_id); } else await c.run("UPDATE items SET sync_state = 'failed' WHERE item_id = ?", row.item_id);
+          } else if (!await hasLiveItemOps(c, row.item_id)) await revertOptimistic(c, row.item_id);
         }
       }
       if (row.item_id !== null) touched.add(row.item_id);
@@ -337,7 +354,7 @@ export async function applyOpResults(ctx: ReplicaContext, results: readonly OpRe
     for (const itemId of touched) {
       const row = await itemRow(c, itemId);
       if (row === null || row.sync_state === 'failed') continue;
-      if (!await hasLiveOps(c, itemId)) await c.run("UPDATE items SET sync_state = 'synced', base_json = NULL WHERE item_id = ?", itemId);
+      if (!await hasLiveItemOps(c, itemId)) await c.run("UPDATE items SET sync_state = 'synced', base_json = NULL WHERE item_id = ?", itemId);
     }
     summary.itemIds.push(...touched);
     // Acknowledged records are history: keep the newest ones for the "what happened" list.
@@ -363,7 +380,9 @@ export async function dismissOp(ctx: ReplicaContext, opId: string): Promise<bool
     if (found === null) return null;
     if (found.state !== 'conflict' && found.state !== 'rejected' && found.state !== 'acked') throw new ReplicaError('invalid', 'Only a finished operation can be dismissed.');
     await c.run('DELETE FROM outbox_ops WHERE op_id = ?', opId);
-    if (found.state === 'rejected' && found.op_type === 'item.create' && found.item_id !== null) {
+    // A refused create, or a refused journal open that made the entry here, takes its local item with it.
+    const made = found.op_type === 'journal.open' && found.item_id !== null && (await itemRow(c, found.item_id))?.sync_state === 'failed';
+    if (found.state === 'rejected' && (found.op_type === 'item.create' || made) && found.item_id !== null) {
       await c.run('DELETE FROM outbox_ops WHERE item_id = ?', found.item_id);
       removedBlobs = await removeItem(c, ctx, found.item_id);
     }

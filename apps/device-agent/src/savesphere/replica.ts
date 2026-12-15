@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   SaveSphereBookmark, SaveSphereItemPatch, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereMetadataOp, SaveSpherePropertyDef, SaveSphereSavedSearch, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
-import type { EvictionPlan } from '@dude-devtools/savesphere';
+import type { EvictionPlan, ReminderSettings } from '@dude-devtools/savesphere';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { ReplicaBlobStore } from './blob-store.js';
@@ -15,6 +15,10 @@ import * as outbox from './replica-outbox.js';
 import * as query from './replica-query.js';
 import * as saves from './replica-save-state.js';
 import * as structure from './replica-structure.js';
+import { createStructureEdits } from './replica-structure-edits.js';
+import type { StructureEdits } from './replica-structure-edits.js';
+import { createStructureReads } from './replica-structure-reads.js';
+import type { StructureReads } from './replica-structure-reads.js';
 import { createReplicaViews } from './replica-views.js';
 import type { ReplicaViews } from './replica-views.js';
 import { ReplicaError } from './replica-types.js';
@@ -29,7 +33,12 @@ export interface SaveSphereReplicaOptions {
   now?: () => Date;
   /** Mints operation and item ids (a UUID by default; the app passes its UUIDv7 generator). */
   newId?: () => string;
+  /** The owner's reminder settings as this device knows them (32-SS5, Milestone 1021). The Hub does not sync them: absent, one `due` reminder in UTC with no quiet hours. */
+  reminderSettings?: () => ReminderSettings;
 }
+
+/** What a replica assumes of the owner's reminder settings until the host says otherwise (the Hub's own defaults). */
+export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = { defaultOffsetsMinutes: [0], ownerTz: 'UTC' };
 
 /**
  * The desktop SaveSphere replica service (32-SS2, Milestone 877, PD-169): everything Milestone 878's IPC calls, over one `savesphere-replica.db`.
@@ -50,6 +59,8 @@ export interface SaveSphereReplica {
   /** Wipes every row, document and blob and resets the cursor so the next enable is a full rebase. Refuses while local changes are unsynced unless `discardPending`. */
   reset(options?: { discardPending?: boolean }): void;
   recordSyncResult(result: { ok: boolean; error?: string }): void;
+  /** The owner key the Hub derives journal entry ids from (Milestone 1021); stored when the Hub says it, so a journal entry can be opened offline. */
+  setOwnerKey(ownerKey: string): void;
   // -- feed
   feedCursor(): number;
   feedRefs(entries: readonly ReplicaFeedEntry[]): ReplicaEntityRef[];
@@ -110,6 +121,9 @@ export interface SaveSphereReplica {
   collectionMembers: ReplicaViews['collectionMembers'];
   collectionCounts: ReplicaViews['collectionCounts'];
   smartSearchOf: ReplicaViews['smartSearchOf'];
+  // -- structure edits and reads (32-SS5, Milestone 1021): optimistic local writes that queue outbox operations, and local reads that mirror the Hub routes
+  readonly structureEdits: StructureEdits;
+  readonly structureReads: StructureReads;
   // -- structure (32-SS5, Milestone 1006): read-only; the replica holds what the Hub feeds, the nine `builtin:*` types included
   /** The item types in display order (the built-ins first); soft-deleted ones only with `includeDeleted`. */
   listItemTypes(options?: structure.StructureListOptions): SaveSphereItemTypeDef[];
@@ -136,7 +150,7 @@ export interface SaveSphereReplica {
 
 interface StateRow {
   enabled: number; confirmed: number; confirmed_at: string | null; budget_bytes: number; feed_seq: number; head_seq: number;
-  last_synced_at: string | null; last_error: string | null; failure_count: number;
+  last_synced_at: string | null; last_error: string | null; failure_count: number; owner_key: string | null;
 }
 
 export function createSaveSphereReplica(options: SaveSphereReplicaOptions): SaveSphereReplica {
@@ -146,6 +160,7 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     now: options.now ?? (() => new Date()),
     newId: options.newId ?? randomUUID,
     blobs: options.blobs,
+    reminderSettings: options.reminderSettings ?? (() => DEFAULT_REMINDER_SETTINGS),
     emit(change) {
       for (const listener of listeners) {
         try { listener(change); } catch { /* a listener must never break a write */ }
@@ -161,13 +176,15 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     const r = stateRow();
     return {
       enabled: r.enabled === 1, confirmed: r.confirmed === 1, confirmedAt: r.confirmed_at, budgetBytes: r.budget_bytes, feedSeq: r.feed_seq, headSeq: r.head_seq,
-      lastSyncedAt: r.last_synced_at, lastError: r.last_error, failureCount: r.failure_count,
+      lastSyncedAt: r.last_synced_at, lastError: r.last_error, failureCount: r.failure_count, ownerKey: r.owner_key,
     };
   };
 
   return {
     db,
     state,
+    structureEdits: createStructureEdits(ctx),
+    structureReads: createStructureReads(ctx),
     markEnabled() {
       db.prepare('UPDATE replica_state SET enabled = 1 WHERE id = 1').run();
       ctx.emit({ kind: 'state' });
@@ -189,7 +206,7 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
       }
       const shas = db.prepare('SELECT sha256 FROM blobs').all() as Array<{ sha256: string }>;
       transaction(db, () => {
-        for (const table of ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks', 'item_properties', 'property_defs', 'views', 'saved_searches', 'item_types']) {
+        for (const table of ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks', 'item_properties', 'property_defs', 'views', 'saved_searches', 'item_types', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending']) {
           db.exec(`DELETE FROM ${table}`);
         }
         structure.seedBuiltinItemTypes(db);
@@ -200,6 +217,11 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
       for (const { sha256 } of shas) ctx.blobs.delete(sha256);
       ctx.emit({ kind: 'state' });
       ctx.emit({ kind: 'items', itemIds: [] });
+    },
+    setOwnerKey(ownerKey) {
+      if (ownerKey.length === 0 || ownerKey.length > 256) return;
+      db.prepare('UPDATE replica_state SET owner_key = ? WHERE id = 1').run(ownerKey);
+      ctx.emit({ kind: 'state' });
     },
     recordSyncResult(result) {
       if (result.ok) db.prepare('UPDATE replica_state SET last_synced_at = ?, last_error = NULL, failure_count = 0 WHERE id = 1').run(isoNow(ctx));

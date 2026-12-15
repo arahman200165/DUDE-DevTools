@@ -56,10 +56,10 @@ async function seed(replica: MobileReplica, items: SaveSphereItem[]): Promise<vo
   await replica.applyFeedPage(page(items.map((it, i) => entry(i + 1, 'item', it.id))), { items });
 }
 
-describe('migration 2, 3, 4, 5 and 6', () => {
+describe('migration 2, 3, 4, 5, 6 and 7', () => {
   it('applies on a fresh database, re-applies without change and refuses a downgrade', async () => {
     const { db } = await setup();
-    expect(MOBILE_SCHEMA_VERSION).toBe(6);
+    expect(MOBILE_SCHEMA_VERSION).toBe(7);
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     await migrateMobileDatabase(db);
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
@@ -74,7 +74,7 @@ describe('migration 2, 3, 4, 5 and 6', () => {
     const store = await MobileStore.open(db, { deviceId: 'phone', id: () => 'ctx-1', now: () => 1000 });
     const context = await store.activeContext();
     await store.favoriteRepository(context.id).upsert({ id: 'tool:json', kind: 'tool', targetId: 'json', order: 0 });
-    for (const t of ['bookmarks', 'passages_fts', 'items_fts', 'passages', 'items', 'replica_state', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches']) await db.exec(`DROP TABLE ${t}`);
+    for (const t of ['bookmarks', 'passages_fts', 'items_fts', 'passages', 'items', 'replica_state', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending']) await db.exec(`DROP TABLE ${t}`);
     await db.exec('PRAGMA user_version=1');
     await migrateMobileDatabase(db);
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);

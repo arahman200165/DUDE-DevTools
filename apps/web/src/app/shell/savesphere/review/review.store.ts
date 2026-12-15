@@ -37,6 +37,8 @@ export class SaveSphereReviewStore {
   private readonly env = inject(REVIEW_ENVIRONMENT);
 
   readonly available = this.port.available;
+  /** Make cards, reset scheduling, deck export and the daily limits (a desktop replica reviews offline but has none of them, Milestone 1021). */
+  readonly canManage = this.port.canManage !== false;
 
   /** The clock the flows count their 60 seconds on (the same one that stamped the preview). */
   clock(): number {

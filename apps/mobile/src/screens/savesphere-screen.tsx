@@ -7,6 +7,7 @@ import { EMPTY_PAGE, LIST_PAGE_SIZE, LIST_VIEWS, appendPage, emptyMessage, itemF
 import { describeReplica } from '../savesphere/replica-settings';
 import { EMPTY_SEARCH, SEARCH_DEBOUNCE_MS, SEARCH_PAGE_SIZE, appendSearch, normalizeQuery, searchOptionsFor, searchStatus, type SearchState } from '../savesphere/search-model';
 import type { ItemSaveRow } from '../savesphere/save-state';
+import { STRUCTURE_ENTRIES } from '../savesphere/structure-ui/routes';
 import { useSaveSphere } from '../savesphere/use-savesphere';
 import { unavailableText } from '../savesphere/vault/model';
 import { useVault } from '../savesphere/vault/use-vault';
@@ -85,6 +86,9 @@ export function SaveSphereScreen() {
   const vaultUnavailable = vaultView?.state === 'unavailable';
   const header = <View style={{ gap: theme.metrics.spaceNormal, padding: theme.metrics.spacePanel }}>
     <Button testID="capture-entry" title="Capture" hint="Save a note, link, photo or file to SaveSphere" onPress={() => router.push('/savesphere/capture')} />
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
+      {STRUCTURE_ENTRIES.map(entry => <Button key={entry.route} testID={entry.testID} title={entry.title} hint={entry.hint} onPress={() => router.push(entry.route)} />)}
+    </ScrollView>
     {vaultView !== null && <>
       <Button testID="vault-entry" title="Vault" hint={vaultUnavailable ? 'Unavailable right now' : 'Secure notes, credentials and ID records, kept on your Hub'} disabled={vaultUnavailable} onPress={() => router.push('/vault')} />
       {vaultUnavailable && vaultView.reason !== null && <Label muted>{unavailableText(vaultView.reason)}</Label>}

@@ -3,9 +3,10 @@ import { SaveSphereAttachment } from './savesphere-attachments.schema.js';
 import { SaveSphereBookmark } from './savesphere-capture.schema.js';
 import {
   HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN, SAVESPHERE_METADATA_OP_TYPES, SAVESPHERE_UPDATE_STATUSES, SaveSphereCollection, SaveSphereFeedEntry, SaveSphereItem, SaveSphereLink,
-  SaveSphereMetadataOpEnvelope, SaveSphereTag,
+  SaveSphereMetadataOp, SaveSphereTag,
 } from './savesphere-notes.schema.js';
 import { SaveSphereReminder } from './savesphere-reminders-routes.schema.js';
+import { SAVESPHERE_STRUCTURE_OP_TYPES, SaveSphereReplicaStructureOutcome, SaveSphereStructureOp } from './savesphere-replica-structure-ops.schema.js';
 import { SaveSphereCardReview, SaveSphereCardState } from './savesphere-srs-routes.schema.js';
 import { SaveSphereTaskCompletion } from './savesphere-tasks-routes.schema.js';
 import { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from './savesphere-structure.schema.js';
@@ -28,7 +29,8 @@ import { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, S
  *                              The one route that needs no category consent, so a device can always leave.
  * - `GET  /replica/feed`       the metadata change feed after a cursor, tombstones (`op: delete`) included (needs `confirm`).
  * - `POST /replica/entities`   the current full bodies of the entities a feed page names (at most 100 refs; needs `confirm`; see below).
- * - `POST /replica/ops`        a batch of metadata operations (at most 100 and 512 KiB), each applied once per `(device, opId)` (needs `confirm`).
+ * - `POST /replica/ops`        a batch of metadata operations and, from 32-SS5 Milestone 1021, structure operations (property values, task completion, reminders, the journal, card reviews: see
+ *                              `savesphere-replica-structure-ops.schema.ts`), at most 100 and 512 KiB, each applied once per `(device, opId)` (needs `confirm`).
  * - `GET  /replica/items/:id/doc`, `POST` and `GET /replica/items/:id/doc/updates`   the document rebase snapshot, update push and numbered pull (needs `confirm`).
  * - `GET  /replica/blobs/:sha` an attachment's bytes with `Range` (needs `confirm`).
  * - `POST /replica/items/:id/attachments`   adopts a COMPLETED upload of THIS device (the 32-SS3 streaming transport) as the item's attachment: the device-credential counterpart of the
@@ -103,6 +105,11 @@ export const SaveSphereReplicaState = Type.Object({
   lastSyncedAt: NullableInstant,
   /** The Hub's newest feed number now. */
   headSeq: Count,
+  /**
+   * The owner key of the deterministic journal entry ids (`journalItemId`, 32-SS5 Milestone 1021, PD-249): the owner id, which is not a secret. A replica needs it to open today's entry OFFLINE under the id every other
+   * replica and the Hub derive. Absent from an older Hub and while the owner is not bootstrapped.
+   */
+  ownerKey: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
 }, { additionalProperties: false });
 export type SaveSphereReplicaState = Static<typeof SaveSphereReplicaState>;
 
@@ -291,8 +298,20 @@ export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaE
 
 // ---- Metadata operations --------------------------------------------------------------------------------------------------------------------------
 
+/** The operations a replica may push: the metadata operations (Milestone 865) and the structure operations (32-SS5, Milestone 1021). */
+export const SaveSphereReplicaOp = Type.Union([SaveSphereMetadataOp, SaveSphereStructureOp]);
+export type SaveSphereReplicaOp = Static<typeof SaveSphereReplicaOp>;
+export const SAVESPHERE_REPLICA_OP_TYPES = [...SAVESPHERE_METADATA_OP_TYPES, ...SAVESPHERE_STRUCTURE_OP_TYPES] as const;
+
+/** An operation with its idempotency key (`opId` is unique per device) and the time the edit was made. */
+export const SaveSphereReplicaOpEnvelope = Type.Object(
+  { opId: Type.String({ minLength: 1, maxLength: 128 }), at: Instant, op: SaveSphereReplicaOp },
+  { additionalProperties: false },
+);
+export type SaveSphereReplicaOpEnvelope = Static<typeof SaveSphereReplicaOpEnvelope>;
+
 export const SaveSphereReplicaOpsRequest = Type.Object(
-  { ops: Type.Array(SaveSphereMetadataOpEnvelope, { minItems: 1, maxItems: SAVESPHERE_REPLICA_OPS_MAX }) },
+  { ops: Type.Array(SaveSphereReplicaOpEnvelope, { minItems: 1, maxItems: SAVESPHERE_REPLICA_OPS_MAX }) },
   { additionalProperties: false },
 );
 export type SaveSphereReplicaOpsRequest = Static<typeof SaveSphereReplicaOpsRequest>;
@@ -303,16 +322,19 @@ export type SaveSphereReplicaOpsRequest = Static<typeof SaveSphereReplicaOpsRequ
  * elsewhere: it was applied, the item stays in the trash with its clock reset and is flagged for review, never dropped.
  */
 export const SaveSphereReplicaOpOutcome = Type.Object({
-  type: strEnum(SAVESPHERE_METADATA_OP_TYPES),
+  type: strEnum(SAVESPHERE_REPLICA_OP_TYPES),
   status: Type.Optional(strEnum(SAVESPHERE_UPDATE_STATUSES)),
   conflictCopyId: Type.Optional(Id),
   deletedEdit: Type.Optional(Type.Literal(true)),
+  ...SaveSphereReplicaStructureOutcome,
 }, { additionalProperties: false });
 export type SaveSphereReplicaOpOutcome = Static<typeof SaveSphereReplicaOpOutcome>;
 
 /** The service rule an operation broke (the `SaveSphereError` codes, plus `invalid` for anything else the services refuse). */
 export const SAVESPHERE_REPLICA_REJECT_REASONS = [
   'invalid', 'not-found', 'exists', 'vault-type', 'type-immutable', 'cycle', 'depth-exceeded', 'limit-exceeded', 'stale-revision', 'tag-exists', 'upload-not-complete',
+  // The structure operations (32-SS5, Milestone 1021): a value the validator refused, a property the item's type lacks or that is computed, a task undo whose task moved on.
+  'invalid-value', 'unknown-property', 'computed-property', 'stale-plan',
 ] as const;
 
 /**

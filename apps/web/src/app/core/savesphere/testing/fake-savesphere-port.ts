@@ -81,7 +81,7 @@ export function createFakeSaveSpherePort(overrides: Partial<Record<keyof SaveSph
   const port = {
     kind: 'hub-web' as const,
     available: true,
-    capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true },
+    capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true, structure: true },
     listItems: vi.fn(async (_options?: unknown) => ({ items: [] as SaveSphereItem[], nextCursor: null as string | null })),
     getItem: vi.fn(async (id: string) => item(id)),
     createItem: vi.fn(async (_body: unknown) => item('new')),

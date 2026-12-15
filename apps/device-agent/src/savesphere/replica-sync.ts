@@ -1,6 +1,6 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type {
-  SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereMetadataOpEnvelope, SaveSphereReplicaBudget,
+  SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereReplicaOpEnvelope, SaveSphereReplicaBudget,
   SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
 } from '@dude-devtools/contracts/hub';
 import { SAVESPHERE_FEED_PAGE_DEFAULT, SAVESPHERE_REPLICA_ENTITIES_MAX } from '@dude-devtools/contracts/hub';
@@ -30,7 +30,7 @@ export interface SaveSphereHubPort {
    * The managed port always has it; a port without one (a test double) makes the driver report `entities-unavailable` instead of guessing.
    */
   readEntities?(refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities>;
-  pushOps(ops: readonly SaveSphereMetadataOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
+  pushOps(ops: readonly SaveSphereReplicaOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
   /**
    * The three document calls address a document by its owning item (the route's `:id`) and, for every kind except `note-body`, its `docId` (PD-218; the item-keyed form with no `docId` is the
    * note body, so a note-body call is byte-for-byte what an older Hub expects).
@@ -183,6 +183,11 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
     try {
       replica.recoverInflight();
 
+      // A replica enabled before Milestone 1021 has no owner key yet: ask the Hub once (`enable` is idempotent and answers it), so a journal entry can be opened offline. Best effort, never a failure of the run.
+      if (state.ownerKey === null) {
+        try { const key = (await hub.enable()).ownerKey; if (key !== undefined) replica.setOwnerKey(key); } catch { /* an older Hub, or offline: the next run asks again */ }
+      }
+
       phase = 'feed';
       await pullFeed(status, overTime);
       phase = 'ops';
@@ -229,7 +234,7 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
       throw new SyncStop('entities-unavailable', 'This Hub connection cannot read the rows a feed page names, so this replica cannot apply it.', 'entities-unavailable', false);
     }
     const merged: Required<ReplicaEntities> = {
-      items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [],
+      items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
     };
     for (let at = 0; at < refs.length; at += REF_CHUNK) {
       const part = await hub.readEntities(refs.slice(at, at + REF_CHUNK));
@@ -431,12 +436,14 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
     async enable() {
       const result = await hub.enable();
       replica.markEnabled();
+      if (result.ownerKey !== undefined) replica.setOwnerKey(result.ownerKey);
       return result;
     },
     preview: (budgetBytes) => hub.preview(budgetBytes),
     async confirm(budgetBytes) {
       const result = await hub.confirm(budgetBytes);
       replica.markConfirmed(budgetBytes ?? result.budgetBytes);
+      if (result.ownerKey !== undefined) replica.setOwnerKey(result.ownerKey);
       return result;
     },
     async disable(disableOptions = {}) {

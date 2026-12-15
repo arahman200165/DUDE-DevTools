@@ -188,7 +188,7 @@ class FakeHub implements MobileReplicaHubPort {
   }
   async reportUsage(): Promise<unknown> { this.calls.push('reportUsage'); return {}; }
   private state(): SaveSphereReplicaState {
-    return { enabled: this.enabled, confirmed: this.confirmed, confirmedAt: this.confirmed ? T0 : null, platform: 'android', budgetBytes: this.budgetBytes, usedBytes: 0, lastSeq: 0, lastSyncedAt: null, headSeq: this.seq };
+    return { enabled: this.enabled, confirmed: this.confirmed, confirmedAt: this.confirmed ? T0 : null, platform: 'android', budgetBytes: this.budgetBytes, usedBytes: 0, lastSeq: 0, lastSyncedAt: null, headSeq: this.seq, ownerKey: 'owner-test-1' };
   }
   async enable(): Promise<SaveSphereReplicaState> { this.gate('enable', false); this.enabled = true; return this.state(); }
   async preview(budgetBytes?: number): Promise<SaveSphereReplicaPreview> {
@@ -240,6 +240,16 @@ describe('base64 without Buffer', () => {
 });
 
 describe('enable, preview, confirm and the first sync', () => {
+  it('stores the owner key the Hub announces at enable and asks for it again on a run when the replica has none (Milestone 1021)', async () => {
+    const f = await setup();
+    expect((await f.replica.state()).ownerKey).toBe('owner-test-1');
+    await f.db.run('UPDATE replica_state SET owner_key = NULL WHERE id = 1');
+    f.hub.calls.length = 0;
+    await f.engine.sync(f.run);
+    expect(f.hub.calls[0]).toBe('enable');
+    expect((await f.replica.state()).ownerKey).toBe('owner-test-1');
+  });
+
   it('copies the Hub on the first sync after the owner confirmed: metadata, documents (derived-stale) and an attachment file, hash verified', async () => {
     const f = await setup({ blobPieceBytes: 1000 });
     const content = pattern(2500, 7);

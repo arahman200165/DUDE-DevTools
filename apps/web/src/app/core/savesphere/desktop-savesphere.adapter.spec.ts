@@ -88,6 +88,13 @@ describe('desktop SaveSphere adapter (the port over the replica bridge)', () => 
     expect(await port.collectionTree()).toEqual({ collections: [] });
   });
 
+  it('offers the structure screens only when the preload carries the Milestone 1021 methods', () => {
+    const { bridge, port } = setup();
+    expect(port.capabilities.structure).toBeUndefined();
+    const withStructure = createDesktopSaveSphere({ bridge: () => ({ ...bridge, taskAgenda: vi.fn() }) as never, loadApplier: async () => ({ refreshStaleDerived: vi.fn(async () => 0) }) });
+    expect(withStructure.capabilities).toMatchObject({ structure: true, inbox: false });
+  });
+
   it('keeps every Hub-only operation unavailable with a "needs the Hub" sentence and no capabilities', async () => {
     const { bridge, port } = setup();
     await port.ready;

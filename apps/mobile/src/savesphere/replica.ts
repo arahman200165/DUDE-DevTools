@@ -1,6 +1,7 @@
 import type { SaveSphereItemPatch, SaveSphereMetadataOp } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan } from '@dude-devtools/savesphere/budget';
 import { createUuidv7Generator } from '@dude-devtools/savesphere/ids';
+import type { ReminderSettings } from '@dude-devtools/savesphere/reminder';
 import { BUILTIN_ITEM_TYPES, BUILTIN_ITEM_TYPE_SEEDED_AT } from '@dude-devtools/savesphere/structure';
 import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, ViewRecord } from '@dude-devtools/savesphere/structure';
 import type { SqlConnection, SqlDatabase } from '../storage/sql';
@@ -13,6 +14,10 @@ import * as outbox from './outbox';
 import * as query from './query';
 import * as saves from './save-state';
 import * as structure from './structure';
+import { createStructureEdits } from './structure-edits';
+import type { StructureEdits } from './structure-edits';
+import { createStructureReads } from './structure-reads';
+import type { StructureReads } from './structure-reads';
 import { createReplicaViews } from './views';
 import type { ReplicaViews } from './views';
 import { ReplicaError } from './types';
@@ -29,7 +34,12 @@ export interface MobileReplicaOptions {
   newId?: () => string;
   /** The native file layer for attachment bytes; the replica only asks it to forget a file whose metadata is gone. */
   blobFiles?: ReplicaBlobFiles;
+  /** The owner's reminder settings as this device knows them (32-SS5, Milestone 1021). The Hub does not sync them: absent, one `due` reminder in UTC with no quiet hours. */
+  reminderSettings?: () => ReminderSettings;
 }
+
+/** What a replica assumes of the owner's reminder settings until the host says otherwise (the Hub's own defaults). */
+export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = { defaultOffsetsMinutes: [0], ownerTz: 'UTC' };
 
 /**
  * The Android SaveSphere replica (32-SS2, Milestone 880, PD-158, PD-169, PD-173, PD-174): the same logical API and rules as the Agent's `SaveSphereReplica`, over the
@@ -50,6 +60,8 @@ export interface MobileReplica {
   /** Wipes every row, document and blob record and resets the cursor so the next enable is a full rebase. Refuses while local changes are unsynced unless `discardPending`. */
   reset(options?: { discardPending?: boolean }): Promise<void>;
   recordSyncResult(result: { ok: boolean; error?: string }): Promise<void>;
+  /** The owner key the Hub derives journal entry ids from (Milestone 1021); stored when the Hub says it, so a journal entry can be opened offline. */
+  setOwnerKey(ownerKey: string): Promise<void>;
   // -- feed
   feedCursor(): Promise<number>;
   /** Which entities to fetch for a page of feed entries (those above the cursor, collapsed to the last entry per entity). */
@@ -123,6 +135,11 @@ export interface MobileReplica {
   listViews(options?: structure.StructureListOptions): Promise<ViewRecord[]>;
   listSavedSearches(options?: structure.StructureListOptions): Promise<SavedSearchRecord[]>;
   counts(): ReturnType<typeof query.countItems>;
+  // -- structure edits and reads (32-SS5, Milestone 1021): optimistic local writes that queue outbox operations (property values, tasks, reminders, the journal, flashcards), and local reads that mirror the Hub routes
+  // (the agenda, the completion log, reminders, journal entries, decks and the day's queue). The twin of the Agent's `structureEdits` and `structureReads`. A queue card carries the item's title and its scheduling
+  // preview but no front and back: the WebView host reads the item's document for them.
+  readonly structureEdits: StructureEdits;
+  readonly structureReads: StructureReads;
   // -- blobs and the budget
   usage(): Promise<ReplicaUsage>;
   planBlobFetches(): Promise<blobs.BlobFetchPlan>;
@@ -137,12 +154,12 @@ export interface MobileReplica {
 
 interface StateRow {
   enabled: number; confirmed: number; confirmed_at: string | null; budget_bytes: number; feed_seq: number; head_seq: number;
-  last_synced_at: string | null; last_error: string | null; failure_count: number;
+  last_synced_at: string | null; last_error: string | null; failure_count: number; owner_key: string | null;
 }
 
 const TABLES_TO_CLEAR = [
   'passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks',
-  'item_properties', 'property_defs', 'item_types', 'views', 'saved_searches',
+  'item_properties', 'property_defs', 'item_types', 'views', 'saved_searches', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending',
 ] as const;
 
 function defaultNewId(now: () => Date): () => string {
@@ -162,6 +179,7 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     now,
     newId: options.newId ?? defaultNewId(now),
     files: options.blobFiles ?? NO_BLOB_FILES,
+    reminderSettings: options.reminderSettings ?? (() => DEFAULT_REMINDER_SETTINGS),
     emit(change) {
       for (const listener of listeners) {
         try { listener(change); } catch { /* a listener must never break a write */ }
@@ -177,12 +195,19 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     const r = await stateRow();
     return {
       enabled: r.enabled === 1, confirmed: r.confirmed === 1, confirmedAt: r.confirmed_at, budgetBytes: r.budget_bytes, feedSeq: r.feed_seq, headSeq: r.head_seq,
-      lastSyncedAt: r.last_synced_at, lastError: r.last_error, failureCount: r.failure_count,
+      lastSyncedAt: r.last_synced_at, lastError: r.last_error, failureCount: r.failure_count, ownerKey: r.owner_key,
     };
   };
 
   return {
     state,
+    structureEdits: createStructureEdits(ctx),
+    structureReads: createStructureReads(ctx),
+    async setOwnerKey(ownerKey) {
+      if (ownerKey.length === 0 || ownerKey.length > 256) return;
+      await db.run('UPDATE replica_state SET owner_key = ? WHERE id = 1', ownerKey);
+      ctx.emit({ kind: 'state' });
+    },
     async markEnabled() {
       await db.run('UPDATE replica_state SET enabled = 1 WHERE id = 1');
       ctx.emit({ kind: 'state' });

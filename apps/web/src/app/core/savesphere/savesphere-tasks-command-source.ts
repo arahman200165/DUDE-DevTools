@@ -13,7 +13,7 @@ export class SaveSphereTasksCommandSource implements CommandSource {
   private readonly router = inject(Router);
 
   commands(): readonly PaletteCommand[] {
-    if (!this.port.available || !this.port.capabilities.inbox) return [];
+    if (!this.port.available || this.port.capabilities.structure !== true) return [];
     const open = (id: string, title: string, keywords: readonly string[], queryParams: Record<string, string>, description: string): PaletteCommand => ({
       id: `savesphere:${id}`, kind: 'savesphere', title, keywords, description, execute: async () => void (await this.router.navigate(['/savesphere/agenda'], { queryParams })),
     });

@@ -7,8 +7,10 @@ import { isItemTypeId, isPropertyDefId, isSavedSearchId, isViewId, parseItemProp
 import type { SqlConnection } from '../storage/sql';
 import { removeOrphanBlobs } from './blobs';
 import type { ReplicaContext } from './context';
-import { hasLiveOps, inTransaction, isoNow, itemRow } from './context';
+import { hasLiveItemOps, inTransaction, isoNow, itemRow } from './context';
 import * as structure from './structure';
+import { applyLogs, emptyLogChanges, isLogKind, logRefs, noteLogEntry, onItemRemovedLogs } from './structure-store';
+import type { LogChanges } from './structure-store';
 import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEntry } from './types';
 
 /**
@@ -24,6 +26,7 @@ import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEnt
  * item this replica does not hold is dropped. A purge removes them with the item.
  * The structure rows (32-SS5, Milestone 1006; `structure.ts`): `item-type`, `property-def`, `view` and `saved-search` rows are keyed by the entity's own id and name the whole record (a soft delete is an upsert with `deletedAt`, a
  * purge is a `delete`); an `item-property` row is FIELD-LEVEL, its id `<itemId>:<propertyId>` (split at the first colon): an upsert reads that one value again, a delete clears it. A row whose id is malformed is ignored.
+ * The log kinds (Milestone 1021: `task-completion`, `reminder`, `card-review`, `card-state`) are collapsed the same way and applied by `structure-store.ts` (unions, last-writer-wins, and the card state recomputed by replay).
  * `doc` rows only raise the document's remote sequence (the driver pulls the updates); their entity id is the ITEM id for a note body and the `doc_id` (which contains `:`) for a canvas or an
  * annotation layer (PD-218), see `feedDocOf`. Tombstones remove the entity; an item tombstone (a purge) removes
  * everything the replica holds for the item, its blobs included.
@@ -56,6 +59,8 @@ interface Collapsed {
   savedSearchDeletes: Set<string>;
   itemProperties: Set<string>;
   itemPropertyDeletes: Set<string>;
+  /** The completion log, reminders and flashcards (Milestone 1021). */
+  logs: LogChanges;
   /** Document rows by `doc_id`, with the highest revision the page carries. */
   docs: Map<string, { revision: number; kind: DocKind; owner: string }>;
   fresh: number;
@@ -81,7 +86,7 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
     items: new Set(), itemDeletes: new Set(), collections: new Set(), collectionDeletes: new Set(), tags: new Set(), tagDeletes: new Set(),
     links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), fresh: 0,
     itemTypes: new Set(), itemTypeDeletes: new Set(), propertyDefs: new Set(), propertyDefDeletes: new Set(), views: new Set(), viewDeletes: new Set(), savedSearches: new Set(), savedSearchDeletes: new Set(),
-    itemProperties: new Set(), itemPropertyDeletes: new Set(),
+    itemProperties: new Set(), itemPropertyDeletes: new Set(), logs: emptyLogChanges(),
   };
   const setIn = (live: Set<string>, dead: Set<string>, id: string, op: 'upsert' | 'delete'): void => {
     if (op === 'delete') { live.delete(id); dead.add(id); } else { dead.delete(id); live.add(id); }
@@ -109,6 +114,7 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
       case 'view': if (isViewId(entry.entityId)) setIn(out.views, out.viewDeletes, entry.entityId, entry.op); break;
       case 'saved-search': if (isSavedSearchId(entry.entityId)) setIn(out.savedSearches, out.savedSearchDeletes, entry.entityId, entry.op); break;
       case 'item-property': if (parseItemPropertyKey(entry.entityId) !== null) setIn(out.itemProperties, out.itemPropertyDeletes, entry.entityId, entry.op); break;
+      case 'task-completion': case 'reminder': case 'card-review': case 'card-state': if (isLogKind(entry.entityKind)) noteLogEntry(out.logs, entry.entityKind, entry.entityId, entry.op); break;
       case 'member': case 'item-tag': {
         const item = leftOf(entry.entityId);
         if (!out.itemDeletes.has(item)) out.items.add(item);
@@ -140,6 +146,7 @@ export function feedRefs(entries: readonly ReplicaFeedEntry[], cursor: number): 
     ...[...c.views].map((id) => ({ kind: 'view' as const, id })),
     ...[...c.savedSearches].map((id) => ({ kind: 'saved-search' as const, id })),
     ...[...c.itemProperties].map((id) => ({ kind: 'item-property' as const, id })),
+    ...logRefs(c.logs, c.itemDeletes),
   ];
 }
 
@@ -157,6 +164,7 @@ export async function removeItem(c: SqlConnection, ctx: ReplicaContext, itemId: 
   await c.run("DELETE FROM outbox_ops WHERE item_id = ? AND state IN ('acked', 'conflict')", itemId);
   await c.run('DELETE FROM bookmarks WHERE item_id = ?', itemId);
   await structure.deleteItemProperties(c, itemId);
+  await onItemRemovedLogs(c, itemId);
   await c.run('DELETE FROM items WHERE item_id = ?', itemId);
   return removeOrphanBlobs(c, shas);
 }
@@ -202,7 +210,7 @@ async function upsertItem(c: SqlConnection, item: SaveSphereItem): Promise<boole
   const inbox = inboxOf(item);
   const typeId = typeIdOf(item);
   const existing = await itemRow(c, item.id);
-  const local = existing !== null && (existing.sync_state !== 'synced' || await hasLiveOps(c, item.id));
+  const local = existing !== null && (existing.sync_state !== 'synced' || await hasLiveItemOps(c, item.id));
   if (existing === null) {
     await c.run(
       `INSERT INTO items(item_id, type, type_id, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state, inbox_at, inbox_reason, snoozed_until)
@@ -247,10 +255,10 @@ async function upsertBookmark(c: SqlConnection, b: SaveSphereBookmark): Promise<
 
 async function upsertCollection(c: SqlConnection, col: SaveSphereCollection): Promise<void> {
   await c.run(
-    `INSERT INTO collections(collection_id, kind, name, parent_id, sort, revision, created_at, updated_at, trashed_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO collections(collection_id, kind, name, parent_id, sort, revision, created_at, updated_at, trashed_at, is_deck) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(collection_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, parent_id = excluded.parent_id, sort = excluded.sort,
-       revision = excluded.revision, updated_at = excluded.updated_at, trashed_at = excluded.trashed_at`,
-    col.id, col.kind, col.name, col.parentId, col.sort, col.revision, col.createdAt, col.updatedAt, col.trashedAt,
+       revision = excluded.revision, updated_at = excluded.updated_at, trashed_at = excluded.trashed_at, is_deck = excluded.is_deck`,
+    col.id, col.kind, col.name, col.parentId, col.sort, col.revision, col.createdAt, col.updatedAt, col.trashedAt, col.deck === true ? 1 : 0,
   );
 }
 
@@ -342,6 +350,11 @@ export async function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entitie
       if (!co.itemProperties.has(`${value.itemId}:${value.propertyId}`)) continue;
       if (await structure.upsertItemProperty(c, value)) itemIds.add(value.itemId);
     }
+
+    // The completion log, reminders and flashcards (Milestone 1021): also after the items.
+    const logs = await applyLogs(c, ctx, co.logs, entities);
+    tombstones += logs.tombstones;
+    for (const id of logs.itemIds) itemIds.add(id);
 
     const touchedShas: string[] = [];
     for (const id of co.attachmentDeletes) {

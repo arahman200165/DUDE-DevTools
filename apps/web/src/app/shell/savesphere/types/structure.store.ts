@@ -40,6 +40,8 @@ export class SaveSphereStructureStore {
   private readonly docTransport = inject(SAVESPHERE_DOC_TRANSPORT);
 
   readonly available = this.port.available;
+  /** Defining and changing types and properties (a desktop replica holds them read only, Milestone 1021). */
+  readonly canEdit = this.port.editable !== false;
   /** The Hub is not answering and a cached copy is shown: structure changes are refused until it does (nothing here is cached or queued). */
   readonly offline = this.library.offline;
 

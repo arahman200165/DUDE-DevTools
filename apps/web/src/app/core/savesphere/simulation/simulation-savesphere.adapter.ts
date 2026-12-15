@@ -100,7 +100,7 @@ export function createSimulationSaveSphere(storage: Storage, dataset: SampleData
     kind: 'hub-web',
     available: true,
     ready: state.ready,
-    capabilities: { history: true, purge: false, markReviewed: true, vault: false, inbox: true },
+    capabilities: { history: true, purge: false, markReviewed: true, vault: false, inbox: true, structure: true },
     blobUrl: sha => state.blobUrl(sha),
     localWrites: true,
     listItems: options => read(() => itemPage(list(state, options), options)),

@@ -11,6 +11,7 @@
     "@dude-devtools/persistence": "*",
     "@dude-devtools/savesphere": "*",
     "@dude-devtools/savesphere-formula": "*",
+    "@dude-devtools/savesphere-srs": "*",
     "@dude-devtools/shared-types": "*",
     "@dude-devtools/sqlite-store": "*",
     "@dude-devtools/sync": "*",

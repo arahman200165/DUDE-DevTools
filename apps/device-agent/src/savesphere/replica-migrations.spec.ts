@@ -25,7 +25,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     dbs.push(opened.db);
     expect(path.basename(opened.path)).toBe(REPLICA_DB_FILE);
     expect(REPLICA_DB_FILE).not.toBe('dude-devtools-device.db');
-    expect(opened.schemaVersion).toBe(5);
+    expect(opened.schemaVersion).toBe(6);
     const names = allRows<{ name: string }>(opened.db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table') AND name NOT LIKE '%_fts_%' ORDER BY name")).map((r) => r.name);
     for (const table of ['items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'passages', 'replica_state', 'passages_fts', 'items_fts']) {
       expect(names).toContain(table);
@@ -46,9 +46,9 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     const second = openReplicaDatabase(dir, { now: NOW });
     if (second.status !== 'ready') throw new Error(second.message);
     dbs.push(second.db);
-    expect(second.schemaVersion).toBe(5);
+    expect(second.schemaVersion).toBe(6);
     expect(second.db.prepare('SELECT title FROM items').get()).toEqual({ title: 'Kept' });
-    expect(runMigrations(second.db, REPLICA_MIGRATIONS, { backupDir: path.join(dir, 'b'), now: NOW })).toEqual({ status: 'ready', from: 5, to: 5 });
+    expect(runMigrations(second.db, REPLICA_MIGRATIONS, { backupDir: path.join(dir, 'b'), now: NOW })).toEqual({ status: 'ready', from: 6, to: 6 });
   });
 
   it('refuses a migration that changed after it was applied (checksum tamper)', () => {
@@ -65,13 +65,13 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     const first = openReplicaDatabase(dir, { now: NOW });
     if (first.status !== 'ready') throw new Error(first.message);
     first.db.close();
-    const next = [...REPLICA_MIGRATIONS, { version: 6, name: 'test-next', minReaderVersion: 1, sql: 'CREATE TABLE extra (x INTEGER) STRICT;' }];
+    const next = [...REPLICA_MIGRATIONS, { version: 7, name: 'test-next', minReaderVersion: 1, sql: 'CREATE TABLE extra (x INTEGER) STRICT;' }];
     const upgraded = openReplicaDatabase(dir, { now: NOW, migrations: next });
     if (upgraded.status !== 'ready') throw new Error(upgraded.message);
     dbs.push(upgraded.db);
-    expect(upgraded.schemaVersion).toBe(6);
-    expect(getMeta(upgraded.db, 'schema_version')).toBe('6');
-    expect(readdirSync(path.join(dir, 'backups-replica')).filter((f) => /^pre-v5-.*\.db$/.test(f))).toHaveLength(1);
+    expect(upgraded.schemaVersion).toBe(7);
+    expect(getMeta(upgraded.db, 'schema_version')).toBe('7');
+    expect(readdirSync(path.join(dir, 'backups-replica')).filter((f) => /^pre-v6-.*\.db$/.test(f))).toHaveLength(1);
   });
 
   it('reports a database a newer build wrote as incompatible, without touching it', () => {
@@ -79,7 +79,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     dbs.push(db);
     runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: NOW });
     db.prepare("UPDATE meta SET value = '99' WHERE key = 'min_reader_version'").run();
-    expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: NOW })).toEqual({ status: 'incompatible', storeVersion: 5, minReaderVersion: 99, supported: 5 });
+    expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: '', now: NOW })).toEqual({ status: 'incompatible', storeVersion: 6, minReaderVersion: 99, supported: 6 });
   });
 
   it('cannot hold a vault item type, even through a direct insert (PD-176)', () => {
@@ -108,7 +108,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
     it('rebuilds items in place: rows, rids, sets, passages and both search indexes survive', () => {
       const db = seedV1();
       const rids = allRows<{ item_id: string; rid: number }>(db.prepare('SELECT item_id, rid FROM items ORDER BY rid'));
-      expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 1, to: 5 });
+      expect(runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW })).toMatchObject({ status: 'ready', from: 1, to: 6 });
       expect(allRows<{ item_id: string; rid: number }>(db.prepare('SELECT item_id, rid FROM items ORDER BY rid'))).toEqual(rids);
       const n1 = db.prepare("SELECT title, revision, sync_state, updated_at, inbox_at, inbox_reason, snoozed_until FROM items WHERE item_id = 'n1'").get();
       expect(n1).toEqual({ title: 'Quarterly plan', revision: 3, sync_state: 'synced', updated_at: 'u1', inbox_at: null, inbox_reason: null, snoozed_until: null });
@@ -262,7 +262,7 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
       db.prepare("INSERT INTO docs(doc_id, item_id, kind, remote_seq, updated_at) VALUES('note-body:n1', 'n1', 'note-body', 2, 'd1')").run();
       return db;
     };
-    const upgrade = (db: Db) => runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW });
+    const upgrade = (db: Db) => runMigrations(db, REPLICA_MIGRATIONS.slice(0, 5), { backupDir: path.join(tmp(), 'b'), now: NOW });
 
     it('keeps every row, rid, set, document and passage, and both search indexes; type_id starts NULL', () => {
       const db = seedV4();
@@ -351,6 +351,66 @@ describe('savesphere-replica.db migrations (PD-169)', () => {
       upgrade(db);
       expect(getMeta(db, 'min_reader_version')).toBe('5');
       expect(runMigrations(db, REPLICA_MIGRATIONS.slice(0, 4), { backupDir: '', now: NOW })).toMatchObject({ status: 'incompatible', storeVersion: 5, supported: 4 });
+    });
+  });
+
+  describe('version 6: completions, reminders, flashcards and pending properties (PD-247 to PD-250, Milestone 1021)', () => {
+    const seedV5 = (): Db => {
+      const db = openSqliteDatabase(':memory:');
+      dbs.push(db);
+      expect(runMigrations(db, REPLICA_MIGRATIONS.slice(0, 5), { backupDir: '', now: NOW })).toEqual({ status: 'ready', from: 0, to: 5 });
+      db.prepare("INSERT INTO items(item_id, type, title, created_at, updated_at) VALUES('t1', 'task', 'Pay rent', 't', 't')").run();
+      return db;
+    };
+    const upgrade = (db: Db) => runMigrations(db, REPLICA_MIGRATIONS, { backupDir: path.join(tmp(), 'b'), now: NOW });
+
+    it('adds the tables and the owner key and keeps every existing row', () => {
+      const db = seedV5();
+      expect(upgrade(db)).toMatchObject({ status: 'ready', from: 5, to: 6 });
+      expect(getMeta(db, 'min_reader_version')).toBe('6');
+      expect(db.prepare("SELECT title FROM items WHERE item_id = 't1'").get()).toEqual({ title: 'Pay rent' });
+      const names = allRows<{ name: string }>(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
+      for (const table of ['task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending']) expect(names).toContain(table);
+      expect(db.prepare('SELECT owner_key FROM replica_state WHERE id = 1').get()).toEqual({ owner_key: null });
+      db.prepare("UPDATE replica_state SET owner_key = 'owner-1' WHERE id = 1").run();
+      expect(() => db.prepare("UPDATE replica_state SET owner_key = '' WHERE id = 1").run()).toThrow(/CHECK/);
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(allRows(db.prepare("SELECT m.name FROM sqlite_master m, pragma_foreign_key_list(m.name) WHERE m.type = 'table'"))).toEqual([]);
+    });
+
+    it('keeps the log append-only in shape: a review needs a rating and no target, an undo the reverse', () => {
+      const db = seedV5();
+      upgrade(db);
+      const insert = db.prepare('INSERT INTO card_reviews(id, item_id, ordinal, kind, rating, reviewed_at, duration_ms, state_before, target_id) VALUES(?, ?, ?, ?, ?, ?, 0, ?, ?)');
+      insert.run('r1', 'f1', 0, 'review', 3, '2026-12-14T10:00:00.000Z', '{"state":"new"}', null);
+      insert.run('u1', 'f1', 0, 'undo', null, '2026-12-14T10:01:00.000Z', null, 'r1');
+      expect(() => insert.run('r2', 'f1', 0, 'review', null, '2026-12-14T10:00:00.000Z', null, null)).toThrow(/CHECK/);
+      expect(() => insert.run('r3', 'f1', 0, 'review', 5, '2026-12-14T10:00:00.000Z', null, null)).toThrow(/CHECK/);
+      expect(() => insert.run('u2', 'f1', 0, 'undo', 3, '2026-12-14T10:01:00.000Z', null, 'r1')).toThrow(/CHECK/);
+      expect(() => insert.run('r1', 'f1', 0, 'review', 3, '2026-12-14T10:00:00.000Z', null, null)).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => insert.run('bad id', 'f1', 0, 'review', 3, '2026-12-14T10:00:00.000Z', null, null)).toThrow(/CHECK/);
+    });
+
+    it('keys a card by item and ordinal, a completion and a reminder by id, a pending property by item and property', () => {
+      const db = seedV5();
+      upgrade(db);
+      const card = "INSERT INTO card_state(item_id, ordinal, card_key, kind, due, stability, difficulty, elapsed_days, scheduled_days, learning_step, reps, lapses, state, last_review, updated_at, revision) VALUES('f1', ?, NULL, 'basic', '2026-12-14T10:00:00.000Z', 0, 0, 0, 0, 0, 0, 0, 'new', NULL, 'u', 1)";
+      db.prepare(card).run(0);
+      expect(() => db.prepare(card).run(0)).toThrow(/UNIQUE|PRIMARY/);
+      expect(() => db.prepare(card).run(99)).toThrow(/CHECK/);
+      db.prepare("INSERT INTO task_completions(id, task_id, completed_at, satisfied_due) VALUES('c1', 't1', '2026-12-14T10:00:00.000Z', NULL)").run();
+      expect(() => db.prepare("INSERT INTO task_completions(id, task_id, completed_at, satisfied_due) VALUES('c1', 't1', '2026-12-14T10:00:00.000Z', NULL)").run()).toThrow(/UNIQUE|PRIMARY/);
+      db.prepare("INSERT INTO reminders(id, item_id, kind, at, state, updated_at) VALUES('rem:t1:due:0', 't1', 'due', '2026-12-20T09:00:00.000Z', 'pending', '2026-12-14T10:00:00.000Z')").run();
+      expect(() => db.prepare("INSERT INTO reminders(id, item_id, kind, at, state, updated_at) VALUES('r2', 't1', 'weekly', '2026-12-20T09:00:00.000Z', 'pending', '2026-12-14T10:00:00.000Z')").run()).toThrow(/CHECK/);
+      db.prepare("INSERT INTO property_pending(item_id, property_id, base_json, base_revision) VALUES('t1', 'builtin:task:due', NULL, 0)").run();
+      expect(() => db.prepare("INSERT INTO property_pending(item_id, property_id, base_json, base_revision) VALUES('t1', 'builtin:task:due', NULL, 0)").run()).toThrow(/UNIQUE|PRIMARY/);
+    });
+
+    it('refuses a reader that only knows version 5 (minReaderVersion 6)', () => {
+      const db = seedV5();
+      upgrade(db);
+      expect(getMeta(db, 'min_reader_version')).toBe('6');
+      expect(runMigrations(db, REPLICA_MIGRATIONS.slice(0, 5), { backupDir: '', now: NOW })).toMatchObject({ status: 'incompatible', storeVersion: 6, supported: 5 });
     });
   });
 });

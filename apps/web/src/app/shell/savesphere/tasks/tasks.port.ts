@@ -17,7 +17,7 @@ export interface TaskState { readonly status: string | null; readonly due: strin
  * kind `unavailable` (a replica completes tasks on its own store). Every method rejects with a `SaveSphereError`; a refused query rejects with a `QueryRefusedError`.
  */
 export interface SaveSphereTasksPort {
-  readonly kind: 'hub-web' | 'unavailable';
+  readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
   /** An ad hoc query, one page (the Agenda buckets are PD-246 queries). */
   evaluate(body: SaveSphereQueryRequest): Promise<SaveSphereQueryResult>;

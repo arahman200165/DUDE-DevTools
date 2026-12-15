@@ -104,6 +104,12 @@ const CONSENT_KINDS = new Set(['consent']);
 const toBase64 = (bytes: Uint8Array): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 const fromBase64 = (text: string): Uint8Array => new Uint8Array(Buffer.from(text, 'base64'));
 
+const taskState = (t: { id: string; status: 'todo' | 'doing' | 'done' | 'cancelled'; due: string | null; completedAt: string | null }) => ({ itemId: t.id, status: t.status, due: t.due, completedAt: t.completedAt });
+const cardState = (c: { item_id: string; ordinal: number; kind: 'basic' | 'reversed' | 'cloze'; due: string; stability: number; difficulty: number; elapsed_days: number; scheduled_days: number; learning_step: number; reps: number; lapses: number; state: 'new' | 'learning' | 'review' | 'relearning'; last_review: string | null }) => ({
+  itemId: c.item_id, ordinal: c.ordinal, kind: c.kind, due: c.due, stability: c.stability, difficulty: c.difficulty, elapsedDays: c.elapsed_days, scheduledDays: c.scheduled_days, learningStep: c.learning_step,
+  reps: c.reps, lapses: c.lapses, state: c.state, lastReview: c.last_review,
+});
+
 /** The sync driver's failure as an RPC error code the renderer can act on. */
 function codeOf(error: unknown): { code: string; message: string } {
   if (error instanceof SaveSphereRuntimeError) return { code: error.code, message: error.message };
@@ -612,6 +618,33 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
       message: o.message, createdAt: o.createdAt, updatedAt: o.updatedAt,
     })),
     'savesphere.ops.dismiss': (p) => ({ dismissed: local(() => need().dismissOp(p.opId)) }),
+    // -- structure (32-SS5, Milestone 1021): optimistic local writes (one outbox operation each) and local reads that mirror the Hub routes
+    'savesphere.types.list': (p) => need().listItemTypes({ includeDeleted: p.includeDeleted }),
+    'savesphere.properties.defs': (p) => need().listPropertyDefs(p.typeId, { includeDeleted: p.includeDeleted }),
+    'savesphere.properties.list': (p) => need().itemProperties(p.itemIds),
+    'savesphere.properties.set': (p) => local(() => need().structureEdits.setProperty(p.itemId, p.propertyId, p.value)),
+    'savesphere.properties.clear': (p) => local(() => need().structureEdits.clearProperty(p.itemId, p.propertyId)),
+    'savesphere.tasks.complete': (p) => {
+      const out = local(() => need().structureEdits.completeTask(p.taskId, p.tz === undefined ? {} : { tz: p.tz }));
+      return { opId: out.opId, completion: out.completion, task: taskState(out.task), advanced: out.advanced };
+    },
+    'savesphere.tasks.undoComplete': (p) => { const out = local(() => need().structureEdits.undoCompleteTask(p.taskId, p.completionId)); return { opId: out.opId, task: taskState(out.task) }; },
+    'savesphere.tasks.skip': (p) => { const out = local(() => need().structureEdits.skipTask(p.taskId, p.tz === undefined ? {} : { tz: p.tz })); return { opId: out.opId, task: taskState(out.task) }; },
+    'savesphere.tasks.undoSkip': (p) => { const out = local(() => need().structureEdits.undoSkipTask(p.taskId)); return { opId: out.opId, task: taskState(out.task) }; },
+    'savesphere.tasks.agenda': (p) => need().structureReads.taskAgenda({ ...(p.tz === undefined ? {} : { tz: p.tz }), ...(p.limit === undefined ? {} : { limit: p.limit }) }),
+    'savesphere.tasks.completions': (p) => ({ completions: need().structureReads.taskCompletions(p.taskId, p.limit) }),
+    'savesphere.reminders.create': (p) => local(() => need().structureEdits.createReminder(p.itemId, p.at)),
+    'savesphere.reminders.update': (p) => local(() => need().structureEdits.updateReminder(p.id, { state: p.state, ...(p.snoozedUntil === undefined ? {} : { snoozedUntil: p.snoozedUntil }) })),
+    'savesphere.reminders.delete': (p) => local(() => need().structureEdits.deleteReminder(p.id)),
+    'savesphere.reminders.list': (p) => ({ reminders: need().structureReads.listReminders({ ...(p.itemId === undefined ? {} : { itemId: p.itemId }), ...(p.state === undefined ? {} : { state: p.state }) }) }),
+    'savesphere.reminders.due': () => need().structureReads.dueReminders(),
+    'savesphere.journal.open': (p) => local(() => need().structureEdits.openJournal(p.period, p.localDate)),
+    'savesphere.journal.entries': (p) => ({ entries: need().structureReads.journalEntries(p) }),
+    'savesphere.journal.onThisDay': (p) => ({ entries: need().structureReads.journalOnThisDay(p) }),
+    'savesphere.cards.decks': (p) => ({ decks: need().structureReads.listDecks(p.tz === undefined ? {} : { tz: p.tz }) }),
+    'savesphere.cards.queue': (p) => need().structureReads.cardQueue({ ...(p.deckId === undefined ? {} : { deckId: p.deckId }), ...(p.limit === undefined ? {} : { limit: p.limit }), ...(p.tz === undefined ? {} : { tz: p.tz }) }),
+    'savesphere.cards.review': (p) => { const out = local(() => need().structureEdits.reviewCard(p.itemId, p.ordinal, p.rating, p.durationMs)); return { opId: out.opId, reviewId: out.reviewId, state: cardState(out.card) }; },
+    'savesphere.cards.undoReview': (p) => { const out = local(() => need().structureEdits.undoReviewCard(p.itemId, p.ordinal)); return { opId: out.opId, state: cardState(out.card) }; },
     'savesphere.attachments.read': readAttachment,
   };
 

@@ -88,6 +88,15 @@ export interface TasksService {
   listCompletions(taskId: string, options?: { limit?: number; cursor?: string }): CompletionsPage;
   /** Appends a completion recorded elsewhere (a replica): idempotent by id, no property change, no revision, no audit. Returns whether a row was added. */
   appendCompletion(record: TaskCompletionRecord, actor: SaveSphereActor): boolean;
+  /**
+   * Withdraws one completion of a task by id, for a replica's undo (Milestone 1021). A completion this Hub applied has its revision: the undo is `undoComplete` (properties restored, `stale-plan` once the task moved on).
+   * One that only entered the log (`appendCompletion`) has none: its row is withdrawn with a feed `delete` and no property changes. A completion that is not in the log is `none` (already withdrawn: nothing to do).
+   */
+  withdrawCompletion(taskId: string, completionId: string, actor: SaveSphereActor): { outcome: 'undone' | 'withdrawn' | 'none'; task: TaskState };
+  /** The id of the newest skip of a task that was not undone, or null. */
+  latestSkipRevision(taskId: string): string | null;
+  /** The stored state of a task item (trashed or not), or undefined for an unknown item, a vault id or an item that is not a task. */
+  state(taskId: string): TaskState | undefined;
   /** Live tasks against the soft limit. */
   counts(): TasksSummary;
 }
@@ -193,7 +202,7 @@ export function createTasksService(ctx: SaveSphereContext, deps: { itemPropertie
     return done + skipped + 1;
   }
 
-  return {
+  const service: TasksService = {
     complete(taskId, options, actor) {
       if (options.id !== undefined && !ID_RE.test(options.id)) throw new SaveSphereError('invalid', 'The completion id is not valid.');
       const tz = hooks.advanceDue === undefined ? undefined : zoneOf(options.tz);
@@ -338,9 +347,40 @@ export function createTasksService(ctx: SaveSphereContext, deps: { itemPropertie
       });
     },
 
+    withdrawCompletion(taskId, completionId, actor) {
+      if (!ID_RE.test(completionId)) throw new SaveSphereError('invalid', 'The completion id is not valid.');
+      return commit(ctx, () => {
+        const item = itemRow(db, taskId);
+        if (item === undefined) throw new SaveSphereError('not-found', 'That task does not exist.');
+        if (item.type !== 'task') throw new SaveSphereError('invalid', 'That item is not a task.');
+        const row = loadRow(completionId);
+        if (row === undefined || row.task_id !== taskId) return { outcome: 'none' as const, task: stateOf(taskId) };
+        if (findRevision(taskId, completionId) !== undefined) {
+          const undone = service.undoComplete(taskId, { completionId }, actor);
+          return { outcome: 'undone' as const, task: undone.task };
+        }
+        const at = ctx.now();
+        db.prepare('DELETE FROM task_completions WHERE id = ?').run(completionId);
+        appendFeed(db, { kind: 'task-completion', id: completionId, op: 'delete', revision: 1, at, deviceId: deviceIdOf(actor) });
+        auditEvent(ctx, { event: 'savesphere.task-completion-undone', actor, at, dedupeKey: `task.completion-undone:${completionId}`, detail: { taskId, completionId, removed: 1 } });
+        return { outcome: 'withdrawn' as const, task: stateOf(taskId) };
+      });
+    },
+
+    state(taskId) {
+      const item = itemRow(db, taskId);
+      return item === undefined || item.type !== 'task' ? undefined : stateOf(taskId);
+    },
+
+    latestSkipRevision(taskId) {
+      const row = db.prepare("SELECT id FROM structure_revisions WHERE kind = 'task-skip' AND entity_id = ? AND undone_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1").get(taskId) as { id: string } | undefined;
+      return row?.id ?? null;
+    },
+
     counts() {
       const total = (db.prepare("SELECT COUNT(*) AS n FROM items WHERE type = 'task' AND trashed_at IS NULL AND conflict_of IS NULL").get() as { n: number }).n;
       return { total, softLimit: TASKS_SOFT_LIMIT, overSoftLimit: total > TASKS_SOFT_LIMIT };
     },
   };
+  return service;
 }

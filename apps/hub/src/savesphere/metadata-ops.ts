@@ -1,4 +1,5 @@
 import type { ItemMeta } from '@dude-devtools/savesphere';
+import type { SaveSphereCardState, SaveSphereReminder, SaveSphereReplicaPropertyOutcome, SaveSphereTaskState } from '@dude-devtools/contracts/hub';
 import { applyOnce } from './change-feed.js';
 import type { AppliedOutcome } from './change-feed.js';
 import { SaveSphereError } from './context.js';
@@ -7,6 +8,9 @@ import type { CollectionsService } from './collections-service.js';
 import type { ItemMetaPatch, ItemsService, UpdateItemStatus } from './items-service.js';
 import type { LinksService } from './links-service.js';
 import type { TagsService } from './tags-service.js';
+import type { StructureServices } from './structure/index.js';
+import { applyStructureOp, isStructureOp } from './structure-ops.js';
+import type { StructureOp, StructureOpContext } from './structure-ops.js';
 
 /**
  * The metadata outbox operations a replica pushes (32-SS2, Milestone 865, PD-158; defined here because `@dude-devtools/savesphere` does not carry an
@@ -36,11 +40,21 @@ export interface MetadataOpEnvelope {
   opId: string;
   /** When the edit was made on the device (ISO-8601 UTC). */
   at: string;
-  op: MetadataOp;
+  /** A metadata operation or, from 32-SS5 Milestone 1021, a structure operation (`structure-ops.ts`). */
+  op: MetadataOp | StructureOp;
 }
 
 export interface MetadataOpOutcome {
-  type: MetadataOp['type'];
+  type: MetadataOp['type'] | StructureOp['type'];
+  /** Structure operations (Milestone 1021): what the Hub stored, for the replica to adopt (see `SaveSphereReplicaStructureOutcome`). */
+  property?: SaveSphereReplicaPropertyOutcome;
+  task?: SaveSphereTaskState;
+  completionId?: string;
+  reminder?: SaveSphereReminder;
+  itemId?: string;
+  created?: boolean;
+  restored?: boolean;
+  card?: SaveSphereCardState;
   /** For `item.update`: how the edit landed. */
   status?: UpdateItemStatus;
   conflictCopyId?: string;
@@ -53,22 +67,31 @@ export interface MetadataServices {
   collections: CollectionsService;
   tags: TagsService;
   links: LinksService;
+  /** Properties, tasks, reminders and the journal (Milestone 1021). Without it the structure operations are refused. */
+  structure?: StructureServices;
 }
 
 export interface MetadataOpApplier {
-  /** Applies one operation from a device exactly once; a replay answers with the first application's feed position. */
-  apply(deviceId: string, envelope: MetadataOpEnvelope): AppliedOutcome<MetadataOpOutcome>;
+  /**
+   * Applies one operation from a device exactly once; a replay answers with the first application's feed position. `context` carries what the structure operations need beyond the services: the owner key of the
+   * journal ids and the flashcard service.
+   */
+  apply(deviceId: string, envelope: MetadataOpEnvelope, context?: StructureOpContext): AppliedOutcome<MetadataOpOutcome>;
 }
 
 export function createMetadataOpApplier(ctx: SaveSphereContext, services: MetadataServices): MetadataOpApplier {
   return {
-    apply(deviceId, envelope) {
+    apply(deviceId, envelope, context = {}) {
       if (deviceId.length === 0 || envelope.opId.length === 0 || envelope.opId.length > 128) {
         throw new SaveSphereError('invalid', 'An operation needs a device id and an op id of 1 to 128 characters.');
       }
       const actor = { kind: 'device', id: deviceId } as const;
       const { op } = envelope;
       const run = (): MetadataOpOutcome => {
+        if (isStructureOp(op)) {
+          if (services.structure === undefined) throw new SaveSphereError('invalid', 'Structure operations are not available.');
+          return applyStructureOp(ctx, services.structure, deviceId, op, envelope.at, context);
+        }
         switch (op.type) {
           case 'item.create': {
             // A journal entry has a DETERMINISTIC id (Milestone 1017, PD-249): two replicas that each created today's entry offline send the same id. The second create is an OPEN of the item that exists

@@ -1,6 +1,6 @@
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSpherePropertyDef,
-  SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereView,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCardReview, SaveSphereCardState, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSpherePropertyDef,
+  SaveSphereReminder, SaveSphereReplicaItemPassages, SaveSphereReplicaOpEnvelope, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereTaskCompletion, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind } from '@dude-devtools/savesphere/doc-kinds';
 import type { QueryIssue } from '@dude-devtools/savesphere/query-model';
@@ -9,7 +9,9 @@ import type { PassageFieldKind } from '@dude-devtools/savesphere/item';
 /** The closed reasons a replica service refuses a call (a caller bug or a rule, never a Hub answer). */
 export type ReplicaErrorCode =
   | 'vault-type' | 'unknown-item' | 'not-a-note' | 'not-a-canvas' | 'invalid' | 'update-too-large' | 'doc-too-large' | 'gap' | 'stale-snapshot' | 'not-enabled'
-  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit' | 'invalid-query' | 'hub-only' | 'not-found';
+  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit' | 'invalid-query' | 'hub-only' | 'not-found'
+  // The structure edits (32-SS5, Milestone 1021): the replica does not know the owner key yet (`not-synced`), and the closed refusals of the portable planners, which are also the reasons the Hub rejects with.
+  | 'not-synced' | 'invalid-value' | 'unknown-property' | 'computed-property' | 'stale-plan' | 'already-finished' | 'not-recurring' | 'series-over' | 'invalid-time' | 'unchanged' | 'derived' | 'invalid-date' | 'nothing-to-undo';
 
 export class ReplicaError extends Error {
   constructor(readonly code: ReplicaErrorCode, message: string) {
@@ -74,13 +76,15 @@ export interface ReplicaItem {
 }
 
 /** What the Hub returns for the feed's entity references (`POST /replica/entities`; refs it cannot return are `missing` and simply absent here). */
-export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | StructureEntityKind;
+export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | StructureEntityKind | LogEntityKind;
 /**
  * The 32-SS5 structure entities (Milestone 1006). The Hub's `POST /replica/entities` answers them from Milestone 1007 (its contract does not list these kinds yet), so the Hub port does not send them until then; the feed
  * layer already names them and applies them when an answer carries them.
  */
 export type StructureEntityKind = 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property';
 export const STRUCTURE_ENTITY_KINDS: readonly StructureEntityKind[] = ['item-type', 'property-def', 'view', 'saved-search', 'item-property'];
+/** The log and flashcard kinds (Milestone 1021, schema 7): the completion log, reminders, the review log and a card's state; applied by `structure-store.ts`. */
+export type LogEntityKind = 'task-completion' | 'reminder' | 'card-review' | 'card-state';
 export const isStructureEntityKind = (kind: string): kind is StructureEntityKind => (STRUCTURE_ENTITY_KINDS as readonly string[]).includes(kind);
 export interface ReplicaEntityRef {
   kind: ReplicaEntityKind;
@@ -102,6 +106,11 @@ export interface ReplicaEntities {
   itemProperties?: readonly SaveSphereItemProperty[];
   views?: readonly SaveSphereView[];
   savedSearches?: readonly SaveSphereSavedSearch[];
+  /** The log and flashcard rows (Milestone 1021, schema 7) of the `task-completion`, `reminder`, `card-review` and `card-state` references asked for. */
+  taskCompletions?: readonly SaveSphereTaskCompletion[];
+  reminders?: readonly SaveSphereReminder[];
+  cardReviews?: readonly SaveSphereCardReview[];
+  cardStates?: readonly SaveSphereCardState[];
 }
 
 /** The URL fields of a bookmark item as the Hub holds them (a replica mirror of the `bookmarks` row). */
@@ -110,7 +119,7 @@ export type ReplicaBookmark = SaveSphereBookmark;
 export interface ReplicaFeedEntry {
   seq: number;
   // The 32-SS5 structure kinds (Milestone 1006, PD-243 to PD-246) are stored from schema 6 (`structure.ts`); `item-property` is field-level (its id is `<itemId>:<propertyId>`).
-  // `task-completion` (32-SS5, Milestone 1015) is served by the Hub; the replica storage for the completion log is Milestone 1021, until then a row of this kind is read past and ignored. `reminder` (Milestone 1016) is served the same way; the replica's own reminder storage and derivation is Milestone 1017 and later.
+  // `task-completion`, `reminder`, `card-review` and `card-state` (32-SS5, Milestones 1015 to 1018) are applied by `structure-store.ts` (schema 7, Milestone 1021).
   entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder' | 'card-review' | 'card-state';
   entityId: string;
   op: 'upsert' | 'delete';
@@ -137,7 +146,7 @@ export interface ReplicaOp {
   order: number;
   type: string;
   itemId: string | null;
-  envelope: SaveSphereMetadataOpEnvelope;
+  envelope: SaveSphereReplicaOpEnvelope;
   state: OpState;
   /** The Hub's outcome status (`applied`, `merged`, `unchanged`, `conflict-copied`, `duplicate`) once answered. */
   status: string | null;
@@ -238,6 +247,8 @@ export interface ReplicaStateView {
   lastSyncedAt: string | null;
   lastError: string | null;
   failureCount: number;
+  /** The owner key of the deterministic journal entry ids (Milestone 1021); null until the Hub has said it (an older Hub never does). */
+  ownerKey: string | null;
 }
 
 export interface OutboxSummary {

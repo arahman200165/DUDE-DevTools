@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -24,6 +24,9 @@ import { useWorkbench } from '../state/workbench-provider';
 import { ActionButton, Button, Label, Screen, Section } from '../ui/primitives';
 import { SaveSphereEditorWebView } from '../ui/savesphere-editor-webview';
 import { SaveStateChip, toneColor } from '../ui/savesphere-parts';
+
+/** The properties and reminders panel (Milestone 1021) is its own lazy module: nothing of it is in the startup path or this screen's first render. */
+const StructurePanel = lazy(() => import('../ui/savesphere-structure-panel').then(module => ({ default: module.SaveSphereStructurePanel })));
 
 interface Loaded {
   readonly item: ReplicaItem;
@@ -161,6 +164,7 @@ export function SaveSphereItemScreen() {
       </View>)}
       {removed > 0 && <Button title={showRemoved ? 'Hide removed attachments' : `Show ${removed} removed`} onPress={() => setShowRemoved(value => !value)} />}
     </Section>}
+    {runtime !== null && <Suspense fallback={<Label muted accessibilityLiveRegion="polite">Loading properties…</Label>}><StructurePanel itemId={item.id} /></Suspense>}
     {loaded.backlinks.length > 0 && <Section title="Linked from">
       {loaded.backlinks.map(link => <Button key={link.itemId} title={link.note === null ? link.title : `${link.title} (${link.note})`} accessibilityLabel={link.accessibilityLabel} hint="Open item" onPress={() => router.push(`/savesphere/${link.itemId}`)} />)}
     </Section>}

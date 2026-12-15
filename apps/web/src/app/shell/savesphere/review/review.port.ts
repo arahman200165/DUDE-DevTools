@@ -7,12 +7,14 @@ import type {
 /**
  * The flashcard port (32-SS5, Milestone 1018; PD-250): the decks with their counts, a deck's queue for today, one rating and its undo, "Make flashcards from this note" and "Reset scheduling" (each a preview then a
  * confirm) and the daily limits, over the typed `saveSphere*Card*`, `saveSphereListDecks` and `saveSphereDeckQueue` api-client methods with the credential taken out (the owner cookie plus CSRF on Hub web). A
- * sibling of `SAVESPHERE_JOURNAL_PORT`, kept under `/savesphere`'s lazy `review/` folder so nothing here reaches the eager bundle (PD-262). Only Hub web answers: every other host rejects with a `SaveSphereError`
- * of kind `unavailable` (offline review on the desktop and Android is Milestone 1021). Every method rejects with a `SaveSphereError`.
+ * sibling of `SAVESPHERE_JOURNAL_PORT`, kept under `/savesphere`'s lazy `review/` folder so nothing here reaches the eager bundle (PD-262). Hub web answers live; every other host rejects with a `SaveSphereError`
+ * of kind `unavailable` (a desktop answers the deck list, the queue and rating from its replica, `desktop-review.adapter.ts`, Milestone 1021). Every method rejects with a `SaveSphereError`.
  */
 export interface SaveSphereReviewPort {
-  readonly kind: 'hub-web' | 'unavailable';
+  readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
+  /** Whether making cards, resetting scheduling, the deck export and the daily limits exist here (Hub web: yes; a desktop replica reviews offline but has no operation for them, Milestone 1021). Absent means true. */
+  readonly canManage?: boolean;
   decks(): Promise<SaveSphereDecksResponse>;
   queue(deckId: string, limit?: number): Promise<SaveSphereQueueResponse>;
   rate(itemId: string, ordinal: number, body: SaveSphereCardReviewRequest): Promise<SaveSphereCardReviewResponse>;
@@ -29,3 +31,5 @@ export interface SaveSphereReviewPort {
 }
 
 export const REVIEW_NEEDS_HUB = 'Flashcard review needs the Hub for now: open DUDE-DevTools from your Hub in a browser. Offline review on the desktop and Android comes later.';
+
+export const REVIEW_MANAGE_NEEDS_HUB = 'Making cards from a note, resetting scheduling, exporting a deck and the daily limits need the Hub: open DUDE-DevTools from your Hub in a browser.';

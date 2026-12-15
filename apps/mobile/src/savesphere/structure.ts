@@ -8,6 +8,7 @@ import {
   isValidSavedSearchName, isValidViewName, isViewId, isViewKind, isViewPageSize, isViewSourceKind, propertyValueColumns, propertyValueFromColumns, sanitizePropertyConfig, validatePropertyValueShape,
 } from '@dude-devtools/savesphere/structure';
 import type { SqlConnection } from '../storage/sql';
+import { readPending, writePending } from './structure-store';
 
 /**
  * The structure entities of the Android replica (32-SS5, Milestone 1006, PD-243 to PD-246): item types, property definitions, stored property values, views and saved searches, the replica half of the Hub's
@@ -148,6 +149,12 @@ export async function upsertItemProperty(c: SqlConnection, p: SaveSphereItemProp
   if ((await c.first('SELECT 1 AS x FROM items WHERE item_id = ?', p.itemId)) === null) return false;
   if (validatePropertyValueShape(kind, p.value).length > 0) return false;
   const held = await c.first<{ revision: number }>('SELECT revision FROM item_properties WHERE item_id = ? AND property_id = ?', p.itemId, p.propertyId);
+  // An unacknowledged local edit (Milestone 1021) keeps its optimistic value: the Hub's becomes the base the edit will be merged onto, and what a refusal restores.
+  const pending = await readPending(c, p.itemId, p.propertyId);
+  if (pending !== undefined) {
+    if (p.revision >= pending.baseRevision) await writePending(c, p.itemId, p.propertyId, { base: p.value as ItemPropertyValue, baseRevision: p.revision });
+    return true;
+  }
   if (held !== null && held.revision > p.revision) return true;
   const col: PropertyValueColumns = propertyValueColumns(kind, p.value as ItemPropertyValue);
   const base = p.base !== null && validatePropertyValueShape(kind, p.base).length === 0 ? JSON.stringify(p.base) : null;
@@ -186,6 +193,9 @@ export async function deleteSavedSearch(c: SqlConnection, id: string): Promise<v
 
 /** The value was cleared on the Hub (a `delete` row for `<itemId>:<propertyId>`). */
 export async function deleteItemProperty(c: SqlConnection, itemId: string, propertyId: string): Promise<void> {
+  // An unacknowledged local edit keeps its value; the Hub holding none becomes its base (Milestone 1021).
+  const pending = await readPending(c, itemId, propertyId);
+  if (pending !== undefined) { await writePending(c, itemId, propertyId, { base: null, baseRevision: pending.baseRevision }); return; }
   await c.run('DELETE FROM item_properties WHERE item_id = ? AND property_id = ?', itemId, propertyId);
 }
 

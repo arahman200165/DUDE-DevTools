@@ -266,6 +266,10 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
     try {
       guard();
       await replica.recoverInflight();
+      // A replica enabled before Milestone 1021 has no owner key yet: ask the Hub once (`enable` is idempotent and answers it), so a journal entry can be opened offline. Best effort, never a failure of the run.
+      if (initial.ownerKey === null) {
+        try { const key = (await hub.enable()).ownerKey; if (key !== undefined) await replica.setOwnerKey(key); } catch (error) { if (error instanceof MobileHubError) throw error; /* an older Hub, or offline: the next run asks again */ }
+      }
       phase = 'feed';
       await pullFeed(env);
       guard(); phase = 'ops';
@@ -324,7 +328,7 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
   async function fetchEntities(refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities> {
     if (refs.length === 0) return {};
     const merged: Required<ReplicaEntities> = {
-      items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [],
+      items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
     };
     for (let at = 0; at < refs.length; at += REF_CHUNK) {
       const part = await hub.readEntities(refs.slice(at, at + REF_CHUNK));
@@ -559,12 +563,14 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
     async enable() {
       const result = await hub.enable();
       await replica.markEnabled();
+      if (result.ownerKey !== undefined) await replica.setOwnerKey(result.ownerKey);
       return result;
     },
     preview: (budgetBytes) => hub.preview(budgetBytes),
     async confirm(budgetBytes) {
       const result = await hub.confirm(budgetBytes);
       await replica.markConfirmed(budgetBytes ?? result.budgetBytes);
+      if (result.ownerKey !== undefined) await replica.setOwnerKey(result.ownerKey);
       return result;
     },
     async disable(disableOptions = {}) {

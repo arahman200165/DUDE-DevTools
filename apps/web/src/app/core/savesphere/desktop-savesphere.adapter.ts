@@ -36,6 +36,7 @@ function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
 }
 
 const NO_CAPABILITIES: SaveSphereCapabilities = { history: false, purge: false, markReviewed: false, vault: false, inbox: false };
+const STRUCTURE_CAPABILITIES: SaveSphereCapabilities = { ...NO_CAPABILITIES, structure: true };
 
 /**
  * Whether the destination exists on this desktop: the device is enrolled and the SaveSphere sync category is on (`categoryEnabled`, which the Agent only reports
@@ -216,7 +217,10 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     get available(): boolean {
       return replicaIsAvailable(status());
     },
-    capabilities: NO_CAPABILITIES,
+    // The structure screens are offline-first on a desktop: they exist when the preload carries the Milestone 1021 methods (a build before it does not).
+    get capabilities(): SaveSphereCapabilities {
+      return typeof bridge()?.taskAgenda === 'function' ? STRUCTURE_CAPABILITIES : NO_CAPABILITIES;
+    },
     ready,
     replicaStatus: status.asReadonly(),
     refreshStatus,

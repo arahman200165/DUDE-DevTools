@@ -12,7 +12,7 @@ import { SaveSphereTypeIcon } from '../savesphere-type-icon/savesphere-type-icon
   selector: 'app-savesphere-type-picker',
   imports: [SaveSphereTypeIcon],
   template: `
-    @if (store.available && store.choices().length > 0) {
+    @if (store.available && store.canEdit && store.choices().length > 0) {
       <form class="flex items-center gap-1" data-testid="savesphere-type-picker" (submit)="create($event)">
         <span class="text-text-muted" aria-hidden="true"><app-savesphere-type-icon [icon]="selected()?.icon ?? 'note'" /></span>
         <label for="savesphere-new-type" class="sr-only">Type of the new item</label>

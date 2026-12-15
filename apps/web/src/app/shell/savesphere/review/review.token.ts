@@ -2,15 +2,19 @@ import { InjectionToken, inject } from '@angular/core';
 import { downloadFile } from '../../../shared/utils/download-file';
 import { loadHubClient } from '../../../core/hub/hub-client-loader';
 import { PlatformService } from '../../../core/platform/platform.service';
+import { DESKTOP_STRUCTURE_HOST } from '../desktop-structure';
+import { browserTimeZone } from '../tasks/tasks-model';
+import { createDesktopReview } from './desktop-review.adapter';
 import { createHubWebReview, createUnavailableReview } from './review.adapter';
 import type { SaveSphereReviewPort } from './review.port';
 
-/** The flashcard port of the current host: only Hub web is real (a desktop renderer holds no Hub credential; offline review is Milestone 1021). */
+/** The flashcard port of the current host: Hub web (live) and a desktop (its replica, Milestone 1021); anywhere else it is unavailable. */
 export const SAVESPHERE_REVIEW_PORT = new InjectionToken<SaveSphereReviewPort>('DUDE-DevTools SaveSphere flashcards', {
   providedIn: 'root',
   factory: () => {
     const platform = inject(PlatformService);
-    return platform.hostKind === 'hub-web' ? createHubWebReview({ loadApiClient: loadHubClient }) : createUnavailableReview();
+    if (platform.hostKind === 'hub-web') return createHubWebReview({ loadApiClient: loadHubClient });
+    return platform.hostKind === 'desktop' ? createDesktopReview(inject(DESKTOP_STRUCTURE_HOST), browserTimeZone) : createUnavailableReview();
   },
 });
 

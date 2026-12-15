@@ -9,7 +9,7 @@ import {
   DECK_EXPORT_FORMATS, DECK_EXPORT_NOTE, answerAnnouncement, cardView, deckCountsText, doneText, limitsText, questionAnnouncement, reviewKeyAction, totalRated, type CardRun, type ReviewAction,
 } from '../review-model';
 import { SaveSphereReviewStore } from '../review.store';
-import { REVIEW_NEEDS_HUB } from '../review.port';
+import { REVIEW_MANAGE_NEEDS_HUB, REVIEW_NEEDS_HUB } from '../review.port';
 import { SaveSphereResetCardsPanel } from '../savesphere-reset-cards-panel/savesphere-reset-cards-panel';
 
 /**
@@ -33,6 +33,7 @@ export class SaveSphereReviewPage {
 
   protected readonly deckId = toSignal(this.route.paramMap.pipe(map((params) => params.get('deckId'))), { initialValue: this.route.snapshot?.paramMap.get('deckId') ?? null });
   protected readonly needsHub = REVIEW_NEEDS_HUB;
+  protected readonly manageNeedsHub = REVIEW_MANAGE_NEEDS_HUB;
   protected readonly clozeExample = '{{c1::cloze}}';
   protected readonly view = computed(() => {
     const current = this.store.current();

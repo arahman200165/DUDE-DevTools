@@ -1,3 +1,4 @@
+import type { ReminderSettings } from '@dude-devtools/savesphere/reminder';
 import type { SqlConnection, SqlDatabase } from '../storage/sql';
 import type { ReplicaChange, ReplicaInboxReason, ReplicaItem, ReplicaItemType } from './types';
 
@@ -18,6 +19,8 @@ export interface ReplicaContext {
   readonly now: () => Date;
   readonly newId: () => string;
   readonly files: ReplicaBlobFiles;
+  /** The owner's reminder settings as this device knows them (32-SS5, Milestone 1021): the Hub does not sync them, so the default is one `due` reminder in UTC unless the host injects the owner's. */
+  readonly reminderSettings: () => ReminderSettings;
   emit(change: ReplicaChange): void;
 }
 
@@ -85,6 +88,11 @@ export async function itemRow(c: SqlConnection, itemId: string): Promise<ItemRow
 
 export async function hasLiveOps(c: SqlConnection, itemId: string): Promise<boolean> {
   return (await c.first("SELECT 1 AS x FROM outbox_ops WHERE item_id = ? AND state IN ('pending', 'inflight') LIMIT 1", itemId)) !== null;
+}
+
+/** A live (unsent) METADATA operation on the item (`item.*`): the ones whose optimistic fields a feed row must not overwrite. A structure operation (a property, a task, a reminder, a card) keeps its own optimistic rows and does not count. */
+export async function hasLiveItemOps(c: SqlConnection, itemId: string): Promise<boolean> {
+  return (await c.first("SELECT 1 AS x FROM outbox_ops WHERE item_id = ? AND state IN ('pending', 'inflight') AND op_type LIKE 'item.%' LIMIT 1", itemId)) !== null;
 }
 
 /** Runs `work` in one exclusive transaction; the handle is the only connection `work` may use. */

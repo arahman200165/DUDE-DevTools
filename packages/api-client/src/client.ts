@@ -67,7 +67,7 @@ import {
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
-  SaveSphereReplicaBudgetRequest, SaveSphereMetadataOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
+  SaveSphereReplicaBudgetRequest, SaveSphereReplicaOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
   SaveSphereExportPreviewRequest, SaveSphereExportRequest, SaveSphereImportPreviewRequest, SaveSphereImportRequest, SaveSphereImportStageRequest,
   SaveSphereTypeCreateRequest, SaveSphereTypeUpdateRequest, SaveSphereTypeReorderRequest, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSpherePropertyCreateRequest, SaveSpherePropertyUpdateRequest,
@@ -692,7 +692,7 @@ export interface HubClient {
   saveSphereReplicaReadFeed(auth: Bearer, query?: { afterSeq?: number; limit?: number }): Promise<SaveSphereReplicaFeedResponse>;
   /** The current bodies of at most 100 entities a feed page named (`SAVESPHERE_REPLICA_ENTITIES_MAX`); what the replica may not hold, or that is gone, is in `missing`. */
   saveSphereReplicaReadEntities(auth: Bearer, refs: readonly SaveSphereReplicaEntityRef[]): Promise<SaveSphereReplicaEntitiesResponse>;
-  saveSphereReplicaPushOps(auth: Bearer, ops: readonly SaveSphereMetadataOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
+  saveSphereReplicaPushOps(auth: Bearer, ops: readonly SaveSphereReplicaOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
   saveSphereReplicaGetDoc(auth: Bearer, id: string, docId?: string): Promise<SaveSphereDocStateResponse>;
   saveSphereReplicaPushDocUpdates(auth: Bearer, id: string, updates: readonly string[], docId?: string): Promise<SaveSphereDocPushResponse>;
   saveSphereReplicaPullDocUpdates(auth: Bearer, id: string, query?: { afterSeq?: number; limit?: number; docId?: string }): Promise<SaveSphereDocPullResponse>;

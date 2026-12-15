@@ -7,7 +7,7 @@ import { settingsUnsavedChangesGuard } from '../../shell/settings/settings-unsav
 import { hubSessionGuard } from '../hub/hub-guards';
 import { categoryPageGuard, landingRedirectGuard, publicPageGuard } from './landing-redirect.guard';
 import { hubRoutes } from './hub.routes';
-import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
+import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
 
 // The Pipelines, Smart Paste, Workspace, History, Quick Run, Projects, Settings, Browse Tools, Insights and
 // SaveSphere routes below are the deliberate exceptions to "never edit this file to wire up a feature"
@@ -91,38 +91,38 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereCapturePage', () => import('../../shell/savesphere/savesphere-capture-page/savesphere-capture-page').then((m) => m.SaveSphereCapturePage)),
       },
-      // The Agenda (32-SS5, Milestone 1015, PD-247): lazy, Hub web only (it needs the tasks port); declared before `savesphere/:itemId`.
+      // The Agenda (32-SS5, Milestone 1015, PD-247): lazy, Hub web and a desktop with a replica (`saveSphereStructureMatch`, it needs the tasks port); declared before `savesphere/:itemId`.
       {
         path: 'savesphere/agenda',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereAgendaPage', () => import('../../shell/savesphere/tasks/savesphere-agenda-page/savesphere-agenda-page').then((m) => m.SaveSphereAgendaPage)),
       },
-      // Reminders (32-SS5, Milestone 1016, PD-248): lazy, Hub web only; declared before `savesphere/:itemId`.
+      // Reminders (32-SS5, Milestone 1016, PD-248): lazy, Hub web and a desktop with a replica; declared before `savesphere/:itemId`.
       {
         path: 'savesphere/reminders',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereRemindersPage', () => import('../../shell/savesphere/reminders/savesphere-reminders-page/savesphere-reminders-page').then((m) => m.SaveSphereRemindersPage)),
       },
-      // The journal (32-SS5, Milestone 1017, PD-249): lazy, Hub web only; the bare route opens today's entry. Declared before `savesphere/:itemId`.
+      // The journal (32-SS5, Milestone 1017, PD-249): lazy, Hub web and a desktop with a replica; the bare route opens today's entry. Declared before `savesphere/:itemId`.
       {
         path: 'savesphere/journal',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereJournalPage', () => import('../../shell/savesphere/journal/savesphere-journal-page/savesphere-journal-page').then((m) => m.SaveSphereJournalPage)),
       },
       {
         path: 'savesphere/journal/:period/:date',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereJournalPage', () => import('../../shell/savesphere/journal/savesphere-journal-page/savesphere-journal-page').then((m) => m.SaveSphereJournalPage)),
       },
-      // Flashcard review (32-SS5, Milestone 1018, PD-250): lazy, Hub web only; the deck picker and a deck's session share one page. Declared before `savesphere/:itemId`.
+      // Flashcard review (32-SS5, Milestone 1018, PD-250): lazy, Hub web and a desktop with a replica; the deck picker and a deck's session share one page. Declared before `savesphere/:itemId`.
       {
         path: 'savesphere/review',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereReviewPage', () => import('../../shell/savesphere/review/savesphere-review-page/savesphere-review-page').then((m) => m.SaveSphereReviewPage)),
       },
       {
         path: 'savesphere/review/:deckId',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereReviewPage', () => import('../../shell/savesphere/review/savesphere-review-page/savesphere-review-page').then((m) => m.SaveSphereReviewPage)),
       },
       // The graph (32-SS5, Milestone 1020, PD-251): lazy, Hub web only; the layout Worker is its own lazy chunk. Declared before `savesphere/:itemId`.

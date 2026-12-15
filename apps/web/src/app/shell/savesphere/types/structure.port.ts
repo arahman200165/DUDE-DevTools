@@ -12,8 +12,10 @@ import type {
  * `SaveSphereError` (see `structure-errors.ts`), never a raw client error.
  */
 export interface SaveSphereStructurePort {
-  readonly kind: 'hub-web' | 'unavailable';
+  readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
+  /** Whether types and properties can be defined and changed here (Hub web: yes; a desktop replica holds them read only, Milestone 1021). Absent means true. */
+  readonly editable?: boolean;
   listTypes(): Promise<SaveSphereTypesResponse>;
   getType(id: string): Promise<SaveSphereTypeDetailResponse>;
   createType(body: SaveSphereTypeCreateRequest): Promise<SaveSphereItemTypeEntry>;

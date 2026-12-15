@@ -83,7 +83,7 @@ export function createHubWebSaveSphere(options: HubWebSaveSphereOptions): SaveSp
   return {
     kind: 'hub-web',
     available: true,
-    capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true },
+    capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true, structure: true },
     listItems: (listOptions) => run((c) => c.saveSphereListItems(undefined, listOptions)),
     getItem: (id) => run((c) => c.saveSphereGetItem(undefined, id)),
     readNoteState: (id) =>

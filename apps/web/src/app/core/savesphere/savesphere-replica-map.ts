@@ -20,6 +20,7 @@ export const localToItem = (item: SaveSphereLocalItem): SaveSphereItem => ({
   id: item.id, type: item.type, title: item.title, pinned: item.pinned, archived: item.archived, needsReview: item.needsReview, trashedAt: item.trashedAt,
   purgeEligible: item.purgeEligible, revision: item.revision, createdAt: item.createdAt, updatedAt: item.updatedAt, collectionIds: [...item.collectionIds],
   tags: [...item.tags], deletedEdit: item.deletedEdit, conflictOf: item.conflictOf, createdByDevice: item.createdByDevice,
+  ...(item.typeId === undefined ? {} : { typeId: item.typeId }),
 });
 
 export const localToCollection = (row: SaveSphereLocalCollection): SaveSphereCollection => ({

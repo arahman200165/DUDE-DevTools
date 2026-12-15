@@ -85,6 +85,11 @@ export interface SaveSphereCapabilities {
   readonly vault: boolean;
   /** The inbox and the bookmark view (32-SS3, Milestone 899): Hub-live only, like history (the replicas hold the inbox fields but have no inbox list query yet), so a host without it shows a "needs the Hub" line. */
   readonly inbox: boolean;
+  /**
+   * The structure screens (32-SS5, Milestone 1021): the Agenda, Reminders, Journal and Review routes and the entries that open them. True on Hub web (live) and on a desktop whose replica answers the structure methods
+   * (it works offline, and edits sync later). Optional so a port literal written before Milestone 1021 still compiles; absent means false.
+   */
+  readonly structure?: boolean;
 }
 
 /** What a replica pushes: rows or documents changed (`SaveSphereLocalChange`, ids only), or the status moved (a run started or ended, the category flipped, the budget changed). */

@@ -1,5 +1,7 @@
 import type { SaveSphereReplicaPreview } from '../hub/savesphere-replica.schema.js';
-import type { SaveSphereSavedSearch, SaveSphereView } from '../hub/savesphere-structure.schema.js';
+import type { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from '../hub/savesphere-structure.schema.js';
+import type { SaveSphereReminder } from '../hub/savesphere-reminders-routes.schema.js';
+import type { SaveSphereTaskCompletion } from '../hub/savesphere-tasks-routes.schema.js';
 
 /**
  * The SaveSphere replica as the Device Agent serves it to desktop main (32-SS2, Milestone 878, PD-169, PD-171). The Agent owns
@@ -275,6 +277,38 @@ export interface SaveSphereLocalEvaluateRequest { cursor?: string | null; pageSi
 
 type None = Record<string, never>;
 
+
+// ---- Structure on the replica (32-SS5, Milestone 1021) -----------------------------------------------------------------------------------------------
+
+/** The scheduling state of a card as this device holds it (the replayed state). */
+export interface SaveSphereLocalCardState {
+  itemId: string; ordinal: number; kind: 'basic' | 'reversed' | 'cloze'; due: string; stability: number; difficulty: number; elapsedDays: number; scheduledDays: number; learningStep: number;
+  reps: number; lapses: number; state: 'new' | 'learning' | 'review' | 'relearning'; lastReview: string | null;
+}
+/** The task fields the structure edits answer with. */
+export interface SaveSphereLocalTaskState { itemId: string; status: 'todo' | 'doing' | 'done' | 'cancelled'; due: string | null; completedAt: string | null }
+export interface SaveSphereLocalAgendaTask { itemId: string; title: string; status: SaveSphereLocalTaskState['status']; due: string | null; completedAt: string | null; priority: string | null; recurrence: string | null }
+export type SaveSphereLocalAgendaBucket = 'overdue' | 'today' | 'upcoming' | 'no-date' | 'done';
+export interface SaveSphereLocalAgenda { buckets: Record<SaveSphereLocalAgendaBucket, SaveSphereLocalAgendaTask[]>; counts: Record<SaveSphereLocalAgendaBucket, number>; now: string; tz: string }
+export interface SaveSphereLocalDeck { id: string; name: string; parentId: string | null; total: number; new: number; learning: number; due: number; queue: number }
+export interface SaveSphereLocalQueueCard {
+  itemId: string; ordinal: number; title: string; kind: 'basic' | 'reversed' | 'cloze'; state: SaveSphereLocalCardState['state']; due: string;
+  /** The two sides as Markdown, rendered from the item's derived passages (a cloze as the question and the answer); the item's title and an empty back when this device holds no passages for it yet. */
+  front: string; back: string;
+  intervals: Array<{ rating: 1 | 2 | 3 | 4; due: string; label: string }>;
+}
+export interface SaveSphereLocalQueue {
+  deckId: string | null; now: string; queue: SaveSphereLocalQueueCard[]; counts: { learning: number; review: number; new: number; reviewDeferred: number; newDeferred: number };
+  limits: { newPerDay: number; reviewsPerDay: number; doneNew: number; doneReview: number };
+}
+export interface SaveSphereLocalJournalEntry { id: string; date: string; period: 'day' | 'week' }
+export interface SaveSphereLocalOnThisDay { id: string; date: string; yearsAgo: number }
+
+export const SAVESPHERE_LOCAL_REMINDER_ID_RE = /^[A-Za-z0-9_:-]{1,128}$/;
+const REMINDER_STATES = ['pending', 'fired', 'snoozed', 'dismissed'] as const;
+const LOCAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TZ_RE = /^[A-Za-z0-9_+/-]{1,64}$/;
+
 export interface SaveSphereAgentMethodMap {
   'savesphere.status': { params: None; result: SaveSphereLocalStatus };
   /** Needs the `savesphere` sync category on (`category-off`). Enables on the Hub (idempotent), opens the replica and answers the first-sync preview for `budgetBytes`; downloads nothing. */
@@ -314,7 +348,7 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.backlinks.list': { params: { itemId: string; includeTrashed?: boolean }; result: SaveSphereLocalBacklink[] };
   'savesphere.attachments.list': { params: { itemId: string }; result: SaveSphereLocalAttachment[] };
   /** A note only (a file needs an upload on the Hub). The row is written locally with its outbox operation in one transaction. */
-  'savesphere.items.create': { params: { id?: string; title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] }; result: SaveSphereLocalItem };
+  'savesphere.items.create': { params: { id?: string; type?: 'note' | 'task'; title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] }; result: SaveSphereLocalItem };
   'savesphere.items.edit': { params: { itemId: string; patch: SaveSphereLocalItemPatch }; result: SaveSphereLocalItem };
   'savesphere.items.trash': { params: { itemId: string }; result: SaveSphereLocalItem };
   'savesphere.items.restore': { params: { itemId: string }; result: SaveSphereLocalItem };
@@ -334,6 +368,37 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.saveStates': { params: { itemIds?: string[] }; result: SaveSphereLocalItemSave[] };
   'savesphere.ops.list': { params: { states?: Array<'pending' | 'inflight' | 'acked' | 'conflict' | 'rejected'> }; result: SaveSphereLocalOp[] };
   'savesphere.ops.dismiss': { params: { opId: string }; result: { dismissed: boolean } };
+  // -- structure (32-SS5, Milestone 1021): optimistic local writes with outbox operations, and local reads that mirror the Hub routes. A refusal is a closed code: `invalid-value`, `unknown-property`, `computed-property`,
+  // `already-finished`, `not-recurring`, `series-over`, `invalid-time`, `unchanged`, `derived`, `invalid-date`, `nothing-to-undo`, `not-synced` (the journal owner key is not known yet), `not-found`.
+  'savesphere.types.list': { params: { includeDeleted?: boolean }; result: SaveSphereItemTypeDef[] };
+  'savesphere.properties.defs': { params: { typeId: string; includeDeleted?: boolean }; result: SaveSpherePropertyDef[] };
+  'savesphere.properties.list': { params: { itemIds: string[] }; result: SaveSphereItemProperty[] };
+  /** Writes a property value locally and queues `property.set` (an empty text is a clear). `opId` is null when nothing changed. */
+  'savesphere.properties.set': { params: { itemId: string; propertyId: string; value: string | number | boolean | string[] }; result: { opId: string | null; itemId: string; propertyId: string } };
+  'savesphere.properties.clear': { params: { itemId: string; propertyId: string }; result: { opId: string | null; itemId: string; propertyId: string } };
+  'savesphere.tasks.complete': { params: { taskId: string; tz?: string }; result: { opId: string; completion: SaveSphereTaskCompletion; task: SaveSphereLocalTaskState; advanced: boolean } };
+  'savesphere.tasks.undoComplete': { params: { taskId: string; completionId: string }; result: { opId: string; task: SaveSphereLocalTaskState } };
+  'savesphere.tasks.skip': { params: { taskId: string; tz?: string }; result: { opId: string; task: SaveSphereLocalTaskState } };
+  'savesphere.tasks.undoSkip': { params: { taskId: string }; result: { opId: string; task: SaveSphereLocalTaskState } };
+  /** The tasks in the agenda buckets (overdue, today, upcoming, no date, done) as this device reads them. `tz` is the zone of "today" (default UTC). */
+  'savesphere.tasks.agenda': { params: { tz?: string; limit?: number }; result: SaveSphereLocalAgenda };
+  'savesphere.tasks.completions': { params: { taskId: string; limit?: number }; result: { completions: SaveSphereTaskCompletion[] } };
+  'savesphere.reminders.create': { params: { itemId: string; at: string }; result: { opId: string; reminder: SaveSphereReminder } };
+  'savesphere.reminders.update': { params: { id: string; state: 'pending' | 'fired' | 'snoozed' | 'dismissed'; snoozedUntil?: string | null }; result: { opId: string; reminder: SaveSphereReminder } };
+  'savesphere.reminders.delete': { params: { id: string }; result: { opId: string } };
+  'savesphere.reminders.list': { params: { itemId?: string; state?: 'pending' | 'fired' | 'snoozed' | 'dismissed' }; result: { reminders: SaveSphereReminder[] } };
+  /** The reminders that are due now (quiet hours applied), oldest first. */
+  'savesphere.reminders.due': { params: None; result: { reminders: SaveSphereReminder[]; now: string } };
+  /** Opens (creates or restores) the entry of a day or week. `opId` is null when a live entry already exists here. `not-synced` until the Hub has told this device the owner key. */
+  'savesphere.journal.open': { params: { period: 'day' | 'week'; localDate: string }; result: { opId: string | null; itemId: string; created: boolean; restored: boolean } };
+  'savesphere.journal.entries': { params: { from: string; to: string }; result: { entries: SaveSphereLocalJournalEntry[] } };
+  'savesphere.journal.onThisDay': { params: { today: string; maxYears?: number }; result: { entries: SaveSphereLocalOnThisDay[] } };
+  /** Decks as this device knows them: the live collections that carry the Hub's deck flag (replicated since replica version 6), with their descendants' cards. */
+  'savesphere.cards.decks': { params: { tz?: string }; result: { decks: SaveSphereLocalDeck[] } };
+  /** The day's queue of a deck (or of every card without `deckId`), with each card's front and back (from the derived passages the replica holds). */
+  'savesphere.cards.queue': { params: { deckId?: string; limit?: number; tz?: string }; result: SaveSphereLocalQueue };
+  'savesphere.cards.review': { params: { itemId: string; ordinal: number; rating: 1 | 2 | 3 | 4; durationMs?: number }; result: { opId: string; reviewId: string; state: SaveSphereLocalCardState } };
+  'savesphere.cards.undoReview': { params: { itemId: string; ordinal: number }; result: { opId: string; state: SaveSphereLocalCardState } };
   /** A slice of an attachment (default 4 MiB, at most 8 MiB). Served from this device when it holds the file; otherwise fetched from the Hub when it fits the budget (`blob-unavailable` offline or over budget). */
   'savesphere.attachments.read': { params: { attachmentId: string; start?: number; length?: number }; result: SaveSphereLocalAttachmentSlice };
 }
@@ -564,6 +629,45 @@ const includeDeletedOnly: SaveSphereParser<{ includeDeleted?: boolean }> = (v) =
   return { ok: true, params: o['includeDeleted'] === undefined ? {} : { includeDeleted: o['includeDeleted'] } };
 };
 
+
+// ---- Structure parsers (Milestone 1021) ----------------------------------------------------------------------------------------------------------------
+
+const PROPERTY_ID_RE = /^[A-Za-z0-9_:-]{1,128}$/;
+const isPropertyId = (v: unknown): v is string => typeof v === 'string' && PROPERTY_ID_RE.test(v);
+const isReminderId = (v: unknown): v is string => typeof v === 'string' && SAVESPHERE_LOCAL_REMINDER_ID_RE.test(v);
+const isInstantText = (v: unknown): v is string => typeof v === 'string' && v.length >= 10 && v.length <= 40 && !Number.isNaN(Date.parse(v));
+const isTz = (v: unknown): v is string => typeof v === 'string' && TZ_RE.test(v);
+const isLocalDateText = (v: unknown): v is string => typeof v === 'string' && LOCAL_DATE_RE.test(v);
+const PROPERTY_VALUE_TEXT_MAX = 100_000;
+
+function propertyValueOf(v: unknown): string | number | boolean | string[] | undefined {
+  if (typeof v === 'string') return v.length <= PROPERTY_VALUE_TEXT_MAX ? v : undefined;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'boolean') return v;
+  if (Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === 'string' && x.length <= 256)) return [...(v as string[])];
+  return undefined;
+}
+
+const itemIdsOnly: SaveSphereParser<{ itemIds: string[] }> = (v) => {
+  const o = closed(v, ['itemIds']);
+  const ids = o === null ? null : stringList(o['itemIds'], 64, 500, true);
+  return ids === null || ids.length === 0 ? bad('Expected { itemIds } with 1 to 500 ids.') : { ok: true, params: { itemIds: ids } };
+};
+
+const taskTz: SaveSphereParser<{ taskId: string; tz?: string }> = (v) => {
+  const o = closed(v, ['taskId', 'tz']);
+  if (o === null || !isId(o['taskId']) || (o['tz'] !== undefined && !isTz(o['tz']))) return bad('Expected { taskId, tz? }.');
+  return { ok: true, params: { taskId: o['taskId'], ...(o['tz'] === undefined ? {} : { tz: o['tz'] }) } };
+};
+
+const cardRef = (o: Record<string, unknown>): boolean => isId(o['itemId']) && isInt(o['ordinal'], 0, 98);
+
+const optTz: SaveSphereParser<{ tz?: string }> = (v) => {
+  const o = closed(v, ['tz']);
+  if (o === null || (o['tz'] !== undefined && !isTz(o['tz']))) return bad('Expected { tz? }.');
+  return { ok: true, params: o['tz'] === undefined ? {} : { tz: o['tz'] } };
+};
+
 interface MethodDefinition<M extends SaveSphereAgentMethod> {
   readonly channel: string;
   /** Exact number of arguments the renderer passes: 0, or 1 (one plain object). */
@@ -670,10 +774,11 @@ export const SAVESPHERE_METHODS = {
   'savesphere.items.create': {
     channel: 'dude:savesphere:items:create', arity: 1,
     parse: (v) => {
-      const o = closed(v, ['id', 'title', 'pinned', 'archived', 'tags', 'collectionIds']);
-      if (o === null) return bad('Expected { id?, title?, pinned?, archived?, tags?, collectionIds? }.');
+      const o = closed(v, ['id', 'type', 'title', 'pinned', 'archived', 'tags', 'collectionIds']);
+      if (o === null) return bad('Expected { id?, type?, title?, pinned?, archived?, tags?, collectionIds? }.');
       const params: SaveSphereAgentMethodMap['savesphere.items.create']['params'] = {};
       if (o['id'] !== undefined) { if (!isId(o['id'])) return bad('id is not a valid id.'); params.id = o['id']; }
+      if (o['type'] !== undefined) { if (o['type'] !== 'note' && o['type'] !== 'task') return bad('type is note or task.'); params.type = o['type']; }
       if (o['title'] !== undefined) { if (typeof o['title'] !== 'string' || o['title'].length > TITLE_MAX) return bad('title is too long.'); params.title = o['title']; }
       if (o['pinned'] !== undefined) { if (!isBool(o['pinned'])) return bad('pinned must be a boolean.'); params.pinned = o['pinned']; }
       if (o['archived'] !== undefined) { if (!isBool(o['archived'])) return bad('archived must be a boolean.'); params.archived = o['archived']; }
@@ -752,6 +857,142 @@ export const SAVESPHERE_METHODS = {
     parse: (v) => {
       const o = closed(v, ['opId']);
       return o !== null && typeof o['opId'] === 'string' && o['opId'].length > 0 && o['opId'].length <= 128 ? { ok: true, params: { opId: o['opId'] } } : bad('Expected { opId }.');
+    },
+  },
+  'savesphere.types.list': { channel: 'dude:savesphere:types:list', arity: 1, parse: includeDeletedOnly },
+  'savesphere.properties.defs': {
+    channel: 'dude:savesphere:properties:defs', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['typeId', 'includeDeleted']);
+      if (o === null || !isPropertyId(o['typeId']) || (o['includeDeleted'] !== undefined && !isBool(o['includeDeleted']))) return bad('Expected { typeId, includeDeleted? }.');
+      return { ok: true, params: { typeId: o['typeId'], ...(o['includeDeleted'] === undefined ? {} : { includeDeleted: o['includeDeleted'] }) } };
+    },
+  },
+  'savesphere.properties.list': { channel: 'dude:savesphere:properties:list', arity: 1, parse: itemIdsOnly },
+  'savesphere.properties.set': {
+    channel: 'dude:savesphere:properties:set', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'propertyId', 'value']);
+      if (o === null || !isId(o['itemId']) || !isPropertyId(o['propertyId'])) return bad('Expected { itemId, propertyId, value }.');
+      const value = propertyValueOf(o['value']);
+      return value === undefined ? bad('value must be a text, a number, a boolean or a list of texts.') : { ok: true, params: { itemId: o['itemId'], propertyId: o['propertyId'], value } };
+    },
+  },
+  'savesphere.properties.clear': {
+    channel: 'dude:savesphere:properties:clear', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'propertyId']);
+      return o !== null && isId(o['itemId']) && isPropertyId(o['propertyId']) ? { ok: true, params: { itemId: o['itemId'], propertyId: o['propertyId'] } } : bad('Expected { itemId, propertyId }.');
+    },
+  },
+  'savesphere.tasks.complete': { channel: 'dude:savesphere:tasks:complete', arity: 1, parse: taskTz },
+  'savesphere.tasks.undoComplete': {
+    channel: 'dude:savesphere:tasks:undoComplete', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['taskId', 'completionId']);
+      return o !== null && isId(o['taskId']) && isId(o['completionId']) ? { ok: true, params: { taskId: o['taskId'], completionId: o['completionId'] } } : bad('Expected { taskId, completionId }.');
+    },
+  },
+  'savesphere.tasks.skip': { channel: 'dude:savesphere:tasks:skip', arity: 1, parse: taskTz },
+  'savesphere.tasks.undoSkip': {
+    channel: 'dude:savesphere:tasks:undoSkip', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['taskId']);
+      return o !== null && isId(o['taskId']) ? { ok: true, params: { taskId: o['taskId'] } } : bad('Expected { taskId }.');
+    },
+  },
+  'savesphere.tasks.agenda': {
+    channel: 'dude:savesphere:tasks:agenda', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['tz', 'limit']);
+      if (o === null || (o['tz'] !== undefined && !isTz(o['tz'])) || (o['limit'] !== undefined && !isInt(o['limit'], 1, 500))) return bad('Expected { tz?, limit? } with limit 1 to 500.');
+      return { ok: true, params: { ...(o['tz'] === undefined ? {} : { tz: o['tz'] }), ...(o['limit'] === undefined ? {} : { limit: o['limit'] as number }) } };
+    },
+  },
+  'savesphere.tasks.completions': {
+    channel: 'dude:savesphere:tasks:completions', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['taskId', 'limit']);
+      if (o === null || !isId(o['taskId']) || (o['limit'] !== undefined && !isInt(o['limit'], 1, 1000))) return bad('Expected { taskId, limit? } with limit 1 to 1000.');
+      return { ok: true, params: { taskId: o['taskId'], ...(o['limit'] === undefined ? {} : { limit: o['limit'] as number }) } };
+    },
+  },
+  'savesphere.reminders.create': {
+    channel: 'dude:savesphere:reminders:create', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'at']);
+      return o !== null && isId(o['itemId']) && isInstantText(o['at']) ? { ok: true, params: { itemId: o['itemId'], at: o['at'] } } : bad('Expected { itemId, at } with at a date and time.');
+    },
+  },
+  'savesphere.reminders.update': {
+    channel: 'dude:savesphere:reminders:update', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['id', 'state', 'snoozedUntil']);
+      if (o === null || !isReminderId(o['id']) || typeof o['state'] !== 'string' || !(REMINDER_STATES as readonly string[]).includes(o['state'])) return bad('Expected { id, state, snoozedUntil? }.');
+      if (o['snoozedUntil'] !== undefined && o['snoozedUntil'] !== null && !isInstantText(o['snoozedUntil'])) return bad('snoozedUntil must be a date and time.');
+      return { ok: true, params: { id: o['id'], state: o['state'] as 'pending' | 'fired' | 'snoozed' | 'dismissed', ...(o['snoozedUntil'] === undefined ? {} : { snoozedUntil: o['snoozedUntil'] as string | null }) } };
+    },
+  },
+  'savesphere.reminders.delete': {
+    channel: 'dude:savesphere:reminders:delete', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['id']);
+      return o !== null && isReminderId(o['id']) ? { ok: true, params: { id: o['id'] } } : bad('Expected { id }.');
+    },
+  },
+  'savesphere.reminders.list': {
+    channel: 'dude:savesphere:reminders:list', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'state']);
+      if (o === null || (o['itemId'] !== undefined && !isId(o['itemId'])) || (o['state'] !== undefined && !(REMINDER_STATES as readonly unknown[]).includes(o['state']))) return bad('Expected { itemId?, state? }.');
+      return { ok: true, params: { ...(o['itemId'] === undefined ? {} : { itemId: o['itemId'] as string }), ...(o['state'] === undefined ? {} : { state: o['state'] as 'pending' | 'fired' | 'snoozed' | 'dismissed' }) } };
+    },
+  },
+  'savesphere.reminders.due': { channel: 'dude:savesphere:reminders:due', arity: 0, parse: none },
+  'savesphere.journal.open': {
+    channel: 'dude:savesphere:journal:open', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['period', 'localDate']);
+      return o !== null && (o['period'] === 'day' || o['period'] === 'week') && isLocalDateText(o['localDate']) ? { ok: true, params: { period: o['period'], localDate: o['localDate'] } } : bad('Expected { period: day | week, localDate: YYYY-MM-DD }.');
+    },
+  },
+  'savesphere.journal.entries': {
+    channel: 'dude:savesphere:journal:entries', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['from', 'to']);
+      return o !== null && isLocalDateText(o['from']) && isLocalDateText(o['to']) ? { ok: true, params: { from: o['from'], to: o['to'] } } : bad('Expected { from, to } as YYYY-MM-DD.');
+    },
+  },
+  'savesphere.journal.onThisDay': {
+    channel: 'dude:savesphere:journal:onThisDay', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['today', 'maxYears']);
+      if (o === null || !isLocalDateText(o['today']) || (o['maxYears'] !== undefined && !isInt(o['maxYears'], 0, 100))) return bad('Expected { today, maxYears? }.');
+      return { ok: true, params: { today: o['today'], ...(o['maxYears'] === undefined ? {} : { maxYears: o['maxYears'] as number }) } };
+    },
+  },
+  'savesphere.cards.decks': { channel: 'dude:savesphere:cards:decks', arity: 1, parse: optTz },
+  'savesphere.cards.queue': {
+    channel: 'dude:savesphere:cards:queue', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['deckId', 'limit', 'tz']);
+      if (o === null || (o['deckId'] !== undefined && !isId(o['deckId'])) || (o['limit'] !== undefined && !isInt(o['limit'], 1, 500)) || (o['tz'] !== undefined && !isTz(o['tz']))) return bad('Expected { deckId?, limit?, tz? }.');
+      return { ok: true, params: { ...(o['deckId'] === undefined ? {} : { deckId: o['deckId'] as string }), ...(o['limit'] === undefined ? {} : { limit: o['limit'] as number }), ...(o['tz'] === undefined ? {} : { tz: o['tz'] }) } };
+    },
+  },
+  'savesphere.cards.review': {
+    channel: 'dude:savesphere:cards:review', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'ordinal', 'rating', 'durationMs']);
+      if (o === null || !cardRef(o) || !isInt(o['rating'], 1, 4) || (o['durationMs'] !== undefined && !isInt(o['durationMs'], 0, 3_600_000))) return bad('Expected { itemId, ordinal, rating: 1 to 4, durationMs? }.');
+      return { ok: true, params: { itemId: o['itemId'] as string, ordinal: o['ordinal'] as number, rating: o['rating'] as 1 | 2 | 3 | 4, ...(o['durationMs'] === undefined ? {} : { durationMs: o['durationMs'] as number }) } };
+    },
+  },
+  'savesphere.cards.undoReview': {
+    channel: 'dude:savesphere:cards:undoReview', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'ordinal']);
+      return o !== null && cardRef(o) ? { ok: true, params: { itemId: o['itemId'] as string, ordinal: o['ordinal'] as number } } : bad('Expected { itemId, ordinal }.');
     },
   },
   'savesphere.attachments.read': {

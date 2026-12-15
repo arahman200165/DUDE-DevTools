@@ -5,7 +5,7 @@ import type { SaveSphereReplicaChangeFeed } from './card-change-feed';
 /** An image a card may show as a thumbnail: a raster type the browser decodes in an `<img>`, never SVG (script-capable) and never a document. */
 const THUMB_MEDIA = /^image\/(png|jpeg|gif|webp|avif|bmp)$/i;
 const PDF_MEDIA = /^application\/pdf$/i;
-const TYPES: ReadonlySet<string> = new Set<CardTypeKey>(['note', 'file', 'bookmark', 'canvas']);
+const TYPES: ReadonlySet<string> = new Set<CardTypeKey>(['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event']);
 
 export interface PortCardPreviewSourceOptions {
   readonly port: SaveSpherePort;

@@ -453,6 +453,35 @@ export interface DesktopSaveSphereBridge {
   evaluateView?(params: SaveSphereParams<'savesphere.views.evaluate'>): SaveSphereCall<'savesphere.views.evaluate'>;
   evaluateSavedSearch?(params: SaveSphereParams<'savesphere.savedSearches.evaluate'>): SaveSphereCall<'savesphere.savedSearches.evaluate'>;
   evaluateQuery?(params: SaveSphereParams<'savesphere.query.evaluate'>): SaveSphereCall<'savesphere.query.evaluate'>;
+  /**
+   * Structure on this device (32-SS5, Milestone 1021, PD-247 to PD-250): property edits, task completion and skip, reminders, the journal and flashcard reviews are written locally with their outbox operation in one
+   * transaction, and the reads mirror the Hub's routes over the local rows (decks and queue without card sides: the renderer reads the item's document). Refusals are closed codes (`invalid-value`, `unknown-property`,
+   * `computed-property`, `already-finished`, `not-recurring`, `series-over`, `invalid-time`, `unchanged`, `derived`, `invalid-date`, `nothing-to-undo`, `not-synced`, `not-found`).
+   * Optional ONLY so a renderer fake built before Milestone 1021 still compiles; the real preload always provides every one.
+   */
+  listItemTypes?(params?: SaveSphereParams<'savesphere.types.list'>): SaveSphereCall<'savesphere.types.list'>;
+  listPropertyDefs?(params: SaveSphereParams<'savesphere.properties.defs'>): SaveSphereCall<'savesphere.properties.defs'>;
+  listItemProperties?(params: SaveSphereParams<'savesphere.properties.list'>): SaveSphereCall<'savesphere.properties.list'>;
+  setProperty?(params: SaveSphereParams<'savesphere.properties.set'>): SaveSphereCall<'savesphere.properties.set'>;
+  clearProperty?(params: SaveSphereParams<'savesphere.properties.clear'>): SaveSphereCall<'savesphere.properties.clear'>;
+  completeTask?(params: SaveSphereParams<'savesphere.tasks.complete'>): SaveSphereCall<'savesphere.tasks.complete'>;
+  undoCompleteTask?(params: SaveSphereParams<'savesphere.tasks.undoComplete'>): SaveSphereCall<'savesphere.tasks.undoComplete'>;
+  skipTask?(params: SaveSphereParams<'savesphere.tasks.skip'>): SaveSphereCall<'savesphere.tasks.skip'>;
+  undoSkipTask?(params: SaveSphereParams<'savesphere.tasks.undoSkip'>): SaveSphereCall<'savesphere.tasks.undoSkip'>;
+  taskAgenda?(params?: SaveSphereParams<'savesphere.tasks.agenda'>): SaveSphereCall<'savesphere.tasks.agenda'>;
+  listTaskCompletions?(params: SaveSphereParams<'savesphere.tasks.completions'>): SaveSphereCall<'savesphere.tasks.completions'>;
+  createReminder?(params: SaveSphereParams<'savesphere.reminders.create'>): SaveSphereCall<'savesphere.reminders.create'>;
+  updateReminder?(params: SaveSphereParams<'savesphere.reminders.update'>): SaveSphereCall<'savesphere.reminders.update'>;
+  deleteReminder?(params: SaveSphereParams<'savesphere.reminders.delete'>): SaveSphereCall<'savesphere.reminders.delete'>;
+  listReminders?(params?: SaveSphereParams<'savesphere.reminders.list'>): SaveSphereCall<'savesphere.reminders.list'>;
+  dueReminders?(): SaveSphereCall<'savesphere.reminders.due'>;
+  openJournal?(params: SaveSphereParams<'savesphere.journal.open'>): SaveSphereCall<'savesphere.journal.open'>;
+  listJournalEntries?(params: SaveSphereParams<'savesphere.journal.entries'>): SaveSphereCall<'savesphere.journal.entries'>;
+  journalOnThisDay?(params: SaveSphereParams<'savesphere.journal.onThisDay'>): SaveSphereCall<'savesphere.journal.onThisDay'>;
+  listDecks?(params?: SaveSphereParams<'savesphere.cards.decks'>): SaveSphereCall<'savesphere.cards.decks'>;
+  cardQueue?(params?: SaveSphereParams<'savesphere.cards.queue'>): SaveSphereCall<'savesphere.cards.queue'>;
+  reviewCard?(params: SaveSphereParams<'savesphere.cards.review'>): SaveSphereCall<'savesphere.cards.review'>;
+  undoCardReview?(params: SaveSphereParams<'savesphere.cards.undoReview'>): SaveSphereCall<'savesphere.cards.undoReview'>;
   listLinks(params: SaveSphereParams<'savesphere.links.list'>): SaveSphereCall<'savesphere.links.list'>;
   listBacklinks(params: SaveSphereParams<'savesphere.backlinks.list'>): SaveSphereCall<'savesphere.backlinks.list'>;
   listAttachments(params: SaveSphereParams<'savesphere.attachments.list'>): SaveSphereCall<'savesphere.attachments.list'>;

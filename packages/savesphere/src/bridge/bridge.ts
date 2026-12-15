@@ -186,7 +186,8 @@ export type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number];
  */
 export const BRIDGE_CARD_STATES = ['ready', 'trashed', 'tombstone', 'unavailable'] as const;
 export type BridgeCardState = (typeof BRIDGE_CARD_STATES)[number];
-export const BRIDGE_CARD_TYPES = ['note', 'file', 'bookmark', 'canvas'] as const;
+/** The nine item base kinds a card can show (Milestone 1021 added the five 32-SS5 kinds, which cards had read as notes). The vault types are never a card type. */
+export const BRIDGE_CARD_TYPES = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event'] as const;
 export type BridgeCardType = (typeof BRIDGE_CARD_TYPES)[number];
 export const BRIDGE_CARD_THUMB_KINDS = ['image', 'pdf-page'] as const;
 export type BridgeCardThumbKind = (typeof BRIDGE_CARD_THUMB_KINDS)[number];

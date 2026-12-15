@@ -2,11 +2,13 @@ import type { SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, Sa
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
 import { boundReplicaPassages, docKindOfId, isItemBaseKind, noteBodyDocId, normalizeTagName, passageAnchor } from '@dude-devtools/savesphere';
 import type { ReplicaContext } from './replica-context.js';
-import { hasLiveOps, hasNoteBody, itemRow, isoNow } from './replica-context.js';
+import { hasLiveItemOps, hasNoteBody, itemRow, isoNow } from './replica-context.js';
 import { removeOrphanBlobs } from './replica-blobs.js';
 import { encodeBase } from './replica-base.js';
 import { applyStructure, emptyStructureChanges, noteStructureEntry, onCollectionRemoved, onItemRemoved, structureRefs } from './replica-structure.js';
 import type { StructureChanges } from './replica-structure.js';
+import { applyLogs, emptyLogChanges, logRefs, noteLogEntry, onItemRemovedLogs } from './replica-structure-store.js';
+import type { LogChanges } from './replica-structure-store.js';
 import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEntry } from './replica-types.js';
 
 /**
@@ -24,6 +26,7 @@ import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEnt
  * replica does not hold is dropped. A purge removes them with the item.
  * The 32-SS5 structure kinds (Milestone 1006: `item-type`, `property-def`, `view`, `saved-search`, and the field-level `item-property` keyed `<itemId>:<propertyId>`) are collapsed the same way and applied by `replica-structure.ts`
  * (upsert or tombstone, never regressing a newer revision, ignoring what is malformed or unknown). An item row carries `typeId` (PD-243).
+ * The log kinds (Milestone 1021: `task-completion`, `reminder`, `card-review`, `card-state`) are collapsed the same way and applied by `replica-structure-store.ts` (unions, last-writer-wins, and the card state recomputed by replay).
  * `doc` rows only raise the document's remote sequence (the driver pulls the updates). Their entity id is the ITEM id for a note body (the stable alias, PD-218) and the `doc_id` itself
  * (it contains a colon) for every other kind; both are keyed here by `doc_id`. A `pdf-annotations` row for an attachment this replica does not hold yet is kept ownerless (`item_id` NULL)
  * and resolved by the document plan once the attachment arrives. Tombstones remove the entity; an item tombstone (a purge) removes
@@ -46,6 +49,7 @@ interface Collapsed {
   passageDeletes: Set<string>;
   docs: Map<string, number>;
   structure: StructureChanges;
+  logs: LogChanges;
   fresh: number;
 }
 
@@ -54,7 +58,7 @@ const leftOf = (entityId: string): string => entityId.split(':')[0] ?? entityId;
 function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collapsed {
   const out: Collapsed = {
     items: new Set(), itemDeletes: new Set(), collections: new Set(), collectionDeletes: new Set(), tags: new Set(), tagDeletes: new Set(),
-    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), structure: emptyStructureChanges(), fresh: 0,
+    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), structure: emptyStructureChanges(), logs: emptyLogChanges(), fresh: 0,
   };
   const set = (kind: 'items' | 'collections' | 'tags' | 'links' | 'attachments', id: string, op: 'upsert' | 'delete'): void => {
     const live = out[kind];
@@ -80,6 +84,7 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
         break;
       }
       case 'item-type': case 'property-def': case 'view': case 'saved-search': case 'item-property': noteStructureEntry(out.structure, entry.entityKind, entry.entityId, entry.op); break;
+      case 'task-completion': case 'reminder': case 'card-review': case 'card-state': noteLogEntry(out.logs, entry.entityKind, entry.entityId, entry.op); break;
       case 'doc': {
         if (entry.op !== 'upsert') break;
         const docId = entry.entityId.includes(':') ? entry.entityId : noteBodyDocId(entry.entityId);
@@ -103,6 +108,7 @@ export function feedRefs(entries: readonly ReplicaFeedEntry[], cursor: number): 
     ...[...c.bookmarks].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'bookmark' as const, id })),
     ...[...c.passages].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'passages' as const, id })),
     ...structureRefs(c.structure, c.itemDeletes),
+    ...logRefs(c.logs, c.itemDeletes),
   ];
 }
 
@@ -119,6 +125,7 @@ export function removeItem(ctx: ReplicaContext, itemId: string): string[] {
   db.prepare('DELETE FROM passages WHERE item_id = ?').run(itemId);
   for (const table of ['docs', 'doc_updates', 'doc_pending', 'item_collections', 'item_tags', 'attachments', 'bookmarks']) db.prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(itemId);
   onItemRemoved(db, itemId);
+  onItemRemovedLogs(db, itemId);
   db.prepare('DELETE FROM links WHERE from_item_id = ?').run(itemId);
   db.prepare('UPDATE links SET to_item_id = NULL, to_block_id = NULL WHERE to_item_id = ?').run(itemId);
   db.prepare("UPDATE outbox_ops SET state = 'rejected', reason = 'not-found', message = 'The item was removed on the Hub.', updated_at = ? WHERE item_id = ? AND state IN ('pending', 'inflight')").run(isoNow(ctx), itemId);
@@ -153,7 +160,7 @@ function upsertItem(ctx: ReplicaContext, item: SaveSphereItem): boolean {
   // Only a `note` carries an owner type (the table's CHECK); anything else is the built-in type of its base kind.
   const typeId = item.type === 'note' ? item.typeId ?? null : null;
   const existing = itemRow(db, item.id);
-  const local = existing !== undefined && (existing.sync_state !== 'synced' || hasLiveOps(db, item.id));
+  const local = existing !== undefined && (existing.sync_state !== 'synced' || hasLiveItemOps(db, item.id));
   if (existing === undefined) {
     db.prepare(
       `INSERT INTO items(item_id, type, type_id, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state,
@@ -204,10 +211,10 @@ function replaceFedPassages(ctx: ReplicaContext, itemId: string, fed: SaveSphere
 
 function upsertCollection(ctx: ReplicaContext, c: SaveSphereCollection): void {
   ctx.db.prepare(
-    `INSERT INTO collections(collection_id, kind, name, parent_id, sort, revision, created_at, updated_at, trashed_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO collections(collection_id, kind, name, parent_id, sort, revision, created_at, updated_at, trashed_at, is_deck) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(collection_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, parent_id = excluded.parent_id, sort = excluded.sort,
-       revision = excluded.revision, updated_at = excluded.updated_at, trashed_at = excluded.trashed_at`,
-  ).run(c.id, c.kind, c.name, c.parentId, c.sort, c.revision, c.createdAt, c.updatedAt, c.trashedAt);
+       revision = excluded.revision, updated_at = excluded.updated_at, trashed_at = excluded.trashed_at, is_deck = excluded.is_deck`,
+  ).run(c.id, c.kind, c.name, c.parentId, c.sort, c.revision, c.createdAt, c.updatedAt, c.trashedAt, c.deck === true ? 1 : 0);
 }
 
 function upsertTag(ctx: ReplicaContext, t: SaveSphereTag): void {
@@ -313,6 +320,10 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
     const structure = applyStructure(ctx, c.structure, entities);
     tombstones += structure.tombstones;
     for (const id of structure.itemIds) itemIds.add(id);
+    // The completion log, reminders and flashcards (Milestone 1021): also after the items.
+    const logs = applyLogs(ctx, c.logs, entities);
+    tombstones += logs.tombstones;
+    for (const id of logs.itemIds) itemIds.add(id);
 
     for (const [docId, revision] of c.docs) {
       const kind = docKindOfId(docId);

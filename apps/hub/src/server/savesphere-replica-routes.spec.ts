@@ -479,6 +479,32 @@ describe('metadata operations', () => {
     expect(fixed.json.results[0].status).toBe('applied');
   });
 
+  it('applies the structure operations of Milestone 1021 over the wire: a property, a task completion, the journal under the state\'s owner key, and a card review refused for an unknown card', async () => {
+    const dev = await confirmed();
+    const state = (await dev.call('POST', `${R}/enable`, {})).json;
+    expect(Value.Check(SaveSphereReplicaState, state)).toBe(true);
+    expect(typeof state.ownerKey).toBe('string');
+    const task = await ownerOk('POST', `${B}/items`, { type: 'task', title: 'Pay rent' }, 201);
+    const res = await dev.call('POST', `${R}/ops`, { ops: [
+      op('s1', { type: 'property.set', itemId: task.id, propertyId: 'builtin:task:priority', value: 'high', baseRevision: 0, base: null }),
+      op('s2', { type: 'task.complete', taskId: task.id, id: 'c-wire-1', at: T, satisfiedDue: null }),
+      op('s3', { type: 'journal.open', period: 'day', localDate: '2026-12-14' }),
+      op('s4', { type: 'card.review', itemId: newId(), ordinal: 0, rating: 3, id: 'rev-wire', at: '2020-01-01T00:00:00.000Z', durationMs: 1000 }),
+      op('s5', { type: 'property.set', itemId: task.id, propertyId: 'builtin:task:priority', value: 'urgent', baseRevision: 1, base: 'high' }),
+    ] });
+    expect(res.status, res.raw.body).toBe(200);
+    expect(Value.Check(SaveSphereReplicaOpsResponse, res.json)).toBe(true);
+    expect(res.json.results.map((r: any) => [r.opId, r.status, r.reason ?? null])).toEqual([['s1', 'applied', null], ['s2', 'applied', null], ['s3', 'applied', null], ['s4', 'rejected', 'not-found'], ['s5', 'rejected', 'invalid-value']]);
+    expect(res.json.results[0].outcome).toMatchObject({ type: 'property.set', status: 'applied', property: { propertyId: 'builtin:task:priority', value: 'high' } });
+    expect(res.json.results[1].outcome).toMatchObject({ type: 'task.complete', completionId: 'c-wire-1', task: { status: 'done' } });
+    expect(res.json.results[2].outcome).toMatchObject({ type: 'journal.open', created: true, itemId: expect.any(String) });
+    expect(count("SELECT COUNT(*) AS n FROM task_completions WHERE id = 'c-wire-1'")).toBe(1);
+    expect(rows('SELECT op_id FROM applied_ops WHERE device_id = ? ORDER BY op_id', dev.id)).toEqual([{ op_id: 's1' }, { op_id: 's2' }, { op_id: 's3' }]);
+    // The entry id is derived from the owner key the state hands out, which is how an offline replica reaches the same id.
+    const { journalItemId } = await import('@dude-devtools/savesphere');
+    expect(res.json.results[2].outcome.itemId).toBe(journalItemId({ ownerKey: state.ownerKey, period: 'day', localDate: '2026-12-14' }));
+  });
+
   it('merges a stale edit field by field and reports the conflict copy when the union cannot settle (PD-159)', async () => {
     const dev = await confirmed();
     const base = names('t', 30);
@@ -738,8 +764,8 @@ describe('entity bodies', () => {
     expect(res.json.missing).toHaveLength(9);
     expect(JSON.stringify(res.json)).not.toMatch(/Secret|secure-note|credential|id-record/);
     expect(res.json.items.every((i: any) => i.type === 'note' || i.type === 'file')).toBe(true);
-    // The replica row types are only ever note, file, bookmark or canvas (an earlier test in this file seeds a canvas), so a vault-typed row has nowhere to come from.
-    expect(rows<{ type: string }>('SELECT DISTINCT type FROM items').every((r) => ['note', 'file', 'bookmark', 'canvas'].includes(r.type))).toBe(true);
+    // The replica row types are only ever note, file, bookmark canvas (an earlier test in this file seeds a canvas), or a note-like kind the structure operations create (a task, a journal entry), so a vault-typed row has nowhere to come from.
+    expect(rows<{ type: string }>('SELECT DISTINCT type FROM items').every((r) => ['note', 'file', 'bookmark', 'canvas', 'task', 'journal'].includes(r.type))).toBe(true);
   });
 
   it('serves task-completion rows from the Hub (Milestone 1015): a live row in the contract shape, a withdrawn, a foreign and an unknown id as missing, and the key only when asked', async () => {
@@ -1156,6 +1182,7 @@ describe('mirrors that must not drift', () => {
     expect([...SYNC_WIRE_CATEGORY_IDS].sort()).toEqual([...SYNC_CATEGORY_IDS].sort());
     expect(SAVESPHERE_REPLICA_BUDGET_LIMITS).toEqual(BUDGET_LIMITS);
     expect(SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES).toEqual(DEFAULT_BUDGET_BYTES);
-    expect([...SAVESPHERE_REPLICA_REJECT_REASONS].sort()).toEqual(Object.keys(SERVICE_FAILURES).sort());
+    // The metadata operations' reasons are the service failures; the structure operations (Milestone 1021) add four closed reasons of their own.
+    expect([...SAVESPHERE_REPLICA_REJECT_REASONS].sort()).toEqual([...Object.keys(SERVICE_FAILURES), 'invalid-value', 'unknown-property', 'computed-property', 'stale-plan'].sort());
   });
 });

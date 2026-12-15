@@ -72,6 +72,8 @@ export class SaveSphereStore {
   readonly canMarkReviewed = this.port.capabilities.markReviewed;
   /** Whether the personal vault is offered (Hub web only; the vault itself is `SaveSphereVaultStore` and never shares state with this store). */
   readonly canOpenVault = this.port.capabilities.vault;
+  /** The Agenda, Journal, Review and Reminders entries (Milestone 1021): Hub web, and a desktop whose replica answers the structure methods. */
+  readonly canUseStructure = this.port.capabilities.structure === true;
 
   /**
    * True while what the lists show is the opt-in cached copy (Milestone 875, chunk B; PD-172): the Hub did not answer, so the page says so, is read-only

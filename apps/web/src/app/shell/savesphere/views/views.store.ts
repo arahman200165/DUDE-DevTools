@@ -72,6 +72,8 @@ export class SaveSphereViewsStore {
   private readonly itemProps = inject(SaveSphereItemPropertiesStore);
 
   readonly available = this.port.available;
+  /** Saving, renaming, ordering and deleting views (a desktop replica opens them read only, Milestone 1021). */
+  readonly canEdit = this.port.editable !== false;
 
   private readonly viewsState = signal<readonly SaveSphereView[]>([]);
   private readonly viewsStatusState = signal<LoadStatus>('idle');

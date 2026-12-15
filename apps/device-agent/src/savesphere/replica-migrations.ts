@@ -584,4 +584,96 @@ WHEN (SELECT kind FROM property_defs WHERE id = new.property_id) IN ('formula', 
 END;
 `,
   },
+  {
+    version: 6,
+    name: 'replica-structure-logs',
+    // A build that only knows version 5 would ignore the task, reminder and card rows the Hub now feeds and could not hold a local completion, reminder edit or card review: it must not open this database.
+    minReaderVersion: 6,
+    sql: `
+-- Tasks, reminders and flashcards on the replica (32-SS5, Milestone 1021, PD-247 to PD-250): the replica of the Hub's savesphere.db migrations 0031 to 0033 (same names and CHECKs where a replica can hold the column, no
+-- foreign keys: the replica declares none, and the feed applies each entity as the Hub holds it NOW), plus the LOCAL columns an optimistic edit needs until the Hub answers. Nothing is stored that the log does not derive:
+-- card_state is recomputed here by deterministic replay of card_reviews (replayCardState), never merged.
+ALTER TABLE replica_state ADD COLUMN owner_key TEXT CHECK (owner_key IS NULL OR length(owner_key) BETWEEN 1 AND 256);
+-- The Hub's flashcard deck flag (migration 0033), fed with the collection: a deck is a live collection with the flag, never a guess from the cards it holds.
+ALTER TABLE collections ADD COLUMN is_deck INTEGER NOT NULL DEFAULT 0 CHECK (is_deck IN (0, 1));
+
+-- The append-only completion log, a UNION by id. local = 1: made on this device and not yet acknowledged; withdrawn = 1: an undo is pending (the row is hidden and removed when the Hub acknowledges it); prior_json is the
+-- task's status, due and completed_at before a LOCAL completion (what its undo restores).
+CREATE TABLE task_completions (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 128),
+  task_id TEXT NOT NULL,
+  completed_at TEXT NOT NULL CHECK (length(completed_at) BETWEEN 10 AND 40),
+  satisfied_due TEXT CHECK (satisfied_due IS NULL OR length(satisfied_due) BETWEEN 10 AND 40),
+  local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1)),
+  withdrawn INTEGER NOT NULL DEFAULT 0 CHECK (withdrawn IN (0, 1)),
+  prior_json TEXT CHECK (prior_json IS NULL OR json_valid(prior_json))
+) STRICT;
+CREATE INDEX task_completions_task ON task_completions (task_id, completed_at);
+
+-- Reminders, merged last-writer-wins (mergeReminder). local = 1: an unacknowledged local create or edit; withdrawn = 1: a local delete is pending; prior_json is the row before the first unacknowledged edit.
+CREATE TABLE reminders (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 128),
+  item_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('due', 'before', 'custom')),
+  at TEXT NOT NULL CHECK (length(at) BETWEEN 10 AND 40),
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'fired', 'snoozed', 'dismissed')),
+  snoozed_until TEXT CHECK (snoozed_until IS NULL OR length(snoozed_until) BETWEEN 10 AND 40),
+  updated_at TEXT NOT NULL,
+  local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1)),
+  withdrawn INTEGER NOT NULL DEFAULT 0 CHECK (withdrawn IN (0, 1)),
+  prior_json TEXT CHECK (prior_json IS NULL OR json_valid(prior_json))
+) STRICT;
+CREATE INDEX reminders_item ON reminders (item_id);
+CREATE INDEX reminders_state_at ON reminders (state, at);
+
+-- One card's derived scheduling state. The Hub's row gives the card its existence, kind and key; the scheduling columns are recomputed from card_reviews.
+CREATE TABLE card_state (
+  item_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL CHECK (ordinal BETWEEN 0 AND 98),
+  card_key TEXT CHECK (card_key IS NULL OR length(card_key) BETWEEN 1 AND 64),
+  kind TEXT NOT NULL CHECK (kind IN ('basic', 'reversed', 'cloze')),
+  due TEXT NOT NULL CHECK (length(due) BETWEEN 10 AND 40),
+  stability REAL NOT NULL DEFAULT 0 CHECK (stability >= 0),
+  difficulty REAL NOT NULL DEFAULT 0 CHECK (difficulty >= 0),
+  elapsed_days INTEGER NOT NULL DEFAULT 0 CHECK (elapsed_days >= 0),
+  scheduled_days INTEGER NOT NULL DEFAULT 0 CHECK (scheduled_days >= 0),
+  learning_step INTEGER NOT NULL DEFAULT 0 CHECK (learning_step >= 0),
+  reps INTEGER NOT NULL DEFAULT 0 CHECK (reps >= 0),
+  lapses INTEGER NOT NULL DEFAULT 0 CHECK (lapses >= 0),
+  state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new', 'learning', 'review', 'relearning')),
+  last_review TEXT CHECK (last_review IS NULL OR length(last_review) BETWEEN 10 AND 40),
+  updated_at TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+  PRIMARY KEY (item_id, ordinal)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX card_state_due ON card_state (state, due);
+
+-- The append-only review log (the Hub's card_reviews), a UNION by id; an undo is a compensating row, never a delete. local = 1: made here and not yet acknowledged.
+CREATE TABLE card_reviews (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),
+  item_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL CHECK (ordinal BETWEEN 0 AND 98),
+  kind TEXT NOT NULL DEFAULT 'review' CHECK (kind IN ('review', 'undo')),
+  rating INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 4),
+  reviewed_at TEXT NOT NULL CHECK (length(reviewed_at) BETWEEN 10 AND 40),
+  duration_ms INTEGER NOT NULL DEFAULT 0 CHECK (duration_ms BETWEEN 0 AND 86400000),
+  state_before TEXT CHECK (state_before IS NULL OR json_valid(state_before)),
+  target_id TEXT CHECK (target_id IS NULL OR (length(target_id) BETWEEN 1 AND 64 AND target_id NOT GLOB '*[^A-Za-z0-9_-]*')),
+  local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1)),
+  CHECK ((kind = 'review' AND rating IS NOT NULL AND target_id IS NULL) OR (kind = 'undo' AND rating IS NULL AND target_id IS NOT NULL AND state_before IS NULL))
+) STRICT;
+CREATE INDEX card_reviews_card ON card_reviews (item_id, ordinal, reviewed_at);
+CREATE INDEX card_reviews_time ON card_reviews (reviewed_at);
+
+-- The Hub-confirmed value (and its revision) of a property an unacknowledged local edit changed: what the edit was based on and what a refusal restores. A feed row for such a property updates this row, never the
+-- optimistic value; base_json NULL means the Hub holds no value.
+CREATE TABLE property_pending (
+  item_id TEXT NOT NULL,
+  property_id TEXT NOT NULL,
+  base_json TEXT CHECK (base_json IS NULL OR json_valid(base_json)),
+  base_revision INTEGER NOT NULL DEFAULT 0 CHECK (base_revision >= 0),
+  PRIMARY KEY (item_id, property_id)
+) STRICT, WITHOUT ROWID;
+`,
+  },
 ];

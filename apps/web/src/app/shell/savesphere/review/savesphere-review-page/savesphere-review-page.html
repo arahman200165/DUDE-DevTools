@@ -49,8 +49,10 @@
                 </div>
                 <div class="flex items-center gap-2">
                   <a [routerLink]="['/savesphere/review', row.deck.id]" class="dude-chip dude-chip-on" data-testid="savesphere-review-start" [attr.aria-label]="'Review ' + row.deck.name + ', ' + row.deck.queue + ' cards today'">Review ({{ row.deck.queue }})</a>
+                  @if (store.canManage) {
                   <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-export" [attr.aria-expanded]="exportFor() === row.deck.id" (click)="toggleExport(row.deck.id)">Export deck…</button>
                   <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-review-reset" [attr.aria-expanded]="resetFor() === row.deck.id" (click)="toggleReset(row.deck.id)">Reset scheduling…</button>
+                  }
                 </div>
               </div>
               @if (exportFor() === row.deck.id) {
@@ -80,6 +82,9 @@
         </ul>
       }
 
+      @if (!store.canManage) {
+        <p class="mt-3 text-ui-xs text-text-muted" data-testid="savesphere-review-manage-needs-hub">{{ manageNeedsHub }}</p>
+      } @else {
       <form class="mt-3 flex flex-wrap items-end gap-2" aria-label="Daily limits" data-testid="savesphere-review-settings" (submit)="$event.preventDefault(); saveSettings()">
         <label class="flex flex-col text-ui-xs text-text-muted">New cards per day<input type="number" min="0" max="1000" class="dude-input w-24" [value]="newDraft()" data-testid="savesphere-review-new-per-day" (input)="newDraft.set(value($event))" /></label>
         <label class="flex flex-col text-ui-xs text-text-muted">Reviews per day<input type="number" min="0" max="9999" class="dude-input w-24" [value]="reviewsDraft()" data-testid="savesphere-review-reviews-per-day" (input)="reviewsDraft.set(value($event))" /></label>
@@ -88,6 +93,7 @@
           <span class="text-ui-xs" [class]="message.ok ? 'text-text-muted' : 'text-error'" role="status" data-testid="savesphere-review-settings-message">{{ message.text }}</span>
         }
       </form>
+      }
     } @else {
       <!-- A session -->
       @if (store.status() === 'loading') {

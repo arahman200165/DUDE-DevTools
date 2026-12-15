@@ -8,7 +8,7 @@ import type {
  * reaches the eager bundle (PD-262). Only Hub web answers; every other host rejects with a `SaveSphereError` of kind `unavailable`. Every method rejects with a `SaveSphereError`, never a raw client error.
  */
 export interface SaveSphereItemPropertiesPort {
-  readonly kind: 'hub-web' | 'unavailable';
+  readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
   /** The stored values of the item's type, and the read-only `source_meta` block. A formula or rollup is not here: it is computed where it is read (PD-245). */
   getItemProperties(itemId: string): Promise<SaveSphereItemPropertiesResponse>;

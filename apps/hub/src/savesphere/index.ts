@@ -30,6 +30,7 @@ export * from './inbox-service.js';
 export * from './items-service.js';
 export * from './links-service.js';
 export * from './metadata-ops.js';
+export * from './structure-ops.js';
 export * from './search-service.js';
 export * from './structure/index.js';
 export * from './tags-service.js';
@@ -61,13 +62,14 @@ export function createNotesServices(options: SaveSphereContextOptions): NotesSer
   const collections = createCollectionsService(ctx);
   const tags = createTagsService(ctx);
   const links = createLinksService(ctx);
+  const structure = createStructureServices(ctx, { items, collections, tasks: { advanceDue: recurrenceAdvanceDue } });
   return {
     ctx, items, collections, tags, links,
     inbox: createInboxService(ctx, { items, collections, tags }),
     attachments: createAttachmentsService(ctx, { items }),
     search: createSearchService(ctx, { items }),
-    ops: createMetadataOpApplier(ctx, { items, collections, tags, links }),
-    structure: createStructureServices(ctx, { items, collections, tasks: { advanceDue: recurrenceAdvanceDue } }),
+    ops: createMetadataOpApplier(ctx, { items, collections, tags, links, structure }),
+    structure,
     graph: createGraphService(ctx),
     bindDocs: (bound) => { docs = bound; },
   };

@@ -20,6 +20,7 @@ import { SaveSphereSearchResults } from '../savesphere-search-results/savesphere
 import { SaveSphereUploadList } from '../savesphere-upload-list/savesphere-upload-list';
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereTagsPanel } from '../savesphere-tags-panel/savesphere-tags-panel';
+import { SaveSphereStructureStore } from '../types/structure.store';
 import { SaveSphereTypePicker } from '../types/savesphere-type-picker/savesphere-type-picker';
 import { SaveSphereTypesPage } from '../types/savesphere-types-page/savesphere-types-page';
 import { SaveSphereSaveSearch } from '../searches/savesphere-save-search/savesphere-save-search';
@@ -48,6 +49,8 @@ export class SaveSphereList {
   protected readonly searches = inject(SaveSphereSearchesStore);
   /** Capture (the box and the drop zone) exists on Hub web only (`capabilities.inbox`). */
   protected readonly canCapture = inject(SaveSphereCaptureStore).available;
+  /** Types are defined on the Hub: a desktop replica holds them read only, so the Types page is not offered there (Milestone 1021). */
+  protected readonly structure = inject(SaveSphereStructureStore);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
 

@@ -15,7 +15,7 @@ export class SaveSphereReviewCommandSource implements CommandSource {
   private readonly router = inject(Router);
 
   commands(): readonly PaletteCommand[] {
-    if (!this.port.available || !this.port.capabilities.inbox) return [];
+    if (!this.port.available || this.port.capabilities.structure !== true) return [];
     const commands: PaletteCommand[] = [];
     const itemId = openItemOf(this.router.url);
     if (itemId !== null) {

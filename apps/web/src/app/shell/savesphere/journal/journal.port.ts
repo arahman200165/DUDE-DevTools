@@ -4,11 +4,11 @@ import type { JournalPeriod } from '@dude-devtools/savesphere';
 /**
  * The journal port (32-SS5, Milestone 1017; PD-249): open or create the entry of a day or an ISO week, list the entries of a date range (the calendar's dots) and the day entries of prior years on today's month and
  * day, over the typed `saveSphereOpenJournalEntry` family of api-client methods with the credential taken out (the owner cookie plus CSRF on Hub web). A sibling of `SAVESPHERE_REMINDERS_PORT`, kept under
- * `/savesphere`'s lazy `journal/` folder so nothing here reaches the eager bundle (PD-262). Only Hub web answers: every other host rejects with a `SaveSphereError` of kind `unavailable`. Every method rejects with a
+ * `/savesphere`'s lazy `journal/` folder so nothing here reaches the eager bundle (PD-262). Hub web answers live and a desktop answers from its replica (`desktop-journal.adapter.ts`); every other host rejects with a `SaveSphereError` of kind `unavailable`. Every method rejects with a
  * `SaveSphereError`. Only dates and an item id travel: no title or content.
  */
 export interface SaveSphereJournalPort {
-  readonly kind: 'hub-web' | 'unavailable';
+  readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
   /** The entry of the day (or of the ISO week holding `localDate`); the Hub creates it, or restores it from the trash, when it is missing. Idempotent: the entry id is deterministic. */
   open(period: JournalPeriod, localDate: string): Promise<SaveSphereJournalOpenResponse>;

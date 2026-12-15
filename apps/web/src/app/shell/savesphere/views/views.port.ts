@@ -9,8 +9,10 @@ import type {
  * a refused query rejects with a `QueryRefusedError` that carries the closed issues.
  */
 export interface SaveSphereViewsPort {
-  readonly kind: 'hub-web' | 'unavailable';
+  readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
+  /** Whether views can be saved, renamed, ordered and deleted here (Hub web: yes; a desktop replica opens them read only, Milestone 1021). Absent means true. */
+  readonly editable?: boolean;
   listViews(): Promise<SaveSphereViewsResponse>;
   createView(body: SaveSphereViewCreateRequest): Promise<SaveSphereView>;
   updateView(id: string, body: SaveSphereViewUpdateRequest): Promise<SaveSphereView>;

@@ -19,6 +19,8 @@ import { readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
 import { loadReplicaPassages } from '../../savesphere/replica-passages.js';
 import { loadReminders, loadStructureEntities, loadTaskCompletions } from '../../savesphere/structure/replica-entities.js';
 import { loadCardReviews, loadCardStates } from '../../savesphere/srs/replica-cards.js';
+import { cardsServiceOf } from '../../savesphere/srs/index.js';
+import { getOwner } from '../../auth/owner.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import { docRefOf } from '../../savesphere/docs/doc-store.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
@@ -130,7 +132,9 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
     return undefined;
   };
 
-  const stateBody = (deviceId: string, view: ReplicaView): SaveSphereReplicaState => ({ ...view, platform: platformOf(deviceId) });
+  /** The owner id is the key of the deterministic journal entry ids (Milestone 1021): a replica needs it to open an entry offline. */
+  const ownerKeyOf = (): string | undefined => getOwner(db)?.ownerId;
+  const stateBody = (deviceId: string, view: ReplicaView): SaveSphereReplicaState => ({ ...view, platform: platformOf(deviceId), ...(ownerKeyOf() === undefined ? {} : { ownerKey: ownerKeyOf()! }) });
   const idleState = (deviceId: string): SaveSphereReplicaState => {
     const platform = platformOf(deviceId);
     return { enabled: false, confirmed: false, confirmedAt: null, platform, budgetBytes: SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES[platform], usedBytes: 0, lastSeq: 0, lastSyncedAt: null, headSeq: 0 };
@@ -242,10 +246,13 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
       const deviceId = request.device!.deviceId;
       const results: SaveSphereReplicaOpResult[] = [];
+      // What the structure operations need beyond the notes services (Milestone 1021): the owner key of the journal ids and the flashcard service (it needs the document store).
+      const docs = options.docs();
+      const context = { ...(ownerKeyOf() === undefined ? {} : { ownerKey: ownerKeyOf()! }), ...(docs === undefined ? {} : { cards: cardsServiceOf(notes, docs) }) };
       // Each operation is its own transaction (`applyOnce`): a refused one writes nothing and never rolls back the others.
       for (const envelope of request.body.ops) {
         try {
-          const outcome = notes.ops.apply(deviceId, envelope as unknown as MetadataOpEnvelope);
+          const outcome = notes.ops.apply(deviceId, envelope as unknown as MetadataOpEnvelope, context);
           results.push(outcome.replayed
             ? { opId: envelope.opId, status: 'duplicate', appliedSeq: outcome.appliedSeq }
             : { opId: envelope.opId, status: 'applied', appliedSeq: outcome.appliedSeq, outcome: outcome.value });

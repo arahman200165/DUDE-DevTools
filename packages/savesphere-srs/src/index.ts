@@ -2,6 +2,8 @@ export {
   CARD_KINDS, CARD_LIMITS, clozeNumbers, parseCards, parseCloze, renderCloze, splitSections,
 } from './card-kinds.js';
 export type { CardKind, Cloze, ClozeSide, ParsedCard, SrsError, SrsErrorCode, SrsResult } from './card-kinds.js';
+export { bodyFromPassages, cardSidesFromPassages } from './card-sides.js';
+export type { BodyPassage } from './card-sides.js';
 export { PLAN_LIMITS, cardKeyOf, filterNewCards, hash128, planDigest, planFlashcards } from './make-flashcards.js';
 export type { FlashcardPlan, PlanBlock, PlanInput, PlanSkipReason, PlannedCard } from './make-flashcards.js';
 export { DEFAULT_RETENTION, MAXIMUM_INTERVAL_DAYS, SCHEDULER_MODEL, createScheduler, formatInterval } from './scheduler.js';

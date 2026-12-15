@@ -1,6 +1,6 @@
 import type { HubClient } from '@dude-devtools/api-client';
 import type {
-  SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereMetadataOpEnvelope, SaveSphereReplicaBudget, SaveSphereReplicaFeedResponse,
+  SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereReplicaOpEnvelope, SaveSphereReplicaBudget, SaveSphereReplicaFeedResponse,
   SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
 } from '@dude-devtools/contracts/hub';
 import type { ReplicaEntities, ReplicaEntityRef } from './types';
@@ -14,7 +14,7 @@ export interface MobileReplicaHubPort {
   readFeed(query: { afterSeq: number; limit: number }): Promise<SaveSphereReplicaFeedResponse>;
   /** `POST /replica/entities`: the feed names entities only, this is how their rows arrive (at most 100 references per call). */
   readEntities(refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities>;
-  pushOps(ops: readonly SaveSphereMetadataOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
+  pushOps(ops: readonly SaveSphereReplicaOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
   /** The three document calls take the owning item's id and, for a `canvas` or a `pdf-annotations` layer, its `docId` (PD-218); no `docId` is the item's note body (the alias). */
   getDoc(itemId: string, docId?: string): Promise<SaveSphereDocStateResponse>;
   /** `updates` are base64 Yjs updates; the Hub numbers them. */

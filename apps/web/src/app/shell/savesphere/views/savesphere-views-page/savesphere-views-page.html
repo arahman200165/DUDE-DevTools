@@ -46,9 +46,13 @@
           <div class="mt-1 flex flex-wrap items-center gap-2">
             <button type="button" class="dude-chip" [class]="builderOpen() ? 'dude-chip-on' : 'dude-chip-off'" aria-controls="savesphere-view-builder" [attr.aria-expanded]="builderOpen()" data-testid="savesphere-builder-toggle" (click)="builderOpen.set(!builderOpen())">Query builder</button>
             @if (store.activeView(); as view) {
+              @if (store.canEdit) {
               <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-view-save" [disabled]="!store.dirty() || !store.valid() || store.isBusy('view:' + view.id)" (click)="save()">Save</button>
+              }
             }
-            <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-save-as" [attr.aria-expanded]="saveAsOpen()" aria-controls="savesphere-save-as" (click)="saveAsOpen.set(!saveAsOpen())">Save as…</button>
+            @if (store.canEdit) {
+              <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-save-as" [attr.aria-expanded]="saveAsOpen()" aria-controls="savesphere-save-as" (click)="saveAsOpen.set(!saveAsOpen())">Save as…</button>
+            }
             @if (store.dirty()) {
               <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-view-revert" (click)="revert()">Revert</button>
             }

@@ -34,8 +34,13 @@ describe('SaveSphereTasksCommandSource', () => {
     expect(port.search).not.toHaveBeenCalled();
   });
 
-  it('is absent where there is no inbox (the Agenda is Hub web only)', () => {
+  it('is absent where there are no structure screens', () => {
     const { source } = setup({ capabilities: { history: false, purge: false, markReviewed: false, vault: false, inbox: false } });
     expect(source.commands()).toEqual([]);
+  });
+
+  it('is present on a desktop with a replica (structure, no inbox)', () => {
+    const { source } = setup({ capabilities: { history: false, purge: false, markReviewed: false, vault: false, inbox: false, structure: true } });
+    expect(source.commands().length).toBeGreaterThan(0);
   });
 });

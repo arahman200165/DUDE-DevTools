@@ -1,13 +1,15 @@
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSphereMetadataOpEnvelope, SaveSpherePropertyDef,
-  SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereView,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCardReview, SaveSphereCardState, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSpherePropertyDef,
+  SaveSphereReminder, SaveSphereReplicaItemPassages, SaveSphereReplicaOpEnvelope, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereTaskCompletion, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind, PassageFieldKind, QueryIssue } from '@dude-devtools/savesphere';
 
 /** The closed reasons a replica service refuses a call (a caller bug or a rule, never a Hub answer). */
 export type ReplicaErrorCode =
   | 'vault-type' | 'unknown-item' | 'not-a-note' | 'invalid' | 'update-too-large' | 'doc-too-large' | 'gap' | 'stale-snapshot' | 'not-enabled'
-  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit' | 'invalid-query' | 'hub-only' | 'not-found';
+  | 'pending-changes' | 'duplicate-op' | 'unknown-op' | 'limit' | 'invalid-query' | 'hub-only' | 'not-found'
+  // The structure edits (32-SS5, Milestone 1021): the replica does not know the owner key yet (`not-synced`), and the closed refusals of the portable planners, which are also the reasons the Hub rejects with.
+  | 'not-synced' | 'invalid-value' | 'unknown-property' | 'computed-property' | 'stale-plan' | 'already-finished' | 'not-recurring' | 'series-over' | 'invalid-time' | 'unchanged' | 'derived' | 'invalid-date' | 'nothing-to-undo';
 
 /** The closed inbox reasons (PD-183; `INBOX_REASONS` in `@dude-devtools/savesphere`). */
 export type ReplicaInboxReason = 'capture' | 'duplicate' | 'needs-review' | 'import-report';
@@ -74,7 +76,8 @@ export interface ReplicaItem {
  * The 32-SS5 structure kinds (Milestone 1006) are read like the others; an `item-property` ref's id is the feed's `<itemId>:<propertyId>`. The Hub's `POST /replica/entities` answers them from Milestone 1007;
  * until then the Hub writes none of these kinds to the feed, so no such ref is ever sent.
  */
-export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property';
+export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property'
+  | 'task-completion' | 'reminder' | 'card-review' | 'card-state';
 export interface ReplicaEntityRef {
   kind: ReplicaEntityKind;
   id: string;
@@ -95,12 +98,17 @@ export interface ReplicaEntities {
   itemProperties?: readonly SaveSphereItemProperty[];
   views?: readonly SaveSphereView[];
   savedSearches?: readonly SaveSphereSavedSearch[];
+  /** The log and flashcard rows (Milestone 1021, replica version 6) of the `task-completion`, `reminder`, `card-review` and `card-state` references asked for. */
+  taskCompletions?: readonly SaveSphereTaskCompletion[];
+  reminders?: readonly SaveSphereReminder[];
+  cardReviews?: readonly SaveSphereCardReview[];
+  cardStates?: readonly SaveSphereCardState[];
 }
 
 export interface ReplicaFeedEntry {
   seq: number;
   // The 32-SS5 structure kinds (Milestone 1006) are applied by `replica-structure.ts` (replica version 5).
-  // `task-completion` (32-SS5, Milestone 1015) is served by the Hub; the replica storage for the completion log is Milestone 1021, until then a row of this kind is read past and ignored. `reminder` (Milestone 1016) is served the same way; the replica's own reminder storage and derivation is Milestone 1017 and later.
+  // `task-completion`, `reminder`, `card-review` and `card-state` (32-SS5, Milestones 1015 to 1018) are applied by `replica-structure-store.ts` (replica version 6, Milestone 1021).
   entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder' | 'card-review' | 'card-state';
   entityId: string;
   op: 'upsert' | 'delete';
@@ -127,7 +135,7 @@ export interface ReplicaOp {
   order: number;
   type: string;
   itemId: string | null;
-  envelope: SaveSphereMetadataOpEnvelope;
+  envelope: SaveSphereReplicaOpEnvelope;
   state: OpState;
   /** The Hub's outcome status (`applied`, `merged`, `unchanged`, `conflict-copied`, `duplicate`) once answered. */
   status: string | null;
@@ -220,6 +228,8 @@ export interface ReplicaStateView {
   lastSyncedAt: string | null;
   lastError: string | null;
   failureCount: number;
+  /** The owner key of the deterministic journal entry ids (Milestone 1021); null until the Hub has said it (an older Hub never does). */
+  ownerKey: string | null;
 }
 
 export interface OutboxSummary {

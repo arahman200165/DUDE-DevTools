@@ -32,7 +32,7 @@ export class SaveSphereJournalCommandSource implements CommandSource {
   private readonly router = inject(Router);
 
   commands(): readonly PaletteCommand[] {
-    if (!this.port.available || !this.port.capabilities.inbox) return [];
+    if (!this.port.available || this.port.capabilities.structure !== true) return [];
     const keywords = ['journal', 'diary', 'daily', 'day', 'note', 'savesphere'];
     const step = (delta: -1 | 1) => async (): Promise<void> => {
       const from = journalEntryOf(this.router.url) ?? { period: 'day' as const, date: browserToday(new Date()) };

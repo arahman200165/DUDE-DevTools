@@ -9,6 +9,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import type { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSpherePropertyDef, SaveSphereSavedSearch, SaveSphereView } from '@dude-devtools/contracts/hub';
 import type { ReplicaContext } from './replica-context.js';
 import { itemRow } from './replica-context.js';
+import { readPending, writePending } from './replica-structure-store.js';
 import type { ReplicaEntities, ReplicaEntityRef } from './replica-types.js';
 
 /**
@@ -141,6 +142,12 @@ function upsertItemProperty(ctx: ReplicaContext, raw: unknown): string | null {
   const value: ItemPropertyValue = Array.isArray(p.value) ? [...(p.value as readonly string[])] : (p.value as string | number | boolean);
   if (validatePropertyValueShape(def.kind, value).length > 0) return null;
   const have = getRow<{ revision: number }>(db.prepare('SELECT revision FROM item_properties WHERE item_id = ? AND property_id = ?'), p.itemId, p.propertyId)?.revision;
+  // An unacknowledged local edit (Milestone 1021) keeps its optimistic value: the Hub's becomes the base the edit will be merged onto, and what a refusal restores.
+  const pending = readPending(db, p.itemId, p.propertyId);
+  if (pending !== undefined) {
+    if (p.revision >= pending.baseRevision) writePending(db, p.itemId, p.propertyId, { base: value, baseRevision: p.revision });
+    return p.itemId;
+  }
   if (have !== undefined && have > p.revision) return null;
   const c = propertyValueColumns(def.kind, value);
   // The base of a later local edit is the value the Hub confirmed, whatever merge base the Hub kept for its own merges.
@@ -166,6 +173,8 @@ export function applyStructure(ctx: ReplicaContext, changes: StructureChanges, e
     tombstones++;
     const key = parseItemPropertyKey(id);
     if (key === null) continue;
+    const pending = readPending(db, key.itemId, key.propertyId);
+    if (pending !== undefined) { writePending(db, key.itemId, key.propertyId, { base: null, baseRevision: pending.baseRevision }); itemIds.add(key.itemId); continue; }
     if (db.prepare('DELETE FROM item_properties WHERE item_id = ? AND property_id = ?').run(key.itemId, key.propertyId).changes > 0) itemIds.add(key.itemId);
   }
   for (const id of changes.dead['property-def']) {

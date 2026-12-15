@@ -1,4 +1,5 @@
 import { isNoteLikeItemType } from '@dude-devtools/savesphere';
+import type { ReminderSettings } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { allRows, getRow } from '@dude-devtools/sqlite-store';
 import type { ReplicaBlobStore } from './blob-store.js';
@@ -10,6 +11,8 @@ export interface ReplicaContext {
   readonly now: () => Date;
   readonly newId: () => string;
   readonly blobs: ReplicaBlobStore;
+  /** The owner's reminder settings as this device knows them (32-SS5, Milestone 1021): the Hub does not sync them, so the default is one `due` reminder in UTC unless the host injects the owner's. */
+  readonly reminderSettings: () => ReminderSettings;
   emit(change: ReplicaChange): void;
 }
 
@@ -79,3 +82,7 @@ export function itemRow(db: Db, itemId: string): ItemRow | undefined {
 
 export const hasLiveOps = (db: Db, itemId: string): boolean =>
   getRow(db.prepare("SELECT 1 AS x FROM outbox_ops WHERE item_id = ? AND state IN ('pending', 'inflight') LIMIT 1"), itemId) !== undefined;
+
+/** A live (unsent) METADATA operation on the item (`item.*`): the ones whose optimistic fields a feed row must not overwrite. A structure operation (a property, a task, a reminder, a card) keeps its own optimistic rows and does not count. */
+export const hasLiveItemOps = (db: Db, itemId: string): boolean =>
+  getRow(db.prepare("SELECT 1 AS x FROM outbox_ops WHERE item_id = ? AND state IN ('pending', 'inflight') AND op_type LIKE 'item.%' LIMIT 1"), itemId) !== undefined;
