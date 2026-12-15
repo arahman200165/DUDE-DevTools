@@ -34,6 +34,8 @@ export const WebAttachResponse = Type.Object({
   headRevision: Type.Integer({ minimum: 0 }),
   floor: Type.Integer({ minimum: 0 }),
   retentionDays: Type.Integer({ minimum: 1 }),
+  /** Whether this Hub has opened the SaveSphere store. Older Hub versions omit it. */
+  saveSphereReady: Type.Optional(Type.Boolean()),
 });
 export type WebAttachResponse = Static<typeof WebAttachResponse>;
 

@@ -75,7 +75,7 @@ describe('web record routes', () => {
     const first = await attach();
     expect(first.status).toBe(200);
     expect(first.raw.headers['cache-control']).toBe('no-store');
-    expect(first.json).toMatchObject({ label: 'Chrome on Mac', floor: 0, retentionDays: 90 });
+    expect(first.json).toMatchObject({ label: 'Chrome on Mac', floor: 0, retentionDays: 90, saveSphereReady: false });
     expect(first.json.access).toMatchObject({ settings: true, favorites: true, usage: false, 'workspace-layout': false, scratchpad: false });
     const id = first.json.deviceId as string;
     expect(row('SELECT browser_device_id FROM sessions WHERE session_hash = ?', sessionHash(owner)).browser_device_id).toBe(id);

@@ -87,7 +87,7 @@
     <app-offline-badge [show]="offline()" />
     <app-update-badge />
     <app-sync-indicator />
-    @if (saveSphere.available && saveSphere.capabilities.structure === true) {
+    @if (showRemindersBell()) {
       <!-- The local reminders bell (Milestone 1023): a lazy chunk, so the reminders store stays out of the initial bundle. -->
       @defer (on idle) {
         <app-savesphere-reminders-bell />

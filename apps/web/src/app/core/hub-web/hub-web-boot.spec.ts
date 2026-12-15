@@ -69,7 +69,7 @@ describe('ENTITY_STORE per host', () => {
 
   function hubBoot(access = ALL_ON): HubWebBoot {
     const rig = makeRig();
-    return { engine: rig.engine, deviceId: 'dev', access, cursor: 0, floor: 0, retentionDays: 30, records: [], book: rig.book };
+    return { engine: rig.engine, deviceId: 'dev', access, cursor: 0, floor: 0, retentionDays: 30, saveSphereReady: true, records: [], book: rig.book };
   }
 
   it('uses the Hub-backed collection on hub-web: writes push to the Hub and register for remote changes', async () => {
@@ -118,9 +118,9 @@ describe('Hub web boot decision', () => {
     clearLocal();
   });
 
-  const liveConnection = (): { hub: FakeHub; connection: HubWebBootConnection } => {
+  const liveConnection = (saveSphereReady?: boolean): { hub: FakeHub; connection: HubWebBootConnection } => {
     const hub = new FakeHub();
-    hub.webAttach = (async () => ({ deviceId: 'browser-1', access: ALL_ON, retentionDays: 30 })) as never;
+    hub.webAttach = async () => ({ deviceId: 'browser-1', label: 'Browser', access: ALL_ON, headRevision: 0, floor: 0, retentionDays: 30, ...(saveSphereReady === undefined ? {} : { saveSphereReady }) });
     return { hub, connection: { client: hub, hello: async () => ACTIVE, checkSession: async () => undefined } };
   };
 
@@ -131,11 +131,12 @@ describe('Hub web boot decision', () => {
     expect(decideBootFailure(new TypeError('Failed to fetch'))).toBe('offline');
   });
 
-  it('attaches and installs the Hub backend when the session is fine', async () => {
-    const { connection } = liveConnection();
+  it.each([undefined, false, true])('attaches and installs the Hub backend when SaveSphere readiness is %s', async (saveSphereReady) => {
+    const { connection } = liveConnection(saveSphereReady);
     const result = await bootHubWeb({ connect: async () => connection });
     expect(result.mode).toBe('live');
     expect(result.boot?.deviceId).toBe('browser-1');
+    expect(result.boot?.saveSphereReady).toBe(saveSphereReady ?? true);
     expect(result.connection.state()).toBe('live');
     expect(result.kv).not.toBeNull();
   });
@@ -161,6 +162,7 @@ describe('Hub web boot decision', () => {
     expect(result.connection.state()).toBe('unreachable');
     expect(result.boot?.records).toEqual([]);
     expect(result.boot?.cursor).toBe(0);
+    expect(result.boot?.saveSphereReady).toBe(false);
 
     // A shared edit is refused with the usual toast and nothing is kept.
     expect(result.kv?.set('dude-devtools:v1:base64:mode', '"url"', { policy: 'local', scope: 'environment' })).toBe(false);

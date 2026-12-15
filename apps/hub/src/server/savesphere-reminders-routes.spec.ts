@@ -25,6 +25,11 @@ const dueTask = async (due: string, title = 'Pay rent'): Promise<any> => {
 };
 
 describe('credentials', () => {
+  it('reports SaveSphere ready when an owner browser attaches to a provisioned Hub', async () => {
+    const attach = await t.ok('POST', '/web/attach', { installationId: 'reminders-browser', label: 'Browser' });
+    expect(attach.saveSphereReady).toBe(true);
+  });
+
   it('refuses anonymous (401), a cookie without CSRF (403) and a device token (403) on every route; accepts the owner bearer', async () => {
     const note = await newNote();
     const probes: Array<[string, string, unknown?]> = [

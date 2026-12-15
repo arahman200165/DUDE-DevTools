@@ -179,7 +179,7 @@ function offlineBoot(base: Pick<HubWebBootResult, 'connection' | 'feedback' | 's
   };
   return {
     mode: 'offline', connection, feedback, sync, kv, probe,
-    boot: { engine, deviceId: '', access, cursor: 0, floor: 0, retentionDays: 0, records: [], book },
+    boot: { engine, deviceId: '', access, cursor: 0, floor: 0, retentionDays: 0, saveSphereReady: false, records: [], book },
   };
 }
 
@@ -234,7 +234,10 @@ export async function bootHubWeb(deps: HubWebBootDeps = { connect: connectToHub 
     sync.notePull(snapshot.cursor, snapshot.cursor);
     return {
       mode: 'live',
-      boot: { engine, deviceId: attach.deviceId, access: attach.access, cursor: snapshot.cursor, floor: snapshot.floor, retentionDays: attach.retentionDays, records, book },
+      boot: {
+        engine, deviceId: attach.deviceId, access: attach.access, cursor: snapshot.cursor, floor: snapshot.floor,
+        retentionDays: attach.retentionDays, saveSphereReady: attach.saveSphereReady ?? true, records, book,
+      },
       connection, feedback, sync, kv,
     };
   } catch (error) {

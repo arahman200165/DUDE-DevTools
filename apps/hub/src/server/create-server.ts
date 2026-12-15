@@ -587,7 +587,9 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSyncRoutes(app, {
     db: options.hub.db, now, confirmations, requireOwner: authOptions.requireOwner, requireDevice,
   });
-  registerWebRecordRoutes(app, { db: options.hub.db, now, requireCookieOwner: authOptions.requireCookieOwner });
+  registerWebRecordRoutes(app, {
+    db: options.hub.db, now, requireCookieOwner: authOptions.requireCookieOwner, saveSphereReady: options.saveSphereNotes !== undefined,
+  });
   registerSyncCompaction(app, options.hub.db, now, options.sync, jobs.handle('sync-compaction'));
 
   // Collaborative documents (PD-101): the registry owns the Y.Docs, their store and the materializer. A tombstoned record or a cleared

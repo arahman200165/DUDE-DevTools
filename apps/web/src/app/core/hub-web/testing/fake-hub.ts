@@ -44,7 +44,7 @@ export class FakeHub implements HubWebClient {
     if (this.failWith) throw this.failWith;
   }
 
-  webAttach = async (): Promise<never> => {
+  webAttach: HubWebClient['webAttach'] = async () => {
     this.guard();
     throw new Error('unused');
   };

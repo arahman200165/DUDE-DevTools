@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ConnectivityService } from '../../core/connectivity/connectivity.service';
+import { HUB_WEB_BOOT } from '../../core/hub-web/hub-web.types';
 import { PageHeaderService } from '../../core/page-header/page-header.service';
 import { ToolRegistryService } from '../../core/registry/tool-registry.service';
 import { SAMPLE_CONTEXT } from '../../core/sample-data/sample-context';
@@ -40,8 +41,12 @@ export function sectionLabel(url: string): string {
 })
 export class TopBar {
   protected readonly sample = inject(SAMPLE_CONTEXT);
+  private readonly saveSphere = inject(SAVESPHERE);
+  private readonly hubWebBoot = inject(HUB_WEB_BOOT);
   /** Where the structure screens exist, the reminders bell (Milestone 1023) is mounted, lazily. */
-  protected readonly saveSphere = inject(SAVESPHERE);
+  protected readonly showRemindersBell = computed(() =>
+    this.saveSphere.available && this.saveSphere.capabilities.structure === true &&
+    (this.saveSphere.kind !== 'hub-web' || this.hubWebBoot?.saveSphereReady === true));
   protected readonly palette = inject(CommandPaletteService);
   protected readonly pageHeader = inject(PageHeaderService);
   private readonly connectivity = inject(ConnectivityService);

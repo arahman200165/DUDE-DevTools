@@ -24,6 +24,7 @@ type Preparer = (request: FastifyRequest, reply: FastifyReply) => Promise<Fastif
 export interface WebRecordRouteOptions {
   db: Db;
   now: () => number;
+  saveSphereReady: boolean;
   /** Owner cookie session only; CSRF for mutations is enforced by the request guard. */
   requireCookieOwner: Preparer;
 }
@@ -83,7 +84,7 @@ export function registerWebRecordRoutes(app: FastifyInstance, options: WebRecord
       app.hubEvents.emit('device-registry-changed', { deviceId: binding.deviceId, change: 'updated' });
       return reply.code(200).send({
         deviceId: binding.deviceId, label: binding.displayName, access: getWebAccess(db, binding.environmentId),
-        headRevision: currentRevision(db), floor: getSyncFloor(db), retentionDays: getRetentionDays(db),
+        headRevision: currentRevision(db), floor: getSyncFloor(db), retentionDays: getRetentionDays(db), saveSphereReady: options.saveSphereReady,
       });
     },
   );

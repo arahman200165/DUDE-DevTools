@@ -22,6 +22,8 @@ export interface HubWebBoot {
   readonly cursor: number;
   readonly floor: number;
   readonly retentionDays: number;
+  /** Whether the Hub can serve SaveSphere requests from background UI. */
+  readonly saveSphereReady: boolean;
   /** Snapshot records of the categories the browser may read. */
   readonly records: readonly SyncRecord[];
   readonly book: RecordBook;
