@@ -398,6 +398,9 @@ describe('desktop collaboration transport over the Agent relay (PD-106)', () => 
     expect(fromBase64(toBase64(new Uint8Array(0)))).toEqual(new Uint8Array(0));
     expect(fromBase64('***')).toBeNull();
     const large = new Uint8Array(1024 * 1024).map((_, i) => i % 251);
-    expect(fromBase64(toBase64(large))).toEqual(large);
+    const decoded = fromBase64(toBase64(large));
+    expect(decoded?.length).toBe(large.length);
+    // Compare bytes directly so deep equality does not enumerate a million array keys.
+    expect(decoded?.findIndex((byte, i) => byte !== large[i])).toBe(-1);
   });
 });

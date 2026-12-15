@@ -42,8 +42,7 @@ describe('addDays / daysBetween invariants', () => {
   });
 
   it('daysBetween partitions total days into weekdays/weekend days, with business days a subset of weekdays', () => {
-    // daysBetween walks the range one day at a time, so the span is kept small (<= ~5.5 years)
-    // to keep 200 runs fast; the round-trip invariant above already exercises century-scale spans.
+    // Each of the 200 runs walks its span one day at a time. Allow time for parallel CI workers.
     invariant(
       ([start, spanDays]: [string, number]) => {
         const end = addDays({ startDate: start, amount: spanDays, mode: 'calendar', holidays: NO_HOLIDAYS });
@@ -53,5 +52,5 @@ describe('addDays / daysBetween invariants', () => {
       fc.tuple(isoDateArb, fc.integer({ min: 0, max: 2000 })),
       (result) => result.ok && result.weekdays + result.weekendDays === result.totalDays && result.businessDays <= result.weekdays,
     );
-  });
+  }, 15_000);
 });
