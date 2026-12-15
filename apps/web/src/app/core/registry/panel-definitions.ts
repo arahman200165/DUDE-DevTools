@@ -23,7 +23,9 @@ import { panel as insightsSummaryPanel } from '../../shell/insights/insights-sum
 import { panel as categoryUsagePanel } from '../../shell/insights/panels/category-usage.panel-manifest';
 import { panel as recentActivityPanel } from '../../shell/insights/panels/recent-activity.panel-manifest';
 import { panel as topToolsPanel } from '../../shell/insights/panels/top-tools.panel-manifest';
+import { panel as savesphereAgendaPanel } from '../../shell/savesphere/home-panels/savesphere-agenda.panel-manifest';
 import { panel as savesphereCapturePanel } from '../../shell/savesphere/home-panels/savesphere-capture.panel-manifest';
+import { panel as savesphereCardsPanel } from '../../shell/savesphere/home-panels/savesphere-cards.panel-manifest';
 import { panel as savesphereInboxPanel } from '../../shell/savesphere/home-panels/savesphere-inbox.panel-manifest';
 import { panel as savesphereNeedsReviewPanel } from '../../shell/savesphere/home-panels/savesphere-needs-review.panel-manifest';
 import { panel as savespherePinnedPanel } from '../../shell/savesphere/home-panels/savesphere-pinned.panel-manifest';
@@ -52,7 +54,9 @@ export const PANEL_DEFINITIONS: readonly PanelDefinition[] = [
   categoryUsagePanel,
   recentActivityPanel,
   topToolsPanel,
+  savesphereAgendaPanel,
   savesphereCapturePanel,
+  savesphereCardsPanel,
   savesphereInboxPanel,
   savesphereNeedsReviewPanel,
   savespherePinnedPanel,

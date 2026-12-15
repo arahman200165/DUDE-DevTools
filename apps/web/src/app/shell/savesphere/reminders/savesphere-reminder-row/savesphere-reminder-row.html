@@ -26,7 +26,7 @@
       >Snooze</button>
       <button type="button" class="dude-chip dude-chip-off shrink-0" data-testid="savesphere-reminder-dismiss" [attr.aria-label]="'Dismiss ' + label()" [disabled]="busy()" (click)="dismissed.emit()">Dismiss</button>
     }
-    @if (reminder().custom) {
+    @if (reminder().custom && deletable()) {
       <button type="button" class="dude-chip dude-chip-off shrink-0" data-testid="savesphere-reminder-delete" [attr.aria-label]="'Delete ' + label()" [disabled]="busy()" (click)="deleted.emit()">Delete</button>
     }
   }

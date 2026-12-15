@@ -241,6 +241,24 @@ describe('reminders', () => {
     expect((await replica.structureReads.listReminders({ itemId: 'n1' })).map((r) => r.id)).toEqual(['rem:n1:due:0']);
   });
 
+  it('defers the due reminders inside quiet hours and returns them after, and a snooze takes one out of the due list (Milestone 1023)', async () => {
+    const db = new NodeSql(); opened.push(db); await migrateMobileDatabase(db);
+    const quiet = { start: '09:00', end: '11:00', tz: 'UTC' };
+    clock = new Date('2026-12-14T10:00:00.000Z');
+    const replica = createMobileReplica({ db, now: () => clock, newId: () => 'id-q', reminderSettings: () => ({ defaultOffsetsMinutes: [0], ownerTz: 'UTC', quietHours: quiet }) });
+    await replica.setOwnerKey(OWNER_KEY);
+    await seedItem(replica, 'n1', 'note');
+    await apply(replica, [E('reminder', 'rem-q')], { reminders: [rem({ id: 'rem-q', at: '2026-12-14T09:30:00.000Z' })] });
+    expect((await replica.structureReads.dueReminders()).reminders).toEqual([]);
+    expect((await replica.structureReads.listReminders()).map((r) => r.state)).toEqual(['pending']);
+    clock = new Date('2026-12-14T11:30:00.000Z');
+    expect((await replica.structureReads.dueReminders()).reminders.map((r) => r.id)).toEqual(['rem-q']);
+    await replica.structureEdits.updateReminder('rem-q', { state: 'snoozed', snoozedUntil: '2026-12-14T12:30:00.000Z' });
+    expect((await replica.structureReads.dueReminders()).reminders).toEqual([]);
+    clock = new Date('2026-12-14T12:30:00.000Z');
+    expect((await replica.structureReads.dueReminders()).reminders.map((r) => r.id)).toEqual(['rem-q']);
+  });
+
   it('merges a fed reminder last-writer-wins and lists the due ones', async () => {
     const { replica } = await setup();
     await seedItem(replica, 'n1', 'note');

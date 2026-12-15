@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { toItemRow, reviewReason, type ItemRowModel } from '../savesphere/item-model';
@@ -17,6 +17,9 @@ import { useVault } from '../savesphere/vault/use-vault';
 import { useWorkbench } from '../state/workbench-provider';
 import { Button, Field, Label } from '../ui/primitives';
 import { ItemRow, SearchRow, toneColor } from '../ui/savesphere-parts';
+
+/** The due-reminders list (Milestone 1023) is its own lazy module: nothing of it is in the startup path or this screen's first render, and it renders nothing while no reminder is due. */
+const DueReminders = lazy(() => import('../ui/savesphere-due-reminders').then(module => ({ default: module.SaveSphereDueReminders })));
 
 /** The SaveSphere destination on Android (Milestone 880): list (recent, pinned, needs review), notebook and tag filters, and offline search. Read-only: the editor is Milestone 881. */
 export function SaveSphereScreen() {
@@ -102,6 +105,7 @@ export function SaveSphereScreen() {
       <Button testID={INBOX_ENTRY.testID} title={entryTitle(inboxCount)} accessibilityLabel={inboxCount > 0 ? `Inbox, ${badgeLabel(inboxCount)}` : 'Inbox'} hint={INBOX_ENTRY.hint} onPress={() => router.push(INBOX_ENTRY.route)} />
       {STRUCTURE_ENTRIES.map(entry => <Button key={entry.route} testID={entry.testID} title={entry.title} hint={entry.hint} onPress={() => router.push(entry.route)} />)}
     </ScrollView>
+    {runtime !== null && <Suspense fallback={null}><DueReminders /></Suspense>}
     {vaultView !== null && <>
       <Button testID="vault-entry" title="Vault" hint={vaultUnavailable ? 'Unavailable right now' : 'Secure notes, credentials and ID records, kept on your Hub'} disabled={vaultUnavailable} onPress={() => router.push('/vault')} />
       {vaultUnavailable && vaultView.reason !== null && <Label muted>{unavailableText(vaultView.reason)}</Label>}

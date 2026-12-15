@@ -35,6 +35,8 @@ export interface StructurePort {
   setProperty(itemId: string, propertyId: string, value: ReplicaPropertyValue | null): Promise<void>;
   titlesOf(itemIds: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
   remindersOf(itemId: string): Promise<readonly SaveSphereReminder[]>;
+  /** The reminders due now on this device (the replica's portable `dueReminders`: quiet hours applied, trashed items left out) and the instant it read them at. */
+  dueReminders(): Promise<{ readonly reminders: readonly SaveSphereReminder[]; readonly now: string }>;
   createReminder(itemId: string, at: string): Promise<void>;
   updateReminder(id: string, state: ReminderState, snoozedUntil?: string | null): Promise<void>;
   deleteReminder(id: string): Promise<void>;
@@ -89,6 +91,7 @@ export function createStructurePort(replica: ReplicaForStructure): StructurePort
       return out;
     }),
     remindersOf: (itemId) => run(() => reads.listReminders({ itemId })),
+    dueReminders: () => run(() => reads.dueReminders()),
     createReminder: (itemId, at) => run(async () => { await edits.createReminder(itemId, at); }),
     updateReminder: (id, state, snoozedUntil) => run(async () => { await edits.updateReminder(id, snoozedUntil === undefined ? { state } : { state, snoozedUntil }); }),
     deleteReminder: (id) => run(async () => { await edits.deleteReminder(id); }),
@@ -111,7 +114,7 @@ export function unavailablePort(): StructurePort {
   const reject = (): Promise<never> => Promise.reject(new StructureUiError('unavailable', STRUCTURE_UNAVAILABLE));
   return {
     available: false, agenda: reject, completeTask: reject, undoComplete: reject, skipTask: reject, undoSkip: reject, createTask: reject, itemProperties: reject, setProperty: reject, titlesOf: reject,
-    remindersOf: reject, createReminder: reject, updateReminder: reject, deleteReminder: reject, journalEntries: reject, onThisDay: reject, openJournal: reject, decks: reject, queue: reject, review: reject,
+    remindersOf: reject, dueReminders: reject, createReminder: reject, updateReminder: reject, deleteReminder: reject, journalEntries: reject, onThisDay: reject, openJournal: reject, decks: reject, queue: reject, review: reject,
     undoReview: reject, views: reject, evaluateView: reject, evaluateSavedSearch: reject, defsOf: reject,
   };
 }

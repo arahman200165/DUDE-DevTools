@@ -10,7 +10,7 @@ import { SaveSphereReminderZonePrompt } from '../savesphere-reminder-zone-prompt
 /**
  * `/savesphere/reminders` (32-SS5, Milestone 1016; PD-248): the reminders of every item in two lists, "Due now" (pending reminders whose time has come and snoozed ones whose snooze ended, outside quiet hours)
  * and "Coming up" (the next seven days), each with its item's title as a link, Snooze and Dismiss, and Delete for your own. The page is read again when it regains focus. The route is lazy and exists only on Hub
- * web. The bell that reads local reminders is Milestone 1023 and is not here.
+ * web. The bell that reads the same lists is `savesphere-reminders-bell` (Milestone 1023).
  */
 @Component({
   selector: 'app-savesphere-reminders-page',

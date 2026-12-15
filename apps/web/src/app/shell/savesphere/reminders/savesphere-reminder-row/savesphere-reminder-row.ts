@@ -22,6 +22,8 @@ export class SaveSphereReminderRow {
   readonly timeZone = input.required<string>();
   readonly busy = input(false);
   readonly editable = input(true);
+  /** Whether a reminder of your own shows Delete (the Home panel and the bell offer only Snooze and Dismiss). */
+  readonly deletable = input(true);
 
   readonly snoozed = output<string>();
   readonly dismissed = output<void>();

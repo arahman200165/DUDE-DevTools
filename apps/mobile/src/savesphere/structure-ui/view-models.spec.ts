@@ -6,7 +6,7 @@ import type { ReplicaItem, ReplicaQueryResult } from '../types';
 import { UNDO_WINDOW_MS, bucketModels, deviceTimeZone, firstBucket, formatDue, quickAddPreview, taskRow } from './agenda-model';
 import { calendarView, entryFor, neighbour, openLabel, resolveTarget, shiftYearMonth, withPeriod, yearMonthOf, yearsAgoLabel } from './journal-model';
 import { commitValue, dateInputValue, formatValue, propertyRows, relationIds, toggleEntry } from './property-model';
-import { reminderRows, snoozeChoices } from './reminder-model';
+import { DUE_LIST_MAX, bellSnoozeChoices, dueBadge, dueReminderRows, dueSummary, reminderRows, snoozeChoices } from './reminder-model';
 import { RATINGS, canUndo, cardText, currentCard, deckRows, isFinished, limitsText, progressText, rate, ratingButtons, reveal, startSession, undoLast } from './review-model';
 import { columnsOf, computedText, mergePages, viewChoices, viewModel } from './view-model';
 
@@ -156,6 +156,29 @@ describe('reminder model', () => {
     expect(choices[0]!.until).toBe('2026-12-14T11:00:00.000Z');
     expect(choices[2]!.until).toBe('2026-12-15T09:00:00.000Z');
     expect(choices[3]!.until).toBe('2026-12-21T09:00:00.000Z');
+  });
+
+  it('lists the due reminders with the item titles as data, caps the list and counts without naming a title (Milestone 1023)', () => {
+    const many = Array.from({ length: 25 }, (_, index) => reminder({ id: 'r' + index, itemId: 'i' + index }));
+    const rows = dueReminderRows(many, new Map([['i0', 'Pay rent'], ['i1', '  ']]), NOW, 'UTC');
+    expect(rows).toHaveLength(DUE_LIST_MAX);
+    expect(rows[0]).toMatchObject({ id: 'r0', itemId: 'i0', title: 'Pay rent', when: expect.stringContaining('Today') });
+    expect(rows[0]!.accessibilityLabel).toContain('Pay rent');
+    expect(rows[1]!.title).toBe('Untitled item');
+    expect(rows[2]!.title).toBe('Untitled item');
+    expect(dueBadge(7)).toBe('7');
+    expect(dueBadge(100)).toBe('99+');
+    expect(dueSummary(0)).toBe('No reminders are due.');
+    expect(dueSummary(1)).toBe('1 reminder is due.');
+    expect(dueSummary(12)).toBe('12 reminders are due.');
+    expect(dueSummary(12)).not.toContain('Pay rent');
+  });
+
+  it('offers the bell snoozes: 10 minutes and 1 hour from now, and tomorrow at 09:00 in the owner zone', () => {
+    const utc = bellSnoozeChoices(NOW, 'UTC');
+    expect(utc.map(choice => choice.id)).toEqual(['10m', '1h', 'tomorrow']);
+    expect(utc.map(choice => choice.until)).toEqual(['2026-12-14T10:10:00.000Z', '2026-12-14T11:00:00.000Z', '2026-12-15T09:00:00.000Z']);
+    expect(bellSnoozeChoices(NOW, 'America/New_York')[2]!.until).toBe('2026-12-15T14:00:00.000Z');
   });
 });
 

@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { HOME_LIMIT, type SaveSphereHomeSectionId, REMINDERS_PLACEHOLDER, RESURFACED_PLACEHOLDER } from '../../../core/savesphere/savesphere-home';
+import { HOME_LIMIT, type SaveSphereHomeSectionId, RESURFACED_PLACEHOLDER } from '../../../core/savesphere/savesphere-home';
 import { SaveSphereHomeStore } from '../../../core/savesphere/savesphere-home.store';
 import { HOME_INBOX_EMPTY_MESSAGE, HOME_INBOX_UNAVAILABLE_MESSAGE, SaveSphereHomeInboxStore } from '../../../core/savesphere/savesphere-home-inbox.store';
 import { badgeLabel, badgeText, toInboxRow } from '../../../core/savesphere/savesphere-inbox';
@@ -50,7 +50,7 @@ export class SaveSphereNeedsReviewPanel extends SaveSphereHomeDataPanel {
   protected readonly heading = 'Needs review';
 }
 
-/** Honest placeholders (PD-160): resurfacing and reminders arrive with 32-SS5, so these panels say so and read nothing. */
+/** Honest placeholder (PD-160): resurfacing arrives with 32-SS5 Track D (PD-259), so this panel says so and reads nothing. The Reminders panel is real since Milestone 1023 (`savesphere-structure-panels.ts`). */
 @Component({
   selector: 'app-savesphere-resurfaced-panel',
   imports: [DashboardPanel],
@@ -60,15 +60,6 @@ export class SaveSphereResurfacedPanel {
   protected readonly message = RESURFACED_PLACEHOLDER;
 }
 
-@Component({
-  selector: 'app-savesphere-reminders-panel',
-  imports: [DashboardPanel],
-  template: `<app-dashboard-panel title="Reminders" [empty]="true"><p panelEmpty class="text-ui text-text-muted">{{ message }}</p></app-dashboard-panel>`,
-})
-export class SaveSphereRemindersPanel {
-  protected readonly message = REMINDERS_PLACEHOLDER;
-}
-
 /** Quick capture (32-SS3, Milestone 899 part B; PD-188): the capture box on Home. Loaded lazily by the panel framework (`deferUntilVisible`), so the box and its store stay out of the main bundle. */
 @Component({
   selector: 'app-savesphere-capture-panel',

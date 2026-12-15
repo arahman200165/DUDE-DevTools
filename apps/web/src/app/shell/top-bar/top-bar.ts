@@ -7,11 +7,13 @@ import { ConnectivityService } from '../../core/connectivity/connectivity.servic
 import { PageHeaderService } from '../../core/page-header/page-header.service';
 import { ToolRegistryService } from '../../core/registry/tool-registry.service';
 import { SAMPLE_CONTEXT } from '../../core/sample-data/sample-context';
+import { SAVESPHERE } from '../../core/savesphere/savesphere.token';
 import { OfflineBadge } from '../../shared/components/offline-badge/offline-badge';
 import { ShortcutHint } from '../../shared/components/shortcut-hint/shortcut-hint';
 import { UpdateBadge } from '../../shared/components/update-badge/update-badge';
 import { CommandPaletteService } from '../command-palette/command-palette.service';
 import { NotificationsBell } from '../notifications/notifications-bell';
+import { SaveSphereRemindersBell } from '../savesphere/reminders/savesphere-reminders-bell/savesphere-reminders-bell';
 import { SampleSessionBadge } from '../sample-data/sample-session-badge';
 import { SyncIndicator } from '../sync-indicator/sync-indicator';
 import { navigationApi } from './top-bar-nav';
@@ -33,11 +35,13 @@ export function sectionLabel(url: string): string {
  */
 @Component({
   selector: 'app-top-bar',
-  imports: [NgTemplateOutlet, ShortcutHint, OfflineBadge, UpdateBadge, SyncIndicator, NotificationsBell, SampleSessionBadge],
+  imports: [NgTemplateOutlet, ShortcutHint, OfflineBadge, UpdateBadge, SyncIndicator, NotificationsBell, SaveSphereRemindersBell, SampleSessionBadge],
   templateUrl: './top-bar.html',
 })
 export class TopBar {
   protected readonly sample = inject(SAMPLE_CONTEXT);
+  /** Where the structure screens exist, the reminders bell (Milestone 1023) is mounted, lazily. */
+  protected readonly saveSphere = inject(SAVESPHERE);
   protected readonly palette = inject(CommandPaletteService);
   protected readonly pageHeader = inject(PageHeaderService);
   private readonly connectivity = inject(ConnectivityService);

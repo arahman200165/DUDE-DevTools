@@ -112,6 +112,18 @@ describe('the structure port over the Android replica', () => {
   });
 });
 
+describe('the due reminders of the home (Milestone 1023)', () => {
+  it('reads them through the replica and turns a refusal into a typed error', async () => {
+    const due = { reminders: [], now: '2026-12-14T10:00:00.000Z' };
+    const port = createStructurePort({ structureReads: { dueReminders: async () => due } } as never);
+    expect(await port.dueReminders()).toBe(due);
+    const failing = createStructurePort({ structureReads: { dueReminders: async () => { throw new Error('boom: secret'); } } } as never);
+    const error = await failing.dueReminders().catch((issue: unknown) => issue);
+    expect(error).toBeInstanceOf(StructureUiError);
+    expect((error as StructureUiError).message).not.toContain('secret');
+  });
+});
+
 describe('errors and the unavailable port', () => {
   it('maps a ReplicaError by code, any other throw to the generic sentence', () => {
     expect(mapStructureError(new ReplicaError('series-over', 'internal detail')).message).toBe('The last occurrence of this repeating task has passed.');
@@ -124,7 +136,7 @@ describe('errors and the unavailable port', () => {
   it('with no runtime every call rejects unavailable', async () => {
     const port = unavailablePort();
     expect(port.available).toBe(false);
-    for (const call of [() => port.agenda('UTC'), () => port.queue(null, 'UTC'), () => port.openJournal('day', '2026-12-14'), () => port.setProperty('a', 'b', 'c')]) {
+    for (const call of [() => port.agenda('UTC'), () => port.queue(null, 'UTC'), () => port.dueReminders(), () => port.openJournal('day', '2026-12-14'), () => port.setProperty('a', 'b', 'c')]) {
       expect(((await call().catch((issue: unknown) => issue)) as StructureUiError).kind).toBe('unavailable');
     }
   });

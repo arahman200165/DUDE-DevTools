@@ -14,7 +14,7 @@ import { Row, StatusLine, useAction } from './structure-parts';
 
 /**
  * The structure panel of the item screen (32-SS5, Milestone 1021): the item's properties with an editor per kind and the reminders it has with Snooze and Dismiss. It is lazy (the item screen loads it with
- * `React.lazy`, so none of it is in the startup path) and works offline: every read is this device's, every edit is written here first and queued. The bell and the local alarms are later milestones (1023, 1040).
+ * `React.lazy`, so none of it is in the startup path) and works offline: every read is this device's, every edit is written here first and queued. The due-reminders list is on the home (`savesphere-due-reminders.tsx`, Milestone 1023); the local alarms are Milestone 1040.
  */
 export function SaveSphereStructurePanel({ itemId }: { readonly itemId: string }) {
   const { theme } = useWorkbench();

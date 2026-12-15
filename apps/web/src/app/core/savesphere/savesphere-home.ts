@@ -3,7 +3,7 @@ import type { SaveSphereFilters } from './savesphere-filters';
 import { TYPE_LABELS, formatRelativeTime, itemFlags, itemTitle } from './savesphere-view-model';
 import type { SaveSphereError } from './savesphere.port';
 
-/** The Home panels that read items from the Hub (the Resurfaced and Reminders panels arrive with 32-SS5 and have no data to read, PD-160). */
+/** The Home panels that read items from the Hub (the Resurfaced panel arrives with 32-SS5 Track D and has no data to read, PD-160; Agenda, Cards and Reminders read through the lazy structure stores, Milestone 1023). */
 export type SaveSphereHomeSectionId = 'recent' | 'pinned' | 'review';
 
 /** Rows a data panel asks for: the per-instance `limit` config is clamped to this range (the manifest declares the same bounds). */
@@ -70,9 +70,8 @@ export const HOME_EMPTY_MESSAGES: Readonly<Record<SaveSphereHomeSectionId, strin
 
 export const HOME_UNAVAILABLE_MESSAGE = 'SaveSphere is available on the web page your Hub serves.';
 
-/** Honest placeholders for the two panels whose data does not exist until 32-SS5 (PD-160): they say so and show nothing invented. */
+/** Honest placeholder for the one panel whose data does not exist until 32-SS5 Track D (PD-160, PD-259): it says so and shows nothing invented. */
 export const RESURFACED_PLACEHOLDER = 'Resurfaced notes arrive in a later SaveSphere release. Nothing is resurfaced yet.';
-export const REMINDERS_PLACEHOLDER = 'Reminders arrive in a later SaveSphere release. There are no reminders yet.';
 
 /** Where a panel's "View all" goes: the library on the matching slice (the default slice shows the Needs review list on top). */
 export const HOME_VIEW_ALL: Readonly<Record<SaveSphereHomeSectionId, { readonly label: string; readonly filters: Partial<SaveSphereFilters> }>> = {
