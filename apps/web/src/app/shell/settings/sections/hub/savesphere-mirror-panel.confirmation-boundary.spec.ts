@@ -24,9 +24,7 @@ type Fx = { whenStable(): Promise<unknown>; detectChanges(): void };
 const click = async (fixture: Fx, el: HTMLElement, id: string): Promise<void> => { (byId(el, id) as HTMLButtonElement).click(); await settle(fixture); };
 
 describe('Markdown mirror confirmation boundary', () => {
-  // Only the expiry test fakes time (see there). Faking setTimeout for every test let a loaded runner hang whenStable() in the tests that
-  // never touch time; afterEach still restores real timers if that test fails half way.
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => { vi.restoreAllMocks(); });
 
   it('declares its action and consequence class', () => {
     expect(MIRROR_ACTION).toBe('savesphere.mirror-grant');
@@ -97,11 +95,15 @@ describe('Markdown mirror confirmation boundary', () => {
   });
 
   it('an expired preview cannot confirm, whether the timer fired or the click comes first', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const { fixture, el, mirror } = await setup();
     await click(fixture, el, 'mirror-pick');
+    const timers = vi.spyOn(globalThis, 'setTimeout');
     await click(fixture, el, 'mirror-preview');
-    await vi.advanceTimersByTimeAsync(MIRROR_REVIEW_TTL_MS);
+    // Run the scheduled expiry without faking the timers used by Angular's whenStable().
+    const expiry = timers.mock.calls.find(([, delay]) => delay === MIRROR_REVIEW_TTL_MS)?.[0];
+    timers.mockRestore();
+    if (typeof expiry !== 'function') throw new Error('Expected a preview expiry timer');
+    expiry();
     await settle(fixture);
     expect((byId(el, 'mirror-start') as HTMLButtonElement).disabled).toBe(true);
     (byId(el, 'mirror-start') as HTMLButtonElement).click();
@@ -113,7 +115,7 @@ describe('Markdown mirror confirmation boundary', () => {
     await click(late.fixture, late.el, 'mirror-pick');
     await click(late.fixture, late.el, 'mirror-preview');
     const start = byId(late.el, 'mirror-start') as HTMLButtonElement;
-    vi.setSystemTime(Date.now() + MIRROR_REVIEW_TTL_MS + 1);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + MIRROR_REVIEW_TTL_MS + 1);
     start.click();
     await settle(late.fixture);
     expect(late.mirror.confirm).not.toHaveBeenCalled();
