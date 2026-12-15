@@ -7,8 +7,8 @@ import { createNotesServices } from './index.js';
 import type { SaveSphereActor } from './index.js';
 
 export const OWNER: SaveSphereActor = { kind: 'owner', id: 'owner-1' };
-export const DEVICE_A: SaveSphereActor = { kind: 'device', id: 'device-a' };
-export const DEVICE_B: SaveSphereActor = { kind: 'device', id: 'device-b' };
+export const DEVICE_A = { kind: 'device', id: 'device-a' } satisfies SaveSphereActor;
+export const DEVICE_B = { kind: 'device', id: 'device-b' } satisfies SaveSphereActor;
 
 /** Spec fixture: a real `savesphere.db`, the notes-core services and a controllable clock. Each tick of the clock is one second. */
 export function openNotesFixture(start = '2026-10-31T00:00:00.000Z') {
