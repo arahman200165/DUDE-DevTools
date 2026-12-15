@@ -64,7 +64,26 @@ for(const {metadata:m,file} of metadata){
  if(m.execution?.worker)requirements.add(`browser worker ${m.execution.worker}`);
  tools.push({id:m.id,route:m.route,manifest:posix(path.relative(process.cwd(),file)),binding,engineModules,adapters,tests,runtimeRequirements:[...requirements].sort(),unsupportedHosts:['Mobile execution is not verified; host facilities must be supplied explicitly'],registration:engineModules.length?'portable engines plus application bindings':'shared engines or application capability adapter',mobileVerified:false});
 }
-const portableRemainders=[...classify().values()].filter(item=>!item.reasons.length&&!/[\\/]testing[\\/]|\.d\.ts$|tool-definition\.model\.ts$|markdown-body\.styles\.ts$|[\\/]core[\\/]hub[\\/]|[\\/]core[\\/]savesphere[\\/]|[\\/]shell[\\/]savesphere[\\/]editor[\\/]ink-toolbar[\\/]ink-toolbar-model\.ts$|[\\/]shell[\\/]savesphere[\\/]canvas[\\/]savesphere-canvas-toolbar\.ts$|[\\/]shell[\\/]savesphere[\\/](properties[\\/](computed-values|item-properties\.port|map-limit|property-values|relation-picker-model)|searches[\\/]searches\.port|types[\\/](confirm-flow|formula-diagnostics|kind-change-model|move-model|new-item-model|property-model|structure\.port|type-model)|views[\\/](board-model|card-cells|cell-format|column-state|grid-nav|paging-model|query-builder-model|view-defs|view-kinds|views\.port))\.ts$|[\\/]core[\\/]seo[\\/]|[\\/]core[\\/]sample-data[\\/]|[\\/]core[\\/]platform[\\/](host-flag(\.hub)?|host-kind)\.ts$/.test(item.file));
+// Track B's models and ports belong to the Hub-web UI. The portable rules live in the SaveSphere packages.
+const trackBHostModules = new Set([
+  'apps/web/src/app/shell/savesphere/graph/graph-canvas-geometry.ts',
+  'apps/web/src/app/shell/savesphere/graph/graph-model.ts',
+  'apps/web/src/app/shell/savesphere/graph/graph.port.ts',
+  'apps/web/src/app/shell/savesphere/graph/layout/graph-layout-cache.ts',
+  'apps/web/src/app/shell/savesphere/graph/layout/graph-layout-protocol.ts',
+  'apps/web/src/app/shell/savesphere/home-panels/home-structure-model.ts',
+  'apps/web/src/app/shell/savesphere/journal/journal-model.ts',
+  'apps/web/src/app/shell/savesphere/journal/journal.port.ts',
+  'apps/web/src/app/shell/savesphere/reminders/reminders-model.ts',
+  'apps/web/src/app/shell/savesphere/reminders/reminders.port.ts',
+  'apps/web/src/app/shell/savesphere/review/review-model.ts',
+  'apps/web/src/app/shell/savesphere/review/review.port.ts',
+  'apps/web/src/app/shell/savesphere/tasks/convert/checklist-line.ts',
+  'apps/web/src/app/shell/savesphere/tasks/recurrence/recurrence-model.ts',
+  'apps/web/src/app/shell/savesphere/tasks/tasks-model.ts',
+  'apps/web/src/app/shell/savesphere/tasks/tasks.port.ts',
+]);
+const portableRemainders=[...classify().values()].filter(item=>!item.reasons.length&&!trackBHostModules.has(posix(path.relative(process.cwd(), item.file)))&&!/[\\/]testing[\\/]|\.d\.ts$|tool-definition\.model\.ts$|markdown-body\.styles\.ts$|[\\/]core[\\/]hub[\\/]|[\\/]core[\\/]savesphere[\\/]|[\\/]shell[\\/]savesphere[\\/]editor[\\/]ink-toolbar[\\/]ink-toolbar-model\.ts$|[\\/]shell[\\/]savesphere[\\/]canvas[\\/]savesphere-canvas-toolbar\.ts$|[\\/]shell[\\/]savesphere[\\/](properties[\\/](computed-values|item-properties\.port|map-limit|property-values|relation-picker-model)|searches[\\/]searches\.port|types[\\/](confirm-flow|formula-diagnostics|kind-change-model|move-model|new-item-model|property-model|structure\.port|type-model)|views[\\/](board-model|card-cells|cell-format|column-state|grid-nav|paging-model|query-builder-model|view-defs|view-kinds|views\.port))\.ts$|[\\/]core[\\/]seo[\\/]|[\\/]core[\\/]sample-data[\\/]|[\\/]core[\\/]platform[\\/](host-flag(\.hub)?|host-kind)\.ts$/.test(item.file));
 if(portableRemainders.length)throw Error('Unresolved portable application modules: '+portableRemainders.map(item=>item.file).join(', '));
 modules.sort((a,b)=>a.source.localeCompare(b.source));
 const output=JSON.stringify({schemaVersion:2,baseline:'phase31a-registry-baseline.json',modules,embeddedComponentEngines:components.map(c=>({source:c.source,destination:c.destination,functions:c.functions.map(f=>f.name),methods:c.methods.map(f=>f.name),remainingAdapterCode:c.source})),tools},null,2)+'\n';

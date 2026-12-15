@@ -67,7 +67,8 @@ function formatWikilinkText(title: string, blockId: string | undefined, label: s
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value.length > 0 ? value : undefined);
 
 function escapeInline(text: string, inTable: boolean): string {
-  let out = text.replace(/[\\`*_[\]<>~]/g, '\\$&');
+  // Escape entity-shaped text so a Markdown import preserves the literal ampersand.
+  let out = text.replace(/[\\`*_[\]<>~]|&(?=(?:[A-Za-z][A-Za-z0-9]{0,31}|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});)/g, '\\$&');
   if (inTable) out = out.replace(/\|/g, '\\|');
   return out;
 }

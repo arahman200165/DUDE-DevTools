@@ -1,6 +1,6 @@
 # Phase 32-SS5 implementation decisions
 
-Status: **PLANNED (decisions drafted 2026-12-13, nothing built).** Decisions PD-242 to PD-267 are recorded here after owner Q&A and a review of the as-built Hub, web, desktop and Android code. Milestone 1000 records them and changes documentation only (the program amendments are listed in its entry). Nothing in this document is evidence of a built or run feature. Where a later as-built entry under [Deviations](#deviations-and-implementation-notes) contradicts a decision as worded here, the entry wins, and the as-built summary (added at Milestone 1047) wins over both. This is the **first SaveSphere release phase**: when its exit gate and the release checklist close, the first SaveSphere release can be declared (PD-117, PD-265).
+Status: **IN PROGRESS (decisions drafted 2026-12-13; Track A built at Milestones 1006 to 1014 and Track B built at Milestones 1015 to 1024, the Structure gate; Tracks C and D not started).** Decisions PD-242 to PD-267 are recorded here after owner Q&A and a review of the as-built Hub, web, desktop and Android code. Milestone 1000 records them and changes documentation only (the program amendments are listed in its entry). Apart from the as-built entries under Deviations and implementation notes, nothing in this document is evidence of a built or run feature, and those entries say what was and was not run. Where a later as-built entry under [Deviations](#deviations-and-implementation-notes) contradicts a decision as worded here, the entry wins, and the as-built summary (added at Milestone 1047) wins over both. This is the **first SaveSphere release phase**: when its exit gate and the release checklist close, the first SaveSphere release can be declared (PD-117, PD-265).
 
 Decisions PD-242 to PD-267 govern the SaveSphere Structure and Copilot work (Milestones 1000 to 1047):
 
@@ -65,7 +65,7 @@ The work runs in this order:
 2. Five spikes (1001 to 1005), ending in a recorded go/no-go.
 3. **Structure half**
    - **Track A, types, properties and views** (1006 to 1014): the storage rebuild, properties, formulas and rollups, the five views, saved searches and smart collections.
-   - **Track B, work and memory** (1015 to 1024): tasks, recurrence and reminders, the journal, flashcards and Anki, the graph, client parity and the inbox on desktop and Android. The Track B gate (1024) is the **Structure gate**: Home, the bell and every delivery channel still hold placeholders, and no AI exists, but SaveSphere is a complete structured system with no provider configured (PD-135).
+   - **Track B, work and memory** (1015 to 1024; Structure gate 2026-12-15): tasks, recurrence and reminders, the journal, flashcards and Anki, the graph, client parity and the inbox on desktop and Android. Agenda, Cards and Reminders appear on Home, and the in-app bell reads local reminders. SaveSphere's Structure half works with no provider configured (PD-135). Resurfaced and outbound delivery are Track D work.
 4. **AI and Copilot half**
    - **Track C, AI foundation** (1025 to 1034): the provider interface and broker, the adapters, the pipeline, embeddings and hybrid search, transcription, the cloud recognition adapter, confidence-gated organization.
    - **Track D, Copilot, delivery and carried items** (1035 to 1046): the Copilot, summaries, resurfacing, the notification channels, the carried SS4 items.
@@ -473,16 +473,16 @@ Planned at Milestone 1000. Gates are marked ⟂ and run roughly every four commi
 | 1013 | Saved searches and smart collections (freeze), sidebar and Ctrl+K entries, replica evaluation (done 2026-12-13) |
 | 1014 ⟂ | Track A suites: property and view merge matrices, formula limits and fuzz, rollup cycles, view evaluation parity across the Hub, the Agent replica and the web cache, the lazy-chunk budgets (done 2026-12-14) |
 | **Track B, work and memory** | |
-| 1015 | Tasks: the model, completion log, quick-add parser, "Convert to task", the Agenda views |
-| 1016 | Recurrence and reminders: the engine, time zones and DST (amended by the 1004 spike: reschedule on a time or time-zone change), the `reminders` entity, the reminder computation on every client, snooze and dismiss |
-| 1017 | The journal: deterministic IDs, templates, the Today command, the calendar picker and "On this day" |
-| 1018 | Flashcards: `ts-fsrs`, `card_state` and the review log, "Make flashcards from this note", the review session and Home panel |
-| 1019 | Anki import and export through the SS3 import framework (amended by the 1005 spike: `anki21b` parsed, the added limits and closed codes, FSRS state from the replayed log), the hostile-archive fixtures and the round trip |
-| 1020 | The graph: data, the local graph panel, the global graph, the layout worker (amended by the 1005 spike: the in-house layout, no dependency; the edge-length level of detail; low reheat and layout caching), the accessible list alternative |
-| 1021 | Desktop and Android parity for the structure: properties, views (read and edit), tasks, journal, review sessions (Android through the lazily loaded WebView bundle) |
-| 1022 | The inbox on desktop and Android (PD-261), reading from the replicas with the outbox |
-| 1023 | Home panels for Agenda and Cards, the bell reading local reminders, the Resurfaced and Reminders placeholders kept until Track D |
-| 1024 ⟂ | **Structure gate.** Track B suites: the offline merge matrices for tasks, completions, journal and card reviews, recurrence across DST, the `.apkg` round trip and hostile fixtures, graph budgets, the structure half works with no provider configured |
+| 1015 | Tasks: the model, completion log, quick-add parser, "Convert to task", the Agenda views (done 2026-12-14) |
+| 1016 | Recurrence and reminders: the engine, time zones and DST (amended by the 1004 spike: reschedule on a time or time-zone change), the `reminders` entity, the reminder computation on every client, snooze and dismiss (done 2026-12-14) |
+| 1017 | The journal: deterministic IDs, templates, the Today command, the calendar picker and "On this day" (done 2026-12-14) |
+| 1018 | Flashcards: `ts-fsrs`, `card_state` and the review log, "Make flashcards from this note", the review session and Home panel (the Home panel moved to 1023) (done 2026-12-14) |
+| 1019 | Anki import and export through the SS3 import framework (amended by the 1005 spike: `anki21b` parsed, the added limits and closed codes, FSRS state from the replayed log), the hostile-archive fixtures and the round trip (done 2026-12-14) |
+| 1020 | The graph: data, the local graph panel, the global graph, the layout worker (amended by the 1005 spike: the in-house layout, no dependency; the edge-length level of detail; low reheat and layout caching), the accessible list alternative (done 2026-12-14) |
+| 1021 | Desktop and Android parity for the structure: properties, views (read and edit), tasks, journal, review sessions (Android through the lazily loaded WebView bundle; **as built** native React Native screens, no new WebView bundle) (done 2026-12-14) |
+| 1022 | The inbox on desktop and Android (PD-261), reading from the replicas with the outbox (done 2026-12-14) |
+| 1023 | Home panels for Agenda and Cards, the bell reading local reminders, the Resurfaced and Reminders placeholders kept until Track D (**as built** the Reminders panel is real and only Resurfaced stays a placeholder) (done 2026-12-14) |
+| 1024 ⟂ | **Structure gate.** Offline merge matrices for tasks, completions, reminders, the journal and card reviews, recurrence across DST, the `.apkg` round trip and archive refusal fixtures, graph budgets, and provider-free operation (verified 2026-12-15; details below). |
 | **Track C, AI foundation** | |
 | 1025 | `@dude-devtools/savesphere-ai`: the slots, the broker, settings, secrets, the ledger and disclosure records, the spend cap, the vault exclusion, the circuit breaker, the fake provider |
 | 1026 | The adapters: the local OpenAI-compatible adapter with the private-address rules, the Anthropic adapter, the egress allowlist |
@@ -547,10 +547,10 @@ Every route has TypeBox schemas, a typed `@dude-devtools/api-client` method with
 
 | Store | Planned |
 |---|---|
-| `savesphere.db` | 0028 (items rebuild with the five kinds and `type_id`; `item_types`, `property_defs`, `item_properties`, `views`, `saved_searches`; **as built** it also holds the Hub-only `structure_revisions` undo log, added by Milestone 1007), **0029 (added by Milestone 1011: the derived `computed_columns`, `computed_values` and `computed_dirty`)**, **0030 (added by Milestone 1013: `structure_revisions` rebuilt with the `smart-collection-freeze` kind)**, then **0031** (`reminders`, `task_completions`, `card_state`, `card_reviews`; planned as 0029) and **0032** (the AI ledger, usage and settings tables; derived and Hub-only; planned as 0030; **amended by the 1002 spike: no `vec0` in `savesphere.db`**, the vector store is the separate `data/vectors.db` below). *Renumbered by Milestones 1011 and 1013: the two Track A migrations above took 0029 and 0030, so each later number moved up by two, and the next free number is the one to use.* |
+| `savesphere.db` | 0028 (items rebuild with the five kinds and `type_id`; `item_types`, `property_defs`, `item_properties`, `views`, `saved_searches`; **as built** it also holds the Hub-only `structure_revisions` undo log, added by Milestone 1007), **0029 (added by Milestone 1011: the derived `computed_columns`, `computed_values` and `computed_dirty`)**, **0030 (added by Milestone 1013: `structure_revisions` rebuilt with the `smart-collection-freeze` kind)**, then **0031** (`task-completions`: the append-only `task_completions` log and the `task-complete` revision kind; added by Milestone 1015), **0032** (`reminders` and the `task-skip` revision kind; added by Milestone 1016), **0033** (`cards`: `card_state`, the append-only `card_reviews`, `collections.is_deck` and the `cards-reset` revision kind; added by Milestone 1018; the three were planned as one migration 0029) and **0034** (the AI ledger, usage and settings tables; derived and Hub-only; planned as 0030, now the next free number, so the number to use is whichever is free when Track C starts; **amended by the 1002 spike: no `vec0` in `savesphere.db`**, the vector store is the separate `data/vectors.db` below). *Renumbered by Milestones 1011 and 1013: the two Track A migrations above took 0029 and 0030, so each later number moved up by two; Track B then split the planned single migration into 0031, 0032 and 0033, and the next free number (0034 at the Structure gate) is the one to use.* The Journal (1017) and the graph (1020) added no migration. |
 | `data/vectors.db` (Hub only; added by the 1002 spike) | Created and versioned by the vector component itself, outside the `savesphere.db` migration chain: a metadata table (model ID, dimension, quantization, the fixed int8 scale) and the block-level vec0 table; derived, never synced, never in a backup, export or support copy; absent on a Hub without the library; rebuilt by the backfill |
-| Desktop replica `savesphere-replica.db` | version 5 (the same rebuild, the structure entities, reminders and cards; 32-SS4 as built is version 4) |
-| Android `dude-devtools-mobile.db` | `MOBILE_SCHEMA_VERSION` 6 (the same; 32-SS4 as built is 5) |
+| Desktop replica `savesphere-replica.db` | version 5 (the same rebuild, the structure entities, reminders and cards; 32-SS4 as built is version 4); **as built version 6 at Milestone 1021** (`replica-structure-logs`: `task_completions`, `reminders`, `card_state`, `card_reviews`, `property_pending`, `owner_key`; `is_deck` replicated) |
+| Android `dude-devtools-mobile.db` | `MOBILE_SCHEMA_VERSION` 6 (the same; 32-SS4 as built is 5); **as built 7 at Milestone 1021** (the same tables as the desktop version 6) |
 | Device State Store | a numbered migration only if the Agent needs reminder-firing state; otherwise none |
 
 **Tests.**
@@ -781,3 +781,126 @@ As built (2026-12-14). Tests, one budget script edit and documentation only: no 
 - The Hub still has its own `pruneStaleReferences` beside the shared one.
 - The Android device figures for views and formulas are owed (OWED-ANDROID-FORMULA-DEVICE).
 - A pointer-drag pass for the board and the calendar in a real browser is not done (Milestone 1012).
+
+### Milestone 1015 — tasks
+
+As built (2026-12-14; commit `4e67cd29`, 75 files). Track B starts here.
+
+- **Portable model** (`packages/savesphere/src/task.ts`, `quick-add.ts`, `task-checklist.ts`; 87 tests): the task status and completion rules, the quick-add parser and the checklist. New limits `TASKS_SOFT_LIMIT`, `TASK_COMPLETION_LOG_LIMIT` and `QUICK_ADD_MAX_LENGTH`. The portable completion id defaults to `<taskId>@<now>`; **the Hub mints a UUIDv7 instead**, because the replica reference-id alphabet excludes `@` and `.`. Completing a recurring task sets its status back to `todo` and advances its due date through an `advanceDue` hook (the Hub passes it through `createStructureServices(ctx, { tasks: { advanceDue } })`); recurrence itself arrives at Milestone 1016.
+- **Hub, migration 0031** (`task-completions`): the append-only `task_completions` log and the `task-complete` kind on `structure_revisions`. Four routes (complete, complete undo, completions, summary); events `savesphere.task-completed` and `savesphere.task-completion-undone`; the change feed gains the `task-completion` kind (served through the replica entities as `taskCompletions`) with `taskCompletionCodec`. Completing a task that is already `done` or `cancelled` is `400 invalid`. There is no confirmation-boundary spec: a completion is a single, undoable step.
+- **Web** (lazy `apps/web/src/app/shell/savesphere/tasks/`): the Agenda page, quick add and "Convert to task", route `savesphere/agenda`, and Ctrl+K entries (New task, Agenda, Today's tasks). "Convert to task" links the new task to its source with a `source` link and shows the source chip from a **link lookup, not from a change to the Yjs document**. There is no keyboard shortcut for it. A recurrence phrase typed in quick add is shown but **not saved** until Milestone 1016.
+- **Deviation and limit.** The Hub compares a task's due date on its **UTC day**, so a due instant near midnight can land in the neighbouring day's bucket relative to the owner's time zone.
+- **Not verified.** No production build or bundle-size measurement and no browser pass at this milestone.
+
+### Milestone 1016 — recurrence and reminders
+
+As built (2026-12-14; commit `12e5a406`, 104 files).
+
+- **Portable engine** (`packages/savesphere/src/recurrence.ts`, `reminder.ts`): the RFC 5545 subset of PD-248. Day 31 clamps to the last day of a shorter month and 29 February to 28 February; a time inside a DST gap moves forward and an overlapping time takes the earlier instant. `nextOccurrence` runs on completion and `nextOccurrenceAfter` on skip. Reminder ids are deterministic (`rem:<item>:<kind>:<offset>`), quiet hours defer a firing and `mergeReminder` is last-writer-wins. `REMINDERS_PER_ITEM_LIMIT` is 10.
+- **Hub, migration 0032** (`reminders`): the `reminders` table and the `task-skip` revision kind. A built-in `builtin:task:recurrence` definition was added to `BUILTIN_PROPERTY_DEFS` (a task now has **8** built-in properties, not 7). Routes: skip and skip undo; reminders create, read, update and delete; reschedule (the 1004 spike's reschedule on a time or time-zone change); and `GET` and `PUT` reminder settings. Events `task-skipped` with its undo event, `reminder-created`, `reminder-updated` and `reminder-deleted`. The `reminder` feed kind has `reminderCodec`. Settings live in a `reminders` row of the `savesphere.db` `settings` table and three `SETTING_DEFINITIONS` keys (`savesphere.reminders.defaultOffsetsMinutes`, `savesphere.reminders.quietHours`, `savesphere.ownerTimeZone`). Over the per-item limit is `400 limit-exceeded`.
+- **Web**: the recurrence editor, the task panel, the `reminders/` area (panel, page and a time-zone prompt), the reminder settings panel beside Text recognition, routes `savesphere/reminders`, Ctrl+K entries (Remind me, Reminders), and the local-only setting `__device__:saveSphereReminderZone`.
+- **Limits.** `occurrencesSoFar` is the completion rows plus the skip revisions, so it **undercounts once revisions are pruned past 1,000**. The quick-add "after completion" phrases are **not captured** and stay in the title.
+- **Not verified.** The DST and leap-day rules are covered by Node specs only; no browser pass.
+
+### Milestone 1017 — the journal
+
+As built (2026-12-14; commit `72f1d10b`, 37 files). No migration and no feed kind.
+
+- **Portable** (`packages/savesphere/src/journal.ts`): an entry id is a UUIDv7 whose timestamp is midnight UTC of the key date (Monday for a week) and whose remaining 74 bits are a SHA-256 of owner, period and date, so two devices derive the same id; the owner key is the owner id. `isoWeekOf`, `monthGrid`, `onThisDay` (29 February maps to 28 February) and `applyJournalTemplate` (`{{date}}`, `{{weekday}}`, `{{week}}`, `{{prop:key}}`).
+- **Hub** (`journal-service`): open is idempotent and **restores a trashed entry**; a replica `item.create` of an existing journal id is treated as an open (`metadata-ops.ts`). Three routes (`journal/open`, `entries`, `on-this-day`) and the event `savesphere.journal-opened`.
+- **Web** (lazy `journal/`): routes `savesphere/journal[/:period/:date]`, the calendar picker, On this day and the Today command. The page embeds `SaveSphereEditor` directly, because the detail page mounts only notes and bookmarks. The template is applied **online only, once per entry per page load** (only if the document is empty), using the **browser** time zone, not the owner time zone.
+- **Deviations and limits.** The "Insert today's tasks" live card is **skipped**: a document card references items and cannot hold a query. A template can re-apply after a reload if the owner deliberately emptied an entry. An offline replica that applied the template itself would duplicate it on a Yjs merge, which is why the template is online only.
+- **Not verified.** No browser pass.
+
+### Milestone 1018 — flashcards
+
+As built (2026-12-14; commit `c03a379b`, 88 files).
+
+- **New package `@dude-devtools/savesphere-srs`**: `ts-fsrs` 6.0.1 (MIT, pinned; it pulls `@open-spaced-repetition/srs-kit`) through `defineScheduler` for FSRS-6 with **fuzz off**; a snapshot test pins the first four ratings. Cloze parse and render, `planFlashcards` (deterministic `cardKey`, cap 200 per note), the review-log merge (a union) and the replay that derives `card_state`. An undo is a compensating `{ kind: 'undo', targetId }` entry that replay skips together with its target. Added to the device-agent boundary allow-list and `check-portable-consumption`, with a row in `PORTABLE_CORE.md`.
+- **Hub, migration 0033** (`cards`): `card_state`, the append-only `card_reviews` (an UPDATE-abort trigger), `collections.is_deck` and the `cards-reset` revision kind. Feed kinds `card-review` and `card-state` with codecs; `srs/cards-service.ts`. Routes: make-cards preview and confirm, decks, queue, review, review undo, reset preview, confirm and undo, and settings. Events `savesphere.cards-created`, `card-reviewed` and `cards-reset`. A reset writes **compensating rows and never deletes the log**, and runs under the Destructive-Action Contract. The make-cards route issues and spends tokens (the Milestone 1013 pattern). The Hub backup-size test bounds were raised to **1,400 KiB**. The date candidate in `route-gating.spec.ts` was fixed (the Milestone 1017 journal route had broken it).
+- **Web** (lazy `review/`, Hub web only): the review page, the make-cards panel and the reset panel; routes `savesphere/review[/:deckId]` and Ctrl+K entries. Card text is a **text-only Markdown subset**. The Home panel was deferred to Milestone 1023.
+- **Not verified.** No browser pass. `check:inventory` failed at this milestone on eight or more unregistered web modules from Milestones 1015 to 1018; they were registered at the Structure gate (1024).
+
+### Milestone 1019 — Anki import and export
+
+As built (2026-12-14; commit `f29b1601`, 78 files).
+
+- **Portable** (`packages/savesphere-srs/src/anki`, subpath `./anki` and `export * as anki` from the root): the limits, **29 closed refusal reasons**, **13 warning codes**, the protobuf and `meta` readers, `ankiFieldToMarkdown` (a linear tokenizer, fuzzed with 50,000 inputs), `mapNoteTypes`, `mapNote`, `mapRevlog`, `buildImportedCardState` and `buildCollectionRows` (the SHA-1 is injected). The `media-*` and `unknown-entry` warnings come from the Hub reader.
+- **Hub reader** (`apps/hub/src/savesphere/srs/anki/`): a ZIP central-directory pre-check, zstd through Node 24 `zlib`, a read-only `node:sqlite` open with an authorizer and the `unicase` collation patch. It runs as the worker kind `srs.apkg-import` (768 MB, with a timeout) in `PRODUCTION_WORKER_JOB_HANDLERS`: a worker kind, **not** an `ImporterPlugin`, because the importer-kind pattern forbids a dot. The 68-case hostile corpus passes 68 of 68 through the real worker pool at a 256 MB heap with 0 writes outside staging.
+- **Importer and exporter.** The importer `anki-apkg` (engine `anki`, `createAnkiImportEngine`) is in `defaultImporterRegistry` and **not** in `PRODUCTION_IMPORTERS`; its staging needs no migration. Exports are apkg (the legacy schema 11), Markdown and CSV through `GET /decks/export`, event `savesphere.deck-exported` and api-client `saveSphereExportDeck`. The round trip passes (notes, cards, media SHA, review counts, FSRS equality, idempotent re-import); FSRS state comes from the replayed log.
+- **Limits.** Re-importing a **changed note adds only tags, cards and media** and does not update its text. Reviews with the **same millisecond** are shifted by 1 ms on export. There is no ZIP64 case and no 50,000-card-ceiling case in the specs. Media-name cleaning lives in the Hub reader, not the portable core.
+- **Not verified.** **OWED-ANKI-REAL-DECKS** and **OWED-ANKI-DESKTOP-OPEN** (Spike results items 9 and 10) are still owed; no real export and no Anki or AnkiDroid application was used.
+
+### Milestone 1020 — the graph
+
+As built (2026-12-14; commit `6e795923`, 65 files).
+
+- **Portable core** (`packages/savesphere/src/graph/`): `graph-model` (`GRAPH_LIMITS` 5,000 nodes and 20,000 edges), `aggregate` (clusters by collection, with `Unfiled`), `layout` (the in-house grid Barnes-Hut layout, deterministic; `REHEAT_ALPHA` 0.08; `layoutCacheKey`), `lod` (the edge stride against a 1.2e6 px budget; labels from zoom 1.2, at most 120, none while a gesture runs), `filters` and `graph-table`. A 5,000-node, 20,000-edge layout settles in 2.4 s on Node; a 0.08 reheat takes 191 ticks with a mean move of 11 units. **Deviations from the 1005 spike:** a seeded disc initialization, not phyllotaxis; an aggregated edge takes the first kind in the closed order.
+- **Hub** (`graph-service`): `GET graph/local/:id` and `GET graph/global`, in files named `savesphere-item-graph*.ts` because `savesphere-graph.ts` is the Microsoft mail connector; api-client `saveSphereGraphLocal` and `saveSphereGraphGlobal`. Measured on Node: the global graph at 50,000 items and 150,000 links p95 about 1.1 to 1.4 s, a local graph at depth 3 about 0.09 s. Links are read with one NOT INDEXED scan (a partial index was 5 to 10 times slower).
+- **Web** (lazy `graph/`): a layout worker (14 KB chunk) with a main-thread fallback, a memory-only layout cache, the canvas renderer (token colours re-read on `AppearanceService.revision()`), the local graph panel in the detail page, the global graph page at `savesphere/graph`, the accessible table alternative and Ctrl+K entries.
+- **Limits.** There is **no drag-to-pin UI**. `tsconfig.worker.json` has a **pre-existing** error in `advanced-diff-image.worker.ts`, not caused here.
+- **Not verified.** **OWED-GRAPH-DEVICE-FPS** (Spike results item 11): no frame-rate pass on a physical display or on Android.
+
+### Milestone 1021 — desktop and Android parity for the structure
+
+As built (2026-12-14; commit `6e44709b`, 154 files).
+
+- **Hub.** Twelve new replica operation kinds in `savesphere-replica-structure-ops.schema.ts`: `property.set`, `property.clear`, `task.complete`, `task.complete-undo`, `task.skip`, `task.skip-undo`, `reminder.create`, `reminder.update`, `reminder.delete`, `journal.open`, `card.review` and `card.review-undo`, applied through the existing services. There is **no `conflict` status**: an outcome is `applied`, `merged` or `unchanged`, and a losing edit is `unchanged` with the conflict recorded. New rejected reasons `invalid-value`, `unknown-property`, `computed-property` and `stale-plan`. `SaveSphereReplicaState.ownerKey` lets an offline replica derive journal ids. The portable planners are in `packages/savesphere/src/replica-structure-ops.ts` (a structural scheduler interface, so no dependency on the srs package).
+- **Desktop Agent, replica version 6** (`replica-structure-logs`: `task_completions`, `reminders`, `card_state`, `card_reviews`, `property_pending`, `owner_key`), 23 RPC methods and optional `DesktopSaveSphereBridge` members. **Android `MOBILE_SCHEMA_VERSION` 7** with the same tables, and `MobileReplica.structureEdits` and `structureReads`. `is_deck` is replicated (the version 6 and 7 migrations were edited in place, not yet shipped). Queue cards carry their front and back from the derived document passages (`cardSidesFromPassages`). The Agent's reconcile resets a card to new when its first review is refused.
+- **Convergence** (`tests/savesphere-structure-ops-convergence.spec.ts`): Android, Agent and Hub in both arrival orders.
+- **Web, desktop**: adapters over the replica bridge for tasks, reminders, the journal, review and properties, plus read-only structure and views. `items.create` accepts type `task`. **Hidden on desktop:** convert to task, make and reset cards, deck export, daily limits, reminder settings and reschedule, defining types and views, and the graph. Desktop property writes report `conflict: null`. There is **no pending-sync indicator**.
+- **Android**: native React Native screens (**option B: no new WebView bundle**, a deviation from the plan text) for routes `savesphere/agenda`, `journal`, `review` and `views`, a lazy item properties and reminders panel, and `createItem` accepting `task`. `BRIDGE_CARD_TYPES` now has nine kinds (the three checked-in WebView bundles were rebuilt), which resolves that Track A open item. Relations are read-only on Android.
+- **Not verified.** The device passes (see the open items after Track B) and no Maestro flows. `bridge.spec.ts` showed two base64 timeouts, likely unrelated. The full suites and the `mobile:bundle` gate beyond `expo export` and `check-mobile-bundle` were not run at this milestone.
+
+### Milestone 1022 — the inbox on desktop and Android
+
+As built (2026-12-14; commit `7f752b02`, 57 files).
+
+- **No new Hub operation.** Triage uses the existing operations: `item.update` with `collectionIds`, `tags`, `archived`, `inboxAt`, `inboxReason` and `snoozedUntil`; `item.trash` and `item.restore`; and convert to task as `item.create` of a task, a `link.create` `source` link and an `item.update` clearing `inboxAt`. **There is no `item.set-type`** because the base kind is immutable: the plan's "move to type" is the Hub-web two-step path only.
+- **Portable** `inbox-replica-ops.ts` and `inbox.ts`; Agent RPC `savesphere.inbox.list`, `count` and `triage`; `capabilities.inboxLocal` and the `saveSphereInboxScreenMatch` guard for `/savesphere/inbox` on desktop; a lazy desktop-inbox adapter. The suggestions slot is empty and waits for Milestones 1032 and 1042.
+- **Android**: a native inbox screen at `/savesphere/inbox` with a count badge. The parity spec forced replica fixes: the inbox is cleared on a local trash, restored when an operation is rejected, and `*InTransaction` variants were added in `outbox.ts`. `tests/savesphere-inbox-parity.spec.ts` compares the Agent and Android. Android folds triage's two `item.update` steps into **one** outbox operation and the Agent queues **two**. Swipe actions were replaced by a More menu and long-press selection.
+- **Not verified.** No Maestro flow and no device pass. At this milestone `apps/mobile` `replica-structure.spec.ts` failed (a card-preview test expecting `note` and getting `person`, fallout of the nine kinds at 1021); it was fixed at the gate (1024).
+
+### Milestone 1023 — Home panels and the bell
+
+As built (2026-12-14; commit `3eb765d8`, 30 files).
+
+- **Home panels**: Agenda, Cards and Reminders, all lazy, picker-only and offered only where `capabilities.structure` holds. The Reminders panel is **real** (due now plus the upcoming count); **Resurfaced stays a placeholder until Track D**. The Cards panel shows no streak. `home-structure-model.ts` joined the `check:inventory` remainder list.
+- **Bell** (`reminders/savesphere-reminders-bell/`): in-app only, with the due list, snooze, dismiss and open item, mounted once behind a gated `@defer` beside the Hub bell. No OS notification exists until Track D.
+- **Android**: `ui/savesphere-due-reminders.tsx` on the SaveSphere home and `StructurePort.dueReminders`.
+- **Not verified.** No browser or device pass.
+
+### Milestone 1024 — Structure gate
+
+Verified 2026-12-15. The Structure gate covers the Hub and both replicas with real SQLite, plus the portable recurrence, Anki and graph engines.
+
+- **Offline merge.** The task matrix checks both push orders against an independent model, including completion unions, stale undo, recurrence and pruning to 1,000 rows. The reminder matrix checks last-writer-wins and equal-time ties for custom and derived reminders. The journal matrix checks one deterministic entry per day or week and restores trashed entries. The card-review matrix checks append-only union, compensating undo and deterministic FSRS replay.
+- **Replica convergence.** `tests/savesphere-track-b-convergence.spec.ts` compares the Hub, Device Agent and Android SQLite replica after both offline push orders and cross-device undo. The Hub route and replica vault checks verify that ordinary rows are visible and vault data stays out of the structure surfaces, change feed and replicas.
+- **Recurrence and Anki.** A calendar oracle checks six IANA zones across DST gaps and overlaps (including a 30-minute change), a zone without DST, leap days, month ends, recurrence limits and reminder rescheduling. Fourteen seeded decks round-trip through fresh Hubs with media and replayed reviews. Two regressions verify literal angle brackets and entity text. The 68-case parser corpus ran, and twelve of those packages also passed the full import framework's refusal and no-write assertions.
+- **Graph and provider-free operation.** Automated checks cover layout at 5,000 nodes and 20,000 edges, aggregation and level of detail at 12,000 nodes and 48,000 edges, and Hub reads over 50,000 items and 150,000 links. A fresh Hub exercised the structure routes without provider configuration or outbound calls.
+- **Fixes at the gate.** Offline Hub reminder updates now merge timestamped row versions, including when the newer update arrives after an older dismissal. Weekly journal opens whose Monday predates 1970 return a typed refusal on the Hub and in the offline planner, and the web and Android route parsers reject those links. Anki preserves escaped angle brackets and literal entity text. Registered 16 Hub-web modules and the new replica tables in the inventories, added the two SaveSphere workspace manifests to both Dockerfiles, and updated stale Android preview and contract assertions for the nine item kinds and new feed entries.
+- **Build evidence.** The Pages build's initial bundle was 1.45 MB and its prefetch group was 1,511.0 kB. The Hub-web prefetch group was 1,546.5 kB. Both prefetch groups were below 1,600 kB. The existing SaveSphere lazy-chunk and Android WebView bundle checks passed. This gate records the Track B route build against the shared budgets, without adding per-area ceilings.
+- **Production Chromium smoke.** On an isolated Hub with a fresh SaveSphere database, hard navigation rendered SaveSphere, Inbox, Agenda, Reminders, Journal, Review and Graph. The smoke also opened Types, Views and the notification bell, created a note and reloaded its detail URL.
+- **Verification.** The focused Hub run passed 158 tests and the confirmation-boundary run passed 15. The desktop and cross-replica run passed 76. Full suites passed 8,156 package tests, 11,191 Angular tests and 1,328 Android Vitest tests. Lint, the workspace and data-scope inventories, generated-file freshness, Dockerfile manifest checks, Android typechecking and Android bundle boundaries passed.
+- **Verification limits.** The graph passed its 6 s regression ceiling. Its global p95 was 2.30–3.68 s in concurrent Hub runs against the 1.5 s performance target. The broad Electron run hit a Windows Administrator requirement in the proxy-pin integration case, outside the Structure gate. The Android Node suite skipped the stale merged release manifest check. Physical-device tests, real Anki decks and the Anki/AnkiDroid application passes are still owed.
+
+**Open items after Track B** (the owner or the next phase decides each; the Track B suites do not close them):
+
+- No keyboard shortcut for "Convert to task" (Milestone 1015), and its source chip comes from a link lookup, not from the Yjs document.
+- A journal template can re-apply after a reload if the owner emptied the entry on purpose, and it is applied online only with the browser time zone (Milestone 1017). The "Insert today's tasks" card is not built.
+- The quick-add "after completion" phrases are not captured (Milestone 1016).
+- `occurrencesSoFar` undercounts after the revision log is pruned past 1,000 (Milestone 1016).
+- The Hub buckets a due date by UTC day, so it can differ from the owner's time-zone day near midnight (Milestone 1015).
+- The Hub backup-size test bounds were raised to 1,400 KiB to hold the new tables (Milestone 1018).
+- `ts-fsrs` 6.0.1 is a new pinned runtime dependency (with `@open-spaced-repetition/srs-kit`) (Milestone 1018); a version change must keep the snapshot test passing.
+- Anki: re-importing a changed note adds only tags, cards and media; same-millisecond reviews shift by 1 ms on export; ZIP64 and the 50,000-card ceiling have no spec (Milestone 1019).
+- **OWED-ANKI-REAL-DECKS** and **OWED-ANKI-DESKTOP-OPEN** (Milestone 1019): real exports and the Anki and AnkiDroid applications are not tried.
+- **OWED-GRAPH-DEVICE-FPS** (Milestone 1020): the frame rate on Electron and on the Android devices is not measured. There is no drag-to-pin. `tsconfig.worker.json` has a pre-existing error in `advanced-diff-image.worker.ts`.
+- Android device passes are owed (Milestones 1021 and 1022): TalkBack, font scale, and the Maestro flows (none exist); the native screens, the inbox and the due-reminders list have run in Node specs only. The Android offline-edit and formula device figures (OWED-ANDROID-FORMULA-DEVICE) are unchanged.
+- Hidden on desktop (Milestone 1021): convert to task, make and reset cards, deck export, daily limits, reminder settings and reschedule, defining types and views, and the graph. Relations are read-only on Android.
+- There is no pending-sync indicator for queued replica edits on either client (Milestones 1021 and 1022).
+- `bridge.spec.ts` showed two base64 timeouts at Milestone 1021, believed unrelated.
+- Broader browser interaction passes for the Track B surfaces and Home panels are owed. The gate ran a production route smoke and opened the bell.
+- Resurfaced stays a placeholder and the bell is in-app only until Track D.
+
+Two Track A open items are resolved by Track B: replicas now push property edits (Milestone 1021) and `BRIDGE_CARD_TYPES` knows all nine kinds (Milestone 1021). The others stand.

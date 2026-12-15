@@ -197,7 +197,12 @@ describe('structure entities through the replica feed', () => {
     expect(res.propertyDefs!.map((d) => [d.id, d.builtin, d.kind])).toEqual([['builtin:task:status', true, 'select'], ['builtin:event:attendees', true, 'relation']]);
     expect(res.itemProperties!.map((v) => v.value)).toEqual(['doing']);
     // The replica read the built-in definitions because creating the first task announced them (one revision-1 feed row per task definition); it holds them locally now.
-    expect((await replica.listPropertyDefs('builtin:task')).map((d) => [d.id, d.builtin])).toEqual([['builtin:task:status', true], ['builtin:task:due', true], ['builtin:task:start', true], ['builtin:task:priority', true], ['builtin:task:completed_at', true], ['builtin:task:parent', true], ['builtin:task:project', true]]);
+    const defs = await replica.listPropertyDefs('builtin:task');
+    expect(defs.map((d) => d.id)).toEqual([
+      'builtin:task:status', 'builtin:task:due', 'builtin:task:start', 'builtin:task:priority',
+      'builtin:task:completed_at', 'builtin:task:parent', 'builtin:task:project', 'builtin:task:recurrence',
+    ]);
+    expect(defs.every((d) => d.builtin)).toBe(true);
 
     // An owner edit of a built-in definition IS a feed row, and reaches the replica's read of it.
     await ownerOk('PATCH', `${B}/properties/${encodeURIComponent('builtin:task:due')}`, { name: 'Deadline' });

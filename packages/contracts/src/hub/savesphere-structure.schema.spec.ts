@@ -11,11 +11,11 @@ const version = { revision: 1, createdAt: T, updatedAt: T, deletedAt: null, need
 
 describe('SaveSphere structure entity contract (Milestone 1006)', () => {
   it('adds the structure kinds to the change feed and the property link kind (system-written only)', () => {
-    for (const kind of ['item-type', 'property-def', 'view', 'saved-search', 'item-property']) {
+    for (const kind of ['item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder', 'card-review', 'card-state']) {
       expect(Value.Check(SaveSphereFeedEntry, { seq: 1, entityKind: kind, entityId: 'x', op: 'upsert', revision: 1, at: T, deviceId: null })).toBe(true);
     }
     expect(Value.Check(SaveSphereFeedEntry, { seq: 1, entityKind: 'item_type', entityId: 'x', op: 'upsert', revision: 1, at: T, deviceId: null })).toBe(false);
-    expect(SAVESPHERE_FEED_ENTITY_KINDS).toHaveLength(17);
+    expect(SAVESPHERE_FEED_ENTITY_KINDS).toHaveLength(19);
     expect(SAVESPHERE_LINK_KINDS).toContain('property');
     expect(SAVESPHERE_MANUAL_LINK_KINDS).not.toContain('property');
   });

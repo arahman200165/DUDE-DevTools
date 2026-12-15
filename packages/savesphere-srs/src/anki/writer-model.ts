@@ -98,7 +98,7 @@ const escapeAttr = (s: string): string => escapeHtml(s).split('"').join('&quot;'
 
 const trimSpaces = (s: string): string => { let e = s.length; while (e > 0 && s[e - 1] === ' ') e--; return e === s.length ? s : s.slice(0, e); };
 
-const UNESCAPABLE = '\\*`_~#>-+.';
+const MARKDOWN_ESCAPES = '\\*`_~#<>-+.&';
 const MAX_PARSED_CHARS = 200_000;
 
 export interface HtmlOptions {
@@ -140,7 +140,7 @@ function inlineToHtml(s: string, options: HtmlOptions, ctx: InlineContext, fail:
     const c = s[i]!;
     if (c === '\\') {
       const next = s[i + 1];
-      if (next !== undefined && UNESCAPABLE.includes(next)) { out += escapeHtml(next); i += 2; continue; }
+      if (next !== undefined && MARKDOWN_ESCAPES.includes(next)) { out += escapeHtml(next); i += 2; continue; }
       out += '\\'; i++; continue;
     }
     if (c === '`') {

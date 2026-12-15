@@ -81,6 +81,7 @@ export function createJournalService(ctx: SaveSphereContext, deps: { items: Item
       if (!isLocalDate(input.localDate)) throw new SaveSphereError('invalid', 'The date must be a calendar date, YYYY-MM-DD, from 1970 to 9999.');
       if (typeof input.ownerKey !== 'string' || input.ownerKey.length === 0 || input.ownerKey.length > 256) throw new SaveSphereError('invalid', 'The owner key is not valid.');
       const key = journalKeyDate(input.period, input.localDate);
+      if (!isLocalDate(key)) throw new SaveSphereError('invalid', 'That week starts before 1970, the first supported date.');
       const id = journalItemId({ ownerKey: input.ownerKey, period: input.period, localDate: key });
       return commit(ctx, () => {
         const existing = deps.items.get(id);

@@ -48,6 +48,7 @@ describe('strict parameters', () => {
     expect(ok('savesphere.items.list', { filter: { tag: 'a', trashed: 'any', archived: false, sort: 'title', direction: 'asc', limit: 500, offset: 0, collectionId: 'c1', includeDescendants: true } })).toBeTruthy();
     expect(ok('savesphere.items.search', { q: 'hello', options: { limit: 50, offset: 500, dateField: 'created', from: '2026-01-01' } })).toBeTruthy();
     expect(ok('savesphere.items.edit', { itemId: 'n1', patch: { title: 'T', pinned: true, tags: ['a'], collectionIds: ['c-1'] } })).toBeTruthy();
+    for (const type of ['note', 'task']) expect(ok('savesphere.items.create', { type })).toEqual({ type });
     expect(ok('savesphere.saveStates', { itemIds: ['a', 'b'] })).toEqual({ itemIds: ['a', 'b'] });
     expect(ok('savesphere.ops.list', { states: ['rejected', 'conflict', 'conflict'] })).toEqual({ states: ['rejected', 'conflict'] });
     expect(ok('savesphere.attachments.read', { attachmentId: 'a1', start: 0, length: 8 * 1024 * 1024 })).toBeTruthy();
@@ -91,7 +92,7 @@ describe('strict parameters', () => {
     refused('savesphere.items.edit', { itemId: 'a', patch: { tags: [''] } });
     refused('savesphere.items.edit', { itemId: 'a', patch: { collectionIds: ['../x'] } });
     refused('savesphere.items.edit', { itemId: 'a', patch: { type: 'note' } });
-    refused('savesphere.items.create', { type: 'note' });
+    refused('savesphere.items.create', { type: 'journal' });
     refused('savesphere.items.create', { title: 'x'.repeat(301) });
     refused('savesphere.saveStates', { itemIds: [] });
     refused('savesphere.saveStates', { itemIds: Array.from({ length: 201 }, (_, i) => `i${i}`) });

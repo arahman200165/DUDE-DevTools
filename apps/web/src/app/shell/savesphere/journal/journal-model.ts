@@ -20,7 +20,8 @@ export const journalLink = (period: JournalPeriod, date: string): string[] => [J
 export function resolveJournalRoute(periodParam: string | null, dateParam: string | null, today: string): JournalTarget | null {
   if (periodParam === null && dateParam === null) return { period: 'day', date: today };
   if (!isJournalPeriod(periodParam) || !isLocalDate(dateParam)) return null;
-  return { period: periodParam, date: journalKeyDate(periodParam, dateParam) };
+  const date = journalKeyDate(periodParam, dateParam);
+  return isLocalDate(date) ? { period: periodParam, date } : null;
 }
 
 /** The previous (-1) or next (+1) entry of the same period, or null at the edge of the supported years. */

@@ -6,6 +6,7 @@ describe('resolveJournalRoute', () => {
     expect(resolveJournalRoute(null, null, '2026-12-14')).toEqual({ period: 'day', date: '2026-12-14' });
     expect(resolveJournalRoute('day', '2026-12-16', '2026-12-14')).toEqual({ period: 'day', date: '2026-12-16' });
     expect(resolveJournalRoute('week', '2026-12-16', '2026-12-14')).toEqual({ period: 'week', date: '2026-12-14' });
+    expect(resolveJournalRoute('week', '1970-01-01', '2026-12-14')).toBeNull();
     expect(resolveJournalRoute('month', '2026-12-16', '2026-12-14')).toBeNull();
     expect(resolveJournalRoute('day', '2026-02-30', '2026-12-14')).toBeNull();
     expect(resolveJournalRoute('day', null, '2026-12-14')).toBeNull();

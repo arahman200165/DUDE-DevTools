@@ -32,8 +32,10 @@ COPY packages/savesphere/package.json ./packages/savesphere/package.json
 COPY packages/savesphere-canvas/package.json ./packages/savesphere-canvas/package.json
 COPY packages/savesphere-doc/package.json ./packages/savesphere-doc/package.json
 COPY packages/savesphere-editor/package.json ./packages/savesphere-editor/package.json
+COPY packages/savesphere-formula/package.json ./packages/savesphere-formula/package.json
 COPY packages/savesphere-ink/package.json ./packages/savesphere-ink/package.json
 COPY packages/savesphere-pdf/package.json ./packages/savesphere-pdf/package.json
+COPY packages/savesphere-srs/package.json ./packages/savesphere-srs/package.json
 COPY packages/shared-types/package.json ./packages/shared-types/package.json
 COPY packages/sqlite-store/package.json ./packages/sqlite-store/package.json
 COPY packages/sync/package.json ./packages/sync/package.json

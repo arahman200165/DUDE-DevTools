@@ -173,6 +173,7 @@ export interface JournalLocalEntry { id: string; type: 'journal'; title: string;
 export function planJournalOpen(input: { ownerKey?: string | null; period: JournalPeriod; localDate: string }): { ok: true; op: Extract<ReplicaStructureOp, { type: 'journal.open' }>; keyDate: string; entry: JournalLocalEntry | null } | PlanRefused<'invalid-date'> {
   if (!isJournalPeriod(input.period) || !isLocalDate(input.localDate)) return refuse('invalid-date', 'The date must be a calendar date, YYYY-MM-DD.');
   const keyDate = journalKeyDate(input.period, input.localDate);
+  if (!isLocalDate(keyDate)) return refuse('invalid-date', 'That week starts before 1970, the first supported date.');
   const op = { type: 'journal.open', period: input.period, localDate: input.localDate } as const;
   if (input.ownerKey === undefined || input.ownerKey === null || input.ownerKey.length === 0) return { ok: true, op, keyDate, entry: null };
   return {

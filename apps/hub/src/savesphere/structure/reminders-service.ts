@@ -53,7 +53,7 @@ export interface RemindersService {
   /** A custom reminder on a live (not trashed) non-vault item; at most `REMINDERS_PER_ITEM_LIMIT` per item. An `id` that already exists for this item answers the stored row. */
   createCustom(itemId: string, input: { at: string; id?: string }, actor: SaveSphereActor): SaveSphereReminder;
   /** Snooze, dismiss, fire or reset a reminder and, for a custom one, move it; merged last-writer-wins by instant (`options.now`, default the clock), so an older update changes nothing. */
-  update(id: string, patch: ReminderPatch, actor: SaveSphereActor, options?: { now?: number }): SaveSphereReminder;
+  update(id: string, patch: ReminderPatch, actor: SaveSphereActor, options?: { now?: number; asVersion?: boolean }): SaveSphereReminder;
   /** Deletes a CUSTOM reminder; a derived one is `invalid` (dismiss it instead). */
   delete(id: string, actor: SaveSphereActor): { id: string; deleted: boolean };
   /** Re-derives one task's due and before reminders in the CURRENT transaction (call it inside the write that moved the task). Returns the rows written and removed. */
@@ -205,7 +205,15 @@ export function createRemindersService(ctx: SaveSphereContext): RemindersService
           void _gone;
           candidate = { ...rest, at: moved, state: 'pending', updatedAt: nowIso };
         }
-        if (patch.state === 'snoozed') candidate = snooze(candidate, isoOf(patch.snoozedUntil as string) as string, nowIso);
+        // A replica operation (`asVersion`) is a VERSION of the row stamped `nowIso`, built from what the update says and not from a transition applied to the stored state: the merge alone then decides (last writer wins by
+        // `updatedAt`, an equal instant the higher state rank), so an older dismissal against a newer snooze or fire gives the same row in either arrival order.
+        if (patch.state !== undefined && options.asVersion === true) {
+          const { snoozedUntil: _gone, ...rest } = candidate;
+          void _gone;
+          candidate = patch.state === 'snoozed'
+            ? { ...rest, state: 'snoozed', snoozedUntil: isoOf(patch.snoozedUntil as string) as string, updatedAt: nowIso }
+            : { ...rest, state: patch.state, updatedAt: nowIso };
+        } else if (patch.state === 'snoozed') candidate = snooze(candidate, isoOf(patch.snoozedUntil as string) as string, nowIso);
         else if (patch.state === 'dismissed') candidate = dismiss(candidate, nowIso);
         else if (patch.state === 'fired') candidate = markFired(candidate, nowIso);
         else if (patch.state === 'pending' && candidate.state !== 'pending') {

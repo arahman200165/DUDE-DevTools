@@ -133,6 +133,8 @@ describe('journal planner', () => {
   it('queues the operation with no local copy while the owner key is unknown, and refuses a bad date', () => {
     expect(planJournalOpen({ period: 'day', localDate: '2026-12-14' })).toMatchObject({ ok: true, entry: null, op: { type: 'journal.open' } });
     expect(planJournalOpen({ ownerKey: 'o', period: 'day', localDate: '2026-02-30' })).toMatchObject({ ok: false, code: 'invalid-date' });
+    expect(planJournalOpen({ ownerKey: 'o', period: 'week', localDate: '1970-01-01' })).toMatchObject({ ok: false, code: 'invalid-date' });
+    expect(planJournalOpen({ period: 'week', localDate: '1970-01-03' })).toMatchObject({ ok: false, code: 'invalid-date' });
   });
 });
 

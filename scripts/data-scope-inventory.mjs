@@ -262,6 +262,14 @@ const hubTables = {
   collab_snapshots: ['environment', 'collaborative document history snapshots (plain record payloads, 30-day retention); content, included in backups'],
   collab_bases: ['environment', 'materialized record payloads keyed by revision, the three-way merge base for non-Yjs writes; content, included in backups'],
 };
+// Hub-canonical rows cached on both devices, with optimistic writes sent only through the SaveSphere outbox.
+const replicaTrackBTables = {
+  task_completions: ['device', 'Replica of the task completion log, including pending completions and undos (PD-247).', 'sensitive'],
+  reminders: ['device', 'Replica of derived and custom reminders and their local state (PD-248).', 'sensitive'],
+  card_state: ['device', 'Replica of FSRS scheduling state derived from the card review log (PD-250).', 'sensitive'],
+  card_reviews: ['device', 'Replica of the append-only card review log, including pending reviews and compensating undos (PD-250).', 'sensitive'],
+  property_pending: ['device', 'Prior item property values retained to reconcile or roll back pending structure operations (PD-244).', 'sensitive'],
+};
 const replicaTables = {
   meta: ['device', 'replica schema bookkeeping'],
   schema_migrations: ['device', 'migration bookkeeping of savesphere-replica.db'],
@@ -292,6 +300,7 @@ const replicaTables = {
   item_properties: ['device', 'replica of the stored property values with their merge3 base (PD-244); computed values are never stored'],
   views: ['device', 'replica of the Hub saved view definitions (PD-246)'],
   saved_searches: ['device', 'replica of the Hub saved searches and smart-collection queries (PD-246)'],
+  ...replicaTrackBTables,
 };
 const mobileTables = {
   metadata: ['device', 'Installation identity and opaque enrollment/pending receipt; no tokens, pairing codes, signing seeds or proof bodies.', 'sensitive'],
@@ -328,6 +337,7 @@ const mobileTables = {
   item_properties: ['device', 'Replica of the stored property values with their merge3 base (PD-244); computed values are never stored.', 'sensitive'],
   views: ['device', 'Replica of the Hub saved view definitions (PD-246).', 'sensitive'],
   saved_searches: ['device', 'Replica of the Hub saved searches and smart-collection queries (PD-246).', 'sensitive'],
+  ...replicaTrackBTables,
 };
 const migrationSources = [
   { dir: 'apps/device-agent/src/store/migrations', tables: agentTables, label: 'device-agent', basis: 'agent-table', storage: 'Device Store (node:sqlite)', location: name => `userData/device-store/dude-devtools-device.db table ${name}` },

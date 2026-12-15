@@ -227,8 +227,8 @@ describe('reminder operations', () => {
     const older = apply(rig, A, 'r2', { type: 'reminder.update', id: 'rem-1', state: 'snoozed', snoozedUntil: stamp(3_600_000), updatedAt: stamp(10_000) });
     expect(outcome(older)).toMatchObject({ status: 'unchanged', reminder: { state: 'dismissed' } });
     const newer = apply(rig, A, 'r3', { type: 'reminder.update', id: 'rem-1', state: 'snoozed', snoozedUntil: stamp(7_200_000), updatedAt: stamp(45_000) });
-    // A dismissed reminder stays dismissed through a snooze (the portable transition), so the newer snooze is a no-op too.
-    expect(outcome(newer)).toMatchObject({ reminder: { state: 'dismissed' } });
+    // The replica operation is a version of the row: a snooze NEWER than the dismissal wins (last writer wins), whichever arrived first.
+    expect(outcome(newer)).toMatchObject({ status: 'applied', reminder: { state: 'snoozed', updatedAt: stamp(45_000) } });
     expect(fail(() => apply(rig, A, 'r4', { type: 'reminder.update', id: 'missing', state: 'fired', snoozedUntil: null, updatedAt: stamp(1000) })).code).toBe('not-found');
     expect(fail(() => apply(rig, A, 'r5', { type: 'reminder.update', id: 'rem-1', state: 'snoozed', snoozedUntil: null, updatedAt: stamp(1000) })).code).toBe('invalid');
   });

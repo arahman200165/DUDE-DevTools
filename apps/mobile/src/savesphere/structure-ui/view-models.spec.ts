@@ -61,6 +61,7 @@ describe('journal model', () => {
   it('reads a route: none is today, a real period and date move to the key date, anything else is null', () => {
     expect(resolveTarget(undefined, undefined, '2026-12-14')).toEqual({ period: 'day', date: '2026-12-14' });
     expect(resolveTarget('week', '2026-12-16', '2026-12-14')).toEqual({ period: 'week', date: '2026-12-14' });
+    expect(resolveTarget('week', '1970-01-01', '2026-12-14')).toBeNull();
     expect(resolveTarget(['day'], ['2026-02-03'], '2026-12-14')).toEqual({ period: 'day', date: '2026-02-03' });
     expect(resolveTarget('year', '2026-12-16', 'x')).toBeNull();
     expect(resolveTarget('day', '2026-13-40', 'x')).toBeNull();

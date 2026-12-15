@@ -17,7 +17,8 @@ export function resolveTarget(periodParam: unknown, dateParam: unknown, today: s
   const date = first(dateParam);
   if (period === undefined && date === undefined) return { period: 'day', date: today };
   if (!isJournalPeriod(period) || !isLocalDate(date)) return null;
-  return { period, date: journalKeyDate(period, date) };
+  const keyDate = journalKeyDate(period, date);
+  return isLocalDate(keyDate) ? { period, date: keyDate } : null;
 }
 
 /** The previous (-1) or next (+1) entry of the same period, or null at the edge of the supported years. */

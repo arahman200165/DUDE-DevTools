@@ -58,8 +58,7 @@ export function SaveSphereViewsScreen() {
       setResult(first); setDefs(map); setTitles(related); setError(null);
     })().catch(issue => { if (active) { setError(errorText(issue)); setResult(null); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-    // `views` is read for the column list only; a sync that changes the view re-runs through `revision`.
-  }, [chosen, evaluate, port, revision, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosen, evaluate, port, revision, tick, views]);
 
   const more = (): void => {
     if (chosen === null || result === null || result.nextCursor === null) return;

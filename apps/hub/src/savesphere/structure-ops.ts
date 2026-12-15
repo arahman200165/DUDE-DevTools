@@ -100,7 +100,7 @@ export function applyStructureOp(ctx: SaveSphereContext, structure: StructureSer
     case 'reminder.update': {
       const now = parse(op.updatedAt, 'The update time');
       const before = structure.reminders.get(op.id);
-      const reminder = structure.reminders.update(op.id, { state: op.state, ...(op.snoozedUntil === null ? {} : { snoozedUntil: op.snoozedUntil }) }, actor, { now });
+      const reminder = structure.reminders.update(op.id, { state: op.state, ...(op.snoozedUntil === null ? {} : { snoozedUntil: op.snoozedUntil }) }, actor, { now, asVersion: true });
       return { type: op.type, status: before !== undefined && JSON.stringify(before) === JSON.stringify(reminder) ? 'unchanged' : 'applied', reminder };
     }
 

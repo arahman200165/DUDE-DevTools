@@ -285,12 +285,12 @@ describe('the five new item kinds on the Android replica behave like a note', ()
     expect((await unseen.replica.planDocPulls()).snapshot).toEqual([{ itemId: t.id, docId: `note-body:${t.id}`, kind: 'note-body' }]);
   });
 
-  it('answers a card preview as a note: the bridge knows four types, so the five read as note', async () => {
+  it('preserves the actual item kind in a card preview', async () => {
     const { replica } = await setup();
     const t = hubItem(uid(121), { type: 'person', title: 'Ada' });
     await replica.applyFeedPage(page([entry(1, 'item', t.id)]), { items: [t] });
     const answer = await loadCardPreview({ replica: { getItem: (id) => replica.getItem(id), listPassages: (id) => replica.listPassages(id), onChange: (l) => replica.onChange(l) } }, t.id);
-    expect(answer).toMatchObject({ state: 'ready', itemType: 'note', title: 'Ada' });
+    expect(answer).toMatchObject({ state: 'ready', itemType: 'person', title: 'Ada' });
   });
 
   it('removes the structure values of a purged item, and removes nothing of another', async () => {
