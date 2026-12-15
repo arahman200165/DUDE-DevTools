@@ -95,6 +95,28 @@ describe('desktop SaveSphere adapter (the port over the replica bridge)', () => 
     expect(withStructure.capabilities).toMatchObject({ structure: true, inbox: false });
   });
 
+  it('offers the inbox screen (inboxLocal, never inbox) only when the preload carries the Milestone 1022 methods, and answers it from the replica through the lazy module', async () => {
+    const { bridge, port } = setup();
+    await port.ready;
+    expect(port.capabilities.inboxLocal).toBeUndefined();
+    await expect(port.inboxList({})).rejects.toMatchObject({ kind: 'unavailable', message: expect.stringContaining('not available in this build') });
+    const listInbox = vi.fn(async () => ({ ok: true as const, result: { entries: [], nextCursor: null, now: '2026-12-14T10:00:00.000Z' } }));
+    const inboxCount = vi.fn(async () => ({ ok: true as const, result: { total: 2, needsReview: 1, duplicates: 0, snoozed: 0, nextWakeAt: null, now: '2026-12-14T10:00:00.000Z' } }));
+    const triageInbox = vi.fn(async () => ({ ok: true as const, result: { action: 'done', results: [{ itemId: 'a', status: 'applied' }], applied: 1, unchanged: 0, failed: 0 } }));
+    const withInbox = createDesktopSaveSphere({ bridge: () => ({ ...bridge, listInbox, inboxCount, triageInbox, taskAgenda: vi.fn() }) as never, loadApplier: async () => ({ refreshStaleDerived: vi.fn(async () => 0) }) });
+    expect(withInbox.capabilities).toMatchObject({ inbox: false, inboxLocal: true, structure: true });
+    expect(await withInbox.inboxCount()).toEqual({ total: 2, needsReview: 1, duplicates: 0, snoozed: 0, nextWakeAt: null });
+    await withInbox.inboxTriage({ itemIds: ['a'], action: 'done' });
+    expect(triageInbox).toHaveBeenCalledWith({ itemIds: ['a'], action: 'done' });
+    await withInbox.inboxSnooze({ itemIds: ['a'], until: null });
+    expect(triageInbox).toHaveBeenLastCalledWith({ itemIds: ['a'], action: 'unsnooze' });
+    expect(typeof withInbox.inboxConvertToTask).toBe('function');
+    // An inbox without the structure methods still shows the inbox screen.
+    const inboxOnly = createDesktopSaveSphere({ bridge: () => ({ ...bridge, listInbox, inboxCount, triageInbox }) as never, loadApplier: async () => ({ refreshStaleDerived: vi.fn(async () => 0) }) });
+    expect(inboxOnly.capabilities).toMatchObject({ inbox: false, inboxLocal: true });
+    expect(inboxOnly.capabilities.structure).toBeUndefined();
+  });
+
   it('keeps every Hub-only operation unavailable with a "needs the Hub" sentence and no capabilities', async () => {
     const { bridge, port } = setup();
     await port.ready;
@@ -104,7 +126,7 @@ describe('desktop SaveSphere adapter (the port over the replica bridge)', () => 
       () => port.setHistorySettings({ keepAllDays: 90, dailyUntilDays: 365 }), () => port.trashSummary(), () => port.previewPurge(), () => port.purge({ confirmToken: 't' }),
       () => port.createItem({ type: 'file', file: { uploadId: 'u' } }), () => port.resolveReview('a'), () => port.createCollection({ name: 'n' }),
       () => port.renameTag('t', 'n'), () => port.createLink({ fromItemId: 'a', toItemId: 'b', kind: 'related' }), () => port.addAttachment('a', { uploadId: 'u' }),
-      () => port.uploadFile(new File(['x'], 'x.txt')), () => port.inboxList({}), () => port.inboxCount(), () => port.getBookmark('a'), () => port.refetchBookmark('a'), () => port.archiveBookmark('a'),
+      () => port.uploadFile(new File(['x'], 'x.txt')), () => port.getBookmark('a'), () => port.refetchBookmark('a'), () => port.archiveBookmark('a'),
     ];
     for (const call of calls) {
       const error = await call().then(() => null, (e: unknown) => e);

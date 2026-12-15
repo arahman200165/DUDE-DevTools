@@ -1,12 +1,12 @@
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereInboxEntry } from '@dude-devtools/contracts/hub';
-import { DUPLICATE_BADGE, toInboxRow } from '../../../core/savesphere/savesphere-inbox';
+import { DUPLICATE_BADGE, SNOOZE_CHOICES, toInboxRow, type SnoozeChoice } from '../../../core/savesphere/savesphere-inbox';
 
 /**
  * One inbox row (32-SS3, Milestone 899, PD-183, PD-185): a checkbox, the title link, the type, the source channel badge, the "Duplicate of an existing item" badge, why it needs review, when it was
  * captured, and Done, Archive and Trash. Stateless: the page owns the store calls and the roving focus. The row itself is the keyboard target (j and k move, Enter opens, x selects, e marks done;
- * the page handles the keys that move between rows and this row reports the rest through its outputs). Every cue is text, never color alone.
+ * the page handles the keys that move between rows and this row reports the rest through its outputs). Every cue is text, never color alone. Keys: j and k or the arrows move, Enter opens, x selects, e done, a archive, # or Delete trash; on the desktop's own inbox (`local`) also s snooze until tomorrow morning, t convert to task, f file and l tag (these two open the bulk bar's control for this row).
  */
 @Component({
   selector: 'app-savesphere-inbox-row',
@@ -20,16 +20,23 @@ export class SaveSphereInboxRow {
   /** The row that owns the roving tab stop. */
   readonly active = input(false);
   readonly busy = input(false);
+  /** The desktop's own inbox (Milestone 1022): the row also offers "To task" and a snooze choice, and its keys also snooze, convert, file and tag. */
+  readonly local = input(false);
 
   readonly toggle = output<void>();
   readonly done = output<void>();
   readonly archive = output<void>();
   readonly trash = output<void>();
+  /** Desktop inbox only: turn the item into a task; snooze it until a choice; open the bulk bar's File or Tag control for this row. */
+  readonly convert = output<void>();
+  readonly snooze = output<SnoozeChoice['id']>();
+  readonly focusBar = output<'file' | 'tag'>();
   /** A key the page handles because it moves between rows or opens one: `next`, `previous`, `open`. */
   readonly navigate = output<'next' | 'previous' | 'open'>();
 
   protected readonly row = computed(() => toInboxRow(this.entry(), Date.now()));
   protected readonly duplicateBadge = DUPLICATE_BADGE;
+  protected readonly snoozeChoices = SNOOZE_CHOICES;
 
   protected onKeydown(event: KeyboardEvent): void {
     // Only when the row itself has focus: a key typed in a button or the link keeps its own meaning.
@@ -57,6 +64,39 @@ export class SaveSphereInboxRow {
         event.preventDefault();
         if (!this.busy()) this.done.emit();
         break;
+      case 'a':
+        event.preventDefault();
+        if (!this.busy()) this.archive.emit();
+        break;
+      case '#':
+      case 'Delete':
+        event.preventDefault();
+        if (!this.busy()) this.trash.emit();
+        break;
+      case 's':
+        // Desktop inbox: snooze until tomorrow morning; the select on the row has the other choices.
+        if (!this.local()) return;
+        event.preventDefault();
+        if (!this.busy()) this.snooze.emit('tomorrow');
+        break;
+      case 't':
+        if (!this.local()) return;
+        event.preventDefault();
+        if (!this.busy()) this.convert.emit();
+        break;
+      case 'f':
+      case 'l':
+        if (!this.local()) return;
+        event.preventDefault();
+        this.focusBar.emit(event.key === 'f' ? 'file' : 'tag');
+        break;
     }
+  }
+
+  protected onSnoozeChoice(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const choice = select.value as SnoozeChoice['id'] | '';
+    select.value = '';
+    if (choice !== '') this.snooze.emit(choice);
   }
 }

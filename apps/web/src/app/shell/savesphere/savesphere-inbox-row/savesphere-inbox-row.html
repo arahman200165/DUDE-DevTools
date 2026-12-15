@@ -45,6 +45,16 @@
     </div>
   </div>
   <div class="flex shrink-0 items-center gap-1">
+    @if (local()) {
+      <label class="sr-only" [attr.for]="'savesphere-inbox-row-snooze-' + row().id">Snooze {{ row().title }}</label>
+      <select [id]="'savesphere-inbox-row-snooze-' + row().id" class="dude-input" data-testid="savesphere-inbox-row-snooze" [disabled]="busy()" (change)="onSnoozeChoice($event)">
+        <option value="">Snooze…</option>
+        @for (choice of snoozeChoices; track choice.id) {
+          <option [value]="choice.id">{{ choice.label }}</option>
+        }
+      </select>
+      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-row-convert" [disabled]="busy()" [attr.aria-label]="'Turn ' + row().title + ' into a task'" (click)="convert.emit()">To task</button>
+    }
     <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" [attr.aria-label]="'Mark ' + row().title + ' as done'" (click)="done.emit()">Done</button>
     <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" [attr.aria-label]="'Archive ' + row().title" (click)="archive.emit()">Archive</button>
     <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" [attr.aria-label]="'Move ' + row().title + ' to the trash'" (click)="trash.emit()">Trash</button>

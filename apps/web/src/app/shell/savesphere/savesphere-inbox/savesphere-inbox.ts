@@ -21,7 +21,9 @@ import { SaveSphereBulkPropertyPanel } from '../properties/savesphere-bulk-prope
  * `/savesphere/inbox` -- the SaveSphere inbox (32-SS3, Milestone 899; shell exception #15, `shell/AGENTS.md`; PD-183, PD-185): everything captured and not yet triaged, newest first, with the
  * tabs All, Needs review and Duplicates, a Snoozed filter, type and source filters, "Waiting to upload" (the browser's own capture queue, above the list), a bulk bar (file into a notebook, tag,
  * archive, trash, Done, snooze) and keyboard operation (j and k or the arrows move between rows, Enter opens, x selects, e marks done). Reads and writes only through `SaveSphereInboxStore` and
- * `SaveSphereStore` (collections for "File into"). The result of a bulk action is said once in a polite live region. Hub-live: an unreachable Hub is an error state with Retry.
+ * `SaveSphereStore` (collections for "File into"). The result of a bulk action is said once in a polite live region. Hub-live on Hub web: an unreachable Hub is an error state with Retry. On a desktop (Milestone 1022,
+ * PD-261, `store.local`) it is the replica's own inbox, offline-first: no capture box, drop zone, waiting-to-upload list, source filter or move-to-type; it adds "To task", a per-row snooze, the keys s, t, f and l, and a
+ * visible empty slot for suggestions that arrive with the AI features (Milestones 1032 and 1042; nothing is computed here).
  */
 @Component({
   selector: 'app-savesphere-inbox',
@@ -155,6 +157,22 @@ export class SaveSphereInbox {
     return this.settle(index, this.store.triage([entry.item.id], action));
   }
 
+  /** Desktop inbox: snooze one row, or turn it into a task. */
+  protected rowSnooze(index: number, entry: SaveSphereInboxEntry, choice: SnoozeChoice['id']): Promise<void> {
+    return this.settle(index, this.store.snooze([entry.item.id], snoozeUntil(choice, new Date())));
+  }
+
+  protected rowConvert(index: number, entry: SaveSphereInboxEntry): Promise<void> {
+    return this.settle(index, this.store.convertToTask([entry.item.id]));
+  }
+
+  /** The keys f and l on a row: that row becomes the selection and the bulk bar's File or Tag control takes focus, so the whole triage is possible from the keyboard. */
+  protected rowFocusBar(entry: SaveSphereInboxEntry, control: 'file' | 'tag'): void {
+    this.store.clearSelection();
+    this.store.toggle(entry.item.id);
+    afterNextRender(() => this.region()?.nativeElement.ownerDocument.getElementById(control === 'file' ? 'savesphere-inbox-file' : 'savesphere-inbox-tags')?.focus(), { injector: this.injector });
+  }
+
   // ---- Bulk --------------------------------------------------------------------------------------------------------------------------------------------
 
   private selectedIds(): readonly string[] {
@@ -163,6 +181,10 @@ export class SaveSphereInbox {
 
   protected bulk(action: 'done' | 'archive' | 'trash'): Promise<void> {
     return this.settle(this.activeIndex(), this.store.triage(this.selectedIds(), action));
+  }
+
+  protected bulkConvert(): Promise<void> {
+    return this.settle(this.activeIndex(), this.store.convertToTask(this.selectedIds()));
   }
 
   protected fileInto(event: Event, select: HTMLSelectElement): void {

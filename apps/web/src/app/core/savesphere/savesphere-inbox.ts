@@ -132,10 +132,10 @@ export function toInboxRow(entry: SaveSphereInboxEntry, now: number): InboxRowMo
 
 // ---- Actions and their wording -----------------------------------------------------------------------------------------------------------------------
 
-export type InboxAction = 'done' | 'archive' | 'trash' | 'file' | 'tag' | 'snooze' | 'unsnooze';
+export type InboxAction = 'done' | 'archive' | 'trash' | 'file' | 'tag' | 'snooze' | 'unsnooze' | 'convert-to-task';
 
 const ACTION_PAST: Readonly<Record<InboxAction, string>> = {
-  done: 'marked done', archive: 'archived', trash: 'moved to the trash', file: 'filed', tag: 'tagged', snooze: 'snoozed', unsnooze: 'brought back',
+  done: 'marked done', archive: 'archived', trash: 'moved to the trash', file: 'filed', tag: 'tagged', snooze: 'snoozed', unsnooze: 'brought back', 'convert-to-task': 'turned into tasks',
 };
 
 const plural = (n: number, one: string, many: string): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
@@ -145,7 +145,8 @@ const FAILURE_REASONS: Readonly<Record<string, string>> = {
   'not-found': 'no longer exists',
   'limit-exceeded': 'is at a limit (tags or notebooks per item)',
   invalid: 'could not be changed that way',
-  'type-immutable': 'cannot be changed that way',
+  'type-immutable': 'cannot be changed that way (it may already be a task)',
+  unavailable: 'needs the Hub (restore it from the trash on the Hub first)',
   conflict: 'changed elsewhere',
   'stale-revision': 'changed elsewhere',
 };
@@ -169,7 +170,7 @@ export function settledIds(response: Pick<SaveSphereInboxBulkResponse, 'results'
 }
 
 /** The triage body for one action over some ids (a `file` needs a notebook, a `tag` needs tags, a `snooze` needs `until`). */
-export function triageBody(action: Exclude<InboxAction, 'snooze' | 'unsnooze'>, options: { collectionId?: string; tags?: readonly string[] } = {}): SaveSphereInboxTriageRequest {
+export function triageBody(action: Exclude<InboxAction, 'snooze' | 'unsnooze' | 'convert-to-task'>, options: { collectionId?: string; tags?: readonly string[] } = {}): SaveSphereInboxTriageRequest {
   return {
     action,
     ...(action === 'file' && options.collectionId !== undefined ? { collectionId: options.collectionId } : {}),

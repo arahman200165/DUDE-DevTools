@@ -241,4 +241,69 @@ describe('SaveSphereInboxStore (Milestone 899)', () => {
       expect(store.error()?.kind).toBe('unauthorized');
     });
   });
+  describe('the desktop\'s own inbox (Milestone 1022, PD-261)', () => {
+    const LOCAL = { history: false, purge: false, markReviewed: false, vault: false, inbox: false, inboxLocal: true };
+    const subscribe = vi.fn();
+
+    it('is available from the replica, offers Convert to task, and is not the Hub inbox', () => {
+      const convert = vi.fn(async (body: { itemIds: readonly string[] }) => bulk('done', body.itemIds));
+      const { store } = setup({ capabilities: LOCAL, inboxConvertToTask: convert });
+      expect(store.available).toBe(true);
+      expect(store.local).toBe(true);
+      expect(store.canConvert).toBe(true);
+      const hub = setup();
+      expect(hub.store.local).toBe(false);
+      expect(hub.store.canConvert).toBe(false);
+      // Neither capability: unavailable, and a port that is not yet available says so (the desktop learns its status asynchronously).
+      expect(setup({ capabilities: { ...LOCAL, inboxLocal: false } }).store.available).toBe(false);
+      expect(setup({ capabilities: LOCAL, available: false }).store.available).toBe(false);
+    });
+
+    it('converts the selection to tasks per item, takes the settled ones out of the list and says so once', async () => {
+      const convert = vi.fn(async (body: { itemIds: readonly string[] }) => ({
+        action: 'done' as const, applied: 1, unchanged: 0, failed: 1,
+        results: [{ itemId: body.itemIds[0] as string, status: 'applied' as const }, { itemId: body.itemIds[1] as string, status: 'failed' as const, reason: 'type-immutable' as const }],
+      }));
+      const { store } = setup({ capabilities: LOCAL, inboxConvertToTask: convert, inboxList: vi.fn(async () => page(['a', 'b'])) });
+      await store.load();
+      expect(await store.convertToTask(['a', 'b'])).toBe(false);
+      expect(convert).toHaveBeenCalledWith({ itemIds: ['a', 'b'] });
+      expect(store.ids()).toEqual(['b']);
+      expect(store.notice()).toEqual({ kind: 'error', text: '1 item turned into tasks; 1 item could not be changed (the first cannot be changed that way (it may already be a task)).' });
+    });
+
+    it('refuses to convert where the port has no such method (Hub web) and never calls the Hub', async () => {
+      const { port, store } = setup();
+      expect(await store.convertToTask(['a'])).toBe(false);
+      expect(port.inboxTriage).not.toHaveBeenCalled();
+    });
+
+    it('follows the replica: a sync refreshes the count and the shown rows, quietly and not while an action runs', async () => {
+      vi.useFakeTimers();
+      let listener: ((event: unknown) => void) | undefined;
+      subscribe.mockImplementation((fn: (event: unknown) => void) => { listener = fn; return () => { listener = undefined; }; });
+      const inboxList = vi.fn(async () => page(['a']));
+      const inboxCount = vi.fn(async () => ({ total: 1, needsReview: 0, duplicates: 0, snoozed: 0, nextWakeAt: null as string | null }));
+      const { store } = setup({ capabilities: LOCAL, inboxList, inboxCount, replica: { subscribe } });
+      await store.load();
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      await store.load();
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      listener?.({ kind: 'status', status: {} });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(inboxCount).not.toHaveBeenCalled();
+      listener?.({ kind: 'changed', change: { source: 'sync', items: ['x'] } });
+      listener?.({ kind: 'changed', change: { source: 'sync', items: ['y'] } });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(inboxCount).toHaveBeenCalledTimes(1);
+      expect(inboxList).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not watch anything on Hub web', async () => {
+      const replicaSubscribe = vi.fn(() => () => undefined);
+      const { store } = setup({ replica: { subscribe: replicaSubscribe } });
+      await store.load();
+      expect(replicaSubscribe).not.toHaveBeenCalled();
+    });
+  });
 });

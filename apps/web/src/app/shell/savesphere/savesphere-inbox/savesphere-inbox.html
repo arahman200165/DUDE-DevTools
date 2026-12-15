@@ -1,5 +1,7 @@
 <section class="flex h-full flex-col" aria-labelledby="savesphere-inbox-title">
-  <app-savesphere-drop-zone />
+  @if (!store.local) {
+    <app-savesphere-drop-zone />
+  }
   <header class="border-b-2 border-border px-3 py-2">
     <a routerLink="/savesphere" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">&larr; All items</a>
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -11,8 +13,10 @@
       </h1>
       <button type="button" class="dude-chip dude-chip-off" [disabled]="store.status() === 'loading'" (click)="refresh()">Refresh</button>
     </div>
-    <div class="mt-1.5" data-testid="savesphere-inbox-capture"><app-capture-box /></div>
-    <p class="mt-1 text-ui-xs text-text-muted">What you have captured and not yet dealt with. File it, tag it, archive it, trash it or mark it Done to take it out of the inbox.</p>
+    @if (!store.local) {
+      <div class="mt-1.5" data-testid="savesphere-inbox-capture"><app-capture-box /></div>
+    }
+    <p class="mt-1 text-ui-xs text-text-muted">What you have captured and not yet dealt with. File it, tag it, archive it, trash it or mark it Done to take it out of the inbox.@if (store.local) { <span> This is the copy on this computer: it works offline and your triage syncs with the Hub later.</span> }</p>
   </header>
 
   <div role="status" aria-live="polite" class="px-3 text-ui" data-testid="savesphere-inbox-notice">
@@ -25,7 +29,9 @@
     }
   </div>
 
-  <app-savesphere-capture-queue />
+  @if (!store.local) {
+    <app-savesphere-capture-queue />
+  }
 
   <div class="border-b border-border px-3 py-1.5">
     <div class="flex flex-wrap items-center gap-2">
@@ -53,12 +59,14 @@
         <option value="bookmark">Bookmarks</option>
         <option value="file">Files</option>
       </select>
-      <select class="dude-input max-w-48" aria-label="Filter by source channel" [value]="store.filters().channel" (change)="onChannel($event)">
-        <option value="any">All sources</option>
-        @for (channel of channels; track channel[0]) {
-          <option [value]="channel[0]">{{ channel[1] }}</option>
-        }
-      </select>
+      @if (!store.local) {
+        <select class="dude-input max-w-48" aria-label="Filter by source channel" [value]="store.filters().channel" (change)="onChannel($event)">
+          <option value="any">All sources</option>
+          @for (channel of channels; track channel[0]) {
+            <option [value]="channel[0]">{{ channel[1] }}</option>
+          }
+        </select>
+      }
     </div>
   </div>
 
@@ -95,7 +103,12 @@
           }
         </select>
       }
-      <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-move-type" aria-controls="savesphere-inbox-move" [attr.aria-expanded]="moveOpen()" [disabled]="store.busy()" (click)="toggleMove()">Move to type…</button>
+      @if (store.canConvert) {
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-convert" [disabled]="store.busy()" (click)="bulkConvert()">Convert to task</button>
+      }
+      @if (!store.local) {
+        <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-move-type" aria-controls="savesphere-inbox-move" [attr.aria-expanded]="moveOpen()" [disabled]="store.busy()" (click)="toggleMove()">Move to type…</button>
+      }
       <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-inbox-set-property" aria-controls="savesphere-inbox-set-property-panel" [attr.aria-expanded]="propertyOpen()" [disabled]="store.busy()" (click)="toggleProperty()">Set property…</button>
       <button type="button" class="dude-chip dude-chip-off ml-auto" (click)="store.clearSelection()">Clear selection</button>
     </div>
@@ -125,6 +138,13 @@
         }
       </div>
     }
+  }
+
+  @if (store.local) {
+    <!-- The suggestions slot (PD-257): empty until the AI features arrive (Milestones 1032 and 1042). Nothing here is computed, and nothing leaves the device. -->
+    <div class="border-b border-border px-3 py-1.5 text-ui-xs text-text-muted" data-testid="savesphere-inbox-suggestions" role="group" aria-label="Suggestions">
+      <span class="font-semibold text-text">Suggestions</span>: none yet. Suggested notebooks, tags and links for these items will appear here, arriving with the AI features.
+    </div>
   }
 
   <div
@@ -157,7 +177,7 @@
             }
           </div>
         } @else {
-          <ul aria-label="Inbox items, newest first. Use j and k or the arrow keys to move, Enter to open, x to select, e to mark done." data-testid="savesphere-inbox-list">
+          <ul [attr.aria-label]="'Inbox items, newest first. Use j and k or the arrow keys to move, Enter to open, x to select, e to mark done, a to archive, # to trash.' + (store.local ? ' Also s to snooze, t to turn it into a task, f to file and l to tag.' : '')" data-testid="savesphere-inbox-list">
             @for (entry of store.entries(); track entry.item.id; let index = $index) {
               <li>
                 <app-savesphere-inbox-row
@@ -165,10 +185,14 @@
                   [selected]="store.selected().has(entry.item.id)"
                   [active]="index === activeIndex()"
                   [busy]="store.busy()"
+                  [local]="store.local"
                   (toggle)="store.toggle(entry.item.id)"
                   (done)="rowAction(index, entry, 'done')"
                   (archive)="rowAction(index, entry, 'archive')"
                   (trash)="rowAction(index, entry, 'trash')"
+                  (convert)="rowConvert(index, entry)"
+                  (snooze)="rowSnooze(index, entry, $event)"
+                  (focusBar)="rowFocusBar(entry, $event)"
                   (navigate)="onRowKey(index, $event)"
                 />
               </li>
@@ -187,7 +211,7 @@
         }
       }
       @default {
-        <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-inbox-loading">Loading from your Hub…</p>
+        <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-inbox-loading">{{ store.local ? 'Loading your inbox…' : 'Loading from your Hub…' }}</p>
       }
     }
   </div>

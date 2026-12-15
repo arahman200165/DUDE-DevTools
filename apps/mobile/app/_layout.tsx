@@ -43,6 +43,7 @@ function WorkbenchNavigator() {
       <Stack.Screen name="savesphere/[id]" options={{ title: 'SaveSphere item' }} />
       <Stack.Screen name="savesphere/pdf" options={{ title: 'PDF' }} />
       <Stack.Screen name="savesphere/canvas" options={{ title: 'Canvas' }} />
+      <Stack.Screen name="savesphere/inbox" options={{ title: 'Inbox' }} />
       <Stack.Screen name="savesphere/agenda" options={{ title: 'Agenda' }} />
       <Stack.Screen name="savesphere/journal" options={{ title: 'Journal' }} />
       <Stack.Screen name="savesphere/review" options={{ title: 'Review' }} />

@@ -19,6 +19,10 @@ import { createStructureEdits } from './replica-structure-edits.js';
 import type { StructureEdits } from './replica-structure-edits.js';
 import { createStructureReads } from './replica-structure-reads.js';
 import type { StructureReads } from './replica-structure-reads.js';
+import { createInboxReads } from './replica-inbox-reads.js';
+import type { InboxReads } from './replica-inbox-reads.js';
+import { createInboxTriage } from './replica-inbox-triage.js';
+import type { InboxTriage } from './replica-inbox-triage.js';
 import { createReplicaViews } from './replica-views.js';
 import type { ReplicaViews } from './replica-views.js';
 import { ReplicaError } from './replica-types.js';
@@ -124,6 +128,9 @@ export interface SaveSphereReplica {
   // -- structure edits and reads (32-SS5, Milestone 1021): optimistic local writes that queue outbox operations, and local reads that mirror the Hub routes
   readonly structureEdits: StructureEdits;
   readonly structureReads: StructureReads;
+  // -- the inbox (32-SS5, Milestone 1022): the list and counts over the replica rows and per-item triage through the existing outbox operations
+  readonly inboxReads: InboxReads;
+  readonly inboxTriage: InboxTriage;
   // -- structure (32-SS5, Milestone 1006): read-only; the replica holds what the Hub feeds, the nine `builtin:*` types included
   /** The item types in display order (the built-ins first); soft-deleted ones only with `includeDeleted`. */
   listItemTypes(options?: structure.StructureListOptions): SaveSphereItemTypeDef[];
@@ -185,6 +192,8 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     state,
     structureEdits: createStructureEdits(ctx),
     structureReads: createStructureReads(ctx),
+    inboxReads: createInboxReads(ctx),
+    inboxTriage: createInboxTriage(ctx),
     markEnabled() {
       db.prepare('UPDATE replica_state SET enabled = 1 WHERE id = 1').run();
       ctx.emit({ kind: 'state' });

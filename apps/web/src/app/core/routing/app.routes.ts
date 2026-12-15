@@ -7,7 +7,7 @@ import { settingsUnsavedChangesGuard } from '../../shell/settings/settings-unsav
 import { hubSessionGuard } from '../hub/hub-guards';
 import { categoryPageGuard, landingRedirectGuard, publicPageGuard } from './landing-redirect.guard';
 import { hubRoutes } from './hub.routes';
-import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
+import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
 
 // The Pipelines, Smart Paste, Workspace, History, Quick Run, Projects, Settings, Browse Tools, Insights and
 // SaveSphere routes below are the deliberate exceptions to "never edit this file to wire up a feature"
@@ -79,10 +79,10 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch],
         loadComponent: withLoadFallback('SaveSphereList', () => import('../../shell/savesphere/savesphere-list/savesphere-list').then((m) => m.SaveSphereList)),
       },
-      // The inbox (Milestone 899) is declared before `savesphere/:itemId` so the id route never swallows it.
+      // The inbox (Milestone 899) is declared before `savesphere/:itemId` so the id route never swallows it. Hub web and, from Milestone 1022, a desktop with a replica (`saveSphereInboxScreenMatch`, offline).
       {
         path: 'savesphere/inbox',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxScreenMatch],
         loadComponent: withLoadFallback('SaveSphereInbox', () => import('../../shell/savesphere/savesphere-inbox/savesphere-inbox').then((m) => m.SaveSphereInbox)),
       },
       // The Hub's own capture page (Milestone 899 part B; the bookmarklet's and the share target's page) is likewise declared before `savesphere/:itemId`.

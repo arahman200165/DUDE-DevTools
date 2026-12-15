@@ -21,6 +21,7 @@ export type {
   SaveSphereLocalItemPatch, SaveSphereLocalDerived, SaveSphereLocalAttachmentSlice, SaveSphereLocalPropertyValue, SaveSphereLocalComputedScalar, SaveSphereLocalComputedCell, SaveSphereLocalQueryRow,
   SaveSphereLocalQueryGroup, SaveSphereLocalQueryResult, SaveSphereLocalCollectionMembers, SaveSphereLocalCollectionCount, SaveSphereLocalSearchMode, SaveSphereLocalEvaluateRequest,
   SaveSphereLocalCardState, SaveSphereLocalQueue, SaveSphereLocalQueueCard,
+  SaveSphereLocalInboxTab, SaveSphereLocalInboxSnoozeFilter, SaveSphereLocalInboxAction, SaveSphereLocalInboxEntry, SaveSphereLocalInboxPage, SaveSphereLocalInboxCount, SaveSphereLocalInboxResult, SaveSphereLocalInboxOutcome,
 } from "./device-store/savesphere-agent.js";
 export {
   SAVESPHERE_METHODS, SAVESPHERE_AGENT_METHODS, SAVESPHERE_ID_RE, SAVESPHERE_UPDATE_MAX_BYTES, SAVESPHERE_UPDATE_MAX_BASE64, SAVESPHERE_DOC_READ_MAX_BYTES, SAVESPHERE_ATTACHMENT_SLICE_MAX_BYTES,

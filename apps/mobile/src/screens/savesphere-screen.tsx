@@ -7,6 +7,9 @@ import { EMPTY_PAGE, LIST_PAGE_SIZE, LIST_VIEWS, appendPage, emptyMessage, itemF
 import { describeReplica } from '../savesphere/replica-settings';
 import { EMPTY_SEARCH, SEARCH_DEBOUNCE_MS, SEARCH_PAGE_SIZE, appendSearch, normalizeQuery, searchOptionsFor, searchStatus, type SearchState } from '../savesphere/search-model';
 import type { ItemSaveRow } from '../savesphere/save-state';
+import { entryTitle, badgeLabel } from '../savesphere/inbox-ui/inbox-model';
+import { createInboxPort } from '../savesphere/inbox-ui/inbox-port';
+import { INBOX_ENTRY } from '../savesphere/inbox-ui/routes';
 import { STRUCTURE_ENTRIES } from '../savesphere/structure-ui/routes';
 import { useSaveSphere } from '../savesphere/use-savesphere';
 import { unavailableText } from '../savesphere/vault/model';
@@ -27,6 +30,7 @@ export function SaveSphereScreen() {
   const [notebooks, setNotebooks] = useState<readonly NotebookChoice[]>([]);
   const [tags, setTags] = useState<readonly TagChoice[]>([]);
   const [total, setTotal] = useState(0);
+  const [inboxCount, setInboxCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [text, setText] = useState('');
@@ -61,6 +65,14 @@ export function SaveSphereScreen() {
     return () => { active = false; };
   }, [runtime, revision]);
 
+  // The inbox badge: the untriaged items shown now (snoozed ones come back at their time, which a read of this phone's rows evaluates).
+  useEffect(() => {
+    if (runtime === null) return;
+    let active = true;
+    void createInboxPort(runtime.replica).count().then(count => { if (active) setInboxCount(count.total); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [runtime, revision]);
+
   // Search: debounced, offline (FTS5 on this device), superseded answers dropped.
   useEffect(() => {
     if (runtime === null || query === null) { setSearch(EMPTY_SEARCH); return undefined; }
@@ -87,6 +99,7 @@ export function SaveSphereScreen() {
   const header = <View style={{ gap: theme.metrics.spaceNormal, padding: theme.metrics.spacePanel }}>
     <Button testID="capture-entry" title="Capture" hint="Save a note, link, photo or file to SaveSphere" onPress={() => router.push('/savesphere/capture')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
+      <Button testID={INBOX_ENTRY.testID} title={entryTitle(inboxCount)} accessibilityLabel={inboxCount > 0 ? `Inbox, ${badgeLabel(inboxCount)}` : 'Inbox'} hint={INBOX_ENTRY.hint} onPress={() => router.push(INBOX_ENTRY.route)} />
       {STRUCTURE_ENTRIES.map(entry => <Button key={entry.route} testID={entry.testID} title={entry.title} hint={entry.hint} onPress={() => router.push(entry.route)} />)}
     </ScrollView>
     {vaultView !== null && <>

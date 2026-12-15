@@ -482,6 +482,13 @@ export interface DesktopSaveSphereBridge {
   cardQueue?(params?: SaveSphereParams<'savesphere.cards.queue'>): SaveSphereCall<'savesphere.cards.queue'>;
   reviewCard?(params: SaveSphereParams<'savesphere.cards.review'>): SaveSphereCall<'savesphere.cards.review'>;
   undoCardReview?(params: SaveSphereParams<'savesphere.cards.undoReview'>): SaveSphereCall<'savesphere.cards.undoReview'>;
+  /**
+   * The inbox on this device (32-SS5, Milestone 1022, PD-261): the list, the counts and the per-item triage (file, tag, archive, trash, done, snooze, unsnooze, return, convert to a new task) over the replica, with the
+   * existing outbox operations queued for the Hub. Optional ONLY so a renderer fake built before Milestone 1022 still compiles; the real preload always provides every one.
+   */
+  listInbox?(params?: SaveSphereParams<'savesphere.inbox.list'>): SaveSphereCall<'savesphere.inbox.list'>;
+  inboxCount?(): SaveSphereCall<'savesphere.inbox.count'>;
+  triageInbox?(params: SaveSphereParams<'savesphere.inbox.triage'>): SaveSphereCall<'savesphere.inbox.triage'>;
   listLinks(params: SaveSphereParams<'savesphere.links.list'>): SaveSphereCall<'savesphere.links.list'>;
   listBacklinks(params: SaveSphereParams<'savesphere.backlinks.list'>): SaveSphereCall<'savesphere.backlinks.list'>;
   listAttachments(params: SaveSphereParams<'savesphere.attachments.list'>): SaveSphereCall<'savesphere.attachments.list'>;

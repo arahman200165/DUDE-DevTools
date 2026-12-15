@@ -1,3 +1,4 @@
+import type { SaveSphereBookmark } from '../hub/savesphere-capture.schema.js';
 import type { SaveSphereReplicaPreview } from '../hub/savesphere-replica.schema.js';
 import type { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from '../hub/savesphere-structure.schema.js';
 import type { SaveSphereReminder } from '../hub/savesphere-reminders-routes.schema.js';
@@ -275,6 +276,24 @@ export const SAVESPHERE_LOCAL_SEARCH_MODES: readonly SaveSphereLocalSearchMode[]
 
 export interface SaveSphereLocalEvaluateRequest { cursor?: string | null; pageSize?: number; searchMode?: SaveSphereLocalSearchMode }
 
+// ---- The inbox on the replica (32-SS5, Milestone 1022, PD-261) ---------------------------------------------------------------------------------------
+
+export type SaveSphereLocalInboxTab = 'all' | 'needs-review' | 'duplicates';
+export type SaveSphereLocalInboxSnoozeFilter = 'hide' | 'show' | 'only';
+/** The triage actions of the Hub's inbox plus `return` and `convert-to-task` (a NEW task linked back with a `source` link: an item's base kind never changes, PD-158). */
+export type SaveSphereLocalInboxAction = 'file' | 'tag' | 'archive' | 'trash' | 'done' | 'snooze' | 'unsnooze' | 'return' | 'convert-to-task';
+/** One inbox row. The replica holds no capture events, so `channel` is null and `seenAgainCount` 0 here (the duplicate reason still travels on the item). */
+export interface SaveSphereLocalInboxEntry { item: SaveSphereLocalItem; channel: null; seenAgainCount: number; lastSeenAt: string | null; bookmark: SaveSphereBookmark | null }
+export interface SaveSphereLocalInboxPage { entries: SaveSphereLocalInboxEntry[]; nextCursor: string | null; now: string }
+/** The numbers of the tabs and the badge as of `now`; `nextWakeAt` is when the earliest snooze ends (nothing clears a snooze: the list applies it). */
+export interface SaveSphereLocalInboxCount { total: number; needsReview: number; duplicates: number; snoozed: number; nextWakeAt: string | null; now: string }
+/** Closed per-item failure reasons: the planners' (`not-found`, `invalid`, `limit-exceeded`, `hub-only`, `already-task`) and the replica's (`vault-type`, `limit`). */
+export interface SaveSphereLocalInboxResult { itemId: string; status: 'applied' | 'unchanged' | 'failed'; reason?: string; message?: string; taskId?: string }
+export interface SaveSphereLocalInboxOutcome { action: SaveSphereLocalInboxAction; results: SaveSphereLocalInboxResult[]; applied: number; unchanged: number; failed: number }
+export const SAVESPHERE_LOCAL_INBOX_BULK_MAX = 200;
+export const SAVESPHERE_LOCAL_INBOX_PAGE_MAX = 200;
+export const SAVESPHERE_LOCAL_INBOX_ACTIONS: readonly SaveSphereLocalInboxAction[] = ['file', 'tag', 'archive', 'trash', 'done', 'snooze', 'unsnooze', 'return', 'convert-to-task'];
+
 type None = Record<string, never>;
 
 
@@ -368,6 +387,11 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.saveStates': { params: { itemIds?: string[] }; result: SaveSphereLocalItemSave[] };
   'savesphere.ops.list': { params: { states?: Array<'pending' | 'inflight' | 'acked' | 'conflict' | 'rejected'> }; result: SaveSphereLocalOp[] };
   'savesphere.ops.dismiss': { params: { opId: string }; result: { dismissed: boolean } };
+  // -- the inbox (32-SS5, Milestone 1022): the list, the counts and the triage of untriaged items over this device's rows. A triage applies per item (never all-or-nothing), writes the optimistic rows and queues the existing
+  // outbox operations (`item.update` with the inbox fields, `item.trash`, `item.restore`, `item.create` and `link.create`), and answers per item. A request wrong as a whole (no collection for `file`, no tags, a snooze in the past) is a refusal.
+  'savesphere.inbox.list': { params: { tab?: SaveSphereLocalInboxTab; type?: 'note' | 'file' | 'bookmark'; from?: string; to?: string; snoozed?: SaveSphereLocalInboxSnoozeFilter; limit?: number; cursor?: string }; result: SaveSphereLocalInboxPage };
+  'savesphere.inbox.count': { params: None; result: SaveSphereLocalInboxCount };
+  'savesphere.inbox.triage': { params: { itemIds: string[]; action: SaveSphereLocalInboxAction; collectionId?: string; tags?: string[]; until?: string }; result: SaveSphereLocalInboxOutcome };
   // -- structure (32-SS5, Milestone 1021): optimistic local writes with outbox operations, and local reads that mirror the Hub routes. A refusal is a closed code: `invalid-value`, `unknown-property`, `computed-property`,
   // `already-finished`, `not-recurring`, `series-over`, `invalid-time`, `unchanged`, `derived`, `invalid-date`, `nothing-to-undo`, `not-synced` (the journal owner key is not known yet), `not-found`.
   'savesphere.types.list': { params: { includeDeleted?: boolean }; result: SaveSphereItemTypeDef[] };
@@ -857,6 +881,45 @@ export const SAVESPHERE_METHODS = {
     parse: (v) => {
       const o = closed(v, ['opId']);
       return o !== null && typeof o['opId'] === 'string' && o['opId'].length > 0 && o['opId'].length <= 128 ? { ok: true, params: { opId: o['opId'] } } : bad('Expected { opId }.');
+    },
+  },
+  'savesphere.inbox.list': {
+    channel: 'dude:savesphere:inbox:list', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['tab', 'type', 'from', 'to', 'snoozed', 'limit', 'cursor']);
+      if (o === null) return bad('Expected { tab?, type?, from?, to?, snoozed?, limit?, cursor? }.');
+      if (o['tab'] !== undefined && o['tab'] !== 'all' && o['tab'] !== 'needs-review' && o['tab'] !== 'duplicates') return bad('tab is all, needs-review or duplicates.');
+      if (o['type'] !== undefined && o['type'] !== 'note' && o['type'] !== 'file' && o['type'] !== 'bookmark') return bad('type is note, file or bookmark.');
+      if (o['from'] !== undefined && !isInstantText(o['from'])) return bad('from must be a date and time.');
+      if (o['to'] !== undefined && !isInstantText(o['to'])) return bad('to must be a date and time.');
+      if (o['snoozed'] !== undefined && o['snoozed'] !== 'hide' && o['snoozed'] !== 'show' && o['snoozed'] !== 'only') return bad('snoozed is hide, show or only.');
+      if (o['limit'] !== undefined && !isInt(o['limit'], 1, SAVESPHERE_LOCAL_INBOX_PAGE_MAX)) return bad('limit is 1 to 200.');
+      if (o['cursor'] !== undefined && (typeof o['cursor'] !== 'string' || o['cursor'].length === 0 || o['cursor'].length > 256)) return bad('cursor is not valid.');
+      const params: SaveSphereAgentMethodMap['savesphere.inbox.list']['params'] = {};
+      if (o['tab'] !== undefined) params.tab = o['tab'] as SaveSphereLocalInboxTab;
+      if (o['type'] !== undefined) params.type = o['type'] as 'note' | 'file' | 'bookmark';
+      if (o['from'] !== undefined) params.from = o['from'] as string;
+      if (o['to'] !== undefined) params.to = o['to'] as string;
+      if (o['snoozed'] !== undefined) params.snoozed = o['snoozed'] as SaveSphereLocalInboxSnoozeFilter;
+      if (o['limit'] !== undefined) params.limit = o['limit'] as number;
+      if (o['cursor'] !== undefined) params.cursor = o['cursor'] as string;
+      return { ok: true, params };
+    },
+  },
+  'savesphere.inbox.count': { channel: 'dude:savesphere:inbox:count', arity: 0, parse: none },
+  'savesphere.inbox.triage': {
+    channel: 'dude:savesphere:inbox:triage', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemIds', 'action', 'collectionId', 'tags', 'until']);
+      if (o === null) return bad('Expected { itemIds, action, collectionId?, tags?, until? }.');
+      const ids = stringList(o['itemIds'], 64, SAVESPHERE_LOCAL_INBOX_BULK_MAX, true);
+      if (ids === null || ids.length === 0) return bad('itemIds must be 1 to 200 ids.');
+      if (typeof o['action'] !== 'string' || !(SAVESPHERE_LOCAL_INBOX_ACTIONS as readonly string[]).includes(o['action'])) return bad('action is not a triage action.');
+      const params: SaveSphereAgentMethodMap['savesphere.inbox.triage']['params'] = { itemIds: [...new Set(ids)], action: o['action'] as SaveSphereLocalInboxAction };
+      if (o['collectionId'] !== undefined) { if (!isId(o['collectionId'])) return bad('collectionId is not a valid id.'); params.collectionId = o['collectionId']; }
+      if (o['tags'] !== undefined) { const tags = stringList(o['tags'], TAG_MAX, 20, false); if (tags === null || tags.length === 0) return bad('tags are 1 to 20 names.'); params.tags = tags; }
+      if (o['until'] !== undefined) { if (!isInstantText(o['until'])) return bad('until must be a date and time.'); params.until = o['until']; }
+      return { ok: true, params };
     },
   },
   'savesphere.types.list': { channel: 'dude:savesphere:types:list', arity: 1, parse: includeDeletedOnly },

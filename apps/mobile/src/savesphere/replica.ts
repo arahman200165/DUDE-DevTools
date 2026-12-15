@@ -16,6 +16,10 @@ import * as saves from './save-state';
 import * as structure from './structure';
 import { createStructureEdits } from './structure-edits';
 import type { StructureEdits } from './structure-edits';
+import { createInboxReads } from './inbox-reads';
+import type { InboxReads } from './inbox-reads';
+import { createInboxTriage } from './inbox-triage';
+import type { InboxTriage } from './inbox-triage';
 import { createStructureReads } from './structure-reads';
 import type { StructureReads } from './structure-reads';
 import { createReplicaViews } from './views';
@@ -140,6 +144,9 @@ export interface MobileReplica {
   // preview but no front and back: the WebView host reads the item's document for them.
   readonly structureEdits: StructureEdits;
   readonly structureReads: StructureReads;
+  // -- the inbox (32-SS5, Milestone 1022): the list and counts over this device's rows, snooze evaluated at read time, and per-item triage through the EXISTING outbox operations; the twin of the Agent's `inboxReads` and `inboxTriage`
+  readonly inboxReads: InboxReads;
+  readonly inboxTriage: InboxTriage;
   // -- blobs and the budget
   usage(): Promise<ReplicaUsage>;
   planBlobFetches(): Promise<blobs.BlobFetchPlan>;
@@ -203,6 +210,8 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     state,
     structureEdits: createStructureEdits(ctx),
     structureReads: createStructureReads(ctx),
+    inboxReads: createInboxReads(ctx),
+    inboxTriage: createInboxTriage(ctx),
     async setOwnerKey(ownerKey) {
       if (ownerKey.length === 0 || ownerKey.length > 256) return;
       await db.run('UPDATE replica_state SET owner_key = ? WHERE id = 1', ownerKey);

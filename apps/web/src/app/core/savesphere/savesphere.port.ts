@@ -90,6 +90,11 @@ export interface SaveSphereCapabilities {
    * (it works offline, and edits sync later). Optional so a port literal written before Milestone 1021 still compiles; absent means false.
    */
   readonly structure?: boolean;
+  /**
+   * The inbox answered from the desktop replica (32-SS5, Milestone 1022, PD-261): the inbox screen, its sidebar link and its count work offline with no Hub, and the inbox gains "Convert to task". True on a desktop whose preload
+   * carries the inbox methods. It is NOT `inbox`: capture, the bookmark panel, the graph and the home panels stay Hub web only. Optional so a port literal written before Milestone 1022 still compiles; absent means false.
+   */
+  readonly inboxLocal?: boolean;
 }
 
 /** What a replica pushes: rows or documents changed (`SaveSphereLocalChange`, ids only), or the status moved (a run started or ended, the category flipped, the budget changed). */
@@ -286,6 +291,11 @@ export interface SaveSpherePort {
   inboxCount(): Promise<SaveSphereInboxCount>;
   inboxTriage(body: SaveSphereInboxBulkTriageRequest): Promise<SaveSphereInboxBulkResponse>;
   inboxSnooze(body: SaveSphereInboxSnoozeRequest): Promise<SaveSphereInboxBulkResponse>;
+  /**
+   * "Convert to task" (Milestone 1022): for each note a NEW task item, a `source` link from the task to the note, and the note leaves the inbox (an item's base kind never changes, PD-158). Per item, never all-or-nothing, like
+   * `inboxTriage`. Only a host with `capabilities.inboxLocal` has it; absent elsewhere (the Hub's inbox has no such action).
+   */
+  readonly inboxConvertToTask?: (body: { readonly itemIds: readonly string[] }) => Promise<SaveSphereInboxBulkResponse>;
   /**
    * Bookmarks (32-SS3, Milestone 899; PD-182, PD-190, PD-191). `getBookmark` reads the URL fields and the readable-text snapshot (Markdown text); `refetchBookmark` queues the page fetch again;
    * `archiveBookmark` asks for the original to be saved (it either queues the job or answers `refused` with a closed code). The bookmark's icon and image are served by the blob route.

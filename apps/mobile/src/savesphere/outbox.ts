@@ -88,7 +88,8 @@ export interface CreateItemInput {
   collectionIds?: readonly string[];
 }
 
-export async function createItem(ctx: ReplicaContext, input: CreateItemInput): Promise<ReplicaItem> {
+/** The body of `createItem` inside the caller's transaction (the caller emits the change after it commits). */
+export async function createItemIn(ctx: ReplicaContext, c: SqlConnection, input: CreateItemInput): Promise<ReplicaItem> {
   if (isVaultItemType(input.type)) throw new ReplicaError('vault-type', 'Vault items are never stored on a replica.');
   if (input.type !== 'note' && input.type !== 'task') throw invalid('Only a note or a task can be created on this device; a file item needs an upload on the Hub.');
   const kind: 'note' | 'task' = input.type;
@@ -99,23 +100,37 @@ export async function createItem(ctx: ReplicaContext, input: CreateItemInput): P
   const id = input.id ?? ctx.newId();
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw invalid('The item id has an unusable shape.');
   const at = isoNow(ctx);
-  const created = await inTransaction(ctx, async (c) => {
-    if (await itemRow(c, id) !== null) throw invalid('An item with this id already exists.');
-    await c.run(
-      `INSERT INTO items(item_id, type, title, pinned, archived, revision, created_at, updated_at, sync_state) VALUES(?, ?, ?, ?, ?, 1, ?, ?, 'pending')`,
-      id, kind, title, +(input.pinned ?? false), +(input.archived ?? false), at, at,
-    );
-    await writeSets(c, id, { tags, collectionIds });
-    await enqueue(c, ctx, { type: 'item.create', id, itemType: kind, title, pinned: input.pinned ?? false, archived: input.archived ?? false, tags, collectionIds }, id);
-    return (await readItem(c, id)) as ReplicaItem;
-  });
-  ctx.emit({ kind: 'items', itemIds: [id] });
+  if (await itemRow(c, id) !== null) throw invalid('An item with this id already exists.');
+  await c.run(
+    `INSERT INTO items(item_id, type, title, pinned, archived, revision, created_at, updated_at, sync_state) VALUES(?, ?, ?, ?, ?, 1, ?, ?, 'pending')`,
+    id, kind, title, +(input.pinned ?? false), +(input.archived ?? false), at, at,
+  );
+  await writeSets(c, id, { tags, collectionIds });
+  await enqueue(c, ctx, { type: 'item.create', id, itemType: kind, title, pinned: input.pinned ?? false, archived: input.archived ?? false, tags, collectionIds }, id);
+  return (await readItem(c, id)) as ReplicaItem;
+}
+
+export async function createItem(ctx: ReplicaContext, input: CreateItemInput): Promise<ReplicaItem> {
+  const created = await inTransaction(ctx, (c) => createItemIn(ctx, c, input));
+  ctx.emit({ kind: 'items', itemIds: [created.id] });
   ctx.emit({ kind: 'outbox' });
   return created;
 }
 
 function metaOfRow(item: ReplicaItem): SaveSphereItemMeta {
   return { type: item.type, title: item.title, pinned: item.pinned, archived: item.archived, needsReview: item.needsReview, trashedAt: item.trashedAt, collectionIds: item.collectionIds, tags: item.tags };
+}
+
+/**
+ * `items.base_json`: the Hub-confirmed state an optimistic local edit was made on. The metadata part is exactly the `base` an `item.update` carries (so the Hub's three-way merge can keep a removed tag or
+ * collection); the `inbox` part (32-SS5, Milestone 1022, the twin of the Agent's `replica-base.ts`) is local only, so a refused edit or trash can put the inbox back. It is stripped before anything goes on
+ * the wire. A `base_json` written before Milestone 1022 has no `inbox`: a revert leaves the inbox as it is.
+ */
+interface InboxBase { inboxAt: string | null; inboxReason: ReplicaInboxReason | null; snoozedUntil: string | null }
+const baseOfRow = (item: ReplicaItem): string => JSON.stringify({ ...metaOfRow(item), inbox: { inboxAt: item.inboxAt, inboxReason: item.inboxReason, snoozedUntil: item.snoozedUntil } });
+function decodeBase(json: string): { meta: SaveSphereItemMeta; inbox: InboxBase | undefined } {
+  const { inbox, ...meta } = JSON.parse(json) as SaveSphereItemMeta & { inbox?: InboxBase };
+  return { meta, inbox };
 }
 
 const INBOX_REASONS: readonly string[] = ['capture', 'duplicate', 'needs-review', 'import-report'];
@@ -159,7 +174,7 @@ function inboxChange(patch: SaveSphereItemPatch, before: ReplicaItem): { wire: I
 /** Records what the Hub last confirmed, once, before the first optimistic edit. */
 export async function ensureBase(c: SqlConnection, itemId: string, before: ReplicaItem): Promise<void> {
   const row = (await itemRow(c, itemId))!;
-  if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', JSON.stringify(metaOfRow(before)), itemId);
+  if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', baseOfRow(before), itemId);
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -170,74 +185,82 @@ async function foldTarget(c: SqlConnection, itemId: string, type: 'item.create' 
   return last !== null && last.state === 'pending' && last.op_type === type ? last : undefined;
 }
 
-export async function editItem(ctx: ReplicaContext, itemId: string, patch: SaveSphereItemPatch): Promise<ReplicaItem> {
-  const result = await inTransaction(ctx, async (c) => {
-    const before = await readItem(c, itemId);
-    if (before === null) throw new ReplicaError('unknown-item', 'This item is not on this device.');
-    const next: { title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] } & InboxChange = {};
-    if (patch.title !== undefined && patch.title !== before.title) { checkTitle(patch.title); next.title = patch.title; }
-    if (patch.pinned !== undefined && patch.pinned !== before.pinned) next.pinned = patch.pinned;
-    if (patch.archived !== undefined && patch.archived !== before.archived) next.archived = patch.archived;
-    if (patch.tags !== undefined) { const tags = normalizeTags(patch.tags); if (!sameSet(tags, before.tags)) next.tags = tags; }
-    if (patch.collectionIds !== undefined) { const ids = checkCollections(patch.collectionIds); if (!sameSet(ids, before.collectionIds)) next.collectionIds = ids; }
-    const inbox = inboxChange(patch, before);
-    // Adding a tag or a collection, or archiving, ALSO leaves the inbox without naming it (PD-183), by the same rule as the Hub applies.
-    const leaves = before.trashedAt === null && before.inboxAt !== null && inbox === null
-      && ((next.tags !== undefined && next.tags.some((t) => !before.tags.includes(t))) || (next.collectionIds !== undefined && next.collectionIds.some((id) => !before.collectionIds.includes(id))) || next.archived === true);
-    const inboxRow = inbox?.row ?? (leaves ? { at: null, reason: null, until: null } : null);
-    if (inbox !== null) Object.assign(next, inbox.wire);
-    if (Object.keys(next).length === 0) return { item: before, changed: false };
-    const create = await foldTarget(c, itemId, 'item.create');
-    // A note that is not on the Hub yet has no inbox entry to change, and an inbox field is not part of `item.create`.
-    if (create !== undefined && inbox !== null) throw invalid('An item that is not on the Hub yet cannot be moved in or out of the inbox.');
-    const at = isoNow(ctx);
-    await c.run("UPDATE items SET title = COALESCE(?, title), pinned = COALESCE(?, pinned), archived = COALESCE(?, archived), updated_at = ?, sync_state = CASE WHEN sync_state = 'failed' THEN 'failed' ELSE 'pending' END WHERE item_id = ?",
-      next.title ?? null, next.pinned === undefined ? null : +next.pinned, next.archived === undefined ? null : +next.archived, at, itemId);
-    if (inboxRow !== null) await c.run('UPDATE items SET inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?', inboxRow.at, inboxRow.reason, inboxRow.until, itemId);
-    await writeSets(c, itemId, next);
-    if (create !== undefined) {
-      const envelope = JSON.parse(create.envelope) as SaveSphereReplicaOpEnvelope;
-      envelope.op = { ...envelope.op, ...next } as SaveSphereMetadataOp;
-      await c.run('UPDATE outbox_ops SET envelope = ?, updated_at = ? WHERE op_id = ?', JSON.stringify(envelope), at, create.op_id);
-    } else {
-      const row = (await itemRow(c, itemId))!;
-      if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', JSON.stringify(metaOfRow(before)), itemId);
-      const fold = await foldTarget(c, itemId, 'item.update');
-      const envelope = fold === undefined ? undefined : JSON.parse(fold.envelope) as SaveSphereReplicaOpEnvelope;
-      if (fold !== undefined && envelope !== undefined && envelope.op.type === 'item.update') {
-        // An inbox change is last-writer-wins by the operation's `at`, so a folded edit that carries one is stamped with the time of the newest edit.
-        const earlier: SaveSphereItemPatch = { ...envelope.op.patch };
-        if (inbox !== null) {
-          // The newest inbox edit replaces the earlier one, except a snooze change on top of an earlier re-entry, which completes it (keeping a stale reason beside `inboxAt: null` would be invalid).
-          if ('inboxAt' in inbox.wire) { delete earlier.inboxAt; delete earlier.inboxReason; delete earlier.snoozedUntil; }
-          else if (typeof earlier.inboxAt === 'string') delete earlier.snoozedUntil;
-          envelope.at = at;
-        }
-        envelope.op = { ...envelope.op, patch: { ...earlier, ...next } };
-        await c.run('UPDATE outbox_ops SET envelope = ?, updated_at = ? WHERE op_id = ?', JSON.stringify(envelope), at, fold.op_id);
-      } else {
-        const base = JSON.parse((await itemRow(c, itemId) as { base_json: string }).base_json) as SaveSphereItemMeta;
-        await enqueue(c, ctx, { type: 'item.update', id: itemId, basedOnRevision: Math.max(1, row.revision), patch: next, base }, itemId);
+/** The body of `editItem` inside the caller's transaction (32-SS5, Milestone 1022: a triage plan runs several steps in ONE transaction); the caller emits the change after it commits. */
+export async function editItemIn(ctx: ReplicaContext, c: SqlConnection, itemId: string, patch: SaveSphereItemPatch): Promise<{ item: ReplicaItem; changed: boolean }> {
+  const before = await readItem(c, itemId);
+  if (before === null) throw new ReplicaError('unknown-item', 'This item is not on this device.');
+  const next: { title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] } & InboxChange = {};
+  if (patch.title !== undefined && patch.title !== before.title) { checkTitle(patch.title); next.title = patch.title; }
+  if (patch.pinned !== undefined && patch.pinned !== before.pinned) next.pinned = patch.pinned;
+  if (patch.archived !== undefined && patch.archived !== before.archived) next.archived = patch.archived;
+  if (patch.tags !== undefined) { const tags = normalizeTags(patch.tags); if (!sameSet(tags, before.tags)) next.tags = tags; }
+  if (patch.collectionIds !== undefined) { const ids = checkCollections(patch.collectionIds); if (!sameSet(ids, before.collectionIds)) next.collectionIds = ids; }
+  const inbox = inboxChange(patch, before);
+  // Adding a tag or a collection, or archiving, ALSO leaves the inbox without naming it (PD-183), by the same rule as the Hub applies.
+  const leaves = before.trashedAt === null && before.inboxAt !== null && inbox === null
+    && ((next.tags !== undefined && next.tags.some((t) => !before.tags.includes(t))) || (next.collectionIds !== undefined && next.collectionIds.some((id) => !before.collectionIds.includes(id))) || next.archived === true);
+  const inboxRow = inbox?.row ?? (leaves ? { at: null, reason: null, until: null } : null);
+  if (inbox !== null) Object.assign(next, inbox.wire);
+  if (Object.keys(next).length === 0) return { item: before, changed: false };
+  const create = await foldTarget(c, itemId, 'item.create');
+  // A note that is not on the Hub yet has no inbox entry to change, and an inbox field is not part of `item.create`.
+  if (create !== undefined && inbox !== null) throw invalid('An item that is not on the Hub yet cannot be moved in or out of the inbox.');
+  const at = isoNow(ctx);
+  await c.run("UPDATE items SET title = COALESCE(?, title), pinned = COALESCE(?, pinned), archived = COALESCE(?, archived), updated_at = ?, sync_state = CASE WHEN sync_state = 'failed' THEN 'failed' ELSE 'pending' END WHERE item_id = ?",
+    next.title ?? null, next.pinned === undefined ? null : +next.pinned, next.archived === undefined ? null : +next.archived, at, itemId);
+  if (inboxRow !== null) await c.run('UPDATE items SET inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?', inboxRow.at, inboxRow.reason, inboxRow.until, itemId);
+  await writeSets(c, itemId, next);
+  if (create !== undefined) {
+    const envelope = JSON.parse(create.envelope) as SaveSphereReplicaOpEnvelope;
+    envelope.op = { ...envelope.op, ...next } as SaveSphereMetadataOp;
+    await c.run('UPDATE outbox_ops SET envelope = ?, updated_at = ? WHERE op_id = ?', JSON.stringify(envelope), at, create.op_id);
+  } else {
+    const row = (await itemRow(c, itemId))!;
+    if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', baseOfRow(before), itemId);
+    const fold = await foldTarget(c, itemId, 'item.update');
+    const envelope = fold === undefined ? undefined : JSON.parse(fold.envelope) as SaveSphereReplicaOpEnvelope;
+    if (fold !== undefined && envelope !== undefined && envelope.op.type === 'item.update') {
+      // An inbox change is last-writer-wins by the operation's `at`, so a folded edit that carries one is stamped with the time of the newest edit.
+      const earlier: SaveSphereItemPatch = { ...envelope.op.patch };
+      if (inbox !== null) {
+        // The newest inbox edit replaces the earlier one, except a snooze change on top of an earlier re-entry, which completes it (keeping a stale reason beside `inboxAt: null` would be invalid).
+        if ('inboxAt' in inbox.wire) { delete earlier.inboxAt; delete earlier.inboxReason; delete earlier.snoozedUntil; }
+        else if (typeof earlier.inboxAt === 'string') delete earlier.snoozedUntil;
+        envelope.at = at;
       }
+      envelope.op = { ...envelope.op, patch: { ...earlier, ...next } };
+      await c.run('UPDATE outbox_ops SET envelope = ?, updated_at = ? WHERE op_id = ?', JSON.stringify(envelope), at, fold.op_id);
+    } else {
+      const base = decodeBase((await itemRow(c, itemId) as { base_json: string }).base_json).meta;
+      await enqueue(c, ctx, { type: 'item.update', id: itemId, basedOnRevision: Math.max(1, row.revision), patch: next, base }, itemId);
     }
-    return { item: (await readItem(c, itemId)) as ReplicaItem, changed: true };
-  });
+  }
+  return { item: (await readItem(c, itemId)) as ReplicaItem, changed: true };
+}
+
+export async function editItem(ctx: ReplicaContext, itemId: string, patch: SaveSphereItemPatch): Promise<ReplicaItem> {
+  const result = await inTransaction(ctx, (c) => editItemIn(ctx, c, itemId, patch));
   if (result.changed) { ctx.emit({ kind: 'items', itemIds: [itemId] }); ctx.emit({ kind: 'outbox' }); }
   return result.item;
 }
 
+/** The body of `trashItem` and `restoreItem` inside the caller's transaction; the caller emits the change after it commits. */
+export async function setTrashedIn(ctx: ReplicaContext, c: SqlConnection, itemId: string, trashed: boolean): Promise<{ item: ReplicaItem; changed: boolean }> {
+  const before = await readItem(c, itemId);
+  if (before === null) throw new ReplicaError('unknown-item', 'This item is not on this device.');
+  if ((before.trashedAt !== null) === trashed) return { item: before, changed: false };
+  const at = isoNow(ctx);
+  const row = (await itemRow(c, itemId))!;
+  if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', baseOfRow(before), itemId);
+  await c.run("UPDATE items SET trashed_at = ?, updated_at = ?, sync_state = CASE WHEN sync_state = 'failed' THEN 'failed' ELSE 'pending' END WHERE item_id = ?", trashed ? at : null, at, itemId);
+  // Trashing takes an item out of the inbox (the Hub does the same when it applies the operation); a restore does not put it back (the twin of the Agent's `setTrashed`).
+  if (trashed) await c.run('UPDATE items SET inbox_at = NULL, inbox_reason = NULL, snoozed_until = NULL WHERE item_id = ?', itemId);
+  await enqueue(c, ctx, { type: trashed ? 'item.trash' : 'item.restore', id: itemId }, itemId);
+  return { item: (await readItem(c, itemId)) as ReplicaItem, changed: true };
+}
+
 async function setTrashed(ctx: ReplicaContext, itemId: string, trashed: boolean): Promise<ReplicaItem> {
-  const result = await inTransaction(ctx, async (c) => {
-    const before = await readItem(c, itemId);
-    if (before === null) throw new ReplicaError('unknown-item', 'This item is not on this device.');
-    if ((before.trashedAt !== null) === trashed) return { item: before, changed: false };
-    const at = isoNow(ctx);
-    const row = (await itemRow(c, itemId))!;
-    if (row.base_json === null) await c.run('UPDATE items SET base_json = ? WHERE item_id = ?', JSON.stringify(metaOfRow(before)), itemId);
-    await c.run("UPDATE items SET trashed_at = ?, updated_at = ?, sync_state = CASE WHEN sync_state = 'failed' THEN 'failed' ELSE 'pending' END WHERE item_id = ?", trashed ? at : null, at, itemId);
-    await enqueue(c, ctx, { type: trashed ? 'item.trash' : 'item.restore', id: itemId }, itemId);
-    return { item: (await readItem(c, itemId)) as ReplicaItem, changed: true };
-  });
+  const result = await inTransaction(ctx, (c) => setTrashedIn(ctx, c, itemId, trashed));
   if (result.changed) { ctx.emit({ kind: 'items', itemIds: [itemId] }); ctx.emit({ kind: 'outbox' }); }
   return result.item;
 }
@@ -307,8 +330,10 @@ export interface ApplyOpResultsSummary {
 async function revertOptimistic(c: SqlConnection, itemId: string): Promise<void> {
   const row = await itemRow(c, itemId);
   if (row === null || row.base_json === null) return;
-  const base = JSON.parse(row.base_json) as SaveSphereItemMeta;
+  const { meta: base, inbox } = decodeBase(row.base_json);
   await c.run("UPDATE items SET title = ?, pinned = ?, archived = ?, trashed_at = ?, sync_state = 'synced', base_json = NULL WHERE item_id = ?", base.title, +base.pinned, +base.archived, base.trashedAt, itemId);
+  // A base written before Milestone 1022 has no inbox copy: the inbox is left as it is.
+  if (inbox !== undefined) await c.run('UPDATE items SET inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?', inbox.inboxAt, inbox.inboxReason, inbox.snoozedUntil, itemId);
   await writeSets(c, itemId, { tags: base.tags, collectionIds: base.collectionIds });
 }
 

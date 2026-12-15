@@ -72,6 +72,8 @@ describe('the words after a triage', () => {
       applied: 1, unchanged: 0, failed: 2, results: [{ itemId: 'x', status: 'failed', reason: 'limit-exceeded' }, { itemId: 'y', status: 'failed', reason: 'not-found' }],
     })).toBe('1 item filed; 2 items could not be changed (the first is at a limit (tags or notebooks per item)).');
     expect(describeBulkResult('tag', { applied: 0, unchanged: 0, failed: 0, results: [] })).toBe('Nothing changed.');
+    expect(describeBulkResult('convert-to-task', { applied: 2, unchanged: 0, failed: 0, results: [] })).toBe('2 items turned into tasks.');
+    expect(describeBulkResult('done', { applied: 0, unchanged: 0, failed: 1, results: [{ itemId: 'a', status: 'failed', reason: 'unavailable' }] })).toBe('1 item could not be changed (the first needs the Hub (restore it from the trash on the Hub first)).');
   });
 
   it('treats applied and unchanged ids as settled and a failed one as still there', () => {

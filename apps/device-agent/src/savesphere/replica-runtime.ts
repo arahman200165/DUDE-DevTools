@@ -618,6 +618,10 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
       message: o.message, createdAt: o.createdAt, updatedAt: o.updatedAt,
     })),
     'savesphere.ops.dismiss': (p) => ({ dismissed: local(() => need().dismissOp(p.opId)) }),
+    // -- the inbox (32-SS5, Milestone 1022): list and counts over the replica rows, per-item triage through the existing outbox operations
+    'savesphere.inbox.list': (p) => need().inboxReads.list(p),
+    'savesphere.inbox.count': () => need().inboxReads.count(),
+    'savesphere.inbox.triage': (p) => local(() => need().inboxTriage.triage(p.itemIds, { action: p.action, ...(p.collectionId === undefined ? {} : { collectionId: p.collectionId }), ...(p.tags === undefined ? {} : { tags: p.tags }), ...(p.until === undefined ? {} : { until: p.until }) })),
     // -- structure (32-SS5, Milestone 1021): optimistic local writes (one outbox operation each) and local reads that mirror the Hub routes
     'savesphere.types.list': (p) => need().listItemTypes({ includeDeleted: p.includeDeleted }),
     'savesphere.properties.defs': (p) => need().listPropertyDefs(p.typeId, { includeDeleted: p.includeDeleted }),

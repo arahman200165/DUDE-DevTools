@@ -2,6 +2,7 @@ import { signal, type Signal } from '@angular/core';
 import type { DesktopHubResult, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import { ATTACHMENT_OPEN_MAX_BYTES } from './savesphere-attachments';
+import type { DesktopInbox } from './desktop-inbox';
 import {
   SaveSphereError, type SaveSphereAttachmentFile, type SaveSphereCapabilities, type SaveSphereFailedOp, type SaveSphereReplicaEvent, type SaveSphereReplicaFacet, type SaveSpherePort,
 } from './savesphere.port';
@@ -37,6 +38,7 @@ function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
 
 const NO_CAPABILITIES: SaveSphereCapabilities = { history: false, purge: false, markReviewed: false, vault: false, inbox: false };
 const STRUCTURE_CAPABILITIES: SaveSphereCapabilities = { ...NO_CAPABILITIES, structure: true };
+const STRUCTURE_AND_INBOX_CAPABILITIES: SaveSphereCapabilities = { ...STRUCTURE_CAPABILITIES, inboxLocal: true };
 
 /**
  * Whether the destination exists on this desktop: the device is enrolled and the SaveSphere sync category is on (`categoryEnabled`, which the Agent only reports
@@ -205,6 +207,14 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
   };
 
   const ready = refreshStatus();
+  let inboxModule: Promise<DesktopInbox> | undefined;
+  const inbox = (): Promise<DesktopInbox> => (inboxModule ??= import('./desktop-inbox').then(
+      (m) => m.createDesktopInbox(bridge),
+      (error: unknown) => {
+        inboxModule = undefined; // a failed chunk load is not cached
+        throw error;
+      },
+    ));
   const needsHub = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub'));
   const itemOrThrow = async (id: string) => {
     const item = await run((b) => b.getItem({ itemId: id }));
@@ -218,8 +228,12 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
       return replicaIsAvailable(status());
     },
     // The structure screens are offline-first on a desktop: they exist when the preload carries the Milestone 1021 methods (a build before it does not).
+    // The inbox screen exists when the preload carries the Milestone 1022 inbox methods; `inbox` itself stays false (capture, the bookmark panel and the graph are Hub web only).
     get capabilities(): SaveSphereCapabilities {
-      return typeof bridge()?.taskAgenda === 'function' ? STRUCTURE_CAPABILITIES : NO_CAPABILITIES;
+      const b = bridge();
+      const inbox = typeof b?.listInbox === 'function' && typeof b.inboxCount === 'function' && typeof b.triageInbox === 'function';
+      if (typeof b?.taskAgenda !== 'function') return inbox ? { ...NO_CAPABILITIES, inboxLocal: true } : NO_CAPABILITIES;
+      return inbox ? STRUCTURE_AND_INBOX_CAPABILITIES : STRUCTURE_CAPABILITIES;
     },
     ready,
     replicaStatus: status.asReadonly(),
@@ -315,11 +329,13 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     trashSummary: needsHub,
     previewPurge: needsHub,
     purge: needsHub,
-    // The inbox list and the bookmark view are Hub-live for now: the replica carries the inbox fields and bookmark rows but has no inbox list query (Milestone 898), so `capabilities.inbox` is false.
-    inboxList: needsHub,
-    inboxCount: needsHub,
-    inboxTriage: needsHub,
-    inboxSnooze: needsHub,
+    // The inbox is answered from the replica (Milestone 1022, `capabilities.inboxLocal`) through the lazy `desktop-inbox` module (PD-262); `capabilities.inbox` stays false, so the bookmark view, capture and the graph
+    // are Hub web only.
+    inboxList: async (query) => (await inbox()).list(query),
+    inboxCount: async () => (await inbox()).count(),
+    inboxTriage: async (body) => (await inbox()).triage(body),
+    inboxSnooze: async (body) => (await inbox()).snooze(body),
+    inboxConvertToTask: async (body) => (await inbox()).convertToTask(body),
     getBookmark: needsHub,
     refetchBookmark: needsHub,
     archiveBookmark: needsHub,

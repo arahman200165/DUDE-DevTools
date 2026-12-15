@@ -11,7 +11,7 @@ import { SAVESPHERE } from './savesphere.token';
 import type { LoadStatus, Notice } from './savesphere.store';
 
 /**
- * The SaveSphere inbox (32-SS3, Milestone 899, PD-183). Hub-live: the list, the count and every triage go through the `SAVESPHERE` port (`capabilities.inbox`); nothing is kept in this browser.
+ * The SaveSphere inbox (32-SS3, Milestone 899, PD-183). Hub-live on Hub web (`capabilities.inbox`) and the desktop's own copy on a desktop with a replica (`capabilities.inboxLocal`, Milestone 1022, PD-261): the list, the count and every triage go through the `SAVESPHERE` port; nothing is kept in this browser.
  * One list state with a request counter (a newer filter or refresh supersedes an older answer), keyset "Load more" that survives a failed page, a selection capped at the Hub's bulk limit, one
  * live-region notice for the result of a bulk action, and the numbers of the tabs and the navigation badge (`count`, refreshed after every triage and when the next snooze ends).
  * A triage applies per item, so a result is applied item by item: the settled ones leave the list, a failed one stays selected so the owner can see and retry it.
@@ -22,8 +22,23 @@ export class SaveSphereInboxStore {
   /** The PWA's durable capture queue (Milestone 900); empty until then. */
   readonly captureQueue = inject(CAPTURE_QUEUE_VIEW);
 
-  /** Whether this host has an inbox at all (Hub web); elsewhere the route and the navigation link are absent. */
-  readonly available: boolean = this.port.available && this.port.capabilities.inbox;
+  /**
+   * Whether this host has an inbox at all: Hub web (`capabilities.inbox`) or, from Milestone 1022, a desktop answering it from its replica (`capabilities.inboxLocal`); elsewhere the route and the navigation link are
+   * absent. A getter: a desktop learns its replica status asynchronously, so a template or effect that reads it follows.
+   */
+  get available(): boolean {
+    return this.port.available && (this.port.capabilities.inbox || this.port.capabilities.inboxLocal === true);
+  }
+
+  /** The inbox is the desktop's own copy (offline-first, Milestone 1022): no capture box, no source filter, no move-to-type, and "Convert to task" exists. */
+  get local(): boolean {
+    return !this.port.capabilities.inbox && this.port.capabilities.inboxLocal === true;
+  }
+
+  /** "Convert to task" is offered (a desktop replica; the Hub's inbox has no such action). */
+  get canConvert(): boolean {
+    return this.local && typeof this.port.inboxConvertToTask === 'function';
+  }
 
   private readonly filtersState = signal<InboxFilters>(DEFAULT_INBOX_FILTERS);
   private readonly entriesState = signal<readonly SaveSphereInboxEntry[]>([]);
@@ -40,6 +55,8 @@ export class SaveSphereInboxStore {
   private listRequest = 0;
   private countRequest = 0;
   private wakeTimer: ReturnType<typeof setTimeout> | undefined;
+  private changeTimer: ReturnType<typeof setTimeout> | undefined;
+  private unsubscribe: (() => void) | undefined;
 
   readonly filters = this.filtersState.asReadonly();
   readonly entries = this.entriesState.asReadonly();
@@ -58,7 +75,11 @@ export class SaveSphereInboxStore {
   readonly allSelected = computed(() => this.ids().length > 0 && this.ids().every((id) => this.selectedState().has(id)));
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.wakeTimer));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.wakeTimer);
+      clearTimeout(this.changeTimer);
+      this.unsubscribe?.();
+    });
   }
 
   // ---- Loading ---------------------------------------------------------------------------------------------------------------------------------------
@@ -66,6 +87,7 @@ export class SaveSphereInboxStore {
   /** Loads the first page for the current filters. `silent` keeps the rows on screen while it runs (a refresh after an action). */
   async load(silent = false): Promise<void> {
     if (!this.available) return;
+    this.watchReplica();
     const request = ++this.listRequest;
     if (!silent) this.statusState.set('loading');
     this.errorState.set(null);
@@ -122,6 +144,23 @@ export class SaveSphereInboxStore {
     }
   }
 
+  /**
+   * On a desktop the list follows the replica: a sync that brought a capture from another device, or an item changed elsewhere, refreshes the rows and the count (debounced; never while an action runs, which refreshes
+   * itself). Started by the first load, once.
+   */
+  private watchReplica(): void {
+    if (this.unsubscribe !== undefined || !this.local || this.port.replica === undefined) return;
+    this.unsubscribe = this.port.replica.subscribe((event) => {
+      if (event.kind !== 'changed' || this.busyState()) return;
+      clearTimeout(this.changeTimer);
+      this.changeTimer = setTimeout(() => {
+        if (this.busyState()) return;
+        void this.refreshCount();
+        if (this.statusState() === 'loaded') void this.load(true);
+      }, 300);
+    });
+  }
+
   /** A snoozed item comes back by itself (the Hub applies the time lazily), so ask again when the next one is due. */
   private scheduleWake(nextWakeAt: string | null): void {
     clearTimeout(this.wakeTimer);
@@ -170,8 +209,15 @@ export class SaveSphereInboxStore {
   // ---- Actions ---------------------------------------------------------------------------------------------------------------------------------------
 
   /** Done, archive, trash, file or tag over the given ids (the selection, or one row). Never starts while another action runs. */
-  async triage(ids: readonly string[], action: Exclude<InboxAction, 'snooze' | 'unsnooze'>, options: { collectionId?: string; tags?: readonly string[] } = {}): Promise<boolean> {
+  async triage(ids: readonly string[], action: Exclude<InboxAction, 'snooze' | 'unsnooze' | 'convert-to-task'>, options: { collectionId?: string; tags?: readonly string[] } = {}): Promise<boolean> {
     return this.act(ids, action, (chunk) => this.port.inboxTriage({ itemIds: chunk, ...triageBody(action, options) }));
+  }
+
+  /** Turns each item into a task: a new task item linked back to it, and the item leaves the inbox (desktop replica only; refused where the port has no such method). */
+  async convertToTask(ids: readonly string[]): Promise<boolean> {
+    const convert = this.port.inboxConvertToTask;
+    if (!this.canConvert || convert === undefined) return false;
+    return this.act(ids, 'convert-to-task', (chunk) => convert.call(this.port, { itemIds: chunk }));
   }
 
   /** Hides the items until `until`; `null` brings snoozed items back. */
