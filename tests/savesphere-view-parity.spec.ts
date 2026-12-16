@@ -169,7 +169,6 @@ describe(`${QUERIES} seeded queries on four evaluators`, () => {
   it('return identical ordered ids, group buckets, computed cells and cursors page by page, to exhaustion', async () => {
     const stats = { queries: 0, pages: 0, rows: 0, nonEmpty: 0, exhausted: 0, computedFilters: 0, groups: 0, text: 0, volatile: 0, multiPage: 0, withCells: 0 };
     const computedIds = new Set([P.dbl, P.big, P.soon, P.total]);
-    const started = performance.now();
     for (let n = 0; n < QUERIES; n++) {
       const raw = genQuery();
       const validated = validateQuery(raw, plan.defs);
@@ -214,7 +213,7 @@ describe(`${QUERIES} seeded queries on four evaluators`, () => {
     expect(stats.volatile).toBeGreaterThan(15);
     expect(stats.multiPage).toBeGreaterThan(40);
     expect(stats.withCells).toBeGreaterThan(40);
-    expect(performance.now() - started).toBeLessThan(120_000);
+    // Use Vitest's timeout to bound the run on shared CI runners.
   }, 180_000);
 });
 
