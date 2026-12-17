@@ -68,6 +68,7 @@ for(const {metadata:m,file} of metadata){
 const trackBHostModules = new Set([
   'apps/web/src/app/shell/savesphere/graph/graph-canvas-geometry.ts',
   'apps/web/src/app/shell/savesphere/ai-processing/ai-processing-labels.ts',
+  'apps/web/src/app/shell/savesphere/inbox-suggestions/organize-view.ts',
   'apps/web/src/app/shell/savesphere/graph/graph-model.ts',
   'apps/web/src/app/shell/savesphere/graph/graph.port.ts',
   'apps/web/src/app/shell/savesphere/graph/layout/graph-layout-cache.ts',

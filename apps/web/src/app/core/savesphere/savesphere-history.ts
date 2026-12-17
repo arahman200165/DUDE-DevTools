@@ -17,6 +17,9 @@ export const HISTORY_KIND_LABELS: Readonly<Record<SaveSphereHistoryVersion['kind
   metadata: 'Metadata revision',
 };
 
+/** The label of a version an applied AI organization proposal made (Milestone 1032): shown beside its kind so the owner always sees who changed what. */
+export const AI_ACTOR_LABEL = 'AI organization';
+
 /** Said beside a restore button: the whole reason a restore is safe (PD-166), so the confirm never reads as destructive. */
 export const RESTORE_SAFETY_SENTENCE =
   'Restoring is not destructive: the text you have now is saved first as a pre-restore version, so you can restore that to undo it, and nothing in the history is removed.';
@@ -36,6 +39,8 @@ export interface HistoryVersionRow {
   readonly createdAt: string;
   /** What else is worth saying: the size of a document snapshot or the revision number of a metadata version. */
   readonly detail: string;
+  /** `AI organization` for a metadata version an applied AI organization proposal made (Milestone 1032, PD-257), else null: the history shows who made the change. */
+  readonly actorLabel: string | null;
   /** The accessible name of the version: kind, label and full date. */
   readonly name: string;
 }
@@ -65,11 +70,12 @@ export function toVersionRow(version: SaveSphereHistoryVersion, timeZone?: strin
     ? (version.bytes === null ? '' : formatBytes(version.bytes))
     : (version.revision === null ? '' : `revision ${version.revision}`);
   const label = version.label !== null && version.label.trim() !== '' ? version.label : null;
+  const actorLabel = version.actor === 'ai' ? AI_ACTOR_LABEL : null;
   const time = valid ? timeOf(when, timeZone) : version.createdAt;
   const date = valid ? headingOf(when, timeZone) : version.createdAt;
   return {
-    id: version.id, source: version.source, kind: version.kind, kindLabel, label, time, createdAt: version.createdAt, detail,
-    name: `${kindLabel}${label === null ? '' : ` ${label}`}, ${date} ${time}`,
+    id: version.id, source: version.source, kind: version.kind, kindLabel, label, time, createdAt: version.createdAt, detail, actorLabel,
+    name: `${kindLabel}${actorLabel === null ? '' : `, ${actorLabel}`}${label === null ? '' : ` ${label}`}, ${date} ${time}`,
   };
 }
 

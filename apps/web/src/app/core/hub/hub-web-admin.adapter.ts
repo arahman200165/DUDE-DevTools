@@ -9,6 +9,8 @@ import type {
   SaveSphereAiProcessingStatus, SaveSphereAiPauseResponse, SaveSphereAiCancelResponse, SaveSphereItemDerivedResponse,
   SaveSphereTranscriptionStatus, SaveSphereTranscribeResponse, SaveSphereItemTranscripts,
   SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudResponse, SaveSphereAiUsageResponse,
+  SaveSphereAiSettings, SaveSphereItemProposalResponse, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalResponse, SaveSphereUndoProposalResponse, SaveSpherePinsResponse,
+  SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentStart, GraphConsentStatus, GraphFoldersResponse,
@@ -39,7 +41,7 @@ export interface HubWebAdminOptions {
 /** The Hub's closed SaveSphere reasons the import and export screens word themselves (a refusal keeps one as its code instead of the broader HTTP code). */
 const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'stale-plan', 'import-run-state', 'import-in-progress', 'export-in-progress', 'export-limit', 'library-not-empty', 'passphrase-required', 'weak-passphrase', 'confirmation-required', 'vault-locked', 'upload-not-complete',
-  'teams-not-supported', 'teams-consent-needed',
+  'teams-not-supported', 'teams-consent-needed', 'stale-proposal', 'proposal-decided',
 ]);
 
 const unavailable = (what: string): Promise<never> => Promise.reject(new HubAdminError(HUB_ADMIN_UNAVAILABLE, `${what} is only available in the desktop app.`));
@@ -231,6 +233,15 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     recognizeItemCloud: (itemId, body): Promise<SaveSphereRecognizeCloudResponse> => viaClient((c) => c.saveSphereRecognizeCloud(undefined, itemId, body)),
     setItemNeverCloud: (itemId, value): Promise<SaveSphereNeverCloudResponse> => viaClient((c) => c.saveSphereSetItemNeverCloud(undefined, itemId, value)),
     getAiUsage: (): Promise<SaveSphereAiUsageResponse> => viaClient((c) => c.saveSphereAiUsage(undefined)),
+    getAiSettings: (): Promise<SaveSphereAiSettings> => viaClient((c) => c.saveSphereAiSettings(undefined)),
+    updateAiSettings: (update): Promise<SaveSphereAiSettings> => viaClient((c) => c.saveSphereAiUpdateSettings(undefined, update)),
+    getItemProposal: (itemId): Promise<SaveSphereItemProposalResponse> => viaClient((c) => c.saveSphereItemProposal(undefined, itemId)),
+    acceptProposal: (proposalId, body): Promise<SaveSphereAcceptProposalResponse> => viaClient((c) => c.saveSphereAcceptProposal(undefined, proposalId, body)),
+    rejectProposal: (proposalId, body): Promise<SaveSphereRejectProposalResponse> => viaClient((c) => c.saveSphereRejectProposal(undefined, proposalId, body)),
+    undoProposal: (proposalId): Promise<SaveSphereUndoProposalResponse> => viaClient((c) => c.saveSphereUndoProposal(undefined, proposalId)),
+    setItemPins: (itemId, body): Promise<SaveSpherePinsResponse> => viaClient((c) => c.saveSphereSetItemPins(undefined, itemId, body)),
+    organizeItem: (itemId): Promise<SaveSphereOrganizeRequestResponse> => viaClient((c) => c.saveSphereOrganizeItem(undefined, itemId)),
+    getItemNearDuplicates: (itemId): Promise<SaveSphereNearDuplicatesResponse> => viaClient((c) => c.saveSphereItemNearDuplicates(undefined, itemId)),
     getMailAllowlist: (): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereGetMailAllowlist(undefined)),
     setMailAllowlist: (entries): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereSetMailAllowlist(undefined, entries)),
     getMailSettings: (): Promise<MailSettingsResponse> => viaClient((c) => c.saveSphereGetMailSettings(undefined)),

@@ -51,6 +51,9 @@
                           />
                           <span class="font-mono text-ui-xs text-text">{{ row.time }}</span>
                           <span class="rounded-sm border border-border px-1 text-ui-xs text-text">{{ row.kindLabel }}</span>
+                          @if (row.actorLabel; as actor) {
+                            <span class="rounded-sm border border-border px-1 text-ui-xs text-text" data-testid="savesphere-history-actor">{{ actor }}</span>
+                          }
                           @if (row.label) {
                             <span class="text-text">{{ row.label }}</span>
                           }

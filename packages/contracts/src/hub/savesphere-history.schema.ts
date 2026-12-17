@@ -53,6 +53,8 @@ export const SaveSphereHistoryVersion = Type.Object({
   revision: NullableInt,
   /** The stored state size of a document snapshot. */
   bytes: NullableInt,
+  /** Present (`ai`) on a metadata version that an applied AI organization proposal made (Milestone 1032, PD-257): the history shows it attributed to AI. Omitted for the owner's own and every document version. */
+  actor: Type.Optional(Type.Literal('ai')),
 });
 export type SaveSphereHistoryVersion = Static<typeof SaveSphereHistoryVersion>;
 

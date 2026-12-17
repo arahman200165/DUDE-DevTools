@@ -1,5 +1,6 @@
 import { COLLECTIONS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX } from './limits.js';
 import type { ItemMeta, LinkKind } from './item.js';
+import { parsePins, pinsMerge } from './organize/pins.js';
 
 /**
  * The metadata `merge3` of PD-158 and PD-159 for one item. Document bodies never come through here (Yjs merges them).
@@ -9,6 +10,7 @@ import type { ItemMeta, LinkKind } from './item.js';
  *   then the greater serialized value, so the result does not depend on which side is "local".
  * - `tags` and `collectionIds` are add-wins per element against the base: an element survives when both sides keep it
  *   or either side adds it, and is dropped only when a side removed it and the other did not add it back.
+ * - `pins` (the owner's pinned fields, PD-257) are a SET UNION (`pinsMerge`): commutative, associative and idempotent, so no clock or writer order matters; a pin is never lost to a side that did not know it.
  * - `type` is immutable: a side that differs from the base or from the other side is rejected.
  * - An edit on one side against a trash on the other keeps the item in the trash with the edit applied, resets the
  *   trash clock to the later `updatedAt` and sets `needsReview` (PD-159); nothing is dropped silently.
@@ -79,7 +81,9 @@ function edited(base: ItemMeta | null, side: ItemMeta): boolean {
 }
 
 function sorted(meta: ItemMeta): ItemMeta {
-  return { ...meta, tags: [...meta.tags].sort(compareText), collectionIds: [...meta.collectionIds].sort(compareText) };
+  const { pins, ...rest } = meta;
+  const canon = parsePins(pins);
+  return { ...rest, tags: [...meta.tags].sort(compareText), collectionIds: [...meta.collectionIds].sort(compareText), ...(Object.keys(canon).length === 0 ? {} : { pins: canon }) };
 }
 
 function sameMeta(a: ItemMeta, b: ItemMeta): boolean {
@@ -118,12 +122,14 @@ export function mergeItemMeta(base: ItemMeta | null, local: MetaSide, remote: Me
     collectionIds: addWins(base?.collectionIds ?? null, local.meta.collectionIds, remote.meta.collectionIds),
     tags: addWins(base?.tags ?? null, local.meta.tags, remote.meta.tags),
   };
+  const pins = pinsMerge(local.meta.pins, remote.meta.pins);
+  if (Object.keys(pins).length > 0) meta.pins = pins;
 
   if (meta.tags.length > TAGS_PER_ITEM_MAX || meta.collectionIds.length > COLLECTIONS_PER_ITEM_MAX) {
     return {
       kind: 'conflict',
       reason: 'limit-exceeded',
-      meta: sorted(later.meta),
+      meta: sorted({ ...later.meta, ...(meta.pins === undefined ? {} : { pins: meta.pins }) }),
       updatedAt,
       copy: { meta: sorted({ ...other.meta, needsReview: true }), needsReview: true, link: { kind: 'conflict-of' } },
     };

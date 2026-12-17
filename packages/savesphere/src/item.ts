@@ -1,5 +1,6 @@
 import { COLLECTIONS_PER_ITEM_MAX, COLLECTION_NAME_MAX_LENGTH, LINK_LABEL_MAX_LENGTH, TAGS_PER_ITEM_MAX, TAG_NAME_MAX_LENGTH, TITLE_MAX_LENGTH } from './limits.js';
 import { isBlockId, isCollectionId } from './ids.js';
+import type { Pins } from './organize/pins.js';
 
 /**
  * PD-156, amended by PD-182 (32-SS3) and PD-243 (32-SS5, Milestone 1006): the closed item BASE KIND set (`canvas` joined at 32-SS4, PD-218; `task`, `journal`, `flashcard`, `person` and `event` at 32-SS5, PD-243). The type is
@@ -82,6 +83,11 @@ export interface ItemRecord {
   collectionIds: string[];
   /** Normalized tag names (`normalizeTagName`). Add-wins per element on merge. */
   tags: string[];
+  /**
+   * The owner's pinned fields (32-SS5, Milestone 1032, PD-257): the AI never overwrites a pinned field. Optional and omitted when empty, so an older replica or client that does not know pins still builds its own
+   * items. Merged as a set union (`pinsMerge`), never by last writer.
+   */
+  pins?: Pins;
 }
 
 export interface CollectionRecord {
@@ -134,7 +140,7 @@ export interface DerivedLink {
 }
 
 /** The metadata fields the merge and the metadata revision history cover. */
-export type ItemMeta = Pick<ItemRecord, 'type' | 'title' | 'pinned' | 'archived' | 'needsReview' | 'trashedAt' | 'collectionIds' | 'tags'>;
+export type ItemMeta = Pick<ItemRecord, 'type' | 'title' | 'pinned' | 'archived' | 'needsReview' | 'trashedAt' | 'collectionIds' | 'tags' | 'pins'>;
 
 /** Tag identity is case-insensitive: trim, NFC, lowercase, collapse whitespace, drop one leading `#`. Null when nothing is left or the name is unusable. */
 export function normalizeTagName(input: string): string | null {

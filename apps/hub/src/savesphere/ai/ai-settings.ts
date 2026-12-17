@@ -1,9 +1,9 @@
 import { AI_TASKS } from '@dude-devtools/savesphere-ai';
 import type { AiSettingsPort, AiTask, AiTaskSetting } from '@dude-devtools/savesphere-ai';
 import {
-  SAVESPHERE_AI_AUTO_APPLY_DEFAULT, SAVESPHERE_AI_AUTO_APPLY_MAX, SAVESPHERE_AI_AUTO_APPLY_MIN, SAVESPHERE_AI_CAP_MAX_MICRO_USD, SAVESPHERE_AI_MODELS_MAX, SAVESPHERE_AI_PROVIDERS_MAX,
+  SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS, SAVESPHERE_AI_AUTO_APPLY_DEFAULT, SAVESPHERE_AI_AUTO_APPLY_MAX, SAVESPHERE_AI_AUTO_APPLY_MIN, SAVESPHERE_AI_CAP_MAX_MICRO_USD, SAVESPHERE_AI_MODELS_MAX, SAVESPHERE_AI_PROVIDERS_MAX,
 } from '@dude-devtools/contracts/hub';
-import type { SaveSphereAiProviderKind, SaveSphereAiSettings } from '@dude-devtools/contracts/hub';
+import type { SaveSphereAiProviderKind, SaveSphereAiSettings, SaveSphereOrganizeAutoFieldKind } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, iso } from '../context.js';
 import type { SaveSphereActor } from '../context.js';
@@ -37,6 +37,8 @@ export interface StoredAiSettings {
   monthlyCapMicroUsd: number;
   autoApplyThreshold: number;
   paused: boolean;
+  /** The field kinds an organization proposal may apply without review (Milestone 1032, PD-257). Default none. */
+  organizeAutoFields: SaveSphereOrganizeAutoFieldKind[];
 }
 
 export const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/u;
@@ -51,7 +53,14 @@ export const defaultAiSettings = (): StoredAiSettings => ({
   monthlyCapMicroUsd: 0,
   autoApplyThreshold: SAVESPHERE_AI_AUTO_APPLY_DEFAULT,
   paused: false,
+  organizeAutoFields: [],
 });
+
+/** The auto-apply field kinds as stored: the closed list only, each once, in the canonical order; anything else is dropped (a corrupt row can only ever read as LESS permissive). */
+export function normalizeAutoFields(value: unknown): SaveSphereOrganizeAutoFieldKind[] {
+  if (!Array.isArray(value)) return [];
+  return SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS.filter((kind) => value.includes(kind));
+}
 
 export function clampCap(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
@@ -125,6 +134,7 @@ export function readAiSettings(db: Db): StoredAiSettings {
   next.monthlyCapMicroUsd = clampCap(parsed['monthlyCapMicroUsd']);
   next.autoApplyThreshold = clampThreshold(parsed['autoApplyThreshold']);
   next.paused = parsed['paused'] === true;
+  next.organizeAutoFields = normalizeAutoFields(parsed['organizeAutoFields']);
   return next;
 }
 
@@ -136,7 +146,7 @@ function serialize(settings: StoredAiSettings): string {
     const entry = settings.tasks[task];
     (entry.enabled ? tasks : choices)[task] = entry;
   }
-  return JSON.stringify({ tasks, choices, providers: settings.providers, monthlyCapMicroUsd: settings.monthlyCapMicroUsd, autoApplyThreshold: settings.autoApplyThreshold, paused: settings.paused });
+  return JSON.stringify({ tasks, choices, providers: settings.providers, monthlyCapMicroUsd: settings.monthlyCapMicroUsd, autoApplyThreshold: settings.autoApplyThreshold, paused: settings.paused, organizeAutoFields: settings.organizeAutoFields });
 }
 
 /** What the broker reads, per call, so an owner change applies at once. */
@@ -164,7 +174,7 @@ export interface AiSettingsServiceDeps {
 }
 
 export interface AiTaskUpdate { enabled?: boolean; providerId?: string | null; model?: string | null }
-export interface AiSettingsUpdate { tasks?: Partial<Record<AiTask, AiTaskUpdate>>; autoApplyThreshold?: number; paused?: boolean }
+export interface AiSettingsUpdate { tasks?: Partial<Record<AiTask, AiTaskUpdate>>; autoApplyThreshold?: number; paused?: boolean; organizeAutoFields?: SaveSphereOrganizeAutoFieldKind[] }
 
 export interface AiSettingsService {
   get(): StoredAiSettings;
@@ -211,6 +221,7 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
     monthlyCapMicroUsd: settings.monthlyCapMicroUsd,
     autoApplyThreshold: settings.autoApplyThreshold,
     paused: settings.paused,
+    organizeAutoFields: settings.organizeAutoFields,
     warnings: warningsOf(settings),
   });
 
@@ -235,7 +246,7 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
 
     update(input, actor) {
       if (!isRecord(input) || Object.keys(input).length === 0) throw invalid('The AI settings need at least one setting.');
-      if (Object.keys(input).some((key) => key !== 'tasks' && key !== 'autoApplyThreshold' && key !== 'paused')) throw invalid('The AI settings name a setting that does not exist.');
+      if (Object.keys(input).some((key) => key !== 'tasks' && key !== 'autoApplyThreshold' && key !== 'paused' && key !== 'organizeAutoFields')) throw invalid('The AI settings name a setting that does not exist.');
       const next = readAiSettings(db);
       const events: Array<{ event: 'savesphere.ai-task-enabled' | 'savesphere.ai-task-disabled'; task: AiTask; providerId: string; egress: 'local' | 'cloud' }> = [];
       const changed: string[] = [];
@@ -282,6 +293,14 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
         next.autoApplyThreshold = value;
         changed.push('autoApplyThreshold');
       }
+      if ('organizeAutoFields' in input) {
+        const value = input['organizeAutoFields'];
+        if (!Array.isArray(value) || value.length > SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS.length || value.some((kind) => !(SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS as readonly unknown[]).includes(kind)) || new Set(value).size !== value.length) {
+          throw invalid('The automatic organization fields are a list of title, type_id, tags, notebook and properties.');
+        }
+        next.organizeAutoFields = normalizeAutoFields(value);
+        changed.push('organizeAutoFields');
+      }
       if ('paused' in input) {
         if (typeof input['paused'] !== 'boolean') throw invalid('Paused is true or false.');
         next.paused = input['paused'];
@@ -290,7 +309,7 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
       deps.audit.atomic(() => {
         write(next);
         for (const e of events) deps.audit.emit(e.event, { task: e.task, providerId: e.providerId, egress: e.egress }, actor);
-        if (changed.some((c) => !c.startsWith('task:'))) deps.audit.emit('savesphere.settings-changed', { setting: 'ai', changed: changed.filter((c) => !c.startsWith('task:')).join(','), autoApplyThreshold: next.autoApplyThreshold, paused: next.paused }, actor);
+        if (changed.some((c) => !c.startsWith('task:'))) deps.audit.emit('savesphere.settings-changed', { setting: 'ai', changed: changed.filter((c) => !c.startsWith('task:')).join(','), autoApplyThreshold: next.autoApplyThreshold, paused: next.paused, autoFields: next.organizeAutoFields.length }, actor);
       });
       return view(next);
     },

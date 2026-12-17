@@ -687,6 +687,37 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the organization routes (Milestone 1032)', () => {
+    it('builds the proposal list query, the item read, the accept and reject bodies, the pins PUT, the organize POST and the near-duplicates GET', async () => {
+      const seen: HubRequest[] = [];
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: {} } as HubResponse; } } as never, opts);
+      await client.saveSphereAiProposals('t', { itemId: 'n1', status: 'all', limit: 5 }).catch(() => undefined);
+      await client.saveSphereItemProposal('t', 'n 1').catch(() => undefined);
+      await client.saveSphereAcceptProposal('t', 'p 1').catch(() => undefined);
+      await client.saveSphereAcceptProposal('t', 'p1', { fields: ['title'], edits: { title: 'T' } }).catch(() => undefined);
+      await client.saveSphereRejectProposal('t', 'p1', { neverSuggestTags: ['x'] }).catch(() => undefined);
+      await client.saveSphereUndoProposal('t', 'p 1').catch(() => undefined);
+      await client.saveSphereSetItemPins('t', 'n1', { pins: { tags: true } }).catch(() => undefined);
+      await client.saveSphereOrganizeItem('t', 'n1').catch(() => undefined);
+      await client.saveSphereItemNearDuplicates('t', 'n 1').catch(() => undefined);
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/ai/proposals?itemId=n1&status=all&limit=5'],
+        ['GET', '/api/v1/savesphere/items/n%201/proposal'],
+        ['POST', '/api/v1/savesphere/ai/proposals/p%201/accept'],
+        ['POST', '/api/v1/savesphere/ai/proposals/p1/accept'],
+        ['POST', '/api/v1/savesphere/ai/proposals/p1/reject'],
+        ['POST', '/api/v1/savesphere/ai/proposals/p%201/undo'],
+        ['PUT', '/api/v1/savesphere/items/n1/pins'],
+        ['POST', '/api/v1/savesphere/items/n1/organize'],
+        ['GET', '/api/v1/savesphere/items/n%201/near-duplicates'],
+      ]);
+      expect(seen[2]).toMatchObject({ body: {} });
+      expect(seen[3]).toMatchObject({ body: { fields: ['title'], edits: { title: 'T' } } });
+      expect(seen[4]).toMatchObject({ body: { neverSuggestTags: ['x'] } });
+      expect(seen[6]).toMatchObject({ body: { pins: { tags: true } } });
+    });
+  });
+
   describe('the transcription routes (Milestone 1030)', () => {
     it('builds the status, the model install, the model choice and the per-item request', async () => {
       const seen: HubRequest[] = [];

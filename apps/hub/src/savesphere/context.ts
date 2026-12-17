@@ -89,7 +89,10 @@ export type SaveSphereErrorCode =
   // The saved searches and smart collections (32-SS5, Milestone 1013, PD-246): a smart collection is read-only as a membership list, a plain collection has no smart membership, a saved search a smart collection uses.
   | 'smart-collection-readonly'
   | 'not-smart-collection'
-  | 'saved-search-in-use';
+  | 'saved-search-in-use'
+  // The organization proposals (32-SS5, Milestone 1032, PD-257): a proposal made from content that has since changed, and one that was already decided.
+  | 'stale-proposal'
+  | 'proposal-decided';
 
 /** A refused request. The routes map `code` to a status; the message never carries titles or content. */
 export class SaveSphereError extends Error {

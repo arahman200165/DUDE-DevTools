@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openSqliteDatabase, transaction } from '@dude-devtools/sqlite-store';
 import { loadSqliteVecInto } from '../../../db/sqlite-vec.js';
 import type { SqliteVecState } from '../../../db/sqlite-vec.js';
-import { VECTOR_KNN_K_MAX, VECTOR_QUANTIZATIONS, VECTOR_SCHEMA_VERSION, quantizeInt8 } from './vector-constants.js';
+import { VECTOR_KNN_K_MAX, VECTOR_QUANTIZATIONS, VECTOR_SCHEMA_VERSION, dequantizeInt8, quantizeInt8 } from './vector-constants.js';
 import type { VectorQuantization } from './vector-constants.js';
 
 /**
@@ -113,6 +113,8 @@ export interface VectorStore {
   countItems(): number;
   /** The vector rows of one item. */
   entriesOfItem(itemId: string): VectorRow[];
+  /** The stored vector of one row, dequantized (Milestone 1032: near-duplicates compare an item's own vectors with its neighbours'). Undefined for an unknown row. */
+  vectorOf(rowid: number): Float32Array | undefined;
   /** The next page of item ids that have vectors, in id order, after `after`. */
   itemIdsAfter(after: string | null, limit: number): string[];
   status(): VectorStoreStatus;
@@ -385,6 +387,12 @@ export function createVectorStore(options: VectorStoreOptions): VectorStore {
     count: () => { const { connection } = ready(); return scalar(connection, 'SELECT COUNT(*) AS n FROM block_vec_map'); },
     countItems: () => { const { connection } = ready(); return scalar(connection, 'SELECT COUNT(DISTINCT item_id) AS n FROM block_vec_map'); },
     entriesOfItem: (itemId) => { const { connection } = ready(); return rowsOf(connection, itemId); },
+    vectorOf: (rowid) => {
+      const { connection, model } = ready();
+      const row = connection.prepare('SELECT embedding FROM block_vec WHERE rowid = ?').get(rowid) as { embedding: Uint8Array } | undefined;
+      if (row === undefined || row.embedding.byteLength !== model.dimension) return undefined;
+      return dequantizeInt8(new Int8Array(row.embedding.buffer, row.embedding.byteOffset, row.embedding.byteLength), model.scale);
+    },
     itemIdsAfter: (after, limit) => {
       const { connection } = ready();
       return (connection.prepare('SELECT DISTINCT item_id FROM block_vec_map WHERE (? IS NULL OR item_id > ?) ORDER BY item_id LIMIT ?').all(after, after, Math.max(1, Math.trunc(limit))) as unknown as Array<{ item_id: string }>).map((r) => r.item_id);

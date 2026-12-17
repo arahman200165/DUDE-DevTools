@@ -78,6 +78,17 @@ describe('createHubSaveSphere', () => {
     expect(ss.notes.items.get(note.id)!.updatedAt).toBe(touched);
   });
 
+  it('marks an item owner-edited on a client body edit, but not on a capture or restore write or the Hub\'s own repair (Milestone 1032)', () => {
+    const { ss, sdb } = start();
+    const owned = (id: string): number => (sdb.db.prepare('SELECT owner_edited AS e FROM items WHERE id = ?').get(id) as { e: number }).e;
+    const captured = ss.notes.items.create({ type: 'note' }, OWNER);
+    ss.docs.applyUpdate(captured.id, replica().edit((f) => { addParagraph(f, 'b1', 'captured'); })[0]!, null, { origin: 'restore' });
+    expect(owned(captured.id)).toBe(0);
+    const typed = ss.notes.items.create({ type: 'note' }, OWNER);
+    ss.docs.applyUpdate(typed.id, replica().edit((f) => { addParagraph(f, 'b1', 'typed'); })[0]!, 'device-a');
+    expect(owned(typed.id)).toBe(1);
+  });
+
   it('derives wikilinks through the same links service the routes use, and copies a body into a conflict copy', () => {
     const { ss, sdb, clock } = start();
     const target = ss.notes.items.create({ type: 'note', title: 'Target' }, OWNER);

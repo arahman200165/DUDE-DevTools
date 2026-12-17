@@ -26,6 +26,7 @@ const AI = `${B}/ai`;
 const count = (table: string): number => t.rows(`SELECT COUNT(*) AS n FROM ${table}`)[0].n as number;
 const settingsRow = (): unknown => t.rows("SELECT value FROM settings WHERE key = 'ai'")[0];
 const aiEvents = (event: string): any[] => listAudit(t.h.hub.hub.db, { limit: 200 }).filter((r) => r.event === event).map((r) => ({ ...r, detail: Object.fromEntries(Object.entries(r.detail as object).filter(([k]) => k !== 'outboxRef')) }));
+const stored0Auto = (settings: { organizeAutoFields?: string[] }): string[] => settings.organizeAutoFields ?? [];
 const PRICES = { 'fake-model': { inputMicroUsdPerMTok: 1_000_000, outputMicroUsdPerMTok: 2_000_000, perPageMicroUsd: 1_000 } };
 const MODEL = { id: 'fake-model', slots: ['chat', 'vision', 'handwriting'] as const, contextLimit: 100_000 };
 const callCtx = (task: 'summaries' | 'cloud-recognition', itemIds: string[]) => ({ task, itemIds });
@@ -97,6 +98,13 @@ describe('providers, tasks and validation', () => {
     expect((await enable({ autoApplyThreshold: 0.4 })).status).toBe(400);
     expect((await enable({ autoApplyThreshold: 1 })).status).toBe(400);
     expect((await enable({})).status).toBe(400);
+    // The owner's opt-in for automatic organization (Milestone 1032): default none, closed kinds, never links.
+    expect(stored0Auto(await t.ok('GET', `${AI}/settings`))).toEqual([]);
+    expect((await enable({ organizeAutoFields: ['links'] })).status).toBe(400);
+    expect((await enable({ organizeAutoFields: ['body'] })).status).toBe(400);
+    expect((await t.ok('PUT', `${AI}/settings`, { organizeAutoFields: ['title', 'tags'] })).organizeAutoFields).toEqual(['title', 'tags']);
+    expect(stored0Auto(await t.ok('GET', `${AI}/settings`))).toEqual(['title', 'tags']);
+    expect((await t.ok('PUT', `${AI}/settings`, { organizeAutoFields: [] })).organizeAutoFields).toEqual([]);
     const stored = await t.ok('GET', `${AI}/settings`);
     expect(Object.values(stored.tasks)).toEqual(AI_TASKS.map(() => ({ enabled: false })));
   });

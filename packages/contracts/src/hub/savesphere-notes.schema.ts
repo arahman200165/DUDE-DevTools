@@ -145,6 +145,8 @@ export const SAVESPHERE_ERROR_REASONS = [
   'smart-collection-readonly', 'not-smart-collection', 'saved-search-in-use',
   // The transcription routes (32-SS5, Milestone 1030, PD-256): a model name that is not one of the three, a model this host may not run (the message names `container` or `low-memory`), a model that is not installed.
   'unknown-model', 'model-refused', 'model-not-installed',
+  // The organization routes (Milestone 1032, PD-257): a proposal made from content that has changed since (re-queue it), and one the owner already accepted or rejected.
+  'stale-proposal', 'proposal-decided',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 
@@ -175,6 +177,11 @@ export const SaveSphereItem = Type.Object({
   createdByDevice: Type.Union([Type.String(), Type.Null()]),
   /** The owner-defined type row (PD-243, Milestone 1006); null or absent means the built-in type of the base kind. Always base kind `note` when set. */
   typeId: Type.Optional(NullableId),
+  /**
+   * The owner's pinned fields (32-SS5, Milestone 1032, PD-257): manually setting or rejecting a suggestion for the title, type, tags or destination pins that field, and the AI never overwrites it. Present only when at least one
+   * is pinned (omitted otherwise, so an older replica or client ignores it); every present value is `true`. Merged as a union.
+   */
+  pins: Type.Optional(Type.Object({ title: Type.Optional(Type.Literal(true)), type: Type.Optional(Type.Literal(true)), tags: Type.Optional(Type.Literal(true)), destination: Type.Optional(Type.Literal(true)) }, { additionalProperties: false })),
   /**
    * The inbox fields (PD-183, Milestone 895): `inboxAt` set means untriaged, `inboxReason` is only set with it and `snoozedUntil` hides the item from the inbox list until
    * that instant. The Hub always sends all three; they are optional on the type so a replica or a client that does not know the inbox yet still builds its own items.

@@ -12,6 +12,7 @@ import { SaveSphereCaptureBox } from '../savesphere-capture-box/savesphere-captu
 import { SaveSphereDropZone } from '../savesphere-drop-zone/savesphere-drop-zone';
 import { SaveSphereCaptureQueue } from '../savesphere-capture-queue/savesphere-capture-queue';
 import { SaveSphereInboxRow } from '../savesphere-inbox-row/savesphere-inbox-row';
+import { SaveSphereInboxSuggestions } from '../inbox-suggestions/savesphere-inbox-suggestions';
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereMoveItemsPanel } from '../types/savesphere-move-items-panel/savesphere-move-items-panel';
 import { sourceOfSelection } from '../types/move-model';
@@ -27,7 +28,7 @@ import { SaveSphereBulkPropertyPanel } from '../properties/savesphere-bulk-prope
  */
 @Component({
   selector: 'app-savesphere-inbox',
-  imports: [RouterLink, StatusGlyph, SaveSphereCaptureBox, SaveSphereDropZone, SaveSphereCaptureQueue, SaveSphereInboxRow, SaveSphereNotice, SaveSphereMoveItemsPanel, SaveSphereBulkPropertyPanel],
+  imports: [RouterLink, StatusGlyph, SaveSphereCaptureBox, SaveSphereDropZone, SaveSphereCaptureQueue, SaveSphereInboxRow, SaveSphereInboxSuggestions, SaveSphereNotice, SaveSphereMoveItemsPanel, SaveSphereBulkPropertyPanel],
   templateUrl: './savesphere-inbox.html',
 })
 export class SaveSphereInbox {
@@ -46,6 +47,8 @@ export class SaveSphereInbox {
   private readonly cursor = signal(0);
   protected readonly activeIndex = computed(() => Math.min(this.cursor(), Math.max(this.store.entries().length - 1, 0)));
   protected readonly tagText = signal('');
+  /** The item whose AI suggestions are open under its row (Milestone 1032, Hub web only; one at a time). */
+  protected readonly suggestionsFor = signal<string | null>(null);
   private readonly region = viewChild<ElementRef<HTMLElement>>('region');
   private readonly tablist = viewChild<ElementRef<HTMLElement>>('tablist');
 
@@ -199,6 +202,16 @@ export class SaveSphereInbox {
     const tags = parseTagList(this.tagText());
     if (tags.length === 0) return;
     void this.settle(this.activeIndex(), this.store.triage(this.selectedIds(), 'tag', { tags })).then(() => this.tagText.set(''));
+  }
+
+  protected toggleSuggestions(id: string): void {
+    this.suggestionsFor.update((open) => (open === id ? null : id));
+  }
+
+  /** An accept, a rejection or an undo changed an item: the list shows its new title and tags, without leaving the open suggestions. */
+  protected onSuggestionsChanged(): void {
+    void this.store.load(true);
+    void this.library.loadFacets({ silent: true });
   }
 
   protected onTagInput(event: Event): void {

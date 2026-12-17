@@ -1163,6 +1163,18 @@ export class SaveSphereStore {
     }
   }
 
+  /**
+   * Re-reads the open item, its links and its history after an accepted AI organization suggestion or its undo (Milestone 1032): the title and tags show at once, an AI link appears and the new "AI" revision is in the
+   * history. It reuses the live-refresh path (edits in flight are kept and applied on top), and nothing on the page resets: the detail is not put back to loading.
+   */
+  async refreshAfterOrganization(): Promise<void> {
+    const id = this.confirmed?.id;
+    if (id === undefined) return;
+    await this.refreshOpenItem();
+    if (this.detailStatusState() === 'loaded') void this.loadRelations(id, this.detailRequest, { silent: true });
+    if (this.historyAvailable && this.confirmed?.id === id) await this.loadHistory();
+  }
+
   async loadHistorySettings(): Promise<void> {
     if (!this.historyAvailable) return;
     this.historySettingsState.update((state) => ({ ...state, status: 'loading', error: null }));

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createFakeProvider } from '@dude-devtools/savesphere-ai';
-import type { FakeProvider } from '@dude-devtools/savesphere-ai';
+import { FAKE_PRICES, createFakeProvider } from '@dude-devtools/savesphere-ai';
+import type { ChatRequest, FakeProvider } from '@dude-devtools/savesphere-ai';
 import { JOB_KINDS } from '../../../queue/job-kinds.js';
 import { createJobQueue } from '../../../queue/job-queue.js';
 import { openAttachmentsFixture } from '../../attachments-fixture.js';
@@ -13,15 +13,17 @@ import type { AiPipelineDeps } from './pipeline.js';
 export const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** Spec fixture of the AI pipeline (Milestone 1027): a real `savesphere.db`, the durable queue over it, `createHubAi` with a fake chat provider, the pipeline and a way to make notes with text. */
-export function openPipelineFixture(options: { limits?: AiPipelineDeps['limits']; hubBusy?: () => boolean; tasks?: Array<'summaries' | 'embeddings' | 'organization' | 'transcription'> } = {}) {
+export function openPipelineFixture(options: { limits?: AiPipelineDeps['limits']; hubBusy?: () => boolean; tasks?: Array<'summaries' | 'embeddings' | 'organization' | 'transcription'>; /** What the fake model answers (default a short summary). */ chatAnswer?: (request: ChatRequest) => string; /** `cloud`: the fake provider is a keyed cloud provider with a spend cap (the never-cloud and vault guards then matter). */ egress?: 'local' | 'cloud' } = {}) {
   const fx = openAttachmentsFixture('2026-12-17T10:00:00.000Z');
   const audit: AiAudit & { rows: Array<{ event: string; detail: Record<string, unknown> }> } = {
     rows: [], emit(event, detail) { this.rows.push({ event, detail }); }, atomic: (work) => work(),
   };
   const m = new Map<string, string>();
   const ai = createHubAi({ db: fx.db, secrets: { has: (id) => m.has(id), get: (id) => m.get(id) ?? null, put: (id, k) => { m.set(id, k); }, delete: (id) => m.delete(id) }, audit, now: fx.now });
-  ai.settings.addProvider({ id: 'fake', kind: 'local-openai', label: 'Fake', baseUrl: 'http://127.0.0.1:1', models: ['fake-model'] }, OWNER);
-  const provider: FakeProvider = createFakeProvider({ id: 'fake', egress: 'local', slots: ['chat'], models: [{ id: 'fake-model', slots: ['chat'], contextLimit: 100_000 }], chatAnswer: () => 'A short summary.' });
+  const cloud = options.egress === 'cloud';
+  if (cloud) { ai.settings.addProvider({ id: 'fake', kind: 'anthropic', label: 'Fake', models: ['fake-model'] }, OWNER); m.set('fake', 'sk-ant-api03-not-a-real-key'); ai.settings.setCap(1_000_000, OWNER); }
+  else ai.settings.addProvider({ id: 'fake', kind: 'local-openai', label: 'Fake', baseUrl: 'http://127.0.0.1:1', models: ['fake-model'] }, OWNER);
+  const provider: FakeProvider = createFakeProvider({ id: 'fake', egress: cloud ? 'cloud' : 'local', slots: ['chat'], models: [{ id: 'fake-model', slots: ['chat'], contextLimit: 100_000 }], ...(cloud ? { prices: FAKE_PRICES } : {}), chatAnswer: options.chatAnswer ?? (() => 'A short summary.') });
   ai.providers.register(provider);
   for (const task of options.tasks ?? ['summaries']) ai.settings.update({ tasks: { [task]: { enabled: true, providerId: 'fake', model: 'fake-model' } } }, OWNER);
   const queue = createJobQueue({ db: fx.db, now: fx.now, kinds: [...JOB_KINDS] });

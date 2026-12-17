@@ -462,6 +462,45 @@ export const cardReviewCodec: EntityCodec<CardReviewEntity> = {
   encode: (review) => ({ ...review }),
 };
 
+/**
+ * The pinned fields of one item (32-SS5, Milestone 1032, PD-257): the owner's manual setting or rejection of a title, type, tags or destination pins that field so the AI never overwrites it. On the Hub they are the
+ * `items.pins` column (migration 0035) and travel on the item entity (`pins`, optional and omitted when empty) in the metadata change feed, so an older replica that does not know the field ignores it (the codec's
+ * evolution rule: an absent key decodes as no pins, an unknown key is dropped, and no storage migration is needed). A pin is a SET ELEMENT merged as a union (`pinsMerge` in `@dude-devtools/savesphere`), so two offline
+ * replicas converge in either order. The closed pin names are a structural copy pinned to the portable package by `structure-contract-parity.spec.ts`.
+ */
+const ITEM_PIN_FIELDS = ['title', 'type', 'tags', 'destination'] as const;
+export type ItemPinField = (typeof ITEM_PIN_FIELDS)[number];
+
+export interface ItemPinsEntity {
+  /** The item the pins belong to. */
+  readonly itemId: string;
+  /** The pinned fields in canonical order (each at most once). */
+  readonly pins: readonly ItemPinField[];
+}
+
+export const itemPinsCodec: EntityCodec<ItemPinsEntity> = {
+  entityType: 'savesphere-item-pins',
+  schemaVersion: 1,
+  scope: 'environment',
+  sensitivity: 'sensitive',
+  journaled: false,
+  idOf: (entity) => entity.itemId,
+  decode(raw) {
+    if (!isRecord(raw) || !isId(raw['itemId'])) return null;
+    // Accept the wire shape (an object of `true` flags, what the item entity carries) and the list shape; anything else is "no pins". Unknown names and non-`true` flags are dropped, never an error.
+    const source = raw['pins'];
+    const named = new Set<string>();
+    if (Array.isArray(source)) {
+      for (const entry of source) if (typeof entry === 'string') named.add(entry);
+    } else if (isRecord(source)) {
+      for (const field of ITEM_PIN_FIELDS) if (Object.prototype.hasOwnProperty.call(source, field) && source[field] === true) named.add(field);
+    }
+    return { itemId: raw['itemId'], pins: ITEM_PIN_FIELDS.filter((field) => named.has(field)) };
+  },
+  /** The wire shape of the item entity's `pins` plus the item id. */
+  encode: (entity) => ({ itemId: entity.itemId, pins: Object.fromEntries(ITEM_PIN_FIELDS.filter((field) => entity.pins.includes(field)).map((field) => [field, true])) }),
+};
+
 /** Every structure codec by entity type. Deliberately NOT merged into `ENTITY_CODECS` (see the file comment). */
 export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<any>>> = {
   [itemTypeCodec.entityType]: itemTypeCodec,
@@ -473,4 +512,5 @@ export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<an
   [reminderCodec.entityType]: reminderCodec,
   [cardReviewCodec.entityType]: cardReviewCodec,
   [cardStateCodec.entityType]: cardStateCodec,
+  [itemPinsCodec.entityType]: itemPinsCodec,
 };

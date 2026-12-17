@@ -23,7 +23,7 @@ describe('savesphere.db migration 0034 ai-ledger', () => {
     const before = openReady(SAVESPHERE_MIGRATIONS.slice(0, 33));
     before.db.prepare("INSERT INTO settings(key, value, updated_at) VALUES('srs', '{}', '2026-12-17T00:00:00.000Z')").run();
     before.close();
-    const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
+    const after = openReady(SAVESPHERE_MIGRATIONS.slice(0, 34), before.dir);
     expect(getMeta(after.db, 'schema_version')).toBe('34');
     expect(after.db.prepare("SELECT key FROM settings WHERE key = 'srs'").all()).toEqual([{ key: 'srs' }]);
     after.close();

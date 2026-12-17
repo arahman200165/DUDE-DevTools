@@ -186,6 +186,7 @@
                   [active]="index === activeIndex()"
                   [busy]="store.busy()"
                   [local]="store.local"
+                  [suggestionsOpen]="suggestionsFor() === entry.item.id"
                   (toggle)="store.toggle(entry.item.id)"
                   (done)="rowAction(index, entry, 'done')"
                   (archive)="rowAction(index, entry, 'archive')"
@@ -193,8 +194,20 @@
                   (convert)="rowConvert(index, entry)"
                   (snooze)="rowSnooze(index, entry, $event)"
                   (focusBar)="rowFocusBar(entry, $event)"
+                  (toggleSuggestions)="toggleSuggestions(entry.item.id)"
                   (navigate)="onRowKey(index, $event)"
                 />
+                @if (!store.local && suggestionsFor() === entry.item.id) {
+                  <div [id]="'savesphere-inbox-suggestions-' + entry.item.id" class="border-b border-border bg-panel-elevated px-3 py-2" data-testid="savesphere-inbox-suggestions-open">
+                    @defer (on immediate) {
+                      <app-savesphere-inbox-suggestions [itemId]="entry.item.id" [collections]="library.collections()" (changed)="onSuggestionsChanged()" />
+                    } @loading {
+                      <p class="text-ui text-text-muted" role="status">Loading suggestions…</p>
+                    } @error {
+                      <p class="text-ui text-error" role="alert">The suggestions could not be loaded. Reload the page and try again.</p>
+                    }
+                  </div>
+                }
               </li>
             }
           </ul>

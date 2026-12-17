@@ -1,10 +1,11 @@
-import { enterInbox, isInboxReason, isItemId, isItemType, isItemTypeId, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType } from '@dude-devtools/savesphere';
-import type { InboxReason, InboxState, ItemMeta, ItemRecord, ItemType } from '@dude-devtools/savesphere';
+import { enterInbox, isInboxReason, isItemId, isItemType, isItemTypeId, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType, parsePins, pinsEqual, pinsMerge } from '@dude-devtools/savesphere';
+import type { InboxReason, InboxState, ItemMeta, ItemRecord, ItemType, PinField, Pins } from '@dude-devtools/savesphere';
 import { appendFeed } from './change-feed.js';
 import { announceBuiltinProperties } from './structure/builtin-seed.js';
 import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, deviceIdOf, encodeCursor, iso } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import { relinkUnresolved, insertSystemLink } from './links-service.js';
+import { isAiActor, markOwnerEdited, parsePinsText, pinsOnManualChange, pinsText } from './item-pins.js';
 import {
   bumpItem, isEmptyDiff, leaveInboxRow, loadCollectionIds, loadTagNames, memberDiff, tagDiff, writeMemberChanges, writeTagChanges,
 } from './memberships.js';
@@ -70,6 +71,8 @@ export interface ItemMetaPatch {
   inboxAt?: string | null;
   inboxReason?: InboxReason | null;
   snoozedUntil?: string | null;
+  /** The pins to ADD (Milestone 1032; a set union, never a removal). Internal: no HTTP or replica schema carries it. */
+  pins?: Pins;
 }
 
 export interface UpdateItemInput {
@@ -160,9 +163,11 @@ interface ItemRow {
   inbox_reason: string | null;
   snoozed_until: string | null;
   type_id: string | null;
+  pins: string;
+  owner_edited: number;
 }
 
-const COLUMNS = 'i.id, i.type, i.title, i.pinned, i.archived, i.needs_review, i.purge_eligible, i.deleted_edit, i.trashed_at, i.revision, i.created_at, i.updated_at, i.created_by_device, i.conflict_of, i.inbox_at, i.inbox_reason, i.snoozed_until, i.type_id';
+const COLUMNS = 'i.id, i.type, i.title, i.pinned, i.archived, i.needs_review, i.purge_eligible, i.deleted_edit, i.trashed_at, i.revision, i.created_at, i.updated_at, i.created_by_device, i.conflict_of, i.inbox_at, i.inbox_reason, i.snoozed_until, i.type_id, i.pins, i.owner_edited';
 
 export interface ItemsService {
   /** Creates a note or a file (`vault-type` for a vault type, `invalid` for anything else). Resolves wikilinks that were waiting for this title. */
@@ -188,6 +193,11 @@ export interface ItemsService {
    * move (it is not a content or title edit) and no audit row of its own: the caller audits the triage. `changed` is false, and nothing is written, when the item was already in that state.
    */
   setInbox(id: string, change: InboxChange, actor: SaveSphereActor): { changed: boolean; item: ItemView };
+  /**
+   * ADDS pins to an item (Milestone 1032, PD-257; a union, never a removal): the owner's explicit pin, and the pin a rejected suggestion makes. One revision and one feed row (so the pin syncs), no `updated_at` move (a pin
+   * is not a content edit) and no audit row of its own: the caller audits. `changed` is false, and nothing is written, when every pin was already set. A vault or unknown item is `not-found`.
+   */
+  setPins(id: string, pins: Pins, actor: SaveSphereActor): { changed: boolean; item: ItemView };
   get(id: string): ItemView | undefined;
   /** Several items in the order of `ids` (an unknown id is skipped): one query for the rows, one for their tags and one for their collections. */
   getMany(ids: readonly string[]): ItemView[];
@@ -342,6 +352,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       inboxReason: row.inbox_reason as InboxReason | null,
       snoozedUntil: row.snoozed_until,
       ...(row.type_id === null ? {} : { typeId: row.type_id }),
+      ...(row.pins === '{}' ? {} : nonEmptyPins(row.pins)),
       ...(awaiting.has(row.id) ? { awaitingTextRecognition: true } : {}),
       ...(reasons.has(row.id) ? { awaitingReason: reasons.get(row.id)! } : {}),
       ...(lowConfidence.has(row.id) ? { lowConfidenceRecognition: true } : {}),
@@ -350,6 +361,11 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
   }
 
   const viewOf = (id: string): ItemView => viewsOf([requireRow(id)])[0]!;
+
+  const nonEmptyPins = (text: string): { pins?: Pins } => {
+    const pins = parsePinsText(text);
+    return Object.keys(pins).length === 0 ? {} : { pins };
+  };
 
   function metaOf(row: ItemRow): ItemMeta {
     return {
@@ -361,6 +377,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       trashedAt: row.trashed_at,
       collectionIds: loadCollectionIds(ctx, row.id),
       tags: loadTagNames(ctx, row.id),
+      ...nonEmptyPins(row.pins),
     };
   }
 
@@ -368,6 +385,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
     if (patch.title !== undefined && !isValidTitle(patch.title)) throw new SaveSphereError('invalid', 'The title is too long.');
     for (const flag of [patch.pinned, patch.archived]) if (flag !== undefined && typeof flag !== 'boolean') throw new SaveSphereError('invalid', 'A flag must be true or false.');
     checkInboxPatch(patch);
+    if (patch.pins !== undefined && Object.keys(patch.pins).length !== Object.keys(parsePins(patch.pins)).length) throw new SaveSphereError('invalid', 'A pin is title, type, tags or destination.');
   }
 
   function inserted(
@@ -466,8 +484,9 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       const row = requireRow(id);
       if (input.basedOnRevision > row.revision) throw new SaveSphereError('invalid', 'basedOnRevision is newer than the item.');
       const current = metaOf(row);
-      const apply = (meta: Pick<ItemMeta, 'title' | 'pinned' | 'archived' | 'tags' | 'collectionIds'>): ItemMeta => ({
+      const apply = (meta: Pick<ItemMeta, 'title' | 'pinned' | 'archived' | 'tags' | 'collectionIds'> & { pins?: Pins }): ItemMeta => ({
         ...current,
+        ...(meta.pins === undefined && input.patch.pins === undefined ? {} : { pins: pinsMerge(meta.pins, input.patch.pins) }),
         title: input.patch.title ?? meta.title,
         pinned: input.patch.pinned ?? meta.pinned,
         archived: input.patch.archived ?? meta.archived,
@@ -500,20 +519,30 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       const tags = tagDiff(ctx, id, wanted.tags);
       const collections = memberDiff(ctx, id, wanted.collectionIds);
       // Filing, tagging and archiving triage an untriaged item (PD-183). An item in the trash is the deleted-edit rule's (bumpItem), never this one.
-      const inboxNext = row.trashed_at !== null ? undefined : planInbox(
+      // The AI's own apply (Milestone 1032) never triages: an item it tags or files stays in the inbox for the owner to confirm.
+      const inboxNext = row.trashed_at !== null || isAiActor(actor) ? undefined : planInbox(
         { inboxAt: row.inbox_at, inboxReason: row.inbox_reason as InboxReason | null, snoozedUntil: row.snoozed_until }, input.patch,
         tags.add.length > 0 || collections.add.length > 0 || (wanted.archived && row.archived === 0), iso(editedAt),
       );
+      // The owner's own manual change pins what it set (Milestone 1032, PD-257): a title, a tag set (any add or remove) and a destination (any add or remove). An import's, the AI's, a device's and the system's never do.
+      const manual: PinField[] = pinsOnManualChange(actor)
+        ? [...(wanted.title !== row.title ? ['title' as const] : []), ...(tags.add.length + tags.remove.length > 0 ? ['tags' as const] : []), ...(collections.add.length + collections.remove.length > 0 ? ['destination' as const] : [])]
+        : [];
+      const pinsNow = pinsMerge(parsePinsText(row.pins), pinsMerge(wanted.pins, Object.fromEntries(manual.map((field) => [field, true])) as Pins));
+      const pinsChanged = !pinsEqual(pinsNow, parsePinsText(row.pins));
       const changed = [wanted.title !== row.title, wanted.pinned !== (row.pinned === 1), wanted.archived !== (row.archived === 1), tags.add.length + tags.remove.length > 0, collections.add.length + collections.remove.length > 0, inboxNext !== undefined]
         .filter(Boolean).length;
-      if (changed === 0 && copyOf === undefined) return { status: 'unchanged', item: viewOf(id) };
+      // A pin the edit added is a side effect of the edit (it is not counted in the audit's `changed`); a change of pins alone still moves the revision.
+      if (changed === 0 && !pinsChanged && copyOf === undefined) return { status: 'unchanged', item: viewOf(id) };
 
       const at = ctx.now();
       let revision = row.revision;
-      if (changed > 0) {
+      if (changed > 0 || pinsChanged) {
         const bumped = bumpItem(ctx, id, at);
         revision = bumped.revision;
         db.prepare('UPDATE items SET title = ?, pinned = ?, archived = ? WHERE id = ?').run(wanted.title, wanted.pinned ? 1 : 0, wanted.archived ? 1 : 0, id);
+        if (pinsChanged) db.prepare('UPDATE items SET pins = ? WHERE id = ?').run(pinsText(pinsNow), id);
+        if (manual.length > 0 || (pinsOnManualChange(actor) && (wanted.pinned !== (row.pinned === 1) || wanted.archived !== (row.archived === 1)))) markOwnerEdited(ctx, id);
         if (inboxNext !== undefined && !bumped.trashEdited) db.prepare('UPDATE items SET inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE id = ?').run(inboxNext.inboxAt, inboxNext.inboxReason, inboxNext.snoozedUntil, id);
         // Last-writer-wins (PD-158) compares when an edit was MADE. A device's own `at` is that time, so it stamps the row (never later than now, never earlier than the
         // item already says); otherwise the first operation to reach the Hub would stamp the Hub's receipt time and win every later same-field conflict, whichever
@@ -652,6 +681,21 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         const at = ctx.now();
         const revision = row.revision + 1;
         db.prepare('UPDATE items SET revision = ? WHERE id = ?').run(revision, id);
+        appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
+        return { changed: true, item: viewOf(id) };
+      });
+    },
+
+    setPins(id, pins, actor) {
+      const wanted = parsePins(pins);
+      return commit(ctx, () => {
+        const row = requireRow(id);
+        const current = parsePinsText(row.pins);
+        const next = pinsMerge(current, wanted);
+        if (pinsEqual(current, next)) return { changed: false, item: viewOf(id) };
+        const at = ctx.now();
+        const revision = row.revision + 1;
+        db.prepare('UPDATE items SET pins = ?, revision = ? WHERE id = ?').run(pinsText(next), revision, id);
         appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
         return { changed: true, item: viewOf(id) };
       });

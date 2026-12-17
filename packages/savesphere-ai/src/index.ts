@@ -11,3 +11,4 @@ export { createBroker } from './broker.js';
 export * from './fake-provider.js';
 export * from './fake-clock.js';
 export * from './adapters/index.js';
+export * from './organize-prompt.js';

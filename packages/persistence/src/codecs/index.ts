@@ -22,9 +22,9 @@ export type { HomeLayoutCodecContext } from './home-layout.codec.js';
 export { settingCodec, settingEntityId, SETTING_ENTITY_TYPE } from './setting.codec.js';
 export type { SettingEntity } from './setting.codec.js';
 export { sanitizePanelTree } from './codec-helpers.js';
-export { itemTypeCodec, propertyDefCodec, itemPropertyCodec, viewCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, SAVESPHERE_STRUCTURE_CODECS } from './savesphere-structure.codec.js';
+export { itemTypeCodec, propertyDefCodec, itemPropertyCodec, viewCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, itemPinsCodec, SAVESPHERE_STRUCTURE_CODECS } from './savesphere-structure.codec.js';
 export type {
-  ItemPropertyEntity, ItemPropertyValueEntity, ItemTypeEntity, PropertyDefEntity, SavedSearchEntity, ReminderEntity, CardReviewEntity, CardStateEntity, CardSchedulingEntity, StructureVersionFields, TaskCompletionEntity, ViewEntity, ViewQueryEntity,
+  ItemPinField, ItemPinsEntity, ItemPropertyEntity, ItemPropertyValueEntity, ItemTypeEntity, PropertyDefEntity, SavedSearchEntity, ReminderEntity, CardReviewEntity, CardStateEntity, CardSchedulingEntity, StructureVersionFields, TaskCompletionEntity, ViewEntity, ViewQueryEntity,
 } from './savesphere-structure.codec.js';
 
 export const ENTITY_CODECS: Readonly<Record<string, EntityCodec<any, any>>> = {

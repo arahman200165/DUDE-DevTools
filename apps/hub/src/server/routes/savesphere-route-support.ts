@@ -18,7 +18,7 @@ import { sniffImage } from '../../savesphere/capture/link-metadata.js';
 export const SAVESPHERE_UNAVAILABLE_MESSAGE = 'SaveSphere storage is not set up on this Hub yet. Run "dude-devtools-hub provision" first.';
 
 /** The refusals only the structure services raise (32-SS5, Milestone 1007): they are not metadata-operation rejections, so they are not in `SERVICE_FAILURES` (whose keys are pinned to the replica's reject reasons). */
-export type StructureErrorCode = 'name-taken' | 'builtin-protected' | 'type-has-items' | 'invalid-config' | 'invalid-formula' | 'kind-change-requires-preview' | 'unknown-property' | 'computed-property' | 'invalid-value' | 'stale-plan' | 'invalid-query' | 'smart-collection-readonly' | 'not-smart-collection' | 'saved-search-in-use';
+export type StructureErrorCode = 'name-taken' | 'builtin-protected' | 'type-has-items' | 'invalid-config' | 'invalid-formula' | 'kind-change-requires-preview' | 'unknown-property' | 'computed-property' | 'invalid-value' | 'stale-plan' | 'invalid-query' | 'smart-collection-readonly' | 'not-smart-collection' | 'saved-search-in-use' | 'stale-proposal' | 'proposal-decided';
 
 export const SERVICE_FAILURES: Record<Exclude<SaveSphereErrorCode, StructureErrorCode>, { status: number; code: HubErrorCode }> = {
   invalid: { status: 400, code: 'bad-request' },
@@ -49,6 +49,8 @@ export const STRUCTURE_FAILURES: Record<StructureErrorCode, { status: number; co
   'smart-collection-readonly': { status: 409, code: 'conflict' },
   'not-smart-collection': { status: 409, code: 'conflict' },
   'saved-search-in-use': { status: 409, code: 'conflict' },
+  'stale-proposal': { status: 409, code: 'conflict' },
+  'proposal-decided': { status: 409, code: 'conflict' },
 };
 
 /** The status and envelope code of a service refusal (the structure reasons included). */

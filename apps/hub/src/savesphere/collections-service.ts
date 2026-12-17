@@ -5,6 +5,7 @@ import { SaveSphereError, auditEvent, commit, deviceIdOf, iso } from './context.
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import { createItemsService } from './items-service.js';
 import type { ItemPage, ListItemsQuery } from './items-service.js';
+import { noteManualChange } from './item-pins.js';
 import { changeItemSets, loadCollectionIds, memberDiff, writeMemberChanges } from './memberships.js';
 
 /**
@@ -269,6 +270,7 @@ export function createCollectionsService(ctx: SaveSphereContext): CollectionsSer
         const diff = memberDiff(ctx, itemId, [...current, collectionId]);
         const at = ctx.now();
         changeItemSets(ctx, itemId, at, deviceIdOf(actor), (revision) => writeMemberChanges(ctx, itemId, { add: diff.add, remove: [] }, revision, at, deviceIdOf(actor)), { leavesInbox: true });
+        noteManualChange(ctx, itemId, actor, ['destination'], at);
         return { added: true };
       });
     },
@@ -278,6 +280,7 @@ export function createCollectionsService(ctx: SaveSphereContext): CollectionsSer
         if (!loadCollectionIds(ctx, itemId).includes(collectionId)) return { removed: false };
         const at = ctx.now();
         changeItemSets(ctx, itemId, at, deviceIdOf(actor), (revision) => writeMemberChanges(ctx, itemId, { add: [], remove: [collectionId] }, revision, at, deviceIdOf(actor)));
+        noteManualChange(ctx, itemId, actor, ['destination'], at);
         return { removed: true };
       });
     },

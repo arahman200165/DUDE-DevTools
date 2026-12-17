@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, viewCodec } from './index.js';
+import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, itemPinsCodec, viewCodec } from './index.js';
 
 const T = '2026-12-13T00:00:00.000Z';
 const ITEM = '01890000-0000-7000-8000-000000000001';
@@ -15,7 +15,7 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
       expect(isKnownEntityType(codec.entityType)).toBe(false);
       expect(Object.values(ENTITY_CODECS)).not.toContain(codec);
     }
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-card-review', 'savesphere-card-state', 'savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-card-review', 'savesphere-card-state', 'savesphere-item-pins', 'savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
   });
 
   it('round-trips an owner type and a built-in type, and refuses a built-in that breaks its rules', () => {
@@ -119,5 +119,25 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
     }
     expect(cardReviewCodec.decode(null, undefined)).toBeNull();
     expect(cardStateCodec.decode('x', undefined)).toBeNull();
+  });
+});
+
+describe('item pins codec (Milestone 1032, PD-257)', () => {
+  it('round-trips the wire shape and idOf is the item id', () => {
+    const entity = { itemId: ITEM, pins: ['title', 'destination'] as const };
+    expect(itemPinsCodec.encode(entity)).toEqual({ itemId: ITEM, pins: { title: true, destination: true } });
+    expect(trip(itemPinsCodec, entity)).toEqual(entity);
+    expect(itemPinsCodec.idOf(entity)).toBe(ITEM);
+  });
+
+  it('follows the evolution rule: an absent pins key is no pins, unknown names and non-true flags are dropped, canonical order', () => {
+    expect(itemPinsCodec.decode({ itemId: ITEM }, undefined)).toEqual({ itemId: ITEM, pins: [] });
+    expect(itemPinsCodec.decode({ itemId: ITEM, pins: { destination: true, title: true, tags: false, admin: true, type: 'yes' } }, undefined)).toEqual({ itemId: ITEM, pins: ['title', 'destination'] });
+    expect(itemPinsCodec.decode({ itemId: ITEM, pins: ['tags', 'tags', 'nope', 7, 'type'] }, undefined)).toEqual({ itemId: ITEM, pins: ['type', 'tags'] });
+    expect(itemPinsCodec.decode(JSON.parse('{"itemId":"' + ITEM + '","pins":{"__proto__":{"title":true}}}'), undefined)).toEqual({ itemId: ITEM, pins: [] });
+  });
+
+  it('refuses garbage without throwing', () => {
+    for (const raw of [null, undefined, 3, 'x', [], {}, { itemId: '' }, { itemId: 7 }]) expect(itemPinsCodec.decode(raw, undefined)).toBeNull();
   });
 });

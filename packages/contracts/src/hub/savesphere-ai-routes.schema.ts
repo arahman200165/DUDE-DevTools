@@ -11,7 +11,7 @@ import { HUB_SAVESPHERE_PATH } from './savesphere-notes.schema.js';
  * `savesphere.ai-*` names of PD-263 and carry ids, counts and closed names only: never a key, a base URL, a prompt, a title or a model answer.
  *
  * - `GET  /ai/settings`        the settings: every task (enabled, provider, model), the providers (with `keyPresent`, never the key), the monthly cap, the auto-apply threshold, the global pause and `warnings`.
- * - `PUT  /ai/settings`        `{ tasks?, autoApplyThreshold?, paused? }` (at least one). Enabling a task needs a provider that exists; enabling a CLOUD task whose cap is 0 is allowed and the answer's `warnings` says no cloud call
+ * - `PUT  /ai/settings`        `{ tasks?, autoApplyThreshold?, paused?, organizeAutoFields? }` (at least one). Enabling a task needs a provider that exists; enabling a CLOUD task whose cap is 0 is allowed and the answer's `warnings` says no cloud call
  *                              runs until a cap is set. Audit `savesphere.ai-task-enabled|ai-task-disabled`.
  * - `POST /ai/providers`       adds a provider `{ id, kind, label, baseUrl?, models, confirmToken? }` (step-up). Audit `savesphere.ai-provider-added`. A `local-openai` base URL whose host is NOT loopback or a
  *                              private LAN address (RFC 1918, link-local, unique-local, loopback; names are resolved and EVERY address classified) is NOT added by the first call: the answer is 200
@@ -121,6 +121,14 @@ export type SaveSphereAiProviderConfirmation = Static<typeof SaveSphereAiProvide
 export const SaveSphereAiProviderAddResponse = Type.Union([SaveSphereAiProvider, SaveSphereAiProviderConfirmation]);
 export type SaveSphereAiProviderAddResponse = Static<typeof SaveSphereAiProviderAddResponse>;
 
+/**
+ * The field kinds the owner may let an organization proposal apply WITHOUT review (32-SS5, Milestone 1032, PD-257): the closed list of the apply layer's allowlist less `links` (an AI link is a derived link, drawn dashed
+ * and never accepted automatically). The default is none; the setting is `organizeAutoFields` and `savesphere.ai:organizeAutoFields` in `SETTING_DEFINITIONS`.
+ */
+export const SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS = ['title', 'type_id', 'tags', 'notebook', 'properties'] as const;
+export type SaveSphereOrganizeAutoFieldKind = (typeof SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS)[number];
+const AutoFieldKinds = Type.Array(Type.Unsafe<SaveSphereOrganizeAutoFieldKind>({ type: 'string', enum: [...SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS] }), { maxItems: 5, uniqueItems: true });
+
 export const SaveSphereAiTaskSetting = Type.Object(
   { enabled: Type.Boolean(), providerId: Type.Optional(ProviderId), model: Type.Optional(ModelId) },
   { additionalProperties: false },
@@ -134,6 +142,8 @@ export const SaveSphereAiSettings = Type.Object(
     monthlyCapMicroUsd: Type.Integer({ minimum: 0, maximum: SAVESPHERE_AI_CAP_MAX_MICRO_USD }),
     autoApplyThreshold: Type.Number({ minimum: SAVESPHERE_AI_AUTO_APPLY_MIN, maximum: SAVESPHERE_AI_AUTO_APPLY_MAX }),
     paused: Type.Boolean(),
+    /** The field kinds an organization proposal may apply without review (Milestone 1032, PD-257); the default is none. Optional on the type so a client built before it still parses; the Hub always sends it. */
+    organizeAutoFields: Type.Optional(AutoFieldKinds),
     /** Plain sentences the owner should read, for example that a cloud task is enabled while the cap is 0 so no cloud call will run. Empty when there is nothing to say. */
     warnings: Type.Array(Type.String({ maxLength: 300 }), { maxItems: 20 }),
   },
@@ -157,6 +167,8 @@ export const SaveSphereAiSettingsUpdate = Type.Object(
     tasks: Type.Optional(Type.Object({ organization: Type.Optional(SaveSphereAiTaskUpdate), summaries: Type.Optional(SaveSphereAiTaskUpdate), copilot: Type.Optional(SaveSphereAiTaskUpdate), 'cloud-recognition': Type.Optional(SaveSphereAiTaskUpdate), transcription: Type.Optional(SaveSphereAiTaskUpdate), embeddings: Type.Optional(SaveSphereAiTaskUpdate), 'resurface-rank': Type.Optional(SaveSphereAiTaskUpdate) }, { additionalProperties: false, minProperties: 1 })),
     autoApplyThreshold: Type.Optional(Type.Number({ minimum: SAVESPHERE_AI_AUTO_APPLY_MIN, maximum: SAVESPHERE_AI_AUTO_APPLY_MAX })),
     paused: Type.Optional(Type.Boolean()),
+    /** Replaces the whole set (Milestone 1032); `[]` turns every automatic field off. */
+    organizeAutoFields: Type.Optional(AutoFieldKinds),
   },
   { additionalProperties: false, minProperties: 1 },
 );

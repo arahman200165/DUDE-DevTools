@@ -52,7 +52,7 @@ export interface HistoryService {
 }
 
 interface SnapshotRow { id: string; seq: number; bytes: number; kind: string; label: string | null; created_at: string }
-interface RevisionRow { revision: number; title: string; pinned: number; archived: number; trashed: number; created_at: string }
+interface RevisionRow { revision: number; title: string; pinned: number; archived: number; trashed: number; created_at: string; actor?: string | null }
 interface Cursor { at: string; key: string }
 
 const isCursor = (value: unknown): value is Cursor => typeof value === 'object' && value !== null && typeof (value as Cursor).at === 'string' && typeof (value as Cursor).key === 'string';
@@ -96,7 +96,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     id: `doc.${row.id}`, source: 'document', kind: row.kind as SaveSphereHistoryKind, createdAt: row.created_at, label: row.label, seq: row.seq, revision: null, bytes: row.bytes,
   });
   const versionOfRevision = (itemId: string, row: RevisionRow): SaveSphereHistoryVersion => ({
-    id: `meta.${row.revision}`, source: 'metadata', kind: 'metadata', createdAt: row.created_at, label: null, seq: null, revision: row.revision, bytes: null,
+    id: `meta.${row.revision}`, source: 'metadata', kind: 'metadata', createdAt: row.created_at, label: null, seq: null, revision: row.revision, bytes: null, ...(row.actor === 'ai' ? { actor: 'ai' as const } : {}),
   });
 
   function list(itemId: string, query: HistoryListQuery = {}): SaveSphereHistoryResponse {
@@ -114,8 +114,8 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
       for (const row of rows) entries.push({ at: row.created_at, key: docKey(row.id), version: versionOfSnapshot(row) });
     }
     const revisions = (cursor === undefined
-      ? db.prepare('SELECT revision, title, pinned, archived, trashed, created_at FROM item_revisions WHERE item_id = ? ORDER BY created_at DESC, revision DESC LIMIT ?').all(itemId, limit + 1)
-      : db.prepare("SELECT revision, title, pinned, archived, trashed, created_at FROM item_revisions WHERE item_id = ? AND (created_at < ? OR (created_at = ? AND printf('m%010d', revision) < ?)) ORDER BY created_at DESC, revision DESC LIMIT ?")
+      ? db.prepare('SELECT revision, title, pinned, archived, trashed, created_at, actor FROM item_revisions WHERE item_id = ? ORDER BY created_at DESC, revision DESC LIMIT ?').all(itemId, limit + 1)
+      : db.prepare("SELECT revision, title, pinned, archived, trashed, created_at, actor FROM item_revisions WHERE item_id = ? AND (created_at < ? OR (created_at = ? AND printf('m%010d', revision) < ?)) ORDER BY created_at DESC, revision DESC LIMIT ?")
         .all(itemId, cursor.at, cursor.at, cursor.key, limit + 1)) as unknown as RevisionRow[];
     for (const row of revisions) entries.push({ at: row.created_at, key: metaKey(row.revision), version: versionOfRevision(itemId, row) });
     entries.sort((a, b) => (a.at === b.at ? (a.key < b.key ? 1 : a.key > b.key ? -1 : 0) : a.at < b.at ? 1 : -1));
@@ -128,7 +128,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     return db.prepare('SELECT id, seq, bytes, kind, label, created_at, state FROM doc_snapshots WHERE id = ? AND doc_id = ?').get(snapshotId, noteBodyDocId(itemId)) as (SnapshotRow & { state: Uint8Array }) | undefined;
   }
   function revisionRow(itemId: string, revision: number): RevisionRow | undefined {
-    return db.prepare('SELECT revision, title, pinned, archived, trashed, created_at FROM item_revisions WHERE item_id = ? AND revision = ?').get(itemId, revision) as RevisionRow | undefined;
+    return db.prepare('SELECT revision, title, pinned, archived, trashed, created_at, actor FROM item_revisions WHERE item_id = ? AND revision = ?').get(itemId, revision) as RevisionRow | undefined;
   }
 
   /** `doc.<id>` or `meta.<n>` to its parts; anything else is `invalid`. */

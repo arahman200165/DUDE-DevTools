@@ -50,6 +50,23 @@ describe('SaveSphereInbox (Milestone 899)', () => {
     expect(tabs.map((tab) => [tab.getAttribute('aria-selected'), tab.tabIndex])).toEqual([['true', 0], ['false', -1], ['false', -1]]);
   });
 
+  it('shows a "Suggestions" badge only on an item the Hub has AI suggestions for, and the badge opens and closes them under that row', async () => {
+    const entries = [inboxEntry(item('a', { title: 'First' }), { suggestionCount: 3 }), inboxEntry(item('b', { title: 'Second' }))];
+    const { root, fixture } = await render({ inboxList: vi.fn(async () => ({ entries, nextCursor: null as string | null })), inboxCount: count });
+    const badges = root.querySelectorAll<HTMLButtonElement>('[data-testid="savesphere-inbox-suggestions-badge"]');
+    expect(badges).toHaveLength(1);
+    expect(badges[0]?.textContent).toContain('Suggestions (3)');
+    expect(badges[0]?.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions-open"]')).toBeNull();
+    badges[0]!.click();
+    await flush(fixture);
+    expect(badges[0]?.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions-open"]')).not.toBeNull();
+    badges[0]!.click();
+    await flush(fixture);
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions-open"]')).toBeNull();
+  });
+
   it('asks the Hub for the tab, the snoozed view and the filters', async () => {
     const { port, fixture, root } = await render({ inboxList: list, inboxCount: count });
     root.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]?.click();

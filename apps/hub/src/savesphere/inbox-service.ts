@@ -46,6 +46,8 @@ export interface InboxEntry {
   seenAgainCount: number;
   lastSeenAt: string | null;
   bookmark: SaveSphereBookmark | null;
+  /** The open AI organization suggestions waiting for this item (Milestone 1032, PD-257): a count for a badge; omitted when there are none. Never any suggestion text. */
+  suggestionCount?: number;
 }
 
 export interface InboxPage {
@@ -176,6 +178,12 @@ export function createInboxService(ctx: SaveSphereContext, deps: { items: ItemsS
         else { const have = seen.get(event.item_id); seen.set(event.item_id, { count: (have?.count ?? 0) + 1, last: event.at }); }
       }
     }
+    const suggestions = new Map<string, number>();
+    if (ids.length > 0) {
+      for (const row of db.prepare(`SELECT item_id, SUM(suggestion_count) AS n FROM ai_proposals WHERE status = 'open' AND item_id IN (${ids.map(() => '?').join(', ')}) GROUP BY item_id`).all(...ids) as unknown as { item_id: string; n: number }[]) {
+        if (row.n > 0) suggestions.set(row.item_id, Math.min(100, Number(row.n)));
+      }
+    }
     return {
       entries: views.map((item) => ({
         item,
@@ -183,6 +191,7 @@ export function createInboxService(ctx: SaveSphereContext, deps: { items: ItemsS
         seenAgainCount: seen.get(item.id)?.count ?? 0,
         lastSeenAt: seen.get(item.id)?.last ?? null,
         bookmark: bookmarks.get(item.id) ?? null,
+        ...(suggestions.has(item.id) ? { suggestionCount: suggestions.get(item.id)! } : {}),
       })),
       nextCursor: rows.length > limit && last !== undefined ? encodeCursor({ k: last.k, id: last.id }) : null,
     };

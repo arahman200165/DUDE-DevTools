@@ -6,6 +6,7 @@ import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
 import { SaveSphereJournalCommandSource } from './savesphere-journal-command-source';
 import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
+import { SaveSphereOrganizeCommandSource } from './savesphere-organize-command-source';
 import { SaveSphereReviewCommandSource } from './savesphere-review-command-source';
 import { SaveSphereGraphCommandSource } from './savesphere-graph-command-source';
 import { SaveSphereProcessingCommandSource } from './savesphere-processing-command-source';
@@ -102,6 +103,9 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // The graph (Milestone 1020): static entries that navigate to the lazy graph route or the item's graph section; nothing is read on startup.
   SaveSphereGraphCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereGraphCommandSource, multi: true },
+  // AI organization (Milestone 1032): one entry on the page of an item; it navigates with a one-time token and reads nothing on startup.
+  SaveSphereOrganizeCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereOrganizeCommandSource, multi: true },
   // AI processing (Milestone 1027): one static entry that navigates to the lazy processing route; nothing is read on startup.
   SaveSphereProcessingCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereProcessingCommandSource, multi: true },

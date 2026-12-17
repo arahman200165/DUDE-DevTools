@@ -2,6 +2,7 @@ import { isItemId } from '@dude-devtools/savesphere';
 import { appendFeed, pairKey } from './change-feed.js';
 import { SaveSphereError, commit, deviceIdOf, iso } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
+import { noteManualChange } from './item-pins.js';
 import { changeItemSets, ensureTagRow, loadTagNames, normalizeTagNames, tagDiff, writeTagChanges } from './memberships.js';
 
 /**
@@ -123,6 +124,7 @@ export function createTagsService(ctx: SaveSphereContext): TagsService {
         const diff = tagDiff(ctx, itemId, [...have, normalized]);
         const at = ctx.now();
         changeItemSets(ctx, itemId, at, deviceIdOf(actor), (revision) => writeTagChanges(ctx, itemId, diff, revision, at, deviceIdOf(actor)), { leavesInbox: true });
+        noteManualChange(ctx, itemId, actor, ['tags'], at);
         return { added: true };
       });
     },
@@ -134,6 +136,7 @@ export function createTagsService(ctx: SaveSphereContext): TagsService {
         if (!loadTagNames(ctx, itemId).includes(normalized)) return { removed: false };
         const at = ctx.now();
         changeItemSets(ctx, itemId, at, deviceIdOf(actor), (revision) => writeTagChanges(ctx, itemId, { add: [], remove: [normalized] }, revision, at, deviceIdOf(actor)));
+        noteManualChange(ctx, itemId, actor, ['tags'], at);
         return { removed: true };
       });
     },

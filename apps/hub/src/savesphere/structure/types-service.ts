@@ -7,6 +7,7 @@ import { appendFeed } from '../change-feed.js';
 import { SaveSphereError, auditEvent, commit, deviceIdOf, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { bumpItem } from '../memberships.js';
+import { noteManualChange } from '../item-pins.js';
 import { isUniqueViolation, structureError } from './issues.js';
 import { rebuildPropertyPassages } from './property-index.js';
 import { moveItemPropertyLinks, removePropertyLinks, syncPropertyLinks } from './relations.js';
@@ -204,6 +205,7 @@ export function createTypesService(ctx: SaveSphereContext): TypesService {
           if (entry.kind === 'relation') moveItemPropertyLinks(ctx, item.itemId, old.propertyId, entry.targetPropertyId, at, deviceId);
         }
         appendFeed(db, { kind: 'item', id: item.itemId, op: 'upsert', revision: bumped.revision, at, deviceId });
+        noteManualChange(ctx, item.itemId, actor, ['type'], at); // the owner's own move pins the type (Milestone 1032, PD-257); the AI's and the system's never do
         rebuildPropertyPassages(db, item.itemId);
         log.items.push(logged);
       }

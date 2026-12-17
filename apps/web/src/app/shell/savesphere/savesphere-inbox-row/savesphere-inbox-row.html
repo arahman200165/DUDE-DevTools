@@ -26,6 +26,17 @@
       @if (row().duplicate) {
         <span class="rounded-sm border border-border px-1 text-text" data-testid="savesphere-inbox-duplicate">{{ duplicateBadge }}</span>
       }
+      @if (suggestionCount() > 0) {
+        <button
+          type="button"
+          class="rounded-sm border border-border px-1 text-text hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          data-testid="savesphere-inbox-suggestions-badge"
+          [attr.aria-expanded]="suggestionsOpen()"
+          [attr.aria-controls]="'savesphere-inbox-suggestions-' + row().id"
+          [attr.aria-label]="'Suggestions for ' + row().title + ': ' + suggestionCount() + (suggestionCount() === 1 ? ' suggested change' : ' suggested changes') + (suggestionsOpen() ? ', shown' : ', hidden')"
+          (click)="toggleSuggestions.emit()"
+        >Suggestions ({{ suggestionCount() }})</button>
+      }
       @if (row().reason; as reason) {
         <span class="rounded-sm border border-border px-1 text-text">{{ reason }}</span>
       }

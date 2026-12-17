@@ -13,6 +13,13 @@ describe('toVersionRow', () => {
     expect(toVersionRow(at('meta.4', '2026-12-06T14:05:00.000Z', { revision: 4 }), 'UTC')).toMatchObject({ kindLabel: 'Metadata revision', detail: 'revision 4', source: 'metadata' });
   });
 
+  it('shows who made a metadata version an applied AI organization proposal made, and nobody for the owner\'s own', () => {
+    const ai = toVersionRow(at('meta.5', '2026-12-06T14:05:00.000Z', { revision: 5, actor: 'ai' }), 'UTC');
+    expect(ai).toMatchObject({ kindLabel: 'Metadata revision', actorLabel: 'AI organization' });
+    expect(ai.name).toBe('Metadata revision, AI organization, Sun, Dec 6, 2026 14:05');
+    expect(toVersionRow(at('meta.4', '2026-12-06T14:05:00.000Z', { revision: 4 }), 'UTC').actorLabel).toBeNull();
+  });
+
   it('puts the kind, the label and the date in the accessible name, and tolerates an unparsable instant', () => {
     const row = toVersionRow(at('doc.b', '2026-12-06T14:05:00.000Z', { kind: 'named', label: 'Draft' }), 'UTC');
     expect(row.name).toBe('Manual snapshot Draft, Sun, Dec 6, 2026 14:05');

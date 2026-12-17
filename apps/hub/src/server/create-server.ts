@@ -58,6 +58,8 @@ import { registerSaveSphereAiEmbeddingsRoutes } from './routes/savesphere-ai-emb
 import { registerSaveSphereAiTranscriptionRoutes } from './routes/savesphere-ai-transcription.js';
 import { registerSaveSphereAiCloudRecognitionRoutes } from './routes/savesphere-ai-cloud-recognition.js';
 import type { CloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
+import { registerSaveSphereAiOrganizeRoutes } from './routes/savesphere-ai-organize.js';
+import type { OrganizeService } from '../savesphere/ai/organize/organize-service.js';
 import type { TranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
 import { eligibleItem } from '../savesphere/ai/pipeline/source.js';
 import type { EmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
@@ -312,6 +314,8 @@ export interface CreateHubServerOptions {
   saveSphereTranscription?: { service: TranscriptionService };
   /** The per-item cloud recognition request and never-cloud flag (32-SS5, Milestone 1031): the routes are always registered; they answer 409 `unavailable` without it. */
   saveSphereCloudRecognition?: { service: CloudRecognitionService };
+  /** Confidence-gated organization (Milestone 1032): the proposals, pins, organize request and near-duplicates routes. */
+  saveSphereOrganize?: { service: OrganizeService };
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
   saveSphereHybrid?: { service: HybridSearchService };
   /**
@@ -530,6 +534,10 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   });
   registerSaveSphereAiCloudRecognitionRoutes(app, {
     requireOwner: authOptions.requireOwner, cloud: () => options.saveSphereCloudRecognition?.service,
+    itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
+  });
+  registerSaveSphereAiOrganizeRoutes(app, {
+    requireOwner: authOptions.requireOwner, organize: () => options.saveSphereOrganize?.service,
     itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
   });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });

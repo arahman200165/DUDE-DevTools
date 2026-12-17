@@ -10,6 +10,8 @@ import type {
   SaveSphereAiProcessingStatus, SaveSphereAiPauseResponse, SaveSphereAiCancelResponse, SaveSphereAiJobKind, SaveSphereItemDerivedResponse,
   SaveSphereTranscriptionStatus, SaveSphereTranscriptionModelName, SaveSphereTranscribeResponse, SaveSphereItemTranscripts,
   SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudResponse, SaveSphereAiUsageResponse,
+  SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
+  SaveSphereUndoProposalResponse, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -261,6 +263,24 @@ export interface HubAdminPort {
   recognizeItemCloud?(itemId: string, body?: SaveSphereRecognizeCloudRequest): Promise<SaveSphereRecognizeCloudResponse>;
   setItemNeverCloud?(itemId: string, value: boolean): Promise<SaveSphereNeverCloudResponse>;
   getAiUsage?(): Promise<SaveSphereAiUsageResponse>;
+  /**
+   * AI settings (32-SS5, Milestone 1032 quick settings; the full page is Milestone 1033), Hub-served web build only, owner-session calls. `getAiSettings` reads the tasks, providers, threshold and automatic field kinds;
+   * `updateAiSettings` sends a partial update (for example `{ autoApplyThreshold }` or `{ organizeAutoFields }`) and answers the settings after it.
+   */
+  getAiSettings?(): Promise<SaveSphereAiSettings>;
+  updateAiSettings?(update: SaveSphereAiSettingsUpdate): Promise<SaveSphereAiSettings>;
+  /**
+   * Confidence-gated organization (32-SS5, Milestone 1032, PD-257), Hub-served web build only, owner-session calls, no step-up. `getItemProposal` reads the item's open suggestions (`proposal: null` when none);
+   * `acceptProposal`, `rejectProposal` and `undoProposal` decide them (nothing is ever applied without one of these calls); `setItemPins` pins fields so the AI never changes them; `organizeItem` only queues a fresh
+   * proposal (the answer says why nothing was queued); `getItemNearDuplicates` reads "looks like" items (the AI never merges). A refused accept has the code `stale-proposal` or `proposal-decided`.
+   */
+  getItemProposal?(itemId: string): Promise<SaveSphereItemProposalResponse>;
+  acceptProposal?(proposalId: string, body?: SaveSphereAcceptProposalRequest): Promise<SaveSphereAcceptProposalResponse>;
+  rejectProposal?(proposalId: string, body?: SaveSphereRejectProposalRequest): Promise<SaveSphereRejectProposalResponse>;
+  undoProposal?(proposalId: string): Promise<SaveSphereUndoProposalResponse>;
+  setItemPins?(itemId: string, body: SaveSpherePinsRequest): Promise<SaveSpherePinsResponse>;
+  organizeItem?(itemId: string): Promise<SaveSphereOrganizeRequestResponse>;
+  getItemNearDuplicates?(itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
 
   /**
    * SaveSphere mail (32-SS3, Milestone 907 part B; PD-192), Hub-served web build only, owner-session calls. `setMailAllowlist` REPLACES the sender allowlist and needs step-up; `getMailSettings` is the counters

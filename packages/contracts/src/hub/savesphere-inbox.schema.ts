@@ -100,6 +100,8 @@ export const SaveSphereInboxEntry = Type.Object({
   seenAgainCount: Type.Integer({ minimum: 0 }),
   lastSeenAt: NullableInstant,
   bookmark: Type.Union([SaveSphereBookmark, Type.Null()]),
+  /** The open AI organization suggestions waiting for this item (Milestone 1032, PD-257): the number of suggested fields, for a badge. Omitted when there is none; never any suggestion text (read `GET /items/:id/proposal`). */
+  suggestionCount: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
 }, { additionalProperties: false });
 export type SaveSphereInboxEntry = Static<typeof SaveSphereInboxEntry>;
 

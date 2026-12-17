@@ -31,6 +31,7 @@ import { SaveSphereRemindersPanel } from '../reminders/savesphere-reminders-pane
 import { SaveSphereMakeCardsPanel } from '../review/savesphere-make-cards-panel/savesphere-make-cards-panel';
 import { SaveSphereLocalGraph } from '../graph/savesphere-local-graph/savesphere-local-graph';
 import { SaveSphereTaskPanel } from '../tasks/savesphere-task-panel/savesphere-task-panel';
+import { SaveSphereOrganizePanel } from '../inbox-suggestions/savesphere-organize-panel';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -42,7 +43,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -60,6 +61,8 @@ export class SaveSphereDetail {
 
   /** `?cards=<token>` (Ctrl+K "Make flashcards from this note") opens the "Make flashcards" panel; a new token opens it again. */
   protected readonly cardsToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('cards'))), { initialValue: this.route.snapshot.queryParamMap.get('cards') });
+  /** `?organize=<token>` (Ctrl+K "Organize this item with AI") asks the Hub for a fresh proposal once; the panel removes the token afterwards (Milestone 1032). */
+  protected readonly organizeToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('organize'))), { initialValue: this.route.snapshot.queryParamMap.get('organize') });
   protected readonly graphToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('graph'))), { initialValue: this.route.snapshot.queryParamMap.get('graph') });
 
   /** `?t=<seconds>&a=<attachment>` (a transcript search result, Milestone 1030) moves that recording's player to the moment; bounded and validated (`parseSeekRequest`), so a malformed link just opens the item. */
@@ -176,6 +179,11 @@ export class SaveSphereDetail {
   protected removeFromCollection(id: string): void {
     const item = this.store.detailItem();
     if (item !== null) this.store.editMetadata({ collectionIds: [...toggled(item.collectionIds, id, false)] });
+  }
+
+  /** An AI suggestion was accepted or undone: the title, tags and history show it without the page going back to loading. */
+  protected onOrganizeChanged(): void {
+    void this.store.refreshAfterOrganization();
   }
 
   protected reload(): void {

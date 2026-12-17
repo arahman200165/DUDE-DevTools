@@ -25,6 +25,7 @@ import { createHubSaveSphere } from '../savesphere/docs/wire.js';
 import { createBrokerCloudProvider } from '../savesphere/ai/recognition/broker-cloud-recognition.js';
 import { createCloudRecognitionProcessor } from '../savesphere/ai/recognition/cloud-recognition-processor.js';
 import { createCloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
+import { createHubOrganize } from '../savesphere/ai/organize/index.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
@@ -479,6 +480,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     })
     : undefined;
   if (transcription) { void sweepTranscribeStaging(transcriptionJobsDir, 7 * 24 * 3_600_000).catch(() => 0); await transcription.refresh().catch(() => false); }
+  // 32-SS5 (Milestone 1032): confidence-gated organization. The real `ai.organize` processor replaces the stub (registered BEFORE the triggers bind); it only ever produces a stored proposal, and the apply service is the one door to a change.
+  const organize = saveSphere && saveSphereAi && aiPipeline
+    ? createHubOrganize({ ctx: saveSphere.notes.ctx, notes: saveSphere.notes, ai: saveSphereAi, pipeline: aiPipeline, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}), ...(vectorStore ? { vectors: vectorStore } : {}) })
+    : undefined;
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
@@ -545,6 +550,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(hybridSearch ? { saveSphereHybrid: { service: hybridSearch } } : {}),
     ...(transcription ? { saveSphereTranscription: { service: transcription } } : {}),
     ...(cloudRecognition ? { saveSphereCloudRecognition: { service: cloudRecognition } } : {}),
+    ...(organize ? { saveSphereOrganize: { service: organize.service } } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

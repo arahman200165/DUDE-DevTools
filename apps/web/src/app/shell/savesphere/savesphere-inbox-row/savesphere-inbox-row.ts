@@ -22,6 +22,8 @@ export class SaveSphereInboxRow {
   readonly busy = input(false);
   /** The desktop's own inbox (Milestone 1022): the row also offers "To task" and a snooze choice, and its keys also snooze, convert, file and tag. */
   readonly local = input(false);
+  /** The row's AI suggestions are open below it (Milestone 1032, Hub web only). */
+  readonly suggestionsOpen = input(false);
 
   readonly toggle = output<void>();
   readonly done = output<void>();
@@ -31,10 +33,14 @@ export class SaveSphereInboxRow {
   readonly convert = output<void>();
   readonly snooze = output<SnoozeChoice['id']>();
   readonly focusBar = output<'file' | 'tag'>();
+  /** Show or hide the row's AI suggestions (the "Suggestions" badge; Hub web only, only when the Hub has some for the item). */
+  readonly toggleSuggestions = output<void>();
   /** A key the page handles because it moves between rows or opens one: `next`, `previous`, `open`. */
   readonly navigate = output<'next' | 'previous' | 'open'>();
 
   protected readonly row = computed(() => toInboxRow(this.entry(), Date.now()));
+  /** How many suggested fields the Hub holds for the item; 0 (and no badge) on the desktop's own inbox, where proposals do not exist. */
+  protected readonly suggestionCount = computed(() => (this.local() ? 0 : (this.entry().suggestionCount ?? 0)));
   protected readonly duplicateBadge = DUPLICATE_BADGE;
   protected readonly snoozeChoices = SNOOZE_CHOICES;
 

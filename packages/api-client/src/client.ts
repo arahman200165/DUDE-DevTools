@@ -74,6 +74,9 @@ import {
   SaveSphereTranscribeRequest, SaveSphereTranscribeResponse, SaveSphereTranscriptionModelRequest, SaveSphereTranscriptionStatus,
   saveSphereItemRecognizeCloudPath, saveSphereItemNeverCloudPath, SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudRequest, SaveSphereNeverCloudResponse,
   SaveSphereEmbeddingsDriftRequest, SaveSphereEmbeddingsRebuildRequest, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH, SaveSphereEmbeddingModelStatus,
+  HUB_SAVESPHERE_AI_PROPOSALS_PATH, saveSphereAiProposalAcceptPath, saveSphereAiProposalRejectPath, saveSphereItemProposalPath, saveSphereItemPinsPath, saveSphereItemOrganizePath, saveSphereItemNearDuplicatesPath,
+  SaveSphereProposalsResponse, saveSphereAiProposalUndoPath, SaveSphereUndoProposalResponse, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
+  SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse, SaveSphereProposalsQuery,
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
@@ -664,6 +667,21 @@ export interface HubClient {
    */
   saveSphereRecognizeCloud(auth: Bearer, itemId: string, body?: SaveSphereRecognizeCloudRequest): Promise<SaveSphereRecognizeCloudResponse>;
   saveSphereSetItemNeverCloud(auth: Bearer, itemId: string, value: boolean): Promise<SaveSphereNeverCloudResponse>;
+  /**
+   * Confidence-gated organization (32-SS5, Milestone 1032, PD-257; owner only, audited `savesphere.ai-proposal-applied|ai-proposal-rejected|ai-pin-set`; a vault item is 404). `saveSphereAiProposals` lists suggestions (default the open ones;
+   * per-field value, confidence and reason, near-duplicates with a small diff, never body text) and `saveSphereItemProposal` the latest open one of an item (`proposal: null` when none). `saveSphereAcceptProposal` applies the named fields
+   * (every suggested one by default) as ONE undoable revision attributed to AI; `edits` are the owner's own values, validated by the same allowlist and pinned; 409 `stale-proposal` when the text changed since, 409 `proposal-decided` for
+   * a decided one. `saveSphereRejectProposal` records the rejection, pins the rejected fields and teaches the Hub-local prior. `saveSphereSetItemPins` pins fields explicitly. `saveSphereOrganizeItem` only queues a fresh
+   * `ai.organize` job. `saveSphereItemNearDuplicates` reads the vectors (no model call; the AI never merges).
+   */
+  saveSphereAiProposals(auth: Bearer, query?: { itemId?: string; status?: SaveSphereProposalsQuery['status']; limit?: number }): Promise<SaveSphereProposalsResponse>;
+  saveSphereItemProposal(auth: Bearer, itemId: string): Promise<SaveSphereItemProposalResponse>;
+  saveSphereAcceptProposal(auth: Bearer, proposalId: string, body?: SaveSphereAcceptProposalRequest): Promise<SaveSphereAcceptProposalResponse>;
+  saveSphereRejectProposal(auth: Bearer, proposalId: string, body?: SaveSphereRejectProposalRequest): Promise<SaveSphereRejectProposalResponse>;
+  saveSphereUndoProposal(auth: Bearer, proposalId: string): Promise<SaveSphereUndoProposalResponse>;
+  saveSphereSetItemPins(auth: Bearer, itemId: string, body: SaveSpherePinsRequest): Promise<SaveSpherePinsResponse>;
+  saveSphereOrganizeItem(auth: Bearer, itemId: string): Promise<SaveSphereOrganizeRequestResponse>;
+  saveSphereItemNearDuplicates(auth: Bearer, itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1211,6 +1229,14 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereAiSetKey: (auth, providerId, body) => call(SaveSphereAiKeyResponse, { method: 'PUT', path: saveSphereAiProviderKeyPath(providerId), body }, auth),
     saveSphereAiClearKey: (auth, providerId) => call(SaveSphereAiKeyResponse, { method: 'DELETE', path: saveSphereAiProviderKeyPath(providerId) }, auth),
     saveSphereAiSetCap: (auth, body) => call(SaveSphereAiCapResponse, { method: 'PUT', path: HUB_SAVESPHERE_AI_CAP_PATH, body }, auth),
+    saveSphereAiProposals: (auth, query) => call(SaveSphereProposalsResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_PROPOSALS_PATH}${queryOf({ itemId: query?.itemId, status: query?.status, limit: query?.limit })}` }, auth),
+    saveSphereItemProposal: (auth, itemId) => call(SaveSphereItemProposalResponse, { method: 'GET', path: saveSphereItemProposalPath(itemId) }, auth),
+    saveSphereAcceptProposal: (auth, proposalId, body) => call(SaveSphereAcceptProposalResponse, { method: 'POST', path: saveSphereAiProposalAcceptPath(proposalId), body: body ?? {} }, auth),
+    saveSphereRejectProposal: (auth, proposalId, body) => call(SaveSphereRejectProposalResponse, { method: 'POST', path: saveSphereAiProposalRejectPath(proposalId), body: body ?? {} }, auth),
+    saveSphereUndoProposal: (auth, proposalId) => call(SaveSphereUndoProposalResponse, { method: 'POST', path: saveSphereAiProposalUndoPath(proposalId), body: {} }, auth),
+    saveSphereSetItemPins: (auth, itemId, body) => call(SaveSpherePinsResponse, { method: 'PUT', path: saveSphereItemPinsPath(itemId), body }, auth),
+    saveSphereOrganizeItem: (auth, itemId) => call(SaveSphereOrganizeRequestResponse, { method: 'POST', path: saveSphereItemOrganizePath(itemId), body: {} }, auth),
+    saveSphereItemNearDuplicates: (auth, itemId) => call(SaveSphereNearDuplicatesResponse, { method: 'GET', path: saveSphereItemNearDuplicatesPath(itemId) }, auth),
     saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
     saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
     saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),

@@ -59,6 +59,7 @@ import type { OcrEngineRegistry } from '../recognition/ocr-engine.js';
 import { createRecognitionFramework } from '../recognition/recognition-framework.js';
 import type { RecognitionFramework, RecognitionFrameworkDeps } from '../recognition/recognition-framework.js';
 import type { HistoryService } from '../history-service.js';
+import { markOwnerEdited } from '../item-pins.js';
 import { createDocStore } from './doc-store.js';
 import type { DocStore, DocStoreOptions } from './doc-store.js';
 import type { DocHost } from './materializer.js';
@@ -265,6 +266,8 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   });
   docs.onApplied((event) => {
     if (event.origin === 'hub-repair') return;
+    // The owner typing into the document is an owner edit (Milestone 1032, PD-257): an automatic AI apply never touches it. A capture and a restore write with another origin.
+    if (event.origin === 'client') markOwnerEdited(notes.ctx, event.itemId);
     notes.items.touchContent(event.itemId, event.deviceId === null ? { kind: 'owner' } : { kind: 'device', id: event.deviceId });
   });
   const history = createHistoryService(notes.ctx, { items: notes.items, docs });
