@@ -68,6 +68,9 @@ import {
   saveSphereAiProviderKeyPath, saveSphereAiProviderPath, saveSphereItemDerivedPath, HUB_SAVESPHERE_AI_PROCESSING_CANCEL_PATH, HUB_SAVESPHERE_AI_PROCESSING_PATH, HUB_SAVESPHERE_AI_PROCESSING_PAUSE_PATH, HUB_SAVESPHERE_AI_PROCESSING_RESUME_PATH, SaveSphereAiCancelResponse, SaveSphereAiPauseResponse, SaveSphereAiProcessingStatus, SaveSphereItemDerivedResponse, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProviderAddResponse,
   SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiUsageResponse,
   SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate, SaveSphereAiCancelRequest,
+  HUB_SAVESPHERE_AI_EMBEDDINGS_DRIFT_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PREVIEW_PATH,
+  SaveSphereEmbeddingsDriftReport, SaveSphereEmbeddingsRebuildPreview, SaveSphereEmbeddingsRebuildResponse, SaveSphereEmbeddingsStatus,
+  SaveSphereEmbeddingsDriftRequest, SaveSphereEmbeddingsRebuildRequest, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH, SaveSphereEmbeddingModelStatus,
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
@@ -628,6 +631,18 @@ export interface HubClient {
   saveSphereAiResume(auth: Bearer): Promise<SaveSphereAiPauseResponse>;
   saveSphereAiCancelQueued(auth: Bearer, body: SaveSphereAiCancelRequest): Promise<SaveSphereAiCancelResponse>;
   saveSphereItemDerived(auth: Bearer, itemId: string): Promise<SaveSphereItemDerivedResponse>;
+  /**
+   * The embeddings (32-SS5, Milestone 1028; owner only): `saveSphereAiEmbeddings` is the status (availability as a closed code, the model, the counts, the last drift summary, the backfill), `saveSphereAiEmbeddingsDriftCheck`
+   * compares the vector store with the passages (`repair: true` also enqueues `ai.embed` and deletes orphans), and the rebuild is two steps like the other previewed actions: `saveSphereAiEmbeddingsRebuildPreview` changes nothing
+   * and answers a single-use token, `saveSphereAiEmbeddingsRebuild` (the second step) discards every vector and restarts the backfill. Counts only, never a passage or a vector.
+   */
+  saveSphereAiEmbeddings(auth: Bearer): Promise<SaveSphereEmbeddingsStatus>;
+  saveSphereAiEmbeddingsDriftCheck(auth: Bearer, body?: SaveSphereEmbeddingsDriftRequest): Promise<SaveSphereEmbeddingsDriftReport>;
+  saveSphereAiEmbeddingsRebuildPreview(auth: Bearer): Promise<SaveSphereEmbeddingsRebuildPreview>;
+  saveSphereAiEmbeddingsRebuild(auth: Bearer, body: SaveSphereEmbeddingsRebuildRequest): Promise<SaveSphereEmbeddingsRebuildResponse>;
+  /** The local embedding model's state (Milestone 1028; owner only): the pinned files, the last install error code, the runtime and engine state. `saveSphereAiEmbeddingModelInstall` (owner plus step-up) starts the opt-in, hash-pinned download in the background and answers the status. */
+  saveSphereAiEmbeddingModel(auth: Bearer): Promise<SaveSphereEmbeddingModelStatus>;
+  saveSphereAiEmbeddingModelInstall(auth: Bearer): Promise<SaveSphereEmbeddingModelStatus>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1184,6 +1199,12 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereAiResume: (auth) => call(SaveSphereAiPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROCESSING_RESUME_PATH }, auth),
     saveSphereAiCancelQueued: (auth, body) => call(SaveSphereAiCancelResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROCESSING_CANCEL_PATH, body }, auth),
     saveSphereItemDerived: (auth, itemId) => call(SaveSphereItemDerivedResponse, { method: 'GET', path: saveSphereItemDerivedPath(itemId) }, auth),
+    saveSphereAiEmbeddings: (auth) => call(SaveSphereEmbeddingsStatus, { method: 'GET', path: HUB_SAVESPHERE_AI_EMBEDDINGS_PATH }, auth),
+    saveSphereAiEmbeddingsDriftCheck: (auth, body) => call(SaveSphereEmbeddingsDriftReport, { method: 'POST', path: HUB_SAVESPHERE_AI_EMBEDDINGS_DRIFT_PATH, body: body ?? {} }, auth),
+    saveSphereAiEmbeddingsRebuildPreview: (auth) => call(SaveSphereEmbeddingsRebuildPreview, { method: 'POST', path: HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PREVIEW_PATH }, auth),
+    saveSphereAiEmbeddingsRebuild: (auth, body) => call(SaveSphereEmbeddingsRebuildResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PATH, body }, auth),
+    saveSphereAiEmbeddingModel: (auth) => call(SaveSphereEmbeddingModelStatus, { method: 'GET', path: HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH }, auth),
+    saveSphereAiEmbeddingModelInstall: (auth) => call(SaveSphereEmbeddingModelStatus, { method: 'POST', path: HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH }, auth),
     saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
     saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),
     saveSphereExportDeck: async (auth, options) => {

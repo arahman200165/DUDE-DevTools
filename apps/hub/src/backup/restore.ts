@@ -16,6 +16,7 @@ import { HUB_MIGRATIONS } from '../db/migrations/index.js';
 import { setAuthority } from '../hub/authority.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import { rebuildSearchIndex } from '../savesphere-db/search-index.js';
+import { dropEmbeddingArtifacts, removeVectorsFiles } from '../savesphere/ai/vectors/restore-support.js';
 import { audit } from '../security/audit.js';
 import { newId as defaultNewId } from '../util/ids.js';
 import { BACKUP_CONFIG_FILE, BACKUP_DB_FILE } from './create-backup.js';
@@ -475,6 +476,8 @@ async function stageSaveSphere(reader: BackupV2Reader, entry: BackupV2FileEntry 
       for (const prefix of SAVESPHERE_SCRUBBED_META_PREFIXES) db.prepare("DELETE FROM meta WHERE substr(key, 1, ?) = ?").run(prefix.length, prefix);
       // The backup carries no search index (it is derived state): rebuild both FTS5 indexes from the restored passages and titles (Milestone 869).
       rebuildSearchIndex(db);
+      // Vectors are derived and never in a backup (PD-255): forget the embedding pointers so the backfill re-embeds everything (the old `vectors.db` is deleted after the swap).
+      if (tableExists('derived_artifacts')) dropEmbeddingArtifacts(db, now());
     });
     if (tableExists('blobs')) {
       const missing: string[] = [];
@@ -611,6 +614,8 @@ export async function applyRestore(options: ApplyRestoreOptions): Promise<Restor
         throw error;
       }
       ensureLayout(root);
+      // The old `vectors.db` described the replaced `savesphere.db`: vectors are derived (never in a backup), so it is deleted, not set aside, and the restored Hub re-embeds by the backfill.
+      removeVectorsFiles(paths.vectorsDbPath);
       return {
         hubInstanceId: built.hubInstanceId, authorityEpoch: facts.source.authorityEpoch + 1, devices: built.devices, replacedDir,
         ...(staged !== null ? { blobs: staged.blobs } : {}),

@@ -5,6 +5,13 @@ import type { SaveSphereDb } from '../savesphere-db/open.js';
 import { createContextAudit, createHubAi } from '../savesphere/ai/index.js';
 import type { HubAi, HubAiOptions } from '../savesphere/ai/index.js';
 import { createAiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
+import { createEmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
+import type { EmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
+import type { VectorStore } from '../savesphere/ai/vectors/vector-store.js';
+import { createEmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
+import type { EmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
+import type { PassageEmbedder } from '../savesphere/ai/embeddings/embed-core.js';
+import type { ModelAssets } from '../savesphere/ai/embeddings/model-assets.js';
 import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { JOB_KINDS } from '../queue/job-kinds.js';
 import { createJobQueue } from '../queue/job-queue.js';
@@ -27,6 +34,10 @@ export interface StructureHub {
   ai: HubAi | undefined;
   /** The AI pipeline over a real job queue on the same database (`startStructureHub({ ai: true, aiPipeline: true })`, Milestone 1027); undefined otherwise. */
   pipeline: AiPipeline | undefined;
+  /** The embeddings service over the given vector store (`startStructureHub({ ai: true, aiPipeline: true, vectorStore })`, Milestone 1028); undefined otherwise. */
+  embeddings: EmbeddingsService | undefined;
+  /** The local embedding engine over the given model assets (`startStructureHub({ ..., vectorStore, embedModel })`, Milestone 1028); undefined otherwise. */
+  embedEngine: EmbedEngine | undefined;
   /** The in-memory provider-key store behind `ai` (provider id to key): what a spec inspects to prove a key was stored and never echoed. */
   keyStore: Map<string, string>;
   bearer: string;
@@ -40,7 +51,7 @@ export interface StructureHub {
 export const B = '/savesphere';
 export const reasonOf = (res: ApiResult): unknown => (res.json as { error?: { reason?: string } }).error?.reason;
 
-export async function startStructureHub(options: { rateLimit?: NonNullable<Parameters<typeof startAuthHub>[0]>['rateLimit']; blobs?: BlobStore; decksExportDir?: string; ai?: boolean; aiPipeline?: boolean; /** The `fetch` and resolver seams of the AI adapters (Milestone 1026). */ aiOptions?: Pick<HubAiOptions, 'fetch' | 'resolveAll'>; logLines?: string[] } = {}): Promise<StructureHub> {
+export async function startStructureHub(options: { rateLimit?: NonNullable<Parameters<typeof startAuthHub>[0]>['rateLimit']; blobs?: BlobStore; decksExportDir?: string; ai?: boolean; aiPipeline?: boolean; /** A vector store for the embeddings routes (Milestone 1028); needs `aiPipeline`. */ vectorStore?: VectorStore; /** The model assets, embedder and runtime flag behind the embedding model routes (Milestone 1028); needs `vectorStore`. */ embedModel?: { assets: ModelAssets; embedder: PassageEmbedder; runtimePresent?: boolean }; /** The `fetch` and resolver seams of the AI adapters (Milestone 1026). */ aiOptions?: Pick<HubAiOptions, 'fetch' | 'resolveAll'>; logLines?: string[] } = {}): Promise<StructureHub> {
   const root = tempDir('hub-savesphere-structure-');
   const opened = openSaveSphereDb(ensureLayout(root));
   if (opened.status !== 'ready') throw new Error('savesphere.db not ready');
@@ -53,14 +64,18 @@ export async function startStructureHub(options: { rateLimit?: NonNullable<Param
   const pipeline = ai !== undefined && options.aiPipeline === true
     ? createAiPipeline({ ctx: ss.notes.ctx, ai, audit: createContextAudit(ss.notes.ctx), enqueue: (input) => queue.enqueue(input), cancelQueued: (kinds, o) => queue.cancelQueued(kinds, o), hubBusy: () => false })
     : undefined;
-  h = await startAuthHub({ dataRoot: root, ...(pipeline === undefined ? {} : { saveSphereAiPipeline: { pipeline, maintenance: false as const } }), ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
+  const embeddings = pipeline !== undefined && options.vectorStore !== undefined ? createEmbeddingsService({ ctx: ss.notes.ctx, store: options.vectorStore, pipeline }) : undefined;
+  const embedEngine = pipeline !== undefined && embeddings !== undefined && options.vectorStore !== undefined && options.embedModel !== undefined
+    ? createEmbedEngine({ ctx: ss.notes.ctx, pipeline, store: options.vectorStore, service: embeddings, assets: options.embedModel.assets, embedder: options.embedModel.embedder, runtimePresent: options.embedModel.runtimePresent ?? true })
+    : undefined;
+  h = await startAuthHub({ dataRoot: root, ...(pipeline === undefined ? {} : { saveSphereAiPipeline: { pipeline, maintenance: false as const } }), ...(embeddings === undefined ? {} : { saveSphereEmbeddings: { service: embeddings, ...(embedEngine === undefined ? {} : { engine: embedEngine }) } }), ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
   const owner = await h.signIn();
   const device = (await enrolled(h, owner)).token;
   const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device, body: { password: 'a very long password' } })).json.accessToken as string;
   const call = (method: string, path: string, body?: unknown, who: Signed = owner): Promise<ApiResult> =>
     h.call(method, path, { cookie: who.cookie, csrf: who.csrf, ...(body === undefined ? {} : { body }) });
   return {
-    h, owner, sdb, ss, ai, pipeline, keyStore, bearer, device, call,
+    h, owner, sdb, ss, ai, pipeline, embeddings, embedEngine, keyStore, bearer, device, call,
     ok: async (method, path, body, status = 200, who) => {
       const res = await call(method, path, body, who);
       if (res.status !== status) throw new Error(`${method} ${path} -> ${res.status} (wanted ${status}): ${res.raw.body.slice(0, 400)}`);

@@ -28,6 +28,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'input-too-large': 'The item was too large to process.',
   aborted: 'The work was cancelled.',
   'engine-missing': 'The engine is not installed yet.',
+  'model-not-installed': 'The embedding model is not installed on this Hub.',
   'not-found': 'The item no longer exists.',
   'malformed-job': 'The job could not be read and was dropped.',
 };

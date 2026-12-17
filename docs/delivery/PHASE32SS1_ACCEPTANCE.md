@@ -357,7 +357,7 @@ Expect `success` for each of: `hub-s3` (MinIO as a service container, `DUDE_TEST
 
 ### S18. Vector availability (blocking: part of S1; recorded here for the Docker and Windows matrix)
 
-`npm run check:hub-capabilities -- --require-vector` on the staged Windows build must pass (FTS5, vector, worker re-spawn); the same command without `--require-vector` on the Alpine image reports vector `unavailable` and passes. Record both.
+`npm run check:hub-capabilities -- --require-vector` on the staged Windows build must pass (FTS5, vector, worker re-spawn); the same command without `--require-vector` on the Docker image reports vector `unavailable` and passes when the image has no `vec0.so` (the Alpine image of this phase never had one; since 32-SS5 Milestone 1028 the glibc `node:24-slim` image ships the pinned `vec0.so` and reports it available). Record both.
 
 **Result: Pending.**
 

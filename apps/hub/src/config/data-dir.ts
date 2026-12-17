@@ -15,6 +15,10 @@ export interface HubPaths {
   preMigrationDir: string;
   /** SaveSphere content store (32-SS1, Milestone 832); created only by `openSaveSphereDb`, never by `ensureLayout`. */
   saveSphereDbPath: string;
+  /** The derived vector store (32-SS5, Milestone 1028, PD-255): `data/vectors.db`, opened only by `savesphere/ai/vectors`, created only when the sqlite-vec library loads and a model is set, never in a backup, export or support copy, deleted by a restore. */
+  vectorsDbPath: string;
+  /** The opt-in, hash-pinned embedding model files (32-SS5, Milestone 1028): `data/models/embeddings`; created by the install, never in a backup (the backup engine names its files), re-downloadable. */
+  embeddingModelsDir: string;
   /** Its pre-upgrade copies; a subdirectory so the Hub database's pre-migration pruning never counts them. */
   saveSpherePreMigrationDir: string;
   storageDir: string;
@@ -56,6 +60,8 @@ export function hubPaths(root: string): HubPaths {
     dbFile: path.join(root, 'data', 'dude-devtools.db'),
     preMigrationDir: path.join(root, 'data', 'pre-migration'),
     saveSphereDbPath: path.join(root, 'data', 'savesphere.db'),
+    vectorsDbPath: path.join(root, 'data', 'vectors.db'),
+    embeddingModelsDir: path.join(root, 'data', 'models', 'embeddings'),
     saveSpherePreMigrationDir: path.join(root, 'data', 'pre-migration', 'savesphere'),
     storageDir: path.join(root, 'storage'),
     blobsDir: path.join(root, 'storage', 'blobs'),

@@ -19,7 +19,8 @@ export async function buildHub({ testBuild = false, outfile = path.join(root, 'd
     format: 'cjs',
     target: 'node24',
     outfile,
-    external: ['bufferutil', 'utf-8-validate'],
+    // onnxruntime-node (Milestone 1028) is a native addon that cannot go inside the bundle or the SEA: it ships as the ort-native side folder (Windows) or beside the bundle (Docker) and is loaded at run time.
+    external: ['bufferutil', 'utf-8-validate', 'onnxruntime-node', 'onnxruntime-common'],
     // The tessdata_fast English model is embedded in the bundle (Milestone 985, PD-229): `apps/hub/assets/tessdata/eng.traineddata`, read only by an OCR worker child.
     loader: { '.traineddata': 'binary' },
     define: { __DUDE_VERSION__: JSON.stringify(version), __DUDE_HUB_TEST_BUILD__: JSON.stringify(testBuild) },

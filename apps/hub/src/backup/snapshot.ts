@@ -99,6 +99,14 @@ export { SAVESPHERE_FTS_TABLES, SAVESPHERE_FTS_TABLE_NAMES };
  * `savesphere.db` meta key prefixes removed from the snapshot copy (Milestone 847): `blob_lease:*` is a live claim of this process
  * (the backup's own lease is held while the copy is taken). The `queue_schedule:*` keys are kept (Milestone 834).
  */
+/**
+ * Files of the data directory that hold DERIVED data and are never part of a backup, a `VACUUM INTO` copy, a support copy, an export or a replica (32-SS5, Milestone 1028, PD-255 as amended by spike 1002): the vector store
+ * `vectors.db`. It is a separate SQLite file opened only by `savesphere/ai/vectors`, so no table of `savesphere.db` or `dude-devtools.db` is a vector table (the `vec0` shadow tables the plan once expected do not exist
+ * there), the backup engine names its files explicitly and never lists the directory, and a restore DELETES the file and the restored Hub re-embeds by the pipeline's backfill. `classification.spec.ts` and
+ * `savesphere/ai/vectors/vectors-backup.spec.ts` keep it so.
+ */
+export const HUB_DERIVED_DATA_FILES = ['vectors.db'] as const;
+
 export const SAVESPHERE_SCRUBBED_META_PREFIXES = ['blob_lease:'] as const;
 
 /** Exact meta keys removed from the snapshot copy. */

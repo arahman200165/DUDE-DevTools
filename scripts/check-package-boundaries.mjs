@@ -37,6 +37,7 @@ for(const app of ['web','desktop','collab-relay','device-agent','hub']){
    if(name==='@cantoo/pdf-lib'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/pdf-export/')))failures.push(`${file}: @cantoo/pdf-lib (the annotated-copy export, Milestone 980) may be imported only by apps/hub/src/savesphere/pdf-export/`);
    if(name==='tesseract.js-core'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/recognition/')))failures.push(`${file}: tesseract.js-core (the Tesseract OCR core, Milestone 985) may be imported only by apps/hub/src/savesphere/recognition/`);
    if(name==='@napi-rs/canvas'&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/recognition/')))failures.push(`${file}: @napi-rs/canvas (the native canvas of the PDF page renderer, Milestone 986) may be loaded only by apps/hub/src/savesphere/recognition/`);
+   if((name==='onnxruntime-node'||name==='onnxruntime-common'||name==='@huggingface/tokenizers')&&(app!=='hub'||!file.replaceAll('\\','/').includes('apps/hub/src/savesphere/ai/embeddings/')))failures.push(`${file}: ${name} (the local embedding runtime, Milestone 1028) may be loaded only by apps/hub/src/savesphere/ai/embeddings/`);
    if(name==='@dude-devtools/savesphere-editor'&&app!=='web')failures.push(`${file}: only web may import browser-only @dude-devtools/savesphere-editor (${imp.text})`);
   }
  }
@@ -65,6 +66,7 @@ for(const pkg of readdirSync('packages',{withFileTypes:true}).filter(entry=>entr
    if(s==='@cantoo/pdf-lib'||s.startsWith('@cantoo/pdf-lib/'))failures.push(`${file}: a portable package imports the Hub-only @cantoo/pdf-lib`);
    if(s==='tesseract.js-core'||s.startsWith('tesseract.js-core/')||s==='tesseract.js')failures.push(`${file}: a portable package imports the Hub-only Tesseract OCR core`);
    if(s==='@napi-rs/canvas'||s.startsWith('@napi-rs/canvas/'))failures.push(`${file}: a portable package imports the Hub-only native canvas @napi-rs/canvas`);
+   if(s==='onnxruntime-node'||s.startsWith('onnxruntime-node/')||s==='onnxruntime-common'||s.startsWith('onnxruntime-common/')||s==='@huggingface/tokenizers'||s.startsWith('@huggingface/tokenizers/'))failures.push(`${file}: a portable package imports the Hub-only embedding runtime ${s}`);
    if(pkg!=='savesphere-editor'&&s.startsWith('@dude-devtools/savesphere-editor'))failures.push(`${file}: package imports browser-only ${s}`);
    if(pkg==='tool-registry'&&/^@dude-devtools\/(tool-engine|collab-protocol|sqlite-store|agent-pipe|web|desktop)/.test(s))failures.push(`${file}: registry imports implementation ${s}`);
   }

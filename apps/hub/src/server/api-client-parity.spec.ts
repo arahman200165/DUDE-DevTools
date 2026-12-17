@@ -177,6 +177,13 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereAiResume: ['t'],
   saveSphereAiCancelQueued: ['t', { kind: 'ai.embed' }],
   saveSphereItemDerived: ['t', ID],
+  // 32-SS5 (Milestone 1028): the embeddings status, drift check and previewed rebuild.
+  saveSphereAiEmbeddings: ['t'],
+  saveSphereAiEmbeddingsDriftCheck: ['t', { repair: false }],
+  saveSphereAiEmbeddingsRebuildPreview: ['t'],
+  saveSphereAiEmbeddingsRebuild: ['t', { confirmToken: 'a'.repeat(43) }],
+  saveSphereAiEmbeddingModel: ['t'],
+  saveSphereAiEmbeddingModelInstall: ['t'],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

@@ -2,8 +2,8 @@
 // to build/vendor/sqlite-vec/vec0.dll. The release archive is verified against a pinned SHA-256 (the value in the
 // release's own checksums.txt, recorded trust-on-first-download like WinSW), the extracted vec0.dll against a second
 // pin, and a changed hash fails the step instead of being accepted. The Hub verifies vec0.dll against the same pin
-// again before it ever calls loadExtension. Only the Windows x64 library is fetched: the Alpine (musl) Docker image has
-// no sqlite-vec build and reports "vector unavailable".
+// again before it ever calls loadExtension. Only the Windows x64 library is fetched here: the glibc Docker image (node:24-slim, since
+// Milestone 1028) installs the pinned sqlite-vec-linux-x64 vec0.so itself (see apps/hub/Dockerfile); musl has no build.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

@@ -7,6 +7,12 @@ import { openHubDb } from '../db/open-hub-db.js';
 import { drainAuditOutboxAtStart } from '../savesphere-db/audit-outbox.js';
 import { createContextAudit, createHubAi } from '../savesphere/ai/index.js';
 import { createAiPipeline, createAiTriggers } from '../savesphere/ai/pipeline/index.js';
+import { createEmbeddingsService, createVectorStore } from '../savesphere/ai/vectors/index.js';
+import { EMBEDDING_MODEL_META } from '../savesphere/ai/embeddings/embed-constants.js';
+import { createEmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
+import { createEmbedRunner } from '../savesphere/ai/embeddings/embed-runner.js';
+import { createModelAssets } from '../savesphere/ai/embeddings/model-assets.js';
+import { locateOrtRoot } from '../savesphere/ai/embeddings/ort-session.js';
 import { createHubSaveSphere } from '../savesphere/docs/wire.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
@@ -424,6 +430,21 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   const aiPipeline = saveSphere && saveSphereAi && queueRuntime
     ? createAiPipeline({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, audit: createContextAudit(saveSphere.notes.ctx), enqueue: (input) => queueRuntime.enqueue(input), cancelQueued: (kinds, options) => queueRuntime.cancelQueued(kinds, options), blobs: queueRuntime.blobs })
     : undefined;
+  // 32-SS5 (Milestone 1028): the vector component. `data/vectors.db` is its own derived file, opened only by the store and created only when the pinned sqlite-vec library loads AND an embedding model is set (the
+  // embedding worker sets it); a Hub without the library never creates one. The store is closed with the queue at shutdown.
+  const vectorStore = saveSphere ? createVectorStore({ file: paths.vectorsDbPath, now: saveSphere.notes.ctx.now }) : undefined;
+  const embeddings = saveSphere && aiPipeline && vectorStore ? createEmbeddingsService({ ctx: saveSphere.notes.ctx, store: vectorStore, pipeline: aiPipeline, expectedModel: () => EMBEDDING_MODEL_META }) : undefined;
+  // The local embedding engine (Milestone 1028): the opt-in, hash-pinned model in `data/models/embeddings`, the ONNX runtime from the `ort-native/` side folder (or `node_modules`), embedding in the pool's 384 MB `embed.passages`
+  // child. The real `ai.embed` processor is registered only when the model, the runtime and the vector library are all there; until then `ai.embed` stays the fail-closed stub (`engine: missing`).
+  const ortRoot = locateOrtRoot();
+  const embedAssets = createModelAssets({ dir: paths.embeddingModelsDir });
+  const embedEngine = saveSphere && aiPipeline && vectorStore && embeddings && queueRuntime
+    ? createEmbedEngine({
+      ctx: saveSphere.notes.ctx, pipeline: aiPipeline, store: vectorStore, service: embeddings, assets: embedAssets, runtimePresent: ortRoot !== undefined,
+      embedder: createEmbedRunner({ workers: queueRuntime.workers, workDir: path.join(paths.workersDir, 'embed'), modelPaths: () => embedAssets.paths(), ortRoot }),
+    })
+    : undefined;
+  await embedEngine?.refresh().catch(() => false);
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
@@ -476,6 +497,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(queueRuntime ? { uploads: { service: queueRuntime.uploads } } : {}),
     ...(saveSphereAi ? { saveSphereAi: { ai: saveSphereAi } } : {}),
     ...(aiPipeline ? { saveSphereAiPipeline: { pipeline: aiPipeline } } : {}),
+    ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },
     tunnel: { status: () => tunnelRuntime.status(), facts: (candidate) => tunnelRuntime.facts(candidate) },
@@ -502,6 +524,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   } catch (error) {
     process.stderr.write(`The Hub could not listen on ${bindAddress(config)}:${config.port}: ${(error as Error).message}\n`);
     await queueRuntime?.stop();
+    vectorStore?.close();
     hub.close();
     logStream.close();
     return EXIT_FAILURE;
@@ -550,6 +573,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     process.stderr.write(`The admin endpoint could not start: ${(error as Error).message}\n`);
     await server.close();
     await queueRuntime?.stop();
+    vectorStore?.close();
     hub.close();
     logStream.close();
     return EXIT_FAILURE;
@@ -653,6 +677,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         power.stop();
         addressWatch.stop();
         try { await queueRuntime?.stop(); } catch { /* best effort */ }
+        vectorStore?.close();
         try { await admin.close(); } catch { /* best effort */ }
         try { await server.close(); } catch { code = EXIT_FAILURE; }
         try { hub.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* best effort */ }

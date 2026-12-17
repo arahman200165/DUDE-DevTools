@@ -10,6 +10,15 @@ import type { FetchLike } from '@dude-devtools/savesphere-ai';
  */
 export const AI_EGRESS_ALLOWLIST: readonly string[] = ['api.anthropic.com:443'];
 
+/**
+ * The ONE-SHOT hosts of the embedding model download (32-SS5, Milestone 1028; PD-255): the Hugging Face model repository and the CDN hosts its `resolve` URLs redirect to. This list is NOT part of `AI_EGRESS_ALLOWLIST`
+ * and `createAllowlistedFetch` never consults it: it is read only by `embeddings/model-assets.ts`, whose download fetch exists only for the duration of an owner-confirmed install (step-up), reaches the two pinned URLs
+ * and their redirects, and verifies the SHA-256 of every byte. A passage, a key or any other request can never use it. Exact hostnames on 443, https only.
+ */
+export const AI_MODEL_DOWNLOAD_HOSTS: readonly string[] = [
+  'huggingface.co', 'cdn-lfs.huggingface.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co', 'transfer.xethub.hf.co',
+];
+
 export type AiEgressFailure = 'not-https' | 'host-not-allowed' | 'redirect-refused' | 'too-large' | 'network';
 
 export class AiEgressError extends Error {

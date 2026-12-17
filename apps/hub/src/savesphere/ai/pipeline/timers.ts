@@ -9,13 +9,14 @@ export const AI_MAINTENANCE_INITIAL_DELAY_MS = 5 * 60_000;
  * real work). A tick that throws reports through `onError` and the next one runs as scheduled; a tick never overlaps another. Returns the stop function. It is deliberately NOT a registered Hub job id (the job
  * registry's list is closed and shared with the web and the desktop): the Processing panel shows its progress.
  */
-export function startAiMaintenance(pipeline: Pick<AiPipeline, 'backfillTick' | 'sweep'>, options: { intervalMs?: number; initialDelayMs?: number; onError?: (error: unknown) => void } = {}): () => void {
+export function startAiMaintenance(pipeline: Pick<AiPipeline, 'backfillTick' | 'sweep'>, options: { intervalMs?: number; initialDelayMs?: number; onError?: (error: unknown) => void; /** More cheap, bounded upkeep to run on every tick before the sweep (the vector store's orphan sweep, Milestone 1028). */ extra?: () => void } = {}): () => void {
   let running = false;
   const tick = (): void => {
     if (running) return;
     running = true;
     void (async (): Promise<void> => {
       try {
+        try { options.extra?.(); } catch (error) { options.onError?.(error); }
         pipeline.sweep();
         await pipeline.backfillTick();
       } catch (error) {

@@ -25,6 +25,8 @@ export const SQLITE_VEC_DLL = 'vec0.dll';
 export const RECOGNIZER_EXE = 'dude-recognizer.exe';
 /** The directory staged beside the Hub that holds `node_modules/@napi-rs/canvas` and its platform addon, the PDF page renderer's native canvas (32-SS4, Milestone 986); the render worker loads it from there (the same name as `PDF_CANVAS_DIR` in savesphere/recognition/pdf-page-renderer.ts). Optional in a source directory, so an older stage still installs. */
 export const PDF_CANVAS_DIR = 'pdf-canvas';
+/** The directory staged beside the Hub that holds `node_modules/onnxruntime-node` and `onnxruntime-common` (the embedding engine's native runtime, 32-SS5, Milestone 1028); the embed worker loads it from there (the same name as `ORT_NATIVE_DIR` in savesphere/ai/embeddings). */
+export const ORT_NATIVE_DIR = 'ort-native';
 
 export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;

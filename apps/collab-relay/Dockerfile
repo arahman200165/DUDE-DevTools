@@ -29,6 +29,7 @@ COPY packages/hub-backup/package.json ./packages/hub-backup/package.json
 COPY packages/persistence/package.json ./packages/persistence/package.json
 COPY packages/sample-data/package.json ./packages/sample-data/package.json
 COPY packages/savesphere/package.json ./packages/savesphere/package.json
+COPY packages/savesphere-ai/package.json ./packages/savesphere-ai/package.json
 COPY packages/savesphere-canvas/package.json ./packages/savesphere-canvas/package.json
 COPY packages/savesphere-doc/package.json ./packages/savesphere-doc/package.json
 COPY packages/savesphere-editor/package.json ./packages/savesphere-editor/package.json

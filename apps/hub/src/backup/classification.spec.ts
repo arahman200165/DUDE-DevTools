@@ -6,7 +6,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { hubPaths } from '../config/data-dir.js';
 import { openHubDb } from '../db/open-hub-db.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
-import { HUB_KEPT_TABLES, SAVESPHERE_FTS_TABLES, SAVESPHERE_FTS_TABLE_NAMES, SAVESPHERE_KEPT_TABLES, SAVESPHERE_SCRUBBED_TABLES, SCRUBBED_TABLES } from './snapshot.js';
+import { HUB_KEPT_TABLES, SAVESPHERE_FTS_TABLES, HUB_DERIVED_DATA_FILES, SAVESPHERE_FTS_TABLE_NAMES, SAVESPHERE_KEPT_TABLES, SAVESPHERE_SCRUBBED_TABLES, SCRUBBED_TABLES } from './snapshot.js';
 
 const tablesOf = (db: Db): string[] =>
   (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
@@ -41,6 +41,12 @@ describe('backup scrub classification covers every table of both databases', () 
       expect(new Set(all).size).toBe(all.length);
       expect(all.filter((name) => !actual.includes(name))).toEqual([]);
     }
+  });
+
+  it('keeps vectors out of both databases: they are derived, live in the separate vectors.db and are never in a backup, a copy, an export or a replica (32-SS5, Milestone 1028, PD-255)', () => {
+    expect(HUB_DERIVED_DATA_FILES).toEqual(['vectors.db']);
+    expect(path.basename(root.vectorsDbPath)).toBe(HUB_DERIVED_DATA_FILES[0]);
+    for (const table of [...hubTables, ...saveSphereTables]) expect(table).not.toMatch(/vec|embedding|vector/i);
   });
 
   it('treats the audit outbox as transient (scrubbed)', () => {

@@ -128,6 +128,8 @@ export function fixture(initial: Partial<Pick<FakeSystem, 'state' | 'elevated' |
   writeFileSync(path.join(sourceDir, 'dude-recognizer.exe'), 'ink-recognizer-helper');
   mkdirSync(path.join(sourceDir, 'pdf-canvas', 'node_modules', '@napi-rs', 'canvas'), { recursive: true });
   writeFileSync(path.join(sourceDir, 'pdf-canvas', 'node_modules', '@napi-rs', 'canvas', 'package.json'), '{"name":"@napi-rs/canvas"}');
+  mkdirSync(path.join(sourceDir, 'ort-native', 'node_modules', 'onnxruntime-node'), { recursive: true });
+  writeFileSync(path.join(sourceDir, 'ort-native', 'node_modules', 'onnxruntime-node', 'package.json'), '{"name":"onnxruntime-node"}');
   writeFileSync(path.join(sourceDir, 'service', 'web', 'index.html'), '<html></html>');
   const system = fakeSystem(initial);
   const out: string[] = [];

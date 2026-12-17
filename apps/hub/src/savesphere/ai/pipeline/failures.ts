@@ -4,7 +4,7 @@ import { PermanentJobError } from '../../../queue/job-error.js';
 import { isAiPipelineCode, pipelineMessage } from './job-kinds.js';
 import type { AiPipelineCode } from './job-kinds.js';
 
-const sentenceOf = (code: AiPipelineCode): string => (code === 'engine-missing' || code === 'not-found' || code === 'malformed-job' ? pipelineMessage(code) : new AiError(code as AiErrorCode).message);
+const sentenceOf = (code: AiPipelineCode): string => (code === 'engine-missing' || code === 'not-found' || code === 'malformed-job' || code === 'model-not-installed' ? pipelineMessage(code) : new AiError(code as AiErrorCode).message);
 
 /** The message every pipeline failure carries: the closed code, a colon and the code's fixed sentence. `lastErrorCode` reads the code back out of the queue's `last_error`. */
 export const failureMessage = (code: AiPipelineCode): string => `${code}: ${sentenceOf(code)}`;

@@ -1,3 +1,5 @@
+import { EMBED_WORKER_KIND } from '../savesphere/ai/embeddings/embed-constants.js';
+import { embedWorker } from '../savesphere/ai/embeddings/embed-worker.js';
 import { OCR_WORKER_KIND, ocrWorker } from '../savesphere/recognition/ocr-worker.js';
 import { INK_RECOVERY_WORKER_KIND, inkRecoveryWorker } from '../savesphere/recognition/samsung/ink-recovery-worker.js';
 import { PDF_RENDER_WORKER_KIND, pdfRenderWorker } from '../savesphere/recognition/pdf-render-worker.js';
@@ -48,6 +50,10 @@ import type { WorkerJobImplementations } from './job-worker-host.js';
  * 32-SS5 (Milestone 1019): `srs.apkg-import`, the staging and parse of ONE Anki `.apkg`/`.colpkg` (the central-directory pre-check, bounded zip and zstd extraction, a read-only authorized `node:sqlite` open and the portable mapping layer;
  * `savesphere/srs/anki/apkg-worker.ts`). Not a queue kind either: the Anki import run runs in the Hub (it needs the database and the blob store) and hands the package to this implementation through the worker pool, with
  * `APKG_WORKER_MEMORY_MB` of heap and a wall-clock kill.
+ *
+ * 32-SS5 (Milestone 1028): `embed.passages`, the local embedding engine: up to 48 passages tokenized, windowed at 400 to 510 tokens and embedded at batch size 1 by `onnxruntime-node` (loaded in the child from the `ort-native/` side folder or `node_modules`;
+ * the model is passed BY FILE PATH; 2 to 4 threads), the vectors written to a file. The 384 MB worker class (`EMBED_WORKER_MEMORY_MB`), one embed child at a time (`savesphere/ai/embeddings/embed-runner.ts`). Not a queue kind: the `ai.embed` job runs in the Hub
+ * (it needs the database and the vector store) and hands the passage texts to this implementation through the worker pool.
  */
 export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [READABLE_WORKER_KIND]: readableExtractWorker,
@@ -60,4 +66,5 @@ export const PRODUCTION_WORKER_JOB_HANDLERS: WorkerJobImplementations = {
   [PDF_RENDER_WORKER_KIND]: pdfRenderWorker,
   [INK_RECOVERY_WORKER_KIND]: inkRecoveryWorker,
   [APKG_WORKER_KIND]: apkgImportWorker,
+  [EMBED_WORKER_KIND]: embedWorker,
 };

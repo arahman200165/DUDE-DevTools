@@ -8,8 +8,8 @@
 //   npm run hub:compile && npm run hub:sea
 //   npm run check:hub-capabilities [-- --bundle] [-- --require-vector]
 //
-// FTS5 and the worker re-spawn must pass. sqlite-vec is optional: its absence (no vec0.dll, a non-Windows host, the
-// Alpine image) is reported as "unavailable" and passes, unless --require-vector is given. For the executable run the
+// FTS5 and the worker re-spawn must pass. sqlite-vec is optional: its absence (no vec0.dll, a host with no pinned library, an
+// image without vec0.so) is reported as "unavailable" and passes, unless --require-vector is given. For the executable run the
 // vendored vec0.dll is copied beside the exe (what `hub:stage` will do), because the Hub only loads a library it finds
 // there and verifies against its pinned hash.
 import { spawnSync } from 'node:child_process';

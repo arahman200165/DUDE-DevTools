@@ -266,7 +266,8 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
             if (provider === undefined) throw new SaveSphereError('not-found', 'That AI provider does not exist.');
             if (entry.model !== undefined && !provider.models.includes(entry.model)) throw invalid('The provider does not list that model.');
           }
-          if (entry.enabled && entry.providerId === undefined) throw invalid('Choose a provider before turning a task on.');
+          // Embeddings may be on with NO provider: that is the Hub's own local model (Milestone 1028), which makes no provider call; every other task needs one.
+          if (entry.enabled && entry.providerId === undefined && task !== 'embeddings') throw invalid('Choose a provider before turning a task on.');
           if (entry.enabled !== before.enabled) {
             const provider = next.providers.find((p) => p.id === entry.providerId);
             events.push({ event: entry.enabled ? 'savesphere.ai-task-enabled' : 'savesphere.ai-task-disabled', task, providerId: entry.providerId ?? before.providerId ?? 'none', egress: provider === undefined ? 'local' : egressOfKind(provider.kind) });

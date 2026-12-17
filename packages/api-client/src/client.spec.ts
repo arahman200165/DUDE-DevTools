@@ -625,6 +625,43 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the embeddings routes (Milestone 1028)', () => {
+    it('builds the status, drift-check, rebuild preview and rebuild routes', async () => {
+      const seen: HubRequest[] = [];
+      const status = { available: false, unavailableCode: 'library-missing', initialized: false, model: null, quantization: 'int8', quantizationSetting: 'int8', vectors: 0, vectorItems: 0, passages: 0, drift: null, engine: 'missing', backfill: null, queuedJobs: 0, rebuiltAt: null };
+      const drift = { checkedAt: 't', comparable: false, items: 0, passages: 0, vectors: 0, missing: 0, stale: 0, orphaned: 0, itemsToEmbed: 0, modelMismatch: false };
+      const preview = { confirmToken: 'q'.repeat(43), expiresAt: 't', consequenceClass: ['database-write'], summary: { action: 'savesphere.embeddings-rebuild', vectors: 0, vectorItems: 0, passages: 0, modelId: null, engine: 'missing' } };
+      const bodies: unknown[] = [status, drift, drift, preview, { discardedVectors: 0, passages: 0, engine: 'missing', queued: 0 }];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereAiEmbeddings('t');
+      await client.saveSphereAiEmbeddingsDriftCheck('t');
+      await client.saveSphereAiEmbeddingsDriftCheck('t', { repair: true });
+      await client.saveSphereAiEmbeddingsRebuildPreview('t');
+      await client.saveSphereAiEmbeddingsRebuild('t', { confirmToken: 'q'.repeat(43) });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/ai/embeddings'],
+        ['POST', '/api/v1/savesphere/ai/embeddings/drift-check'],
+        ['POST', '/api/v1/savesphere/ai/embeddings/drift-check'],
+        ['POST', '/api/v1/savesphere/ai/embeddings/rebuild/preview'],
+        ['POST', '/api/v1/savesphere/ai/embeddings/rebuild'],
+      ]);
+      expect(seen[2]).toMatchObject({ body: { repair: true } });
+      expect(seen[4]).toMatchObject({ body: { confirmToken: 'q'.repeat(43) } });
+    });
+  });
+
+  describe('the embedding model routes (Milestone 1028)', () => {
+    it('builds the model status and the install (a POST with no body)', async () => {
+      const seen: HubRequest[] = [];
+      const model = { state: 'not-installed', modelId: 'bge-small-en-v1.5-onnx-int8-6c9c6101', totalBytes: 34725822, files: [{ name: 'model_quantized.onnx', present: false, verified: false, bytes: 0 }], lastError: null, runtime: 'present', vectors: 'available', engine: 'missing', notice: 'n' };
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: model } as HubResponse; } } as never, opts);
+      await client.saveSphereAiEmbeddingModel('t');
+      await client.saveSphereAiEmbeddingModelInstall('t');
+      expect(seen.map((r) => [r.method, r.path])).toEqual([['GET', '/api/v1/savesphere/ai/embeddings/model'], ['POST', '/api/v1/savesphere/ai/embeddings/model/install']]);
+    });
+  });
+
   describe('the AI processing routes (Milestone 1027)', () => {
     it('builds the status, pause, resume, cancel and derived-data routes', async () => {
       const seen: HubRequest[] = [];

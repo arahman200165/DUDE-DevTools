@@ -54,6 +54,9 @@ import type { HubAi } from '../savesphere/ai/index.js';
 import { registerSaveSphereSrsRoutes } from './routes/savesphere-srs.js';
 import { registerSaveSphereAiRoutes } from './routes/savesphere-ai.js';
 import { registerSaveSphereAiProcessingRoutes } from './routes/savesphere-ai-processing.js';
+import { registerSaveSphereAiEmbeddingsRoutes } from './routes/savesphere-ai-embeddings.js';
+import type { EmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
+import type { EmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
 import { startAiMaintenance } from '../savesphere/ai/pipeline/timers.js';
 import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
@@ -296,6 +299,10 @@ export interface CreateHubServerOptions {
    */
   saveSphereAiPipeline?: { pipeline: AiPipeline; maintenance?: false };
   /**
+   * The embeddings service (32-SS5, Milestone 1028): the status, drift-check and rebuild routes over the vector component (`data/vectors.db`). The routes are always registered; they answer 409 `unavailable` without it.
+   */
+  saveSphereEmbeddings?: { service: EmbeddingsService; /** The local model's install and status (Milestone 1028). */ engine?: EmbedEngine };
+  /**
    * The SaveSphere verified import service (32-SS2, Milestone 886, PD-178, PD-179): `run` supplies the one built on the same notes services, document store, vault and blob store.
    * The `/api/v1/savesphere/import` owner routes are always registered; they answer 409 `unavailable` without it.
    */
@@ -504,6 +511,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // 32-SS5 (Milestone 1018, PD-250): flashcards (previewed and confirmed Make flashcards, decks, the daily queue, rating and its undo, previewed and confirmed Reset scheduling, the daily limits). Owner credential only, no step-up.
   registerSaveSphereSrsRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, confirmations, now, blobs: () => options.saveSphereNotes?.blobs, ...(options.saveSphereDecksExport === undefined ? {} : { decksExportDir: options.saveSphereDecksExport.dir }) });
   registerSaveSphereAiProcessingRoutes(app, { requireOwner: authOptions.requireOwner, pipeline: () => options.saveSphereAiPipeline?.pipeline });
+  registerSaveSphereAiEmbeddingsRoutes(app, { requireOwner: authOptions.requireOwner, embeddings: () => options.saveSphereEmbeddings?.service, engine: () => options.saveSphereEmbeddings?.engine, now, confirmations });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;
@@ -540,7 +548,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     const { pipeline } = options.saveSphereAiPipeline;
     pipeline.bindNotifier((input) => { producers.notify(input); });
     if (options.saveSphereAiPipeline.maintenance !== false) {
-      const stopAi = startAiMaintenance(pipeline);
+      const stopAi = startAiMaintenance(pipeline, { extra: () => { options.saveSphereEmbeddings?.service.sweepOrphans(); } });
       app.addHook('onClose', async () => { stopAi(); });
     }
   }
