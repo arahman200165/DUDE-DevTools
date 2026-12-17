@@ -122,6 +122,11 @@ export interface RecognitionArtifacts {
    * removed instead) or when there is no marker.
    */
   settleUnreadable(input: { itemId: string; sourceSha256: string; expectedPages: readonly number[] }): 'marked' | 'removed' | 'not-settled' | 'no-marker' | 'gone';
+  /**
+   * The owner's cloud recognition of one PDF page supersedes the text another processor read for that same page (Milestone 1031; the owner asked for it, as for the re-run): the OTHER artifacts' row for `page` of the source
+   * and its `ocr` passages go, in one transaction, so a search never finds two readings of one page. The artifacts and their other pages stay. Returns how many page rows went.
+   */
+  retirePageOf(input: { itemId: string; sourceSha256: string; page: number; keepArtifactId: string }): number;
 }
 
 /** The whole of a stored result file (bounded by the blob ceiling). */
@@ -367,5 +372,21 @@ export function createRecognitionArtifacts(ctx: SaveSphereContext, deps: { blobs
     });
   }
 
-  return { record, recordPage, recordFailure, settleUnreadable };
+  function retirePageOf(input: { itemId: string; sourceSha256: string; page: number; keepArtifactId: string }): number {
+    refuseVault(input.itemId);
+    return commit(ctx, () => {
+      if (!itemLive(input.itemId)) return 0;
+      const others = db.prepare(
+        `SELECT a.id AS id FROM derived_artifacts a JOIN recognition_pages p ON p.artifact_id = a.id AND p.page = ?
+          WHERE a.item_id = ? AND a.source_sha256 = ? AND a.kind = 'recognized-text' AND a.state = 'ok' AND a.id <> ?`,
+      ).all(input.page, input.itemId, input.sourceSha256, input.keepArtifactId) as unknown as Array<{ id: string }>;
+      for (const other of others) {
+        replaceOcrPagePassages(db, input.itemId, other.id, input.page, []);
+        db.prepare('DELETE FROM recognition_pages WHERE artifact_id = ? AND page = ?').run(other.id, input.page);
+      }
+      return others.length;
+    });
+  }
+
+  return { record, recordPage, recordFailure, settleUnreadable, retirePageOf };
 }

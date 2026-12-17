@@ -60,7 +60,7 @@ export function writeRecognitionSettings(ctx: SaveSphereContext, input: unknown,
   }
   if ('cloudProvider' in body) {
     const value = decodeRecognitionCloudProvider(body['cloudProvider']);
-    if (value !== body['cloudProvider']) throw new SaveSphereError('invalid', 'No cloud provider is available: the only choice is none.');
+    if (value !== body['cloudProvider']) throw new SaveSphereError('invalid', 'The cloud provider is none or broker (the AI broker\'s cloud recognition task).');
     next.cloudProvider = value;
     changed['cloudProvider'] = value;
   }

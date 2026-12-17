@@ -17,13 +17,13 @@ function fakeProvider(calls: number[]): CloudRecognitionProvider {
   return { id: 'fake-cloud', kinds: ['vision-ocr'], disclosure: 'Fake disclosure.', recognize: async () => { calls.push(1); return { page: 0, text: 'cloud text', confidence: 0.9, regions: [] }; } };
 }
 
-describe('the cloud-provider slot is built empty (Milestone 983, PD-229)', () => {
+describe('the cloud-provider slot with no adapter (built empty in Milestone 983, PD-229; the broker adapter is registered by the Hub wiring, Milestone 1031)', () => {
   it('has no adapter: unavailable, the fixed "none" disclosure, and every request refused with no-provider', async () => {
     const h = start();
     expect(h.framework.cloud.available()).toBe(false);
     expect(h.framework.cloud.providers()).toEqual([]);
     expect(h.framework.cloud.disclosure()).toBe(SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE);
-    expect(h.framework.cloud.disclosure()).toContain('Cloud provider: none');
+    expect(h.framework.cloud.disclosure()).toContain('Cloud text recognition is off');
     const { itemId } = await h.file(new Uint8Array([1, 2, 3]));
     await expect(h.framework.cloud.recognize(itemId, 'anything', request, abort())).rejects.toMatchObject({ name: 'CloudRefusedError', code: 'no-provider' });
   });
@@ -101,7 +101,7 @@ describe('the cloud-provider slot is built empty (Milestone 983, PD-229)', () =>
   it('the cloud provider setting reads none and the framework reports the slot as unavailable', async () => {
     const h = start();
     const status = await h.framework.status();
-    expect(status.cloud).toEqual({ provider: 'none', available: false, disclosure: SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE });
+    expect(status.cloud).toEqual({ provider: 'none', available: false, disclosure: SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE, providerLabel: null, pagesThisMonth: 0 });
     expect(status.settings.cloudProvider).toBe('none');
   });
 });

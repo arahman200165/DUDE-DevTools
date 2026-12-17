@@ -9,6 +9,7 @@ import type {
   SaveSphereRecognitionStatus, SaveSphereRecognitionSettings, SaveSphereRecognitionSettingsUpdate, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionRerunResponse,
   SaveSphereAiProcessingStatus, SaveSphereAiPauseResponse, SaveSphereAiCancelResponse, SaveSphereAiJobKind, SaveSphereItemDerivedResponse,
   SaveSphereTranscriptionStatus, SaveSphereTranscriptionModelName, SaveSphereTranscribeResponse, SaveSphereItemTranscripts,
+  SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudResponse, SaveSphereAiUsageResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -253,6 +254,13 @@ export interface HubAdminPort {
   setTranscriptionModel?(model: SaveSphereTranscriptionModelName): Promise<SaveSphereTranscriptionStatus>;
   getItemTranscripts?(itemId: string): Promise<SaveSphereItemTranscripts>;
   transcribeItem?(itemId: string, attachmentId?: string): Promise<SaveSphereTranscribeResponse>;
+  /**
+   * Cloud text recognition (32-SS5, Milestone 1031), Hub-served web build only, owner-session calls, no step-up. `recognizeItemCloud` with `dryRun` counts the pages that would leave and queues nothing; without it queues them
+   * (it never sends from the request: the jobs run later, each through the AI broker); `setItemNeverCloud` sets the per-item "never send to cloud" flag; `getAiUsage` is this month's spend per task.
+   */
+  recognizeItemCloud?(itemId: string, body?: SaveSphereRecognizeCloudRequest): Promise<SaveSphereRecognizeCloudResponse>;
+  setItemNeverCloud?(itemId: string, value: boolean): Promise<SaveSphereNeverCloudResponse>;
+  getAiUsage?(): Promise<SaveSphereAiUsageResponse>;
 
   /**
    * SaveSphere mail (32-SS3, Milestone 907 part B; PD-192), Hub-served web build only, owner-session calls. `setMailAllowlist` REPLACES the sender allowlist and needs step-up; `getMailSettings` is the counters

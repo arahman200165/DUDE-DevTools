@@ -5,7 +5,7 @@ import { HubAdminError } from '../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { describeHubError } from '../../hub/hub-utils';
 import {
-  UNAVAILABLE_MESSAGE, backfillSummary, modelStateLabel, refusalLabel, formatBytes, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel,
+  UNAVAILABLE_MESSAGE, backfillSummary, modelStateLabel, refusalLabel, formatBytes, errorMessage, cloudRefusalLabel, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel,
 } from './ai-processing-labels';
 
 /** How often the page reads the status again while it is on screen. */
@@ -61,6 +61,9 @@ export const AI_PROCESSING_REFRESH_MS = 15_000;
                   <p class="font-mono text-ui-xs text-text-muted" data-testid="ai-processing-counts">{{ k.queued }} queued, {{ k.running }} running, {{ k.failed }} failed</p>
                   @if (k.lastError; as last) {
                     <p class="text-ui-xs text-text-muted" data-testid="ai-processing-last-error">Last error: {{ message(last.code) }} <span class="font-mono">({{ when(last.at) }})</span></p>
+                  }
+                  @if (k.refused; as refused) {
+                    <p class="text-ui-xs text-text-muted" data-testid="ai-processing-refused">Cloud recognition refused: {{ refused.code }}. {{ cloudRefusal(refused.code) }} ({{ refused.count }} {{ refused.count === 1 ? 'page' : 'pages' }}, last {{ when(refused.at) }})</p>
                   }
                   @if (backfill(k); as line) { <p class="text-ui-xs text-text-muted" data-testid="ai-processing-backfill">Backfill {{ line }}</p> }
                   @if (k.queued > 0) {
@@ -166,6 +169,7 @@ export class SaveSphereAiProcessingPage {
   protected readonly label = kindLabel;
   protected readonly stateLabel = taskStateLabel;
   protected readonly message = errorMessage;
+  protected readonly cloudRefusal = cloudRefusalLabel;
   protected readonly when = formatWhen;
   protected readonly backfill = (k: SaveSphereAiProcessingStatus['kinds'][number]): string => backfillSummary(k.backfill);
   protected readonly processor = (k: SaveSphereAiProcessingStatus['kinds'][number]): string => processorLabel(k.processor, k.engine);

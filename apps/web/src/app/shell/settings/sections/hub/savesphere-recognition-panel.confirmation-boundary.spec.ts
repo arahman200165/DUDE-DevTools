@@ -13,7 +13,7 @@ const status = {
   engines: [{ id: 'ocr.tesseract', family: 'ocr' as const, label: 'Tesseract', state: 'ready' as const, version: '7.0.0', active: true, reason: 'In use.' }],
   active: { ocr: 'ocr.tesseract', ink: null }, activeReason: { ocr: 'default', ink: 'none' },
   settings: { language: 'en' as const, confidenceThreshold: 0.6, cloudProvider: 'none' as const, cloudMonthlyPageCap: 0 },
-  cloud: { provider: 'none' as const, available: false, disclosure: 'Cloud provider: none.' }, awaitingItems: 0,
+  cloud: { provider: 'none' as const, available: false, disclosure: 'Cloud provider: none.', providerLabel: null, pagesThisMonth: 0 }, awaitingItems: 0,
 };
 
 async function setup() {

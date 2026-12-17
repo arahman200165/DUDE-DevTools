@@ -5,13 +5,18 @@ import type { PageRecognition } from './processors.js';
 import { isVaultItem } from './vault-guard.js';
 
 /**
- * The cloud-provider slot, built EMPTY (32-SS4, Milestone 983; PD-229, PD-135, PD-138). The interface for a `vision/OCR` and a `handwriting` provider exists, with every hook a future adapter needs, so that adapter
- * cannot forget one: the per-item "never send to cloud" flag, the vault always excluded, a monthly page cap and the disclosure text. **No adapter is registered or built in 32-SS4** (the first one arrives with the
- * 32-SS5 AI-provider work), so `CloudSlot.available()` is false, `recognize` always refuses with `no-provider`, and nothing leaves the Hub.
+ * The cloud-provider slot (32-SS4, Milestone 983 built it EMPTY; 32-SS5, Milestone 1031 fills it: PD-229, PD-135, PD-138, PD-252). The interface for a `vision/OCR` and a `handwriting` provider has every hook an adapter needs, so
+ * that adapter cannot forget one: the per-item "never send to cloud" flag, the vault always excluded, a monthly page cap and the disclosure text. The one adapter is the AI broker (`ai/recognition/broker-cloud-recognition.ts`,
+ * id `broker`), registered by the Hub's wiring once the AI foundation exists; without it (or while the cloud-recognition task is off, or no cloud provider has a vision or handwriting model) `available()` is false, `recognize`
+ * refuses with `no-provider` and nothing leaves the Hub.
  *
  * `cloudEligible(db, itemId)` is the item-level guard and is what every caller asks first. It is ALWAYS false for a vault item (by its id and its type, `vault-guard.ts`), for an item flagged "never send to cloud"
  * (`recognition_item_flags`, migration 0027), and for an item that does not exist or is in the trash. It says nothing about the provider or the cap: those are the slot's, in the order a refusal is reported
- * (`no-provider`, `vault`, `never-cloud`, `page-cap`).
+ * (`no-provider`, `vault`, `unsupported-kind`, `never-cloud`, `page-cap`). The slot's checks come FIRST; the broker then applies its own (task enablement, vault, never-cloud, the spend cap, the disclosure record and the ledger), so
+ * both caps hold and whichever refuses first wins. `spend-cap` is the broker's refusal, the sixth closed code.
+ *
+ * **The page counter.** A page is counted BEFORE it leaves, so a failed or aborted call can never be retried past the cap; a page the provider refuses before anything was sent (`CloudRefusedError`, or
+ * `refusedBeforeSend`: the broker's pre-send refusals) is un-counted, so a refused page never uses the month's allowance.
  */
 
 export const CLOUD_RECOGNITION_KINDS = ['vision-ocr', 'handwriting'] as const;
@@ -26,18 +31,36 @@ export interface CloudRecognitionRequest {
   page: number;
 }
 
+/** What the slot tells a provider about the call (never content): the item the page belongs to, for the broker's guards, ledger counts and disclosure record. */
+export interface CloudRecognitionContext {
+  itemId: string;
+}
+
+/** A page result with who read it, so the artifact's provenance names the provider and model that did (`cloud.anthropic`, the model id). */
+export interface CloudPageRecognition extends PageRecognition {
+  cloud?: { provider: string; model: string };
+}
+
 /**
- * What a cloud adapter implements. `disclosure` is shown to the owner before the provider is chosen and says plainly what leaves the Hub. Nothing implements this in 32-SS4.
+ * What a cloud adapter implements. `disclosure` is shown to the owner before the provider is chosen and says plainly what leaves the Hub. The AI broker is the one adapter (`ai/recognition/broker-cloud-recognition.ts`).
  */
 export interface CloudRecognitionProvider {
   /** Stable adapter id, the value of the `cloudProvider` setting. */
   readonly id: string;
+  /** The kinds the adapter can read now (a getter may follow the owner's AI settings). */
   readonly kinds: readonly CloudRecognitionKind[];
   readonly disclosure: string;
-  recognize(request: CloudRecognitionRequest, signal: AbortSignal): Promise<PageRecognition>;
+  /** Whether it can send a page now (its task is on, a cloud provider with a suitable model and key is chosen). Absent means always ready. */
+  ready?(): boolean;
+  /** The owner's label of the provider the pages would go to, or null. For the settings and the confirm dialog only. */
+  label?(): string | null;
+  recognize(request: CloudRecognitionRequest, signal: AbortSignal, context: CloudRecognitionContext): Promise<CloudPageRecognition>;
+  /** Whether `error` means the provider refused BEFORE sending anything (so the slot gives the page back to the month's allowance). Absent: only a `CloudRefusedError` does. */
+  refusedBeforeSend?(error: unknown): boolean;
 }
 
-export const CLOUD_REFUSALS = ['no-provider', 'vault', 'never-cloud', 'page-cap', 'unsupported-kind'] as const;
+/** The closed refusal vocabulary, in the order the slot reports them (`spend-cap` is the broker's and was added in Milestone 1031; the contract, the web labels and the specs hold the same list). */
+export const CLOUD_REFUSALS = ['no-provider', 'vault', 'never-cloud', 'page-cap', 'unsupported-kind', 'spend-cap'] as const;
 export type CloudRefusal = (typeof CLOUD_REFUSALS)[number];
 
 /** A refused cloud request: a closed code, never the content. */
@@ -88,20 +111,31 @@ export interface CloudSlotDeps {
   /** The owner's monthly page cap (`cloudMonthlyPageCap`); read on every request so a change applies at once. */
   pageCap(): number;
   now?: () => number;
-  /** Adapters. Empty in 32-SS4; a spec may pass a fake to prove the hooks. */
+  /** Adapters registered at construction; the Hub registers the broker's later (`register`), once the AI foundation exists. */
   providers?: readonly CloudRecognitionProvider[];
 }
 
 export interface CloudSlot {
-  /** Whether any adapter is registered. False in 32-SS4. */
+  /** Whether any adapter can send a page now. */
   available(): boolean;
   providers(): readonly CloudRecognitionProvider[];
-  /** The text the settings screen shows: the fixed slot disclosure, or, once an adapter exists, its own. */
+  /** Adds an adapter (or replaces the one with the same id). The Hub calls it once, with the broker's. */
+  register(provider: CloudRecognitionProvider): void;
+  /** The text the settings screen shows: the fixed slot disclosure, or the usable adapter's own. */
   disclosure(): string;
   /** Pages sent in the current calendar month (UTC). */
   pagesThisMonth(): number;
+  /** The owner's monthly page cap. */
+  pageCap(): number;
+  /** The label of the provider the pages would go to, or null when none is usable. */
+  providerLabel(providerId: string): string | null;
+  /**
+   * The slot's own gates for one page, in the order a refusal is reported, WITHOUT counting anything or calling a provider: `null` when the page may be tried, else the closed code. `recognize` runs the same function, and the job
+   * asks it before it reads or renders a single byte.
+   */
+  check(itemId: string, providerId: string, kind: CloudRecognitionKind): CloudRefusal | null;
   /** Sends one page to the named provider when every hook allows it; throws `CloudRefusedError` otherwise. */
-  recognize(itemId: string, providerId: string, request: CloudRecognitionRequest, signal: AbortSignal): Promise<PageRecognition>;
+  recognize(itemId: string, providerId: string, request: CloudRecognitionRequest, signal: AbortSignal): Promise<CloudPageRecognition>;
 }
 
 export function createCloudSlot(deps: CloudSlotDeps): CloudSlot {
@@ -109,6 +143,7 @@ export function createCloudSlot(deps: CloudSlotDeps): CloudSlot {
   const now = deps.now ?? Date.now;
   const providers = [...(deps.providers ?? [])];
   const monthOf = (): string => new Date(now()).toISOString().slice(0, 7);
+  const readyOf = (provider: CloudRecognitionProvider): boolean => { try { return provider.ready?.() ?? true; } catch { return false; } };
 
   function usage(): { month: string; pages: number } {
     const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(USAGE_KEY) as { value: string } | undefined;
@@ -121,27 +156,49 @@ export function createCloudSlot(deps: CloudSlotDeps): CloudSlot {
     return { month: monthOf(), pages: 0 };
   }
 
-  const countPage = (): void => {
-    const current = usage();
+  const writeUsage = (pages: number): void => {
     db.prepare('INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at')
-      .run(USAGE_KEY, JSON.stringify({ month: current.month, pages: current.pages + 1 }), new Date(now()).toISOString());
+      .run(USAGE_KEY, JSON.stringify({ month: monthOf(), pages }), new Date(now()).toISOString());
   };
+  const countPage = (): void => { writeUsage(usage().pages + 1); };
+  const uncountPage = (): void => { writeUsage(Math.max(0, usage().pages - 1)); };
+
+  function check(itemId: string, providerId: string, kind: CloudRecognitionKind): CloudRefusal | null {
+    const provider = providers.find((p) => p.id === providerId);
+    if (provider === undefined || !readyOf(provider)) return 'no-provider';
+    if (isVaultItem(db, itemId)) return 'vault';
+    if (!provider.kinds.includes(kind)) return 'unsupported-kind';
+    if (!cloudEligible(db, itemId)) return 'never-cloud';
+    if (usage().pages >= deps.pageCap()) return 'page-cap';
+    return null;
+  }
 
   return {
-    available: () => providers.length > 0,
+    available: () => providers.some(readyOf),
     providers: () => [...providers],
-    disclosure: () => (providers.length === 0 ? SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE : providers.map((p) => p.disclosure).join(' ')),
+    register(provider) {
+      const at = providers.findIndex((p) => p.id === provider.id);
+      if (at >= 0) providers[at] = provider;
+      else providers.push(provider);
+    },
+    disclosure: () => providers.find(readyOf)?.disclosure ?? SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE,
     pagesThisMonth: () => usage().pages,
+    pageCap: () => deps.pageCap(),
+    providerLabel: (providerId) => { try { return providers.find((p) => p.id === providerId && readyOf(p))?.label?.() ?? null; } catch { return null; } },
+    check,
     async recognize(itemId, providerId, request, signal) {
-      const provider = providers.find((p) => p.id === providerId);
-      if (provider === undefined) throw new CloudRefusedError('no-provider');
-      if (isVaultItem(db, itemId)) throw new CloudRefusedError('vault');
-      if (!provider.kinds.includes(request.kind)) throw new CloudRefusedError('unsupported-kind');
-      if (!cloudEligible(db, itemId)) throw new CloudRefusedError('never-cloud');
-      if (usage().pages >= deps.pageCap()) throw new CloudRefusedError('page-cap');
+      const refusal = check(itemId, providerId, request.kind);
+      if (refusal !== null) throw new CloudRefusedError(refusal);
+      const provider = providers.find((p) => p.id === providerId)!;
       // The page is counted before it leaves, so a failed or aborted call can never be retried past the cap.
       countPage();
-      return provider.recognize(request, signal);
+      try {
+        return await provider.recognize(request, signal, { itemId });
+      } catch (error) {
+        // A refusal before anything was sent is not a page sent: give the allowance back.
+        if (error instanceof CloudRefusedError || provider.refusedBeforeSend?.(error) === true) uncountPage();
+        throw error;
+      }
     },
   };
 }

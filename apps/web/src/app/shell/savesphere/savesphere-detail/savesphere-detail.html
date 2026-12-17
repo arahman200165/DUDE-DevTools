@@ -162,6 +162,15 @@
               }
             }
 
+            @if (hubWeb && item.trashedAt === null && hasReadablePages()) {
+              <!-- The cloud recognition panel (Milestone 1031): a lazy chunk, only for an item with an image or a PDF; it hides itself when no cloud provider is set up. -->
+              @defer (on immediate) {
+                <app-savesphere-cloud-recognition-panel [itemId]="item.id" />
+              } @error {
+                <p class="text-ui-xs text-error" role="alert">The cloud recognition section could not be loaded. Reload the page and try again.</p>
+              }
+            }
+
             @if (item.type === 'canvas') {
               <p class="text-ui-xs text-text-muted" data-testid="savesphere-history-canvas">Version history is for note text. A canvas keeps its current state on your Hub.</p>
             } @else if (store.historyAvailable) {

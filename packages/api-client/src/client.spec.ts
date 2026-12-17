@@ -672,6 +672,21 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the cloud recognition routes (Milestone 1031)', () => {
+    it('builds the per-item request (a POST, an empty body by default) and the never-cloud flag (a PUT with the value)', async () => {
+      const seen: HubRequest[] = [];
+      const plan = { dryRun: true, mode: 'vision-ocr', providerLabel: null, pages: 0, queued: 0, alreadyDone: 0, refused: [], pagesThisMonth: 0, pageCap: 0, neverCloud: false, disclosure: 'd' };
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: req.method === 'PUT' ? { itemId: 'n1', neverCloud: true } : plan } as HubResponse; } } as never, opts);
+      await client.saveSphereRecognizeCloud('t', 'n1');
+      await client.saveSphereRecognizeCloud('t', 'n 1', { mode: 'handwriting', dryRun: true });
+      expect((await client.saveSphereSetItemNeverCloud('t', 'n 1', true)).neverCloud).toBe(true);
+      expect(seen.map((r) => [r.method, r.path])).toEqual([['POST', '/api/v1/savesphere/items/n1/recognize-cloud'], ['POST', '/api/v1/savesphere/items/n%201/recognize-cloud'], ['PUT', '/api/v1/savesphere/items/n%201/never-cloud']]);
+      expect(seen[0]).toMatchObject({ body: {} });
+      expect(seen[1]).toMatchObject({ body: { mode: 'handwriting', dryRun: true } });
+      expect(seen[2]).toMatchObject({ body: { value: true } });
+    });
+  });
+
   describe('the transcription routes (Milestone 1030)', () => {
     it('builds the status, the model install, the model choice and the per-item request', async () => {
       const seen: HubRequest[] = [];

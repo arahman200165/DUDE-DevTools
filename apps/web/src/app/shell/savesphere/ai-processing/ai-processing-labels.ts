@@ -37,6 +37,17 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   cancelled: 'The transcription was cancelled.',
 };
 
+/** The closed refusals of cloud recognition (the slot's `CLOUD_REFUSALS`, the contract's `SAVESPHERE_CLOUD_REFUSALS`; a spec holds the three lists equal): why a page was not sent. */
+export const CLOUD_REFUSAL_LABELS: Readonly<Record<string, string>> = {
+  'no-provider': 'Cloud recognition is not set up: choose a cloud provider, turn the task on and add its key.',
+  vault: 'Vault items are never sent.',
+  'never-cloud': 'This item is marked to never leave the Hub.',
+  'page-cap': 'The monthly cloud page limit is reached.',
+  'unsupported-kind': 'The provider cannot read this kind of page.',
+  'spend-cap': 'The monthly spending cap is zero or too low for this page.',
+};
+export const cloudRefusalLabel = (code: string): string => CLOUD_REFUSAL_LABELS[code] ?? code;
+
 export const errorMessage = (code: string): string => ERROR_MESSAGES[code] ?? code;
 
 export const TASK_STATE_LABELS: Readonly<Record<SaveSphereAiKindStatus['taskState'], string>> = { enabled: 'Enabled', disabled: 'Disabled', paused: 'Paused' };

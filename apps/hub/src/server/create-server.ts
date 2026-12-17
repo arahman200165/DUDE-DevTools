@@ -56,6 +56,8 @@ import { registerSaveSphereAiRoutes } from './routes/savesphere-ai.js';
 import { registerSaveSphereAiProcessingRoutes } from './routes/savesphere-ai-processing.js';
 import { registerSaveSphereAiEmbeddingsRoutes } from './routes/savesphere-ai-embeddings.js';
 import { registerSaveSphereAiTranscriptionRoutes } from './routes/savesphere-ai-transcription.js';
+import { registerSaveSphereAiCloudRecognitionRoutes } from './routes/savesphere-ai-cloud-recognition.js';
+import type { CloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
 import type { TranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
 import { eligibleItem } from '../savesphere/ai/pipeline/source.js';
 import type { EmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
@@ -308,6 +310,8 @@ export interface CreateHubServerOptions {
   saveSphereEmbeddings?: { service: EmbeddingsService; /** The local model's install and status (Milestone 1028). */ engine?: EmbedEngine };
   /** The transcription controller (32-SS5, Milestone 1030): the status, model install and choice, and the per-item transcribe request. The routes are always registered; they answer 409 `unavailable` without it. */
   saveSphereTranscription?: { service: TranscriptionService };
+  /** The per-item cloud recognition request and never-cloud flag (32-SS5, Milestone 1031): the routes are always registered; they answer 409 `unavailable` without it. */
+  saveSphereCloudRecognition?: { service: CloudRecognitionService };
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
   saveSphereHybrid?: { service: HybridSearchService };
   /**
@@ -522,6 +526,10 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereAiEmbeddingsRoutes(app, { requireOwner: authOptions.requireOwner, embeddings: () => options.saveSphereEmbeddings?.service, engine: () => options.saveSphereEmbeddings?.engine, now, confirmations });
   registerSaveSphereAiTranscriptionRoutes(app, {
     requireOwner: authOptions.requireOwner, transcription: () => options.saveSphereTranscription?.service, now,
+    itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
+  });
+  registerSaveSphereAiCloudRecognitionRoutes(app, {
+    requireOwner: authOptions.requireOwner, cloud: () => options.saveSphereCloudRecognition?.service,
     itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
   });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });

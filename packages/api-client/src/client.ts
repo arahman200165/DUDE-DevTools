@@ -72,6 +72,7 @@ import {
   SaveSphereEmbeddingsDriftReport, SaveSphereEmbeddingsRebuildPreview, SaveSphereEmbeddingsRebuildResponse, SaveSphereEmbeddingsStatus,
   HUB_SAVESPHERE_AI_TRANSCRIPTION_MODEL_INSTALL_PATH, HUB_SAVESPHERE_AI_TRANSCRIPTION_PATH, HUB_SAVESPHERE_AI_TRANSCRIPTION_SETTINGS_PATH, saveSphereItemTranscribePath, saveSphereItemTranscriptPath, SaveSphereItemTranscripts,
   SaveSphereTranscribeRequest, SaveSphereTranscribeResponse, SaveSphereTranscriptionModelRequest, SaveSphereTranscriptionStatus,
+  saveSphereItemRecognizeCloudPath, saveSphereItemNeverCloudPath, SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudRequest, SaveSphereNeverCloudResponse,
   SaveSphereEmbeddingsDriftRequest, SaveSphereEmbeddingsRebuildRequest, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH, SaveSphereEmbeddingModelStatus,
 } from '@dude-devtools/contracts/hub';
 import type {
@@ -656,6 +657,13 @@ export interface HubClient {
   saveSphereTranscribeItem(auth: Bearer, itemId: string, body?: SaveSphereTranscribeRequest): Promise<SaveSphereTranscribeResponse>;
   /** The item's recordings with their transcript state and, when done, the timestamped segments (Milestone 1030; owner only; 404 for an unknown, trashed or vault item). */
   saveSphereItemTranscripts(auth: Bearer, itemId: string): Promise<SaveSphereItemTranscripts>;
+  /**
+   * Cloud recognition of one item through the AI broker (32-SS5, Milestone 1031; owner only; 404 for an unknown, trashed or vault item, 409 `unavailable` without the service). `saveSphereRecognizeCloud` queues one job per
+   * page or image without a cloud result, up to the monthly page cap, and answers how many were queued and how many were refused up front with their closed codes; `dryRun: true` queues nothing (the confirm's page count). It
+   * never sends anything itself. `saveSphereSetItemNeverCloud` sets or clears the item's "never send to cloud" flag (a queued job re-checks it before the broker is called).
+   */
+  saveSphereRecognizeCloud(auth: Bearer, itemId: string, body?: SaveSphereRecognizeCloudRequest): Promise<SaveSphereRecognizeCloudResponse>;
+  saveSphereSetItemNeverCloud(auth: Bearer, itemId: string, value: boolean): Promise<SaveSphereNeverCloudResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -682,8 +690,7 @@ export interface HubClient {
   saveSphereGraphLocal(auth: Bearer, itemId: string, options?: { depth?: number }): Promise<SaveSphereGraphResponse>;
   saveSphereGraphGlobal(auth: Bearer, query?: { types?: readonly string[]; tags?: readonly string[]; collectionIds?: readonly string[]; from?: string; to?: string; q?: string; showOrphans?: boolean; expand?: readonly string[] }): Promise<SaveSphereGraphResponse>;
   /**
-   * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (always `none`
-   * in 32-SS4) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
+   * Text recognition (Milestone 983, PD-229, PD-235; owner only). `saveSphereRecognitionStatus` reads the engines (installed or not, which is active and why), the settings, the cloud-provider slot (`none` or the AI broker) and how many items still await text recognition. `saveSphereUpdateRecognitionSettings` changes the language, the confidence threshold and the cloud settings (a partial body). "Re-run recognition"
    * is previewed then confirmed like the purge: `saveSphereRecognitionRerunPreview` (needs step-up) changes nothing and returns the counts with a single-use `confirmToken`; `saveSphereRecognitionRerun` (needs
    * step-up) spends it and queues the `recognition.backfill` job. 409 `unavailable` when no engine is installed.
    */
@@ -1222,6 +1229,8 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereAiTranscriptionModelInstall: (auth, body) => call(SaveSphereTranscriptionStatus, { method: 'POST', path: HUB_SAVESPHERE_AI_TRANSCRIPTION_MODEL_INSTALL_PATH, body }, auth),
     saveSphereAiTranscriptionSettings: (auth, body) => call(SaveSphereTranscriptionStatus, { method: 'PUT', path: HUB_SAVESPHERE_AI_TRANSCRIPTION_SETTINGS_PATH, body }, auth),
     saveSphereItemTranscripts: (auth, itemId) => call(SaveSphereItemTranscripts, { method: 'GET', path: saveSphereItemTranscriptPath(itemId) }, auth),
+    saveSphereRecognizeCloud: (auth, itemId, body) => call(SaveSphereRecognizeCloudResponse, { method: 'POST', path: saveSphereItemRecognizeCloudPath(itemId), body: body ?? {} }, auth),
+    saveSphereSetItemNeverCloud: (auth, itemId, value) => call(SaveSphereNeverCloudResponse, { method: 'PUT', path: saveSphereItemNeverCloudPath(itemId), body: { value } satisfies SaveSphereNeverCloudRequest }, auth),
     saveSphereTranscribeItem: (auth, itemId, body) => call(SaveSphereTranscribeResponse, { method: 'POST', path: saveSphereItemTranscribePath(itemId), body: body ?? {} }, auth),
     saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
     saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),

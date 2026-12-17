@@ -11,7 +11,7 @@ import type { PageRecognition } from './processors.js';
  *  - `available()` never throws and answers quickly; only `ready` lets the framework run it.
  *  - `recognize` receives the bytes of ONE image (a file original, an attachment or one rendered PDF page) and rejects on failure; "I read nothing" is a resolve with empty text.
  *  - The Hub, not the engine, has already refused vault items; the engine adapter itself runs the PD-236 header and dimension check (10,000 px a side, 40 megapixels, 50 MiB) before decoding, so a hostile image never reaches the decoder.
- *  - An engine never sends bytes anywhere: a cloud adapter is a `CloudRecognitionProvider` (`cloud-slot.ts`), a different thing, and none exists.
+ *  - An engine never sends bytes anywhere: a cloud adapter is a `CloudRecognitionProvider` (`cloud-slot.ts`), a different thing; the one adapter is the AI broker's (32-SS5, Milestone 1031), and an engine never uses it.
  */
 
 /** What an OCR engine is, for selection. Lower rank wins. */

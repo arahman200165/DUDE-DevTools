@@ -26,7 +26,7 @@ describe('SaveSphere recognition settings (PD-229, PD-235)', () => {
   });
 
   it('the cloud provider is none whatever is stored: the slot is built empty', () => {
-    expect([...RECOGNITION_CLOUD_PROVIDERS]).toEqual(['none']);
-    expect(['none', 'openai', 'google', null, 7].map(decodeRecognitionCloudProvider)).toEqual(['none', 'none', 'none', 'none', 'none']);
+    expect([...RECOGNITION_CLOUD_PROVIDERS]).toEqual(['none', 'broker']);
+    expect(['none', 'broker', 'openai', 'google', null, 7].map(decodeRecognitionCloudProvider)).toEqual(['none', 'broker', 'none', 'none', 'none', 'none']);
   });
 });

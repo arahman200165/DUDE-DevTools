@@ -4,8 +4,7 @@
  *
  * Recognition runs on the Hub, so the Hub is the one store: it keeps one `settings` row named `recognition` in `savesphere.db` and answers the owner routes. The keys are declared in the core
  * setting definitions (environment scope: the owner's choice follows the owner, never one device) so their names, defaults and scope are stable and inventoried; no client writes them through its own key/value
- * store. Every decoder is total: an unknown or out-of-range stored value reads as the default, never as a more permissive value (the cloud provider is `none` unless a known adapter is named, and no adapter exists
- * in 32-SS4).
+ * store. Every decoder is total: an unknown or out-of-range stored value reads as the default, never as a more permissive value (the cloud provider is `none` unless a known adapter is named).
  */
 export const RECOGNITION_SETTINGS_NAMESPACE = 'savesphere.recognition';
 export const RECOGNITION_LANGUAGE_KEY = 'language';
@@ -23,12 +22,12 @@ export const RECOGNITION_CONFIDENCE_THRESHOLD_DEFAULT = 0.6;
 export const RECOGNITION_CONFIDENCE_THRESHOLD_MIN = 0.1;
 export const RECOGNITION_CONFIDENCE_THRESHOLD_MAX = 0.95;
 
-/** The cloud provider slot is built empty (PD-229): `none` is the only value until the 32-SS5 AI-provider work registers an adapter. */
-export const RECOGNITION_CLOUD_PROVIDERS = ['none'] as const;
+/** The cloud recognition provider (PD-229): `none`, or `broker` (32-SS5, Milestone 1031), the AI broker's cloud-recognition task, which the owner turns on, gives a provider and a spend cap in the AI settings. */
+export const RECOGNITION_CLOUD_PROVIDERS = ['none', 'broker'] as const;
 export type RecognitionCloudProviderSetting = (typeof RECOGNITION_CLOUD_PROVIDERS)[number];
 export const RECOGNITION_CLOUD_PROVIDER_DEFAULT: RecognitionCloudProviderSetting = 'none';
 
-/** Cloud pages per calendar month a future adapter may be sent. 0 means none; the default is 0 and there is no adapter. */
+/** Cloud pages per calendar month the broker's cloud recognition may send. 0 means none (the default); the broker's own spend cap applies as well. */
 export const RECOGNITION_CLOUD_PAGE_CAP_DEFAULT = 0;
 export const RECOGNITION_CLOUD_PAGE_CAP_MAX = 100_000;
 

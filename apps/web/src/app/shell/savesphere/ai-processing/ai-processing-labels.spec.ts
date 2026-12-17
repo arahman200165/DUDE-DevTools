@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SAVESPHERE_AI_JOB_KINDS, SAVESPHERE_AI_PIPELINE_CODES } from '@dude-devtools/contracts/hub';
-import { artifactKindLabel, backfillSummary, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel, formatBytes, modelStateLabel, refusalLabel } from './ai-processing-labels';
+import { SAVESPHERE_AI_JOB_KINDS, SAVESPHERE_AI_PIPELINE_CODES, SAVESPHERE_CLOUD_REFUSALS } from '@dude-devtools/contracts/hub';
+import { CLOUD_REFUSAL_LABELS, artifactKindLabel, cloudRefusalLabel, backfillSummary, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel, formatBytes, modelStateLabel, refusalLabel } from './ai-processing-labels';
 
 describe('ai-processing-labels', () => {
   it('names every job kind with a human label and falls back to the id for an unknown one', () => {
@@ -11,6 +11,12 @@ describe('ai-processing-labels', () => {
   it('words every closed failure code, and shows an unknown code as itself', () => {
     for (const code of SAVESPHERE_AI_PIPELINE_CODES) expect(errorMessage(code)).not.toBe(code);
     expect(errorMessage('something-new')).toBe('something-new');
+  });
+
+  it('words every closed cloud refusal (the list is the contract one, which the Hub slot holds equal) and shows an unknown code as itself', () => {
+    expect(Object.keys(CLOUD_REFUSAL_LABELS)).toEqual([...SAVESPHERE_CLOUD_REFUSALS]);
+    for (const code of SAVESPHERE_CLOUD_REFUSALS) expect(cloudRefusalLabel(code)).not.toBe(code);
+    expect(cloudRefusalLabel('something-new')).toBe('something-new');
   });
 
   it('summarizes a backfill and says nothing without one', () => {

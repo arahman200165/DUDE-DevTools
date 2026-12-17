@@ -190,6 +190,9 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereAiTranscriptionSettings: ['t', { model: 'base.en' }],
   saveSphereTranscribeItem: ['t', ID, { attachmentId: ID }],
   saveSphereItemTranscripts: ['t', ID],
+  // 32-SS5 (Milestone 1031): the per-item cloud recognition request and the never-cloud flag.
+  saveSphereRecognizeCloud: ['t', ID, { dryRun: true }],
+  saveSphereSetItemNeverCloud: ['t', ID, true],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

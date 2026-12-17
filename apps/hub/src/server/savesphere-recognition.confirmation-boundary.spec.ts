@@ -82,7 +82,7 @@ describe('the recognition routes', () => {
     expect(res.json.engines.map((e: { id: string; state: string }) => [e.id, e.state])).toEqual([['ocr.tesseract', 'not-installed'], ['ink.windows-ink', 'not-installed'], ['ink.tesseract', 'not-installed']]);
     expect(res.json.active).toEqual({ ocr: null, ink: null });
     expect(res.json.settings).toEqual({ language: 'en', confidenceThreshold: 0.6, cloudProvider: 'none', cloudMonthlyPageCap: 0 });
-    expect(res.json.cloud).toEqual({ provider: 'none', available: false, disclosure: SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE });
+    expect(res.json.cloud).toEqual({ provider: 'none', available: false, disclosure: SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE, providerLabel: null, pagesThisMonth: 0 });
     expect(res.raw.headers['cache-control']).toBe('no-store');
     expect(auditCount(hub, 'savesphere.settings-changed')).toBe(before);
     const withEngine = await world();

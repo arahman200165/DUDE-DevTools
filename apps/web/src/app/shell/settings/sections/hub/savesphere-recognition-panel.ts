@@ -1,8 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import type { SaveSphereRecognitionRerunPreview, SaveSphereRecognitionStatus } from '@dude-devtools/contracts/hub';
+import { RouterLink } from '@angular/router';
+import type { SaveSphereAiUsageResponse, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionStatus } from '@dude-devtools/contracts/hub';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
 import { describeHubError } from '../../../hub/hub-utils';
+
+/** This month's spend in US dollars (the ledger counts micro-USD): the cloud-recognition task's and the whole AI cap's. */
+export function spendLine(usage: SaveSphereAiUsageResponse): string {
+  const usd = (micro: number): string => `$${(micro / 1_000_000).toFixed(micro % 10_000 === 0 ? 2 : 4)}`;
+  const cloud = usage.groups.filter((g) => g.task === 'cloud-recognition').reduce((sum, g) => sum + g.costMicroUsd, 0);
+  return `${usd(cloud)} for cloud recognition, ${usd(usage.spentMicroUsd)} of the ${usd(usage.monthlyCapMicroUsd)} cap for all AI`;
+}
 
 /** The bounds the Hub enforces (`@dude-devtools/persistence` recognition settings); the Hub refuses anything outside them. */
 const THRESHOLD_MIN = 0.1;
@@ -13,13 +21,14 @@ type RerunState = { type: 'idle' } | { type: 'working' } | { type: 'preview'; pr
 
 /**
  * Settings > SaveSphere > Text recognition (32-SS4, Milestone 983; PD-229, PD-235). Hub-served web only, owner session. It reports which recognition engines this Hub has (each row shows the Hub's own sentence: "In use. English, tessdata_fast, ..." for Tesseract, the default engine since Milestone 985, and the Windows ink recognizer's startup-check result since Milestone 984; an engine that is
- * not registered reads "Not installed yet"), which engine is in use and why, the recognition language, the confidence threshold (pages below it are marked "low confidence"), the cloud-provider slot (always "none":
- * nothing leaves the Hub) with its monthly page cap, and "Re-run recognition". The re-run is two-step like every destructive Hub action: "Re-run recognition..." asks the Hub for a preview (which needs the
+ * not registered reads "Not installed yet"), which engine is in use and why, the recognition language, the confidence threshold (pages below it are marked "low confidence"), the cloud-provider slot ("none" until the owner chooses the AI broker, Milestone 1031; then the provider, its disclosure, the
+ * pages and the spend this month; nothing leaves the Hub otherwise) with its monthly page cap, and "Re-run recognition". The re-run is two-step like every destructive Hub action: "Re-run recognition..." asks the Hub for a preview (which needs the
  * password; the adapter prompts and retries) that changes nothing and shows how many items and pages hold text from another engine; only "Re-run" with that preview's single-use token queues the run. A new engine
  * never re-runs anything by itself.
  */
 @Component({
   selector: 'app-savesphere-recognition-panel',
+  imports: [RouterLink],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-2" data-testid="recognition" aria-labelledby="recognition-h">
@@ -56,7 +65,19 @@ type RerunState = { type: 'idle' } | { type: 'working' } | { type: 'preview'; pr
                 [value]="threshold()" (input)="threshold.set($any($event.target).value)" />
             </label>
             @if (thresholdProblem(); as problem) { <p id="recognition-threshold-problem" class="text-ui-sm text-error" role="alert" data-testid="recognition-threshold-problem">{{ problem }}</p> }
+            <label class="flex flex-col gap-1 text-ui text-text" for="recognition-cloud-provider">Cloud provider
+              <select id="recognition-cloud-provider" class="w-64 rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="recognition-cloud-provider" [value]="provider()" (change)="provider.set($any($event.target).value)">
+                <option value="none">None (nothing leaves the Hub)</option>
+                <option value="broker">The AI provider set for cloud recognition</option>
+              </select>
+            </label>
             <p class="text-ui text-text-muted" data-testid="recognition-cloud">{{ s.cloud.disclosure }}</p>
+            <p class="text-ui text-text-muted" data-testid="recognition-cloud-state">
+              @if (s.cloud.available) { Cloud recognition is set up with {{ s.cloud.providerLabel }}. }
+              @else if (s.cloud.provider === 'broker') { Cloud recognition is not configured: it needs the Cloud recognition task turned on with a cloud provider, its key and a monthly spend cap above zero. <a class="text-accent underline" routerLink="/savesphere/processing" data-testid="recognition-cloud-ai-link">Open AI processing</a> }
+              @else { No cloud provider chosen. }
+            </p>
+            <p class="font-mono text-ui-sm text-text-muted" data-testid="recognition-cloud-usage">Pages sent this month: {{ s.cloud.pagesThisMonth ?? 0 }} of {{ s.settings.cloudMonthlyPageCap }}@if (spend(); as line) {. Spend this month: {{ line }}}</p>
             <label class="flex flex-col gap-1 text-ui text-text" for="recognition-cap">Monthly cloud page limit (0 sends nothing)
               <input id="recognition-cap" type="number" step="1" min="0" [max]="capMax" class="w-32 rounded-sm border border-border bg-bg px-2 py-1 font-mono text-text" data-testid="recognition-cap"
                 [attr.aria-invalid]="capProblem() ? 'true' : null" [attr.aria-describedby]="capProblem() ? 'recognition-cap-problem' : null"
@@ -107,6 +128,9 @@ export class SaveSphereRecognitionPanel {
   protected readonly status = signal<SaveSphereRecognitionStatus | null>(null);
   protected readonly threshold = signal('');
   protected readonly cap = signal('');
+  protected readonly provider = signal<'none' | 'broker'>('none');
+  /** This month's spend (a line), or null when the AI usage route cannot be read. */
+  protected readonly spend = signal<string | null>(null);
   protected readonly notice = signal('');
   protected readonly error = signal('');
   protected readonly saving = signal(false);
@@ -122,7 +146,7 @@ export class SaveSphereRecognitionPanel {
   });
   protected readonly dirty = computed(() => {
     const s = this.status();
-    return s !== null && (Number(this.threshold()) !== s.settings.confidenceThreshold || Number(this.cap()) !== s.settings.cloudMonthlyPageCap);
+    return s !== null && (Number(this.threshold()) !== s.settings.confidenceThreshold || Number(this.cap()) !== s.settings.cloudMonthlyPageCap || this.provider() !== s.settings.cloudProvider);
   });
   protected readonly hasEngine = computed(() => this.status()?.active.ocr != null || this.status()?.active.ink != null);
   protected readonly previewState = computed(() => {
@@ -138,13 +162,32 @@ export class SaveSphereRecognitionPanel {
     try {
       const status = await this.admin.getRecognitionStatus?.();
       if (status !== undefined) this.apply(status);
+      void this.loadSpend();
     } catch (e) {
       this.error.set(describeHubError(e).message);
     }
   }
 
+  private async loadSpend(): Promise<void> {
+    try {
+      const usage = await this.admin.getAiUsage?.();
+      this.spend.set(usage === undefined ? null : spendLine(usage));
+    } catch {
+      this.spend.set(null);
+    }
+  }
+
+  /** After the provider changed, the slot's availability and label are the Hub's to say: read the status again (the saved settings stay on screen when that fails). */
+  private async refreshCloud(): Promise<void> {
+    try {
+      const status = await this.admin.getRecognitionStatus?.();
+      if (status !== undefined) this.apply(status);
+    } catch { /* keep what is shown */ }
+  }
+
   private apply(status: SaveSphereRecognitionStatus): void {
     this.status.set(status);
+    this.provider.set(status.settings.cloudProvider);
     this.threshold.set(String(status.settings.confidenceThreshold));
     this.cap.set(String(status.settings.cloudMonthlyPageCap));
   }
@@ -152,7 +195,8 @@ export class SaveSphereRecognitionPanel {
   protected async saveSettings(): Promise<void> {
     const s = this.status();
     if (s === null || this.saving() || !this.dirty() || this.thresholdProblem() !== null || this.capProblem() !== null || this.admin.setRecognitionSettings === undefined) return;
-    const update: { confidenceThreshold?: number; cloudMonthlyPageCap?: number } = {};
+    const update: { confidenceThreshold?: number; cloudMonthlyPageCap?: number; cloudProvider?: 'none' | 'broker' } = {};
+    if (this.provider() !== s.settings.cloudProvider) update.cloudProvider = this.provider();
     if (Number(this.threshold()) !== s.settings.confidenceThreshold) update.confidenceThreshold = Number(this.threshold());
     if (Number(this.cap()) !== s.settings.cloudMonthlyPageCap) update.cloudMonthlyPageCap = Number(this.cap());
     this.saving.set(true);
@@ -161,6 +205,7 @@ export class SaveSphereRecognitionPanel {
     try {
       const settings = await this.admin.setRecognitionSettings(update);
       this.apply({ ...s, settings });
+      void this.refreshCloud();
       this.notice.set('Saved. Pages recognized from now on use these settings; text already stored is unchanged.');
     } catch (e) {
       this.error.set(describeHubError(e).message);

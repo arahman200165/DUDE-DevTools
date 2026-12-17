@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import type { SaveSphereRecognitionStatus } from '@dude-devtools/contracts/hub';
 import { SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE } from '@dude-devtools/contracts/hub';
@@ -19,7 +20,7 @@ const NONE: SaveSphereRecognitionStatus = {
   active: { ocr: null, ink: null },
   activeReason: { ocr: 'No engine is installed on this Hub yet.', ink: 'No engine is installed on this Hub yet.' },
   settings: { language: 'en', confidenceThreshold: 0.6, cloudProvider: 'none', cloudMonthlyPageCap: 0 },
-  cloud: { provider: 'none', available: false, disclosure: SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE },
+  cloud: { provider: 'none', available: false, disclosure: SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE, providerLabel: null, pagesThisMonth: 0 },
   awaitingItems: 0,
 };
 const READY: SaveSphereRecognitionStatus = {
@@ -32,12 +33,13 @@ const READY: SaveSphereRecognitionStatus = {
 
 async function setup(status: SaveSphereRecognitionStatus = NONE) {
   const admin = Object.assign(fakeHubAdmin(), {
+    getAiUsage: vi.fn(async () => ({ month: '2026-12', monthlyCapMicroUsd: 5_000_000, spentMicroUsd: 120_000, remainingMicroUsd: 4_880_000, groups: [{ task: 'cloud-recognition' as const, providerId: 'p', calls: 2, inputTokens: 10, outputTokens: 5, costMicroUsd: 20_000 }] })),
     getRecognitionStatus: vi.fn(async () => status),
-    setRecognitionSettings: vi.fn(async (update: { confidenceThreshold?: number; cloudMonthlyPageCap?: number }) => ({ ...status.settings, ...update })),
+    setRecognitionSettings: vi.fn(async (update: { confidenceThreshold?: number; cloudMonthlyPageCap?: number; cloudProvider?: 'none' | 'broker' }) => ({ ...status.settings, ...update })),
     previewRecognitionRerun: vi.fn(async () => ({ confirmToken: 'tok', expiresAt: '2099-01-01T00:00:00Z', consequenceClass: ['database-write'], summary: { action: 'savesphere.recognition-rerun' as const, engine: 'ocr.tesseract@7.0.0', items: 2, pages: 5, awaitingItems: 3 } })),
     confirmRecognitionRerun: vi.fn(async () => ({ jobId: 'job-1', created: true, engine: 'ocr.tesseract@7.0.0' })),
   });
-  TestBed.configureTestingModule({ providers: [{ provide: HUB_ADMIN, useValue: admin }] });
+  TestBed.configureTestingModule({ providers: [{ provide: HUB_ADMIN, useValue: admin }, provideRouter([])] });
   const fixture = TestBed.createComponent(SaveSphereRecognitionPanel);
   const el = fixture.nativeElement as HTMLElement;
   await settle(fixture);
@@ -52,7 +54,8 @@ describe('Text recognition panel', () => {
     expect(rows.map((row) => row.querySelector('[data-testid="recognition-engine-state"]')?.textContent?.trim())).toEqual(['Not installed yet.', 'Not installed yet.', 'Not installed yet.']);
     expect(rows[0]!.textContent).toContain('Tesseract (text from images and pages)');
     expect(byId(el, 'recognition-engine-active')).toBeNull();
-    expect(byId(el, 'recognition-cloud')?.textContent).toContain('Cloud provider: none');
+    expect(byId(el, 'recognition-cloud')?.textContent).toContain('Cloud text recognition is off');
+    expect(byId(el, 'recognition-cloud-state')?.textContent).toContain('No cloud provider chosen');
     expect((byId(el, 'recognition-rerun-start') as HTMLButtonElement).disabled).toBe(true);
     expect(byId(el, 'recognition-rerun-none')).not.toBeNull();
     expect(admin.setRecognitionSettings).not.toHaveBeenCalled();
@@ -133,9 +136,27 @@ describe('Text recognition panel', () => {
 
   it('renders nothing where the adapter has no recognition support', async () => {
     const admin = fakeHubAdmin();
-    TestBed.configureTestingModule({ providers: [{ provide: HUB_ADMIN, useValue: admin }] });
+    TestBed.configureTestingModule({ providers: [{ provide: HUB_ADMIN, useValue: admin }, provideRouter([])] });
     const fixture = TestBed.createComponent(SaveSphereRecognitionPanel);
     await settle(fixture);
     expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="recognition"]')).toBeNull();
+  });
+  it('shows the chosen cloud provider, the broker disclosure, the pages used and this month\'s spend, and saves the choice of provider', async () => {
+    const set: SaveSphereRecognitionStatus = { ...READY, settings: { ...READY.settings, cloudProvider: 'broker', cloudMonthlyPageCap: 10 }, cloud: { provider: 'broker', available: true, disclosure: 'Page images go to the provider.', providerLabel: 'My Claude', pagesThisMonth: 4 } };
+    const { el, admin, fixture } = await setup(set);
+    await settle(fixture);
+    expect(byId(el, 'recognition-cloud')?.textContent).toContain('Page images go to the provider.');
+    expect(byId(el, 'recognition-cloud-state')?.textContent).toContain('set up with My Claude');
+    expect(byId(el, 'recognition-cloud-usage')?.textContent).toContain('Pages sent this month: 4 of 10');
+    expect(byId(el, 'recognition-cloud-usage')?.textContent).toContain('Pages sent this month: 4 of 10. Spend this month: $0.02 for cloud recognition');
+    expect(admin.getAiUsage).toHaveBeenCalled();
+    expect((byId(el, 'recognition-cloud-provider') as HTMLSelectElement).value).toBe('broker');
+  });
+
+  it('says cloud recognition is not configured, with a link to AI processing, when the broker is chosen but not ready', async () => {
+    const notReady: SaveSphereRecognitionStatus = { ...NONE, settings: { ...NONE.settings, cloudProvider: 'broker' }, cloud: { provider: 'broker', available: false, disclosure: 'x', providerLabel: null, pagesThisMonth: 0 } };
+    const { el } = await setup(notReady);
+    expect(byId(el, 'recognition-cloud-state')?.textContent).toContain('not configured');
+    expect(byId(el, 'recognition-cloud-ai-link')).not.toBeNull();
   });
 });

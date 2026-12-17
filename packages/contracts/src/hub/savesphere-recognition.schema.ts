@@ -33,9 +33,15 @@ export type SaveSphereRecognitionFamily = (typeof SAVESPHERE_RECOGNITION_FAMILIE
 export const SAVESPHERE_RECOGNITION_ENGINE_STATES = ['ready', 'not-installed', 'needs-consent', 'downloading', 'unavailable'] as const;
 export type SaveSphereRecognitionEngineState = (typeof SAVESPHERE_RECOGNITION_ENGINE_STATES)[number];
 
-/** The disclosure the settings screen shows for the cloud slot (PD-229): nothing leaves the Hub today. Fixed text, so a client never composes its own claim. */
+/**
+ * The disclosure the settings screen shows while the cloud slot has no usable provider (PD-229): nothing leaves the Hub. Once the AI broker's cloud-recognition task is on with a cloud provider, the status carries the broker's own
+ * disclosure (`disclosureFor('cloud-recognition', 'cloud')`, one place) instead. Fixed text, so a client never composes its own claim.
+ */
 export const SAVESPHERE_RECOGNITION_CLOUD_DISCLOSURE =
-  'Cloud provider: none. Text recognition runs on your own Hub and nothing is sent to a cloud service. If a cloud provider is ever added, vault items would never be sent, an item marked "never send to cloud" would never be sent, and the monthly page cap below would apply.';
+  'Cloud text recognition is off. Text recognition runs on your own Hub and nothing is sent to a cloud service until you turn on the Cloud recognition AI task, choose a cloud provider with its key and set a monthly spend cap above zero. Vault items and items marked "never send to cloud" are never sent, and the monthly page cap below applies.';
+
+/** The cloud recognition providers: `none`, or the AI broker's cloud-recognition task (32-SS5, Milestone 1031). Held equal to the persistence package's list by a spec. */
+export const SAVESPHERE_RECOGNITION_CLOUD_PROVIDERS = ['none', 'broker'] as const;
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
 const Count = Type.Integer({ minimum: 0 });
@@ -63,7 +69,7 @@ export const SaveSphereRecognitionSettings = Type.Object(
     language: strEnum(['en'] as const),
     /** 0.1 to 0.95. Pages below it are marked "low confidence". */
     confidenceThreshold: Type.Number({ minimum: 0.1, maximum: 0.95 }),
-    cloudProvider: strEnum(['none'] as const),
+    cloudProvider: strEnum(SAVESPHERE_RECOGNITION_CLOUD_PROVIDERS),
     cloudMonthlyPageCap: Type.Integer({ minimum: 0, maximum: 100_000 }),
   },
   { additionalProperties: false },
@@ -74,7 +80,7 @@ export const SaveSphereRecognitionSettingsUpdate = Type.Object(
   {
     language: Type.Optional(strEnum(['en'] as const)),
     confidenceThreshold: Type.Optional(Type.Number({ minimum: 0.1, maximum: 0.95 })),
-    cloudProvider: Type.Optional(strEnum(['none'] as const)),
+    cloudProvider: Type.Optional(strEnum(SAVESPHERE_RECOGNITION_CLOUD_PROVIDERS)),
     cloudMonthlyPageCap: Type.Optional(Type.Integer({ minimum: 0, maximum: 100_000 })),
   },
   { additionalProperties: false, minProperties: 1 },
@@ -91,10 +97,16 @@ export const SaveSphereRecognitionStatus = Type.Object(
     settings: SaveSphereRecognitionSettings,
     cloud: Type.Object(
       {
-        provider: strEnum(['none'] as const),
-        /** Whether any adapter is registered. False in 32-SS4. */
+        /** The chosen provider setting. */
+        provider: strEnum(SAVESPHERE_RECOGNITION_CLOUD_PROVIDERS),
+        /** Whether the slot can send a page now: the AI broker has the cloud-recognition task on, a cloud provider with a vision or handwriting model, and a key. It says nothing about the caps. */
         available: Type.Boolean(),
+        /** The fixed text above, or the broker's disclosure for the task once a provider is usable. */
         disclosure: Type.String({ maxLength: 600 }),
+        /** The label of the AI provider the task uses, or null when none is usable. */
+        providerLabel: Type.Optional(Type.Union([Type.String({ maxLength: 80 }), Type.Null()])),
+        /** Pages sent in the current UTC month (the SS4 counter; a refused page is not counted). */
+        pagesThisMonth: Type.Optional(Count),
       },
       { additionalProperties: false },
     ),

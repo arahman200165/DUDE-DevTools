@@ -130,7 +130,7 @@ export interface RecognitionFrameworkDeps {
   /** The ink registry the `ink.recognize` job also uses; a fresh empty one when absent. */
   ink?: InkEngineRegistry;
   ocr?: OcrEngineRegistry;
-  /** Cloud adapters. None in 32-SS4; a spec may pass a fake to prove the hooks. */
+  /** Cloud adapters at construction (a spec passes a fake to prove the hooks). The Hub registers the AI broker's later, through `cloud.register` (Milestone 1031). */
   cloudProviders?: readonly CloudRecognitionProvider[];
   /** Adds a job to the durable queue; without it the enqueue methods report `unavailable`. */
   enqueue?: (input: EnqueueInput) => { id: string; created: boolean };
@@ -239,6 +239,7 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
       `SELECT COUNT(DISTINCT item_id) AS n FROM derived_artifacts WHERE kind = 'awaiting-text-recognition' AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = derived_artifacts.item_id)`,
     ).get() as { n: number };
     const inkKind = selectedInk?.engine.kind;
+    const settings = readRecognitionSettings(db);
     return {
       engines,
       active: { ocr: selectedOcr === undefined ? null : processorId('ocr', selectedOcr.engine.kind), ink: selectedInk === undefined ? null : processorId('ink', selectedInk.engine.kind) },
@@ -246,8 +247,8 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
         ocr: selectedOcr === undefined ? NO_ENGINE_REASON : selectedOcr.engine.kind === 'tesseract' ? ACTIVE_OCR_REASON : 'Windows OCR is the only text recognition engine available on this Hub.',
         ink: inkKind === undefined ? NO_ENGINE_REASON : inkKind === 'windows-ink' ? ACTIVE_INK_REASON_WINDOWS : ACTIVE_INK_REASON_FALLBACK,
       },
-      settings: readRecognitionSettings(db),
-      cloud: { provider: 'none', available: cloud.available(), disclosure: cloud.disclosure() },
+      settings,
+      cloud: { provider: settings.cloudProvider, available: cloud.available(), disclosure: cloud.disclosure(), providerLabel: cloud.providerLabel(settings.cloudProvider), pagesThisMonth: cloud.pagesThisMonth() },
       awaitingItems: Number(awaiting.n),
     };
   }
@@ -421,7 +422,7 @@ export function createRecognitionFramework(deps: RecognitionFrameworkDeps): Reco
     const version = selected.engine.version.slice(0, 32);
     const stale = db.prepare(
       `SELECT COUNT(DISTINCT p.item_id) AS items, COUNT(*) AS pages FROM recognition_pages p JOIN derived_artifacts a ON a.id = p.artifact_id
-        WHERE a.kind = 'recognized-text' AND a.state = 'ok' AND NOT (a.processor = ? AND a.processor_version = ?)
+        WHERE a.kind = 'recognized-text' AND a.state = 'ok' AND NOT (a.processor = ? AND a.processor_version = ?) AND a.processor NOT LIKE 'cloud.%'
           AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = p.item_id)`,
     ).get(processor, version) as { items: number; pages: number };
     const awaiting = db.prepare(

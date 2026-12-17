@@ -19,6 +19,9 @@ import type { AiProcessor, AiProcessorRegistry, AiTarget } from './processor-reg
 import { artifactSourceHash, contentHashOfItem, createAiSource, defaultRecordingTargets, defaultTextTargets, eligibleItem } from './source.js';
 import type { AiSource } from './source.js';
 
+/** The refusals a cloud recognition job can end with (the slot's and the broker's; the item-level `vault` and `never-cloud` end the job `skipped`, not `refused`). */
+export type CloudJobRefusal = 'no-provider' | 'page-cap' | 'unsupported-kind' | 'spend-cap';
+
 /**
  * The AI processing pipeline (32-SS5, Milestone 1027; PD-254, PD-263, PD-264): the one place that knows the six AI queue kinds, the processors and their versions, the triggers' enqueue rules, the lazy backfill and the
  * sweep, the queue-depth alarm and the status behind the Processing panel. It EXTENDS the SS3/SS4 machinery (the durable queue and its idempotency keys, the `derived_artifacts` table, the derived passages, the cursor table
@@ -54,6 +57,9 @@ export interface AiJobPayload {
   processor: string;
   blockId?: string;
   attachmentId?: string;
+  /** `ai.recognize-cloud` only (Milestone 1031). */
+  page?: number;
+  mode?: 'vision-ocr' | 'handwriting';
 }
 
 export type EnqueueSkipReason = 'task-disabled' | 'not-eligible' | 'engine-missing' | 'unknown-kind';
@@ -78,6 +84,8 @@ export interface AiKindStatus {
   running: number;
   failed: number;
   lastError: { code: AiPipelineCode; at: string } | null;
+  /** `ai.recognize-cloud` only: pages whose latest job ended `refused` (a cap or no provider), with the most recent closed code. */
+  refused?: { count: number; code: CloudJobRefusal; at: string } | null;
   backfill: { state: 'idle' | 'running' | 'done' | 'failed'; scanned: number; queued: number; startedAt: string | null; completedAt: string | null } | null;
 }
 
@@ -151,13 +159,23 @@ export function parseAiJobPayload(kind: AiJobKind, value: unknown): AiJobPayload
   const processor = text('processor', 97);
   const blockId = text('blockId', 64);
   const attachmentId = text('attachmentId', 64);
+  const page = p['page'];
+  const mode = p['mode'];
+  if (kind === 'ai.recognize-cloud') {
+    if (attachmentId === undefined || typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > 5_000) throw new AiJobFailure('malformed-job');
+    if (mode !== undefined && mode !== 'vision-ocr' && mode !== 'handwriting') throw new AiJobFailure('malformed-job');
+  }
   if (itemId === undefined || contentHash === undefined || !HEX64.test(contentHash) || processor === undefined) throw new AiJobFailure('malformed-job');
   if (kind === 'ai.transcribe' && attachmentId === undefined) throw new AiJobFailure('malformed-job');
-  return { itemId, contentHash, processor, ...(blockId === undefined ? {} : { blockId }), ...(attachmentId === undefined ? {} : { attachmentId }) };
+  return {
+    itemId, contentHash, processor, ...(blockId === undefined ? {} : { blockId }), ...(attachmentId === undefined ? {} : { attachmentId }),
+    ...(kind === 'ai.recognize-cloud' ? { page: page as number, ...(mode === 'handwriting' ? { mode } : {}) } : {}),
+  };
 }
 
 /** The queue idempotency key: (item, block or attachment id; content hash; processor name and version). */
-export const aiJobKey = (kind: AiJobKind, job: AiJobPayload): string => `${kind}:${job.blockId ?? job.attachmentId ?? job.itemId}:${job.contentHash}:${job.processor}`;
+export const aiJobKey = (kind: AiJobKind, job: AiJobPayload): string =>
+  `${kind}:${job.blockId ?? job.attachmentId ?? job.itemId}${job.page === undefined ? '' : `:p${job.page}${job.mode === 'handwriting' ? 'h' : ''}`}:${job.contentHash}:${job.processor}`;
 
 /** The cursor-row name of one kind's backfill for one processor identity (at most 32 characters: the identity is hashed, so a version bump is a new walk). */
 export const backfillName = (kind: AiJobKind, identity: string): string => `ai-bf:${kind.slice(3)}:${createHash('sha256').update(identity).digest('hex').slice(0, 8)}`;
@@ -223,6 +241,7 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
     const payload: AiJobPayload = {
       itemId: target.itemId, contentHash: target.contentHash, processor: `${processor.name}@${processor.version}`,
       ...(target.blockId === undefined ? {} : { blockId: target.blockId }), ...(target.attachmentId === undefined ? {} : { attachmentId: target.attachmentId }),
+      ...(target.page === undefined ? {} : { page: target.page }), ...(target.mode === 'handwriting' ? { mode: target.mode } : {}),
     };
     const queued = deps.enqueue({
       kind, payload, idempotencyKey: aiJobKey(kind, payload), priority: options.priority ?? -3, maxAttempts: AI_JOB_MAX_ATTEMPTS,
@@ -276,7 +295,7 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
     // An item-level job (organize, summarize, the debounced embed) is about the item's CURRENT text: the hash in its payload is the one at enqueue time, which the materializer may not have caught up with yet, so the job
     // takes the current hash. A block or recording job is about specific bytes: when they moved on, it is `stale-input` and the trigger or the backfill queues the current one.
     const itemLevel = job.blockId === undefined && job.attachmentId === undefined;
-    const target: AiTarget = { itemId: job.itemId, contentHash: itemLevel ? contentHashOfItem(db, job.itemId) : job.contentHash, ...(job.blockId === undefined ? {} : { blockId: job.blockId }), ...(job.attachmentId === undefined ? {} : { attachmentId: job.attachmentId }) };
+    const target: AiTarget = { itemId: job.itemId, contentHash: itemLevel ? contentHashOfItem(db, job.itemId) : job.contentHash, ...(job.blockId === undefined ? {} : { blockId: job.blockId }), ...(job.attachmentId === undefined ? {} : { attachmentId: job.attachmentId }), ...(job.page === undefined ? {} : { page: job.page }), ...(job.mode === undefined ? {} : { mode: job.mode }) };
     try {
       if (processor.stub !== true) {
         if (!itemLevel && !stillCurrent(job)) return cancelled('stale-input', kind);
@@ -285,6 +304,7 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
       const outcome = await processor.run({ kind, target, signal, now: ctx.now, ai: { broker: ai.broker }, source, artifacts, processor: { name: processor.name, version: processor.version }, db });
       if (outcome.outcome === 'recorded') return { summary: outcome.summary ?? 'Recorded the result.', data: { outcome: 'recorded', kind, artifactId: outcome.artifactId } };
       if (outcome.outcome === 'unchanged') return { summary: outcome.summary ?? 'Nothing changed.', data: { outcome: 'unchanged', kind } };
+      if (outcome.outcome === 'refused') return { summary: outcome.summary ?? `cloud recognition refused: ${outcome.code}`, data: { outcome: 'refused', reason: outcome.code, kind } };
       return { summary: outcome.summary ?? `Skipped: ${outcome.reason}.`, data: { outcome: 'skipped', reason: outcome.reason, kind } };
     } catch (error) {
       if (signal.aborted) throw error;
@@ -394,6 +414,19 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
       else if (row.state === 'failed' || row.state === 'dead') entry.failed += Number(row.n);
       counts.set(row.kind, entry);
     }
+    /** Cloud recognition pages whose LATEST job ended `refused` (a later job for the same page, a retry after the owner raised a cap, supersedes it). */
+    const refusedRows = db.prepare(
+      `SELECT json_extract(j.result_json, '$.data.reason') AS code, j.finished_at AS at FROM jobs j
+        WHERE j.kind = 'ai.recognize-cloud' AND j.state = 'succeeded' AND json_extract(j.result_json, '$.data.outcome') = 'refused'
+          AND NOT EXISTS (SELECT 1 FROM jobs n WHERE n.kind = j.kind AND n.idempotency_key = j.idempotency_key AND n.rowid > j.rowid)
+        ORDER BY j.finished_at DESC, j.rowid DESC`,
+    ).all() as unknown as Array<{ code: string | null; at: number | bigint | null }>;
+    const refusedOf = (): AiKindStatus['refused'] => {
+      const latest = refusedRows[0];
+      const code = latest?.code;
+      if (latest === undefined || (code !== 'no-provider' && code !== 'page-cap' && code !== 'unsupported-kind' && code !== 'spend-cap')) return refusedRows.length === 0 ? null : { count: refusedRows.length, code: 'no-provider', at: iso(ctx.now()) };
+      return { count: refusedRows.length, code, at: iso(Number(latest.at ?? ctx.now())) };
+    };
     const kinds: AiKindStatus[] = AI_JOB_KINDS.map((kind) => {
       const task = AI_KIND_TASK[kind];
       const processor = processors.get(kind);
@@ -407,6 +440,7 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
         processor: processor === undefined ? null : `${processor.name}@${processor.version}`,
         concurrency: AI_KIND_CONCURRENCY[kind], queued: c.queued, running: c.running, failed: c.failed,
         lastError: errRow === undefined || code === null ? null : { code, at: iso(Number(errRow.updated_at)) },
+        ...(kind === 'ai.recognize-cloud' ? { refused: refusedOf() } : {}),
         backfill: cursor === undefined ? null : { state: cursor.state, scanned: Number(cursor.scanned), queued: Number(cursor.queued), startedAt: cursor.started_at, completedAt: cursor.completed_at },
       };
     });

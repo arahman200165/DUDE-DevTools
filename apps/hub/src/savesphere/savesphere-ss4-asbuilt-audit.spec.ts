@@ -222,11 +222,12 @@ function auditDerivedArtifacts(): void {
 }
 
 function auditCloudSlot(): void {
-  // PD-229: local engines now, the cloud slot BUILT EMPTY: no production code registers a provider, and every refusal reason is closed.
-  expect([...CLOUD_REFUSALS]).toEqual(['no-provider', 'vault', 'never-cloud', 'page-cap', 'unsupported-kind']);
+  // PD-229: local engines now, the cloud slot built empty in 32-SS4; 32-SS5 (Milestone 1031) gives it its one adapter, the AI broker, registered by the Hub's wiring (`run.ts`), and every refusal reason stays closed
+  // (`spend-cap` was appended; the earlier five keep their order).
+  expect([...CLOUD_REFUSALS]).toEqual(['no-provider', 'vault', 'never-cloud', 'page-cap', 'unsupported-kind', 'spend-cap']);
   const registering = sources('apps/hub/src').filter((f) => /cloudProviders\s*:/.test(withoutComments(read(f))) && !/recognition\/recognition-framework\.ts$/.test(f));
-  expect(registering, 'the only place a provider list can be supplied is the framework dependency type; no runtime fills it').toEqual([]);
-  expect(read('apps/hub/src/savesphere/recognition/ocr-engine.ts')).toMatch(/a cloud adapter is a `CloudRecognitionProvider`.*none exists/);
+  expect(registering, 'the only place a provider list can be supplied is the framework dependency type; the Hub registers the broker adapter with `register`').toEqual([]);
+  expect(read('apps/hub/src/savesphere/recognition/ocr-engine.ts')).toMatch(/a cloud adapter is a `CloudRecognitionProvider`.*the one adapter is the AI broker/);
   expect(exists('apps/hub/src/savesphere/recognition/cloud-slot.spec.ts')).toBe(true);
 }
 

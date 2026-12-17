@@ -40,8 +40,12 @@ export interface AiTarget {
   contentHash: string;
   /** Set for a block-level job (`ai.embed`). */
   blockId?: string;
-  /** Set for a recording (`ai.transcribe`) or an image (`ai.recognize-cloud`). */
+  /** Set for a recording (`ai.transcribe`) or an image or PDF (`ai.recognize-cloud`). */
   attachmentId?: string;
+  /** `ai.recognize-cloud` only: the 1-based page of a PDF, or 0 for a single image. */
+  page?: number;
+  /** `ai.recognize-cloud` only: which broker slot reads the page (`vision-ocr` for printed text, `handwriting`). Absent means `vision-ocr`. */
+  mode?: 'vision-ocr' | 'handwriting';
 }
 
 export interface AiProcessorRun {
@@ -61,7 +65,9 @@ export interface AiProcessorRun {
 export type AiProcessorOutcome =
   | { outcome: 'recorded'; artifactId: string; summary?: string }
   | { outcome: 'unchanged'; summary?: string }
-  | { outcome: 'skipped'; reason: string; summary?: string };
+  | { outcome: 'skipped'; reason: string; summary?: string }
+  /** The call was refused (a cap, no provider): the job is FINAL and not retried; the owner changes the cause and asks again. Reported in the kind's status (`refused`). */
+  | { outcome: 'refused'; code: string; summary?: string };
 
 export interface AiProcessor {
   readonly kind: AiJobKind;

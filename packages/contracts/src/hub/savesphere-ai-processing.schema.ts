@@ -55,6 +55,11 @@ export const SaveSphereAiKindStatus = Type.Object(
     running: Count,
     failed: Count,
     lastError: Type.Union([Type.Object({ code: strEnum(SAVESPHERE_AI_PIPELINE_CODES), at: Time }, { additionalProperties: false }), Type.Null()]),
+    /**
+     * `ai.recognize-cloud` only (Milestone 1031): pages whose latest job ended `refused` by the page cap, the spend cap or the broker (the job is final and not retried; the owner raises the cap and asks again), with the closed code of
+     * the most recent one. Absent for every other kind.
+     */
+    refused: Type.Optional(Type.Union([Type.Object({ count: Count, code: strEnum(['no-provider', 'page-cap', 'unsupported-kind', 'spend-cap'] as const), at: Time }, { additionalProperties: false }), Type.Null()])),
     backfill: Type.Union([
       Type.Object({ state: strEnum(['idle', 'running', 'done', 'failed'] as const), scanned: Count, queued: Count, startedAt: Type.Union([Time, Type.Null()]), completedAt: Type.Union([Time, Type.Null()]) }, { additionalProperties: false }),
       Type.Null(),

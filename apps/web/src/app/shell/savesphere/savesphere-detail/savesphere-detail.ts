@@ -14,6 +14,7 @@ import {
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 import { SaveSphereDerivedData } from '../ai-processing/savesphere-derived-data';
 import { SaveSphereTranscriptPanel } from '../transcript/savesphere-transcript-panel';
+import { SaveSphereCloudRecognitionPanel } from '../cloud-recognition/savesphere-cloud-recognition-panel';
 import { SaveSphereEditor } from '../editor/savesphere-editor';
 import { SaveSphereBookmarkPanel } from '../savesphere-bookmark-panel/savesphere-bookmark-panel';
 import { SaveSphereExternalEditor } from '../savesphere-external-editor/savesphere-external-editor';
@@ -41,7 +42,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -67,6 +68,12 @@ export class SaveSphereDetail {
   protected readonly hasRecording = computed(() => {
     const attachments = this.store.attachments();
     return attachments.status === 'loaded' && attachments.data.some((a) => a.trashedAt === null && isRecording(a.mediaType, a.name));
+  });
+
+  /** Whether the item has a live image or PDF file (the cloud recognition panel is mounted only then, Milestone 1031). */
+  protected readonly hasReadablePages = computed(() => {
+    const attachments = this.store.attachments();
+    return attachments.status === 'loaded' && attachments.data.some((a) => a.trashedAt === null && (/^image\/(png|jpeg|gif)$/.test(a.mediaType) || a.mediaType === 'application/pdf'));
   });
 
   protected readonly reviewReasonOf = reviewReason;

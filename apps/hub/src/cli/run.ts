@@ -22,6 +22,9 @@ import { createTranscriptionTracker } from '../savesphere/ai/transcription/trans
 import { createTranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
 import { locateOrtRoot } from '../savesphere/ai/embeddings/ort-session.js';
 import { createHubSaveSphere } from '../savesphere/docs/wire.js';
+import { createBrokerCloudProvider } from '../savesphere/ai/recognition/broker-cloud-recognition.js';
+import { createCloudRecognitionProcessor } from '../savesphere/ai/recognition/cloud-recognition-processor.js';
+import { createCloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
@@ -484,6 +487,17 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     saveSphere.notes.attachments.onOriginalStored((event) => { aiTriggers.onAttachmentStored(event.itemId, event.attachmentId); });
     saveSphere.notes.attachments.onNoteAttachmentStored((event) => { aiTriggers.onAttachmentStored(event.itemId, event.attachmentId); });
   }
+  // 32-SS5 (Milestone 1031): cloud recognition through the broker. The cloud slot of the recognition framework (built empty in 32-SS4) gets its one adapter, the AI broker (`vision` and `handwriting` slots, task `cloud-recognition`); the
+  // real `ai.recognize-cloud` processor replaces the fail-closed stub; the per-item request only QUEUES jobs. Nothing is sent unless the owner turned the task on, chose a cloud provider with a key, set a spend cap above zero AND a
+  // monthly page cap above zero, chose `broker` as the recognition cloud provider, and asked for that item (the vault and "never send to cloud" are checked again at every step).
+  const cloudRecognition = saveSphere?.recognitionFramework && saveSphereAi && aiPipeline && queueRuntime
+    ? (() => {
+      const framework = saveSphere.recognitionFramework;
+      framework.cloud.register(createBrokerCloudProvider({ ai: saveSphereAi }));
+      aiPipeline.registerAiProcessor(createCloudRecognitionProcessor({ db: saveSphere.notes.ctx.db, blobs: queueRuntime.blobs, slot: framework.cloud, artifacts: framework.artifacts, renderer: pdfRenderer, settings: () => framework.settings() }));
+      return createCloudRecognitionService({ ctx: saveSphere.notes.ctx, framework, pipeline: aiPipeline, blobs: queueRuntime.blobs });
+    })()
+    : undefined;
   // 32-SS4 (Milestone 973): the `ink.recognize` fallback job, run by the engines registered above (the Windows helper when installed, else Tesseract on the rendered strokes).
   if (saveSphere?.recognition) queueRuntime?.bindInkRecognition(saveSphere.recognition);
   // 32-SS4 (Milestone 983): the recognition framework behind `ocr.page`, `ocr.image`, `samsung.recover-ink` and `recognition.backfill`; `ocr.image` reads one image through Tesseract (Milestone 985), the others fail with a typed code until their coverage exists.
@@ -530,6 +544,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(aiPipeline ? { saveSphereAiPipeline: { pipeline: aiPipeline } } : {}),
     ...(hybridSearch ? { saveSphereHybrid: { service: hybridSearch } } : {}),
     ...(transcription ? { saveSphereTranscription: { service: transcription } } : {}),
+    ...(cloudRecognition ? { saveSphereCloudRecognition: { service: cloudRecognition } } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

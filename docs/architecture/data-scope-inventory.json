@@ -11,7 +11,7 @@
   ],
   "classificationCounts": {
     "device-doc": 37,
-    "regex-heuristic (review flag)": 105,
+    "regex-heuristic (review flag)": 107,
     "agent-table": 57,
     "hub-table": 34,
     "mobile-table": 39,
@@ -245,6 +245,22 @@
       "reviewed": "Hands an AI provider API key to the machine-bound Hub secret store through the structural AiKeySecrets port (purpose savesphere.ai.providerKeys, see secrets/ai-provider-keys.ts); the key is never stored here, synced or returned (Milestone 1025, PD-252)."
     },
     {
+      "source": "apps/hub/src/savesphere/ai/recognition/cloud-recognition-fixture.ts",
+      "line": 61,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Spec harness (Milestone 1031): an in-memory Map stands in for the machine-bound key store so a spec can prove a fake provider key is used and never kept in the ledger, the disclosure log or the audit trail; not app state."
+    },
+    {
+      "source": "apps/hub/src/savesphere/ai/recognition/cloud-recognition-fixture.ts",
+      "line": 73,
+      "namespace": null,
+      "key": "cloudfake",
+      "heuristicScope": "local-only",
+      "reviewed": "Spec harness (Milestone 1031): an in-memory Map stands in for the machine-bound key store so a spec can prove a fake provider key is used and never kept in the ledger, the disclosure log or the audit trail; not app state."
+    },
+    {
       "source": "apps/hub/src/savesphere/import/import-service.ts",
       "line": 287,
       "namespace": null,
@@ -334,7 +350,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 65,
+      "line": 66,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -3138,6 +3154,34 @@
       "syncConsent": "not granted"
     },
     {
+      "source": "apps/hub/src/savesphere/ai/recognition/cloud-recognition-fixture.ts",
+      "line": 73,
+      "operation": "keyStore.set('cloudfake', 'sk-ant-api03-not-a-real-key')",
+      "namespace": null,
+      "key": "cloudfake",
+      "storage": "keyStore",
+      "storageLocation": "keyStore.set('cloudfake', 'sk-ant-api03-not-a-real-key')",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/hub/src/savesphere/ai/recognition/cloud-recognition-fixture.ts",
+      "line": 61,
+      "operation": "keyStore.set(id, k)",
+      "namespace": null,
+      "key": null,
+      "storage": "keyStore",
+      "storageLocation": "keyStore.set(id, k)",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
       "source": "apps/hub/src/savesphere/import/import-service.ts",
       "line": 287,
       "operation": "stored.add(entry.path)",
@@ -3293,7 +3337,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 65,
+      "line": 66,
       "operation": "keyStore.set(id, key)",
       "namespace": null,
       "key": null,
