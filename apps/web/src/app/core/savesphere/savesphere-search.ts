@@ -1,4 +1,4 @@
-import type { SaveSphereHighlightRange, SaveSphereSearchHit, SaveSphereSearchOptions } from '@dude-devtools/contracts/hub';
+import type { SaveSphereHighlightRange, SaveSphereSearchHeader, SaveSphereSearchHit, SaveSphereSearchOptions } from '@dude-devtools/contracts/hub';
 import { passageJump, passageWhereLabel } from '@dude-devtools/savesphere';
 import { canvasJumpQuery, canvasRoute } from './canvas/canvas-jump';
 import { pdfJumpQuery, pdfViewerRoute } from './pdf/savesphere-pdf-open';
@@ -75,9 +75,9 @@ export function textSegments(text: string, ranges: readonly SaveSphereHighlightR
   return out;
 }
 
-export type MatchKind = 'title' | 'body' | 'both';
+export type MatchKind = 'title' | 'body' | 'both' | 'meaning';
 
-export const MATCH_LABELS: Readonly<Record<MatchKind, string>> = { title: 'Title match', body: 'Body match', both: 'Title and body match' };
+export const MATCH_LABELS: Readonly<Record<MatchKind, string>> = { title: 'Title match', body: 'Body match', both: 'Title and body match', meaning: 'Similar meaning' };
 
 export interface SearchSnippetModel {
   readonly segments: readonly TextSegment[];
@@ -128,7 +128,8 @@ export function toSearchHitRow(hit: SaveSphereSearchHit, now: number): SearchHit
     ? null
     : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind, hit.snippet.blockId, hit.item.type) };
   const titleHit = hit.titleRanges.length > 0;
-  const match: MatchKind = titleHit && snippet !== null ? 'both' : snippet !== null ? 'body' : 'title';
+  // A hit only the vector search found (Milestone 1029) matched by meaning: there is no word in it to point at.
+  const match: MatchKind = hit.matchedBy === 'vector' ? 'meaning' : titleHit && snippet !== null ? 'both' : snippet !== null ? 'body' : 'title';
   return { item: row, titleSegments, match, matchLabel: MATCH_LABELS[match], snippet, fragment: snippet?.blockId ?? null, link: hitLink(hit) };
 }
 
@@ -167,6 +168,34 @@ export function blockIdFromUrl(url: string): string | null {
 export function appendHits(current: readonly SaveSphereSearchHit[], next: readonly SaveSphereSearchHit[]): readonly SaveSphereSearchHit[] {
   const seen = new Set(current.map((hit) => hit.item.id));
   return [...current, ...next.filter((hit) => !seen.has(hit.item.id))];
+}
+
+// ---- Search mode and the result header (Milestone 1029, PD-255) -------------------------------------------------------------------------------------------
+
+/** The owner's mode choice: Hybrid (keyword and meaning together, the default) or Keyword only. */
+export type SearchModeChoice = 'hybrid' | 'keyword';
+export const DEFAULT_SEARCH_MODE: SearchModeChoice = 'hybrid';
+
+const DEGRADED_REASONS: Readonly<Record<NonNullable<SaveSphereSearchHeader['degraded']>, string>> = {
+  'no-model': 'the local model is not installed',
+  'vectors-unavailable': 'the vector library is not available on this Hub',
+  'backfill-running': 'the index is still being built',
+  'vectors-empty': 'nothing is indexed yet',
+  'query-embed-failed': 'the search text could not be embedded this time',
+};
+
+export interface SearchHeaderNotice {
+  /** One plain line when the search fell back to keyword results, else null. */
+  readonly notice: string | null;
+  /** `hybrid` or `semantic` for a search that ran that way, else null (a plain keyword search needs no badge). */
+  readonly badge: string | null;
+}
+
+/** What to say about how a search ran. A replica or an older Hub sends no header: nothing is said. */
+export function searchHeaderNotice(header: SaveSphereSearchHeader | null | undefined): SearchHeaderNotice {
+  if (header === null || header === undefined) return { notice: null, badge: null };
+  if (header.degraded !== null) return { notice: `Semantic search is not ready: showing keyword results (${DEGRADED_REASONS[header.degraded]}).`, badge: null };
+  return { notice: null, badge: header.mode === 'fts' ? null : header.mode };
 }
 
 // ---- Filters -------------------------------------------------------------------------------------------------------------------------------------------
@@ -216,8 +245,10 @@ export function searchIgnoredFilters(filters: SaveSphereFilters): readonly strin
  * (the Hub treats a bare date as UTC midnight, which would shift the day and drop the end date's own day). An invalid range adds no date limit; callers show
  * `validateDateRange`'s sentence instead of asking.
  */
-export function toSearchOptions(filters: SaveSphereFilters, range: SearchDateRange, offset = 0): SaveSphereSearchOptions {
+export function toSearchOptions(filters: SaveSphereFilters, range: SearchDateRange, offset = 0, mode: SearchModeChoice = DEFAULT_SEARCH_MODE): SaveSphereSearchOptions {
   const options: SaveSphereSearchOptions = { limit: SEARCH_PAGE_SIZE };
+  // Hybrid is the Hub's own default when its index is ready (and a Hub without one answers keyword results), so only the explicit keyword choice is sent.
+  if (mode === 'keyword') options.mode = 'fts';
   if (offset > 0) options.offset = Math.min(offset, SEARCH_MAX_OFFSET);
   if (filters.view === 'archived') options.archived = true;
   else if (filters.view === 'trash') {

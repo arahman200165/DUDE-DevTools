@@ -12,6 +12,7 @@ import { createEmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
 import type { EmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
 import type { PassageEmbedder } from '../savesphere/ai/embeddings/embed-core.js';
 import type { ModelAssets } from '../savesphere/ai/embeddings/model-assets.js';
+import { createHybridSearch } from '../savesphere/ai/hybrid/hybrid-search.js';
 import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { JOB_KINDS } from '../queue/job-kinds.js';
 import { createJobQueue } from '../queue/job-queue.js';
@@ -51,7 +52,7 @@ export interface StructureHub {
 export const B = '/savesphere';
 export const reasonOf = (res: ApiResult): unknown => (res.json as { error?: { reason?: string } }).error?.reason;
 
-export async function startStructureHub(options: { rateLimit?: NonNullable<Parameters<typeof startAuthHub>[0]>['rateLimit']; blobs?: BlobStore; decksExportDir?: string; ai?: boolean; aiPipeline?: boolean; /** A vector store for the embeddings routes (Milestone 1028); needs `aiPipeline`. */ vectorStore?: VectorStore; /** The model assets, embedder and runtime flag behind the embedding model routes (Milestone 1028); needs `vectorStore`. */ embedModel?: { assets: ModelAssets; embedder: PassageEmbedder; runtimePresent?: boolean }; /** The `fetch` and resolver seams of the AI adapters (Milestone 1026). */ aiOptions?: Pick<HubAiOptions, 'fetch' | 'resolveAll'>; logLines?: string[] } = {}): Promise<StructureHub> {
+export async function startStructureHub(options: { rateLimit?: NonNullable<Parameters<typeof startAuthHub>[0]>['rateLimit']; blobs?: BlobStore; decksExportDir?: string; ai?: boolean; aiPipeline?: boolean; /** A vector store for the embeddings routes (Milestone 1028); needs `aiPipeline`. */ vectorStore?: VectorStore; /** The model assets, embedder and runtime flag behind the embedding model routes (Milestone 1028); needs `vectorStore`. */ embedModel?: { assets: ModelAssets; embedder: PassageEmbedder; runtimePresent?: boolean }; /** The `fetch` and resolver seams of the AI adapters (Milestone 1026). */ aiOptions?: Pick<HubAiOptions, 'fetch' | 'resolveAll'>; logLines?: string[]; /** The hybrid search (Milestone 1029) over `vectorStore` and a crafted query embedder; the engine is `ready` unless given. */ hybrid?: { embedder: PassageEmbedder; store: VectorStore; engine?: () => 'ready' | 'missing' } } = {}): Promise<StructureHub> {
   const root = tempDir('hub-savesphere-structure-');
   const opened = openSaveSphereDb(ensureLayout(root));
   if (opened.status !== 'ready') throw new Error('savesphere.db not ready');
@@ -68,7 +69,11 @@ export async function startStructureHub(options: { rateLimit?: NonNullable<Param
   const embedEngine = pipeline !== undefined && embeddings !== undefined && options.vectorStore !== undefined && options.embedModel !== undefined
     ? createEmbedEngine({ ctx: ss.notes.ctx, pipeline, store: options.vectorStore, service: embeddings, assets: options.embedModel.assets, embedder: options.embedModel.embedder, runtimePresent: options.embedModel.runtimePresent ?? true })
     : undefined;
-  h = await startAuthHub({ dataRoot: root, ...(pipeline === undefined ? {} : { saveSphereAiPipeline: { pipeline, maintenance: false as const } }), ...(embeddings === undefined ? {} : { saveSphereEmbeddings: { service: embeddings, ...(embedEngine === undefined ? {} : { engine: embedEngine }) } }), ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
+  const hybridService = options.hybrid === undefined ? undefined : createHybridSearch({
+    db: sdb.db, search: ss.notes.search, items: ss.notes.items, store: options.hybrid.store, embedder: options.hybrid.embedder, engine: options.hybrid.engine ?? (() => 'ready'), queryPrefix: '',
+    status: () => ({ vectors: options.hybrid!.store.available() && options.hybrid!.store.open() ? options.hybrid!.store.count() : 0, passages: Number((sdb.db.prepare('SELECT COUNT(*) AS n FROM doc_blocks').get() as { n: number }).n), backfillRunning: false }),
+  });
+  h = await startAuthHub({ dataRoot: root, ...(hybridService === undefined ? {} : { saveSphereHybrid: { service: hybridService } }), ...(pipeline === undefined ? {} : { saveSphereAiPipeline: { pipeline, maintenance: false as const } }), ...(embeddings === undefined ? {} : { saveSphereEmbeddings: { service: embeddings, ...(embedEngine === undefined ? {} : { engine: embedEngine }) } }), ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
   const owner = await h.signIn();
   const device = (await enrolled(h, owner)).token;
   const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device, body: { password: 'a very long password' } })).json.accessToken as string;

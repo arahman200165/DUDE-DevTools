@@ -171,6 +171,16 @@ describe('SaveSphere notes methods', () => {
     await expect(createHubClient(bad, opts).saveSphereSearch('t', 'x')).rejects.toBeInstanceOf(HubProtocolError);
   });
 
+  it('sends the search mode and returns the hybrid result header (Milestone 1029)', async () => {
+    const header = { mode: 'fts', degraded: 'no-model', ftsHits: 1, vectorHits: 0, vectorCoverage: null, timingMs: { fts: 3, embed: 0, vector: 0, total: 4 } };
+    const t = fake({ body: { results: [], nextOffset: null, header } });
+    const page = await createHubClient(t, opts).saveSphereSearch('t', 'needle', { mode: 'hybrid', limit: 5 });
+    expect(page.header).toEqual(header);
+    expect(t.seen[0]!.path).toBe('/api/v1/savesphere/search?q=needle&mode=hybrid&limit=5');
+    const bad = fake({ body: { results: [], nextOffset: null, header: { ...header, degraded: 'offline' } } });
+    await expect(createHubClient(bad, opts).saveSphereSearch('t', 'x')).rejects.toBeInstanceOf(HubProtocolError);
+  });
+
   it('returns the committed outcome of a conflict-copied edit instead of throwing, and throws every other 409 with its reason', async () => {
     const outcome = { status: 'conflict-copied', item, conflictCopyId: 'c1' };
     const conflict = fake({ status: 409, body: { error: { code: 'conflict', message: 'm', reason: 'revision-conflict' }, outcome } });

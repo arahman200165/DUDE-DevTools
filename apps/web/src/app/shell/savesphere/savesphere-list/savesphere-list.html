@@ -194,6 +194,11 @@
     }
     @if (store.searching()) {
       <div class="mt-1.5 flex flex-wrap items-center gap-2" role="group" aria-label="Search dates" data-testid="savesphere-search-dates">
+        <span class="text-ui-xs text-text-muted" id="savesphere-search-mode-label">Search</span>
+        <div class="flex items-center gap-1" role="group" aria-labelledby="savesphere-search-mode-label" data-testid="savesphere-search-mode">
+          <button type="button" class="dude-chip" [class]="store.searchMode() === 'hybrid' ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="store.searchMode() === 'hybrid'" title="Keyword and meaning matches together" (click)="store.setSearchMode('hybrid')">Hybrid</button>
+          <button type="button" class="dude-chip" [class]="store.searchMode() === 'keyword' ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="store.searchMode() === 'keyword'" title="Words only" (click)="store.setSearchMode('keyword')">Keyword</button>
+        </div>
         <label for="savesphere-search-field" class="text-ui-xs text-text-muted">Date</label>
         <select id="savesphere-search-field" class="dude-input" [value]="store.searchDateRange().field" (change)="onDateField($event)">
           <option value="updated">Updated</option>
@@ -288,6 +293,7 @@
         [loadingMore]="store.searchLoadingMore()"
         [moreError]="store.searchMoreError()"
         [rangeError]="store.searchDateError()"
+        [header]="store.searchHeader()"
         (retry)="store.runSearch()"
         (loadMore)="store.loadMoreSearch()"
         (leave)="focusSearch()"

@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, computed, inject, signal, type Signal } from '@
 import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import type {
   SaveSphereHistoryCompareResponse, SaveSphereHistorySettings, SaveSphereHistoryVersion,
-  SaveSphereAttachment, SaveSphereBacklink, SaveSphereCollection, SaveSphereCollectionNode, SaveSphereItem, SaveSphereItemPatch, SaveSphereLink, SaveSphereSearchHit,
+  SaveSphereAttachment, SaveSphereBacklink, SaveSphereCollection, SaveSphereCollectionNode, SaveSphereItem, SaveSphereItemPatch, SaveSphereLink, SaveSphereSearchHeader, SaveSphereSearchHit,
   SaveSphereTag,
 } from '@dude-devtools/contracts/hub';
 import { INITIAL_SAVE_STATUS, reduceSaveState, type SaveStatus } from '@dude-devtools/savesphere/save-state';
@@ -15,7 +15,7 @@ import { ORIGINAL_CANNOT_BE_REMOVED, type ReplicaAttachmentContext } from './sav
 import { checkHistoryDays, compareEnds, describeRestore, toggleSelection, toVersionRow, type HistoryDaysDraft } from './savesphere-history';
 import { saveStateView } from './savesphere-save-view';
 import {
-  EMPTY_DATE_RANGE, SEARCH_DEBOUNCE_MS, appendHits, hasDateRange, normalizeSearchQuery, toSearchOptions, validateDateRange, type SearchDateRange,
+  DEFAULT_SEARCH_MODE, EMPTY_DATE_RANGE, SEARCH_DEBOUNCE_MS, appendHits, hasDateRange, normalizeSearchQuery, toSearchOptions, validateDateRange, type SearchDateRange, type SearchModeChoice,
 } from './savesphere-search';
 import {
   canCancelUpload, canDismissUpload, canRetryUpload, createUploadJob, describeUpload, reduceUpload, validateUploadFile, type UploadEvent, type UploadJob, type UploadPurpose,
@@ -130,6 +130,8 @@ export class SaveSphereStore {
   private readonly searchRangeState = signal<SearchDateRange>(EMPTY_DATE_RANGE);
   private readonly searchHitsState = signal<readonly SaveSphereSearchHit[]>([]);
   private readonly searchNextOffsetState = signal<number | null>(null);
+  private readonly searchModeState = signal<SearchModeChoice>(DEFAULT_SEARCH_MODE);
+  private readonly searchHeaderState = signal<SaveSphereSearchHeader | null>(null);
   private readonly searchStatusState = signal<LoadStatus>('idle');
   private readonly searchErrorState = signal<SaveSphereError | null>(null);
   private readonly searchLoadingMoreState = signal(false);
@@ -145,6 +147,10 @@ export class SaveSphereStore {
   readonly searchDateRange = this.searchRangeState.asReadonly();
   readonly searchDateError = computed(() => validateDateRange(this.searchRangeState()));
   readonly searchHits = this.searchHitsState.asReadonly();
+  /** Hybrid (keyword and meaning) or Keyword only (Milestone 1029). */
+  readonly searchMode = this.searchModeState.asReadonly();
+  /** How the last search ran (the Hub's result header), or null for a replica, an older Hub or no search. */
+  readonly searchHeader = this.searchHeaderState.asReadonly();
   readonly searchStatus = this.searchStatusState.asReadonly();
   readonly searchError = this.searchErrorState.asReadonly();
   readonly searchLoadingMore = this.searchLoadingMoreState.asReadonly();
@@ -396,6 +402,15 @@ export class SaveSphereStore {
     this.resetSearchResults();
   }
 
+  setSearchMode(mode: SearchModeChoice): void {
+    if (mode === this.searchModeState()) return;
+    this.searchModeState.set(mode);
+    if (this.searching()) {
+      clearTimeout(this.searchTimer);
+      void this.runSearch();
+    }
+  }
+
   setSearchRange(patch: Partial<SearchDateRange>): void {
     this.searchRangeState.update((range) => ({ ...range, ...patch }));
     if (this.searching()) {
@@ -427,8 +442,9 @@ export class SaveSphereStore {
       this.searchErrorState.set(null);
     }
     try {
-      const page = await this.port.search(query, toSearchOptions(this.filtersState(), this.searchRangeState()));
+      const page = await this.port.search(query, toSearchOptions(this.filtersState(), this.searchRangeState(), 0, this.searchModeState()));
       if (request !== this.searchRequest) return;
+      this.searchHeaderState.set(page.header ?? null);
       this.searchHitsState.set(appendHits([], page.results));
       this.searchNextOffsetState.set(page.nextOffset);
       this.searchStatusState.set('loaded');
@@ -436,6 +452,7 @@ export class SaveSphereStore {
       if (request !== this.searchRequest) return;
       if (silent) return;
       this.searchHitsState.set([]);
+      this.searchHeaderState.set(null);
       this.searchNextOffsetState.set(null);
       this.searchErrorState.set(mapSaveSphereError(error));
       this.searchStatusState.set('error');
@@ -450,7 +467,7 @@ export class SaveSphereStore {
     this.searchLoadingMoreState.set(true);
     this.searchMoreErrorState.set(null);
     try {
-      const page = await this.port.search(query, toSearchOptions(this.filtersState(), this.searchRangeState(), offset));
+      const page = await this.port.search(query, toSearchOptions(this.filtersState(), this.searchRangeState(), offset, this.searchModeState()));
       if (request !== this.searchRequest) return;
       this.searchHitsState.update((hits) => appendHits(hits, page.results));
       this.searchNextOffsetState.set(page.nextOffset);
@@ -463,6 +480,7 @@ export class SaveSphereStore {
 
   private resetSearchResults(): void {
     this.searchRequest++;
+    this.searchHeaderState.set(null);
     this.searchHitsState.set([]);
     this.searchNextOffsetState.set(null);
     this.searchStatusState.set('idle');

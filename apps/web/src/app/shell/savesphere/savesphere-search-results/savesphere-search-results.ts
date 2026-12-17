@@ -1,9 +1,9 @@
 import { Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { SaveSphereSearchHit } from '@dude-devtools/contracts/hub';
+import type { SaveSphereSearchHeader, SaveSphereSearchHit } from '@dude-devtools/contracts/hub';
 import { startItemDrag } from '../../../core/savesphere/canvas/card-drag';
 import { canDragAsCard, collectionLabel, type ItemRowModel } from '../../../core/savesphere/savesphere-view-model';
-import { toSearchHitRow } from '../../../core/savesphere/savesphere-search';
+import { searchHeaderNotice, toSearchHitRow } from '../../../core/savesphere/savesphere-search';
 import type { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SaveSphereHighlight } from '../savesphere-highlight/savesphere-highlight';
@@ -28,6 +28,8 @@ export class SaveSphereSearchResults {
   readonly hits = input.required<readonly SaveSphereSearchHit[]>();
   readonly status = input.required<'idle' | 'loading' | 'loaded' | 'error'>();
   readonly error = input<SaveSphereError | null>(null);
+  /** How the search ran (Milestone 1029): a plain line when it fell back to keyword results, a small badge when it ran hybrid. Null for a replica or an older Hub. */
+  readonly header = input<SaveSphereSearchHeader | null>(null);
   readonly canLoadMore = input(false);
   readonly loadingMore = input(false);
   readonly moreError = input<SaveSphereError | null>(null);
@@ -38,6 +40,8 @@ export class SaveSphereSearchResults {
   readonly loadMore = output<void>();
   /** Up from the first result, or Escape: the page puts focus back in the search box. */
   readonly leave = output<void>();
+
+  protected readonly headerNotice = computed(() => searchHeaderNotice(this.header()));
 
   protected readonly rows = computed(() => {
     const now = Date.now();

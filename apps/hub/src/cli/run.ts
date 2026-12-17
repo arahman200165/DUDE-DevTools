@@ -11,6 +11,7 @@ import { createEmbeddingsService, createVectorStore } from '../savesphere/ai/vec
 import { EMBEDDING_MODEL_META } from '../savesphere/ai/embeddings/embed-constants.js';
 import { createEmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
 import { createEmbedRunner } from '../savesphere/ai/embeddings/embed-runner.js';
+import { createHybridSearch } from '../savesphere/ai/hybrid/hybrid-search.js';
 import { createModelAssets } from '../savesphere/ai/embeddings/model-assets.js';
 import { locateOrtRoot } from '../savesphere/ai/embeddings/ort-session.js';
 import { createHubSaveSphere } from '../savesphere/docs/wire.js';
@@ -445,6 +446,16 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     })
     : undefined;
   await embedEngine?.refresh().catch(() => false);
+  // 32-SS5 (Milestone 1029): hybrid search over the keyword search and the vector index. The query is embedded by its OWN embed runner (its own one-at-a-time queue over the same worker pool), so a search never waits behind a
+  // backfill batch; vectors, passages and the backfill state come from the embeddings status (cached by the service). Without the model, the runtime or the library the answer is the keyword search with the reason in the header.
+  const hybridSearch = saveSphere && aiPipeline && vectorStore && embeddings && queueRuntime
+    ? createHybridSearch({
+      db: saveSphere.notes.ctx.db, search: saveSphere.notes.search, items: saveSphere.notes.items, store: vectorStore,
+      embedder: createEmbedRunner({ workers: queueRuntime.workers, workDir: path.join(paths.workersDir, 'embed-query'), modelPaths: () => embedAssets.paths(), ortRoot }),
+      engine: () => { const processor = aiPipeline.processors.get('ai.embed'); return processor !== undefined && processor.stub !== true ? 'ready' : 'missing'; },
+      status: () => { const s = embeddings.status(); return { vectors: s.vectors, passages: s.passages, backfillRunning: s.backfill?.state === 'running' || s.queuedJobs > 0 }; },
+    })
+    : undefined;
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
@@ -497,6 +508,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(queueRuntime ? { uploads: { service: queueRuntime.uploads } } : {}),
     ...(saveSphereAi ? { saveSphereAi: { ai: saveSphereAi } } : {}),
     ...(aiPipeline ? { saveSphereAiPipeline: { pipeline: aiPipeline } } : {}),
+    ...(hybridSearch ? { saveSphereHybrid: { service: hybridSearch } } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

@@ -5,7 +5,7 @@ import {
 import { DEFAULT_SAVESPHERE_FILTERS, type SaveSphereFilters } from './savesphere-filters';
 import {
   EMPTY_DATE_RANGE, SEARCH_MAX_OFFSET, SEARCH_PAGE_SIZE, SEARCH_QUERY_MAX, appendHits, normalizeSearchQuery, searchIgnoredFilters, blockIdFromUrl, snippetKindLabel, textSegments, toSearchHitRow,
-  toSearchOptions, validateDateRange,
+  searchHeaderNotice, toSearchOptions, validateDateRange,
 } from './savesphere-search';
 import { hit, item } from './testing/fake-savesphere-port';
 import { pdfJumpFromQuery, pdfJumpQuery } from './pdf/savesphere-pdf-open';
@@ -233,5 +233,36 @@ describe('validateDateRange', () => {
     expect(validateDateRange({ from: '2026-12-02', to: '2026-12-01', field: 'updated' })).toBe('The start date is after the end date.');
     expect(validateDateRange({ from: '2026-02-31', to: '', field: 'updated' })).toContain('start date is not a valid');
     expect(validateDateRange({ from: '', to: 'tomorrow', field: 'updated' })).toContain('end date is not a valid');
+  });
+});
+
+describe('hybrid search mode and the result header (Milestone 1029)', () => {
+  const header = (patch: Record<string, unknown> = {}) => ({ mode: 'hybrid' as const, degraded: null, ftsHits: 3, vectorHits: 4, vectorCoverage: 1, timingMs: { fts: 1, embed: 1, vector: 1, total: 3 }, ...patch });
+
+  it('sends only the explicit keyword choice: the Hub\'s default (hybrid when ready, keyword otherwise) needs no parameter', () => {
+    expect(toSearchOptions(filters(), EMPTY_DATE_RANGE)).toEqual({ limit: 20, archived: false });
+    expect(toSearchOptions(filters(), EMPTY_DATE_RANGE, 0, 'hybrid')).toEqual({ limit: 20, archived: false });
+    expect(toSearchOptions(filters(), EMPTY_DATE_RANGE, 20, 'keyword')).toEqual({ limit: 20, offset: 20, archived: false, mode: 'fts' });
+  });
+
+  it('says one plain line when the search fell back to keyword results, and shows a badge when it ran hybrid', () => {
+    expect(searchHeaderNotice(header({ mode: 'fts', degraded: 'no-model' }))).toEqual({ notice: 'Semantic search is not ready: showing keyword results (the local model is not installed).', badge: null });
+    for (const degraded of ['vectors-unavailable', 'backfill-running', 'vectors-empty', 'query-embed-failed'] as const) {
+      expect(searchHeaderNotice(header({ mode: 'fts', degraded })).notice, degraded).toMatch(/^Semantic search is not ready: showing keyword results \(.+\)\.$/);
+    }
+    expect(searchHeaderNotice(header())).toEqual({ notice: null, badge: 'hybrid' });
+    expect(searchHeaderNotice(header({ mode: 'semantic' }))).toEqual({ notice: null, badge: 'semantic' });
+  });
+
+  it('says nothing for a plain keyword search, a replica or an older Hub (no header)', () => {
+    expect(searchHeaderNotice(header({ mode: 'fts' }))).toEqual({ notice: null, badge: null });
+    expect(searchHeaderNotice(null)).toEqual({ notice: null, badge: null });
+    expect(searchHeaderNotice(undefined)).toEqual({ notice: null, badge: null });
+  });
+
+  it('labels a hit only the meaning search found as a similar-meaning match', () => {
+    const row = toSearchHitRow({ ...hit(item('a'), { snippet: { blockId: 'b1', kind: 'paragraph', text: 'plain text', ranges: [] } }), matchedBy: 'vector' }, Date.now());
+    expect(row.matchLabel).toBe('Similar meaning');
+    expect(toSearchHitRow({ ...hit(item('a'), { snippet: { blockId: 'b1', kind: 'paragraph', text: 'plain text', ranges: [{ start: 0, end: 5 }] } }), matchedBy: 'both' }, Date.now()).matchLabel).toBe('Body match');
   });
 });

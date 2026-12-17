@@ -24,6 +24,7 @@ import { docRefOf } from '../../savesphere/docs/doc-store.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
 import type { ListItemsQuery } from '../../savesphere/items-service.js';
 import type { SearchQuery } from '../../savesphere/search-service.js';
+import type { HybridSearchService } from '../../savesphere/ai/hybrid/hybrid-search.js';
 import type { HistoryService } from '../../savesphere/history-service.js';
 import type { PurgePlan, PurgeSelection, PurgeService } from '../../savesphere/purge-service.js';
 import { createRequireStepUp } from '../../auth/step-up.js';
@@ -47,6 +48,8 @@ export interface SaveSphereRouteOptions {
   history: () => HistoryService | undefined;
   /** The trash and purge service (Milestone 874); without it the trash and purge routes answer 409. */
   purge: () => PurgeService | undefined;
+  /** The hybrid search (Milestone 1029); without it `GET /search` is the keyword search alone and its answer carries no header. */
+  hybrid?: () => HybridSearchService | undefined;
   /** The Hub's single-use confirmation store (the purge's preview issues a token, the apply spends it) and its clock. */
   confirmations: ConfirmationStore;
   now: () => number;
@@ -198,10 +201,21 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
 
   // Search (Milestone 869): a read, owner only, no audit row. The query text is raw user input (the service quotes every term) and the response carries plain
   // text with highlight ranges, never markup.
+  // Hybrid search (Milestone 1029, PD-255): the same route with a `mode` and a result header. Omitting `mode` on a Hub whose vector index is not ready answers the keyword search exactly as before (the header then says why).
   typed.get(
     HUB_SAVESPHERE_SEARCH_PATH,
     { preHandler, schema: { querystring: SaveSphereSearchQuery, response: { 200: SaveSphereSearchResponse, ...ERRORS } } },
-    async (request, reply) => run(reply, (notes) => reply.code(200).send(notes.search.search(searchQuery(request.query)))),
+    async (request, reply) => {
+      nostore(reply);
+      const notes = options.notes();
+      if (notes === undefined) return unavailable(reply);
+      try {
+        const query = searchQuery(request.query);
+        const hybrid = options.hybrid?.();
+        if (hybrid === undefined) return reply.code(200).send(notes.search.search(query));
+        return reply.code(200).send(await hybrid.search(request.query.mode === undefined ? query : { ...query, mode: request.query.mode }));
+      } catch (error) { return refuse(reply, error); }
+    },
   );
 
   typed.get(

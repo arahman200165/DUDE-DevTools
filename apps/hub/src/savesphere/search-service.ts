@@ -83,6 +83,12 @@ export interface SearchPage {
 
 export interface SearchService {
   search(query: SearchQuery): SearchPage;
+  /**
+   * Which of `ids` pass the query's FILTERS (type, tag, collection, date range, archived, trashed) and are searchable items at all: in `items` (the vault never is), of a searchable kind, and not in the trash unless
+   * the query asks for it. One statement, the same SQL predicate `search` uses. The hybrid search (Milestone 1029) runs every vector hit through it, so a vector can never admit what the full-text path would refuse.
+   * Throws `invalid` for the same bad input `search` refuses (a date, a type); a tag that normalizes to nothing allows none.
+   */
+  allowedItemIds(query: SearchQuery, ids: readonly string[]): Set<string>;
   /** Rebuilds both indexes from the content tables (repair; one transaction). */
   rebuildIndex(): void;
   /** Throws when an index disagrees with its content (FTS5 `integrity-check`). */
@@ -146,6 +152,59 @@ export interface SearchTuning {
   factor?: number;
 }
 
+interface BuiltFilters {
+  /** The ANDed predicate over `items` aliased `i`. */
+  filters: string;
+  filterParams: (string | number)[];
+  /** A leading `sub(id) AS (...)` CTE term (with its trailing comma) for the collection-descendants filter, or ''. */
+  cte: string;
+  cteParams: (string | number)[];
+}
+
+/** The filters of a query as plain SQL over `items` (alias `i`); the vault is refused here as well as in the index (PD-176). Null when the query can match nothing (a tag that normalizes to nothing). */
+function buildFilters(query: SearchQuery, from: string | undefined, to: string | undefined): BuiltFilters | null {
+  const where: string[] = [`i.type IN (${SEARCHABLE_TYPE_LIST})`];
+  const filterParams: (string | number)[] = [];
+  let cte = '';
+  const cteParams: (string | number)[] = [];
+  if (query.type !== undefined) { where.push('i.type = ?'); filterParams.push(query.type); }
+  const trashed = query.trashed ?? false;
+  if (trashed === true) where.push('i.trashed_at IS NOT NULL');
+  else if (trashed === false) where.push('i.trashed_at IS NULL');
+  const archived = query.archived ?? 'any';
+  if (archived === true) where.push('i.archived = 1');
+  else if (archived === false) where.push('i.archived = 0');
+  if (query.tag !== undefined) {
+    const name = normalizeTagName(query.tag);
+    if (name === null) return null;
+    where.push('EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id AND t.name = ?)');
+    filterParams.push(name);
+  }
+  if (query.collectionId !== undefined) {
+    if (query.includeDescendants === true) {
+      cte = 'sub(id) AS (SELECT ? UNION ALL SELECT c.id FROM collections c JOIN sub ON c.parent_id = sub.id), ';
+      cteParams.push(query.collectionId);
+      where.push('i.id IN (SELECT m.item_id FROM collection_members m WHERE m.collection_id IN (SELECT id FROM sub))');
+    } else {
+      where.push('i.id IN (SELECT m.item_id FROM collection_members m WHERE m.collection_id = ?)');
+      filterParams.push(query.collectionId);
+    }
+  }
+  const dateColumn = query.dateField === 'created' ? 'i.created_at' : 'i.updated_at';
+  if (from !== undefined) { where.push(`${dateColumn} >= ?`); filterParams.push(from); }
+  if (to !== undefined) { where.push(`${dateColumn} <= ?`); filterParams.push(to); }
+  return { filters: where.join(' AND '), filterParams, cte, cteParams };
+}
+
+/** The validation both `search` and `allowedItemIds` apply to a query's filters; returns the normalized instants. */
+function checkFilters(query: SearchQuery): { from: string | undefined; to: string | undefined } {
+  if (query.type !== undefined && !isItemBaseKind(query.type)) throw new SaveSphereError('invalid', 'Unknown item type.');
+  const from = query.from === undefined ? undefined : instant(query.from, 'from');
+  const to = query.to === undefined ? undefined : instant(query.to, 'to');
+  if (from !== undefined && to !== undefined && from > to) throw new SaveSphereError('invalid', 'The from date is after the to date.');
+  return { from, to };
+}
+
 export function createSearchService(ctx: SaveSphereContext, deps: { items: ItemsService; tuning?: SearchTuning }): SearchService {
   const { db } = ctx;
   const steps = deps.tuning?.steps ?? CANDIDATE_STEPS;
@@ -178,45 +237,14 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     const limit = clampLimit(query.limit, SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT);
     const offset = query.offset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > SEARCH_MAX_OFFSET) throw new SaveSphereError('invalid', `The offset must be between 0 and ${SEARCH_MAX_OFFSET}.`);
-    if (query.type !== undefined && !isItemBaseKind(query.type)) throw new SaveSphereError('invalid', 'Unknown item type.');
-    const from = query.from === undefined ? undefined : instant(query.from, 'from');
-    const to = query.to === undefined ? undefined : instant(query.to, 'to');
-    if (from !== undefined && to !== undefined && from > to) throw new SaveSphereError('invalid', 'The from date is after the to date.');
+    const { from, to } = checkFilters(query);
     const match = toFtsQuery(query.q);
     const empty: SearchPage = { results: [], nextOffset: null };
     if (match === null) return empty;
 
-    // Filters are plain SQL over `items`; the vault is refused here as well as in the index (PD-176).
-    const where: string[] = [`i.type IN (${SEARCHABLE_TYPE_LIST})`];
-    const filterParams: (string | number)[] = [];
-    let cte = '';
-    const cteParams: (string | number)[] = [];
-    if (query.type !== undefined) { where.push('i.type = ?'); filterParams.push(query.type); }
-    const trashed = query.trashed ?? false;
-    if (trashed === true) where.push('i.trashed_at IS NOT NULL');
-    else if (trashed === false) where.push('i.trashed_at IS NULL');
-    const archived = query.archived ?? 'any';
-    if (archived === true) where.push('i.archived = 1');
-    else if (archived === false) where.push('i.archived = 0');
-    if (query.tag !== undefined) {
-      const name = normalizeTagName(query.tag);
-      if (name === null) return empty;
-      where.push('EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id AND t.name = ?)');
-      filterParams.push(name);
-    }
-    if (query.collectionId !== undefined) {
-      if (query.includeDescendants === true) {
-        cte = 'sub(id) AS (SELECT ? UNION ALL SELECT c.id FROM collections c JOIN sub ON c.parent_id = sub.id), ';
-        cteParams.push(query.collectionId);
-        where.push('i.id IN (SELECT m.item_id FROM collection_members m WHERE m.collection_id IN (SELECT id FROM sub))');
-      } else {
-        where.push('i.id IN (SELECT m.item_id FROM collection_members m WHERE m.collection_id = ?)');
-        filterParams.push(query.collectionId);
-      }
-    }
-    const dateColumn = query.dateField === 'created' ? 'i.created_at' : 'i.updated_at';
-    if (from !== undefined) { where.push(`${dateColumn} >= ?`); filterParams.push(from); }
-    if (to !== undefined) { where.push(`${dateColumn} <= ?`); filterParams.push(to); }
+    const built = buildFilters(query, from, to);
+    if (built === null) return empty;
+    const { filters, filterParams, cte, cteParams } = built;
 
     // Candidate selection, cheapest first. A search term that is in most of 170,000 passages costs FTS5 about 80 ms just to rank, and joining every match to
     // `doc_blocks` and `items` to filter it costs about as much again, so the filters are applied to the TOP of the ranking first:
@@ -226,7 +254,6 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     //   3. otherwise `cap` grows once, and after that the exact path joins every match inside one statement (correct for any filter, just slower).
     // The common case (no tag or collection filter) ends at step 1.
     const needed = offset + limit + 1;
-    const filters = where.join(' AND ');
     // The exact path: every match of both indexes, joined and filtered in SQL, one row per item (its best hit), best first.
     const exactCandidates = (): CandidateRow[] => db.prepare(`WITH RECURSIVE ${cte}cand(item_id, score, src, ref) AS MATERIALIZED (
         SELECT b.item_id, bm25(doc_blocks_fts), 1, doc_blocks_fts.rowid FROM doc_blocks_fts JOIN doc_blocks b ON b.rowid = doc_blocks_fts.rowid JOIN items i ON i.id = b.item_id
@@ -282,8 +309,19 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     return { results, nextOffset: rows.length > limit && next <= SEARCH_MAX_OFFSET ? next : null };
   }
 
+  function allowedItemIds(query: SearchQuery, ids: readonly string[]): Set<string> {
+    const { from, to } = checkFilters(query);
+    const built = buildFilters(query, from, to);
+    if (built === null || ids.length === 0) return new Set();
+    const { filters, filterParams, cte, cteParams } = built;
+    const found = db.prepare(`${cte.length === 0 ? '' : `WITH RECURSIVE ${cte.replace(/, $/, '')} `}SELECT i.id AS id FROM items i WHERE i.id IN (SELECT value FROM json_each(?)) AND ${filters}`)
+      .all(...cteParams, JSON.stringify(ids), ...filterParams) as unknown as Array<{ id: string }>;
+    return new Set(found.map((row) => row.id));
+  }
+
   return {
     search,
+    allowedItemIds,
     rebuildIndex: () => transaction(db, () => rebuildSearchIndex(db)),
     checkIndex: () => checkSearchIndex(db),
   };

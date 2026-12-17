@@ -57,6 +57,7 @@ import { registerSaveSphereAiProcessingRoutes } from './routes/savesphere-ai-pro
 import { registerSaveSphereAiEmbeddingsRoutes } from './routes/savesphere-ai-embeddings.js';
 import type { EmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
 import type { EmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
+import type { HybridSearchService } from '../savesphere/ai/hybrid/hybrid-search.js';
 import { startAiMaintenance } from '../savesphere/ai/pipeline/timers.js';
 import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
@@ -302,6 +303,8 @@ export interface CreateHubServerOptions {
    * The embeddings service (32-SS5, Milestone 1028): the status, drift-check and rebuild routes over the vector component (`data/vectors.db`). The routes are always registered; they answer 409 `unavailable` without it.
    */
   saveSphereEmbeddings?: { service: EmbeddingsService; /** The local model's install and status (Milestone 1028). */ engine?: EmbedEngine };
+  /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
+  saveSphereHybrid?: { service: HybridSearchService };
   /**
    * The SaveSphere verified import service (32-SS2, Milestone 886, PD-178, PD-179): `run` supplies the one built on the same notes services, document store, vault and blob store.
    * The `/api/v1/savesphere/import` owner routes are always registered; they answer 409 `unavailable` without it.
@@ -493,7 +496,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     },
   });
   registerSaveSphereInboxRoutes(app, { requireOwner: authOptions.requireOwner, inbox: () => options.saveSphereNotes?.services.inbox });
-  registerSaveSphereRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, history: () => options.saveSphereHistory?.service, purge: () => options.saveSpherePurge?.service, confirmations, now });
+  registerSaveSphereRoutes(app, { requireOwner: authOptions.requireOwner, hybrid: () => options.saveSphereHybrid?.service, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, history: () => options.saveSphereHistory?.service, purge: () => options.saveSpherePurge?.service, confirmations, now });
   // 32-SS5 (Milestone 1007, PD-243, PD-244): owner-defined types, property definitions (and their previewed kind change), the previewed move of items between types and one item's property values.
   registerSaveSphereStructureRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, confirmations, now });
   // 32-SS5 (Milestone 1011, PD-246): saved views (CRUD and reorder), their paged evaluation and ad hoc query evaluation. Owner credential only; evaluation is a read and audits nothing.

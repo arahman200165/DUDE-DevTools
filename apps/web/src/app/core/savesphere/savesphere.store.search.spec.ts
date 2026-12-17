@@ -143,6 +143,25 @@ describe('SaveSphereStore search (Milestone 872, chunk B)', () => {
     expect(globalThis.location.href).not.toContain('secret-query-text');
     vi.restoreAllMocks();
   });
+
+  it('keeps the Hub\'s result header, sends the keyword choice and searches again when the mode changes (Milestone 1029)', async () => {
+    const header = { mode: 'fts' as const, degraded: 'no-model' as const, ftsHits: 1, vectorHits: 0, vectorCoverage: null, timingMs: { fts: 1, embed: 0, vector: 0, total: 1 } };
+    const { port, store } = setup({ search: vi.fn(async () => ({ results: [hit(item('a'))], nextOffset: null, header })) });
+    store.setSearchText('budget');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(store.searchMode()).toBe('hybrid');
+    expect(store.searchHeader()).toEqual(header);
+    expect(port.search).toHaveBeenLastCalledWith('budget', { limit: 20, archived: false });
+    store.setSearchMode('keyword');
+    await flush();
+    expect(port.search).toHaveBeenCalledTimes(2);
+    expect(port.search).toHaveBeenLastCalledWith('budget', { limit: 20, archived: false, mode: 'fts' });
+    store.setSearchMode('keyword');
+    await flush();
+    expect(port.search).toHaveBeenCalledTimes(2);
+    store.clearSearch();
+    expect(store.searchHeader()).toBeNull();
+  });
 });
 
 describe('SaveSphereStore attachments and uploads (Milestone 872, chunk B)', () => {

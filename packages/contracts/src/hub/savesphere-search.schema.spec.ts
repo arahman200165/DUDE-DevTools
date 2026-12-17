@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
-import { HUB_SAVESPHERE_SEARCH_PATH, SAVESPHERE_SEARCH_MAX_OFFSET, SaveSphereSearchHit, SaveSphereSearchQuery, SaveSphereSearchResponse } from './savesphere-search.schema.js';
+import { HUB_SAVESPHERE_SEARCH_PATH, SAVESPHERE_SEARCH_DEGRADED_REASONS, SAVESPHERE_SEARCH_MAX_OFFSET, SAVESPHERE_SEARCH_MODES, SaveSphereSearchHeader, SaveSphereSearchHit, SaveSphereSearchQuery, SaveSphereSearchResponse } from './savesphere-search.schema.js';
 
 const T = '2026-12-06T00:00:00.000Z';
 const item = {
@@ -40,5 +40,20 @@ describe('SaveSphere search contract', () => {
     expect(Value.Check(SaveSphereSearchResponse, { results: [hit], nextOffset: 20 })).toBe(true);
     expect(Value.Check(SaveSphereSearchResponse, { results: [], nextOffset: null })).toBe(true);
     for (const bad of [{ results: [hit] }, { results: [hit], nextOffset: 0 }, { results: [hit], nextOffset: '20' }, { nextOffset: null }]) expect(Value.Check(SaveSphereSearchResponse, bad), JSON.stringify(bad)).toBe(false);
+  });
+
+  it('takes an optional mode (Milestone 1029) and refuses an unknown one', () => {
+    for (const mode of SAVESPHERE_SEARCH_MODES) expect(Value.Check(SaveSphereSearchQuery, { q: 'a', mode })).toBe(true);
+    for (const bad of ['', 'vector', 'HYBRID', 1]) expect(Value.Check(SaveSphereSearchQuery, { q: 'a', mode: bad }), String(bad)).toBe(false);
+  });
+
+  it('carries an optional header and per-hit source, and stays valid without them (a replica answers neither)', () => {
+    const header = { mode: 'hybrid', degraded: null, ftsHits: 12, vectorHits: 9, vectorCoverage: 0.97, timingMs: { fts: 40.5, embed: 120, vector: 80, total: 210 } };
+    expect(Value.Check(SaveSphereSearchHeader, header)).toBe(true);
+    for (const degraded of SAVESPHERE_SEARCH_DEGRADED_REASONS) expect(Value.Check(SaveSphereSearchHeader, { ...header, mode: 'fts', degraded, vectorCoverage: null }), degraded).toBe(true);
+    for (const bad of [{ degraded: 'offline' }, { mode: 'vector' }, { ftsHits: -1 }, { vectorCoverage: 1.5 }, { timingMs: { fts: 1 } }]) expect(Value.Check(SaveSphereSearchHeader, { ...header, ...bad }), JSON.stringify(bad)).toBe(false);
+    expect(Value.Check(SaveSphereSearchResponse, { results: [{ ...hit, matchedBy: 'both' }], nextOffset: null, header })).toBe(true);
+    expect(Value.Check(SaveSphereSearchResponse, { results: [hit], nextOffset: null })).toBe(true);
+    expect(Value.Check(SaveSphereSearchHit, { ...hit, matchedBy: 'neither' })).toBe(false);
   });
 });
