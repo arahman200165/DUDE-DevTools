@@ -117,6 +117,46 @@ describe('inline handlers', () => {
   });
 });
 
+describe('per-kind limits, the claim filter and the owner cancel (Milestone 1027)', () => {
+  it('runs at most the kind limit at once and holds a kind back while the claim filter says no', async () => {
+    const f = realClock();
+    let running = 0;
+    let peak = 0;
+    let open = false;
+    const gate = new Promise<void>((resolve) => { const t = setInterval(() => { if (open) { clearInterval(t); resolve(); } }, 5); });
+    const handlers: JobHandlers = {
+      'inline.slow': { isolation: 'inline', timeoutMs: 5000, run: async () => { running += 1; peak = Math.max(peak, running); await gate; running -= 1; return { summary: 'ok' }; } },
+      'inline.ok': { isolation: 'inline', timeoutMs: 2000, run: async () => ({ summary: 'ok' }) },
+    };
+    let allowOk = false;
+    const ids = [1, 2, 3].map((n) => f.queue.enqueue({ kind: 'inline.slow', idempotencyKey: `s${n}` }).id);
+    const held = f.queue.enqueue({ kind: 'inline.ok' }).id;
+    runnerOf({ queue: f.queue, handlers, kindLimits: { 'inline.slow': 1 }, claimFilter: (kind) => kind !== 'inline.ok' || allowOk }).start();
+    await until(() => running === 1);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(peak).toBe(1);
+    expect(f.row(held)['state']).toBe('queued'); // filtered out, still queued
+    allowOk = true;
+    await until(() => f.row(held)['state'] === 'succeeded');
+    open = true;
+    await until(() => ids.every((id) => f.row(id)['state'] === 'succeeded'));
+    expect(peak).toBe(1);
+  });
+
+  it('cancelQueued removes only queued jobs of the named known kinds, optionally by idempotency-key prefix', () => {
+    const f = fixture();
+    const a = f.queue.enqueue({ kind: 'inline.ok', idempotencyKey: 'x:1:a' }).id;
+    f.queue.enqueue({ kind: 'inline.ok', idempotencyKey: 'x:2:a' });
+    f.queue.enqueue({ kind: 'inline.fail', idempotencyKey: 'x:1:b' });
+    expect(f.queue.cancelQueued(['inline.ok'], { idempotencyKeyPrefix: 'x:1:' })).toBe(1);
+    expect(f.row(a)).toBeUndefined();
+    expect(f.queue.cancelQueued(['not.a.kind'])).toBe(0);
+    const running = f.queue.claim('w', { kinds: ['inline.ok'] })!;
+    expect(f.queue.cancelQueued(['inline.ok', 'inline.fail'])).toBe(1); // the running one stays
+    expect(f.row(running.id)['state']).toBe('running');
+  });
+});
+
 describe('crash recovery', () => {
   it('returns a job a dead runner left leased to the queue at start and runs it', async () => {
     const f = fixture({ now: Date.now, backoff: { baseMs: 20, maxMs: 40 } });

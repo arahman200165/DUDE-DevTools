@@ -7,6 +7,7 @@ import type {
   HubProvisioningResponse, HubTunnelStatusResponse,
   IngestTokenListResponse, IngestTokenCreateRequest, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestOriginsResponse,
   SaveSphereRecognitionStatus, SaveSphereRecognitionSettings, SaveSphereRecognitionSettingsUpdate, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionRerunResponse,
+  SaveSphereAiProcessingStatus, SaveSphereAiPauseResponse, SaveSphereAiCancelResponse, SaveSphereAiJobKind, SaveSphereItemDerivedResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -232,6 +233,15 @@ export interface HubAdminPort {
   setRecognitionSettings?(update: SaveSphereRecognitionSettingsUpdate): Promise<SaveSphereRecognitionSettings>;
   previewRecognitionRerun?(): Promise<SaveSphereRecognitionRerunPreview>;
   confirmRecognitionRerun?(confirmToken: string): Promise<SaveSphereRecognitionRerunResponse>;
+  /**
+   * SaveSphere AI processing (32-SS5, Milestone 1027), Hub-served web build only, owner-session calls, no step-up. `getAiProcessing` is the queue and provenance status, `pauseAiProcessing` and `resumeAiProcessing` the global
+   * pause, `cancelAiQueued` removes the queued jobs of one kind, and `getItemDerived` lists an item's AI artifacts with provenance (never their content).
+   */
+  getAiProcessing?(): Promise<SaveSphereAiProcessingStatus>;
+  pauseAiProcessing?(): Promise<SaveSphereAiPauseResponse>;
+  resumeAiProcessing?(): Promise<SaveSphereAiPauseResponse>;
+  cancelAiQueued?(kind: SaveSphereAiJobKind): Promise<SaveSphereAiCancelResponse>;
+  getItemDerived?(itemId: string): Promise<SaveSphereItemDerivedResponse>;
 
   /**
    * SaveSphere mail (32-SS3, Milestone 907 part B; PD-192), Hub-served web build only, owner-session calls. `setMailAllowlist` REPLACES the sender allowlist and needs step-up; `getMailSettings` is the counters

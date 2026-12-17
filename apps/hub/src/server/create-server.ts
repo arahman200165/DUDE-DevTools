@@ -53,6 +53,9 @@ import { registerSaveSphereJournalRoutes } from './routes/savesphere-journal.js'
 import type { HubAi } from '../savesphere/ai/index.js';
 import { registerSaveSphereSrsRoutes } from './routes/savesphere-srs.js';
 import { registerSaveSphereAiRoutes } from './routes/savesphere-ai.js';
+import { registerSaveSphereAiProcessingRoutes } from './routes/savesphere-ai-processing.js';
+import { startAiMaintenance } from '../savesphere/ai/pipeline/timers.js';
+import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
 import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import { registerSaveSphereReplicaRoutes } from './routes/savesphere-replica.js';
@@ -288,6 +291,11 @@ export interface CreateHubServerOptions {
    */
   saveSphereAi?: { ai: HubAi };
   /**
+   * The AI processing pipeline (32-SS5, Milestone 1027): its status, pause, resume, cancel and per-item derived-data routes, the Hub notification port of its queue-depth alarm and its maintenance timer (the lazy
+   * backfill and the sweep). `maintenance: false` leaves the timer off (specs).
+   */
+  saveSphereAiPipeline?: { pipeline: AiPipeline; maintenance?: false };
+  /**
    * The SaveSphere verified import service (32-SS2, Milestone 886, PD-178, PD-179): `run` supplies the one built on the same notes services, document store, vault and blob store.
    * The `/api/v1/savesphere/import` owner routes are always registered; they answer 409 `unavailable` without it.
    */
@@ -495,6 +503,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereItemGraphRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // 32-SS5 (Milestone 1018, PD-250): flashcards (previewed and confirmed Make flashcards, decks, the daily queue, rating and its undo, previewed and confirmed Reset scheduling, the daily limits). Owner credential only, no step-up.
   registerSaveSphereSrsRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, confirmations, now, blobs: () => options.saveSphereNotes?.blobs, ...(options.saveSphereDecksExport === undefined ? {} : { decksExportDir: options.saveSphereDecksExport.dir }) });
+  registerSaveSphereAiProcessingRoutes(app, { requireOwner: authOptions.requireOwner, pipeline: () => options.saveSphereAiPipeline?.pipeline });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;
@@ -527,6 +536,14 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     },
   });
   app.decorate('hubNotifications', producers);
+  if (options.saveSphereAiPipeline !== undefined) {
+    const { pipeline } = options.saveSphereAiPipeline;
+    pipeline.bindNotifier((input) => { producers.notify(input); });
+    if (options.saveSphereAiPipeline.maintenance !== false) {
+      const stopAi = startAiMaintenance(pipeline);
+      app.addHook('onClose', async () => { stopAi(); });
+    }
+  }
   const stopRetention = startNotificationRetention(options.hub.db, now, () => realtime.notifyOwnerView('notifications'));
   app.addHook('onClose', async () => { producers.stop(); stopRetention(); });
   registerNotificationRoutes(app, { db: options.hub.db, now, requireOwner: authOptions.requireOwner, requireDevice, changed: () => realtime.notifyOwnerView('notifications') });

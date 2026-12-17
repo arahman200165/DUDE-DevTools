@@ -209,8 +209,8 @@ export const SAVESPHERE_REPLICA_ENTITIES_MAX = 100;
 export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion', 'reminder', 'card-review', 'card-state'] as const;
 export type SaveSphereReplicaEntityKind = (typeof SAVESPHERE_REPLICA_ENTITY_KINDS)[number];
 
-/** The derived passage kinds a replica is fed (PD-232): recognized text of scans and images, and annotation text. `ink` is derived on the replica, never fed. */
-export const SAVESPHERE_REPLICA_PASSAGE_KINDS = ['ocr', 'annotation'] as const;
+/** The derived passage kinds a replica is fed (PD-232, PD-254): recognized text of scans and images, annotation text, transcripts and stored summaries. `ink` is derived on the replica, never fed; proposals, threads and embeddings are never passages. */
+export const SAVESPHERE_REPLICA_PASSAGE_KINDS = ['ocr', 'annotation', 'transcript', 'summary'] as const;
 
 /**
  * One fed passage: text only, with its anchor. `page` is 1-based (0 for a single image); `attachmentId` names the PDF or image the text was found in, or null when the Hub could not tell

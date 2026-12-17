@@ -600,6 +600,18 @@ describe('capture: the bookmark hook and the final URL (Milestone 896)', () => {
     expect(inTransaction).toBe(false);
   });
 
+  it('calls the onCaptured listeners once, after the commit, with the created item ids only (not a replay or a repeat) and survives a throwing listener (Milestone 1027)', () => {
+    const seen: string[][] = [];
+    const fx = start();
+    fx.capture.onCaptured(() => { throw new Error('listener down'); });
+    fx.capture.onCaptured((ids) => { seen.push([...ids]); });
+    const key = nextKey();
+    const first = fx.capture.capture({ idempotencyKey: key, channel: 'quick', text: 'a note to organize' }, caller);
+    fx.capture.capture({ idempotencyKey: key, channel: 'quick', text: 'a note to organize' }, caller); // replay
+    expect(first.result.outcome).toBe('created');
+    expect(seen).toEqual([[first.result.itemId]]);
+  });
+
   it('keeps the capture when the hook throws', () => {
     const fx = start({ onBookmarkCreated: () => { throw new Error('queue down'); } });
     const outcome = fx.capture.capture(envelope({ url: 'https://example.com/boom' }), caller);

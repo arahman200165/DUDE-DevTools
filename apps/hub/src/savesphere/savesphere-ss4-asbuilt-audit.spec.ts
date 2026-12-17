@@ -204,7 +204,7 @@ function auditRecognitionSweep(): void {
 
 function auditReplicaPassages(): void {
   // PD-232: the replica feed carries derived passages (`ocr`, `annotation`), on both replicas, never for a vault item (the Hub query joins `items`, which a vault item has no row in).
-  expect([...REPLICA_PASSAGE_KINDS]).toEqual(['ocr', 'annotation']);
+  expect([...REPLICA_PASSAGE_KINDS]).toEqual(['ocr', 'annotation', 'transcript', 'summary']);
   const passages = read('apps/hub/src/savesphere/replica-passages.ts');
   expect(passages).toMatch(/PD-138: a vault item has no `items` row/);
   expect(read('apps/device-agent/src/savesphere/replica-migrations.ts')).toMatch(/version:\s*4,\s*\n\s*name:\s*'replica-derived-passages'/);

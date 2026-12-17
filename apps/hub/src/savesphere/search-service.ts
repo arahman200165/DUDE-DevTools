@@ -166,7 +166,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     const parsed = parseHighlighted(passage.s);
     const snippet: SearchSnippet = { blockId: passage.block_id, kind: passage.kind, text: parsed.text, ranges: parsed.ranges };
     // A derived passage says which attachment it was found in, so the result can open the PDF at the page its block ID names (PD-232).
-    if (passage.kind === 'ocr' || passage.kind === 'annotation') {
+    if (passage.kind === 'ocr' || passage.kind === 'annotation' || passage.kind === 'transcript') {
       const attachmentId = resolvePassageAttachment(db, itemId, passage.kind, passage.block_id);
       if (attachmentId !== null) snippet.attachmentId = attachmentId;
     }

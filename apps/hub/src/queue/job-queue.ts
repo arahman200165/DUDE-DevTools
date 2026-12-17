@@ -70,6 +70,8 @@ export interface JobQueue {
    * attempts are used up; a non-retryable one ends it as `failed`. `lost` means `owner` no longer holds the job.
    */
   fail(id: string, owner: string, error: unknown, options?: { retryable?: boolean }): FailResult;
+  /** Removes the QUEUED jobs of the given kinds (never a running one) and returns how many went; their idempotency keys are free again. The owner's "cancel queued AI work" (32-SS5, Milestone 1027) uses it. */
+  cancelQueued(kinds: readonly string[], options?: { idempotencyKeyPrefix?: string }): number;
   /** Gives a held job back without counting the attempt (graceful shutdown). */
   release(id: string, owner: string): boolean;
   /** Returns jobs whose lease expired (their worker died) to the queue, or to `dead` when no attempt is left. */
@@ -182,6 +184,15 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
         db.prepare('UPDATE jobs SET state = ?, lease_owner = NULL, lease_expires_at = NULL, finished_at = ?, updated_at = ?, last_error = ? WHERE id = ?').run(next, at, at, note, id);
         return next;
       });
+    },
+
+    cancelQueued(wanted, cancelOptions = {}) {
+      const list = wanted.filter((kind) => kinds.has(kind));
+      if (list.length === 0) return 0;
+      const marks = list.map(() => '?').join(', ');
+      const prefix = cancelOptions.idempotencyKeyPrefix;
+      if (prefix === undefined) return Number(db.prepare(`DELETE FROM jobs WHERE state = 'queued' AND kind IN (${marks})`).run(...list).changes);
+      return Number(db.prepare(`DELETE FROM jobs WHERE state = 'queued' AND kind IN (${marks}) AND idempotency_key IS NOT NULL AND substr(idempotency_key, 1, length(?)) = ?`).run(...list, prefix, prefix).changes);
     },
 
     release(id, owner) {

@@ -238,7 +238,7 @@
     },
     {
       "source": "apps/hub/src/savesphere/ai/index.ts",
-      "line": 121,
+      "line": 150,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -334,7 +334,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 45,
+      "line": 52,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -3125,7 +3125,7 @@
     },
     {
       "source": "apps/hub/src/savesphere/ai/index.ts",
-      "line": 121,
+      "line": 150,
       "operation": "secrets.put(providerId, key)",
       "namespace": null,
       "key": null,
@@ -3293,7 +3293,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 45,
+      "line": 52,
       "operation": "keyStore.set(id, key)",
       "namespace": null,
       "key": null,

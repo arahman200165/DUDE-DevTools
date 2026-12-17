@@ -8,7 +8,7 @@ export const HUB_NOTIFICATIONS_PATH = '/api/v1/notifications';
 
 /** The closed list of notification producers' kinds; a producer is added only with its own milestone. */
 export const HUB_NOTIFICATION_KINDS = [
-  'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert',
+  'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert', 'ai-backlog',
 ] as const;
 export type HubNotificationKind = (typeof HUB_NOTIFICATION_KINDS)[number];
 

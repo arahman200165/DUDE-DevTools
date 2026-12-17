@@ -8,6 +8,7 @@ import { SaveSphereJournalCommandSource } from './savesphere-journal-command-sou
 import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
 import { SaveSphereReviewCommandSource } from './savesphere-review-command-source';
 import { SaveSphereGraphCommandSource } from './savesphere-graph-command-source';
+import { SaveSphereProcessingCommandSource } from './savesphere-processing-command-source';
 import { SaveSphereSearchesCommandSource } from './savesphere-searches-command-source';
 import { SaveSphereTasksCommandSource } from './savesphere-tasks-command-source';
 import { SAVESPHERE } from './savesphere.token';
@@ -101,4 +102,7 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // The graph (Milestone 1020): static entries that navigate to the lazy graph route or the item's graph section; nothing is read on startup.
   SaveSphereGraphCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereGraphCommandSource, multi: true },
+  // AI processing (Milestone 1027): one static entry that navigates to the lazy processing route; nothing is read on startup.
+  SaveSphereProcessingCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereProcessingCommandSource, multi: true },
 ];

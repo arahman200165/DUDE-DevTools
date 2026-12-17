@@ -37,6 +37,15 @@ export interface QueueRunnerOptions {
   now?: () => number;
   /** Jobs running at once, inline and worker together (default 2). */
   concurrency?: number;
+  /**
+   * Per-kind concurrency ceilings (32-SS5, Milestone 1027, PD-254): a kind named here never has more than that many jobs running at once, whatever the total `concurrency` allows (`ai.transcribe` runs alone). A kind not named
+   * is limited only by the total.
+   */
+  kindLimits?: Readonly<Record<string, number>>;
+  /**
+   * Asked before a kind is offered to a claim (every pump): false keeps jobs of that kind queued untouched (the global AI pause stops the claiming of AI jobs; the work stays queued and resumes on its own). Must be cheap and must not throw.
+   */
+  claimFilter?: (kind: string) => boolean;
   /** How often idle capacity looks for work (default 2 s). */
   pollMs?: number;
   /** Lease recovery, retention pruning and scheduled enqueues (default 60 s); also the `queue-runner` job's period. */
@@ -82,12 +91,19 @@ export function createQueueRunner(options: QueueRunnerOptions): QueueRunner {
   const leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
   const owner = options.owner ?? `hub-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
   const log = options.log ?? ((): void => undefined);
-  const running = new Map<string, { abort: (reason: JobAbortedError) => void; settled: Promise<void> }>();
+  const running = new Map<string, { kind: string; abort: (reason: JobAbortedError) => void; settled: Promise<void> }>();
   let stopped = true;
   let pollTimer: NodeJS.Timeout | undefined;
   let maintenanceTimer: NodeJS.Timeout | undefined;
 
-  const claimable = (): string[] => Object.keys(handlers);
+  const kindLimits = options.kindLimits ?? {};
+  const runningOf = (kind: string): number => { let n = 0; for (const entry of running.values()) if (entry.kind === kind) n += 1; return n; };
+  /** The kinds a claim may take now: every handled kind, less those at their per-kind ceiling and those the filter holds back. */
+  const claimable = (): string[] => Object.keys(handlers).filter((kind) => {
+    const limit = kindLimits[kind];
+    if (limit !== undefined && runningOf(kind) >= limit) return false;
+    try { return options.claimFilter?.(kind) ?? true; } catch { return false; }
+  });
 
   async function execute(job: ClaimedJob, handler: JobHandler, controller: AbortController): Promise<JobResult> {
     const { signal } = controller;
@@ -155,7 +171,9 @@ export function createQueueRunner(options: QueueRunnerOptions): QueueRunner {
     if (stopped) return;
     while (running.size < concurrency) {
       let job: ClaimedJob | undefined;
-      try { job = queue.claim(owner, { leaseMs, kinds: claimable() }); } catch (error) {
+      const kinds = claimable();
+      if (kinds.length === 0) return;
+      try { job = queue.claim(owner, { leaseMs, kinds }); } catch (error) {
         log('queue.claim-failed', { error: redactJobError(error) });
         return;
       }
@@ -163,7 +181,7 @@ export function createQueueRunner(options: QueueRunnerOptions): QueueRunner {
       const controller = new AbortController();
       const claimed = job;
       const settled = runJob(claimed, controller).finally(() => { running.delete(claimed.id); if (!stopped) setImmediate(pump); });
-      running.set(claimed.id, { abort: (reason) => controller.abort(reason), settled });
+      running.set(claimed.id, { kind: claimed.kind, abort: (reason) => controller.abort(reason), settled });
     }
   }
 

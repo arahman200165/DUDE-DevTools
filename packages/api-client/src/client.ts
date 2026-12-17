@@ -65,9 +65,9 @@ import {
   WEB_PATHS, WebAttachResponse, WebAccessResponse,
   assertSyncCategories,
   HUB_SAVESPHERE_AI_CAP_PATH, HUB_SAVESPHERE_AI_DISCLOSURE_PATH, HUB_SAVESPHERE_AI_LEDGER_PATH, HUB_SAVESPHERE_AI_PROVIDERS_PATH, HUB_SAVESPHERE_AI_SETTINGS_PATH, HUB_SAVESPHERE_AI_USAGE_PATH,
-  saveSphereAiProviderKeyPath, saveSphereAiProviderPath, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProviderAddResponse,
+  saveSphereAiProviderKeyPath, saveSphereAiProviderPath, saveSphereItemDerivedPath, HUB_SAVESPHERE_AI_PROCESSING_CANCEL_PATH, HUB_SAVESPHERE_AI_PROCESSING_PATH, HUB_SAVESPHERE_AI_PROCESSING_PAUSE_PATH, HUB_SAVESPHERE_AI_PROCESSING_RESUME_PATH, SaveSphereAiCancelResponse, SaveSphereAiPauseResponse, SaveSphereAiProcessingStatus, SaveSphereItemDerivedResponse, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProviderAddResponse,
   SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiUsageResponse,
-  SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate,
+  SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate, SaveSphereAiCancelRequest,
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
@@ -619,6 +619,15 @@ export interface HubClient {
   saveSphereAiLedger(auth: Bearer, query?: { month?: string; limit?: number }): Promise<SaveSphereAiLedgerResponse>;
   saveSphereAiUsage(auth: Bearer): Promise<SaveSphereAiUsageResponse>;
   saveSphereAiDisclosure(auth: Bearer): Promise<SaveSphereAiDisclosureResponse>;
+  /**
+   * The AI pipeline (32-SS5, Milestone 1027; owner only): `saveSphereAiProcessing` is the status (queue depth per AI kind, task state, last error code, backfill progress, provenance summary), `saveSphereAiPause` and
+   * `saveSphereAiResume` the global pause, `saveSphereAiCancelQueued` removes the queued jobs of one kind, and `saveSphereItemDerived` lists an item's AI artifacts with provenance (never their content).
+   */
+  saveSphereAiProcessing(auth: Bearer): Promise<SaveSphereAiProcessingStatus>;
+  saveSphereAiPause(auth: Bearer): Promise<SaveSphereAiPauseResponse>;
+  saveSphereAiResume(auth: Bearer): Promise<SaveSphereAiPauseResponse>;
+  saveSphereAiCancelQueued(auth: Bearer, body: SaveSphereAiCancelRequest): Promise<SaveSphereAiCancelResponse>;
+  saveSphereItemDerived(auth: Bearer, itemId: string): Promise<SaveSphereItemDerivedResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1170,6 +1179,11 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
     saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
     saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),
+    saveSphereAiProcessing: (auth) => call(SaveSphereAiProcessingStatus, { method: 'GET', path: HUB_SAVESPHERE_AI_PROCESSING_PATH }, auth),
+    saveSphereAiPause: (auth) => call(SaveSphereAiPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROCESSING_PAUSE_PATH }, auth),
+    saveSphereAiResume: (auth) => call(SaveSphereAiPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROCESSING_RESUME_PATH }, auth),
+    saveSphereAiCancelQueued: (auth, body) => call(SaveSphereAiCancelResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROCESSING_CANCEL_PATH, body }, auth),
+    saveSphereItemDerived: (auth, itemId) => call(SaveSphereItemDerivedResponse, { method: 'GET', path: saveSphereItemDerivedPath(itemId) }, auth),
     saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
     saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),
     saveSphereExportDeck: async (auth, options) => {

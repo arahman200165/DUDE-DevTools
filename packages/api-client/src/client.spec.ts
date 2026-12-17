@@ -625,6 +625,29 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the AI processing routes (Milestone 1027)', () => {
+    it('builds the status, pause, resume, cancel and derived-data routes', async () => {
+      const seen: HubRequest[] = [];
+      const status = { paused: false, hubBusy: false, queued: 0, alarm: { threshold: 1000, active: false }, kinds: [], provenance: [] };
+      const bodies: unknown[] = [status, { paused: true }, { paused: false }, { cancelled: 2 }, { artifacts: [] }];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereAiProcessing('t');
+      await client.saveSphereAiPause('t');
+      await client.saveSphereAiResume('t');
+      await client.saveSphereAiCancelQueued('t', { kind: 'ai.embed' });
+      await client.saveSphereItemDerived('t', 'n1');
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/ai/processing'],
+        ['POST', '/api/v1/savesphere/ai/processing/pause'],
+        ['POST', '/api/v1/savesphere/ai/processing/resume'],
+        ['POST', '/api/v1/savesphere/ai/processing/cancel'],
+        ['GET', '/api/v1/savesphere/items/n1/derived'],
+      ]);
+      expect(seen[3]).toMatchObject({ body: { kind: 'ai.embed' } });
+    });
+  });
+
   describe('the journal (Milestone 1017)', () => {
     it('builds the open, entries and on-this-day routes: method, path, query and body', async () => {
       const seen: HubRequest[] = [];

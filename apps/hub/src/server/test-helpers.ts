@@ -83,6 +83,7 @@ export interface TestHubOptions {
   saveSphereDecksExport?: CreateHubServerOptions['saveSphereDecksExport'];
   /** The SaveSphere AI foundation (Milestone 1025); absent means the `/savesphere/ai/*` routes answer 409. */
   saveSphereAi?: CreateHubServerOptions['saveSphereAi'];
+  saveSphereAiPipeline?: CreateHubServerOptions['saveSphereAiPipeline'];
   /** The SaveSphere verified import service (Milestone 886); absent means the import routes answer 409. */
   saveSphereImport?: CreateHubServerOptions['saveSphereImport'];
   saveSphereCapture?: CreateHubServerOptions['saveSphereCapture'];

@@ -26,6 +26,8 @@ import type { PdfExportService } from '../savesphere/pdf-export/export-service.j
 import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import type { ItemPropertiesService } from '../savesphere/structure/item-properties-service.js';
 import type { ComputedColumnsService } from '../savesphere/structure/computed-columns.js';
+import { AI_KIND_CONCURRENCY, isAiJobKind } from '../savesphere/ai/pipeline/job-kinds.js';
+import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { MAIL_POLL_INTERVAL_MS, MAIL_POLL_KIND } from '../savesphere/mail/gmail/gmail-job.js';
 import { createDefaultJobHandlers } from './handlers.js';
 import { createJobQueue } from './job-queue.js';
@@ -96,6 +98,13 @@ export interface QueueRuntime {
   bindStructure(service: Pick<ItemPropertiesService, 'promoteType'>): void;
   /** Binds the materialized computed columns (Milestone 1011); until then `structure.recompute-formulas` does nothing. */
   bindComputed(service: Pick<ComputedColumnsService, 'recomputeStep'>): void;
+  /**
+   * Binds the AI processing pipeline (32-SS5, Milestone 1027), built after the runtime like the recognition framework. Until it is bound no `ai.*` job is claimed (the work waits in the queue); afterwards the global pause
+   * (`pipeline.mayClaim`) holds every AI kind back and each kind runs at most `AI_KIND_CONCURRENCY` jobs at once.
+   */
+  bindAi(service: Pick<AiPipeline, 'runJob' | 'mayClaim'>): void;
+  /** Removes the QUEUED jobs of the given kinds (the owner's "cancel queued AI work" and the debounce's replacement); returns how many. */
+  cancelQueued: JobQueue['cancelQueued'];
   /** The worker pool the queue runs its `worker` jobs in; the readable-text extractor runs its child processes in it (`savesphere/processing/extraction-runner.ts`). */
   readonly workers: WorkerRunner;
   /** Starts the runner (recovers interrupted jobs first) and reports into the job registry. */
@@ -136,7 +145,8 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
   let recognition: Pick<RecognitionFramework, 'runJob'> | undefined;
   let structure: Pick<ItemPropertiesService, 'promoteType'> | undefined;
   let computed: Pick<ComputedColumnsService, 'recomputeStep'> | undefined;
-  const handlers = createDefaultJobHandlers({ db: store.db, blobs, drainAudit, uploads, inkRecognition: () => inkRecognition, pdfExport: () => pdfExport, recognition: () => recognition, structure: () => structure, computed: () => computed, linkFetch: () => linkFetch, readableText: () => readableText, extractText: () => extractText, archive: () => archive, gmail: () => gmail, graph: () => graph, imap: () => imap, importRuns: () => importRuns });
+  let ai: Pick<AiPipeline, 'runJob' | 'mayClaim'> | undefined;
+  const handlers = createDefaultJobHandlers({ db: store.db, blobs, drainAudit, uploads, inkRecognition: () => inkRecognition, pdfExport: () => pdfExport, recognition: () => recognition, structure: () => structure, computed: () => computed, ai: () => ai, linkFetch: () => linkFetch, readableText: () => readableText, extractText: () => extractText, archive: () => archive, gmail: () => gmail, graph: () => graph, imap: () => imap, importRuns: () => importRuns });
   let runner: QueueRunner | undefined;
   return {
     status: () => queue.status(),
@@ -154,13 +164,15 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
     bindRecognition: (service) => { recognition = service; },
     bindStructure: (service) => { structure = service; },
     bindComputed: (service) => { computed = service; },
+    bindAi: (service) => { ai = service; },
+    cancelQueued: (kinds, options) => queue.cancelQueued(kinds, options),
     workers,
     db: store.db,
     uploads,
     blobs,
     async start(registry) {
       await workers.start();
-      runner = createQueueRunner({ queue, handlers, workers, registry, db: store.db, schedules: DEFAULT_QUEUE_SCHEDULES, ...(options.log ? { log: options.log } : {}) });
+      runner = createQueueRunner({ queue, handlers, workers, registry, db: store.db, schedules: DEFAULT_QUEUE_SCHEDULES, kindLimits: AI_KIND_CONCURRENCY, claimFilter: (kind) => !isAiJobKind(kind) || (ai !== undefined && ai.mayClaim(kind)), ...(options.log ? { log: options.log } : {}) });
       runner.start();
     },
     async stop() {

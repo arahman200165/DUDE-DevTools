@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPLICA_PASSAGE_LIMITS, boundReplicaPassages, ocrArtifactIdOf, passageAnchor, passageJump, passageWhereLabel } from './derived-passages.js';
+import { REPLICA_PASSAGE_KINDS, REPLICA_PASSAGE_LIMITS, aiArtifactIdOf, boundReplicaPassages, ocrArtifactIdOf, passageAnchor, passageJump, passageWhereLabel } from './derived-passages.js';
 import type { ReplicaPassage } from './derived-passages.js';
 
 const passage = (text: string, blockId = 'p1.art', kind: ReplicaPassage['kind'] = 'ocr'): ReplicaPassage => ({ kind, blockId, text, page: 1, attachmentId: null });
@@ -33,6 +33,22 @@ describe('passage anchors (PD-232)', () => {
     expect(passageJump('annotation', 'p1.c1', 'att')).toEqual({ attachmentId: 'att', page: 2, annotationId: 'c1' });
     expect(passageJump('ocr', 'p9.a', undefined)).toEqual({ attachmentId: null, page: 9, annotationId: null });
     expect(passageJump('paragraph', 'blk', 'att')).toBeNull();
+  });
+});
+
+describe('transcript and summary passages (PD-254)', () => {
+  it('reads a transcript start time in whole seconds and a summary anchor', () => {
+    expect(passageAnchor('transcript', 't0.art-1')).toEqual({ kind: 'transcript', page: 0, annotationId: null, startSeconds: 0 });
+    expect(passageAnchor('transcript', 't3725.art-1')).toEqual({ kind: 'transcript', page: 0, annotationId: null, startSeconds: 3725 });
+    expect(passageAnchor('summary', 's.art-1')).toEqual({ kind: 'summary', page: 0, annotationId: null });
+    expect(aiArtifactIdOf('t12.art-1')).toBe('art-1');
+    expect(aiArtifactIdOf('s.art-1')).toBe('art-1');
+    for (const [kind, id] of [['transcript', 't01.a'], ['transcript', 't.a'], ['transcript', 't1'], ['transcript', 'p1.a'], ['summary', 's.'], ['summary', 'x.a'], ['proposal', 's.a'], ['thread', 't1.a'], ['embedding', 's.a']] as const) {
+      expect(passageAnchor(kind, id), `${kind} ${id}`).toBeNull();
+    }
+    expect(passageWhereLabel('transcript', 't125.a')).toBe('a transcript, at 2:05');
+    expect(passageWhereLabel('summary', 's.a')).toBe('a summary');
+    expect(REPLICA_PASSAGE_KINDS).toEqual(['ocr', 'annotation', 'transcript', 'summary']);
   });
 });
 

@@ -1,4 +1,4 @@
-import { REPLICA_PASSAGE_KINDS, boundReplicaPassages, isReplicaPassageKind, ocrArtifactIdOf, passageAnchor, NOTE_LIKE_ITEM_TYPES } from '@dude-devtools/savesphere';
+import { REPLICA_PASSAGE_KINDS, aiArtifactIdOf, boundReplicaPassages, isReplicaPassageKind, ocrArtifactIdOf, passageAnchor, NOTE_LIKE_ITEM_TYPES } from '@dude-devtools/savesphere';
 import type { ReplicaPassage } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { appendFeed } from './change-feed.js';
@@ -15,6 +15,8 @@ import { appendFeed } from './change-feed.js';
  * - `resolvePassageAttachment` names the attachment a passage belongs to: an `ocr` block ID carries its artifact, whose source hash is the attachment's bytes; an `annotation` one belongs to a layer, and the attachment is
  *   named only when the item has exactly one layered attachment (otherwise null and the viewer opens the item's PDF). The Hub search uses the same function, so a result and a replica agree.
  *
+ * 32-SS5 (Milestone 1027, PD-254): `transcript` and `summary` passages (`ai/pipeline/ai-passages.ts`) travel the same way; `proposal`, `thread` and `embedding` artifacts have no passages at all, so nothing of theirs can reach a feed, a replica or an export.
+ *
  * `ink` passages are not fed (a replica derives them from the document) and `snapshot` passages (a bookmark's readable text, a PDF's embedded text) are not fed either: they stay Hub-searchable.
  */
 const KIND_LIST = REPLICA_PASSAGE_KINDS.map((k) => `'${k}'`).join(', ');
@@ -29,12 +31,14 @@ export function noteDerivedPassagesChanged(db: Db, itemId: string, at: number = 
 
 /** The attachment a derived passage belongs to, or null. `cache` keeps one item's lookups for the length of one call. */
 export function resolvePassageAttachment(db: Db, itemId: string, kind: string, blockId: string, cache: Map<string, string | null> = new Map()): string | null {
-  const key = `${kind}\u0001${kind === 'ocr' ? ocrArtifactIdOf(blockId) ?? '' : ''}`;
+  const artifactOf = (): string | null => (kind === 'ocr' ? ocrArtifactIdOf(blockId) : kind === 'transcript' ? aiArtifactIdOf(blockId) : null);
+  const key = `${kind}\u0001${artifactOf() ?? ''}`;
   const known = cache.get(key);
   if (known !== undefined) return known;
   let found: string | null = null;
-  if (kind === 'ocr') {
-    const artifact = ocrArtifactIdOf(blockId);
+  if (kind === 'ocr' || kind === 'transcript') {
+    // An `ocr` artifact's source is the image or PDF; a `transcript` artifact's is the audio or video attachment (32-SS5, Milestone 1027). A summary belongs to the item, not to a file.
+    const artifact = artifactOf();
     const source = artifact === null ? undefined : db.prepare('SELECT source_sha256 AS sha FROM derived_artifacts WHERE id = ? AND item_id = ?').get(artifact, itemId) as { sha: string } | undefined;
     if (source !== undefined) {
       const row = db.prepare('SELECT id FROM attachments WHERE item_id = ? AND blob_sha256 = ? ORDER BY (trashed_at IS NOT NULL), created_at, id LIMIT 1').get(itemId, source.sha) as { id: string } | undefined;

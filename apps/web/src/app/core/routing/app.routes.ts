@@ -131,6 +131,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereGraphPage', () => import('../../shell/savesphere/graph/savesphere-graph-page/savesphere-graph-page').then((m) => m.SaveSphereGraphPage)),
       },
+      // AI processing (32-SS5, Milestone 1027): lazy, Hub web only (it needs the owner session); declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/processing',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereAiProcessingPage', () => import('../../shell/savesphere/ai-processing/savesphere-ai-processing-page').then((m) => m.SaveSphereAiProcessingPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

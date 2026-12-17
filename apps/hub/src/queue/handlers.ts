@@ -30,6 +30,8 @@ import { PROMOTE_SOURCE_META_KIND, PROMOTE_SOURCE_META_TIMEOUT_MS, runPromoteSou
 import type { ItemPropertiesService } from '../savesphere/structure/item-properties-service.js';
 import { RECOMPUTE_FORMULAS_KIND, RECOMPUTE_FORMULAS_TIMEOUT_MS, runRecomputeFormulas } from '../savesphere/structure/recompute-job.js';
 import type { ComputedColumnsService } from '../savesphere/structure/computed-columns.js';
+import { AI_JOB_KINDS, AI_JOB_MAX_ATTEMPTS, AI_KIND_TIMEOUT_MS } from '../savesphere/ai/pipeline/job-kinds.js';
+import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { PermanentJobError } from './job-error.js';
 import type { JobHandlers } from './job-kinds.js';
 import type { UploadService } from '../uploads/upload-service.js';
@@ -101,6 +103,12 @@ export interface DefaultJobHandlerDeps {
    * maintenance queue; it is `inline`, idempotent and resumable.
    */
   computed?: () => Pick<ComputedColumnsService, 'recomputeStep'> | undefined;
+  /**
+   * The AI processing pipeline (32-SS5, Milestone 1027, PD-254), bound after the queue runtime like `linkFetch`. The six `ai.*` kinds run in the Hub (they need the database and the broker) and are `inline`. The runner
+   * never claims an `ai.*` job until the pipeline is bound (`queue-runtime.ts`), so a job queued before it exists simply waits. Each handler is the pipeline's `runJob`: the processor registry decides what runs, and an
+   * engine that is not installed yet (embeddings, transcription, cloud recognition, organization) fails the job closed with `engine-missing`, non-retryable.
+   */
+  ai?: () => Pick<AiPipeline, 'runJob'> | undefined;
 }
 
 const HOUR_MS = 3600_000;
@@ -287,6 +295,7 @@ export function createDefaultJobHandlers(deps: DefaultJobHandlerDeps): JobHandle
       },
     },
     ...recognitionHandlers(deps),
+    ...aiHandlers(deps),
     [PROMOTE_SOURCE_META_KIND]: {
       isolation: 'inline',
       timeoutMs: PROMOTE_SOURCE_META_TIMEOUT_MS,
@@ -340,4 +349,18 @@ function recognitionHandlers(deps: DefaultJobHandlerDeps): JobHandlers {
     },
   });
   return { [OCR_PAGE_KIND]: handler(OCR_PAGE_KIND), [OCR_IMAGE_KIND]: handler(OCR_IMAGE_KIND), [SAMSUNG_RECOVER_INK_KIND]: handler(SAMSUNG_RECOVER_INK_KIND), [RECOGNITION_BACKFILL_KIND]: handler(RECOGNITION_BACKFILL_KIND) };
+}
+
+/** The six AI kinds (Milestone 1027): one handler shape, the pipeline's `runJob` decides everything. */
+function aiHandlers(deps: DefaultJobHandlerDeps): JobHandlers {
+  return Object.fromEntries(AI_JOB_KINDS.map((kind) => [kind, {
+    isolation: 'inline' as const,
+    timeoutMs: AI_KIND_TIMEOUT_MS[kind],
+    maxAttempts: AI_JOB_MAX_ATTEMPTS,
+    run: async ({ job, signal }: { job: { payload: unknown; attempt: number }; signal: AbortSignal }) => {
+      const pipeline = deps.ai?.();
+      if (pipeline === undefined) return { summary: 'AI processing is not set up on this Hub.' };
+      return pipeline.runJob(kind, job.payload, job.attempt, signal);
+    },
+  }]));
 }

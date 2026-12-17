@@ -11,6 +11,7 @@ import {
   TYPE_LABELS, collectionLabel, formatRelativeTime, itemFlags, toggled, UNTITLED,
 } from '../../../core/savesphere/savesphere-view-model';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
+import { SaveSphereDerivedData } from '../ai-processing/savesphere-derived-data';
 import { SaveSphereEditor } from '../editor/savesphere-editor';
 import { SaveSphereBookmarkPanel } from '../savesphere-bookmark-panel/savesphere-bookmark-panel';
 import { SaveSphereExternalEditor } from '../savesphere-external-editor/savesphere-external-editor';
@@ -38,7 +39,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {

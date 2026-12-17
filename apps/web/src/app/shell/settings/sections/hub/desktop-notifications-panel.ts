@@ -17,6 +17,7 @@ export const HUB_NOTIFICATION_KIND_LABELS: Readonly<Record<HubNotificationKind, 
   'sync-compaction-failed': 'Sync history cleanup failed',
   'address-changed': "The Hub's address changed",
   'security-alert': 'A security alert was raised',
+  'ai-backlog': 'AI work is piling up',
 };
 
 type GrantState = 'granted' | 'not-granted' | 'unknown';

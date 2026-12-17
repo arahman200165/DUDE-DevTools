@@ -255,6 +255,13 @@
             <app-savesphere-links-panel />
 
             <app-savesphere-attachments-panel />
+
+            @if (hubWeb) {
+              <!-- AI results with their provenance (Milestone 1027): a lazy chunk, nothing at all while empty or on any failure. The vault never reaches this page. -->
+              @defer (on idle) {
+                <app-savesphere-derived-data [itemId]="item.id" />
+              }
+            }
           </div>
         </div>
       }

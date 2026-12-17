@@ -114,6 +114,11 @@ export interface CaptureService {
    * that normalizes to the same string, changes nothing.
    */
   resolveFinalUrl(itemId: string, finalUrl: string, actor: SaveSphereActor): FinalUrlOutcome;
+  /**
+   * Registers a listener called AFTER the commit of a capture that created items (never for a replay, a repeat or a new version), with the new item IDs (32-SS5, Milestone 1027, PD-254): the one hook the AI triggers
+   * (`ai/pipeline/triggers.ts`) use to queue organization and transcription. A listener that throws is swallowed and never changes the capture's answer.
+   */
+  onCaptured(listener: (itemIds: readonly string[]) => void): void;
 }
 
 export interface CaptureServiceDeps {
@@ -154,6 +159,8 @@ interface Touched {
   docItemIds: Set<string>;
   appended: boolean;
   newBookmarks: string[];
+  /** Every item this capture created (the AI triggers' hook). */
+  created: string[];
 }
 
 /** The errors of a refused capture that are audited; anything else is a bug and propagates untouched. */
@@ -165,6 +172,7 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 export function createCaptureService(ctx: SaveSphereContext, deps: CaptureServiceDeps): CaptureService {
   const { db } = ctx;
   const uploads = deps.uploads ?? createDbCaptureUploads(db);
+  const capturedListeners: Array<(itemIds: readonly string[]) => void> = [];
 
   /** Structural validation beyond the wire schema (which counts characters, not bytes, and does not know what makes a capture non-empty). */
   function prepare(envelope: CaptureEnvelope): Prepared {
@@ -295,6 +303,7 @@ export function createCaptureService(ctx: SaveSphereContext, deps: CaptureServic
   function createNew(prepared: Prepared, caller: CaptureCaller, found: CaptureUploadRecord[], plan: Plan, touched: Touched, at: number): CaptureOutcome {
     const { actor, principal } = caller;
     const item = deps.items.createCaptured({ type: plan.type, title: titleOf(prepared, plan, found), inboxReason: 'capture', sourceMeta: sourceMetaOf(prepared) }, actor);
+    touched.created.push(item.id);
     if (plan.type === 'bookmark') {
       db.prepare("INSERT INTO bookmarks(item_id, url, normalized_url, fetch_state) VALUES(?, ?, ?, 'pending')").run(item.id, plan.url.raw, plan.url.normalized);
       feedBookmark(ctx, item.id);
@@ -492,12 +501,17 @@ export function createCaptureService(ctx: SaveSphereContext, deps: CaptureServic
         if (error instanceof SaveSphereError && AUDITED_REFUSALS.has(error.code)) auditRefusal(envelope, caller, error);
         throw error;
       }
-      const touched: Touched = { docItemIds: new Set(), appended: false, newBookmarks: [] };
+      const touched: Touched = { docItemIds: new Set(), appended: false, newBookmarks: [], created: [] };
       try {
         const outcome = commit(ctx, () => run(prepared, caller, touched));
         if (touched.appended) deps.docs.flushEvents();
         for (const itemId of touched.newBookmarks) {
           try { deps.onBookmarkCreated?.(itemId); } catch { /* the bookmark stays pending; the sweep queues it later */ }
+        }
+        if (touched.created.length > 0) {
+          for (const listener of capturedListeners) {
+            try { listener(touched.created); } catch { /* a listener never changes the capture's answer */ }
+          }
         }
         return outcome;
       } catch (error) {
@@ -506,6 +520,8 @@ export function createCaptureService(ctx: SaveSphereContext, deps: CaptureServic
         throw error;
       }
     },
+
+    onCaptured(listener) { capturedListeners.push(listener); },
 
     resolveFinalUrl(itemId, finalUrl, actor) {
       const normalized = normalizeUrl(finalUrl);

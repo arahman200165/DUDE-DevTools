@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { PlatformService } from '../../../core/platform/platform.service';
 import { HubOwnerSession } from './hub/hub-owner-session.service';
 import { OwnerGate } from './hub/owner-gate';
@@ -26,7 +27,7 @@ import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
  */
 @Component({
   selector: 'app-savesphere-settings',
-  imports: [OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereReminderSettingsPanel, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
+  imports: [RouterLink, OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereReminderSettingsPanel, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
   template: `
     <div class="flex flex-col gap-4">
       <app-savesphere-work-device-panel />
@@ -37,6 +38,11 @@ import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
           <app-savesphere-capture-tokens-panel />
           <app-savesphere-extension-origins-panel />
           <app-savesphere-recognition-panel />
+          <section class="flex flex-col gap-1" data-testid="savesphere-processing-link" aria-labelledby="savesphere-processing-link-h">
+            <h3 id="savesphere-processing-link-h" class="text-ui-sm font-semibold text-text">AI processing</h3>
+            <p class="text-ui text-text-muted">Background AI work runs on your Hub only. See what is queued, pause it or cancel queued jobs.</p>
+            <div><a routerLink="/savesphere/processing" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-processing-open">Open Processing</a></div>
+          </section>
           @defer (on immediate) { <app-savesphere-reminder-settings-panel /> }
           <app-savesphere-mail-status-panel />
           <app-savesphere-mail-allowlist-panel />
