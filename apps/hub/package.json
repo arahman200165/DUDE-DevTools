@@ -11,6 +11,7 @@
     "@dude-devtools/hub-backup": "*",
     "@dude-devtools/persistence": "*",
     "@dude-devtools/savesphere": "*",
+    "@dude-devtools/savesphere-ai": "*",
     "@dude-devtools/savesphere-canvas": "*",
     "@dude-devtools/savesphere-doc": "*",
     "@dude-devtools/savesphere-formula": "*",

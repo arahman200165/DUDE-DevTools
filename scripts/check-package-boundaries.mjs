@@ -29,6 +29,7 @@ for(const app of ['web','desktop','collab-relay','device-agent','hub']){
    if(name==='@dude-devtools/collab-doc'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/collab-doc (${imp.text})`);
    if(name==='@dude-devtools/savesphere-doc'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-doc (${imp.text})`);
    if(name==='@dude-devtools/savesphere-ink'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-ink (${imp.text})`);
+   if(name==='@dude-devtools/savesphere-ai'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-ai (${imp.text})`);
    if(name==='@dude-devtools/savesphere-canvas'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-canvas (${imp.text})`);
    if(name==='@dude-devtools/savesphere-pdf'&&app!=='hub'&&app!=='web')failures.push(`${file}: only hub and web may import @dude-devtools/savesphere-pdf (${imp.text})`);
    if(imp.text.startsWith('@dude-devtools/savesphere-pdf/')&&/^@dude-devtools\/savesphere-pdf\/(viewer|\*)(\/|$)/.test(imp.text)&&app!=='web')failures.push(`${file}: only web may import the browser-only @dude-devtools/savesphere-pdf/viewer entry (${imp.text})`);

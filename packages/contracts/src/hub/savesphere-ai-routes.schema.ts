@@ -1,0 +1,191 @@
+import Type, { type Static } from 'typebox';
+import { HUB_SAVESPHERE_PATH } from './savesphere-notes.schema.js';
+
+/**
+ * The SaveSphere AI settings, providers, keys, spend cap, usage ledger and disclosure routes (32-SS5, Milestone 1025, PD-252, PD-253, PD-263, PD-264). Nothing here calls a provider: the adapters arrive with Milestone 1026,
+ * and with no provider configured every AI feature is absent and SaveSphere works unchanged. Every task is OFF and the monthly cloud cap is 0 until the owner changes them.
+ *
+ * Credential, route by route: OWNER only (owner cookie plus CSRF in the browser, owner bearer on desktop); a device token is 403, an ingest token or anything else 401, an anonymous request 401, and none of these routes is in
+ * the gating allowlist. A replica never reads or sets any of it (PD-264: AI settings and keys are Hub-only and never visible to a guest). Adding or removing a provider, setting or clearing a key and changing the spend cap also
+ * need step-up (the pattern of the IMAP password and the Cloudflare token); the settings read, the task and threshold update, the ledger, the usage and the disclosure do not. Audit events are the closed
+ * `savesphere.ai-*` names of PD-263 and carry ids, counts and closed names only: never a key, a base URL, a prompt, a title or a model answer.
+ *
+ * - `GET  /ai/settings`        the settings: every task (enabled, provider, model), the providers (with `keyPresent`, never the key), the monthly cap, the auto-apply threshold, the global pause and `warnings`.
+ * - `PUT  /ai/settings`        `{ tasks?, autoApplyThreshold?, paused? }` (at least one). Enabling a task needs a provider that exists; enabling a CLOUD task whose cap is 0 is allowed and the answer's `warnings` says no cloud call
+ *                              runs until a cap is set. Audit `savesphere.ai-task-enabled|ai-task-disabled`.
+ * - `POST /ai/providers`       adds a provider `{ id, kind, label, baseUrl?, models }` (step-up). Audit `savesphere.ai-provider-added`.
+ * - `DELETE /ai/providers/:id` removes it, its key, and turns off every task that used it (step-up). Audit `savesphere.ai-provider-removed`.
+ * - `PUT  /ai/providers/:id/key`   `{ key }` stores the key as a Hub secret (step-up); the answer is presence only. Audit `savesphere.ai-key-set`.
+ * - `DELETE /ai/providers/:id/key` clears it (step-up). Audit `savesphere.ai-key-cleared`.
+ * - `PUT  /ai/cap`             `{ monthlyCapMicroUsd }` (step-up; 0 to 1,000,000,000,000). Audit `savesphere.ai-spend-cap-set`.
+ * - `GET  /ai/ledger`          `?month=YYYY-MM&limit=` the usage ledger rows, newest first (counts, ids and micro-USD only).
+ * - `GET  /ai/usage`           the month's totals by task and provider and the remaining cap.
+ * - `GET  /ai/disclosure`      the plain-language disclosure of every task for local and cloud egress (one source for the settings panel and the ledger).
+ */
+
+export const HUB_SAVESPHERE_AI_PATH = `${HUB_SAVESPHERE_PATH}/ai`;
+export const HUB_SAVESPHERE_AI_SETTINGS_PATH = `${HUB_SAVESPHERE_AI_PATH}/settings`;
+export const HUB_SAVESPHERE_AI_PROVIDERS_PATH = `${HUB_SAVESPHERE_AI_PATH}/providers`;
+export const HUB_SAVESPHERE_AI_CAP_PATH = `${HUB_SAVESPHERE_AI_PATH}/cap`;
+export const HUB_SAVESPHERE_AI_LEDGER_PATH = `${HUB_SAVESPHERE_AI_PATH}/ledger`;
+export const HUB_SAVESPHERE_AI_USAGE_PATH = `${HUB_SAVESPHERE_AI_PATH}/usage`;
+export const HUB_SAVESPHERE_AI_DISCLOSURE_PATH = `${HUB_SAVESPHERE_AI_PATH}/disclosure`;
+export const saveSphereAiProviderPath = (id: string): string => `${HUB_SAVESPHERE_AI_PROVIDERS_PATH}/${encodeURIComponent(id)}`;
+export const saveSphereAiProviderKeyPath = (id: string): string => `${saveSphereAiProviderPath(id)}/key`;
+
+/** The closed AI task list (the same names, in the same order, as `AI_TASKS` of `@dude-devtools/savesphere-ai`; a Hub spec holds the two equal). Each task is off until the owner enables it. */
+export const SAVESPHERE_AI_TASKS = ['organization', 'summaries', 'copilot', 'cloud-recognition', 'transcription', 'embeddings', 'resurface-rank'] as const;
+export type SaveSphereAiTask = (typeof SAVESPHERE_AI_TASKS)[number];
+export const SAVESPHERE_AI_PROVIDER_KINDS = ['local-openai', 'anthropic'] as const;
+export type SaveSphereAiProviderKind = (typeof SAVESPHERE_AI_PROVIDER_KINDS)[number];
+export const SAVESPHERE_AI_EGRESS = ['local', 'cloud'] as const;
+export const SAVESPHERE_AI_AUTO_APPLY_MIN = 0.5;
+export const SAVESPHERE_AI_AUTO_APPLY_MAX = 0.99;
+export const SAVESPHERE_AI_AUTO_APPLY_DEFAULT = 0.85;
+/** 1,000,000 USD in micro-USD: the ceiling of the monthly cap. */
+export const SAVESPHERE_AI_CAP_MAX_MICRO_USD = 1_000_000_000_000;
+export const SAVESPHERE_AI_PROVIDERS_MAX = 10;
+export const SAVESPHERE_AI_MODELS_MAX = 50;
+export const SAVESPHERE_AI_LEDGER_LIMIT_MAX = 500;
+/** What the Hub keeps: ledger rows for the newest 24 months, disclosure rows for the newest 5,000 calls. */
+export const SAVESPHERE_AI_LEDGER_RETENTION_MONTHS = 24;
+export const SAVESPHERE_AI_DISCLOSURE_RETENTION_ROWS = 5000;
+
+const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
+const ProviderId = Type.String({ pattern: '^[a-z0-9][a-z0-9_-]{0,47}$' });
+const ModelId = Type.String({ minLength: 1, maxLength: 128 });
+const Task = strEnum(SAVESPHERE_AI_TASKS);
+
+export const SaveSphereAiProviderParams = Type.Object({ id: ProviderId }, { additionalProperties: false });
+export type SaveSphereAiProviderParams = Static<typeof SaveSphereAiProviderParams>;
+
+/** One configured provider. `egress` follows the kind (a local endpoint is `local`, Anthropic `cloud`); `keyPresent` is presence only; `adapterReady` says whether this Hub build has an adapter for it. */
+export const SaveSphereAiProvider = Type.Object(
+  {
+    id: ProviderId,
+    kind: strEnum(SAVESPHERE_AI_PROVIDER_KINDS),
+    label: Type.String({ minLength: 1, maxLength: 80 }),
+    baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+    models: Type.Array(ModelId, { maxItems: SAVESPHERE_AI_MODELS_MAX, uniqueItems: true }),
+    egress: strEnum(SAVESPHERE_AI_EGRESS),
+    keyPresent: Type.Boolean(),
+    adapterReady: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiProvider = Static<typeof SaveSphereAiProvider>;
+
+export const SaveSphereAiProviderCreate = Type.Object(
+  {
+    id: ProviderId,
+    kind: strEnum(SAVESPHERE_AI_PROVIDER_KINDS),
+    label: Type.String({ minLength: 1, maxLength: 80 }),
+    /** Required for a `local-openai` provider (http or https, no credentials in the URL); never accepted for `anthropic`. */
+    baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+    models: Type.Array(ModelId, { minItems: 1, maxItems: SAVESPHERE_AI_MODELS_MAX, uniqueItems: true }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiProviderCreate = Static<typeof SaveSphereAiProviderCreate>;
+
+export const SaveSphereAiTaskSetting = Type.Object(
+  { enabled: Type.Boolean(), providerId: Type.Optional(ProviderId), model: Type.Optional(ModelId) },
+  { additionalProperties: false },
+);
+export type SaveSphereAiTaskSetting = Static<typeof SaveSphereAiTaskSetting>;
+
+export const SaveSphereAiSettings = Type.Object(
+  {
+    tasks: Type.Object({ organization: SaveSphereAiTaskSetting, summaries: SaveSphereAiTaskSetting, copilot: SaveSphereAiTaskSetting, 'cloud-recognition': SaveSphereAiTaskSetting, transcription: SaveSphereAiTaskSetting, embeddings: SaveSphereAiTaskSetting, 'resurface-rank': SaveSphereAiTaskSetting }, { additionalProperties: false }),
+    providers: Type.Array(SaveSphereAiProvider, { maxItems: SAVESPHERE_AI_PROVIDERS_MAX }),
+    monthlyCapMicroUsd: Type.Integer({ minimum: 0, maximum: SAVESPHERE_AI_CAP_MAX_MICRO_USD }),
+    autoApplyThreshold: Type.Number({ minimum: SAVESPHERE_AI_AUTO_APPLY_MIN, maximum: SAVESPHERE_AI_AUTO_APPLY_MAX }),
+    paused: Type.Boolean(),
+    /** Plain sentences the owner should read, for example that a cloud task is enabled while the cap is 0 so no cloud call will run. Empty when there is nothing to say. */
+    warnings: Type.Array(Type.String({ maxLength: 300 }), { maxItems: 20 }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiSettings = Static<typeof SaveSphereAiSettings>;
+
+/** A partial update of one task: `providerId: null` and `model: null` clear the choice. */
+export const SaveSphereAiTaskUpdate = Type.Object(
+  {
+    enabled: Type.Optional(Type.Boolean()),
+    providerId: Type.Optional(Type.Union([ProviderId, Type.Null()])),
+    model: Type.Optional(Type.Union([ModelId, Type.Null()])),
+  },
+  { additionalProperties: false, minProperties: 1 },
+);
+export type SaveSphereAiTaskUpdate = Static<typeof SaveSphereAiTaskUpdate>;
+
+export const SaveSphereAiSettingsUpdate = Type.Object(
+  {
+    tasks: Type.Optional(Type.Object({ organization: Type.Optional(SaveSphereAiTaskUpdate), summaries: Type.Optional(SaveSphereAiTaskUpdate), copilot: Type.Optional(SaveSphereAiTaskUpdate), 'cloud-recognition': Type.Optional(SaveSphereAiTaskUpdate), transcription: Type.Optional(SaveSphereAiTaskUpdate), embeddings: Type.Optional(SaveSphereAiTaskUpdate), 'resurface-rank': Type.Optional(SaveSphereAiTaskUpdate) }, { additionalProperties: false, minProperties: 1 })),
+    autoApplyThreshold: Type.Optional(Type.Number({ minimum: SAVESPHERE_AI_AUTO_APPLY_MIN, maximum: SAVESPHERE_AI_AUTO_APPLY_MAX })),
+    paused: Type.Optional(Type.Boolean()),
+  },
+  { additionalProperties: false, minProperties: 1 },
+);
+export type SaveSphereAiSettingsUpdate = Static<typeof SaveSphereAiSettingsUpdate>;
+
+/** The one request that carries a key. It is write-only: no response, audit row, log or error ever holds it. */
+export const SaveSphereAiKeyRequest = Type.Object({ key: Type.String({ minLength: 8, maxLength: 512 }) }, { additionalProperties: false });
+export type SaveSphereAiKeyRequest = Static<typeof SaveSphereAiKeyRequest>;
+
+/** Presence only. */
+export const SaveSphereAiKeyResponse = Type.Object({ providerId: ProviderId, keyPresent: Type.Boolean() }, { additionalProperties: false });
+export type SaveSphereAiKeyResponse = Static<typeof SaveSphereAiKeyResponse>;
+
+export const SaveSphereAiProviderRemoveResponse = Type.Object({ removed: Type.Literal(true), tasksDisabled: Type.Array(Task, { maxItems: 7 }) }, { additionalProperties: false });
+export type SaveSphereAiProviderRemoveResponse = Static<typeof SaveSphereAiProviderRemoveResponse>;
+
+export const SaveSphereAiCapRequest = Type.Object({ monthlyCapMicroUsd: Type.Integer({ minimum: 0, maximum: SAVESPHERE_AI_CAP_MAX_MICRO_USD }) }, { additionalProperties: false });
+export type SaveSphereAiCapRequest = Static<typeof SaveSphereAiCapRequest>;
+export const SaveSphereAiCapResponse = Type.Object({ monthlyCapMicroUsd: Type.Integer({ minimum: 0 }), warnings: Type.Array(Type.String({ maxLength: 300 }), { maxItems: 20 }) }, { additionalProperties: false });
+export type SaveSphereAiCapResponse = Static<typeof SaveSphereAiCapResponse>;
+
+export const SaveSphereAiLedgerQuery = Type.Object(
+  { month: Type.Optional(Type.String({ pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: SAVESPHERE_AI_LEDGER_LIMIT_MAX })) },
+  { additionalProperties: false },
+);
+export type SaveSphereAiLedgerQuery = Static<typeof SaveSphereAiLedgerQuery>;
+
+export const SaveSphereAiLedgerRow = Type.Object(
+  {
+    id: Type.Integer({ minimum: 1 }),
+    at: Type.Integer({ minimum: 0 }),
+    month: Type.String({ pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }),
+    task: Task,
+    providerId: Type.String({ minLength: 1, maxLength: 64 }),
+    model: Type.String({ maxLength: 128 }),
+    inputTokens: Type.Integer({ minimum: 0 }),
+    outputTokens: Type.Integer({ minimum: 0 }),
+    costMicroUsd: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiLedgerRow = Static<typeof SaveSphereAiLedgerRow>;
+export const SaveSphereAiLedgerResponse = Type.Object({ month: Type.String(), rows: Type.Array(SaveSphereAiLedgerRow, { maxItems: SAVESPHERE_AI_LEDGER_LIMIT_MAX }) }, { additionalProperties: false });
+export type SaveSphereAiLedgerResponse = Static<typeof SaveSphereAiLedgerResponse>;
+
+export const SaveSphereAiUsageGroup = Type.Object(
+  { task: Task, providerId: Type.String({ minLength: 1, maxLength: 64 }), calls: Type.Integer({ minimum: 0 }), inputTokens: Type.Integer({ minimum: 0 }), outputTokens: Type.Integer({ minimum: 0 }), costMicroUsd: Type.Integer({ minimum: 0 }) },
+  { additionalProperties: false },
+);
+export type SaveSphereAiUsageGroup = Static<typeof SaveSphereAiUsageGroup>;
+export const SaveSphereAiUsageResponse = Type.Object(
+  {
+    month: Type.String({ pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }),
+    monthlyCapMicroUsd: Type.Integer({ minimum: 0 }),
+    spentMicroUsd: Type.Integer({ minimum: 0 }),
+    remainingMicroUsd: Type.Integer({ minimum: 0 }),
+    groups: Type.Array(SaveSphereAiUsageGroup, { maxItems: 100 }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiUsageResponse = Static<typeof SaveSphereAiUsageResponse>;
+
+export const SaveSphereAiDisclosureEntry = Type.Object({ task: Task, local: Type.String({ maxLength: 600 }), cloud: Type.String({ maxLength: 900 }) }, { additionalProperties: false });
+export const SaveSphereAiDisclosureResponse = Type.Object({ tasks: Type.Array(SaveSphereAiDisclosureEntry, { maxItems: 7 }) }, { additionalProperties: false });
+export type SaveSphereAiDisclosureResponse = Static<typeof SaveSphereAiDisclosureResponse>;

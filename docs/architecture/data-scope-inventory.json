@@ -11,7 +11,7 @@
   ],
   "classificationCounts": {
     "device-doc": 37,
-    "regex-heuristic (review flag)": 102,
+    "regex-heuristic (review flag)": 105,
     "agent-table": 57,
     "hub-table": 34,
     "mobile-table": 39,
@@ -237,6 +237,14 @@
       "reviewed": "Provisioning probe round-trips random bytes through a scratch BlobStore it deletes afterwards; not app state."
     },
     {
+      "source": "apps/hub/src/savesphere/ai/index.ts",
+      "line": 121,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Hands an AI provider API key to the machine-bound Hub secret store through the structural AiKeySecrets port (purpose savesphere.ai.providerKeys, see secrets/ai-provider-keys.ts); the key is never stored here, synced or returned (Milestone 1025, PD-252)."
+    },
+    {
       "source": "apps/hub/src/savesphere/import/import-service.ts",
       "line": 287,
       "namespace": null,
@@ -277,6 +285,14 @@
       "reviewed": "Stores the SaveSphere vault machine key in the Hub secret store (purpose savesphere.vaultMachineKey, DPAPI LocalMachine or a 0600 file on Linux); it seals the vault primary wrap, is machine-bound, never synced, backed up or reported (Milestone 882, PD-175)."
     },
     {
+      "source": "apps/hub/src/secrets/ai-provider-keys.ts",
+      "line": 53,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Stores the AI provider API keys (one JSON map keyed by provider id) in the Hub secret store (purpose savesphere.ai.providerKeys, DPAPI LocalMachine or a 0600 file on Linux); machine-bound, never synced, never in a backup, write-only from the owner and read only by a provider adapter's KeyReader (Milestone 1025, PD-252)."
+    },
+    {
       "source": "apps/hub/src/secrets/mail-google-store.ts",
       "line": 52,
       "namespace": null,
@@ -315,6 +331,14 @@
       "key": null,
       "heuristicScope": "local-only",
       "reviewed": "The owner-only ingest extension-origin allowlist is saved through the extension-origin store into the Hub settings table (Milestone 895, PD-189): exact origins only, a Hub-side security setting, never synced, backed up as part of the Hub database or reported."
+    },
+    {
+      "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
+      "line": 45,
+      "namespace": null,
+      "key": null,
+      "heuristicScope": "local-only",
+      "reviewed": "Spec harness: an in-memory Map stands in for the machine-bound key store so a spec can prove a key was stored and never echoed; not app state."
     },
     {
       "source": "apps/hub/src/tunnel/tunnel-runtime.ts",
@@ -3100,6 +3124,20 @@
       "syncConsent": "not granted"
     },
     {
+      "source": "apps/hub/src/savesphere/ai/index.ts",
+      "line": 121,
+      "operation": "secrets.put(providerId, key)",
+      "namespace": null,
+      "key": null,
+      "storage": "secrets",
+      "storageLocation": "secrets.put(providerId, key)",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "secret",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
       "source": "apps/hub/src/savesphere/import/import-service.ts",
       "line": 287,
       "operation": "stored.add(entry.path)",
@@ -3170,6 +3208,20 @@
       "syncConsent": "not granted"
     },
     {
+      "source": "apps/hub/src/secrets/ai-provider-keys.ts",
+      "line": 53,
+      "operation": "store.put(AI_PROVIDER_KEYS_PURPOSE, JSON.stringify({ v: 1, keys: map }))",
+      "namespace": null,
+      "key": null,
+      "storage": "store",
+      "storageLocation": "store.put(AI_PROVIDER_KEYS_PURPOSE, JSON.stringify({ v: 1, keys: map }))",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "secret",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
       "source": "apps/hub/src/secrets/mail-google-store.ts",
       "line": 52,
       "operation": "store.put(GOOGLE_MAIL_PURPOSE, JSON.stringify({ v: 1, tokens: map }))",
@@ -3233,6 +3285,20 @@
       "key": null,
       "storage": "store",
       "storageLocation": "store.set((request.owner as OwnerContext).ownerId, request.body.origins)",
+      "retention": "owned by the referenced backend; no policy change",
+      "scope": "local-only",
+      "sensitivity": "sensitive",
+      "classificationBasis": "regex-heuristic (review flag)",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
+      "line": 45,
+      "operation": "keyStore.set(id, key)",
+      "namespace": null,
+      "key": null,
+      "storage": "keyStore",
+      "storageLocation": "keyStore.set(id, key)",
       "retention": "owned by the referenced backend; no policy change",
       "scope": "local-only",
       "sensitivity": "sensitive",

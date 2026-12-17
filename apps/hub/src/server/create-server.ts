@@ -50,7 +50,9 @@ import { registerSaveSphereTasksRoutes } from './routes/savesphere-tasks.js';
 import { registerSaveSphereRemindersRoutes } from './routes/savesphere-reminders.js';
 import { registerSaveSphereItemGraphRoutes } from './routes/savesphere-item-graph.js';
 import { registerSaveSphereJournalRoutes } from './routes/savesphere-journal.js';
+import type { HubAi } from '../savesphere/ai/index.js';
 import { registerSaveSphereSrsRoutes } from './routes/savesphere-srs.js';
+import { registerSaveSphereAiRoutes } from './routes/savesphere-ai.js';
 import { registerSaveSphereRecognitionRoutes } from './routes/savesphere-recognition.js';
 import type { RecognitionFramework } from '../savesphere/recognition/recognition-framework.js';
 import { registerSaveSphereReplicaRoutes } from './routes/savesphere-replica.js';
@@ -281,6 +283,11 @@ export interface CreateHubServerOptions {
   /** The scratch directory of the flashcard deck export (`storage/exports/decks`, Milestone 1019); absent means `GET /savesphere/decks/export` answers 409 `unavailable`. */
   saveSphereDecksExport?: { dir: string };
   /**
+   * The SaveSphere AI foundation (32-SS5, Milestone 1025): `run` supplies the one `createHubAi` instance (settings, ledger, broker, provider registry, keys) once `savesphere.db` is open. The `/api/v1/savesphere/ai/*` owner
+   * routes are always registered; they answer 409 `unavailable` without it. No provider adapter is registered by default, so nothing leaves the Hub.
+   */
+  saveSphereAi?: { ai: HubAi };
+  /**
    * The SaveSphere verified import service (32-SS2, Milestone 886, PD-178, PD-179): `run` supplies the one built on the same notes services, document store, vault and blob store.
    * The `/api/v1/savesphere/import` owner routes are always registered; they answer 409 `unavailable` without it.
    */
@@ -488,6 +495,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereItemGraphRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // 32-SS5 (Milestone 1018, PD-250): flashcards (previewed and confirmed Make flashcards, decks, the daily queue, rating and its undo, previewed and confirmed Reset scheduling, the daily limits). Owner credential only, no step-up.
   registerSaveSphereSrsRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, confirmations, now, blobs: () => options.saveSphereNotes?.blobs, ...(options.saveSphereDecksExport === undefined ? {} : { decksExportDir: options.saveSphereDecksExport.dir }) });
+  registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;
   const replicas = (): ReplicaService | undefined => {

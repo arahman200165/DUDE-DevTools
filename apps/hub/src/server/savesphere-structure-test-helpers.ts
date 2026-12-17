@@ -2,9 +2,12 @@ import type { BlobStore } from '../blobs/blob-store.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import type { SaveSphereDb } from '../savesphere-db/open.js';
+import { createContextAudit, createHubAi } from '../savesphere/ai/index.js';
+import type { HubAi } from '../savesphere/ai/index.js';
 import { createHubSaveSphere } from '../savesphere/docs/wire.js';
 import type { HubSaveSphere } from '../savesphere/docs/wire.js';
 import { audit } from '../security/audit.js';
+import { hubLoggerOptions } from './logger.js';
 import { startAuthHub } from './auth-test-helpers.js';
 import type { ApiResult, AuthHub, Signed } from './auth-test-helpers.js';
 import { enrolled } from './device-test-helpers.js';
@@ -16,6 +19,10 @@ export interface StructureHub {
   owner: Signed;
   sdb: SaveSphereDb;
   ss: HubSaveSphere;
+  /** The AI foundation over an in-memory key store (`startStructureHub({ ai: true })`, Milestone 1025); undefined otherwise. */
+  ai: HubAi | undefined;
+  /** The in-memory provider-key store behind `ai` (provider id to key): what a spec inspects to prove a key was stored and never echoed. */
+  keyStore: Map<string, string>;
   bearer: string;
   device: string;
   call(method: string, path: string, body?: unknown, who?: Signed): Promise<ApiResult>;
@@ -27,21 +34,23 @@ export interface StructureHub {
 export const B = '/savesphere';
 export const reasonOf = (res: ApiResult): unknown => (res.json as { error?: { reason?: string } }).error?.reason;
 
-export async function startStructureHub(options: { rateLimit?: NonNullable<Parameters<typeof startAuthHub>[0]>['rateLimit']; blobs?: BlobStore; decksExportDir?: string } = {}): Promise<StructureHub> {
+export async function startStructureHub(options: { rateLimit?: NonNullable<Parameters<typeof startAuthHub>[0]>['rateLimit']; blobs?: BlobStore; decksExportDir?: string; ai?: boolean; logLines?: string[] } = {}): Promise<StructureHub> {
   const root = tempDir('hub-savesphere-structure-');
   const opened = openSaveSphereDb(ensureLayout(root));
   if (opened.status !== 'ready') throw new Error('savesphere.db not ready');
   const sdb = opened.store;
   let h: AuthHub;
   const ss = createHubSaveSphere({ db: sdb.db, hubDb: () => h.hub.hub.db, auditWriter: (input) => audit(h.hub.hub.db, input) });
-  h = await startAuthHub({ dataRoot: root, saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
+  const keyStore = new Map<string, string>();
+  const ai = options.ai === true ? createHubAi({ db: sdb.db, audit: createContextAudit(ss.notes.ctx), now: ss.notes.ctx.now, secrets: { has: (id) => keyStore.has(id), get: (id) => keyStore.get(id) ?? null, put: (id, key) => { keyStore.set(id, key); }, delete: (id) => keyStore.delete(id) } }) : undefined;
+  h = await startAuthHub({ dataRoot: root, ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
   const owner = await h.signIn();
   const device = (await enrolled(h, owner)).token;
   const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device, body: { password: 'a very long password' } })).json.accessToken as string;
   const call = (method: string, path: string, body?: unknown, who: Signed = owner): Promise<ApiResult> =>
     h.call(method, path, { cookie: who.cookie, csrf: who.csrf, ...(body === undefined ? {} : { body }) });
   return {
-    h, owner, sdb, ss, bearer, device, call,
+    h, owner, sdb, ss, ai, keyStore, bearer, device, call,
     ok: async (method, path, body, status = 200, who) => {
       const res = await call(method, path, body, who);
       if (res.status !== status) throw new Error(`${method} ${path} -> ${res.status} (wanted ${status}): ${res.raw.body.slice(0, 400)}`);

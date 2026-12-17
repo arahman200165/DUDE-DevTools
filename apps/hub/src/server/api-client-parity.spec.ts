@@ -160,6 +160,17 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereUndoCardsReset: ['t', { revisionId: 'x' }],
   saveSphereCardsSettings: ['t'],
   saveSphereUpdateCardsSettings: ['t', { newPerDay: 10 }],
+  // 32-SS5 (Milestone 1025): the AI foundation.
+  saveSphereAiSettings: ['t'],
+  saveSphereAiUpdateSettings: ['t', { paused: true }],
+  saveSphereAiAddProvider: ['t', { id: 'p1', kind: 'anthropic', label: 'Anthropic', models: ['m'] }],
+  saveSphereAiRemoveProvider: ['t', ID],
+  saveSphereAiSetKey: ['t', ID, { key: 'sk-test-12345678' }],
+  saveSphereAiClearKey: ['t', ID],
+  saveSphereAiSetCap: ['t', { monthlyCapMicroUsd: 0 }],
+  saveSphereAiLedger: ['t', { month: '2026-12', limit: 5 }],
+  saveSphereAiUsage: ['t'],
+  saveSphereAiDisclosure: ['t'],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

@@ -64,6 +64,10 @@ import {
   SyncPushResponse, SyncChangesResponse, SyncSnapshotResponse, SyncStateResponse, SyncSummary, SyncClearPreview, SyncClearResponse, SYNC_PATHS,
   WEB_PATHS, WebAttachResponse, WebAccessResponse,
   assertSyncCategories,
+  HUB_SAVESPHERE_AI_CAP_PATH, HUB_SAVESPHERE_AI_DISCLOSURE_PATH, HUB_SAVESPHERE_AI_LEDGER_PATH, HUB_SAVESPHERE_AI_PROVIDERS_PATH, HUB_SAVESPHERE_AI_SETTINGS_PATH, HUB_SAVESPHERE_AI_USAGE_PATH,
+  saveSphereAiProviderKeyPath, saveSphereAiProviderPath, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProvider,
+  SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiUsageResponse,
+  SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate,
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
@@ -594,6 +598,23 @@ export interface HubClient {
   saveSphereCardsResetPreview(auth: Bearer, body: SaveSphereCardsResetRequest): Promise<SaveSphereCardsResetPreview>;
   saveSphereCardsResetConfirm(auth: Bearer, body: SaveSphereCardsResetConfirmRequest): Promise<SaveSphereCardsResetResponse>;
   saveSphereUndoCardsReset(auth: Bearer, body: SaveSphereCardsResetUndoRequest): Promise<SaveSphereCardsResetUndoResponse>;
+  /**
+   * The AI foundation (32-SS5, Milestone 1025, PD-252, PD-253, PD-263, PD-264; owner only; nothing here calls a provider, adapters arrive with Milestone 1026). Everything is OFF and the monthly cap is 0 until the owner changes them.
+   * `saveSphereAiSettings` reads every task's enablement and provider choice, the providers (with `keyPresent`, never a key), the cap, the auto-apply threshold, the pause and `warnings` (for example a cloud task on with a zero cap);
+   * `saveSphereAiUpdateSettings` changes tasks, threshold and pause (audit `savesphere.ai-task-enabled|disabled`). Step-up is needed for `saveSphereAiAddProvider`, `saveSphereAiRemoveProvider` (also clears its key and turns its tasks
+   * off), `saveSphereAiSetKey` and `saveSphereAiClearKey` (WRITE-ONLY: the answer is presence only) and `saveSphereAiSetCap`. `saveSphereAiLedger`, `saveSphereAiUsage` and `saveSphereAiDisclosure` are reads (counts, ids and micro-USD only;
+   * the disclosure texts are the one source the settings panel shows).
+   */
+  saveSphereAiSettings(auth: Bearer): Promise<SaveSphereAiSettings>;
+  saveSphereAiUpdateSettings(auth: Bearer, body: SaveSphereAiSettingsUpdate): Promise<SaveSphereAiSettings>;
+  saveSphereAiAddProvider(auth: Bearer, body: SaveSphereAiProviderCreate): Promise<SaveSphereAiProvider>;
+  saveSphereAiRemoveProvider(auth: Bearer, providerId: string): Promise<SaveSphereAiProviderRemoveResponse>;
+  saveSphereAiSetKey(auth: Bearer, providerId: string, body: SaveSphereAiKeyRequest): Promise<SaveSphereAiKeyResponse>;
+  saveSphereAiClearKey(auth: Bearer, providerId: string): Promise<SaveSphereAiKeyResponse>;
+  saveSphereAiSetCap(auth: Bearer, body: SaveSphereAiCapRequest): Promise<SaveSphereAiCapResponse>;
+  saveSphereAiLedger(auth: Bearer, query?: { month?: string; limit?: number }): Promise<SaveSphereAiLedgerResponse>;
+  saveSphereAiUsage(auth: Bearer): Promise<SaveSphereAiUsageResponse>;
+  saveSphereAiDisclosure(auth: Bearer): Promise<SaveSphereAiDisclosureResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1135,6 +1156,16 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereCardsResetPreview: (auth, body) => call(SaveSphereCardsResetPreview, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_PREVIEW_PATH, body }, auth),
     saveSphereCardsResetConfirm: (auth, body) => call(SaveSphereCardsResetResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_CONFIRM_PATH, body }, auth),
     saveSphereUndoCardsReset: (auth, body) => call(SaveSphereCardsResetUndoResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH, body }, auth),
+    saveSphereAiSettings: (auth) => call(SaveSphereAiSettings, { method: 'GET', path: HUB_SAVESPHERE_AI_SETTINGS_PATH }, auth),
+    saveSphereAiUpdateSettings: (auth, body) => call(SaveSphereAiSettings, { method: 'PUT', path: HUB_SAVESPHERE_AI_SETTINGS_PATH, body }, auth),
+    saveSphereAiAddProvider: (auth, body) => call(SaveSphereAiProvider, { method: 'POST', path: HUB_SAVESPHERE_AI_PROVIDERS_PATH, body }, auth),
+    saveSphereAiRemoveProvider: (auth, providerId) => call(SaveSphereAiProviderRemoveResponse, { method: 'DELETE', path: saveSphereAiProviderPath(providerId) }, auth),
+    saveSphereAiSetKey: (auth, providerId, body) => call(SaveSphereAiKeyResponse, { method: 'PUT', path: saveSphereAiProviderKeyPath(providerId), body }, auth),
+    saveSphereAiClearKey: (auth, providerId) => call(SaveSphereAiKeyResponse, { method: 'DELETE', path: saveSphereAiProviderKeyPath(providerId) }, auth),
+    saveSphereAiSetCap: (auth, body) => call(SaveSphereAiCapResponse, { method: 'PUT', path: HUB_SAVESPHERE_AI_CAP_PATH, body }, auth),
+    saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
+    saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
+    saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),
     saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
     saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),
     saveSphereExportDeck: async (auth, options) => {

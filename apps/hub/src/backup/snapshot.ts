@@ -47,7 +47,11 @@ export const HUB_KEPT_TABLES = [
  * maintenance queue that keeps them current. They are never canonical, never synced and never in the change feed, so a backup carries none of them and a restored Hub finds every needed column missing
  * (`reconcile` at start) and backfills it again; a view evaluates by candidate scan until then.
  */
-export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty'] as const;
+/**
+ * `ai_disclosures` and `ai_ledger` (32-SS5, Milestone 1025, migration 0034, PD-252, PD-263) are the Hub-only AI usage records (counts, closed names and micro-USD estimates; no content, prompt or key): classified local-only like the
+ * derived artifacts, so a backup and a support copy carry none of them. A restored Hub starts a new month-to-date (its spend cap is the owner's setting, kept in the `settings` row `ai`; the provider keys are only in the machine-bound secret store).
+ */
+export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty', 'ai_disclosures', 'ai_ledger'] as const;
 
 /**
  * `savesphere.db` tables kept as is. Each content table added by a later milestone is classified here or above, never silently.

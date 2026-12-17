@@ -41,6 +41,8 @@ export const HUB_SECRET_PURPOSES = [
   'savesphere.mail.microsoft',
   /** The IMAP connector's app passwords (Milestone 909, PD-192): one JSON map `{ v: 1, secrets: { <connection id>: <password> } }`. Never backed up; a restored Hub says `auth-failed` until the owner enters the password again. */
   'savesphere.mail.imap',
+  /** The AI provider API keys (Milestone 1025, PD-252): one JSON map `{ v: 1, keys: { <provider id>: <key> } }`, WRITE-ONLY from the owner's side (set and clear; the key is read only by the provider adapter's `KeyReader`). Never backed up; a restored Hub says `key-missing` until the owner enters the key again. */
+  'savesphere.ai.providerKeys',
 ] as const;
 
 export type HubSecretPurpose = (typeof HUB_SECRET_PURPOSES)[number];

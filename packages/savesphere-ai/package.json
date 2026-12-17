@@ -1,0 +1,31 @@
+{
+  "name": "@dude-devtools/savesphere-ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Portable SaveSphere AI provider interface and broker (PD-252): the five provider slots, the closed task and error sets, the broker that is the only path to a provider (task enablement, vault and never-cloud exclusion, monthly spend cap, concurrency, timeout, circuit breaker, disclosure and ledger records), token estimation, the disclosure text and a deterministic fake provider. No dependencies, no Node built-ins, no host globals: fetch, clocks, timers and keys are injected through ports",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test": "cd ../.. && npm run build:packages && vitest run --config vitest.packages.config.mts --passWithNoTests packages/savesphere-ai"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.8"
+  }
+}

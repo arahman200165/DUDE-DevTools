@@ -32,6 +32,7 @@ import { saveSphereMigration0030 } from './0030-smart-collection-freeze.js';
 import { saveSphereMigration0031 } from './0031-task-completions.js';
 import { saveSphereMigration0032 } from './0032-reminders.js';
 import { saveSphereMigration0033 } from './0033-cards.js';
+import { saveSphereMigration0034 } from './0034-ai-ledger.js';
 
 /** The `savesphere.db` sequence. Append only; never edit a shipped migration. Independent of `HUB_MIGRATIONS`. */
 export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
@@ -68,4 +69,5 @@ export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
   saveSphereMigration0031,
   saveSphereMigration0032,
   saveSphereMigration0033,
+  saveSphereMigration0034,
 ];

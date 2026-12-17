@@ -42,7 +42,7 @@ const linuxStore = (secretsDir: string) => createSecretStore({ secretsDir, platf
 
 describe('secret purposes', () => {
   it('are a closed list with a distinct DPAPI entropy each, none shared with the CA, ACME or backup-schedule keys', () => {
-    expect(HUB_SECRET_PURPOSES).toEqual(['tunnel.connectorToken', 'oidc.clientSecret', 'backup.s3.credentials', 'backup.drive.refreshToken', 'backup.onedrive.refreshToken', 'backup.masterKey', 'savesphere.vaultMachineKey', 'savesphere.mail.google', 'savesphere.mail.microsoft', 'savesphere.mail.imap']);
+    expect(HUB_SECRET_PURPOSES).toEqual(['tunnel.connectorToken', 'oidc.clientSecret', 'backup.s3.credentials', 'backup.drive.refreshToken', 'backup.onedrive.refreshToken', 'backup.masterKey', 'savesphere.vaultMachineKey', 'savesphere.mail.google', 'savesphere.mail.microsoft', 'savesphere.mail.imap', 'savesphere.ai.providerKeys']);
     const entropies = [...HUB_SECRET_PURPOSES.map(secretEntropy), DPAPI_ENTROPY, ACME_DPAPI_ENTROPY, BACKUP_SCHEDULE_DPAPI_ENTROPY];
     expect(new Set(entropies).size).toBe(entropies.length);
     for (const entropy of entropies) expect(entropy).not.toMatch(/'/);

@@ -81,6 +81,8 @@ export interface TestHubOptions {
   saveSphereExport?: CreateHubServerOptions['saveSphereExport'];
   /** The scratch directory of the deck export (Milestone 1019); absent means `GET /savesphere/decks/export` answers 409. */
   saveSphereDecksExport?: CreateHubServerOptions['saveSphereDecksExport'];
+  /** The SaveSphere AI foundation (Milestone 1025); absent means the `/savesphere/ai/*` routes answer 409. */
+  saveSphereAi?: CreateHubServerOptions['saveSphereAi'];
   /** The SaveSphere verified import service (Milestone 886); absent means the import routes answer 409. */
   saveSphereImport?: CreateHubServerOptions['saveSphereImport'];
   saveSphereCapture?: CreateHubServerOptions['saveSphereCapture'];

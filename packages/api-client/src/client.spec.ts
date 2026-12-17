@@ -585,6 +585,46 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the AI foundation (Milestone 1025)', () => {
+    const tasks = Object.fromEntries(['organization', 'summaries', 'copilot', 'cloud-recognition', 'transcription', 'embeddings', 'resurface-rank'].map((t) => [t, { enabled: false }]));
+    const settings = { tasks, providers: [], monthlyCapMicroUsd: 0, autoApplyThreshold: 0.85, paused: false, warnings: [] };
+    const provider = { id: 'anthropic', kind: 'anthropic', label: 'Anthropic', models: ['m'], egress: 'cloud', keyPresent: false, adapterReady: false };
+
+    it('builds the AI routes: method, encoded path, query and body, and sends a key only in the request body', async () => {
+      const seen: HubRequest[] = [];
+      const bodies: unknown[] = [
+        settings, settings, provider, { removed: true, tasksDisabled: [] }, { providerId: 'p1', keyPresent: true }, { providerId: 'p1', keyPresent: false }, { monthlyCapMicroUsd: 5, warnings: [] },
+        { month: '2026-12', rows: [] }, { month: '2026-12', monthlyCapMicroUsd: 0, spentMicroUsd: 0, remainingMicroUsd: 0, groups: [] }, { tasks: [] },
+      ];
+      let call = 0;
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: bodies[call++] } as HubResponse; } } as never, opts);
+      await client.saveSphereAiSettings('t');
+      await client.saveSphereAiUpdateSettings('t', { paused: true });
+      await client.saveSphereAiAddProvider('t', { id: 'anthropic', kind: 'anthropic', label: 'Anthropic', models: ['m'] });
+      await client.saveSphereAiRemoveProvider('t', 'p1');
+      await client.saveSphereAiSetKey('t', 'p1', { key: 'sk-test-12345678' });
+      await client.saveSphereAiClearKey('t', 'p1');
+      await client.saveSphereAiSetCap('t', { monthlyCapMicroUsd: 5 });
+      await client.saveSphereAiLedger('t', { month: '2026-12', limit: 5 });
+      await client.saveSphereAiUsage('t');
+      await client.saveSphereAiDisclosure('t');
+      expect(seen.map((r) => [r.method, r.path])).toEqual([
+        ['GET', '/api/v1/savesphere/ai/settings'],
+        ['PUT', '/api/v1/savesphere/ai/settings'],
+        ['POST', '/api/v1/savesphere/ai/providers'],
+        ['DELETE', '/api/v1/savesphere/ai/providers/p1'],
+        ['PUT', '/api/v1/savesphere/ai/providers/p1/key'],
+        ['DELETE', '/api/v1/savesphere/ai/providers/p1/key'],
+        ['PUT', '/api/v1/savesphere/ai/cap'],
+        ['GET', '/api/v1/savesphere/ai/ledger?month=2026-12&limit=5'],
+        ['GET', '/api/v1/savesphere/ai/usage'],
+        ['GET', '/api/v1/savesphere/ai/disclosure'],
+      ]);
+      expect(seen[4]).toMatchObject({ body: { key: 'sk-test-12345678' }, headers: { authorization: 'Bearer t' } });
+      expect(JSON.stringify(seen.filter((_, i) => i !== 4))).not.toContain('sk-test-12345678');
+    });
+  });
+
   describe('the journal (Milestone 1017)', () => {
     it('builds the open, entries and on-this-day routes: method, path, query and body', async () => {
       const seen: HubRequest[] = [];
