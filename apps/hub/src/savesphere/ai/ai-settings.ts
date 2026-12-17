@@ -24,9 +24,11 @@ export interface AiProviderConfig {
   id: string;
   kind: SaveSphereAiProviderKind;
   label: string;
-  /** A local OpenAI-compatible endpoint only; the loopback/LAN rule and the SSRF pin are the adapter's (Milestone 1026). */
+  /** A local OpenAI-compatible endpoint only; the loopback/LAN rule and the SSRF pin are `local-endpoint-guard.ts` and `pinned-fetch.ts` (Milestone 1026). */
   baseUrl?: string;
   models: string[];
+  /** The NAMED HOST the owner confirmed (two-step) for a base URL outside the private range; absent for a LAN endpoint. The pinned fetch allows a non-LAN address only for this host. */
+  confirmedHost?: string;
 }
 
 export interface StoredAiSettings {
@@ -82,7 +84,8 @@ function decodeProvider(value: unknown): AiProviderConfig | null {
   const models = [...new Set(value['models'].filter((m): m is string => text(m, 128) !== undefined))].slice(0, SAVESPHERE_AI_MODELS_MAX);
   const baseUrl = kind === 'local-openai' ? normalizeBaseUrl(value['baseUrl']) : null;
   if (kind === 'local-openai' && baseUrl === null) return null;
-  return { id, kind, label, ...(baseUrl === null ? {} : { baseUrl }), models };
+  const confirmedHost = kind === 'local-openai' ? text(value['confirmedHost'], 253) : undefined;
+  return { id, kind, label, ...(baseUrl === null ? {} : { baseUrl }), models, ...(confirmedHost === undefined ? {} : { confirmedHost }) };
 }
 
 export function readAiSettings(db: Db): StoredAiSettings {
@@ -167,7 +170,10 @@ export interface AiSettingsService {
   get(): StoredAiSettings;
   view(): SaveSphereAiSettings;
   update(input: unknown, actor: SaveSphereActor): SaveSphereAiSettings;
-  addProvider(input: unknown, actor: SaveSphereActor): AiProviderConfig;
+  /** Validates a new provider exactly as `addProvider` would (shape, duplicate id, the provider limit) without writing anything, so a route can check the endpoint before it commits. */
+  prepareProvider(input: unknown): AiProviderConfig;
+  /** `confirmedHost` is the host the owner confirmed by name for a non-private base URL (local providers only). */
+  addProvider(input: unknown, actor: SaveSphereActor, options?: { confirmedHost?: string }): AiProviderConfig;
   /** Removes the provider and its key and turns off every task that used it; returns the tasks turned off. */
   removeProvider(id: string, actor: SaveSphereActor): AiTask[];
   setCap(microUsd: unknown, actor: SaveSphereActor): { monthlyCapMicroUsd: number; warnings: string[] };
@@ -207,6 +213,20 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
     paused: settings.paused,
     warnings: warningsOf(settings),
   });
+
+  /** Validates a new provider (shape, duplicate id, the provider limit) without writing; shared by `prepareProvider` and `addProvider`. */
+  const prepare = (input: unknown): AiProviderConfig => {
+    if (!isRecord(input)) throw invalid('A provider needs an id, kind, label and models.');
+    const keys = Object.keys(input);
+    if (keys.some((key) => !['id', 'kind', 'label', 'baseUrl', 'models'].includes(key))) throw invalid('The provider names a field that does not exist.');
+    const provider = decodeProvider(input);
+    if (provider === null || provider.models.length === 0 || (Array.isArray(input['models']) && provider.models.length !== input['models'].length)) throw invalid('A provider needs a valid id, kind, label, models and, for a local endpoint, an http or https base URL without credentials.');
+    if (provider.kind === 'anthropic' && input['baseUrl'] !== undefined) throw invalid('The cloud provider has a fixed address; it takes no base URL.');
+    const current = readAiSettings(db);
+    if (current.providers.some((p) => p.id === provider.id)) throw new SaveSphereError('exists', 'A provider with that id already exists.');
+    if (current.providers.length >= SAVESPHERE_AI_PROVIDERS_MAX) throw new SaveSphereError('limit-exceeded', `At most ${String(SAVESPHERE_AI_PROVIDERS_MAX)} providers can be configured.`);
+    return provider;
+  };
 
   return {
     get: () => readAiSettings(db),
@@ -274,16 +294,14 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
       return view(next);
     },
 
-    addProvider(input, actor) {
-      if (!isRecord(input)) throw invalid('A provider needs an id, kind, label and models.');
-      const keys = Object.keys(input);
-      if (keys.some((key) => !['id', 'kind', 'label', 'baseUrl', 'models'].includes(key))) throw invalid('The provider names a field that does not exist.');
-      const provider = decodeProvider(input);
-      if (provider === null || provider.models.length === 0 || (Array.isArray(input['models']) && provider.models.length !== input['models'].length)) throw invalid('A provider needs a valid id, kind, label, models and, for a local endpoint, an http or https base URL without credentials.');
-      if (provider.kind === 'anthropic' && input['baseUrl'] !== undefined) throw invalid('The cloud provider has a fixed address; it takes no base URL.');
+    prepareProvider(input) {
+      return prepare(input);
+    },
+
+    addProvider(input, actor, options) {
+      const prepared = prepare(input);
+      const provider: AiProviderConfig = options?.confirmedHost !== undefined && prepared.kind === 'local-openai' ? { ...prepared, confirmedHost: options.confirmedHost } : prepared;
       const next = readAiSettings(db);
-      if (next.providers.some((p) => p.id === provider.id)) throw new SaveSphereError('exists', 'A provider with that id already exists.');
-      if (next.providers.length >= SAVESPHERE_AI_PROVIDERS_MAX) throw new SaveSphereError('limit-exceeded', `At most ${String(SAVESPHERE_AI_PROVIDERS_MAX)} providers can be configured.`);
       next.providers.push(provider);
       deps.audit.atomic(() => {
         write(next);

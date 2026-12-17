@@ -138,4 +138,16 @@ describe('createHubAi', () => {
     expect(() => ai.providers.register({ ...provider, id: 'Bad Id' })).toThrow();
     close();
   });
+  it('re-registers the saved providers when a new instance starts (Milestone 1026) and an unregistered one reports no provider', async () => {
+    const { db, close } = open();
+    const first = createHubAi({ db, secrets: keys().secrets, audit: memoryAudit(), now: () => Date.UTC(2026, 11, 5) });
+    first.settings.addProvider({ id: 'claude', kind: 'anthropic', label: 'Claude', models: ['claude-sonnet-5-5'] }, { kind: 'owner' });
+    first.settings.addProvider({ id: 'ollama', kind: 'local-openai', label: 'Ollama', baseUrl: 'http://127.0.0.1:11434', models: ['llama3.2'] }, { kind: 'owner' });
+    expect(first.providers.list()).toHaveLength(0); // the settings write alone registers nothing: the route activates
+    const second = createHubAi({ db, secrets: keys().secrets, audit: memoryAudit(), now: () => Date.UTC(2026, 11, 5) });
+    expect(second.providers.list().map((p) => [p.id, p.egress])).toEqual([['claude', 'cloud'], ['ollama', 'local']]);
+    expect(second.providerViews().map((p) => p.adapterReady)).toEqual([true, true]);
+    expect(second.providers.unregister('claude')).toBe(true);
+    close();
+  });
 });

@@ -13,7 +13,12 @@ import { HUB_SAVESPHERE_PATH } from './savesphere-notes.schema.js';
  * - `GET  /ai/settings`        the settings: every task (enabled, provider, model), the providers (with `keyPresent`, never the key), the monthly cap, the auto-apply threshold, the global pause and `warnings`.
  * - `PUT  /ai/settings`        `{ tasks?, autoApplyThreshold?, paused? }` (at least one). Enabling a task needs a provider that exists; enabling a CLOUD task whose cap is 0 is allowed and the answer's `warnings` says no cloud call
  *                              runs until a cap is set. Audit `savesphere.ai-task-enabled|ai-task-disabled`.
- * - `POST /ai/providers`       adds a provider `{ id, kind, label, baseUrl?, models }` (step-up). Audit `savesphere.ai-provider-added`.
+ * - `POST /ai/providers`       adds a provider `{ id, kind, label, baseUrl?, models, confirmToken? }` (step-up). Audit `savesphere.ai-provider-added`. A `local-openai` base URL whose host is NOT loopback or a
+ *                              private LAN address (RFC 1918, link-local, unique-local, loopback; names are resolved and EVERY address classified) is NOT added by the first call: the answer is 200
+ *                              `{ status: 'confirmation-required', confirmToken, host, port, plaintext, ... }` naming the exact host, and nothing is written. The SAME request again with the `confirmToken` (single-use,
+ *                              60 seconds, bound to this session, the provider id, the host and the port) adds it and records the host as the provider's `confirmedHost`; a missing, expired, used or foreign
+ *                              token is 403 `confirmation-required`. A forbidden address (metadata, unspecified, multicast) or an unresolvable host is 400 and no confirmation can allow it. Anthropic has a fixed
+ *                              address and takes no URL (PD-253).
  * - `DELETE /ai/providers/:id` removes it, its key, and turns off every task that used it (step-up). Audit `savesphere.ai-provider-removed`.
  * - `PUT  /ai/providers/:id/key`   `{ key }` stores the key as a Hub secret (step-up); the answer is presence only. Audit `savesphere.ai-key-set`.
  * - `DELETE /ai/providers/:id/key` clears it (step-up). Audit `savesphere.ai-key-cleared`.
@@ -31,6 +36,9 @@ export const HUB_SAVESPHERE_AI_LEDGER_PATH = `${HUB_SAVESPHERE_AI_PATH}/ledger`;
 export const HUB_SAVESPHERE_AI_USAGE_PATH = `${HUB_SAVESPHERE_AI_PATH}/usage`;
 export const HUB_SAVESPHERE_AI_DISCLOSURE_PATH = `${HUB_SAVESPHERE_AI_PATH}/disclosure`;
 export const saveSphereAiProviderPath = (id: string): string => `${HUB_SAVESPHERE_AI_PROVIDERS_PATH}/${encodeURIComponent(id)}`;
+/** The confirmation action of an outside-the-private-range local endpoint and its consequence class tags (the vocabulary of `@dude-devtools/domain` `ConsequenceClass`). */
+export const SAVESPHERE_AI_ENDPOINT_CONFIRM_ACTION = 'savesphere.ai-local-endpoint';
+export const SAVESPHERE_AI_ENDPOINT_CONSEQUENCE_CLASS = ['database-write'] as const;
 export const saveSphereAiProviderKeyPath = (id: string): string => `${saveSphereAiProviderPath(id)}/key`;
 
 /** The closed AI task list (the same names, in the same order, as `AI_TASKS` of `@dude-devtools/savesphere-ai`; a Hub spec holds the two equal). Each task is off until the owner enables it. */
@@ -67,6 +75,8 @@ export const SaveSphereAiProvider = Type.Object(
     label: Type.String({ minLength: 1, maxLength: 80 }),
     baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
     models: Type.Array(ModelId, { maxItems: SAVESPHERE_AI_MODELS_MAX, uniqueItems: true }),
+    /** The named host the owner confirmed for a base URL outside the private range (a local provider only). */
+    confirmedHost: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
     egress: strEnum(SAVESPHERE_AI_EGRESS),
     keyPresent: Type.Boolean(),
     adapterReady: Type.Boolean(),
@@ -83,10 +93,33 @@ export const SaveSphereAiProviderCreate = Type.Object(
     /** Required for a `local-openai` provider (http or https, no credentials in the URL); never accepted for `anthropic`. */
     baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
     models: Type.Array(ModelId, { minItems: 1, maxItems: SAVESPHERE_AI_MODELS_MAX, uniqueItems: true }),
+    /** The token of a `confirmation-required` answer, sent with the SAME request to confirm the named host. */
+    confirmToken: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
   },
   { additionalProperties: false },
 );
 export type SaveSphereAiProviderCreate = Static<typeof SaveSphereAiProviderCreate>;
+
+/** The preview of a local endpoint outside the private range: nothing was written. Confirm by sending the same request with `confirmToken`. */
+export const SaveSphereAiProviderConfirmation = Type.Object(
+  {
+    status: Type.Literal('confirmation-required'),
+    confirmToken: Type.String({ minLength: 1, maxLength: 200 }),
+    expiresAt: Type.String({ maxLength: 40 }),
+    consequenceClass: Type.Array(Type.String({ maxLength: 40 }), { maxItems: 8 }),
+    /** The exact host the confirmation names, as the guard compares it (lower-case, no brackets). */
+    host: Type.String({ minLength: 1, maxLength: 253 }),
+    port: Type.Integer({ minimum: 1, maximum: 65535 }),
+    /** True for an `http` URL: the prompts would cross the network unencrypted. */
+    plaintext: Type.Boolean(),
+    summary: Type.String({ maxLength: 500 }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiProviderConfirmation = Static<typeof SaveSphereAiProviderConfirmation>;
+/** The answer of `POST /ai/providers`: the added provider, or the confirmation preview. */
+export const SaveSphereAiProviderAddResponse = Type.Union([SaveSphereAiProvider, SaveSphereAiProviderConfirmation]);
+export type SaveSphereAiProviderAddResponse = Static<typeof SaveSphereAiProviderAddResponse>;
 
 export const SaveSphereAiTaskSetting = Type.Object(
   { enabled: Type.Boolean(), providerId: Type.Optional(ProviderId), model: Type.Optional(ModelId) },

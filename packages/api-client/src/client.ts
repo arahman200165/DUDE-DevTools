@@ -65,7 +65,7 @@ import {
   WEB_PATHS, WebAttachResponse, WebAccessResponse,
   assertSyncCategories,
   HUB_SAVESPHERE_AI_CAP_PATH, HUB_SAVESPHERE_AI_DISCLOSURE_PATH, HUB_SAVESPHERE_AI_LEDGER_PATH, HUB_SAVESPHERE_AI_PROVIDERS_PATH, HUB_SAVESPHERE_AI_SETTINGS_PATH, HUB_SAVESPHERE_AI_USAGE_PATH,
-  saveSphereAiProviderKeyPath, saveSphereAiProviderPath, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProvider,
+  saveSphereAiProviderKeyPath, saveSphereAiProviderPath, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProviderAddResponse,
   SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiUsageResponse,
   SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate,
 } from '@dude-devtools/contracts/hub';
@@ -607,7 +607,11 @@ export interface HubClient {
    */
   saveSphereAiSettings(auth: Bearer): Promise<SaveSphereAiSettings>;
   saveSphereAiUpdateSettings(auth: Bearer, body: SaveSphereAiSettingsUpdate): Promise<SaveSphereAiSettings>;
-  saveSphereAiAddProvider(auth: Bearer, body: SaveSphereAiProviderCreate): Promise<SaveSphereAiProvider>;
+  /**
+   * Adds a provider (Milestone 1026). A `local-openai` base URL outside the private range answers `{ status: 'confirmation-required', confirmToken, host, ... }` and writes nothing; send the SAME body again with
+   * `confirmToken` to confirm that named host (single-use, 60 seconds, bound to the session, provider id, host and port; a bad token is 403 `confirmation-required`).
+   */
+  saveSphereAiAddProvider(auth: Bearer, body: SaveSphereAiProviderCreate): Promise<SaveSphereAiProviderAddResponse>;
   saveSphereAiRemoveProvider(auth: Bearer, providerId: string): Promise<SaveSphereAiProviderRemoveResponse>;
   saveSphereAiSetKey(auth: Bearer, providerId: string, body: SaveSphereAiKeyRequest): Promise<SaveSphereAiKeyResponse>;
   saveSphereAiClearKey(auth: Bearer, providerId: string): Promise<SaveSphereAiKeyResponse>;
@@ -1158,7 +1162,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereUndoCardsReset: (auth, body) => call(SaveSphereCardsResetUndoResponse, { method: 'POST', path: HUB_SAVESPHERE_CARDS_RESET_UNDO_PATH, body }, auth),
     saveSphereAiSettings: (auth) => call(SaveSphereAiSettings, { method: 'GET', path: HUB_SAVESPHERE_AI_SETTINGS_PATH }, auth),
     saveSphereAiUpdateSettings: (auth, body) => call(SaveSphereAiSettings, { method: 'PUT', path: HUB_SAVESPHERE_AI_SETTINGS_PATH, body }, auth),
-    saveSphereAiAddProvider: (auth, body) => call(SaveSphereAiProvider, { method: 'POST', path: HUB_SAVESPHERE_AI_PROVIDERS_PATH, body }, auth),
+    saveSphereAiAddProvider: (auth, body) => call(SaveSphereAiProviderAddResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROVIDERS_PATH, body }, auth),
     saveSphereAiRemoveProvider: (auth, providerId) => call(SaveSphereAiProviderRemoveResponse, { method: 'DELETE', path: saveSphereAiProviderPath(providerId) }, auth),
     saveSphereAiSetKey: (auth, providerId, body) => call(SaveSphereAiKeyResponse, { method: 'PUT', path: saveSphereAiProviderKeyPath(providerId), body }, auth),
     saveSphereAiClearKey: (auth, providerId) => call(SaveSphereAiKeyResponse, { method: 'DELETE', path: saveSphereAiProviderKeyPath(providerId) }, auth),

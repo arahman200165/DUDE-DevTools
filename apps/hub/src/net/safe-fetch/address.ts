@@ -12,7 +12,7 @@ import { isIP } from 'node:net';
  */
 export type AddressClass = 'public' | 'private' | 'forbidden';
 
-function ipv4Parts(address: string): number[] | null {
+export function ipv4Parts(address: string): number[] | null {
   const parts = address.split('.');
   if (parts.length !== 4) return null;
   const numbers = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : NaN));
@@ -20,7 +20,7 @@ function ipv4Parts(address: string): number[] | null {
 }
 
 /** Expands an IPv6 literal to eight 16-bit groups, or null. Handles `::` and an embedded IPv4 tail. */
-function ipv6Groups(address: string): number[] | null {
+export function ipv6Groups(address: string): number[] | null {
   let text = address.toLowerCase();
   const zone = text.indexOf('%');
   if (zone >= 0) text = text.slice(0, zone);

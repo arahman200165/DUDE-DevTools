@@ -33,7 +33,7 @@ const MAX_LOCATION_LENGTH = 8192;
 
 export type BlockReason =
   | 'scheme' | 'port' | 'userinfo' | 'host-name' | 'address' | 'dns' | 'bad-url' | 'too-many-redirects' | 'bad-redirect'
-  | 'too-large' | 'timeout' | 'content-encoding' | 'content-type' | 'network';
+  | 'too-large' | 'timeout' | 'content-encoding' | 'content-type' | 'network' | 'aborted';
 
 const NEUTRAL_MESSAGES: Readonly<Record<BlockReason, string>> = {
   scheme: 'Only http and https addresses can be fetched.',
@@ -50,6 +50,7 @@ const NEUTRAL_MESSAGES: Readonly<Record<BlockReason, string>> = {
   'content-encoding': 'A compressed reply was refused.',
   'content-type': 'The reply is not the kind of content that was expected.',
   network: 'The host could not be reached.',
+  aborted: 'The fetch was cancelled.',
 };
 
 /** The neutral refusal of the fetcher: a closed code and a fixed sentence, never an address, host or URL. `hop` is 0 for the first request. */
@@ -85,6 +86,17 @@ export interface SafeFetchOptions {
   resolveAll?: ResolveAll;
   /** Checked on the headers of a final 2xx reply, before any body is read; a `false` answer refuses with `content-type`. */
   accept?: (contentType: string | null) => boolean;
+  /**
+   * A POST with a body (32-SS5, Milestone 1026: the local AI adapter's JSON requests). The default is a GET with no body, which is every other caller. A POST is made to ONE checked address only:
+   * a failure after the connection started is never retried on the next address, so a request body is not sent twice. `headers` may not override Host, Connection, Accept-Encoding, Content-Length or User-Agent.
+   */
+  method?: 'GET' | 'POST';
+  body?: Buffer;
+  headers?: Readonly<Record<string, string>>;
+  /** `refuse` turns any redirect into a `bad-redirect` refusal instead of following it (the AI adapters never follow one). Default `follow`. */
+  redirects?: 'follow' | 'refuse';
+  /** Aborts the whole fetch (`aborted`). */
+  signal?: AbortSignal;
   onBlocked?: (event: BlockedEvent) => void;
 }
 
@@ -133,18 +145,24 @@ class Deadline {
   readonly at: number;
   readonly expired: Promise<never>;
   fired = false;
+  private trigger: (reason: BlockReason) => void = () => {};
   constructor(totalMs: number, onFire: () => void) {
     this.at = Date.now() + totalMs;
     this.expired = new Promise<never>((_, reject) => {
-      this.timer = setTimeout(() => {
+      this.trigger = (reason) => {
+        if (this.fired) return;
         this.fired = true;
+        if (this.timer !== undefined) clearTimeout(this.timer);
         for (const cleanup of this.cleanups) cleanup();
         onFire();
-        reject(new SafeFetchError('timeout', -1));
-      }, totalMs);
+        reject(new SafeFetchError(reason, -1));
+      };
+      this.timer = setTimeout(() => this.trigger('timeout'), totalMs);
     });
     this.expired.catch(() => { /* observed by the race in `run` */ });
   }
+  /** Ends the fetch now (a caller's abort). */
+  abort(): void { this.trigger('aborted'); }
   remaining(): number { return Math.max(1, this.at - Date.now()); }
   /** Registers something to tear down when the deadline fires (the live request); returns its unregister. */
   onFire(cleanup: () => void): () => void {
@@ -199,10 +217,16 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
       return { url, host, addresses: [...new Set(answers.map((a) => a.address))], port };
     }
 
+    interface Outgoing { method: 'GET' | 'POST'; body: Buffer | undefined; headers: Record<string, string> }
+    const RESERVED_HEADERS = new Set(['host', 'connection', 'accept-encoding', 'content-length', 'user-agent']);
+    const callerHeaders: Record<string, string> = {};
+    for (const [name, value] of Object.entries(options.headers ?? {})) if (!RESERVED_HEADERS.has(name.toLowerCase())) callerHeaders[name] = value;
+    const outgoing: Outgoing = { method: options.method ?? 'GET', body: options.body, headers: callerHeaders };
+
     interface Reply { status: number; headers: http.IncomingHttpHeaders; body: Buffer }
 
     /** One request to one pinned address. `connected` is false when it failed before any reply (so the next address may be tried). */
-    function requestOnce(checked: Checked, address: string, hop: number): Promise<{ reply: Reply } | { error: SafeFetchError; connected: boolean; reported: boolean }> {
+    function requestOnce(checked: Checked, address: string, hop: number, send: Outgoing): Promise<{ reply: Reply } | { error: SafeFetchError; connected: boolean; reported: boolean }> {
       const { url, port } = checked;
       const override = policy.connectOverride?.(address, port);
       const lib = url.protocol === 'https:' ? https : http;
@@ -226,7 +250,7 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
             hostname: checked.host,
             port: override?.port ?? port,
             path: `${url.pathname}${url.search}`,
-            method: 'GET',
+            method: send.method,
             agent: false, // no keep-alive pooling, no state shared between fetches
             // SNI and certificate verification keep the name; a literal IP sends no SNI.
             ...(isIP(checked.host) === 0 ? { servername: checked.host } : {}),
@@ -237,7 +261,7 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
               if (lookupOptions.all === true) callback(null, [{ address: target, family }]);
               else callback(null, target, family);
             },
-            headers: { Host: url.host, 'User-Agent': GENERIC_USER_AGENT, Accept: '*/*', 'Accept-Encoding': 'identity', Connection: 'close' }, // no Cookie, no Authorization
+            headers: { Accept: '*/*', ...send.headers, Host: url.host, 'User-Agent': GENERIC_USER_AGENT, 'Accept-Encoding': 'identity', Connection: 'close', ...(send.body === undefined ? {} : { 'Content-Length': String(send.body.length) }) }, // no Cookie, and no Authorization unless the caller (the AI adapter) sets one
           } as http.RequestOptions,
           (res) => {
             replied = true;
@@ -271,7 +295,7 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
         );
         release = deadline.onFire(() => { req.destroy(); settle({ error: new SafeFetchError('timeout', hop), connected: true, reported: true }); });
         req.on('error', () => fail('network', false));
-        req.end();
+        if (send.body === undefined) req.end(); else req.end(send.body);
       });
     }
 
@@ -279,7 +303,7 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
       if (deadline.fired) throw new SafeFetchError('timeout', hop);
       let last: SafeFetchError = new SafeFetchError('network', hop);
       for (const address of checked.addresses) {
-        const outcome = await requestOnce(checked, address, hop);
+        const outcome = await requestOnce(checked, address, hop, outgoing);
         if ('reply' in outcome) {
           hops.push({ host: checked.host, addresses: checked.addresses, connectedTo: address });
           return outcome.reply;
@@ -290,6 +314,7 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
           throw outcome.error;
         }
         last = outcome.error;
+        if (outgoing.method !== 'GET') break; // a body is sent to one pinned address only
       }
       options.onBlocked?.({ reason: last.reason, host: checked.host, hop });
       throw last;
@@ -302,6 +327,7 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
         const checked = await check(current, hop);
         const reply = await request(checked, hop);
         if ([301, 302, 303, 307, 308].includes(reply.status)) {
+          if (options.redirects === 'refuse') return refuse('bad-redirect', checked.host, hop);
           const location = reply.headers.location;
           if (typeof location !== 'string' || location === '' || location.length > MAX_LOCATION_LENGTH) return refuse('bad-redirect', checked.host, hop);
           if (hop >= maxRedirects) return refuse('too-many-redirects', checked.host, hop);
@@ -313,9 +339,12 @@ export function createFetcher(policy: FetcherPolicy): SafeFetch {
       }
     }
 
+    const onAbort = (): void => deadline.abort();
+    if (options.signal?.aborted === true) deadline.abort(); else options.signal?.addEventListener('abort', onAbort, { once: true });
     try {
       return await Promise.race([run(), deadline.expired]);
     } finally {
+      options.signal?.removeEventListener('abort', onAbort);
       deadline.stop();
     }
   };

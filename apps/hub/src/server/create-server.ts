@@ -495,7 +495,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereItemGraphRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services });
   // 32-SS5 (Milestone 1018, PD-250): flashcards (previewed and confirmed Make flashcards, decks, the daily queue, rating and its undo, previewed and confirmed Reset scheduling, the daily limits). Owner credential only, no step-up.
   registerSaveSphereSrsRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, confirmations, now, blobs: () => options.saveSphereNotes?.blobs, ...(options.saveSphereDecksExport === undefined ? {} : { decksExportDir: options.saveSphereDecksExport.dir }) });
-  registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now });
+  registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;
   const replicas = (): ReplicaService | undefined => {

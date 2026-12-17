@@ -73,9 +73,10 @@ describe('providers, tasks and validation', () => {
   it('adds providers (validated), refuses duplicates and bad input, and checks the task choice against them', async () => {
     const cloud = await t.ok('POST', `${AI}/providers`, { id: 'fake-cloud', kind: 'anthropic', label: 'Fake cloud', models: ['fake-model'] });
     expect(Value.Check(SaveSphereAiProvider, cloud)).toBe(true);
-    expect(cloud).toMatchObject({ id: 'fake-cloud', egress: 'cloud', keyPresent: false, adapterReady: false });
+    expect(cloud).toMatchObject({ id: 'fake-cloud', egress: 'cloud', keyPresent: false, adapterReady: true }); // Milestone 1026: the route builds and registers the real adapter
     const local = await t.ok('POST', `${AI}/providers`, { id: 'fake-local', kind: 'local-openai', label: 'Fake local', baseUrl: 'http://127.0.0.1:11434/v1/', models: ['fake-model'] });
-    expect(local).toMatchObject({ egress: 'local', baseUrl: 'http://127.0.0.1:11434/v1' });
+    expect(local).toMatchObject({ egress: 'local', baseUrl: 'http://127.0.0.1:11434/v1', adapterReady: true });
+    expect(local.confirmedHost).toBeUndefined(); // a loopback address needs no confirmation
     const dup = await t.call('POST', `${AI}/providers`, { id: 'fake-cloud', kind: 'anthropic', label: 'again', models: ['m'] });
     expect([dup.status, reasonOf(dup)]).toEqual([409, 'exists']);
     for (const bad of [
@@ -162,6 +163,8 @@ describe('the monthly cap, the broker and the guards (the fake provider)', () =>
   let flagged: any;
 
   it('with no adapter registered every call fails `no-provider`, and `task-disabled` while the task is off', async () => {
+    t.ai!.providers.unregister('fake-cloud'); // the route registered the real adapters; this block exercises the broker with the deterministic fake provider instead
+    t.ai!.providers.unregister('fake-local');
     note = await t.ok('POST', `${B}/items`, { type: 'note', title: 'Plain' }, 201);
     await t.ok('PUT', `${AI}/settings`, { tasks: { summaries: { enabled: true, providerId: 'fake-cloud', model: 'fake-model' } } });
     expect(await codeOf(t.ai!.broker.chat(callCtx('summaries', [note.id]), { messages: [{ role: 'user', content: 'hi' }] }))).toBe('no-provider');

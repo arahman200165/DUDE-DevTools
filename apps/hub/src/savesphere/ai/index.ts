@@ -2,20 +2,29 @@ import { AI_TASKS, createBroker, disclosureFor, monthKey } from '@dude-devtools/
 import type { AiTask, Broker, ClockPort, KeyReader, Provider } from '@dude-devtools/savesphere-ai';
 import type { SaveSphereAiDisclosureResponse, SaveSphereAiProvider, SaveSphereAiUsageResponse } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
+import type { ResolveAll } from '../../net/safe-fetch/fetcher-core.js';
 import { SaveSphereError } from '../context.js';
+import { buildAdapter } from './adapters.js';
+import type { BaseFetch } from './egress.js';
+import { assessEndpoint } from './local-endpoint-guard.js';
+import type { EndpointAssessment } from './local-endpoint-guard.js';
 import type { SaveSphereActor } from '../context.js';
 import { createAiAuditPort } from './ai-audit.js';
 import type { AiAudit } from './ai-audit.js';
 import { createAiLedger } from './ai-ledger.js';
 import type { AiLedger } from './ai-ledger.js';
 import { PROVIDER_ID_PATTERN, createAiSettingsPort, createAiSettingsService } from './ai-settings.js';
-import type { AiSettingsService } from './ai-settings.js';
+import type { AiProviderConfig, AiSettingsService } from './ai-settings.js';
 import { createItemGuard } from './item-guard.js';
 
 export { createContextAudit } from './ai-audit.js';
 export type { AiAudit } from './ai-audit.js';
 export { createAiLedger } from './ai-ledger.js';
 export type { AiLedger } from './ai-ledger.js';
+export { AI_EGRESS_ALLOWLIST, createAllowlistedFetch } from './egress.js';
+export { AI_ENDPOINT_CONFIRM_ACTION, assessEndpoint, classifyLocalAddress, endpointDigest } from './local-endpoint-guard.js';
+export type { EndpointAssessment } from './local-endpoint-guard.js';
+export { createPinnedFetch } from './pinned-fetch.js';
 export { AI_SETTINGS_ROW, createAiSettingsService, egressOfKind, readAiSettings } from './ai-settings.js';
 export type { AiProviderConfig, AiSettingsService, StoredAiSettings } from './ai-settings.js';
 
@@ -55,6 +64,10 @@ export interface HubAiOptions {
   now?: () => number;
   /** Timers for the broker (a spec passes a fake clock); the default is real timers over `now`. */
   clock?: ClockPort;
+  /** The base `fetch` under the egress allowlist of the Anthropic adapter (a spec passes a recorded-fixture fake); default the platform `fetch`. */
+  fetch?: BaseFetch;
+  /** Replaces the system resolver for the local endpoint checks and the pinned fetch (specs). */
+  resolveAll?: ResolveAll;
 }
 
 export interface HubAi {
@@ -75,6 +88,13 @@ export interface HubAi {
   disclosure(): SaveSphereAiDisclosureResponse;
   /** The providers as configured, with presence-only key status (what `GET /ai/settings` shows). */
   providerViews(): SaveSphereAiProvider[];
+  /**
+   * Builds the adapter for a CONFIGURED provider (`anthropic` over the egress allowlist, `local-openai` over the address-pinned fetch) and registers it (Milestone 1026). `createHubAi` does it for every
+   * saved provider at start; the add-provider route does it for a new one; removal unregisters (`providers.unregister`). Jobs never call it: they use `broker`.
+   */
+  activate(provider: AiProviderConfig): void;
+  /** The local endpoint check for a base URL: LAN, needs the owner's named-host confirmation, or refused (never allowed: forbidden and metadata addresses). */
+  endpoints: { assess(baseUrl: string): Promise<EndpointAssessment> };
 }
 
 /**
@@ -114,6 +134,15 @@ export function createHubAi(options: HubAiOptions): HubAi {
     clock,
   });
 
+  const keyReader = (providerId: string): KeyReader => () => Promise.resolve(secrets.get(providerId) ?? undefined);
+  const activate = (config: AiProviderConfig): void => {
+    providers.register(buildAdapter(config, { keyReader, configOf: (id) => settings.get().providers.find((p) => p.id === id), ...(options.fetch === undefined ? {} : { baseFetch: options.fetch }), ...(options.resolveAll === undefined ? {} : { resolveAll: options.resolveAll }) }));
+  };
+  // Re-register the saved providers on start: the registry is in memory, the configuration is in savesphere.db.
+  for (const saved of settings.get().providers) {
+    try { activate(saved); } catch { /* a provider that cannot be built stays unregistered and reports no provider */ }
+  }
+
   const keys: HubAiKeys = {
     has: (id) => { try { return secrets.has(id); } catch { return false; } },
     set(providerId, key, actor) {
@@ -132,7 +161,9 @@ export function createHubAi(options: HubAiOptions): HubAi {
 
   return {
     settings, ledger, broker, providers, keys,
-    keyReader: (providerId) => () => Promise.resolve(secrets.get(providerId) ?? undefined),
+    keyReader,
+    activate,
+    endpoints: { assess: (baseUrl) => assessEndpoint(baseUrl, options.resolveAll) },
     month: () => monthKey(now()),
     usage() {
       const month = monthKey(now());
