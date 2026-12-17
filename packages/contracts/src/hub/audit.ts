@@ -65,6 +65,7 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.ai-task-enabled', 'savesphere.ai-task-disabled', 'savesphere.ai-provider-added', 'savesphere.ai-provider-removed', 'savesphere.ai-provider-failed', 'savesphere.ai-key-set', 'savesphere.ai-key-cleared',
   'savesphere.ai-call', 'savesphere.ai-spend-cap-set', 'savesphere.ai-spend-cap-exceeded',
   'savesphere.embedding-model-set', 'savesphere.embeddings-rebuilt',
+  'savesphere.transcription-completed', 'savesphere.transcription-model-set',
 ] as const;
 export type HubAuditEvent = (typeof HUB_AUDIT_EVENTS)[number];
 

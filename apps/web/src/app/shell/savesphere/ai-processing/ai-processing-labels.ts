@@ -31,6 +31,10 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'model-not-installed': 'The embedding model is not installed on this Hub.',
   'not-found': 'The item no longer exists.',
   'malformed-job': 'The job could not be read and was dropped.',
+  'sidecar-missing': 'The transcription program is not installed beside this Hub.',
+  'needs-audio-extraction': 'This file needs its audio extracted first. Only WAV, AIFF, FLAC, MP3 and Ogg Vorbis can be transcribed.',
+  'too-large': 'The recording is longer than 4 hours or larger than 200 MB.',
+  cancelled: 'The transcription was cancelled.',
 };
 
 export const errorMessage = (code: string): string => ERROR_MESSAGES[code] ?? code;
@@ -61,3 +65,12 @@ export function formatWhen(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+const MODEL_STATE_LABELS: Readonly<Record<string, string>> = { 'not-installed': 'Not installed', downloading: 'Downloading…', ready: 'Installed', corrupt: 'Damaged: install again' };
+export const modelStateLabel = (state: string): string => MODEL_STATE_LABELS[state] ?? state;
+
+/** Why a transcription model cannot be chosen on this Hub. */
+export const refusalLabel = (refusal: string): string => (refusal === 'container' ? 'Cannot run in a container' : refusal === 'low-memory' ? 'Needs 3 GiB or more of memory' : refusal);
+
+/** `142 MB` for a model size (decimal megabytes, as the download is announced). */
+export const formatBytes = (bytes: number): string => (bytes >= 1_000_000 ? `${Math.round(bytes / 1_000_000)} MB` : `${Math.max(0, Math.round(bytes / 1000))} kB`);

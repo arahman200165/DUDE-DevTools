@@ -15,11 +15,29 @@
 # is not needed: the npm tarball itself ships the prebuilt napi binaries, so the build stage copies the linux/x64 ones into an ort-native side folder (the same layout hub:stage builds on Windows) beside the bundle,
 # `/opt/dude-devtools-hub/ort-native/node_modules/{onnxruntime-node,onnxruntime-common}`. The bundle marks both external (scripts/build-hub.mjs); the embedding worker loads them from that folder, as root-owned read-only files.
 #
-# Multi-stage: the build stage compiles the Hub and the Angular hub web build; the runtime stage carries only
+# Transcription (Milestone 1030, PD-256): the whisper.cpp CLI is built in a cached first stage (`FROM node:24-slim AS whisper`) from the pinned commit 5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec (release b5907, MIT), CPU only,
+# with the runtime-selected CPU backends (-DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON, the layout of the official Windows zip) and an $ORIGIN rpath so no LD_LIBRARY_PATH is needed. `whisper-cli` and its shared libraries land together in
+# `/opt/dude-devtools-hub/dude-transcriber/` (root-owned, read-only), the Linux twin of the Windows `dude-transcriber/` side folder; the model is the opt-in, hash-pinned download into the data volume, not part of the image.
+#
+# Multi-stage: the whisper stage builds the transcriber; the build stage compiles the Hub and the Angular hub web build; the runtime stage carries only
 # dude-devtools-hub.cjs and service/web, which the entrypoint serves through --web-root (the Hub's default web root lives under the data volume).
 #
 # Every workspace package.json must be copied before `npm ci` or the lockfile
 # no longer matches; `npm run check:dockerfiles` enforces this.
+
+FROM node:24-slim AS whisper
+ARG WHISPER_REF=5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec
+ARG JOBS=4
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN git init . && git remote add origin https://github.com/ggml-org/whisper.cpp.git \
+ && git fetch --depth 1 origin ${WHISPER_REF} && git checkout FETCH_HEAD && git log -1 --format='%H %cI %s' > /src/REF.txt
+# CPU only, runtime-selected ISA backends (one libggml-cpu-<variant>.so each); every library is found beside whisper-cli through the $ORIGIN rpath.
+RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON -DWHISPER_BUILD_SERVER=OFF -DGGML_OPENMP=OFF \
+      -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN' \
+ && cmake --build build -j ${JOBS} --target whisper-cli \
+ && mkdir -p /out/dude-transcriber && cp build/bin/whisper-cli /out/dude-transcriber/ && find build -name '*.so*' -exec cp -P {} /out/dude-transcriber/ \; && cp /src/REF.txt /out/dude-transcriber/REF.txt
 
 FROM node:24-slim AS build
 WORKDIR /app
@@ -81,6 +99,7 @@ RUN test -f dist/hub-web/browser/index.html  && mkdir -p /out/service  && cp dis
 FROM node:24-slim
 RUN groupadd -g 10001 dude && useradd -u 10001 -g dude -m dude  && mkdir -p /data /opt/dude-devtools-hub && chown dude:dude /data
 COPY --from=build /out/ /opt/dude-devtools-hub/
+COPY --from=whisper /out/dude-transcriber/ /opt/dude-devtools-hub/dude-transcriber/
 COPY apps/hub/healthcheck.cjs /opt/dude-devtools-hub/healthcheck.cjs
 USER dude
 ENV DUDE_HUB_DATA_DIR=/data

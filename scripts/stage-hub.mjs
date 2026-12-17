@@ -1,9 +1,10 @@
 // Assembles dist/hub-stage/ from the built SEA, WinSW and the Hub web build (built on demand; DUDE_SKIP_HUB_WEB=1 makes a missing build fail):
-//   dude-devtools-hub.exe, DudeDevToolsHub.exe (WinSW renamed), cloudflared.exe (the hash-pinned tunnel connector, 32-SS1), vec0.dll (the hash-pinned sqlite-vec library, 32-SS1), pdf-canvas/ (the PDF page renderer's native canvas, @napi-rs/canvas 1.2.1 and its platform addon, 32-SS4 Milestone 986), ort-native/ (the embedding runtime's native side folder, onnxruntime-node 1.31.1 and onnxruntime-common, win32 x64 only, 32-SS5 Milestone 1028), dude-recognizer.exe (the ink-recognizer helper built from native/dude-recognizer, 32-SS4 Milestone 984), service/web/ and SHA256SUMS.
-// Run through `npm run hub:stage`, which builds the SEA, fetches WinSW, cloudflared and sqlite-vec and builds the ink-recognizer helper first.
+//   dude-devtools-hub.exe, DudeDevToolsHub.exe (WinSW renamed), cloudflared.exe (the hash-pinned tunnel connector, 32-SS1), vec0.dll (the hash-pinned sqlite-vec library, 32-SS1), pdf-canvas/ (the PDF page renderer's native canvas, @napi-rs/canvas 1.2.1 and its platform addon, 32-SS4 Milestone 986), ort-native/ (the embedding runtime's native side folder, onnxruntime-node 1.31.1 and onnxruntime-common, win32 x64 only, 32-SS5 Milestone 1028), dude-transcriber/ (the whisper.cpp b5907 CLI sidecar: whisper-cli.exe, three libraries and all nine CPU backend DLLs together, 13 files, 32-SS5 Milestone 1030), dude-recognizer.exe (the ink-recognizer helper built from native/dude-recognizer, 32-SS4 Milestone 984), service/web/ and SHA256SUMS.
+// Run through `npm run hub:stage`, which builds the SEA, fetches WinSW, cloudflared, sqlite-vec and the whisper.cpp transcriber and builds the ink-recognizer helper first.
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { WHISPER_FILES } from './fetch-whisper.mjs';
 import { installHubWeb } from './hub-web.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -44,7 +45,7 @@ export function ortNativeEntries(platform = process.platform, arch = process.arc
   ];
 }
 
-export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 'hub'), winsw = path.join(root, 'build', 'vendor', 'winsw', 'WinSW-x64.exe'), cloudflared = path.join(root, 'build', 'vendor', 'cloudflared', 'cloudflared.exe'), sqliteVec = path.join(root, 'build', 'vendor', 'sqlite-vec', 'vec0.dll'), recognizer = path.join(root, 'build', 'dude-recognizer.exe'), napiRs = path.join(root, 'node_modules', '@napi-rs') } = {}) {
+export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 'hub'), winsw = path.join(root, 'build', 'vendor', 'winsw', 'WinSW-x64.exe'), cloudflared = path.join(root, 'build', 'vendor', 'cloudflared', 'cloudflared.exe'), sqliteVec = path.join(root, 'build', 'vendor', 'sqlite-vec', 'vec0.dll'), recognizer = path.join(root, 'build', 'dude-recognizer.exe'), transcriber = path.join(root, 'build', 'vendor', 'dude-transcriber'), napiRs = path.join(root, 'node_modules', '@napi-rs') } = {}) {
   const exeName = process.platform === 'win32' ? 'dude-devtools-hub.exe' : 'dude-devtools-hub';
   const exe = path.join(seaDir, exeName);
   if (!existsSync(exe)) throw new Error(`Missing ${path.relative(root, exe)}. Run "npm run hub:sea" first.`);
@@ -52,6 +53,8 @@ export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 
   if (!existsSync(cloudflared)) throw new Error(`Missing ${path.relative(root, cloudflared)}. Run "npm run hub:cloudflared" first.`);
   if (!existsSync(sqliteVec)) throw new Error(`Missing ${path.relative(root, sqliteVec)}. Run "npm run hub:sqlite-vec" first.`);
   if (!existsSync(recognizer)) throw new Error(`Missing ${path.relative(root, recognizer)}. Run "npm run hub:recognizer" first.`);
+
+  for (const name of WHISPER_FILES) if (!existsSync(path.join(transcriber, name))) throw new Error(`Missing ${path.relative(root, path.join(transcriber, name))}. Run "npm run hub:transcriber" first.`);
 
   const canvasDirs = canvasPackages().map((name) => ({ name, dir: path.join(napiRs, name) }));
   for (const { name, dir } of canvasDirs) if (!existsSync(path.join(dir, 'package.json'))) throw new Error(`Missing @napi-rs/${name} (${path.relative(root, dir)}). Run "npm ci" first.`);
@@ -67,6 +70,8 @@ export function stageHub({ outDir = STAGE_DIR, seaDir = path.join(root, 'dist', 
   cpSync(cloudflared, path.join(outDir, 'cloudflared.exe'));
   cpSync(sqliteVec, path.join(outDir, 'vec0.dll'));
   cpSync(recognizer, path.join(outDir, 'dude-recognizer.exe'));
+  // The transcription sidecar (Milestone 1030): whisper-cli.exe and every DLL side by side in dude-transcriber/ (ggml loads its CPU backends from the executable's directory), 13 files, nothing else from the release zip.
+  for (const name of WHISPER_FILES) cpSync(path.join(transcriber, name), path.join(outDir, 'dude-transcriber', name));
   // The PDF page renderer's native canvas (Milestone 986): the render worker loads it from pdf-canvas/node_modules beside the executable (savesphere/recognition/pdf-page-renderer.ts).
   for (const { name, dir } of canvasDirs) cpSync(dir, path.join(outDir, 'pdf-canvas', 'node_modules', '@napi-rs', name), { recursive: true });
   // The embedding runtime (Milestone 1028): the embedding worker loads onnxruntime-node from ort-native/node_modules beside the executable; the DirectML libraries and other platforms are not copied.

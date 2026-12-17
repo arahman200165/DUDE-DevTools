@@ -27,6 +27,8 @@ export const RECOGNIZER_EXE = 'dude-recognizer.exe';
 export const PDF_CANVAS_DIR = 'pdf-canvas';
 /** The directory staged beside the Hub that holds `node_modules/onnxruntime-node` and `onnxruntime-common` (the embedding engine's native runtime, 32-SS5, Milestone 1028); the embed worker loads it from there (the same name as `ORT_NATIVE_DIR` in savesphere/ai/embeddings). */
 export const ORT_NATIVE_DIR = 'ort-native';
+/** The directory staged beside the Hub that holds the whisper.cpp transcription sidecar: `whisper-cli.exe` and its DLLs together, because ggml loads its CPU backend DLLs from the executable's directory (32-SS5, Milestone 1030); the transcriber runs it only from there. Optional in a source directory, so an older stage still installs. */
+export const TRANSCRIBER_DIR = 'dude-transcriber';
 
 export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;

@@ -139,6 +139,7 @@ async function main() {
   assert(existsSync(path.join(installDir, 'cloudflared.exe')) && sha256File(path.join(installDir, 'cloudflared.exe')) === sha256File(path.join(stage, 'cloudflared.exe')), 'the update installed the staged cloudflared.exe beside dude-devtools-hub.exe');
   assert(existsSync(path.join(installDir, 'vec0.dll')) && sha256File(path.join(installDir, 'vec0.dll')) === sha256File(path.join(stage, 'vec0.dll')), 'the update installed the staged vec0.dll (sqlite-vec) beside dude-devtools-hub.exe');
   assert(existsSync(path.join(installDir, 'dude-recognizer.exe')) && sha256File(path.join(installDir, 'dude-recognizer.exe')) === sha256File(path.join(stage, 'dude-recognizer.exe')), 'the update installed the staged dude-recognizer.exe (the ink-recognizer helper) beside dude-devtools-hub.exe');
+  assert(['whisper-cli.exe', 'ggml-cpu-x64.dll', 'ggml-base.dll', 'whisper.dll'].every((name) => existsSync(path.join(installDir, 'dude-transcriber', name)) && sha256File(path.join(installDir, 'dude-transcriber', name)) === sha256File(path.join(stage, 'dude-transcriber', name))), 'the update installed the staged dude-transcriber/ side folder (whisper-cli.exe and its DLLs) beside dude-devtools-hub.exe');
   const afterUpdate = await hello(dataDir, port);
   assert(afterUpdate.hubVersion === currentVersion && afterUpdate.bootstrapped === true && afterUpdate.environmentId === environmentId, 'no data loss across the update');
   const after = json(run(cli, ['status', '--data-dir', dataDir]));

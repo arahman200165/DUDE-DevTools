@@ -1,8 +1,7 @@
 import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, clampLimit } from '../../context.js';
 import type { ItemView, ItemsService } from '../../items-service.js';
-import { resolvePassageAttachment } from '../../replica-passages.js';
-import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT, SEARCH_MAX_OFFSET, SEARCH_QUERY_MAX } from '../../search-service.js';
+import { SEARCH_DEFAULT_LIMIT, locateSnippet, SEARCH_MAX_LIMIT, SEARCH_MAX_OFFSET, SEARCH_QUERY_MAX } from '../../search-service.js';
 import type { SearchHit, SearchPage, SearchQuery, SearchService, SearchSnippet } from '../../search-service.js';
 import type { PassageEmbedder } from '../embeddings/embed-core.js';
 import type { VectorStore } from '../vectors/vector-store.js';
@@ -287,10 +286,7 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
       let snippet: SearchSnippet | null = ftsHit?.snippet ?? null;
       if (snippet === null && candidate !== undefined) {
         snippet = { blockId: candidate.blockId, kind: candidate.kind, text: passageExcerpt(candidate.text), ranges: [] };
-        if (candidate.kind === 'ocr' || candidate.kind === 'annotation' || candidate.kind === 'transcript') {
-          const attachmentId = resolvePassageAttachment(db, entry.id, candidate.kind, candidate.blockId);
-          if (attachmentId !== null) snippet.attachmentId = attachmentId;
-        }
+        locateSnippet(db, entry.id, snippet);
       }
       results.push({ item, score: -entry.score, titleRanges: ftsHit?.titleRanges ?? [], snippet, matchedBy: ftsHit !== undefined && candidate !== undefined ? 'both' : ftsHit !== undefined ? 'fts' : 'vector' });
     }

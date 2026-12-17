@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPLICA_PASSAGE_KINDS, REPLICA_PASSAGE_LIMITS, aiArtifactIdOf, boundReplicaPassages, ocrArtifactIdOf, passageAnchor, passageJump, passageWhereLabel } from './derived-passages.js';
+import { REPLICA_PASSAGE_KINDS, REPLICA_PASSAGE_LIMITS, aiArtifactIdOf, boundReplicaPassages, ocrArtifactIdOf, passageAnchor, passageJump, passageWhereLabel, transcriptMoment } from './derived-passages.js';
 import type { ReplicaPassage } from './derived-passages.js';
 
 const passage = (text: string, blockId = 'p1.art', kind: ReplicaPassage['kind'] = 'ocr'): ReplicaPassage => ({ kind, blockId, text, page: 1, attachmentId: null });
@@ -49,6 +49,22 @@ describe('transcript and summary passages (PD-254)', () => {
     expect(passageWhereLabel('transcript', 't125.a')).toBe('a transcript, at 2:05');
     expect(passageWhereLabel('summary', 's.a')).toBe('a summary');
     expect(REPLICA_PASSAGE_KINDS).toEqual(['ocr', 'annotation', 'transcript', 'summary']);
+  });
+});
+
+describe('transcript passage moments (Milestone 1030)', () => {
+  it('reads the optional end second and gives the moment in milliseconds', () => {
+    expect(passageAnchor('transcript', 't65-98.art-1')).toEqual({ kind: 'transcript', page: 0, annotationId: null, startSeconds: 65, endSeconds: 98 });
+    expect(transcriptMoment('transcript', 't65-98.art-1')).toEqual({ startMs: 65_000, endMs: 98_000 });
+    expect(transcriptMoment('transcript', 't65.art-1')).toEqual({ startMs: 65_000, endMs: null });
+    expect(aiArtifactIdOf('t65-98.art-1')).toBe('art-1');
+    expect(passageWhereLabel('transcript', 't65-98.a')).toBe('a transcript, at 1:05');
+  });
+  it('refuses an end before the start, a leading zero and a non-transcript kind', () => {
+    for (const id of ['t65-64.a', 't65-064.a', 't65-.a', 't-5.a', 't65-98-1.a']) expect(passageAnchor('transcript', id), id).toBeNull();
+    expect(transcriptMoment('ocr', 't65-98.a')).toBeNull();
+    expect(transcriptMoment('summary', 's.a')).toBeNull();
+    expect(transcriptMoment('transcript', 'junk')).toBeNull();
   });
 });
 

@@ -46,6 +46,18 @@ for (const file of dockerfiles) {
   if (!/bin\/napi-v6\/linux\/x64/.test(hubDockerfile) || !/\/out\/ort-native\/node_modules/.test(hubDockerfile) || !/libonnxruntime\.so\.1/.test(hubDockerfile)) {
     problems.push('apps/hub/Dockerfile: it must copy onnxruntime-node\'s bin/napi-v6/linux/x64 (onnxruntime_binding.node, libonnxruntime.so.1) into /out/ort-native/node_modules');
   }
+  // The whisper.cpp transcription sidecar (Milestone 1030, PD-256): a cached first `whisper` stage builds the pinned commit CPU-only with runtime-selected backends and an $ORIGIN rpath, and the runtime stage carries it beside the bundle.
+  const WHISPER_COMMIT = '5eaee0cc9024eb9e9a99469199920c8b7f5cb9ec';
+  const firstStage = hubDockerfile.split(/\r?\n/).find((line) => /^\s*FROM\s/i.test(line)) ?? '';
+  if (!/^\s*FROM\s+node:24-slim\s+AS\s+whisper\s*$/i.test(firstStage)) problems.push('apps/hub/Dockerfile: the first stage must be "FROM node:24-slim AS whisper" (the cached whisper.cpp build)');
+
+  if (!hubDockerfile.includes(`ARG WHISPER_REF=${WHISPER_COMMIT}`)) problems.push(`apps/hub/Dockerfile: the whisper stage must pin whisper.cpp commit ${WHISPER_COMMIT} (release b5907)`);
+  for (const flag of ['-DGGML_CPU_ALL_VARIANTS=ON', '-DGGML_BACKEND_DL=ON', '-DGGML_NATIVE=OFF', '-DCMAKE_INSTALL_RPATH=\'$ORIGIN\'', '--target whisper-cli']) {
+    if (!hubDockerfile.includes(flag)) problems.push(`apps/hub/Dockerfile: the whisper stage must build with ${flag}`);
+  }
+  if (!/COPY --from=whisper \/out\/dude-transcriber\/ \/opt\/dude-devtools-hub\/dude-transcriber\//.test(hubDockerfile)) {
+    problems.push('apps/hub/Dockerfile: the runtime stage must COPY --from=whisper /out/dude-transcriber/ into /opt/dude-devtools-hub/dude-transcriber/');
+  }
 }
 
 if (problems.length > 0) {

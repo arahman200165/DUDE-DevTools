@@ -184,6 +184,12 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereAiEmbeddingsRebuild: ['t', { confirmToken: 'a'.repeat(43) }],
   saveSphereAiEmbeddingModel: ['t'],
   saveSphereAiEmbeddingModelInstall: ['t'],
+  // 32-SS5 (Milestone 1030): the transcription status, model install and choice, and the per-item request.
+  saveSphereAiTranscription: ['t'],
+  saveSphereAiTranscriptionModelInstall: ['t', { model: 'base.en-q5_1' }],
+  saveSphereAiTranscriptionSettings: ['t', { model: 'base.en' }],
+  saveSphereTranscribeItem: ['t', ID, { attachmentId: ID }],
+  saveSphereItemTranscripts: ['t', ID],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

@@ -48,7 +48,8 @@ export const ORT_NATIVE_DIR = 'ort-native';
 
 export interface EmbeddingModelFile {
   /** The file name inside the model directory. */
-  readonly name: 'model_quantized.onnx' | 'tokenizer.json';
+  /** `model_quantized.onnx` and `tokenizer.json` for the embedding model; the transcription models (Milestone 1030) reuse the downloader with their own file names. */
+  readonly name: string;
   readonly url: string;
   readonly sha256: string;
   readonly bytes: number;

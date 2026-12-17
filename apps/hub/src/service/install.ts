@@ -4,7 +4,7 @@ import { HUB_DEFAULT_PORT } from '@dude-devtools/contracts/hub';
 import { ensureLayout } from '../config/data-dir.js';
 import { loadOrCreateHubConfig, writeHubConfig } from '../config/hub-config.js';
 import {
-  CLOUDFLARED_EXE, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, HUB_EXE, ORT_NATIVE_DIR, PDF_CANVAS_DIR, RECOGNIZER_EXE, SERVICE_ACCOUNT, SERVICE_NAME, SQLITE_VEC_DLL, WRAPPER_EXE, WRAPPER_XML,
+  CLOUDFLARED_EXE, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, HUB_EXE, ORT_NATIVE_DIR, PDF_CANVAS_DIR, RECOGNIZER_EXE, SERVICE_ACCOUNT, SERVICE_NAME, SQLITE_VEC_DLL, TRANSCRIBER_DIR, WRAPPER_EXE, WRAPPER_XML,
   addFirewallRule, defaultInstallDir, json, requireElevated, resolveDeps, serviceDataDir, serviceState, waitForHello,
 } from './common.js';
 import type { ExecResult, ResolvedDeps, ServiceDeps } from './common.js';
@@ -53,6 +53,13 @@ export function copyStagedFiles(sourceDir: string, installDir: string, options: 
     rmSync(path.join(target, ORT_NATIVE_DIR), { recursive: true, force: true });
     cpSync(ort, path.join(target, ORT_NATIVE_DIR), { recursive: true });
     copied.push(ORT_NATIVE_DIR);
+  }
+  // The transcription sidecar (Milestone 1030): whisper-cli.exe and its DLLs, a directory replaced as a whole so a stale backend DLL never survives an update.
+  const transcriber = path.join(source, TRANSCRIBER_DIR);
+  if (existsSync(transcriber)) {
+    rmSync(path.join(target, TRANSCRIBER_DIR), { recursive: true, force: true });
+    cpSync(transcriber, path.join(target, TRANSCRIBER_DIR), { recursive: true });
+    copied.push(TRANSCRIBER_DIR);
   }
   const web = path.join(source, 'service', 'web');
   if (existsSync(web)) {

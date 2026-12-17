@@ -1,8 +1,9 @@
 import type { SaveSphereHighlightRange, SaveSphereSearchHeader, SaveSphereSearchHit, SaveSphereSearchOptions } from '@dude-devtools/contracts/hub';
-import { passageJump, passageWhereLabel } from '@dude-devtools/savesphere';
+import { passageJump, passageWhereLabel, transcriptMoment } from '@dude-devtools/savesphere';
 import { canvasJumpQuery, canvasRoute } from './canvas/canvas-jump';
 import { pdfJumpQuery, pdfViewerRoute } from './pdf/savesphere-pdf-open';
 import type { SaveSphereFilters } from './savesphere-filters';
+import { formatTimestamp, seekQueryParams } from './savesphere-transcript';
 import { UNTITLED, toItemRow, type ItemRowModel } from './savesphere-view-model';
 
 /**
@@ -85,6 +86,8 @@ export interface SearchSnippetModel {
   readonly blockId: string;
   /** Where the passage is (`heading`, `code`, ...; `handwriting`; `a scan, page 4`; `an annotation, page 2`), or null for plain paragraphs. The template shows it as "in <label>". */
   readonly kindLabel: string | null;
+  /** For a transcript passage (Milestone 1030): where it lies in the recording, `mm:ss`, shown as a chip; null for every other passage. */
+  readonly momentLabel: string | null;
 }
 
 /** Where a result link goes: the item (at a block, as before) or, for a scan or annotation hit with a known PDF, the viewer at the page (Milestone 988, PD-232). */
@@ -114,6 +117,7 @@ const KIND_LABELS: ReadonlyMap<string, string> = new Map([['ink', 'handwriting']
 export function snippetKindLabel(kind: string, blockId?: string, itemType?: string): string | null {
   if (itemType === 'canvas') return kind === 'ink' ? 'handwriting on a canvas' : 'a canvas';
   // A scan or an annotation says its page when the block ID carries one ("a scan, page 4").
+  if (kind === 'transcript') return 'a transcript';
   if (blockId !== undefined && (kind === 'ocr' || kind === 'annotation')) return passageWhereLabel(kind, blockId);
   const named = KIND_LABELS.get(kind);
   if (named !== undefined) return named;
@@ -126,11 +130,17 @@ export function toSearchHitRow(hit: SaveSphereSearchHit, now: number): SearchHit
   const titleSegments: readonly TextSegment[] = hit.item.title.trim() === '' ? [{ text: UNTITLED, mark: false }] : textSegments(hit.item.title, hit.titleRanges);
   const snippet: SearchSnippetModel | null = hit.snippet === null
     ? null
-    : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind, hit.snippet.blockId, hit.item.type) };
+    : { segments: textSegments(hit.snippet.text, hit.snippet.ranges), blockId: hit.snippet.blockId, kindLabel: snippetKindLabel(hit.snippet.kind, hit.snippet.blockId, hit.item.type), momentLabel: transcriptStartMs(hit.snippet) === null ? null : formatTimestamp(transcriptStartMs(hit.snippet)!) };
   const titleHit = hit.titleRanges.length > 0;
   // A hit only the vector search found (Milestone 1029) matched by meaning: there is no word in it to point at.
   const match: MatchKind = hit.matchedBy === 'vector' ? 'meaning' : titleHit && snippet !== null ? 'both' : snippet !== null ? 'body' : 'title';
   return { item: row, titleSegments, match, matchLabel: MATCH_LABELS[match], snippet, fragment: snippet?.blockId ?? null, link: hitLink(hit) };
+}
+
+/** The start of a transcript hit's passage in milliseconds: the Hub's `startMs`, else the block ID's (a replica sends no `startMs`); null for any other passage. */
+export function transcriptStartMs(snippet: { readonly kind: string; readonly blockId: string; readonly startMs?: number | undefined }): number | null {
+  if (snippet.kind !== 'transcript') return null;
+  return snippet.startMs ?? transcriptMoment(snippet.kind, snippet.blockId)?.startMs ?? null;
 }
 
 /**
@@ -146,6 +156,9 @@ export function hitLink(hit: SaveSphereSearchHit): SearchHitLink {
   }
   const itemLink: SearchHitLink = { commands: ['/savesphere', hit.item.id], queryParams: null, fragment: snippet?.blockId ?? null, opensPdf: false };
   if (snippet === null) return itemLink;
+  // A transcript passage opens the item and moves the recording's player to the moment (`?t=<seconds>&a=<attachment>`, Milestone 1030, PD-256).
+  const startMs = transcriptStartMs(snippet);
+  if (startMs !== null) return { commands: ['/savesphere', hit.item.id], queryParams: seekQueryParams(startMs, snippet.attachmentId), fragment: null, opensPdf: false };
   const jump = passageJump(snippet.kind, snippet.blockId, snippet.attachmentId);
   if (jump === null || jump.attachmentId === null || jump.page < 1) return itemLink;
   return { commands: pdfViewerRoute(hit.item.id, jump.attachmentId), queryParams: pdfJumpQuery({ page: jump.page, annotationId: jump.annotationId }), fragment: null, opensPdf: true };

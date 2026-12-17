@@ -19,6 +19,8 @@ export interface HubPaths {
   vectorsDbPath: string;
   /** The opt-in, hash-pinned embedding model files (32-SS5, Milestone 1028): `data/models/embeddings`; created by the install, never in a backup (the backup engine names its files), re-downloadable. */
   embeddingModelsDir: string;
+  /** The opt-in, hash-pinned whisper.cpp model files (32-SS5, Milestone 1030): `data/models/transcription`; created by the install, never in a backup, re-downloadable. */
+  transcriptionModelsDir: string;
   /** Its pre-upgrade copies; a subdirectory so the Hub database's pre-migration pruning never counts them. */
   saveSpherePreMigrationDir: string;
   storageDir: string;
@@ -62,6 +64,7 @@ export function hubPaths(root: string): HubPaths {
     saveSphereDbPath: path.join(root, 'data', 'savesphere.db'),
     vectorsDbPath: path.join(root, 'data', 'vectors.db'),
     embeddingModelsDir: path.join(root, 'data', 'models', 'embeddings'),
+    transcriptionModelsDir: path.join(root, 'data', 'models', 'transcription'),
     saveSpherePreMigrationDir: path.join(root, 'data', 'pre-migration', 'savesphere'),
     storageDir: path.join(root, 'storage'),
     blobsDir: path.join(root, 'storage', 'blobs'),

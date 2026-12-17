@@ -22,10 +22,10 @@
     @if (previewUrl(); as src) {
       @switch (r.preview) {
         @case ('audio') {
-          <audio controls preload="none" [src]="src" [attr.aria-label]="r.name" class="w-full" (error)="onError()"></audio>
+          <audio controls preload="none" [appMediaPlayer]="r.id" [src]="src" [attr.aria-label]="r.name" class="w-full" (error)="onError()"></audio>
         }
         @case ('video') {
-          <video controls preload="metadata" [src]="src" [attr.aria-label]="r.name" class="max-w-full rounded-sm border border-border" [class]="large() ? 'max-h-96' : 'max-h-48'" (error)="onError()"></video>
+          <video controls preload="metadata" [appMediaPlayer]="r.id" [src]="src" [attr.aria-label]="r.name" class="max-w-full rounded-sm border border-border" [class]="large() ? 'max-h-96' : 'max-h-48'" (error)="onError()"></video>
         }
         @default {
           <img [src]="src" [alt]="r.name" class="rounded-sm border border-border object-contain" [class]="large() ? 'max-h-96 max-w-full' : 'max-h-40 max-w-full'" (error)="onError()" />
@@ -49,12 +49,12 @@
     }
     @case ('audio') {
       @if (r.inlineHref; as src) {
-        <audio controls preload="none" [src]="src" [attr.aria-label]="r.name" class="w-full" (error)="failed.set(true)"></audio>
+        <audio controls preload="none" [appMediaPlayer]="r.id" [src]="src" [attr.aria-label]="r.name" class="w-full" (error)="failed.set(true)"></audio>
       }
     }
     @case ('video') {
       @if (r.inlineHref; as src) {
-        <video controls preload="metadata" [src]="src" [attr.aria-label]="r.name" class="max-w-full rounded-sm border border-border" [class]="large() ? 'max-h-96' : 'max-h-48'" (error)="failed.set(true)"></video>
+        <video controls preload="metadata" [appMediaPlayer]="r.id" [src]="src" [attr.aria-label]="r.name" class="max-w-full rounded-sm border border-border" [class]="large() ? 'max-h-96' : 'max-h-48'" (error)="failed.set(true)"></video>
       }
     }
     @case ('text') {

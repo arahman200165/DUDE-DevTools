@@ -130,6 +130,9 @@ export function fixture(initial: Partial<Pick<FakeSystem, 'state' | 'elevated' |
   writeFileSync(path.join(sourceDir, 'pdf-canvas', 'node_modules', '@napi-rs', 'canvas', 'package.json'), '{"name":"@napi-rs/canvas"}');
   mkdirSync(path.join(sourceDir, 'ort-native', 'node_modules', 'onnxruntime-node'), { recursive: true });
   writeFileSync(path.join(sourceDir, 'ort-native', 'node_modules', 'onnxruntime-node', 'package.json'), '{"name":"onnxruntime-node"}');
+  mkdirSync(path.join(sourceDir, 'dude-transcriber'), { recursive: true });
+  writeFileSync(path.join(sourceDir, 'dude-transcriber', 'whisper-cli.exe'), 'whisper-cli-binary');
+  writeFileSync(path.join(sourceDir, 'dude-transcriber', 'ggml-cpu-x64.dll'), 'ggml-cpu-backend');
   writeFileSync(path.join(sourceDir, 'service', 'web', 'index.html'), '<html></html>');
   const system = fakeSystem(initial);
   const out: string[] = [];

@@ -57,3 +57,19 @@ describe('SaveSphere search contract', () => {
     expect(Value.Check(SaveSphereSearchHit, { ...hit, matchedBy: 'neither' })).toBe(false);
   });
 });
+
+describe('a transcript passage in a search hit (Milestone 1030)', () => {
+  const withSnippet = (extra: Record<string, unknown>) => ({ ...hit, snippet: { ...hit.snippet, kind: 'transcript', blockId: 't65-98.art1', attachmentId: 'att1', ...extra } });
+  it('carries an optional start and end in milliseconds, and the old shape without them is still valid', () => {
+    expect(Value.Check(SaveSphereSearchHit, withSnippet({ startMs: 65_000, endMs: 98_000 }))).toBe(true);
+    expect(Value.Check(SaveSphereSearchHit, withSnippet({ startMs: 65_000 }))).toBe(true);
+    expect(Value.Check(SaveSphereSearchHit, withSnippet({}))).toBe(true);
+    expect(Value.Check(SaveSphereSearchHit, hit)).toBe(true);
+  });
+  it('refuses a negative or fractional time', () => {
+    expect(Value.Check(SaveSphereSearchHit, withSnippet({ startMs: -1 }))).toBe(false);
+    expect(Value.Check(SaveSphereSearchHit, withSnippet({ startMs: 1.5 }))).toBe(false);
+    expect(Value.Check(SaveSphereSearchHit, withSnippet({ endMs: 'x' }))).toBe(false);
+  });
+});
+

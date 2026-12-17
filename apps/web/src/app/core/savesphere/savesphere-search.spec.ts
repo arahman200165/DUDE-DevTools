@@ -163,6 +163,32 @@ describe('where a derived-text result was found and where it opens (Milestone 98
   });
 });
 
+describe('a transcript result opens the item at the moment (Milestone 1030, PD-256)', () => {
+  const NOW = Date.parse('2026-12-02T10:00:00.000Z');
+  const open = (snippet: Record<string, unknown>) => toSearchHitRow(hit(item('r1', { title: 'Lecture' }), { snippet: { text: 'the zeppelin docked', ranges: [{ start: 4, end: 12 }], ...snippet } as never }), NOW);
+
+  it('shows the timestamp chip and opens the item with ?t= and the recording, taking the Hub\'s startMs first', () => {
+    const row = open({ blockId: 't65-98.art1', kind: 'transcript', attachmentId: 'att1', startMs: 65_000, endMs: 98_000 });
+    expect(row.snippet?.kindLabel).toBe('a transcript');
+    expect(row.snippet?.momentLabel).toBe('01:05');
+    expect(row.link).toEqual({ commands: ['/savesphere', 'r1'], queryParams: { t: '65', a: 'att1' }, fragment: null, opensPdf: false });
+  });
+
+  it('reads the moment from the block ID when there is no startMs (a replica sends none), and from an older block ID without an end', () => {
+    expect(open({ blockId: 't3725.art1', kind: 'transcript', attachmentId: 'att1' }).snippet?.momentLabel).toBe('1:02:05');
+    expect(open({ blockId: 't3725.art1', kind: 'transcript', attachmentId: 'att1' }).link.queryParams).toEqual({ t: '3725', a: 'att1' });
+    expect(open({ blockId: 't7-9.art1', kind: 'transcript' }).link.queryParams).toEqual({ t: '7' });
+  });
+
+  it('gives no chip and the plain item link for a transcript block ID that cannot be read, and for every other kind', () => {
+    const bad = open({ blockId: 'junk', kind: 'transcript' });
+    expect(bad.snippet?.momentLabel).toBeNull();
+    expect(bad.link.queryParams).toBeNull();
+    expect(open({ blockId: 'p4.art1', kind: 'ocr', attachmentId: 'att1' }).snippet?.momentLabel).toBeNull();
+    expect(open({ blockId: 'blk', kind: 'paragraph' }).snippet?.momentLabel).toBeNull();
+  });
+});
+
 describe('blockIdFromUrl', () => {
   it('reads the block ID of a result link, and nothing for a plain note link or a broken escape', () => {
     expect(blockIdFromUrl('/savesphere/n1#ink1')).toBe('ink1');

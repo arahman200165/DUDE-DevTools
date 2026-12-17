@@ -143,6 +143,8 @@ export const SAVESPHERE_ERROR_REASONS = [
   'invalid-query',
   // The saved-search and smart-collection routes (32-SS5, Milestone 1013, PD-246): a smart collection takes no members, a plain collection has none to list or freeze, a saved search a smart collection still uses.
   'smart-collection-readonly', 'not-smart-collection', 'saved-search-in-use',
+  // The transcription routes (32-SS5, Milestone 1030, PD-256): a model name that is not one of the three, a model this host may not run (the message names `container` or `low-memory`), a model that is not installed.
+  'unknown-model', 'model-refused', 'model-not-installed',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 

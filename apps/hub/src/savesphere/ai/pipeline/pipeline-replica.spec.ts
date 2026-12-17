@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { REPLICA_PASSAGE_KINDS } from '@dude-devtools/savesphere';
+import { REPLICA_PASSAGE_KINDS, passageAnchor } from '@dude-devtools/savesphere';
 import { SAVESPHERE_REPLICA_PASSAGE_KINDS } from '@dude-devtools/contracts/hub';
 import { readFeed } from '../../change-feed.js';
 import { loadReplicaPassages } from '../../replica-passages.js';
@@ -55,11 +55,13 @@ describe('what travels to a replica', () => {
     const attached = f.attachments.add(id, { uploadId: upload }, f.OWNER, { kind: 'owner', id: 'owner-1' });
     const att = f.rows<{ blob_sha256: string }>('SELECT blob_sha256 FROM attachments WHERE id = ?', attached.id)[0]!;
     const target = { itemId: id, contentHash: att.blob_sha256, attachmentId: attached.id };
-    const first = await f.pipeline.artifacts.record({ target, kind: 'transcript', provenance: provenance(f), body: 'hello there', passages: [{ text: 'hello there', startSeconds: 65 }] });
+    const first = await f.pipeline.artifacts.record({ target, kind: 'transcript', provenance: provenance(f), body: 'hello there', passages: [{ text: 'hello there', startSeconds: 65, endSeconds: 70 }] });
     expect(first.state).toBe('recorded');
     const found = loadReplicaPassages(f.db, [id]).found[0]!;
     expect(found.passages).toHaveLength(1);
     expect(found.passages[0]).toMatchObject({ kind: 'transcript', text: 'hello there', attachmentId: attached.id });
+    // Milestone 1030: the start and the end second travel in the block ID, so a replica knows the moment without any new field.
+    expect(passageAnchor('transcript', found.passages[0]!.blockId)).toMatchObject({ startSeconds: 65, endSeconds: 70 });
     expect(passagesFeed(f, id).map((e) => e.op)).toEqual(['upsert']);
     // A newer processor version replaces it.
     const second = await f.pipeline.artifacts.record({ target, kind: 'transcript', provenance: { ...provenance(f), version: '2' }, body: 'hello there again', passages: [{ text: 'hello there again', startSeconds: 65 }] });

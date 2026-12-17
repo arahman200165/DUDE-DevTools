@@ -33,6 +33,8 @@ export const SAVESPHERE_AI_ARTIFACT_KINDS = ['embedding', 'transcript', 'summary
 export const SAVESPHERE_AI_PIPELINE_CODES = [
   'no-provider', 'task-disabled', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
   'engine-missing', 'not-found', 'malformed-job', 'model-not-installed',
+  // Milestone 1030 (transcription): the sidecar executable is absent, the file is not a format the sidecar reads, the recording is over the length or size cap, the running transcription was cancelled.
+  'sidecar-missing', 'needs-audio-extraction', 'too-large', 'cancelled',
 ] as const;
 
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });

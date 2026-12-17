@@ -6,12 +6,14 @@ import { COLLECTIONS_PER_ITEM_MAX } from '@dude-devtools/savesphere/limits';
 import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { MARK_REVIEWED_NEEDS_HUB, reviewReason } from '../../../core/savesphere/savesphere-conflicts';
+import { isRecording, parseSeekRequest } from '../../../core/savesphere/savesphere-transcript';
 import { originalOf, toAttachmentRow } from '../../../core/savesphere/savesphere-attachments';
 import {
   TYPE_LABELS, collectionLabel, formatRelativeTime, itemFlags, toggled, UNTITLED,
 } from '../../../core/savesphere/savesphere-view-model';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 import { SaveSphereDerivedData } from '../ai-processing/savesphere-derived-data';
+import { SaveSphereTranscriptPanel } from '../transcript/savesphere-transcript-panel';
 import { SaveSphereEditor } from '../editor/savesphere-editor';
 import { SaveSphereBookmarkPanel } from '../savesphere-bookmark-panel/savesphere-bookmark-panel';
 import { SaveSphereExternalEditor } from '../savesphere-external-editor/savesphere-external-editor';
@@ -39,7 +41,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -58,6 +60,14 @@ export class SaveSphereDetail {
   /** `?cards=<token>` (Ctrl+K "Make flashcards from this note") opens the "Make flashcards" panel; a new token opens it again. */
   protected readonly cardsToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('cards'))), { initialValue: this.route.snapshot.queryParamMap.get('cards') });
   protected readonly graphToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('graph'))), { initialValue: this.route.snapshot.queryParamMap.get('graph') });
+
+  /** `?t=<seconds>&a=<attachment>` (a transcript search result, Milestone 1030) moves that recording's player to the moment; bounded and validated (`parseSeekRequest`), so a malformed link just opens the item. */
+  protected readonly seek = toSignal(this.route.queryParamMap.pipe(map((params) => parseSeekRequest(params))), { initialValue: parseSeekRequest(this.route.snapshot.queryParamMap) });
+  /** Whether the item has a live audio or video file (the Transcript panel is mounted only then). */
+  protected readonly hasRecording = computed(() => {
+    const attachments = this.store.attachments();
+    return attachments.status === 'loaded' && attachments.data.some((a) => a.trashedAt === null && isRecording(a.mediaType, a.name));
+  });
 
   protected readonly reviewReasonOf = reviewReason;
   protected readonly markReviewedNeedsHub = MARK_REVIEWED_NEEDS_HUB;

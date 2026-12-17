@@ -1,6 +1,7 @@
-import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, normalizeTagName, parseHighlighted, toFtsQuery, isItemBaseKind, ITEM_BASE_KINDS } from '@dude-devtools/savesphere';
+import { HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN, normalizeTagName, parseHighlighted, toFtsQuery, isItemBaseKind, ITEM_BASE_KINDS, transcriptMoment } from '@dude-devtools/savesphere';
 import type { HighlightRange, ItemBaseKind } from '@dude-devtools/savesphere';
 import { transaction } from '@dude-devtools/sqlite-store';
+import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, clampLimit } from './context.js';
 import type { SaveSphereContext } from './context.js';
 import type { ItemView, ItemsService } from './items-service.js';
@@ -66,6 +67,18 @@ export interface SearchSnippet {
   ranges: HighlightRange[];
   /** For an `ocr` or `annotation` passage (Milestone 988, PD-232): the PDF or image attachment the text was found in, when the Hub can tell. The page is in `blockId` (`passageAnchor`). */
   attachmentId?: string;
+  /** For a `transcript` passage (Milestone 1030): its start and end in the recording, in milliseconds (`transcriptMoment`). */
+  startMs?: number;
+  endMs?: number;
+}
+
+/** Sets the derived-passage location fields of a snippet: the attachment (`ocr`, `annotation`, `transcript`) and the moment (`transcript`). */
+export function locateSnippet(db: Db, itemId: string, snippet: SearchSnippet): void {
+  if (snippet.kind !== 'ocr' && snippet.kind !== 'annotation' && snippet.kind !== 'transcript') return;
+  const attachmentId = resolvePassageAttachment(db, itemId, snippet.kind, snippet.blockId);
+  if (attachmentId !== null) snippet.attachmentId = attachmentId;
+  const moment = transcriptMoment(snippet.kind, snippet.blockId);
+  if (moment !== null) { snippet.startMs = moment.startMs; if (moment.endMs !== null) snippet.endMs = moment.endMs; }
 }
 
 export interface SearchHit {
@@ -225,10 +238,7 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     const parsed = parseHighlighted(passage.s);
     const snippet: SearchSnippet = { blockId: passage.block_id, kind: passage.kind, text: parsed.text, ranges: parsed.ranges };
     // A derived passage says which attachment it was found in, so the result can open the PDF at the page its block ID names (PD-232).
-    if (passage.kind === 'ocr' || passage.kind === 'annotation' || passage.kind === 'transcript') {
-      const attachmentId = resolvePassageAttachment(db, itemId, passage.kind, passage.block_id);
-      if (attachmentId !== null) snippet.attachmentId = attachmentId;
-    }
+    locateSnippet(db, itemId, snippet);
     return snippet;
   };
 

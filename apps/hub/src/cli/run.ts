@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import type { Server as TlsServer } from 'node:tls';
 import type { FastifyInstance } from 'fastify';
@@ -13,6 +14,12 @@ import { createEmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
 import { createEmbedRunner } from '../savesphere/ai/embeddings/embed-runner.js';
 import { createHybridSearch } from '../savesphere/ai/hybrid/hybrid-search.js';
 import { createModelAssets } from '../savesphere/ai/embeddings/model-assets.js';
+import { createTranscriptionEngine } from '../savesphere/ai/transcription/engine.js';
+import { createSidecarRunner, locateTranscriber } from '../savesphere/ai/transcription/sidecar-runner.js';
+import { createTranscriptionModelAssets } from '../savesphere/ai/transcription/transcribe-model-assets.js';
+import { sweepTranscribeStaging } from '../savesphere/ai/transcription/transcribe-processor.js';
+import { createTranscriptionTracker } from '../savesphere/ai/transcription/transcription-state.js';
+import { createTranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
 import { locateOrtRoot } from '../savesphere/ai/embeddings/ort-session.js';
 import { createHubSaveSphere } from '../savesphere/docs/wire.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
@@ -456,6 +463,19 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       status: () => { const s = embeddings.status(); return { vectors: s.vectors, passages: s.passages, backfillRunning: s.backfill?.state === 'running' || s.queuedJobs > 0 }; },
     })
     : undefined;
+  // 32-SS5 (Milestone 1030): local transcription. The whisper.cpp sidecar (`dude-transcriber/` beside the executable, the bundle or `build/vendor`) is spawned per 5-minute chunk by the engine (killed as a whole tree on timeout or cancel);
+  // the opt-in, hash-pinned models are in `data/models/transcription`; job staging (the copied recording and the committed chunks of a resumable job) is in `storage/transcription-jobs`. The real `ai.transcribe` processor is registered
+  // only when the sidecar and the chosen model are there; until then the 1027 stub stays (`engine: missing`). One transcription runs at a time (the queue's per-kind limit and the engine's own guard).
+  const transcriptionJobsDir = path.join(paths.storageDir, 'transcription-jobs');
+  const transcription = saveSphere && saveSphereAi && aiPipeline && queueRuntime
+    ? createTranscriptionService({
+      ctx: saveSphere.notes.ctx, pipeline: aiPipeline, blobs: queueRuntime.blobs, jobsDir: transcriptionJobsDir, hostClass: config.bind === 'container' ? 'container' : 'native',
+      engine: createTranscriptionEngine({ runner: createSidecarRunner({ executable: () => locateTranscriber() }), hostClass: config.bind === 'container' ? 'container' : 'native', threads: Math.min(8, Math.max(2, Math.floor(availableParallelism() / 2))) }),
+      assets: createTranscriptionModelAssets({ dir: paths.transcriptionModelsDir }), tracker: createTranscriptionTracker(saveSphere.notes.ctx.now),
+      sidecarPresent: () => locateTranscriber() !== undefined, taskEnabled: () => saveSphereAi.settings.get().tasks.transcription.enabled,
+    })
+    : undefined;
+  if (transcription) { void sweepTranscribeStaging(transcriptionJobsDir, 7 * 24 * 3_600_000).catch(() => 0); await transcription.refresh().catch(() => false); }
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
@@ -509,6 +529,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(saveSphereAi ? { saveSphereAi: { ai: saveSphereAi } } : {}),
     ...(aiPipeline ? { saveSphereAiPipeline: { pipeline: aiPipeline } } : {}),
     ...(hybridSearch ? { saveSphereHybrid: { service: hybridSearch } } : {}),
+    ...(transcription ? { saveSphereTranscription: { service: transcription } } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { AI_MODEL_DOWNLOAD_HOSTS } from '../egress.js';
 import type { BaseFetch } from '../egress.js';
@@ -126,6 +127,13 @@ async function streamTo(response: Response, target: string, file: EmbeddingModel
   if (total !== file.bytes || hash.digest('hex') !== file.sha256) throw new ModelAssetError('hash-mismatch');
 }
 
+/** Streams a file through SHA-256 (a whisper model is up to 488 MB: never read whole into memory). */
+async function sha256OfFile(file: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+}
+
 export function createModelAssets(options: ModelAssetsOptions): ModelAssets {
   const files = options.files ?? EMBEDDING_MODEL_FILES;
   const base: BaseFetch = options.fetch ?? ((input, init) => fetch(input, init));
@@ -141,7 +149,7 @@ export function createModelAssets(options: ModelAssetsOptions): ModelAssets {
     if (!info.isFile()) return { name: file.name, present: true, verified: false, bytes: 0 };
     const cached = verdicts.get(file.name);
     if (cached !== undefined && cached.size === info.size && cached.mtimeMs === info.mtimeMs) return { name: file.name, present: true, verified: cached.ok, bytes: info.size };
-    const ok = info.size === file.bytes && createHash('sha256').update(await readFile(fileOf(file))).digest('hex') === file.sha256;
+    const ok = info.size === file.bytes && (await sha256OfFile(fileOf(file))) === file.sha256;
     verdicts.set(file.name, { size: info.size, mtimeMs: info.mtimeMs, ok });
     return { name: file.name, present: true, verified: ok, bytes: info.size };
   }

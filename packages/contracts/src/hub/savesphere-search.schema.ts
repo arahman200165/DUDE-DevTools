@@ -103,6 +103,12 @@ export const SaveSphereSearchSnippet = Type.Object({
    * (`passageAnchor` in `@dude-devtools/savesphere`). Absent for every other kind, and absent (not null) when the Hub could not tell which attachment (an annotation of an item with several PDF layers).
    */
   attachmentId: Type.Optional(Type.String({ pattern: SAVESPHERE_ID_PATTERN })),
+  /**
+   * For a passage of kind `transcript` (32-SS5, Milestone 1030, PD-256): where the passage lies in the recording, in milliseconds (the block ID holds whole seconds, so a multiple of 1,000), so a result can open the item and
+   * seek the player to the moment. `endMs` is absent for a passage written before Milestone 1030. Absent for every other kind.
+   */
+  startMs: Type.Optional(Type.Integer({ minimum: 0 })),
+  endMs: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 export type SaveSphereSearchSnippet = Static<typeof SaveSphereSearchSnippet>;
 

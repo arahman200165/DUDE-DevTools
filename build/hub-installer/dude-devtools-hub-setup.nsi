@@ -368,6 +368,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\service"
   RMDir /r "$INSTDIR\pdf-canvas"
   RMDir /r "$INSTDIR\ort-native"
+  RMDir /r "$INSTDIR\dude-transcriber"
   Delete "$INSTDIR\Uninstall DUDE-DevTools Hub.exe"
   RMDir "$INSTDIR"
 

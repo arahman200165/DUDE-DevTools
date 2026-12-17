@@ -61,17 +61,24 @@ export const AI_KIND_ARTIFACT: Readonly<Record<AiJobKind, AiArtifactKind | null>
 export const AI_INPUT_CAPS = { blockChars: BLOCK_MAX_CHARS, organizeTokens: ORGANIZE_MAX_INPUT_TOKENS, transcriptChunkSeconds: TRANSCRIBE_CHUNK_SECONDS } as const;
 
 /** Every code a pipeline job can end with: the broker's closed codes plus the pipeline's own. */
-export const AI_PIPELINE_CODES = [...AI_ERROR_CODES, 'engine-missing', 'not-found', 'malformed-job', 'model-not-installed'] as const;
+export const AI_PIPELINE_CODES = [...AI_ERROR_CODES, 'engine-missing', 'not-found', 'malformed-job', 'model-not-installed', 'sidecar-missing', 'needs-audio-extraction', 'too-large', 'cancelled'] as const;
 export type AiPipelineCode = (typeof AI_PIPELINE_CODES)[number];
 
 export const isAiPipelineCode = (value: string): value is AiPipelineCode => (AI_PIPELINE_CODES as readonly string[]).includes(value);
 
-const MESSAGES: Readonly<Record<'engine-missing' | 'not-found' | 'malformed-job' | 'model-not-installed', string>> = {
+/** The codes the pipeline owns (the rest are the broker's `AiErrorCode`s). Milestone 1030 added the four transcription codes. */
+export const PIPELINE_OWN_CODES = ['engine-missing', 'not-found', 'malformed-job', 'model-not-installed', 'sidecar-missing', 'needs-audio-extraction', 'too-large', 'cancelled'] as const;
+const MESSAGES: Readonly<Record<(typeof PIPELINE_OWN_CODES)[number], string>> = {
   'engine-missing': 'The engine for this AI task is not installed on this Hub yet.',
   'not-found': 'The item is gone.',
   'malformed-job': 'The job is not valid.',
-  'model-not-installed': 'The embedding model is not installed on this Hub.',
+  'model-not-installed': 'The model for this task is not installed on this Hub.',
+  'sidecar-missing': 'The transcription program is not installed beside this Hub.',
+  'needs-audio-extraction': 'This file needs its audio extracted first: only WAV, AIFF, FLAC, MP3 and Ogg Vorbis audio can be transcribed.',
+  'too-large': 'The recording is longer than 4 hours or larger than 200 MB.',
+  cancelled: 'The transcription was cancelled.',
 };
 
 /** The fixed sentence of a pipeline code (the broker's codes use `AiError`'s). Never carries content. */
-export const pipelineMessage = (code: Exclude<AiPipelineCode, AiErrorCode>): string => MESSAGES[code];
+export const pipelineMessage = (code: (typeof PIPELINE_OWN_CODES)[number]): string => MESSAGES[code];
+export const isPipelineOwnCode = (code: string): code is (typeof PIPELINE_OWN_CODES)[number] => (PIPELINE_OWN_CODES as readonly string[]).includes(code);

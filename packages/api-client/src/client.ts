@@ -70,6 +70,8 @@ import {
   SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate, SaveSphereAiCancelRequest,
   HUB_SAVESPHERE_AI_EMBEDDINGS_DRIFT_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PREVIEW_PATH,
   SaveSphereEmbeddingsDriftReport, SaveSphereEmbeddingsRebuildPreview, SaveSphereEmbeddingsRebuildResponse, SaveSphereEmbeddingsStatus,
+  HUB_SAVESPHERE_AI_TRANSCRIPTION_MODEL_INSTALL_PATH, HUB_SAVESPHERE_AI_TRANSCRIPTION_PATH, HUB_SAVESPHERE_AI_TRANSCRIPTION_SETTINGS_PATH, saveSphereItemTranscribePath, saveSphereItemTranscriptPath, SaveSphereItemTranscripts,
+  SaveSphereTranscribeRequest, SaveSphereTranscribeResponse, SaveSphereTranscriptionModelRequest, SaveSphereTranscriptionStatus,
   SaveSphereEmbeddingsDriftRequest, SaveSphereEmbeddingsRebuildRequest, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH, SaveSphereEmbeddingModelStatus,
 } from '@dude-devtools/contracts/hub';
 import type {
@@ -643,6 +645,17 @@ export interface HubClient {
   /** The local embedding model's state (Milestone 1028; owner only): the pinned files, the last install error code, the runtime and engine state. `saveSphereAiEmbeddingModelInstall` (owner plus step-up) starts the opt-in, hash-pinned download in the background and answers the status. */
   saveSphereAiEmbeddingModel(auth: Bearer): Promise<SaveSphereEmbeddingModelStatus>;
   saveSphereAiEmbeddingModelInstall(auth: Bearer): Promise<SaveSphereEmbeddingModelStatus>;
+  /**
+   * The local transcription engine (32-SS5, Milestone 1030; owner only): `saveSphereAiTranscription` is the status (sidecar and engine state, the three models, the queue, the running transcription's progress, the limits),
+   * `saveSphereAiTranscriptionModelInstall` (owner plus step-up) starts the opt-in, hash-pinned model download in the background and answers the status (409 `model-refused` for a model this host may not run, 400 `unknown-model`),
+   * `saveSphereAiTranscriptionSettings` chooses the model, and `saveSphereTranscribeItem` queues an item's recordings (one when `attachmentId` is given): a request the engine cannot honour answers `{ state: 'skipped', reason }`.
+   */
+  saveSphereAiTranscription(auth: Bearer): Promise<SaveSphereTranscriptionStatus>;
+  saveSphereAiTranscriptionModelInstall(auth: Bearer, body: SaveSphereTranscriptionModelRequest): Promise<SaveSphereTranscriptionStatus>;
+  saveSphereAiTranscriptionSettings(auth: Bearer, body: SaveSphereTranscriptionModelRequest): Promise<SaveSphereTranscriptionStatus>;
+  saveSphereTranscribeItem(auth: Bearer, itemId: string, body?: SaveSphereTranscribeRequest): Promise<SaveSphereTranscribeResponse>;
+  /** The item's recordings with their transcript state and, when done, the timestamped segments (Milestone 1030; owner only; 404 for an unknown, trashed or vault item). */
+  saveSphereItemTranscripts(auth: Bearer, itemId: string): Promise<SaveSphereItemTranscripts>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1205,6 +1218,11 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereAiEmbeddingsRebuild: (auth, body) => call(SaveSphereEmbeddingsRebuildResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PATH, body }, auth),
     saveSphereAiEmbeddingModel: (auth) => call(SaveSphereEmbeddingModelStatus, { method: 'GET', path: HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH }, auth),
     saveSphereAiEmbeddingModelInstall: (auth) => call(SaveSphereEmbeddingModelStatus, { method: 'POST', path: HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH }, auth),
+    saveSphereAiTranscription: (auth) => call(SaveSphereTranscriptionStatus, { method: 'GET', path: HUB_SAVESPHERE_AI_TRANSCRIPTION_PATH }, auth),
+    saveSphereAiTranscriptionModelInstall: (auth, body) => call(SaveSphereTranscriptionStatus, { method: 'POST', path: HUB_SAVESPHERE_AI_TRANSCRIPTION_MODEL_INSTALL_PATH, body }, auth),
+    saveSphereAiTranscriptionSettings: (auth, body) => call(SaveSphereTranscriptionStatus, { method: 'PUT', path: HUB_SAVESPHERE_AI_TRANSCRIPTION_SETTINGS_PATH, body }, auth),
+    saveSphereItemTranscripts: (auth, itemId) => call(SaveSphereItemTranscripts, { method: 'GET', path: saveSphereItemTranscriptPath(itemId) }, auth),
+    saveSphereTranscribeItem: (auth, itemId, body) => call(SaveSphereTranscribeResponse, { method: 'POST', path: saveSphereItemTranscribePath(itemId), body: body ?? {} }, auth),
     saveSphereCardsSettings: (auth) => call(SaveSphereSrsSettings, { method: 'GET', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH }, auth),
     saveSphereUpdateCardsSettings: (auth, body) => call(SaveSphereSrsSettings, { method: 'PUT', path: HUB_SAVESPHERE_CARDS_SETTINGS_PATH, body }, auth),
     saveSphereExportDeck: async (auth, options) => {

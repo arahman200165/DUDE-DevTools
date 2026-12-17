@@ -48,6 +48,9 @@
                     @if (snippet.kindLabel; as kind) {
                       <span class="mr-1 rounded-sm border border-border px-1">in {{ kind }}</span>
                     }
+                    @if (snippet.momentLabel; as moment) {
+                      <span class="mr-1 rounded-sm border border-border px-1 font-mono text-accent" data-testid="savesphere-search-moment" [attr.aria-label]="'at ' + moment + ' in the recording'">{{ moment }}</span>
+                    }
                     <app-savesphere-highlight [segments]="snippet.segments" />
                   </p>
                 }

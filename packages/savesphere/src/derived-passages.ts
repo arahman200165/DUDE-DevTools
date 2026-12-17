@@ -36,14 +36,19 @@ export interface PassageAnchor {
   annotationId: string | null;
   /** A `transcript` passage's start time in whole seconds from the start of the recording; absent for every other kind. */
   startSeconds?: number;
+  /** A `transcript` passage's end time in whole seconds (rounded up) when its block ID carries one (Milestone 1030); absent for an older block ID and every other kind. */
+  endSeconds?: number;
 }
 
 const OCR_PAGE_RE = /^p([1-9][0-9]{0,4})\.[A-Za-z0-9_-]{1,56}$/;
 const OCR_IMAGE_RE = /^img\.[A-Za-z0-9_-]{1,56}$/;
 /** The annotation block ID: `p<pageIndex>.<annotationId>`, the page index from 0 (`annotationBlockId` in `@dude-devtools/savesphere-pdf`). */
 const ANNOTATION_RE = /^p(0|[1-9][0-9]{0,3})\.([A-Za-z0-9_-]{1,40})$/;
-/** A transcript passage's block ID: `t<startSeconds>.<artifactId>` (whole seconds, at most seven digits). A summary passage's: `s.<artifactId>`. */
-const TRANSCRIPT_RE = /^t(0|[1-9][0-9]{0,6})\.[A-Za-z0-9_-]{1,56}$/;
+/**
+ * A transcript passage's block ID: `t<startSeconds>.<artifactId>` (Milestone 1027) or, from Milestone 1030, `t<startSeconds>-<endSeconds>.<artifactId>` (whole seconds, at most seven digits each; the start is
+ * rounded down and the end up, so the moment always lies inside it). A summary passage's: `s.<artifactId>`.
+ */
+const TRANSCRIPT_RE = /^t(0|[1-9][0-9]{0,6})(?:-(0|[1-9][0-9]{0,6}))?\.[A-Za-z0-9_-]{1,56}$/;
 const SUMMARY_RE = /^s\.[A-Za-z0-9_-]{1,56}$/;
 const ANNOTATION_INK_ID = 'ink';
 const ANNOTATION_MAX_PAGE_INDEX = 9_999;
@@ -61,7 +66,9 @@ export function passageAnchor(kind: string, blockId: string): PassageAnchor | nu
   }
   if (kind === 'transcript') {
     const m = TRANSCRIPT_RE.exec(blockId);
-    return m === null ? null : { kind, page: 0, annotationId: null, startSeconds: Number(m[1]) };
+    if (m === null) return null;
+    const end = m[2] === undefined ? undefined : Number(m[2]);
+    return end !== undefined && end < Number(m[1]) ? null : { kind, page: 0, annotationId: null, startSeconds: Number(m[1]), ...(end === undefined ? {} : { endSeconds: end }) };
   }
   if (kind === 'summary') return SUMMARY_RE.test(blockId) ? { kind, page: 0, annotationId: null } : null;
   if (kind === 'annotation') {
@@ -72,6 +79,14 @@ export function passageAnchor(kind: string, blockId: string): PassageAnchor | nu
     return { kind, page: pageIndex + 1, annotationId: m[2] === ANNOTATION_INK_ID ? null : m[2]! };
   }
   return null;
+}
+
+/** Where a transcript passage lies in its recording, in milliseconds (whole seconds, so a multiple of 1,000): `endMs` is null for a block ID from before Milestone 1030. Null for every other passage. */
+export function transcriptMoment(kind: string, blockId: string): { startMs: number; endMs: number | null } | null {
+  if (kind !== 'transcript') return null;
+  const anchor = passageAnchor(kind, blockId);
+  if (anchor?.startSeconds === undefined) return null;
+  return { startMs: anchor.startSeconds * 1000, endMs: anchor.endSeconds === undefined ? null : anchor.endSeconds * 1000 };
 }
 
 /** The artifact ID a `transcript` or `summary` block ID names (what the Hub maps to the recording it came from), or null. */

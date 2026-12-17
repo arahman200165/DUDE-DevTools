@@ -151,6 +151,17 @@
               </section>
             }
 
+            @if (hubWeb && item.trashedAt === null && hasRecording()) {
+              <!-- The Transcript panel (Milestone 1030): a lazy chunk, only for an item with an audio or video file. -->
+              @defer (on immediate) {
+                <app-savesphere-transcript-panel [itemId]="item.id" [seek]="seek()" />
+              } @placeholder {
+                <p class="text-ui-xs text-text-muted" role="status">Loading the transcript section…</p>
+              } @error {
+                <p class="text-ui-xs text-error" role="alert">The transcript section could not be loaded. Reload the page and try again.</p>
+              }
+            }
+
             @if (item.type === 'canvas') {
               <p class="text-ui-xs text-text-muted" data-testid="savesphere-history-canvas">Version history is for note text. A canvas keeps its current state on your Hub.</p>
             } @else if (store.historyAvailable) {

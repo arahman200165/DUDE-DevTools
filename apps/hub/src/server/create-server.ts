@@ -55,6 +55,9 @@ import { registerSaveSphereSrsRoutes } from './routes/savesphere-srs.js';
 import { registerSaveSphereAiRoutes } from './routes/savesphere-ai.js';
 import { registerSaveSphereAiProcessingRoutes } from './routes/savesphere-ai-processing.js';
 import { registerSaveSphereAiEmbeddingsRoutes } from './routes/savesphere-ai-embeddings.js';
+import { registerSaveSphereAiTranscriptionRoutes } from './routes/savesphere-ai-transcription.js';
+import type { TranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
+import { eligibleItem } from '../savesphere/ai/pipeline/source.js';
 import type { EmbeddingsService } from '../savesphere/ai/vectors/embeddings-service.js';
 import type { EmbedEngine } from '../savesphere/ai/embeddings/embed-engine.js';
 import type { HybridSearchService } from '../savesphere/ai/hybrid/hybrid-search.js';
@@ -303,6 +306,8 @@ export interface CreateHubServerOptions {
    * The embeddings service (32-SS5, Milestone 1028): the status, drift-check and rebuild routes over the vector component (`data/vectors.db`). The routes are always registered; they answer 409 `unavailable` without it.
    */
   saveSphereEmbeddings?: { service: EmbeddingsService; /** The local model's install and status (Milestone 1028). */ engine?: EmbedEngine };
+  /** The transcription controller (32-SS5, Milestone 1030): the status, model install and choice, and the per-item transcribe request. The routes are always registered; they answer 409 `unavailable` without it. */
+  saveSphereTranscription?: { service: TranscriptionService };
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
   saveSphereHybrid?: { service: HybridSearchService };
   /**
@@ -515,6 +520,10 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereSrsRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, confirmations, now, blobs: () => options.saveSphereNotes?.blobs, ...(options.saveSphereDecksExport === undefined ? {} : { decksExportDir: options.saveSphereDecksExport.dir }) });
   registerSaveSphereAiProcessingRoutes(app, { requireOwner: authOptions.requireOwner, pipeline: () => options.saveSphereAiPipeline?.pipeline });
   registerSaveSphereAiEmbeddingsRoutes(app, { requireOwner: authOptions.requireOwner, embeddings: () => options.saveSphereEmbeddings?.service, engine: () => options.saveSphereEmbeddings?.engine, now, confirmations });
+  registerSaveSphereAiTranscriptionRoutes(app, {
+    requireOwner: authOptions.requireOwner, transcription: () => options.saveSphereTranscription?.service, now,
+    itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
+  });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;

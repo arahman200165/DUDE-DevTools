@@ -672,6 +672,38 @@ describe('SaveSphere notes methods', () => {
     });
   });
 
+  describe('the transcription routes (Milestone 1030)', () => {
+    it('builds the status, the model install, the model choice and the per-item request', async () => {
+      const seen: HubRequest[] = [];
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: { state: 'skipped', reason: 'no-recording' } } as HubResponse; } } as never, opts);
+      await client.saveSphereTranscribeItem('t', 'n1');
+      await client.saveSphereTranscribeItem('t', 'n 1', { attachmentId: 'a1' });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([['POST', '/api/v1/savesphere/items/n1/transcribe'], ['POST', '/api/v1/savesphere/items/n%201/transcribe']]);
+      expect(seen[0]).toMatchObject({ body: {} });
+      expect(seen[1]).toMatchObject({ body: { attachmentId: 'a1' } });
+    });
+    it('reads an item\'s transcripts with a GET on the encoded id', async () => {
+      const seen: HubRequest[] = [];
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: { recordings: [] } } as HubResponse; } } as never, opts);
+      await client.saveSphereItemTranscripts('t', 'n 1');
+      expect(seen.map((r) => [r.method, r.path])).toEqual([['GET', '/api/v1/savesphere/items/n%201/transcript']]);
+    });
+    it('uses GET for the status, POST for the install and PUT for the settings, with the model in the body', async () => {
+      const seen: HubRequest[] = [];
+      const status = {
+        sidecar: 'present', engine: 'missing', hostClass: 'native', models: [{ name: 'base.en', label: 'Base', bytes: 1, state: 'not-installed', lastError: null, refusal: null }], selectedModel: 'base.en', defaultModel: 'base.en',
+        taskEnabled: true, queue: { queued: 0, running: 0, failed: 0 }, current: null, rtf: { last: null, average: null, samples: 0 }, limits: { maxSeconds: 1, maxBytes: 1, chunkSeconds: 1, formats: ['wav'] }, notice: 'n',
+      };
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: status } as HubResponse; } } as never, opts);
+      await client.saveSphereAiTranscription('t');
+      await client.saveSphereAiTranscriptionModelInstall('t', { model: 'small.en' });
+      await client.saveSphereAiTranscriptionSettings('t', { model: 'base.en-q5_1' });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([['GET', '/api/v1/savesphere/ai/transcription'], ['POST', '/api/v1/savesphere/ai/transcription/model/install'], ['PUT', '/api/v1/savesphere/ai/transcription/settings']]);
+      expect(seen[1]).toMatchObject({ body: { model: 'small.en' } });
+      expect(seen[2]).toMatchObject({ body: { model: 'base.en-q5_1' } });
+    });
+  });
+
   describe('the AI processing routes (Milestone 1027)', () => {
     it('builds the status, pause, resume, cancel and derived-data routes', async () => {
       const seen: HubRequest[] = [];

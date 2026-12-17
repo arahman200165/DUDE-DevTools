@@ -1,11 +1,11 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { SaveSphereAiJobKind, SaveSphereAiProcessingStatus } from '@dude-devtools/contracts/hub';
+import type { SaveSphereAiJobKind, SaveSphereAiProcessingStatus, SaveSphereTranscriptionModelName, SaveSphereTranscriptionStatus } from '@dude-devtools/contracts/hub';
 import { HubAdminError } from '../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { describeHubError } from '../../hub/hub-utils';
 import {
-  UNAVAILABLE_MESSAGE, backfillSummary, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel,
+  UNAVAILABLE_MESSAGE, backfillSummary, modelStateLabel, refusalLabel, formatBytes, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel,
 } from './ai-processing-labels';
 
 /** How often the page reads the status again while it is on screen. */
@@ -83,6 +83,40 @@ export const AI_PROCESSING_REFRESH_MS = 15_000;
               }
             </ul>
 
+            @if (transcription(); as t) {
+              <section id="transcription" class="flex flex-col gap-1 rounded-sm border border-border bg-panel px-2 py-1.5 text-ui" aria-labelledby="ai-transcription-heading" data-testid="ai-transcription">
+                <h2 id="ai-transcription-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Transcription</h2>
+                <p class="text-ui-xs text-text-muted" data-testid="ai-transcription-notice">{{ t.notice }}</p>
+                <p class="font-mono text-ui-xs text-text" data-testid="ai-transcription-engine">
+                  {{ t.engine === 'ready' ? 'Ready' : t.sidecar === 'missing' ? 'The transcription program is not installed beside this Hub' : 'The selected model is not installed' }}
+                  · model {{ t.selectedModel }}
+                  · {{ t.rtf.last === null ? 'no timing yet' : t.rtf.last.toFixed(2) + '× real time (average ' + (t.rtf.average ?? t.rtf.last).toFixed(2) + ', ' + t.rtf.samples + ' ' + (t.rtf.samples === 1 ? 'run' : 'runs') + ')' }}
+                </p>
+                <ul class="flex flex-col gap-1" aria-label="Transcription models">
+                  @for (m of t.models; track m.name) {
+                    <li class="flex flex-wrap items-center gap-2" data-testid="ai-transcription-model" [attr.data-model]="m.name">
+                      <span class="font-semibold text-text">{{ m.label }}</span>
+                      <span class="font-mono text-ui-xs text-text-muted">{{ m.name }}, {{ bytes(m.bytes) }}</span>
+                      <span class="rounded-sm border border-border px-1.5 text-ui-xs text-text">{{ modelState(m.state) }}</span>
+                      @if (m.name === t.selectedModel) { <span class="text-ui-xs text-text-muted">selected</span> }
+                      @if (m.lastError) { <span class="text-ui-xs text-error">install failed: {{ m.lastError }}</span> }
+                      @if (m.refusal) { <span class="text-ui-xs text-text-muted">{{ refusal(m.refusal) }}</span> }
+                      @else if (m.state === 'ready' && m.name !== t.selectedModel) {
+                        <button type="button" class="dude-chip dude-chip-off" [disabled]="working()" (click)="chooseModel(m.name)" data-testid="ai-transcription-use">Use this model</button>
+                      } @else if (m.state === 'not-installed' || m.state === 'corrupt') {
+                        @if (installing() === m.name) {
+                          <button type="button" class="dude-chip dude-chip-on" [disabled]="working()" (click)="installModel(m.name)" data-testid="ai-transcription-install-apply">Download {{ bytes(m.bytes) }}</button>
+                          <button type="button" class="dude-chip dude-chip-off" (click)="installing.set(null)">Not now</button>
+                        } @else {
+                          <button type="button" class="dude-chip dude-chip-off" [disabled]="working()" (click)="installing.set(m.name)" data-testid="ai-transcription-install-start">Install…</button>
+                        }
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+
             <div class="flex flex-col gap-1">
               <h2 class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Provenance</h2>
               @if (s.provenance.length === 0) {
@@ -116,6 +150,13 @@ export class SaveSphereAiProcessingPage {
   private readonly admin = inject(HUB_ADMIN);
 
   protected readonly status = signal<SaveSphereAiProcessingStatus | null>(null);
+  /** The transcription engine, models and real-time factor (Milestone 1030); null while unknown or on a Hub without it. */
+  protected readonly transcription = signal<SaveSphereTranscriptionStatus | null>(null);
+  /** The model whose "Install…" is armed (the first step of the two). */
+  protected readonly installing = signal<SaveSphereTranscriptionModelName | null>(null);
+  protected readonly modelState = modelStateLabel;
+  protected readonly refusal = refusalLabel;
+  protected readonly bytes = formatBytes;
   protected readonly error = signal('');
   protected readonly notice = signal('');
   protected readonly working = signal(false);
@@ -155,6 +196,7 @@ export class SaveSphereAiProcessingPage {
       if (request !== this.requests || status === undefined) return;
       this.status.set(status);
       this.error.set('');
+      if (this.admin.getTranscriptionStatus !== undefined) this.transcription.set(await this.admin.getTranscriptionStatus().catch(() => null));
       const armed = this.confirming();
       if (armed !== null && (status.kinds.find((k) => k.kind === armed)?.queued ?? 0) === 0) this.confirming.set(null);
     } catch (e) {
@@ -173,6 +215,36 @@ export class SaveSphereAiProcessingPage {
       const result = await call.call(this.admin);
       this.notice.set(result.paused ? 'Processing is paused. Queued jobs wait until you resume.' : 'Processing resumed.');
       await this.load();
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      this.working.set(false);
+    }
+  }
+
+  protected async installModel(model: SaveSphereTranscriptionModelName): Promise<void> {
+    if (this.working() || this.installing() !== model || this.admin.installTranscriptionModel === undefined) return;
+    this.working.set(true);
+    this.notice.set('');
+    try {
+      this.transcription.set(await this.admin.installTranscriptionModel(model));
+      this.notice.set('The model is downloading in the background. This page shows when it is ready.');
+      this.installing.set(null);
+    } catch (e) {
+      this.fail(e);
+      this.installing.set(null);
+    } finally {
+      this.working.set(false);
+    }
+  }
+
+  protected async chooseModel(model: SaveSphereTranscriptionModelName): Promise<void> {
+    if (this.working() || this.admin.setTranscriptionModel === undefined) return;
+    this.working.set(true);
+    this.notice.set('');
+    try {
+      this.transcription.set(await this.admin.setTranscriptionModel(model));
+      this.notice.set(`Transcription now uses ${model}. Recordings are transcribed again, in the background, with the new model; the old transcripts stay until each new one is ready.`);
     } catch (e) {
       this.fail(e);
     } finally {

@@ -123,11 +123,13 @@ export interface AiPipeline {
   status(): AiProcessingStatus;
   pause(actor: SaveSphereActor): { paused: true };
   resume(actor: SaveSphereActor): { paused: false };
-  /** Removes the queued (never the running) jobs of a kind; returns how many. */
+  /** Removes the queued jobs of a kind and, when an engine bound `bindCancelRunning`, stops its running one; returns how many. */
   cancelKind(kind: AiJobKind, actor: SaveSphereActor): { cancelled: number };
   derivedOf(itemId: string): Promise<AiArtifactView[]>;
   /** The Hub notification port, bound once the server exists (`app.hubNotifications.notify`). Until then the alarm only shows in the status. */
   bindNotifier(notify: (input: NewNotification) => void): void;
+  /** Milestone 1030: a kind's RUNNING job can be cancelled by an engine that owns child processes (the transcription sidecar); `cancelKind` calls it and counts what it stopped. */
+  bindCancelRunning(cancel: (kind: AiJobKind) => boolean): void;
   /** One alarm check (also run by the backfill tick and, at most once a minute, by every enqueue). */
   checkAlarm(): boolean;
 }
@@ -161,7 +163,7 @@ export const aiJobKey = (kind: AiJobKind, job: AiJobPayload): string => `${kind}
 export const backfillName = (kind: AiJobKind, identity: string): string => `ai-bf:${kind.slice(3)}:${createHash('sha256').update(identity).digest('hex').slice(0, 8)}`;
 
 /** The deterministic failures worth recording so the work is not retried until the processor version changes. */
-const RECORDED_FAILURES: ReadonlySet<AiPipelineCode> = new Set<AiPipelineCode>(['input-too-large', 'provider-refused', 'invalid-response']);
+const RECORDED_FAILURES: ReadonlySet<AiPipelineCode> = new Set<AiPipelineCode>(['input-too-large', 'provider-refused', 'invalid-response', 'needs-audio-extraction', 'too-large']);
 
 
 
@@ -182,6 +184,7 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
   const kindList = AI_JOB_KINDS.map((k) => `'${k}'`).join(', ');
   const artifactKindList = AI_ARTIFACT_KINDS.map((k) => `'${k}'`).join(', ');
   let notifier: ((input: NewNotification) => void) | undefined;
+  let cancelRunning: ((kind: AiJobKind) => boolean) | undefined;
   let lastAlarmCheck = -Infinity;
 
   const taskEnabled = (kind: AiJobKind): boolean => ai.settings.get().tasks[AI_KIND_TASK[kind]].enabled;
@@ -425,11 +428,12 @@ export function createAiPipeline(deps: AiPipelineDeps): AiPipeline {
     pause: (actor) => { setPaused(true, actor); return { paused: true }; },
     resume: (actor) => { setPaused(false, actor); return { paused: false }; },
     cancelKind(kind, actor) {
-      const count = deps.cancelQueued([kind]);
+      const count = deps.cancelQueued([kind]) + (cancelRunning?.(kind) === true ? 1 : 0);
       deps.audit.emit('savesphere.settings-changed', { setting: 'ai', changed: 'queue-cancel', kind, cancelled: count }, actor);
       return { cancelled: count };
     },
     derivedOf: (itemId) => artifacts.list(itemId),
     bindNotifier: (notify) => { notifier = notify; },
+    bindCancelRunning: (cancel) => { cancelRunning = cancel; },
   };
 }

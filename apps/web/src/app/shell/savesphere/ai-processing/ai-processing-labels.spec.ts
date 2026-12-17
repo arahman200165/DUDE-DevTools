@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SAVESPHERE_AI_JOB_KINDS, SAVESPHERE_AI_PIPELINE_CODES } from '@dude-devtools/contracts/hub';
-import { artifactKindLabel, backfillSummary, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel } from './ai-processing-labels';
+import { artifactKindLabel, backfillSummary, errorMessage, formatWhen, isUnavailableCode, kindLabel, processorLabel, taskStateLabel, formatBytes, modelStateLabel, refusalLabel } from './ai-processing-labels';
 
 describe('ai-processing-labels', () => {
   it('names every job kind with a human label and falls back to the id for an unknown one', () => {
@@ -34,5 +34,17 @@ describe('ai-processing-labels', () => {
     expect(isUnavailableCode('network')).toBe(false);
     expect(formatWhen('not a time')).toBe('not a time');
     expect(formatWhen('2026-12-17T10:00:00Z')).not.toBe('2026-12-17T10:00:00Z');
+  });
+
+  it('words the transcription model states, refusals and sizes, and names every new closed failure code (Milestone 1030)', () => {
+    expect(modelStateLabel('ready')).toBe('Installed');
+    expect(modelStateLabel('corrupt')).toBe('Damaged: install again');
+    expect(modelStateLabel('odd')).toBe('odd');
+    expect(refusalLabel('container')).toBe('Cannot run in a container');
+    expect(refusalLabel('low-memory')).toBe('Needs 3 GiB or more of memory');
+    expect(formatBytes(487_614_201)).toBe('488 MB');
+    expect(formatBytes(59_721_011)).toBe('60 MB');
+    expect(formatBytes(500)).toBe('1 kB');
+    for (const code of ['sidecar-missing', 'needs-audio-extraction', 'too-large', 'cancelled']) expect(errorMessage(code), code).not.toBe(code);
   });
 });

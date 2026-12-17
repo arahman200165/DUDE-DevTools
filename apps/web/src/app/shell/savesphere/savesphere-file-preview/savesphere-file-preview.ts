@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { AttachmentRowModel } from '../../../core/savesphere/savesphere-attachments';
 import { SaveSphereAttachmentFiles } from '../../../core/savesphere/savesphere-attachment-files';
 import { canOpenInPdfViewer, pdfViewerRoute } from '../../../core/savesphere/pdf/savesphere-pdf-open';
+import { SaveSphereMediaPlayer } from './savesphere-media-player';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 
 /**
@@ -16,7 +17,7 @@ import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyp
  */
 @Component({
   selector: 'app-savesphere-file-preview',
-  imports: [StatusGlyph, RouterLink],
+  imports: [StatusGlyph, RouterLink, SaveSphereMediaPlayer],
   templateUrl: './savesphere-file-preview.html',
 })
 export class SaveSphereFilePreview {

@@ -177,6 +177,8 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.ai-spend-cap-exceeded': 'AI call refused: spend cap reached',
   'savesphere.embedding-model-set': 'Embedding model set',
   'savesphere.embeddings-rebuilt': 'Search embeddings rebuilt or repaired',
+  'savesphere.transcription-completed': 'Recording transcribed',
+  'savesphere.transcription-model-set': 'Transcription model chosen or installed',
   'savesphere.attachment-trashed': 'Attachment moved to the trash',
   'savesphere.attachment-restored': 'Attachment restored from the trash',
   'savesphere.history-thinned': 'Old note history thinned',

@@ -8,6 +8,7 @@ import type {
   IngestTokenListResponse, IngestTokenCreateRequest, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestOriginsResponse,
   SaveSphereRecognitionStatus, SaveSphereRecognitionSettings, SaveSphereRecognitionSettingsUpdate, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionRerunResponse,
   SaveSphereAiProcessingStatus, SaveSphereAiPauseResponse, SaveSphereAiCancelResponse, SaveSphereAiJobKind, SaveSphereItemDerivedResponse,
+  SaveSphereTranscriptionStatus, SaveSphereTranscriptionModelName, SaveSphereTranscribeResponse, SaveSphereItemTranscripts,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -242,6 +243,16 @@ export interface HubAdminPort {
   resumeAiProcessing?(): Promise<SaveSphereAiPauseResponse>;
   cancelAiQueued?(kind: SaveSphereAiJobKind): Promise<SaveSphereAiCancelResponse>;
   getItemDerived?(itemId: string): Promise<SaveSphereItemDerivedResponse>;
+  /**
+   * SaveSphere transcription (32-SS5, Milestone 1030), Hub-served web build only, owner-session calls. `getTranscriptionStatus` is the engine, the models, the queue and the real-time factor; `installTranscriptionModel`
+   * (step-up: the adapter prompts and retries) starts the opt-in model download and `setTranscriptionModel` chooses the model; `getItemTranscripts` reads an item's recordings with their transcript state and segments;
+   * `transcribeItem` queues them (`attachmentId` for one). A running transcription is stopped with `cancelAiQueued('ai.transcribe')`.
+   */
+  getTranscriptionStatus?(): Promise<SaveSphereTranscriptionStatus>;
+  installTranscriptionModel?(model: SaveSphereTranscriptionModelName): Promise<SaveSphereTranscriptionStatus>;
+  setTranscriptionModel?(model: SaveSphereTranscriptionModelName): Promise<SaveSphereTranscriptionStatus>;
+  getItemTranscripts?(itemId: string): Promise<SaveSphereItemTranscripts>;
+  transcribeItem?(itemId: string, attachmentId?: string): Promise<SaveSphereTranscribeResponse>;
 
   /**
    * SaveSphere mail (32-SS3, Milestone 907 part B; PD-192), Hub-served web build only, owner-session calls. `setMailAllowlist` REPLACES the sender allowlist and needs step-up; `getMailSettings` is the counters
