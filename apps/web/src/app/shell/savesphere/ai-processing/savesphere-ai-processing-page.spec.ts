@@ -34,6 +34,13 @@ function setup(status: SaveSphereAiProcessingStatus = STATUS, failure?: Error) {
 }
 
 describe('SaveSphereAiProcessingPage', () => {
+  it('links to the AI settings page instead of repeating the organization quick settings (Milestone 1033)', async () => {
+    const { fixture, el } = setup();
+    await settle(fixture);
+    expect(byId(el, 'ai-processing-ai-settings-open')?.getAttribute('href')).toBe('/savesphere/ai');
+    expect(byId(el, 'ai-organization-settings')).toBeNull();
+  });
+
   it('shows a row per kind with its state, engine, processor, counts, plain last error and backfill, plus the provenance table', async () => {
     const { fixture, el } = setup();
     await settle(fixture);

@@ -35,7 +35,7 @@ interface Editing {
           <p [class]="n.kind === 'error' ? 'text-error' : 'text-text'" [attr.role]="n.kind === 'error' ? 'alert' : null">
             {{ n.text }}
             @if (noticeLink(); as link) {
-              <a routerLink="/savesphere/processing" fragment="organization" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="suggestions-notice-link">{{ link === 'settings' ? 'Open the AI settings' : 'Open Processing' }}</a>
+              <a [routerLink]="link === 'settings' ? '/savesphere/ai' : '/savesphere/processing'" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="suggestions-notice-link">{{ link === 'settings' ? 'Open the AI settings' : 'Open Processing' }}</a>
             }
           </p>
         }

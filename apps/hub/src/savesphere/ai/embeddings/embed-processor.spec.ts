@@ -69,6 +69,8 @@ describe('the embeddings task needs no provider (the local model)', () => {
     fixtures.push(f);
     expect(f.ai.settings.update({ tasks: { embeddings: { enabled: true } } }, f.OWNER).tasks.embeddings).toMatchObject({ enabled: true });
     expect(() => f.ai.settings.update({ tasks: { summaries: { enabled: true } } }, f.OWNER)).toThrow(/Choose a provider/);
+    // Transcription is the Hub's own local program too (Milestone 1033): it may be on with no provider.
+    expect(f.ai.settings.update({ tasks: { transcription: { enabled: true } } }, f.OWNER).tasks.transcription.enabled).toBe(true);
   });
 });
 

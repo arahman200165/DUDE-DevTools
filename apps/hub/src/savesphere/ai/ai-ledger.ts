@@ -24,6 +24,8 @@ export interface AiLedger extends DisclosureLedgerPort {
   listLedger(options: { month?: string; limit?: number }): SaveSphereAiLedgerRow[];
   listDisclosures(options: { limit?: number }): AiDisclosureRow[];
   usage(month: string): SaveSphereAiUsageGroup[];
+  /** The month's disclosure records counted by outcome (the UTC month of each record's time); closed names and counts only. */
+  disclosureOutcomes(month: string): Array<{ outcome: string; calls: number }>;
 }
 
 /** `YYYY-MM` shifted back by `months` (a calendar-month subtraction on the key, so it needs no clock). */
@@ -76,6 +78,10 @@ export function createAiLedger(db: Db): AiLedger {
         id: Number(r['id']), at: Number(r['at']), task: String(r['task']), providerId: String(r['provider_id']), model: String(r['model']), egress: r['egress'] as 'local' | 'cloud', bytes: Number(r['bytes']),
         inputTokens: Number(r['input_tokens']), outputTokens: Number(r['output_tokens']), itemCount: Number(r['item_count']), outcome: String(r['outcome']),
       }));
+    },
+    disclosureOutcomes(month: string) {
+      const rows = db.prepare("SELECT outcome, COUNT(*) AS calls FROM ai_disclosures WHERE strftime('%Y-%m', at / 1000, 'unixepoch') = ? GROUP BY outcome ORDER BY calls DESC, outcome LIMIT 50").all(month) as Array<Record<string, number | string>>;
+      return rows.map((r) => ({ outcome: String(r['outcome']), calls: Number(r['calls']) }));
     },
     usage(month: string) {
       const rows = db.prepare('SELECT task, provider_id, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cost_micro_usd) AS cost FROM ai_ledger WHERE month = ? GROUP BY task, provider_id ORDER BY task, provider_id').all(month) as Array<Record<string, number | string>>;

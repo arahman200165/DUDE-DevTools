@@ -165,6 +165,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereAiUpdateSettings: ['t', { paused: true }],
   saveSphereAiAddProvider: ['t', { id: 'p1', kind: 'anthropic', label: 'Anthropic', models: ['m'] }],
   saveSphereAiRemoveProvider: ['t', ID],
+  saveSphereAiSetProviderModels: ['t', ID, { models: ['m'] }],
   saveSphereAiSetKey: ['t', ID, { key: 'sk-test-12345678' }],
   saveSphereAiClearKey: ['t', ID],
   saveSphereAiSetCap: ['t', { monthlyCapMicroUsd: 0 }],

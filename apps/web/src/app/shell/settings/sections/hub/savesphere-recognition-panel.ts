@@ -74,7 +74,7 @@ type RerunState = { type: 'idle' } | { type: 'working' } | { type: 'preview'; pr
             <p class="text-ui text-text-muted" data-testid="recognition-cloud">{{ s.cloud.disclosure }}</p>
             <p class="text-ui text-text-muted" data-testid="recognition-cloud-state">
               @if (s.cloud.available) { Cloud recognition is set up with {{ s.cloud.providerLabel }}. }
-              @else if (s.cloud.provider === 'broker') { Cloud recognition is not configured: it needs the Cloud recognition task turned on with a cloud provider, its key and a monthly spend cap above zero. <a class="text-accent underline" routerLink="/savesphere/processing" data-testid="recognition-cloud-ai-link">Open AI processing</a> }
+              @else if (s.cloud.provider === 'broker') { Cloud recognition is not configured: it needs the Cloud recognition task turned on with a cloud provider, its key and a monthly spend cap above zero. <a class="text-accent underline" routerLink="/savesphere/ai" data-testid="recognition-cloud-ai-link">Open AI settings</a> }
               @else { No cloud provider chosen. }
             </p>
             <p class="font-mono text-ui-sm text-text-muted" data-testid="recognition-cloud-usage">Pages sent this month: {{ s.cloud.pagesThisMonth ?? 0 }} of {{ s.settings.cloudMonthlyPageCap }}@if (spend(); as line) {. Spend this month: {{ line }}}</p>

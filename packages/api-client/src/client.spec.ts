@@ -600,6 +600,14 @@ describe('SaveSphere notes methods', () => {
     const settings = { tasks, providers: [], monthlyCapMicroUsd: 0, autoApplyThreshold: 0.85, paused: false, warnings: [] };
     const provider = { id: 'anthropic', kind: 'anthropic', label: 'Anthropic', models: ['m'], egress: 'cloud', keyPresent: false, adapterReady: false };
 
+    it('builds the provider models route (Milestone 1033): PUT with models and prices', async () => {
+      const seen: HubRequest[] = [];
+      const client = createHubClient({ request: async (req: HubRequest) => { seen.push(req); return { status: 200, headers: {}, body: provider } as HubResponse; } } as never, opts);
+      await client.saveSphereAiSetProviderModels('t', 'p1', { models: ['m'], prices: { m: { inputMicroUsdPerMTok: 1, outputMicroUsdPerMTok: 2 } } });
+      expect(seen.map((r) => [r.method, r.path])).toEqual([['PUT', '/api/v1/savesphere/ai/providers/p1/models']]);
+      expect(seen[0]).toMatchObject({ body: { models: ['m'], prices: { m: { inputMicroUsdPerMTok: 1, outputMicroUsdPerMTok: 2 } } } });
+    });
+
     it('builds the AI routes: method, encoded path, query and body, and sends a key only in the request body', async () => {
       const seen: HubRequest[] = [];
       const bodies: unknown[] = [

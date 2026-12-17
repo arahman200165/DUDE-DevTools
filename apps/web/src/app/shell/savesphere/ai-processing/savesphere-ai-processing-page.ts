@@ -1,7 +1,6 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereAiJobKind, SaveSphereAiProcessingStatus, SaveSphereTranscriptionModelName, SaveSphereTranscriptionStatus } from '@dude-devtools/contracts/hub';
-import { SaveSphereOrganizationSettings } from './savesphere-organization-settings';
 import { HubAdminError } from '../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { describeHubError } from '../../hub/hub-utils';
@@ -19,7 +18,7 @@ export const AI_PROCESSING_REFRESH_MS = 15_000;
  */
 @Component({
   selector: 'app-savesphere-ai-processing-page',
-  imports: [RouterLink, SaveSphereOrganizationSettings],
+  imports: [RouterLink],
   template: `
     <section class="flex h-full flex-col" aria-labelledby="savesphere-processing-title" data-testid="ai-processing-page">
       <header class="border-b-2 border-border px-3 py-2">
@@ -143,8 +142,8 @@ export const AI_PROCESSING_REFRESH_MS = 15_000;
               }
             </div>
           }
-          <!-- Quick settings for automatic organization (Milestone 1032); self-contained, so the AI settings page (Milestone 1033) can show it as it is. -->
-          <app-savesphere-organization-settings />
+          <!-- The automatic organization threshold and fields moved to the AI settings page (Milestone 1033), which reuses the Milestone 1032 component. -->
+          <p class="text-ui text-text-muted" data-testid="ai-processing-settings-link">Providers, keys, the monthly cap, which tasks run and the automatic organization threshold are on the <a routerLink="/savesphere/ai" class="text-accent underline" data-testid="ai-processing-ai-settings-open">AI settings page</a>.</p>
           @if (status() === null && !error()) {
             <p class="text-ui text-text-muted" role="status" data-testid="ai-processing-loading">Loading from your Hub…</p>
           }

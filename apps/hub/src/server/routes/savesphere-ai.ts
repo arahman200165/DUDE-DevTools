@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_SAVESPHERE_AI_CAP_PATH, HUB_SAVESPHERE_AI_DISCLOSURE_PATH, HUB_SAVESPHERE_AI_LEDGER_PATH, HUB_SAVESPHERE_AI_PROVIDERS_PATH, HUB_SAVESPHERE_AI_SETTINGS_PATH, HUB_SAVESPHERE_AI_USAGE_PATH,
-  SaveSphereAiCapRequest, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyRequest, SaveSphereAiKeyResponse, SaveSphereAiLedgerQuery, SaveSphereAiLedgerResponse,   SAVESPHERE_AI_ENDPOINT_CONFIRM_ACTION, SAVESPHERE_AI_ENDPOINT_CONSEQUENCE_CLASS, SaveSphereAiProviderAddResponse, SaveSphereAiProviderCreate, SaveSphereAiProviderParams, SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereAiUsageResponse, SaveSphereErrorEnvelope,
+  SaveSphereAiCapRequest, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyRequest, SaveSphereAiKeyResponse, SaveSphereAiLedgerQuery, SaveSphereAiLedgerResponse,   SAVESPHERE_AI_ENDPOINT_CONFIRM_ACTION, SAVESPHERE_AI_ENDPOINT_CONSEQUENCE_CLASS, SaveSphereAiProviderAddResponse, SaveSphereAiProviderCreate, SaveSphereAiProvider, SaveSphereAiProviderModelsUpdate, SaveSphereAiProviderParams, SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereAiUsageResponse, SaveSphereErrorEnvelope,
 } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
 import { createRequireStepUp } from '../../auth/step-up.js';
@@ -106,6 +106,15 @@ export function registerSaveSphereAiRoutes(app: FastifyInstance, options: SaveSp
       const tasksDisabled = ai.settings.removeProvider(request.params.id, actorOf(request));
       ai.providers.unregister(request.params.id);
       return reply.code(200).send({ removed: true, tasksDisabled });
+    }));
+
+  // Models and the owner's price estimates (Milestone 1033, additive): step-up because a price changes what the spend cap estimates. The adapter is rebuilt so the new list and prices apply at once.
+  typed.put(`${HUB_SAVESPHERE_AI_PROVIDERS_PATH}/:id/models`, { preHandler: withStepUp, schema: { params: SaveSphereAiProviderParams, body: SaveSphereAiProviderModelsUpdate, response: { 200: SaveSphereAiProvider, ...ERRORS } } },
+    async (request, reply) => run(reply, (ai) => {
+      const provider = ai.settings.setProviderModels(request.params.id, request.body, actorOf(request));
+      ai.activate(provider);
+      const view = ai.providerViews().find((p) => p.id === provider.id);
+      return reply.code(200).send(view as NonNullable<typeof view>);
     }));
 
   typed.put(`${HUB_SAVESPHERE_AI_PROVIDERS_PATH}/:id/key`, { preHandler: withStepUp, schema: { params: SaveSphereAiProviderParams, body: SaveSphereAiKeyRequest, response: { 200: SaveSphereAiKeyResponse, ...ERRORS } } },

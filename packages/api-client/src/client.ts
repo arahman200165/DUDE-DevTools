@@ -65,7 +65,7 @@ import {
   WEB_PATHS, WebAttachResponse, WebAccessResponse,
   assertSyncCategories,
   HUB_SAVESPHERE_AI_CAP_PATH, HUB_SAVESPHERE_AI_DISCLOSURE_PATH, HUB_SAVESPHERE_AI_LEDGER_PATH, HUB_SAVESPHERE_AI_PROVIDERS_PATH, HUB_SAVESPHERE_AI_SETTINGS_PATH, HUB_SAVESPHERE_AI_USAGE_PATH,
-  saveSphereAiProviderKeyPath, saveSphereAiProviderPath, saveSphereItemDerivedPath, HUB_SAVESPHERE_AI_PROCESSING_CANCEL_PATH, HUB_SAVESPHERE_AI_PROCESSING_PATH, HUB_SAVESPHERE_AI_PROCESSING_PAUSE_PATH, HUB_SAVESPHERE_AI_PROCESSING_RESUME_PATH, SaveSphereAiCancelResponse, SaveSphereAiPauseResponse, SaveSphereAiProcessingStatus, SaveSphereItemDerivedResponse, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProviderAddResponse,
+  saveSphereAiProviderKeyPath, saveSphereAiProviderModelsPath, saveSphereAiProviderPath, saveSphereItemDerivedPath, HUB_SAVESPHERE_AI_PROCESSING_CANCEL_PATH, HUB_SAVESPHERE_AI_PROCESSING_PATH, HUB_SAVESPHERE_AI_PROCESSING_PAUSE_PATH, HUB_SAVESPHERE_AI_PROCESSING_RESUME_PATH, SaveSphereAiCancelResponse, SaveSphereAiPauseResponse, SaveSphereAiProcessingStatus, SaveSphereItemDerivedResponse, SaveSphereAiCapResponse, SaveSphereAiDisclosureResponse, SaveSphereAiKeyResponse, SaveSphereAiLedgerResponse, SaveSphereAiProviderAddResponse, SaveSphereAiProvider, SaveSphereAiProviderModelsUpdate,
   SaveSphereAiProviderRemoveResponse, SaveSphereAiSettings, SaveSphereAiUsageResponse,
   SaveSphereAiCapRequest, SaveSphereAiKeyRequest, SaveSphereAiProviderCreate, SaveSphereAiSettingsUpdate, SaveSphereAiCancelRequest,
   HUB_SAVESPHERE_AI_EMBEDDINGS_DRIFT_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_REBUILD_PREVIEW_PATH,
@@ -622,6 +622,8 @@ export interface HubClient {
    */
   saveSphereAiAddProvider(auth: Bearer, body: SaveSphereAiProviderCreate): Promise<SaveSphereAiProviderAddResponse>;
   saveSphereAiRemoveProvider(auth: Bearer, providerId: string): Promise<SaveSphereAiProviderRemoveResponse>;
+  /** Replaces a provider's model list and the owner's price estimates (Milestone 1033; step-up). Answers the provider as `GET /ai/settings` shows it. */
+  saveSphereAiSetProviderModels(auth: Bearer, providerId: string, body: SaveSphereAiProviderModelsUpdate): Promise<SaveSphereAiProvider>;
   saveSphereAiSetKey(auth: Bearer, providerId: string, body: SaveSphereAiKeyRequest): Promise<SaveSphereAiKeyResponse>;
   saveSphereAiClearKey(auth: Bearer, providerId: string): Promise<SaveSphereAiKeyResponse>;
   saveSphereAiSetCap(auth: Bearer, body: SaveSphereAiCapRequest): Promise<SaveSphereAiCapResponse>;
@@ -1226,6 +1228,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereAiUpdateSettings: (auth, body) => call(SaveSphereAiSettings, { method: 'PUT', path: HUB_SAVESPHERE_AI_SETTINGS_PATH, body }, auth),
     saveSphereAiAddProvider: (auth, body) => call(SaveSphereAiProviderAddResponse, { method: 'POST', path: HUB_SAVESPHERE_AI_PROVIDERS_PATH, body }, auth),
     saveSphereAiRemoveProvider: (auth, providerId) => call(SaveSphereAiProviderRemoveResponse, { method: 'DELETE', path: saveSphereAiProviderPath(providerId) }, auth),
+    saveSphereAiSetProviderModels: (auth, providerId, body) => call(SaveSphereAiProvider, { method: 'PUT', path: saveSphereAiProviderModelsPath(providerId), body }, auth),
     saveSphereAiSetKey: (auth, providerId, body) => call(SaveSphereAiKeyResponse, { method: 'PUT', path: saveSphereAiProviderKeyPath(providerId), body }, auth),
     saveSphereAiClearKey: (auth, providerId) => call(SaveSphereAiKeyResponse, { method: 'DELETE', path: saveSphereAiProviderKeyPath(providerId) }, auth),
     saveSphereAiSetCap: (auth, body) => call(SaveSphereAiCapResponse, { method: 'PUT', path: HUB_SAVESPHERE_AI_CAP_PATH, body }, auth),

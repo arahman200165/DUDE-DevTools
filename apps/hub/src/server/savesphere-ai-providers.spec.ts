@@ -160,3 +160,46 @@ describe('the Anthropic adapter built by the route', () => {
     expect(fetched).toHaveLength(before);
   });
 });
+
+describe('the owner price estimates (Milestone 1033)', () => {
+  it('replaces the model list and prices, applies them to the adapter at once and forgets a removed model on a task', async () => {
+    await t.ok('POST', `${AI}/providers`, { id: 'priced', kind: 'anthropic', label: 'Priced', models: ['claude-sonnet-5-5', 'claude-haiku-5-5'] });
+    await t.ok('PUT', `${AI}/settings`, { tasks: { organization: { enabled: false, providerId: 'priced', model: 'claude-haiku-5-5' } } });
+    const updated = await t.ok('PUT', `${AI}/providers/priced/models`, { models: ['claude-sonnet-5-5', 'my-model'], prices: { 'claude-sonnet-5-5': { inputMicroUsdPerMTok: 1_000_000, outputMicroUsdPerMTok: 5_000_000 }, 'my-model': { inputMicroUsdPerMTok: 100, outputMicroUsdPerMTok: 200 } } });
+    expect(Value.Check(SaveSphereAiProvider, updated)).toBe(true);
+    expect(updated.models).toEqual(['claude-sonnet-5-5', 'my-model']);
+    expect(updated.prices['claude-sonnet-5-5']).toEqual({ inputMicroUsdPerMTok: 1_000_000, outputMicroUsdPerMTok: 5_000_000 });
+    expect(updated.prices['my-model']).toEqual({ inputMicroUsdPerMTok: 100, outputMicroUsdPerMTok: 200 });
+    const adapter = t.ai!.providers.list().find((p) => p.id === 'priced')!;
+    expect(adapter.prices['claude-sonnet-5-5']).toEqual({ inputMicroUsdPerMTok: 1_000_000, outputMicroUsdPerMTok: 5_000_000 });
+    expect(adapter.prices['my-model']).toEqual({ inputMicroUsdPerMTok: 100, outputMicroUsdPerMTok: 200 });
+    const settings = await t.ok('GET', `${AI}/settings`);
+    expect(settings.tasks.organization).toEqual({ enabled: false, providerId: 'priced' }); // the removed model was forgotten, the provider choice kept
+    // Omitting prices keeps the stored estimates of the models that remain.
+    const defaults = await t.ok('POST', `${AI}/providers`, { id: 'shipped', kind: 'anthropic', label: 'Shipped', models: ['claude-haiku-5-5', 'unknown-model'] });
+    expect(defaults.prices).toEqual({ 'claude-haiku-5-5': { inputMicroUsdPerMTok: 500_000, outputMicroUsdPerMTok: 2_500_000 } }); // the shipped estimate is shown; an unknown model has none
+    const kept = await t.ok('PUT', `${AI}/providers/priced/models`, { models: ['my-model'] });
+    expect(kept.prices).toEqual({ 'my-model': { inputMicroUsdPerMTok: 100, outputMicroUsdPerMTok: 200 } });
+  });
+
+  it('refuses a price for an unlisted model, a fractional or huge price, a local provider price and an unknown provider', async () => {
+    const bad = (body: unknown, id = 'priced') => t.call('PUT', `${AI}/providers/${id}/models`, body).then((r) => r.status);
+    expect(await bad({ models: ['a'], prices: { b: { inputMicroUsdPerMTok: 1, outputMicroUsdPerMTok: 1 } } })).toBe(400);
+    expect(await bad({ models: ['a'], prices: { a: { inputMicroUsdPerMTok: 1.5, outputMicroUsdPerMTok: 1 } } })).toBe(400);
+    expect(await bad({ models: ['a'], prices: { a: { inputMicroUsdPerMTok: 2_000_000_000, outputMicroUsdPerMTok: 1 } } })).toBe(400);
+    expect(await bad({ models: [] })).toBe(400);
+    expect(await bad({ models: ['a'] }, 'nope')).toBe(404);
+    await t.ok('POST', `${AI}/providers`, local('loc-priced', 'http://192.168.1.21:11434'));
+    expect(await bad({ models: ['llama3.2'], prices: { 'llama3.2': { inputMicroUsdPerMTok: 1, outputMicroUsdPerMTok: 1 } } }, 'loc-priced')).toBe(400);
+  });
+});
+
+describe('the usage answer counts the month disclosure outcomes (Milestone 1033)', () => {
+  it('lists outcome names and counts, a refusal as refused:<code>, and nothing else', async () => {
+    const usage = await t.ok('GET', `${AI}/usage`);
+    const outcomes = Object.fromEntries((usage.disclosures as Array<{ outcome: string; calls: number }>).map((d) => [d.outcome, d.calls]));
+    expect(outcomes['refused:spend-cap']).toBeGreaterThanOrEqual(1);
+    expect(outcomes['ok']).toBeGreaterThanOrEqual(1);
+    for (const entry of usage.disclosures) expect(Object.keys(entry).sort()).toEqual(['calls', 'outcome']);
+  });
+});

@@ -170,7 +170,7 @@ export function createHubAi(options: HubAiOptions): HubAi {
       const cap = settings.get().monthlyCapMicroUsd;
       const groups = ledger.usage(month);
       const spent = groups.reduce((sum, g) => sum + g.costMicroUsd, 0);
-      return { month, monthlyCapMicroUsd: cap, spentMicroUsd: spent, remainingMicroUsd: Math.max(0, cap - spent), groups };
+      return { month, monthlyCapMicroUsd: cap, spentMicroUsd: spent, remainingMicroUsd: Math.max(0, cap - spent), groups, disclosures: ledger.disclosureOutcomes(month) };
     },
     disclosure: () => ({ tasks: AI_TASKS.map((task: AiTask) => ({ task, local: disclosureFor(task, 'local'), cloud: disclosureFor(task, 'cloud') })) }),
     providerViews: () => settings.view().providers,

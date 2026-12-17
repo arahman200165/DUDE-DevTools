@@ -1,7 +1,7 @@
-import { AI_TASKS } from '@dude-devtools/savesphere-ai';
+import { ANTHROPIC_MODEL_CATALOG, AI_TASKS } from '@dude-devtools/savesphere-ai';
 import type { AiSettingsPort, AiTask, AiTaskSetting } from '@dude-devtools/savesphere-ai';
 import {
-  SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS, SAVESPHERE_AI_AUTO_APPLY_DEFAULT, SAVESPHERE_AI_AUTO_APPLY_MAX, SAVESPHERE_AI_AUTO_APPLY_MIN, SAVESPHERE_AI_CAP_MAX_MICRO_USD, SAVESPHERE_AI_MODELS_MAX, SAVESPHERE_AI_PROVIDERS_MAX,
+  SAVESPHERE_ORGANIZE_AUTO_FIELD_KINDS, SAVESPHERE_AI_AUTO_APPLY_DEFAULT, SAVESPHERE_AI_AUTO_APPLY_MAX, SAVESPHERE_AI_AUTO_APPLY_MIN, SAVESPHERE_AI_CAP_MAX_MICRO_USD, SAVESPHERE_AI_MODELS_MAX, SAVESPHERE_AI_PRICE_MAX_MICRO_USD, SAVESPHERE_AI_PROVIDERS_MAX,
 } from '@dude-devtools/contracts/hub';
 import type { SaveSphereAiProviderKind, SaveSphereAiSettings, SaveSphereOrganizeAutoFieldKind } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
@@ -27,6 +27,8 @@ export interface AiProviderConfig {
   /** A local OpenAI-compatible endpoint only; the loopback/LAN rule and the SSRF pin are `local-endpoint-guard.ts` and `pinned-fetch.ts` (Milestone 1026). */
   baseUrl?: string;
   models: string[];
+  /** The owner's price estimates by model id, integer micro-USD per million tokens (Milestone 1033); only listed models; a cloud provider only (a local one has no cost). */
+  prices?: Record<string, { inputMicroUsdPerMTok: number; outputMicroUsdPerMTok: number }>;
   /** The NAMED HOST the owner confirmed (two-step) for a base URL outside the private range; absent for a LAN endpoint. The pinned fetch allows a non-LAN address only for this host. */
   confirmedHost?: string;
 }
@@ -84,6 +86,35 @@ export function normalizeBaseUrl(value: unknown): string | null {
   return `${url.origin}${url.pathname.replace(/\/+$/u, '')}`;
 }
 
+/** The prices a cloud provider's models are ESTIMATED at: the owner's edit, else the shipped catalog price of a known model; a model with neither has none (a cloud call with it is refused). A local provider has none. */
+export function effectivePrices(provider: AiProviderConfig): AiProviderConfig['prices'] | undefined {
+  if (provider.kind !== 'anthropic') return undefined;
+  const out: NonNullable<AiProviderConfig['prices']> = {};
+  for (const model of provider.models) {
+    const entry = provider.prices?.[model];
+    const shipped = ANTHROPIC_MODEL_CATALOG.find((c) => c.id === model)?.price;
+    const price = entry ?? (shipped === undefined ? undefined : { inputMicroUsdPerMTok: shipped.inputMicroUsdPerMTok, outputMicroUsdPerMTok: shipped.outputMicroUsdPerMTok });
+    if (price !== undefined) out[model] = price;
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+const priceInt = (value: unknown): number | undefined => (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= SAVESPHERE_AI_PRICE_MAX_MICRO_USD ? value : undefined);
+
+/** The price estimates as stored: only listed models, only a complete pair of non-negative integers; anything else is dropped (a missing price means the shipped catalog price or none, never a free call). */
+function decodePrices(value: unknown, models: readonly string[]): AiProviderConfig['prices'] | undefined {
+  if (!isRecord(value)) return undefined;
+  const out: NonNullable<AiProviderConfig['prices']> = {};
+  for (const model of models) {
+    const entry = value[model];
+    if (!isRecord(entry)) continue;
+    const input = priceInt(entry['inputMicroUsdPerMTok']);
+    const output = priceInt(entry['outputMicroUsdPerMTok']);
+    if (input !== undefined && output !== undefined) out[model] = { inputMicroUsdPerMTok: input, outputMicroUsdPerMTok: output };
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
 function decodeProvider(value: unknown): AiProviderConfig | null {
   if (!isRecord(value)) return null;
   const id = text(value['id'], 48);
@@ -94,7 +125,8 @@ function decodeProvider(value: unknown): AiProviderConfig | null {
   const baseUrl = kind === 'local-openai' ? normalizeBaseUrl(value['baseUrl']) : null;
   if (kind === 'local-openai' && baseUrl === null) return null;
   const confirmedHost = kind === 'local-openai' ? text(value['confirmedHost'], 253) : undefined;
-  return { id, kind, label, ...(baseUrl === null ? {} : { baseUrl }), models, ...(confirmedHost === undefined ? {} : { confirmedHost }) };
+  const prices = kind === 'anthropic' ? decodePrices(value['prices'], models) : undefined;
+  return { id, kind, label, ...(baseUrl === null ? {} : { baseUrl }), models, ...(prices === undefined ? {} : { prices }), ...(confirmedHost === undefined ? {} : { confirmedHost }) };
 }
 
 export function readAiSettings(db: Db): StoredAiSettings {
@@ -184,6 +216,11 @@ export interface AiSettingsService {
   prepareProvider(input: unknown): AiProviderConfig;
   /** `confirmedHost` is the host the owner confirmed by name for a non-private base URL (local providers only). */
   addProvider(input: unknown, actor: SaveSphereActor, options?: { confirmedHost?: string }): AiProviderConfig;
+  /**
+   * Replaces a provider's model list and the owner's price estimates (Milestone 1033). A task that chose a model no longer listed forgets that model (its provider choice and enablement stay). Prices are kept only for listed
+   * models and only for a cloud provider; `prices` omitted keeps the stored estimates of the models that remain. Audit `savesphere.settings-changed` (counts only).
+   */
+  setProviderModels(id: string, input: unknown, actor: SaveSphereActor): AiProviderConfig;
   /** Removes the provider and its key and turns off every task that used it; returns the tasks turned off. */
   removeProvider(id: string, actor: SaveSphereActor): AiTask[];
   setCap(microUsd: unknown, actor: SaveSphereActor): { monthlyCapMicroUsd: number; warnings: string[] };
@@ -217,7 +254,11 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
 
   const view = (settings: StoredAiSettings): SaveSphereAiSettings => ({
     tasks: settings.tasks as SaveSphereAiSettings['tasks'],
-    providers: settings.providers.map((p) => ({ ...p, egress: egressOfKind(p.kind), keyPresent: deps.keyPresent(p.id), adapterReady: deps.adapterReady(p.id) })),
+    providers: settings.providers.map((p) => {
+      const { prices: _stored, ...rest } = p;
+      const prices = effectivePrices(p);
+      return { ...rest, ...(prices === undefined ? {} : { prices }), egress: egressOfKind(p.kind), keyPresent: deps.keyPresent(p.id), adapterReady: deps.adapterReady(p.id) };
+    }),
     monthlyCapMicroUsd: settings.monthlyCapMicroUsd,
     autoApplyThreshold: settings.autoApplyThreshold,
     paused: settings.paused,
@@ -277,8 +318,8 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
             if (provider === undefined) throw new SaveSphereError('not-found', 'That AI provider does not exist.');
             if (entry.model !== undefined && !provider.models.includes(entry.model)) throw invalid('The provider does not list that model.');
           }
-          // Embeddings may be on with NO provider: that is the Hub's own local model (Milestone 1028), which makes no provider call; every other task needs one.
-          if (entry.enabled && entry.providerId === undefined && task !== 'embeddings') throw invalid('Choose a provider before turning a task on.');
+          // Embeddings and transcription may be on with NO provider: they are the Hub's own local model and whisper.cpp program (Milestones 1028 and 1030), which make no provider call; every other task needs one.
+          if (entry.enabled && entry.providerId === undefined && task !== 'embeddings' && task !== 'transcription') throw invalid('Choose a provider before turning a task on.');
           if (entry.enabled !== before.enabled) {
             const provider = next.providers.find((p) => p.id === entry.providerId);
             events.push({ event: entry.enabled ? 'savesphere.ai-task-enabled' : 'savesphere.ai-task-disabled', task, providerId: entry.providerId ?? before.providerId ?? 'none', egress: provider === undefined ? 'local' : egressOfKind(provider.kind) });
@@ -328,6 +369,44 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
         deps.audit.emit('savesphere.ai-provider-added', { providerId: provider.id, kind: provider.kind, egress: egressOfKind(provider.kind), models: provider.models.length }, actor);
       });
       return provider;
+    },
+
+    setProviderModels(id, input, actor) {
+      if (!isRecord(input) || Object.keys(input).some((key) => key !== 'models' && key !== 'prices')) throw invalid('Provider models are a models list and optional prices.');
+      const next = readAiSettings(db);
+      const provider = next.providers.find((p) => p.id === id);
+      if (provider === undefined) throw new SaveSphereError('not-found', 'That AI provider does not exist.');
+      const raw = input['models'];
+      const models = Array.isArray(raw) ? [...new Set(raw.filter((m): m is string => text(m, 128) !== undefined))] : [];
+      if (!Array.isArray(raw) || models.length === 0 || models.length !== raw.length || models.length > SAVESPHERE_AI_MODELS_MAX) throw invalid('A provider needs between 1 and 50 distinct model ids.');
+      let prices = provider.prices;
+      if ('prices' in input) {
+        const given = input['prices'];
+        if (!isRecord(given)) throw invalid('Prices are model ids with input and output prices.');
+        for (const [model, entry] of Object.entries(given)) {
+          if (!models.includes(model)) throw invalid('A price names a model the provider does not list.');
+          if (!isRecord(entry) || Object.keys(entry).some((k) => k !== 'inputMicroUsdPerMTok' && k !== 'outputMicroUsdPerMTok') || priceInt(entry['inputMicroUsdPerMTok']) === undefined || priceInt(entry['outputMicroUsdPerMTok']) === undefined) {
+            throw invalid('A price is two whole numbers of micro-USD per million tokens, input and output, up to 1,000,000,000.');
+          }
+        }
+        if (provider.kind === 'local-openai' && Object.keys(given).length > 0) throw invalid('A local provider has no cost, so it takes no prices.');
+        prices = decodePrices(given, models);
+      } else if (prices !== undefined) {
+        prices = decodePrices(prices, models);
+      }
+      const forgotten: AiTask[] = [];
+      for (const task of AI_TASKS) {
+        const entry = next.tasks[task];
+        if (entry.providerId === id && entry.model !== undefined && !models.includes(entry.model)) { const { model: _gone, ...rest } = entry; next.tasks[task] = rest; forgotten.push(task); }
+      }
+      const { prices: _old, ...base } = provider;
+      const updated: AiProviderConfig = { ...base, models, ...(prices === undefined ? {} : { prices }) };
+      next.providers[next.providers.findIndex((p) => p.id === id)] = updated;
+      deps.audit.atomic(() => {
+        write(next);
+        deps.audit.emit('savesphere.settings-changed', { setting: 'ai', changed: 'providerModels', providerId: id, models: models.length, priced: Object.keys(prices ?? {}).length, tasksForgotModel: forgotten.length }, actor);
+      });
+      return updated;
     },
 
     removeProvider(id, actor) {

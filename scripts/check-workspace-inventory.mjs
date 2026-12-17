@@ -67,6 +67,7 @@ for(const {metadata:m,file} of metadata){
 // Track B's models and ports belong to the Hub-web UI. The portable rules live in the SaveSphere packages.
 const trackBHostModules = new Set([
   'apps/web/src/app/shell/savesphere/graph/graph-canvas-geometry.ts',
+  'apps/web/src/app/shell/savesphere/ai-settings/ai-settings-view.ts',
   'apps/web/src/app/shell/savesphere/ai-processing/ai-processing-labels.ts',
   'apps/web/src/app/shell/savesphere/inbox-suggestions/organize-view.ts',
   'apps/web/src/app/shell/savesphere/graph/graph-model.ts',

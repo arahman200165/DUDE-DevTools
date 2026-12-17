@@ -28,7 +28,7 @@ import { SaveSphereInboxSuggestions } from './savesphere-inbox-suggestions';
             <p class="text-text">
               {{ o.text }}
               @if (o.link !== null) {
-                <a routerLink="/savesphere/processing" fragment="organization" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-organize-link">{{ o.link === 'settings' ? 'Open the AI settings' : 'Open Processing' }}</a>
+                <a [routerLink]="o.link === 'settings' ? '/savesphere/ai' : '/savesphere/processing'" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-organize-link">{{ o.link === 'settings' ? 'Open the AI settings' : 'Open Processing' }}</a>
               }
             </p>
           }

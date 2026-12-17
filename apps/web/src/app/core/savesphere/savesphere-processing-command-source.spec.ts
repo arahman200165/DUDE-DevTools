@@ -22,9 +22,11 @@ describe('SaveSphereProcessingCommandSource', () => {
     const { navigate, source } = setup();
     expect(TestBed.inject(COMMAND_SOURCE)).toContain(source);
     const commands = source.commands();
-    expect(commands.map((c) => c.title)).toEqual(['SaveSphere: Processing']);
+    expect(commands.map((c) => c.title)).toEqual(['SaveSphere: Processing', 'AI settings']);
     await commands[0]!.execute();
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/savesphere/processing']);
+    await commands[1]!.execute();
+    expect(navigate).toHaveBeenLastCalledWith(['/savesphere/ai']);
   });
 
   it('is absent where there is no inbox (the page is Hub web only)', () => {

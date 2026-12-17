@@ -137,6 +137,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereAiProcessingPage', () => import('../../shell/savesphere/ai-processing/savesphere-ai-processing-page').then((m) => m.SaveSphereAiProcessingPage)),
       },
+      // AI settings (32-SS5, Milestone 1033): lazy, Hub web only (it needs the owner session); declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/ai',
+        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereAiSettingsPage', () => import('../../shell/savesphere/ai-settings/savesphere-ai-settings-page').then((m) => m.SaveSphereAiSettingsPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

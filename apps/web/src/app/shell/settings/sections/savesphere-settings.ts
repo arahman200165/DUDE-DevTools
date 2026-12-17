@@ -43,6 +43,11 @@ import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
             <p class="text-ui text-text-muted">Background AI work runs on your Hub only. See what is queued, pause it or cancel queued jobs.</p>
             <div><a routerLink="/savesphere/processing" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-processing-open">Open Processing</a></div>
           </section>
+          <section class="flex flex-col gap-1" data-testid="savesphere-ai-settings-link" aria-labelledby="savesphere-ai-settings-link-h">
+            <h3 id="savesphere-ai-settings-link-h" class="text-ui-sm font-semibold text-text">AI settings</h3>
+            <p class="text-ui text-text-muted">Providers, keys, which tasks may run, the monthly spend cap and the usage ledger. Nothing is sent anywhere by default.</p>
+            <div><a routerLink="/savesphere/ai" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-ai-settings-open">Open AI settings</a></div>
+          </section>
           @defer (on immediate) { <app-savesphere-reminder-settings-panel /> }
           <app-savesphere-mail-status-panel />
           <app-savesphere-mail-allowlist-panel />

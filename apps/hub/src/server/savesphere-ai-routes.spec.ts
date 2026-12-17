@@ -257,6 +257,7 @@ describe('step-up', () => {
     for (const [method, path, body] of [
       ['POST', `${AI}/providers`, { id: 'p9', kind: 'anthropic', label: 'x', models: ['m'] }], ['DELETE', `${AI}/providers/fake-local`, undefined], ['PUT', `${AI}/providers/fake-cloud/key`, { key: SENTINEL }],
       ['DELETE', `${AI}/providers/fake-cloud/key`, undefined], ['PUT', `${AI}/cap`, { monthlyCapMicroUsd: 5_000_000 }],
+      ['PUT', `${AI}/providers/fake-cloud/models`, { models: ['m'] }],
     ] as const) {
       const res = await t.call(method, path, body);
       expect([res.status, res.json.error.code], `${method} ${path}`).toEqual([403, 'step-up-required']);

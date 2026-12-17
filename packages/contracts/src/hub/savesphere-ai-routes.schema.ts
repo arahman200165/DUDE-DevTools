@@ -20,6 +20,8 @@ import { HUB_SAVESPHERE_PATH } from './savesphere-notes.schema.js';
  *                              token is 403 `confirmation-required`. A forbidden address (metadata, unspecified, multicast) or an unresolvable host is 400 and no confirmation can allow it. Anthropic has a fixed
  *                              address and takes no URL (PD-253).
  * - `DELETE /ai/providers/:id` removes it, its key, and turns off every task that used it (step-up). Audit `savesphere.ai-provider-removed`.
+ * - `PUT  /ai/providers/:id/models` `{ models, prices? }` replaces a provider's model list and the owner's price estimates for them (step-up: a price changes what the spend cap estimates; Milestone 1033, additive).
+ *                              Audit `savesphere.settings-changed`. A task that chose a model that is no longer listed forgets that model.
  * - `PUT  /ai/providers/:id/key`   `{ key }` stores the key as a Hub secret (step-up); the answer is presence only. Audit `savesphere.ai-key-set`.
  * - `DELETE /ai/providers/:id/key` clears it (step-up). Audit `savesphere.ai-key-cleared`.
  * - `PUT  /ai/cap`             `{ monthlyCapMicroUsd }` (step-up; 0 to 1,000,000,000,000). Audit `savesphere.ai-spend-cap-set`.
@@ -39,6 +41,7 @@ export const saveSphereAiProviderPath = (id: string): string => `${HUB_SAVESPHER
 /** The confirmation action of an outside-the-private-range local endpoint and its consequence class tags (the vocabulary of `@dude-devtools/domain` `ConsequenceClass`). */
 export const SAVESPHERE_AI_ENDPOINT_CONFIRM_ACTION = 'savesphere.ai-local-endpoint';
 export const SAVESPHERE_AI_ENDPOINT_CONSEQUENCE_CLASS = ['database-write'] as const;
+export const saveSphereAiProviderModelsPath = (id: string): string => `${saveSphereAiProviderPath(id)}/models`;
 export const saveSphereAiProviderKeyPath = (id: string): string => `${saveSphereAiProviderPath(id)}/key`;
 
 /** The closed AI task list (the same names, in the same order, as `AI_TASKS` of `@dude-devtools/savesphere-ai`; a Hub spec holds the two equal). Each task is off until the owner enables it. */
@@ -59,6 +62,9 @@ export const SAVESPHERE_AI_LEDGER_LIMIT_MAX = 500;
 export const SAVESPHERE_AI_LEDGER_RETENTION_MONTHS = 24;
 export const SAVESPHERE_AI_DISCLOSURE_RETENTION_ROWS = 5000;
 
+/** 1,000 USD per million tokens, in micro-USD: the ceiling of a price estimate. */
+export const SAVESPHERE_AI_PRICE_MAX_MICRO_USD = 1_000_000_000;
+
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
 const ProviderId = Type.String({ pattern: '^[a-z0-9][a-z0-9_-]{0,47}$' });
 const ModelId = Type.String({ minLength: 1, maxLength: 128 });
@@ -66,6 +72,19 @@ const Task = strEnum(SAVESPHERE_AI_TASKS);
 
 export const SaveSphereAiProviderParams = Type.Object({ id: ProviderId }, { additionalProperties: false });
 export type SaveSphereAiProviderParams = Static<typeof SaveSphereAiProviderParams>;
+
+/** The owner's estimate for one model: integer micro-USD per one million tokens (the broker's cap estimate and the ledger use it; it is an estimate to match the owner's plan, never read from a provider). */
+export const SaveSphereAiModelPrice = Type.Object(
+  {
+    inputMicroUsdPerMTok: Type.Integer({ minimum: 0, maximum: SAVESPHERE_AI_PRICE_MAX_MICRO_USD }),
+    outputMicroUsdPerMTok: Type.Integer({ minimum: 0, maximum: SAVESPHERE_AI_PRICE_MAX_MICRO_USD }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereAiModelPrice = Static<typeof SaveSphereAiModelPrice>;
+/** Model id to the owner's price estimate. Only models the provider lists can have one. */
+export const SaveSphereAiModelPrices = Type.Record(ModelId, SaveSphereAiModelPrice, { maxProperties: SAVESPHERE_AI_MODELS_MAX });
+export type SaveSphereAiModelPrices = Static<typeof SaveSphereAiModelPrices>;
 
 /** One configured provider. `egress` follows the kind (a local endpoint is `local`, Anthropic `cloud`); `keyPresent` is presence only; `adapterReady` says whether this Hub build has an adapter for it. */
 export const SaveSphereAiProvider = Type.Object(
@@ -75,6 +94,8 @@ export const SaveSphereAiProvider = Type.Object(
     label: Type.String({ minLength: 1, maxLength: 80 }),
     baseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
     models: Type.Array(ModelId, { maxItems: SAVESPHERE_AI_MODELS_MAX, uniqueItems: true }),
+    /** The prices a cloud provider's models are ESTIMATED at, by model id (Milestone 1033): the owner's edit, else the shipped catalog price of a known model; a model with neither has none and a cloud call with it is refused. Absent for a local provider (no cost). */
+    prices: Type.Optional(SaveSphereAiModelPrices),
     /** The named host the owner confirmed for a base URL outside the private range (a local provider only). */
     confirmedHost: Type.Optional(Type.String({ minLength: 1, maxLength: 253 })),
     egress: strEnum(SAVESPHERE_AI_EGRESS),
@@ -174,6 +195,13 @@ export const SaveSphereAiSettingsUpdate = Type.Object(
 );
 export type SaveSphereAiSettingsUpdate = Static<typeof SaveSphereAiSettingsUpdate>;
 
+/** Replaces a provider's model list and price estimates (Milestone 1033). `prices` names only listed models; omitting it keeps the stored estimates of the models that stay. */
+export const SaveSphereAiProviderModelsUpdate = Type.Object(
+  { models: Type.Array(ModelId, { minItems: 1, maxItems: SAVESPHERE_AI_MODELS_MAX, uniqueItems: true }), prices: Type.Optional(SaveSphereAiModelPrices) },
+  { additionalProperties: false },
+);
+export type SaveSphereAiProviderModelsUpdate = Static<typeof SaveSphereAiProviderModelsUpdate>;
+
 /** The one request that carries a key. It is write-only: no response, audit row, log or error ever holds it. */
 export const SaveSphereAiKeyRequest = Type.Object({ key: Type.String({ minLength: 8, maxLength: 512 }) }, { additionalProperties: false });
 export type SaveSphereAiKeyRequest = Static<typeof SaveSphereAiKeyRequest>;
@@ -226,6 +254,11 @@ export const SaveSphereAiUsageResponse = Type.Object(
     spentMicroUsd: Type.Integer({ minimum: 0 }),
     remainingMicroUsd: Type.Integer({ minimum: 0 }),
     groups: Type.Array(SaveSphereAiUsageGroup, { maxItems: 100 }),
+    /**
+     * The month's disclosure records by outcome (Milestone 1033, additive): `ok`, `failed` or a refusal as `refused:<code>`, with the number of calls. Counts and closed names only. Optional on the type so a client built
+     * before it still parses; the Hub always sends it.
+     */
+    disclosures: Type.Optional(Type.Array(Type.Object({ outcome: Type.String({ minLength: 1, maxLength: 64 }), calls: Type.Integer({ minimum: 0 }) }, { additionalProperties: false }), { maxItems: 50 })),
   },
   { additionalProperties: false },
 );

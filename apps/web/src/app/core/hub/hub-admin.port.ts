@@ -10,7 +10,8 @@ import type {
   SaveSphereAiProcessingStatus, SaveSphereAiPauseResponse, SaveSphereAiCancelResponse, SaveSphereAiJobKind, SaveSphereItemDerivedResponse,
   SaveSphereTranscriptionStatus, SaveSphereTranscriptionModelName, SaveSphereTranscribeResponse, SaveSphereItemTranscripts,
   SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudResponse, SaveSphereAiUsageResponse,
-  SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
+  SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereAiProviderCreate, SaveSphereAiProviderAddResponse, SaveSphereAiProviderRemoveResponse, SaveSphereAiProvider, SaveSphereAiProviderModelsUpdate,
+  SaveSphereAiKeyResponse, SaveSphereAiCapResponse, SaveSphereAiLedgerResponse, SaveSphereAiDisclosureResponse, SaveSphereEmbeddingModelStatus, SaveSphereEmbeddingsStatus, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
   SaveSphereUndoProposalResponse, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
@@ -269,6 +270,23 @@ export interface HubAdminPort {
    */
   getAiSettings?(): Promise<SaveSphereAiSettings>;
   updateAiSettings?(update: SaveSphereAiSettingsUpdate): Promise<SaveSphereAiSettings>;
+  /**
+   * The AI settings area (32-SS5, Milestone 1033), Hub-served web build only, owner-session calls. `addAiProvider` answers the provider or, for a local base URL outside the private range, the
+   * `confirmation-required` preview (the same request again with `confirmToken` adds it); `removeAiProvider`, `setAiProviderModels` (model list and the owner's price estimates), `setAiKey`, `clearAiKey` and `setAiCap`
+   * need step-up (the adapter asks for the password and retries). A KEY is write-only: `setAiKey` answers presence only and nothing returns a key. `getAiLedger` is counts, ids and micro-USD only (no content columns exist);
+   * `getAiDisclosure` is the one-source disclosure text per task. `getEmbeddingsStatus`, `getEmbeddingModel` and `installEmbeddingModel` (step-up) are the local embedding model's state and opt-in install.
+   */
+  addAiProvider?(body: SaveSphereAiProviderCreate): Promise<SaveSphereAiProviderAddResponse>;
+  removeAiProvider?(providerId: string): Promise<SaveSphereAiProviderRemoveResponse>;
+  setAiProviderModels?(providerId: string, body: SaveSphereAiProviderModelsUpdate): Promise<SaveSphereAiProvider>;
+  setAiKey?(providerId: string, key: string): Promise<SaveSphereAiKeyResponse>;
+  clearAiKey?(providerId: string): Promise<SaveSphereAiKeyResponse>;
+  setAiCap?(monthlyCapMicroUsd: number): Promise<SaveSphereAiCapResponse>;
+  getAiLedger?(query?: { month?: string; limit?: number }): Promise<SaveSphereAiLedgerResponse>;
+  getAiDisclosure?(): Promise<SaveSphereAiDisclosureResponse>;
+  getEmbeddingsStatus?(): Promise<SaveSphereEmbeddingsStatus>;
+  getEmbeddingModel?(): Promise<SaveSphereEmbeddingModelStatus>;
+  installEmbeddingModel?(): Promise<SaveSphereEmbeddingModelStatus>;
   /**
    * Confidence-gated organization (32-SS5, Milestone 1032, PD-257), Hub-served web build only, owner-session calls, no step-up. `getItemProposal` reads the item's open suggestions (`proposal: null` when none);
    * `acceptProposal`, `rejectProposal` and `undoProposal` decide them (nothing is ever applied without one of these calls); `setItemPins` pins fields so the AI never changes them; `organizeItem` only queues a fresh
