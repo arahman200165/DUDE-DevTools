@@ -142,6 +142,7 @@ describe('gating: a cloud task cannot be enabled without the acknowledgement', (
     expect(canEnableTask('embeddings', s('embeddings', 'claude'), processing(), new Set()).ok).toBe(false);
     expect(canEnableTask('organization', s('organization', 'gone'), processing(), new Set()).ok).toBe(false);
     expect(canEnableTask('resurface-rank', s('resurface-rank', 'ollama'), processing({ 'ai.resurface-rank': null }), new Set()).ok).toBe(false);
+    expect(canEnableTask('resurface-rank', s('resurface-rank'), processing(), new Set())).toMatchObject({ ok: true, needsAck: false }); // a Hub service over stored vectors: no provider needed (Milestone 1038)
     expect(canEnableTask('copilot', s('copilot', 'ollama'), processing(), new Set()).ok).toBe(true);
     expect(canEnableTask('copilot', s('copilot', 'claude'), processing(), new Set())).toMatchObject({ ok: false, needsAck: true });
     expect(canEnableTask('copilot', s('copilot'), processing(), new Set())).toMatchObject({ ok: false, reason: 'Choose a provider first.' });

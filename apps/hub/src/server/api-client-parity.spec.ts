@@ -216,6 +216,12 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereGetSummary: ['t', { kind: 'notebook', id: ID }],
   saveSphereDeleteSummary: ['t', ID],
   saveSphereItemRelated: ['t', ID],
+  // 32-SS5 (Milestone 1038): resurfacing (the list, its settings, and dismiss, snooze or never on an item with its undo).
+  saveSphereResurface: ['t', { mode: 'review' }],
+  saveSphereResurfaceSettings: ['t'],
+  saveSphereUpdateResurfaceSettings: ['t', { staleDays: 60 }],
+  saveSphereItemResurface: ['t', ID, { action: 'dismiss' }],
+  saveSphereClearItemResurface: ['t', ID],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

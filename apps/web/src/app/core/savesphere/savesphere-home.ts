@@ -70,9 +70,6 @@ export const HOME_EMPTY_MESSAGES: Readonly<Record<SaveSphereHomeSectionId, strin
 
 export const HOME_UNAVAILABLE_MESSAGE = 'SaveSphere is available on the web page your Hub serves.';
 
-/** Honest placeholder for the one panel whose data does not exist until 32-SS5 Track D (PD-160, PD-259): it says so and shows nothing invented. */
-export const RESURFACED_PLACEHOLDER = 'Resurfaced notes arrive in a later SaveSphere release. Nothing is resurfaced yet.';
-
 /** Where a panel's "View all" goes: the library on the matching slice (the default slice shows the Needs review list on top). */
 export const HOME_VIEW_ALL: Readonly<Record<SaveSphereHomeSectionId, { readonly label: string; readonly filters: Partial<SaveSphereFilters> }>> = {
   recent: { label: 'Open library', filters: {} },

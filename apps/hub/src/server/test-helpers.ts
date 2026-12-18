@@ -90,6 +90,7 @@ export interface TestHubOptions {
   saveSphereOrganize?: CreateHubServerOptions['saveSphereOrganize'];
   saveSphereCopilot?: CreateHubServerOptions['saveSphereCopilot'];
   saveSphereSummaries?: CreateHubServerOptions['saveSphereSummaries'];
+  saveSphereResurface?: CreateHubServerOptions['saveSphereResurface'];
   saveSphereHybrid?: CreateHubServerOptions['saveSphereHybrid'];
   /** The SaveSphere verified import service (Milestone 886); absent means the import routes answer 409. */
   saveSphereImport?: CreateHubServerOptions['saveSphereImport'];

@@ -318,8 +318,8 @@ export function createAiSettingsService(deps: AiSettingsServiceDeps): AiSettings
             if (provider === undefined) throw new SaveSphereError('not-found', 'That AI provider does not exist.');
             if (entry.model !== undefined && !provider.models.includes(entry.model)) throw invalid('The provider does not list that model.');
           }
-          // Embeddings and transcription may be on with NO provider: they are the Hub's own local model and whisper.cpp program (Milestones 1028 and 1030), which make no provider call; every other task needs one.
-          if (entry.enabled && entry.providerId === undefined && task !== 'embeddings' && task !== 'transcription') throw invalid('Choose a provider before turning a task on.');
+          // Embeddings, transcription and the resurfacing re-rank may be on with NO provider: they are the Hub's own local model, whisper.cpp program and stored vectors (Milestones 1028, 1030 and 1038), which make no provider call; every other task needs one.
+          if (entry.enabled && entry.providerId === undefined && task !== 'embeddings' && task !== 'transcription' && task !== 'resurface-rank') throw invalid('Choose a provider before turning a task on.');
           if (entry.enabled !== before.enabled) {
             const provider = next.providers.find((p) => p.id === entry.providerId);
             events.push({ event: entry.enabled ? 'savesphere.ai-task-enabled' : 'savesphere.ai-task-disabled', task, providerId: entry.providerId ?? before.providerId ?? 'none', egress: provider === undefined ? 'local' : egressOfKind(provider.kind) });

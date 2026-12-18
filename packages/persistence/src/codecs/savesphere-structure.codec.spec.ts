@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, itemPinsCodec, viewCodec } from './index.js';
+import { ENTITY_CODECS, SAVESPHERE_STRUCTURE_CODECS, isKnownEntityType, itemPropertyCodec, itemTypeCodec, propertyDefCodec, savedSearchCodec, taskCompletionCodec, reminderCodec, cardReviewCodec, cardStateCodec, itemPinsCodec, itemResurfaceCodec, viewCodec } from './index.js';
 
 const T = '2026-12-13T00:00:00.000Z';
 const ITEM = '01890000-0000-7000-8000-000000000001';
@@ -15,7 +15,7 @@ describe('SaveSphere structure codecs (Milestone 1006)', () => {
       expect(isKnownEntityType(codec.entityType)).toBe(false);
       expect(Object.values(ENTITY_CODECS)).not.toContain(codec);
     }
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-card-review', 'savesphere-card-state', 'savesphere-item-pins', 'savesphere-item-property', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS).sort()).toEqual(['savesphere-card-review', 'savesphere-card-state', 'savesphere-item-pins', 'savesphere-item-property', 'savesphere-item-resurface', 'savesphere-item-type', 'savesphere-property-def', 'savesphere-reminder', 'savesphere-saved-search', 'savesphere-task-completion', 'savesphere-view']);
   });
 
   it('round-trips an owner type and a built-in type, and refuses a built-in that breaks its rules', () => {
@@ -139,5 +139,15 @@ describe('item pins codec (Milestone 1032, PD-257)', () => {
 
   it('refuses garbage without throwing', () => {
     for (const raw of [null, undefined, 3, 'x', [], {}, { itemId: '' }, { itemId: 7 }]) expect(itemPinsCodec.decode(raw, undefined)).toBeNull();
+  });
+  it('item resurface: round-trips, drops unknown keys and malformed instants, never throws', () => {
+    const entity = { itemId: ITEM, dismissedAt: '2026-12-01T10:00:00.000Z', snoozedUntil: '2026-12-20T10:00:00.000Z', never: true as const };
+    expect(trip(itemResurfaceCodec, entity)).toEqual(entity);
+    expect(itemResurfaceCodec.idOf(entity)).toBe(ITEM);
+    expect(itemResurfaceCodec.decode({ itemId: ITEM }, undefined)).toEqual({ itemId: ITEM });
+    expect(itemResurfaceCodec.decode({ itemId: ITEM, dismissedAt: 'yesterday', snoozedUntil: 5, never: 'true', admin: true }, undefined)).toEqual({ itemId: ITEM });
+    expect(itemResurfaceCodec.decode({ itemId: ITEM, resurface: { never: true, snoozedUntil: '2026-12-20T10:00:00Z' } }, undefined)).toEqual({ itemId: ITEM, snoozedUntil: '2026-12-20T10:00:00.000Z', never: true });
+    expect(itemResurfaceCodec.decode(JSON.parse('{"itemId":"' + ITEM + '","resurface":{"__proto__":{"never":true}}}'), undefined)).toEqual({ itemId: ITEM });
+    for (const raw of [null, undefined, 3, 'x', [], {}, { itemId: '' }, { itemId: 7 }]) expect(itemResurfaceCodec.decode(raw, undefined)).toBeNull();
   });
 });

@@ -501,6 +501,51 @@ export const itemPinsCodec: EntityCodec<ItemPinsEntity> = {
   encode: (entity) => ({ itemId: entity.itemId, pins: Object.fromEntries(ITEM_PIN_FIELDS.filter((field) => entity.pins.includes(field)).map((field) => [field, true])) }),
 };
 
+/**
+ * The resurfacing choice of one item (32-SS5, Milestone 1038, PD-259): the owner dismissed it, snoozed it until an instant, or marked it never-resurface. On the Hub it is the `items.resurface` column (migration 0038) and
+ * travels on the item entity (`resurface`, optional and omitted when empty) in the metadata change feed, so a replica that does not know the field ignores it (an absent key decodes as no choice, an unknown key is dropped,
+ * a malformed instant is dropped: no storage migration is needed). Merged without a clock (`resurfaceMerge` in `@dude-devtools/savesphere`: the later dismissal, the later snooze, `never` if either side set it).
+ */
+export interface ItemResurfaceEntity {
+  /** The item the choice belongs to. */
+  readonly itemId: string;
+  readonly dismissedAt?: string;
+  readonly snoozedUntil?: string;
+  readonly never?: true;
+}
+
+const RESURFACE_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const resurfaceInstant = (value: unknown): string | undefined => {
+  if (typeof value !== 'string' || value.length > 30 || !RESURFACE_INSTANT_RE.test(value)) return undefined;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+};
+
+export const itemResurfaceCodec: EntityCodec<ItemResurfaceEntity> = {
+  entityType: 'savesphere-item-resurface',
+  schemaVersion: 1,
+  scope: 'environment',
+  sensitivity: 'sensitive',
+  journaled: false,
+  idOf: (entity) => entity.itemId,
+  decode(raw) {
+    if (!isRecord(raw) || !isId(raw['itemId'])) return null;
+    // Accept the wire shape (the item entity's `resurface` object nested under the item id's record) and the flat shape; anything unknown or malformed is dropped, never an error.
+    const source = isRecord(raw['resurface']) ? raw['resurface'] : raw;
+    const own = (key: string): boolean => Object.prototype.hasOwnProperty.call(source, key);
+    const dismissedAt = own('dismissedAt') ? resurfaceInstant(source['dismissedAt']) : undefined;
+    const snoozedUntil = own('snoozedUntil') ? resurfaceInstant(source['snoozedUntil']) : undefined;
+    return {
+      itemId: raw['itemId'],
+      ...(dismissedAt === undefined ? {} : { dismissedAt }),
+      ...(snoozedUntil === undefined ? {} : { snoozedUntil }),
+      ...(own('never') && source['never'] === true ? { never: true as const } : {}),
+    };
+  },
+  /** The wire shape: the item id and the optional keys, flat. */
+  encode: (entity) => ({ itemId: entity.itemId, ...(entity.dismissedAt === undefined ? {} : { dismissedAt: entity.dismissedAt }), ...(entity.snoozedUntil === undefined ? {} : { snoozedUntil: entity.snoozedUntil }), ...(entity.never === true ? { never: true } : {}) }),
+};
+
 /** Every structure codec by entity type. Deliberately NOT merged into `ENTITY_CODECS` (see the file comment). */
 export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<any>>> = {
   [itemTypeCodec.entityType]: itemTypeCodec,
@@ -513,4 +558,5 @@ export const SAVESPHERE_STRUCTURE_CODECS: Readonly<Record<string, EntityCodec<an
   [cardReviewCodec.entityType]: cardReviewCodec,
   [cardStateCodec.entityType]: cardStateCodec,
   [itemPinsCodec.entityType]: itemPinsCodec,
+  [itemResurfaceCodec.entityType]: itemResurfaceCodec,
 };

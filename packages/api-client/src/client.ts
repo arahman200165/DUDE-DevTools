@@ -81,9 +81,10 @@ import {
   SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
   HUB_SAVESPHERE_SUMMARIES_PATH, HUB_SAVESPHERE_SUMMARIES_PREVIEW_PATH, saveSphereSummaryPath, saveSphereItemRelatedPath, SaveSphereSummarizeResponse, SaveSphereSummaryPreviewResponse, SaveSphereSummaryGetResponse,
   SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
+  HUB_SAVESPHERE_RESURFACE_PATH, HUB_SAVESPHERE_RESURFACE_SETTINGS_PATH, saveSphereItemResurfacePath, SaveSphereResurfaceResponse, SaveSphereResurfaceSettings, SaveSphereResurfaceActionResponse,
 } from '@dude-devtools/contracts/hub';
 import type {
-  SaveSphereCopilotAskRequest, SaveSphereCopilotPreviewRequest, SaveSphereSummaryTarget,
+  SaveSphereCopilotAskRequest, SaveSphereCopilotPreviewRequest, SaveSphereSummaryTarget, SaveSphereResurfaceSettingsUpdate, SaveSphereResurfaceActionRequest, SaveSphereResurfaceQuery,
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
   SaveSphereReplicaBudgetRequest, SaveSphereReplicaOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
@@ -712,6 +713,16 @@ export interface HubClient {
   saveSphereGetSummary(auth: Bearer, target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryGetResponse>;
   saveSphereDeleteSummary(auth: Bearer, summaryId: string): Promise<SaveSphereSummaryDeleteResponse>;
   saveSphereItemRelated(auth: Bearer, itemId: string): Promise<SaveSphereRelatedResponse>;
+  /**
+   * Resurfacing (32-SS5, Milestone 1038, PD-259; owner only, `no-store`). `saveSphereResurface` is the deterministic rule engine's list over the Hub's data (`mode: 'review'` lifts the daily caps), optionally re-ordered by
+   * vector similarity when `ai.resurface-rank` is on (it never adds or removes an item); `saveSphereResurfaceSettings` and its update read and change the rule toggles, caps and stale days (audited `savesphere.settings-changed`,
+   * names only); `saveSphereItemResurface` records dismiss, snooze (`until`) or never-resurface as a field on the item and `saveSphereClearItemResurface` undoes it (both audited `savesphere.resurface-updated`, the action only).
+   */
+  saveSphereResurface(auth: Bearer, query?: SaveSphereResurfaceQuery): Promise<SaveSphereResurfaceResponse>;
+  saveSphereResurfaceSettings(auth: Bearer): Promise<SaveSphereResurfaceSettings>;
+  saveSphereUpdateResurfaceSettings(auth: Bearer, body: SaveSphereResurfaceSettingsUpdate): Promise<SaveSphereResurfaceSettings>;
+  saveSphereItemResurface(auth: Bearer, itemId: string, body: SaveSphereResurfaceActionRequest): Promise<SaveSphereResurfaceActionResponse>;
+  saveSphereClearItemResurface(auth: Bearer, itemId: string): Promise<SaveSphereResurfaceActionResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1279,6 +1290,11 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereGetSummary: (auth, target) => call(SaveSphereSummaryGetResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SUMMARIES_PATH}${queryOf({ targetKind: target.kind, targetId: target.id })}` }, auth),
     saveSphereDeleteSummary: (auth, summaryId) => call(SaveSphereSummaryDeleteResponse, { method: 'DELETE', path: saveSphereSummaryPath(summaryId) }, auth),
     saveSphereItemRelated: (auth, itemId) => call(SaveSphereRelatedResponse, { method: 'GET', path: saveSphereItemRelatedPath(itemId) }, auth),
+    saveSphereResurface: (auth, query) => call(SaveSphereResurfaceResponse, { method: 'GET', path: `${HUB_SAVESPHERE_RESURFACE_PATH}${queryOf({ mode: query?.mode })}` }, auth),
+    saveSphereResurfaceSettings: (auth) => call(SaveSphereResurfaceSettings, { method: 'GET', path: HUB_SAVESPHERE_RESURFACE_SETTINGS_PATH }, auth),
+    saveSphereUpdateResurfaceSettings: (auth, body) => call(SaveSphereResurfaceSettings, { method: 'PUT', path: HUB_SAVESPHERE_RESURFACE_SETTINGS_PATH, body }, auth),
+    saveSphereItemResurface: (auth, itemId, body) => call(SaveSphereResurfaceActionResponse, { method: 'POST', path: saveSphereItemResurfacePath(itemId), body }, auth),
+    saveSphereClearItemResurface: (auth, itemId) => call(SaveSphereResurfaceActionResponse, { method: 'DELETE', path: saveSphereItemResurfacePath(itemId) }, auth),
     saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
     saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
     saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),

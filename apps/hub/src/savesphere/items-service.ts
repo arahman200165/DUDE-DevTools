@@ -1,11 +1,12 @@
-import { enterInbox, isInboxReason, isItemId, isItemType, isItemTypeId, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType, parsePins, pinsEqual, pinsMerge } from '@dude-devtools/savesphere';
-import type { InboxReason, InboxState, ItemMeta, ItemRecord, ItemType, PinField, Pins } from '@dude-devtools/savesphere';
+import { enterInbox, isInboxReason, isItemId, isItemType, isItemTypeId, isValidTitle, isVaultItemType, leaveInbox, mergeItemMeta, NOT_IN_INBOX, isNoteLikeItemType, parsePins, pinsEqual, pinsMerge, parseResurface, resurfaceEqual } from '@dude-devtools/savesphere';
+import type { InboxReason, InboxState, ItemMeta, ItemRecord, ItemType, PinField, Pins, ResurfaceAttr } from '@dude-devtools/savesphere';
 import { appendFeed } from './change-feed.js';
 import { announceBuiltinProperties } from './structure/builtin-seed.js';
 import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, deviceIdOf, encodeCursor, iso } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import { relinkUnresolved, insertSystemLink } from './links-service.js';
 import { isAiActor, markOwnerEdited, parsePinsText, pinsOnManualChange, pinsText } from './item-pins.js';
+import { parseResurfaceText } from './resurface/resurface-attr.js';
 import {
   bumpItem, isEmptyDiff, leaveInboxRow, loadCollectionIds, loadTagNames, memberDiff, tagDiff, writeMemberChanges, writeTagChanges,
 } from './memberships.js';
@@ -165,9 +166,10 @@ interface ItemRow {
   type_id: string | null;
   pins: string;
   owner_edited: number;
+  resurface: string;
 }
 
-const COLUMNS = 'i.id, i.type, i.title, i.pinned, i.archived, i.needs_review, i.purge_eligible, i.deleted_edit, i.trashed_at, i.revision, i.created_at, i.updated_at, i.created_by_device, i.conflict_of, i.inbox_at, i.inbox_reason, i.snoozed_until, i.type_id, i.pins, i.owner_edited';
+const COLUMNS = 'i.id, i.type, i.title, i.pinned, i.archived, i.needs_review, i.purge_eligible, i.deleted_edit, i.trashed_at, i.revision, i.created_at, i.updated_at, i.created_by_device, i.conflict_of, i.inbox_at, i.inbox_reason, i.snoozed_until, i.type_id, i.pins, i.owner_edited, i.resurface';
 
 export interface ItemsService {
   /** Creates a note or a file (`vault-type` for a vault type, `invalid` for anything else). Resolves wikilinks that were waiting for this title. */
@@ -198,6 +200,11 @@ export interface ItemsService {
    * is not a content edit) and no audit row of its own: the caller audits. `changed` is false, and nothing is written, when every pin was already set. A vault or unknown item is `not-found`.
    */
   setPins(id: string, pins: Pins, actor: SaveSphereActor): { changed: boolean; item: ItemView };
+  /**
+   * Replaces (or, with `null`, clears) the owner's resurfacing choice of an item (Milestone 1038, PD-259). One revision and one feed row (the optional `resurface` attribute rides the item entity), no `updated_at` move
+   * (it is not a content edit) and no audit row of its own: the caller audits. `changed` is false, and nothing is written, when the value is the same. A vault or unknown item is `not-found`.
+   */
+  setResurface(id: string, attr: ResurfaceAttr | null, actor: SaveSphereActor): { changed: boolean; item: ItemView };
   get(id: string): ItemView | undefined;
   /** Several items in the order of `ids` (an unknown id is skipped): one query for the rows, one for their tags and one for their collections. */
   getMany(ids: readonly string[]): ItemView[];
@@ -353,6 +360,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       snoozedUntil: row.snoozed_until,
       ...(row.type_id === null ? {} : { typeId: row.type_id }),
       ...(row.pins === '{}' ? {} : nonEmptyPins(row.pins)),
+      ...nonEmptyResurface(row.resurface),
       ...(awaiting.has(row.id) ? { awaitingTextRecognition: true } : {}),
       ...(reasons.has(row.id) ? { awaitingReason: reasons.get(row.id)! } : {}),
       ...(lowConfidence.has(row.id) ? { lowConfidenceRecognition: true } : {}),
@@ -367,6 +375,12 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
     return Object.keys(pins).length === 0 ? {} : { pins };
   };
 
+  const nonEmptyResurface = (text: string): { resurface?: ResurfaceAttr } => {
+    if (text === '{}') return {};
+    const attr = parseResurfaceText(text);
+    return Object.keys(attr).length === 0 ? {} : { resurface: attr };
+  };
+
   function metaOf(row: ItemRow): ItemMeta {
     return {
       type: row.type as ItemType,
@@ -378,6 +392,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       collectionIds: loadCollectionIds(ctx, row.id),
       tags: loadTagNames(ctx, row.id),
       ...nonEmptyPins(row.pins),
+      ...nonEmptyResurface(row.resurface),
     };
   }
 
@@ -696,6 +711,19 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         const at = ctx.now();
         const revision = row.revision + 1;
         db.prepare('UPDATE items SET pins = ?, revision = ? WHERE id = ?').run(pinsText(next), revision, id);
+        appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
+        return { changed: true, item: viewOf(id) };
+      });
+    },
+
+    setResurface(id, attr, actor) {
+      const wanted = parseResurface(attr);
+      return commit(ctx, () => {
+        const row = requireRow(id);
+        if (resurfaceEqual(parseResurfaceText(row.resurface), wanted)) return { changed: false, item: viewOf(id) };
+        const at = ctx.now();
+        const revision = row.revision + 1;
+        db.prepare('UPDATE items SET resurface = ?, revision = ? WHERE id = ?').run(JSON.stringify(wanted), revision, id);
         appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
         return { changed: true, item: viewOf(id) };
       });

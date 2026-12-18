@@ -1,6 +1,7 @@
 import { COLLECTIONS_PER_ITEM_MAX, COLLECTION_NAME_MAX_LENGTH, LINK_LABEL_MAX_LENGTH, TAGS_PER_ITEM_MAX, TAG_NAME_MAX_LENGTH, TITLE_MAX_LENGTH } from './limits.js';
 import { isBlockId, isCollectionId } from './ids.js';
 import type { Pins } from './organize/pins.js';
+import type { ResurfaceAttr } from './resurface/model.js';
 
 /**
  * PD-156, amended by PD-182 (32-SS3) and PD-243 (32-SS5, Milestone 1006): the closed item BASE KIND set (`canvas` joined at 32-SS4, PD-218; `task`, `journal`, `flashcard`, `person` and `event` at 32-SS5, PD-243). The type is
@@ -88,6 +89,11 @@ export interface ItemRecord {
    * items. Merged as a set union (`pinsMerge`), never by last writer.
    */
   pins?: Pins;
+  /**
+   * The owner's resurfacing choice (32-SS5, Milestone 1038, PD-259): dismissed, snoozed until, or never resurface. Optional and omitted when empty, so an older replica or client that does not know it still builds its
+   * own items. Merged without a clock (`resurfaceMerge`: later dismissal, later snooze, never wins).
+   */
+  resurface?: ResurfaceAttr;
 }
 
 export interface CollectionRecord {
@@ -140,7 +146,7 @@ export interface DerivedLink {
 }
 
 /** The metadata fields the merge and the metadata revision history cover. */
-export type ItemMeta = Pick<ItemRecord, 'type' | 'title' | 'pinned' | 'archived' | 'needsReview' | 'trashedAt' | 'collectionIds' | 'tags' | 'pins'>;
+export type ItemMeta = Pick<ItemRecord, 'type' | 'title' | 'pinned' | 'archived' | 'needsReview' | 'trashedAt' | 'collectionIds' | 'tags' | 'pins' | 'resurface'>;
 
 /** Tag identity is case-insensitive: trim, NFC, lowercase, collapse whitespace, drop one leading `#`. Null when nothing is left or the name is unusable. */
 export function normalizeTagName(input: string): string | null {

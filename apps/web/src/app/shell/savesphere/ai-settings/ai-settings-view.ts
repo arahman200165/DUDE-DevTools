@@ -97,7 +97,7 @@ export const TASK_NEEDS: Readonly<Record<SaveSphereAiTask, readonly ProviderSlot
   'cloud-recognition': ['vision', 'handwriting'],
   transcription: ['transcription'],
   embeddings: ['embeddings'],
-  'resurface-rank': ['chat'],
+  'resurface-rank': ['embeddings'],
 };
 
 /** The slots a provider KIND implements in this build: the local adapter does chat, embeddings and vision; Anthropic does chat, vision and handwriting (PD-253). No adapter implements `transcription` (it runs on the Hub). */
@@ -107,7 +107,7 @@ export const KIND_SLOTS: Readonly<Record<SaveSphereAiProvider['kind'], readonly 
 };
 
 /** Tasks that run on the Hub itself with no provider: embeddings (the local model) and transcription (whisper.cpp). A provider is optional for them. */
-export const LOCAL_ENGINE_TASKS: readonly SaveSphereAiTask[] = ['embeddings', 'transcription'];
+export const LOCAL_ENGINE_TASKS: readonly SaveSphereAiTask[] = ['embeddings', 'transcription', 'resurface-rank'];
 
 export interface Eligibility {
   eligible: boolean;
@@ -146,7 +146,7 @@ const TASK_KIND: Readonly<Partial<Record<SaveSphereAiTask, string>>> = {
 };
 
 /**
- * A task with no processor yet (`resurface-rank` reports `processor: null`) is "later release" and cannot be switched on; the Copilot is a Hub service and is always available to switch on (Milestone 1035). When the
+ * A task with no processor yet (none does now: `resurface-rank` is a Hub service over stored vectors since Milestone 1038) is "later release" and cannot be switched on; the Copilot is a Hub service and is always available to switch on (Milestone 1035). When the
  * processing status is not known no task is marked.
  */
 export function hasProcessor(task: SaveSphereAiTask, processing: SaveSphereAiProcessingStatus | null): boolean {

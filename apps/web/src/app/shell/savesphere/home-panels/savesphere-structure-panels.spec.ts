@@ -49,9 +49,13 @@ describe('the structure Home panels are contributed through their own manifests 
     }
   });
 
-  it('keeps the Resurfaced placeholder as it was', () => {
+  it('the Resurfaced panel is real (Milestone 1038): gated on the structure screens like its neighbours and no longer a placeholder', () => {
     const panel = PANEL_DEFINITIONS.find((candidate) => candidate.id === 'savesphere-resurfaced');
-    expect(panel?.description).toBe('Notes SaveSphere brings back to you (arrives in a later release).');
+    expect(panel?.description).not.toMatch(/later release/);
+    setup({ capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true, structure: true } });
+    expect(TestBed.runInInjectionContext(() => panel!.showWhen!())).toBe(true);
+    setup({ capabilities: { history: true, purge: true, markReviewed: true, vault: true, inbox: true } });
+    expect(TestBed.runInInjectionContext(() => panel!.showWhen!())).toBe(false);
   });
 });
 

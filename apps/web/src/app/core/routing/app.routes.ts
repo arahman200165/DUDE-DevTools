@@ -103,6 +103,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereRemindersPage', () => import('../../shell/savesphere/reminders/savesphere-reminders-page/savesphere-reminders-page').then((m) => m.SaveSphereRemindersPage)),
       },
+      // The Review list of resurfaced items (32-SS5, Milestone 1038, PD-160, PD-259): lazy, Hub web and a desktop with a replica; declared before `savesphere/:itemId`. (`savesphere/review` is the flashcard review.)
+      {
+        path: 'savesphere/resurfaced',
+        canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
+        loadComponent: withLoadFallback('SaveSphereResurfacedPage', () => import('../../shell/savesphere/resurface/savesphere-resurfaced-page').then((m) => m.SaveSphereResurfacedPage)),
+      },
       // The journal (32-SS5, Milestone 1017, PD-249): lazy, Hub web and a desktop with a replica; the bare route opens today's entry. Declared before `savesphere/:itemId`.
       {
         path: 'savesphere/journal',

@@ -27,7 +27,8 @@ export const TASK_SLOTS: Readonly<Record<AiTask, readonly AiSlot[]>> = {
   'cloud-recognition': ['vision', 'handwriting'],
   transcription: ['transcription'],
   embeddings: ['embeddings'],
-  'resurface-rank': ['chat'],
+  // The re-rank is an embedding similarity over vectors already stored (Milestone 1038, PD-259): it needs the embeddings capability, never a chat model, and it makes no provider call at all.
+  'resurface-rank': ['embeddings'],
 };
 
 /** `local` never leaves the host or LAN and has no spend cap; `cloud` sends content to a third party and is capped, flag-checked and disclosed. */

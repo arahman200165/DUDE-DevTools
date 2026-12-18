@@ -97,7 +97,7 @@ describe('running a job', () => {
   it('every stub fails closed with `engine-missing`, non-retryable', async () => {
     const f = start();
     const id = f.note(['text']);
-    for (const kind of ['ai.embed', 'ai.transcribe', 'ai.organize', 'ai.recognize-cloud', 'ai.resurface-rank'] as const) {
+    for (const kind of ['ai.embed', 'ai.transcribe', 'ai.organize', 'ai.recognize-cloud'] as const) {
       f.ai.settings.update({ tasks: { [AI_KIND_TASK[kind]]: { enabled: true, providerId: 'fake', model: 'fake-model' } } }, f.OWNER);
       const payload = { itemId: id, contentHash: contentHashOfItem(f.db, id), processor: f.pipeline.processors.identity(kind)!, attachmentId: 'a1', ...(kind === 'ai.recognize-cloud' ? { page: 0 } : {}) };
       const error = await errorOf(f.pipeline.runJob(kind, payload, 1, signal));
@@ -105,6 +105,13 @@ describe('running a job', () => {
       expect(error.message.startsWith('engine-missing:')).toBe(true);
     }
     expect(f.provider.calls).toHaveLength(0);
+  });
+
+  it('the resurface-rank kind is a service identity (Milestone 1038): a real processor name, never a stub, and no per-item targets for the backfill or a trigger to queue', () => {
+    const f = start();
+    const status = f.pipeline.status().kinds.find((k) => k.kind === 'ai.resurface-rank')!;
+    expect(status).toMatchObject({ processor: 'resurface.rank@1', engine: 'ready' });
+    expect(f.pipeline.processors.get('ai.resurface-rank')!.targets!(f.db, 'x')).toEqual([]);
   });
 
   it('records a summary with its provenance and a derived passage end to end through the fake provider', async () => {

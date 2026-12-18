@@ -5,7 +5,7 @@ import type { AiProcessor } from './processor-registry.js';
 
 /**
  * The processors the Hub ships with at Milestone 1027 (PD-254). `ai.summarize` is a thin, real call through the broker (the owner's chat provider; nothing leaves the Hub unless the owner chose a cloud provider and
- * the broker's guards allow it); every other kind is a fail-closed stub until its engine arrives (embed 1028, transcribe 1030, recognize-cloud 1031, organize 1032, resurface-rank later).
+ * the broker's guards allow it); every other kind is a fail-closed stub until its engine arrives (embed 1028, transcribe 1030, recognize-cloud 1031, organize 1032, resurface-rank is a service identity, Milestone 1038).
  */
 export const SUMMARIZE_PROCESSOR_NAME = 'summarize.chat';
 export const SUMMARIZE_PROCESSOR_VERSION = '1';
@@ -35,7 +35,23 @@ export function createSummarizeProcessor(): AiProcessor {
   };
 }
 
-/** One processor per kind: the real summarizer and a fail-closed stub for the rest. */
+export const RESURFACE_RANK_PROCESSOR_NAME = 'resurface.rank';
+export const RESURFACE_RANK_PROCESSOR_VERSION = '1';
+
+/**
+ * The `ai.resurface-rank` processor (Milestone 1038, PD-259): a real, non-stub processor identity for a task that is a Hub SERVICE, not a queue of per-item jobs. The re-rank runs when the owner asks for the resurfacing list
+ * (`savesphere/resurface/`), reading vectors that are already stored; it makes no provider call. Being non-stub is what lets the Processing status report it (`engine: ready`, `processor: resurface.rank@1`), and `targets`
+ * is empty so the backfill and the triggers never enqueue a job for it. An explicit enqueue would only skip.
+ */
+export function createResurfaceRankProcessor(): AiProcessor {
+  return {
+    kind: 'ai.resurface-rank', name: RESURFACE_RANK_PROCESSOR_NAME, version: RESURFACE_RANK_PROCESSOR_VERSION,
+    targets: () => [],
+    run: () => Promise.resolve({ outcome: 'skipped', reason: 'service-task' }),
+  };
+}
+
+/** One processor per kind: the real summarizer, the resurfacing re-rank service identity and a fail-closed stub for the rest. */
 export function defaultAiProcessors(): AiProcessor[] {
-  return AI_JOB_KINDS.map((kind) => (kind === 'ai.summarize' ? createSummarizeProcessor() : createStubProcessor(kind)));
+  return AI_JOB_KINDS.map((kind) => (kind === 'ai.summarize' ? createSummarizeProcessor() : kind === 'ai.resurface-rank' ? createResurfaceRankProcessor() : createStubProcessor(kind)));
 }

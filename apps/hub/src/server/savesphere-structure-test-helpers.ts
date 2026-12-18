@@ -24,6 +24,8 @@ import { createHubCopilot } from '../savesphere/copilot/index.js';
 import type { HubCopilot } from '../savesphere/copilot/index.js';
 import { createHubSummaries } from '../savesphere/summaries/index.js';
 import type { HubSummaries } from '../savesphere/summaries/index.js';
+import { createResurfaceService } from '../savesphere/resurface/index.js';
+import type { ResurfaceService } from '../savesphere/resurface/index.js';
 import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { JOB_KINDS } from '../queue/job-kinds.js';
 import { createJobQueue } from '../queue/job-queue.js';
@@ -52,6 +54,8 @@ export interface StructureHub {
   copilot: HubCopilot | undefined;
   /** Summaries and related items (`startStructureHub({ ai: true, summaries: true })`, Milestone 1037); undefined otherwise. */
   summaries: HubSummaries | undefined;
+  /** Resurfacing (Milestone 1038): always built; the re-rank sees the AI settings when `ai` is on and the vectors of `vectorStore` when given. */
+  resurface: ResurfaceService;
   /** The embeddings service over the given vector store (`startStructureHub({ ai: true, aiPipeline: true, vectorStore })`, Milestone 1028); undefined otherwise. */
   embeddings: EmbeddingsService | undefined;
   /** The local embedding engine over the given model assets (`startStructureHub({ ..., vectorStore, embedModel })`, Milestone 1028); undefined otherwise. */
@@ -111,14 +115,15 @@ export async function startStructureHub(options: { rateLimit?: NonNullable<Param
   const summaries = ai !== undefined && summariesOption !== undefined
     ? createHubSummaries({ ctx: ss.notes.ctx, ai, vectors: summariesOption.vectors ?? options.vectorStore, ...(summariesOption.delimiter === undefined ? {} : { delimiter: summariesOption.delimiter }) })
     : undefined;
-  h = await startAuthHub({ dataRoot: root, ...(summaries === undefined ? {} : { saveSphereSummaries: summaries }), ...(copilot === undefined ? {} : { saveSphereCopilot: { service: copilot.service } }), ...(organize === undefined ? {} : { saveSphereOrganize: { service: organize.service } }), ...(options.transcription === undefined ? {} : { saveSphereTranscription: { service: options.transcription } }), ...(options.cloudRecognition === undefined ? {} : { saveSphereCloudRecognition: { service: options.cloudRecognition } }), ...(hybridService === undefined ? {} : { saveSphereHybrid: { service: hybridService } }), ...(pipeline === undefined ? {} : { saveSphereAiPipeline: { pipeline, maintenance: false as const } }), ...(embeddings === undefined ? {} : { saveSphereEmbeddings: { service: embeddings, ...(embedEngine === undefined ? {} : { engine: embedEngine }) } }), ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
+  const resurface = createResurfaceService({ ctx: ss.notes.ctx, items: ss.notes.items, ...(ai === undefined ? {} : { ai }), ...(options.vectorStore === undefined ? {} : { vectors: options.vectorStore }) });
+  h = await startAuthHub({ dataRoot: root, saveSphereResurface: { service: resurface }, ...(summaries === undefined ? {} : { saveSphereSummaries: summaries }), ...(copilot === undefined ? {} : { saveSphereCopilot: { service: copilot.service } }), ...(organize === undefined ? {} : { saveSphereOrganize: { service: organize.service } }), ...(options.transcription === undefined ? {} : { saveSphereTranscription: { service: options.transcription } }), ...(options.cloudRecognition === undefined ? {} : { saveSphereCloudRecognition: { service: options.cloudRecognition } }), ...(hybridService === undefined ? {} : { saveSphereHybrid: { service: hybridService } }), ...(pipeline === undefined ? {} : { saveSphereAiPipeline: { pipeline, maintenance: false as const } }), ...(embeddings === undefined ? {} : { saveSphereEmbeddings: { service: embeddings, ...(embedEngine === undefined ? {} : { engine: embedEngine }) } }), ...(options.logLines === undefined ? {} : { logger: hubLoggerOptions({ write: (chunk: string) => { options.logLines!.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }) }), ...(ai === undefined ? {} : { saveSphereAi: { ai } }), saveSphereDocs: { store: ss.docs }, saveSphereNotes: { services: ss.notes, ...(options.blobs === undefined ? {} : { blobs: options.blobs }) }, ...(options.decksExportDir === undefined ? {} : { saveSphereDecksExport: { dir: options.decksExportDir } }), ...(options.rateLimit === undefined ? {} : { rateLimit: options.rateLimit }) });
   const owner = await h.signIn();
   const device = (await enrolled(h, owner)).token;
   const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device, body: { password: 'a very long password' } })).json.accessToken as string;
   const call = (method: string, path: string, body?: unknown, who: Signed = owner): Promise<ApiResult> =>
     h.call(method, path, { cookie: who.cookie, csrf: who.csrf, ...(body === undefined ? {} : { body }) });
   return {
-    h, owner, sdb, ss, ai, pipeline, organize, copilot, summaries, embeddings, embedEngine, keyStore, bearer, device, call,
+    h, owner, sdb, ss, ai, pipeline, organize, copilot, summaries, resurface, embeddings, embedEngine, keyStore, bearer, device, call,
     ok: async (method, path, body, status = 200, who) => {
       const res = await call(method, path, body, who);
       if (res.status !== status) throw new Error(`${method} ${path} -> ${res.status} (wanted ${status}): ${res.raw.body.slice(0, 400)}`);

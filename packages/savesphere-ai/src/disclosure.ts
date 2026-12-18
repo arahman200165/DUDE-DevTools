@@ -11,7 +11,7 @@ const CLOUD: Readonly<Record<AiTask, string>> = {
   'cloud-recognition': 'Sends page images and handwriting from the items you scan to the cloud provider you chose.',
   transcription: 'Sends the audio of recordings, in five-minute pieces, to the cloud provider you chose.',
   embeddings: 'Sends the text of every passage you write, in blocks of up to 8,000 characters, to the cloud provider you chose.',
-  'resurface-rank': 'Sends the titles and short excerpts of candidate items to the cloud provider you chose.',
+  'resurface-rank': 'Sends nothing to a cloud provider, whatever provider is chosen: it runs on this Hub over the vectors it already stores.',
 };
 
 const LOCAL: Readonly<Record<AiTask, string>> = {
@@ -21,7 +21,7 @@ const LOCAL: Readonly<Record<AiTask, string>> = {
   'cloud-recognition': 'Runs on your own endpoint. Nothing leaves your network; only counts (tokens and bytes) are written to the ledger.',
   transcription: 'Runs on your own endpoint. Nothing leaves your network; only counts (seconds and bytes) are written to the ledger.',
   embeddings: 'Runs on your own endpoint. Nothing leaves your network; only counts (tokens and bytes) are written to the ledger.',
-  'resurface-rank': 'Runs on your own endpoint. Nothing leaves your network; only counts (tokens and bytes) are written to the ledger.',
+  'resurface-rank': 'Nothing leaves your network: it runs on this Hub over the vectors it already stores and calls no provider.',
 };
 
 const CLOUD_FOOTER = ' Vault items and items marked never send to cloud are never sent. Nothing is sent until you set a monthly spend cap above zero.';

@@ -1,65 +1,103 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { HOME_LIMIT, type SaveSphereHomeSectionId, RESURFACED_PLACEHOLDER } from '../../../core/savesphere/savesphere-home';
+import { RouterLink } from '@angular/router';
+
+import { HOME_LIMIT, type SaveSphereHomeSectionId } from '../../../core/savesphere/savesphere-home';
+
 import { SaveSphereHomeStore } from '../../../core/savesphere/savesphere-home.store';
 import { HOME_INBOX_EMPTY_MESSAGE, HOME_INBOX_UNAVAILABLE_MESSAGE, SaveSphereHomeInboxStore } from '../../../core/savesphere/savesphere-home-inbox.store';
-import { badgeLabel, badgeText, toInboxRow } from '../../../core/savesphere/savesphere-inbox';
-import { DashboardPanel } from '../../../shared/components/dashboard-panel/dashboard-panel';
-import { PANEL_CONTEXT, panelNumber } from '../../../shared/models/panel-context.model';
+import { badgeLabel, badgeText, toInboxRow } from '../../../core/savesphere/savesphere-inbox';
+
+import { DashboardPanel } from '../../../shared/components/dashboard-panel/dashboard-panel';
+
+import { PANEL_CONTEXT, panelNumber } from '../../../shared/models/panel-context.model';
+
 import { SaveSphereCaptureBox } from '../savesphere-capture-box/savesphere-capture-box';
-import { SaveSphereHomeSection } from './savesphere-home-section';
-
-/** Shared by the three data panels: loads its section when it mounts and again when `limit` changes, reads it through `SaveSphereHomeStore`, never the port. */
-abstract class SaveSphereHomeDataPanel {
-  private readonly context = inject(PANEL_CONTEXT, { optional: true });
-  protected readonly store = inject(SaveSphereHomeStore);
-  protected abstract readonly sectionId: SaveSphereHomeSectionId;
-  protected abstract readonly heading: string;
-
-  protected limit(): number {
-    return panelNumber(this.context, 'limit', HOME_LIMIT.default);
-  }
-
-  protected readonly reload = () => void this.store.load(this.sectionId, this.limit());
-
-  constructor() {
-    effect(() => {
-      const limit = this.limit();
-      untracked(() => void this.store.load(this.sectionId, limit));
-    });
-  }
-}
-
-const SECTION_TEMPLATE = `<app-savesphere-home-section [id]="sectionId" [title]="heading" [section]="store.section(sectionId)()" [limit]="limit()" (retry)="reload()" />`;
-
-@Component({ selector: 'app-savesphere-recent-panel', imports: [SaveSphereHomeSection], template: SECTION_TEMPLATE })
-export class SaveSphereRecentPanel extends SaveSphereHomeDataPanel {
-  protected readonly sectionId = 'recent';
-  protected readonly heading = 'Recent notes';
-}
-
-@Component({ selector: 'app-savesphere-pinned-panel', imports: [SaveSphereHomeSection], template: SECTION_TEMPLATE })
-export class SaveSpherePinnedPanel extends SaveSphereHomeDataPanel {
-  protected readonly sectionId = 'pinned';
-  protected readonly heading = 'Pinned notes';
-}
-
-@Component({ selector: 'app-savesphere-needs-review-panel', imports: [SaveSphereHomeSection], template: SECTION_TEMPLATE })
-export class SaveSphereNeedsReviewPanel extends SaveSphereHomeDataPanel {
-  protected readonly sectionId = 'review';
-  protected readonly heading = 'Needs review';
-}
-
-/** Honest placeholder (PD-160): resurfacing arrives with 32-SS5 Track D (PD-259), so this panel says so and reads nothing. The Reminders panel is real since Milestone 1023 (`savesphere-structure-panels.ts`). */
-@Component({
-  selector: 'app-savesphere-resurfaced-panel',
-  imports: [DashboardPanel],
-  template: `<app-dashboard-panel title="Resurfaced" [empty]="true"><p panelEmpty class="text-ui text-text-muted">{{ message }}</p></app-dashboard-panel>`,
-})
-export class SaveSphereResurfacedPanel {
-  protected readonly message = RESURFACED_PLACEHOLDER;
-}
-
+import { SaveSphereHomeSection } from './savesphere-home-section';
+
+
+
+/** Shared by the three data panels: loads its section when it mounts and again when `limit` changes, reads it through `SaveSphereHomeStore`, never the port. */
+
+abstract class SaveSphereHomeDataPanel {
+
+  private readonly context = inject(PANEL_CONTEXT, { optional: true });
+
+  protected readonly store = inject(SaveSphereHomeStore);
+
+  protected abstract readonly sectionId: SaveSphereHomeSectionId;
+
+  protected abstract readonly heading: string;
+
+
+
+  protected limit(): number {
+
+    return panelNumber(this.context, 'limit', HOME_LIMIT.default);
+
+  }
+
+
+
+  protected readonly reload = () => void this.store.load(this.sectionId, this.limit());
+
+
+
+  constructor() {
+
+    effect(() => {
+
+      const limit = this.limit();
+
+      untracked(() => void this.store.load(this.sectionId, limit));
+
+    });
+
+  }
+
+}
+
+
+
+const SECTION_TEMPLATE = `<app-savesphere-home-section [id]="sectionId" [title]="heading" [section]="store.section(sectionId)()" [limit]="limit()" (retry)="reload()" />`;
+
+
+
+@Component({ selector: 'app-savesphere-recent-panel', imports: [SaveSphereHomeSection], template: SECTION_TEMPLATE })
+
+export class SaveSphereRecentPanel extends SaveSphereHomeDataPanel {
+
+  protected readonly sectionId = 'recent';
+
+  protected readonly heading = 'Recent notes';
+
+}
+
+
+
+@Component({ selector: 'app-savesphere-pinned-panel', imports: [SaveSphereHomeSection], template: SECTION_TEMPLATE })
+
+export class SaveSpherePinnedPanel extends SaveSphereHomeDataPanel {
+
+  protected readonly sectionId = 'pinned';
+
+  protected readonly heading = 'Pinned notes';
+
+}
+
+
+
+@Component({ selector: 'app-savesphere-needs-review-panel', imports: [SaveSphereHomeSection], template: SECTION_TEMPLATE })
+
+export class SaveSphereNeedsReviewPanel extends SaveSphereHomeDataPanel {
+
+  protected readonly sectionId = 'review';
+
+  protected readonly heading = 'Needs review';
+
+}
+
+
+
 /** Quick capture (32-SS3, Milestone 899 part B; PD-188): the capture box on Home. Loaded lazily by the panel framework (`deferUntilVisible`), so the box and its store stay out of the main bundle. */
 @Component({
   selector: 'app-savesphere-capture-panel',

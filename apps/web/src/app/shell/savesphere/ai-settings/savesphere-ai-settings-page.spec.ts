@@ -23,7 +23,7 @@ function baseSettings(over: Partial<SaveSphereAiSettings> = {}): SaveSphereAiSet
 
 const PROCESSING = {
   paused: false, hubBusy: false, queued: 0, alarm: { threshold: 1000, active: false }, provenance: [],
-  kinds: ['ai.embed', 'ai.transcribe', 'ai.organize', 'ai.summarize', 'ai.recognize-cloud', 'ai.resurface-rank'].map((kind) => ({ kind, task: 'organization', taskState: 'disabled', engine: 'ready', processor: kind === 'ai.resurface-rank' ? null : 'p@1', concurrency: 1, queued: 0, running: 0, failed: 0, lastError: null, backfill: null })),
+  kinds: ['ai.embed', 'ai.transcribe', 'ai.organize', 'ai.summarize', 'ai.recognize-cloud', 'ai.resurface-rank'].map((kind) => ({ kind, task: 'organization', taskState: 'disabled', engine: 'ready', processor: kind === 'ai.resurface-rank' ? 'resurface.rank@1' : 'p@1', concurrency: 1, queued: 0, running: 0, failed: 0, lastError: null, backfill: null })),
 };
 const DISCLOSURE = { tasks: SAVESPHERE_AI_TASKS.map((task) => ({ task, local: `LOCAL-TEXT-${task}`, cloud: `CLOUD-TEXT-${task}` })) };
 const USAGE = { month: '2026-12', monthlyCapMicroUsd: 10_000_000, spentMicroUsd: 2_500_000, remainingMicroUsd: 7_500_000, groups: [{ task: 'organization', providerId: 'claude', calls: 3, inputTokens: 100, outputTokens: 50, costMicroUsd: 2_500_000 }], disclosures: [{ outcome: 'ok', calls: 3 }, { outcome: 'refused:spend-cap', calls: 2 }] };
@@ -68,14 +68,14 @@ async function setup({ settings = baseSettings(), extra = {} }: Setup = {}) {
 describe('SaveSphereAiSettingsPage', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('states that nothing is sent by default and lists every task, with later-release tasks having no controls', async () => {
+  it('states that nothing is sent by default and lists every task, each with its controls', async () => {
     const { el } = await setup();
     expect(byId(el, 'ai-banner')?.textContent).toContain('works with no provider. Nothing is sent anywhere by default.');
     for (const task of SAVESPHERE_AI_TASKS) expect(byId(el, `ai-task-${task}`), task).not.toBeNull();
     expect(byId(el, 'ai-task-status-copilot')?.textContent).toBe('Disabled'); // a Hub service: switched on like any chat task (Milestone 1035)
-    expect(byId(el, 'ai-task-status-resurface-rank')?.textContent).toBe('Coming in a later release');
+    expect(byId(el, 'ai-task-status-resurface-rank')?.textContent).toBe('Disabled'); // a Hub service over stored vectors since Milestone 1038
     expect(byId(el, 'ai-enable-copilot')).not.toBeNull();
-    expect(byId(el, 'ai-enable-resurface-rank')).toBeNull();
+    expect(byId(el, 'ai-enable-resurface-rank')).not.toBeNull();
     expect(byId(el, 'ai-task-status-organization')?.textContent).toBe('Disabled');
     expect(byId(el, 'ai-cap-default')?.textContent).toContain('Cloud calls are impossible at 0');
   });

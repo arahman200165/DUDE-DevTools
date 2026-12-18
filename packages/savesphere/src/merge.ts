@@ -1,6 +1,7 @@
 import { COLLECTIONS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX } from './limits.js';
 import type { ItemMeta, LinkKind } from './item.js';
 import { parsePins, pinsMerge } from './organize/pins.js';
+import { parseResurface, resurfaceMerge } from './resurface/model.js';
 
 /**
  * The metadata `merge3` of PD-158 and PD-159 for one item. Document bodies never come through here (Yjs merges them).
@@ -11,6 +12,7 @@ import { parsePins, pinsMerge } from './organize/pins.js';
  * - `tags` and `collectionIds` are add-wins per element against the base: an element survives when both sides keep it
  *   or either side adds it, and is dropped only when a side removed it and the other did not add it back.
  * - `pins` (the owner's pinned fields, PD-257) are a SET UNION (`pinsMerge`): commutative, associative and idempotent, so no clock or writer order matters; a pin is never lost to a side that did not know it.
+ * - `resurface` (the owner's dismiss, snooze and never choice, PD-259) merges without a clock too (`resurfaceMerge`: the later dismissal, the later snooze, `never` if either side set it).
  * - `type` is immutable: a side that differs from the base or from the other side is rejected.
  * - An edit on one side against a trash on the other keeps the item in the trash with the edit applied, resets the
  *   trash clock to the later `updatedAt` and sets `needsReview` (PD-159); nothing is dropped silently.
@@ -81,9 +83,13 @@ function edited(base: ItemMeta | null, side: ItemMeta): boolean {
 }
 
 function sorted(meta: ItemMeta): ItemMeta {
-  const { pins, ...rest } = meta;
+  const { pins, resurface, ...rest } = meta;
   const canon = parsePins(pins);
-  return { ...rest, tags: [...meta.tags].sort(compareText), collectionIds: [...meta.collectionIds].sort(compareText), ...(Object.keys(canon).length === 0 ? {} : { pins: canon }) };
+  const resurfaceCanon = parseResurface(resurface);
+  return {
+    ...rest, tags: [...meta.tags].sort(compareText), collectionIds: [...meta.collectionIds].sort(compareText),
+    ...(Object.keys(canon).length === 0 ? {} : { pins: canon }), ...(Object.keys(resurfaceCanon).length === 0 ? {} : { resurface: resurfaceCanon }),
+  };
 }
 
 function sameMeta(a: ItemMeta, b: ItemMeta): boolean {
@@ -124,12 +130,14 @@ export function mergeItemMeta(base: ItemMeta | null, local: MetaSide, remote: Me
   };
   const pins = pinsMerge(local.meta.pins, remote.meta.pins);
   if (Object.keys(pins).length > 0) meta.pins = pins;
+  const resurface = resurfaceMerge(local.meta.resurface, remote.meta.resurface);
+  if (Object.keys(resurface).length > 0) meta.resurface = resurface;
 
   if (meta.tags.length > TAGS_PER_ITEM_MAX || meta.collectionIds.length > COLLECTIONS_PER_ITEM_MAX) {
     return {
       kind: 'conflict',
       reason: 'limit-exceeded',
-      meta: sorted({ ...later.meta, ...(meta.pins === undefined ? {} : { pins: meta.pins }) }),
+      meta: sorted({ ...later.meta, ...(meta.pins === undefined ? {} : { pins: meta.pins }), ...(meta.resurface === undefined ? {} : { resurface: meta.resurface }) }),
       updatedAt,
       copy: { meta: sorted({ ...other.meta, needsReview: true }), needsReview: true, link: { kind: 'conflict-of' } },
     };

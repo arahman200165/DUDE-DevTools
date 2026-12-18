@@ -186,6 +186,11 @@ export const SaveSphereItem = Type.Object({
    */
   pins: Type.Optional(Type.Object({ title: Type.Optional(Type.Literal(true)), type: Type.Optional(Type.Literal(true)), tags: Type.Optional(Type.Literal(true)), destination: Type.Optional(Type.Literal(true)) }, { additionalProperties: false })),
   /**
+   * The owner's resurfacing choice (32-SS5, Milestone 1038, PD-259): dismissed (hidden for 30 days), snoozed until an instant, or never resurface. Present only when something is set (omitted otherwise, so an older replica or
+   * client ignores it). Merged without a clock: the later dismissal, the later snooze, `never` if either side set it.
+   */
+  resurface: Type.Optional(Type.Object({ dismissedAt: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })), snoozedUntil: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })), never: Type.Optional(Type.Literal(true)) }, { additionalProperties: false })),
+  /**
    * The inbox fields (PD-183, Milestone 895): `inboxAt` set means untriaged, `inboxReason` is only set with it and `snoozedUntil` hides the item from the inbox list until
    * that instant. The Hub always sends all three; they are optional on the type so a replica or a client that does not know the inbox yet still builds its own items.
    */
