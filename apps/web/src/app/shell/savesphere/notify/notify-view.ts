@@ -4,7 +4,7 @@ import type { NotifyAllCounts, NotifyChannel, NotifyKind, NotifyPreferences } fr
 /**
  * The pure model of the notification settings and the bell's summary (32-SS5, Milestone 1039; PD-260). No signal, no port and no clock of its own (`now` and the zone are passed), so every sentence and number is
  * testable without a component. Every sentence here is FIXED: no Hub or item text is interpolated, and a notification's own text is built only by `buildNotificationPayload`. The copy that changes as the next milestones
- * land (the desktop toast and Android notification in Milestone 1040, the email digest in 1041) is in `CHANNEL_COPY` below, so a later milestone edits one table.
+ * land (the desktop toast and Android notification in Milestone 1040, the email digest in 1041, now live) is in `CHANNEL_COPY` below, so a later milestone edits one table.
  */
 
 export type NotifyHost = 'hub-web' | 'desktop' | 'other';
@@ -35,8 +35,8 @@ export const CHANNEL_COPY: Readonly<Record<NotifyChannel, { readonly about: stri
     hosts: [], elsewhere: 'Only on the Android app. This setting is kept and the phone follows it through settings sync. Turning on notifications and exact timing is done on the phone (Settings > SaveSphere > Reminder notifications).', pending: null,
   },
   'email-digest': {
-    about: 'A daily or weekly email to your own address with counts only: no titles and no excerpts.',
-    hosts: [], elsewhere: null, pending: 'The email digest is set up in a later step. The choice is saved now, and nothing is sent yet.',
+    about: 'A daily or weekly email your Hub sends from your own Gmail or Microsoft 365 account, to that same account. It has counts only and one link to your Hub: no titles and no excerpts. Choose the account and the schedule in the Email digest section below.',
+    hosts: ['hub-web'], elsewhere: 'Sent by your Hub. Set it up from the web page your Hub serves; the kinds chosen here follow you through settings sync.', pending: null,
   },
 };
 

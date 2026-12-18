@@ -56,7 +56,7 @@ describe('Settings > SaveSphere > Notifications (Milestone 1039)', () => {
     expect(port.preferences).toHaveBeenCalledOnce();
     expect(q('notify-save')?.hasAttribute('disabled')).toBe(true);
     expect(q<HTMLInputElement>('notify-channel-in-app')?.checked).toBe(true);
-    expect(q<HTMLInputElement>('notify-channel-email-digest')?.checked).toBe(false);
+    expect(q('notify-channel-email-digest')).toBeNull();
     await set('notify-pause', (i) => { i.checked = true; });
     await set('notify-quiet-toggle', (i) => { i.checked = true; });
     await set('notify-quiet-start', (i) => { i.value = '23:15'; }, 'input');
@@ -70,19 +70,19 @@ describe('Settings > SaveSphere > Notifications (Milestone 1039)', () => {
     expect(q('notify-save')?.hasAttribute('disabled')).toBe(true);
   });
 
-  it('switching a channel and a kind changes only that one, and the digest switch carries its schedule', async () => {
-    const { q, set, click, port } = await mount('hub-web');
+  it('switching a kind changes only that one, and this form never writes the digest switch or schedule (the digest section does)', async () => {
+    const stored = prefsWith((p) => { p.digest = { enabled: true, cadence: 'weekly', time: '06:45', weekday: 3 }; p.channels['email-digest'].enabled = true; });
+    const { q, set, click, port } = await mount('hub-web', createFakeNotifyPort(stored));
     await set('notify-kind-desktop-toast-cards', (i) => { i.checked = true; });
-    await set('notify-channel-email-digest', (i) => { i.checked = true; });
-    await set('notify-digest-cadence', (i) => { i.value = 'weekly'; });
-    expect(q('notify-digest-weekday')).not.toBeNull();
-    await set('notify-digest-time', (i) => { i.value = '06:45'; }, 'input');
+    await set('notify-kind-email-digest-review', (i) => { i.checked = true; });
+    expect(q('notify-digest-cadence')).toBeNull();
+    expect(q('notify-digest-pointer')?.textContent).toContain('Email digest section');
     await click('notify-save');
     const sent = port.updatePreferences.mock.calls[0]![0];
     expect(sent.channels['desktop-toast'].kinds).toEqual({ reminder: true, task: true, cards: true, review: false });
-    expect(sent.channels['android-notification'].kinds.cards).toBe(false);
+    expect(sent.channels['email-digest'].kinds.review).toBe(true);
     expect(sent.channels['email-digest'].enabled).toBe(true);
-    expect(sent.digest).toMatchObject({ enabled: true, cadence: 'weekly', time: '06:45' });
+    expect(sent.digest).toEqual({ enabled: true, cadence: 'weekly', time: '06:45', weekday: 3 });
   });
 
   it('refuses quiet hours with no window and says why', async () => {
@@ -93,11 +93,11 @@ describe('Settings > SaveSphere > Notifications (Milestone 1039)', () => {
     expect(q('notify-save')?.hasAttribute('disabled')).toBe(true);
   });
 
-  it('states honestly what each channel does here: toast on the desktop only, Android on the phone, the digest in a later step', async () => {
+  it('states honestly what each channel does here: toast on the desktop only, Android on the phone, the digest through the Hub', async () => {
     const { q } = await mount('hub-web');
     expect(q('notify-note-desktop-toast')?.textContent).toContain('Only in the Windows desktop app');
     expect(q('notify-note-android-notification')?.textContent).toContain('Only on the Android app');
-    expect(q('notify-note-email-digest')?.textContent).toContain('later step');
+    expect(q('notify-note-email-digest')).toBeNull();
     expect(q('notify-note-in-app')).toBeNull();
     expect(q('notify-privacy')?.textContent).toContain('never contain the title');
   });

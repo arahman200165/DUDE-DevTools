@@ -43,6 +43,9 @@ export class FakeGraph {
   ];
   readonly messages = new Map<string, FakeGraphMessage>();
   readonly chatMessages: FakeChatMessage[] = [];
+  /** Every `me/sendMail` the fake accepted (Milestone 1041). */
+  readonly sent: Array<{ authorization: string | null; body: string | null }> = [];
+  private lastBody: string | null = null;
   readonly notebooks: FakeNoteContainer[] = [];
   readonly sectionGroups: FakeNoteContainer[] = [];
   readonly sections: FakeNoteContainer[] = [];
@@ -315,6 +318,11 @@ export class FakeGraph {
     }
     if (authorization === null || !authorization.startsWith(`Bearer ${FAKE_GRAPH_ACCESS_MARKER}`)) return json(401, { error: { code: 'InvalidAuthenticationToken', message: 'bad token' } });
     if (Number(authorization.slice(`Bearer ${FAKE_GRAPH_ACCESS_MARKER}-`.length)) < this.minAccess) return json(401, { error: { code: 'InvalidAuthenticationToken', message: 'token expired' } });
+    // The email digest (Milestone 1041): the one POST the fake accepts, `me/sendMail`, recorded for the spec.
+    if (method === 'POST' && path === '/me/sendMail') {
+      this.sent.push({ authorization, body: this.lastBody });
+      return new Response(null, { status: 202 });
+    }
     if (method !== 'GET') return json(405, { error: { code: 'methodNotAllowed', message: 'the fake accepts GET only' } });
     const segs = path.split('/').filter((s) => s.length > 0).map((s) => decodeURIComponent(s));
     if (segs[0] !== 'me') return json(404, { error: { code: 'NotFound', message: 'x' } });
@@ -375,6 +383,7 @@ export class FakeGraph {
     const headers = new Headers(init?.headers);
     const request: FakeGraphRequest = { method, host: url.host, path: url.pathname, query: url.searchParams, body, authorization: headers.get('authorization'), at: this.now() };
     this.requests.push(request);
+    this.lastBody = body;
     this.onRequest?.(request);
     try {
       if (url.host === LOGIN_HOST) {

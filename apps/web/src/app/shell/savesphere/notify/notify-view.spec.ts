@@ -27,15 +27,17 @@ describe('the desktop toast status line (Milestone 1040)', () => {
 });
 
 describe('the notification settings view model (Milestone 1039)', () => {
-  it('says honestly where each channel works: toast on the desktop only, Android on the phone only, the digest later', () => {
+  it('says honestly where each channel works: toast on the desktop only, Android on the phone only, the digest through the Hub', () => {
     const web = Object.fromEntries(channelRows('hub-web').map((r) => [r.channel, r]));
     expect(web['in-app']).toMatchObject({ here: true, note: null });
     expect(web['desktop-toast']!.here).toBe(false);
     expect(web['desktop-toast']!.note).toBe(CHANNEL_COPY['desktop-toast'].elsewhere);
     expect(web['android-notification']!.note).toBe(CHANNEL_COPY['android-notification'].elsewhere);
-    expect(web['email-digest']!.note).toContain('later step');
+    expect(web['email-digest']).toMatchObject({ here: true, note: null });
+    expect(web['email-digest']!.about).toContain('Gmail or Microsoft 365');
     const desktop = Object.fromEntries(channelRows('desktop').map((r) => [r.channel, r]));
     expect(desktop['desktop-toast']).toMatchObject({ here: true, note: null });
+    expect(desktop['email-digest']).toMatchObject({ here: false, note: CHANNEL_COPY['email-digest'].elsewhere });
     expect(channelRows('other').map((r) => r.label)).toEqual(Object.values(CHANNEL_LABELS));
   });
 

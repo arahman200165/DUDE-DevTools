@@ -10,6 +10,8 @@ import type { ReadableTextService } from '../savesphere/processing/readable-text
 import { EXTRACT_TEXT_KIND, EXTRACT_TEXT_MAX_ATTEMPTS, EXTRACT_TEXT_TIMEOUT_MS } from '../savesphere/processing/extract-text-service.js';
 import type { ExtractTextService } from '../savesphere/processing/extract-text-service.js';
 import { GMAIL_POLL_JOB_TIMEOUT_MS, MAIL_POLL_KIND } from '../savesphere/mail/gmail/gmail-job.js';
+import { EMAIL_DIGEST_JOB_TIMEOUT_MS, EMAIL_DIGEST_KIND } from '../savesphere/notify/digest/digest-job.js';
+import type { DigestService } from '../savesphere/notify/digest/digest-service.js';
 import type { GmailConnector } from '../savesphere/mail/gmail/gmail-connector.js';
 import type { GraphConnector } from '../savesphere/mail/graph/graph-connector.js';
 import type { ImapConnector } from '../savesphere/mail/imap/imap-connector.js';
@@ -109,6 +111,11 @@ export interface DefaultJobHandlerDeps {
    * engine that is not installed yet (embeddings, transcription, cloud recognition, organization) fails the job closed with `engine-missing`, non-retryable.
    */
   ai?: () => Pick<AiPipeline, 'runJob'> | undefined;
+  /**
+   * The email digest (32-SS5, Milestone 1041, PD-260), bound after the queue runtime like `linkFetch`. `notify.email-digest` is a cheap tick (every five minutes) that looks at the owner's schedule and, when a digest is due, sends
+   * ONE fixed-template message through the owner's own mail account; it needs the database and the connectors, so it runs in the Hub (`inline`). Until it is bound the tick does nothing.
+   */
+  digest?: () => Pick<DigestService, 'runDue'> | undefined;
 }
 
 const HOUR_MS = 3600_000;
@@ -207,6 +214,18 @@ export function createDefaultJobHandlers(deps: DefaultJobHandlerDeps): JobHandle
         const service = deps.archive?.();
         if (service === undefined) return { summary: 'Archiving originals is not set up on this Hub.' };
         return service.run(job.payload, job.attempt, signal);
+      },
+    },
+    [EMAIL_DIGEST_KIND]: {
+      isolation: 'inline',
+      timeoutMs: EMAIL_DIGEST_JOB_TIMEOUT_MS,
+      maxAttempts: 1,
+      run: async ({ signal }) => {
+        const service = deps.digest?.();
+        if (service === undefined) return { summary: 'The email digest is not set up on this Hub.' };
+        const result = await service.runDue(signal);
+        // The summary is a closed word (never a count, an address or content); a failed send is flagged so the job view shows it.
+        return { summary: `Email digest: ${result.outcome}.`, data: { outcome: result.outcome, ...(result.code === undefined ? {} : { code: result.code }) }, ...(result.outcome === 'failed' ? { attention: true } : {}) };
       },
     },
     [MAIL_POLL_KIND]: {

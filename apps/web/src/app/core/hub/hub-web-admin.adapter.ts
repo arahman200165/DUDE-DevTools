@@ -19,6 +19,7 @@ import type {
   ImapConnection, ImapConnectionsResponse, ImapConnectionPollResponse, ImapConnectionRemoveResponse, ImapFoldersResponse,
   SaveSphereImportSourcesResponse, SaveSphereImportRun, SaveSphereImportRunsResponse, SaveSphereImportRunPreview, SaveSphereImportReport,
   SaveSphereExportPreview, SaveSphereExportJob, SaveSphereExportJobsResponse, SaveSphereExportDeleteResponse, SaveSphereImportPreview, SaveSphereImportJob, SaveSphereImportJobsResponse,
+  SaveSphereDigestState, SaveSphereDigestTestResponse, SaveSphereDigestConsentStart, SaveSphereDigestRevokeResponse,
 } from '@dude-devtools/contracts/hub';
 import type { HubClient } from '@dude-devtools/api-client';
 import { HUB_ADMIN_UNAVAILABLE, HubAdminError, HubAdminPort, HubEnrollment, HubOwnerStatus, HubProbe, HubStatus } from './hub-admin.port';
@@ -44,6 +45,8 @@ export interface HubWebAdminOptions {
 const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'stale-plan', 'import-run-state', 'import-in-progress', 'export-in-progress', 'export-limit', 'library-not-empty', 'passphrase-required', 'weak-passphrase', 'confirmation-required', 'vault-locked', 'upload-not-complete',
   'teams-not-supported', 'teams-consent-needed', 'stale-proposal', 'proposal-decided',
+  // The email digest's refusals (Milestone 1041).
+  'imap-cannot-send', 'no-hub-url', 'no-send-account', 'send-scope-missing',
 ]);
 
 /**
@@ -326,6 +329,11 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     setGraphEnabled: (id, enabled): Promise<GraphConnection> => viaClient((c) => c.saveSphereSetGraphEnabled(undefined, id, enabled)),
     pollGraphConnection: (id): Promise<GraphConnectionPollResponse> => viaClient((c) => c.saveSpherePollGraphConnection(undefined, id)),
     removeGraphConnection: (id): Promise<GraphConnectionRemoveResponse> => viaClient((c) => c.saveSphereRemoveGraphConnection(undefined, id)),
+    saveSphereDigest: (): Promise<SaveSphereDigestState> => viaClient((c) => c.saveSphereNotifyDigest(undefined)),
+    updateSaveSphereDigest: (body): Promise<SaveSphereDigestState> => viaClient((c) => c.saveSphereUpdateNotifyDigest(undefined, body)),
+    sendSaveSphereDigestTest: (): Promise<SaveSphereDigestTestResponse> => viaClient((c) => c.saveSphereNotifyDigestTest(undefined)),
+    startSaveSphereDigestConsent: (connectionId): Promise<SaveSphereDigestConsentStart> => viaClient((c) => c.saveSphereNotifyDigestConsent(undefined, { connectionId })),
+    revokeSaveSphereDigest: (connectionId): Promise<SaveSphereDigestRevokeResponse> => viaClient((c) => c.saveSphereNotifyDigestRevoke(undefined, { connectionId })),
     listImapConnections: (): Promise<ImapConnectionsResponse> => viaClient((c) => c.saveSphereListImapConnections(undefined)),
     createImapConnection: (body): Promise<ImapConnection> => viaClient((c) => c.saveSphereCreateImapConnection(undefined, body)),
     listImapFolders: (id): Promise<ImapFoldersResponse> => viaClient((c) => c.saveSphereListImapFolders(undefined, id)),

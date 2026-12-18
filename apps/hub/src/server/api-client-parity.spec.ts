@@ -227,6 +227,12 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereUpdateNotifyPreferences: ['t', { pauseAll: true }],
   saveSphereNotifyTest: ['t', { channel: 'in-app' }],
   saveSphereNotifyPermissionDenied: ['t', { channel: 'android-notification', count: 1 }],
+  // 32-SS5 (Milestone 1041): the email digest (state, schedule, test send, send re-consent and revoke).
+  saveSphereNotifyDigest: ['t'],
+  saveSphereUpdateNotifyDigest: ['t', { enabled: false, cadence: 'daily', time: '08:00', weekday: 1, accountId: null }],
+  saveSphereNotifyDigestTest: ['t'],
+  saveSphereNotifyDigestConsent: ['t', { connectionId: ID }],
+  saveSphereNotifyDigestRevoke: ['t', { connectionId: ID }],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

@@ -47,6 +47,7 @@ export * from './savesphere-copilot.schema.js';
 export * from './savesphere-summaries.schema.js';
 export * from './savesphere-resurface.schema.js';
 export * from './savesphere-notify.schema.js';
+export * from './savesphere-notify-digest.schema.js';
 export * from './savesphere-ai-embeddings.schema.js';
 export * from './savesphere-ai-transcription.schema.js';
 export * from './savesphere-recognition-cloud.schema.js';

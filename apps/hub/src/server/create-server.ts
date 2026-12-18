@@ -63,6 +63,8 @@ import { registerSaveSphereAiCopilotRoutes } from './routes/savesphere-ai-copilo
 import { registerSaveSphereAiSummariesRoutes } from './routes/savesphere-ai-summaries.js';
 import { registerSaveSphereResurfaceRoutes } from './routes/savesphere-resurface.js';
 import { registerSaveSphereNotifyRoutes } from './routes/savesphere-notify.js';
+import { registerSaveSphereNotifyDigestRoutes } from './routes/savesphere-notify-digest.js';
+import type { DigestService } from '../savesphere/notify/digest/digest-service.js';
 import type { NotifyService } from '../savesphere/notify/notify-service.js';
 import type { ResurfaceService } from '../savesphere/resurface/resurface-service.js';
 import type { HubSummaries } from '../savesphere/summaries/index.js';
@@ -332,6 +334,8 @@ export interface CreateHubServerOptions {
   saveSphereResurface?: { service: ResurfaceService };
   /** Notification preferences, the content-free test preview and the permission-denied report (Milestone 1039); absent means the routes answer 409 `unavailable`. */
   saveSphereNotify?: { service: NotifyService };
+  /** The email digest (Milestone 1041): the schedule, the account and the send consent; absent means its routes answer 409 `unavailable`. */
+  saveSphereNotifyDigest?: { service: DigestService };
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
   saveSphereHybrid?: { service: HybridSearchService };
   /**
@@ -560,6 +564,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereAiSummariesRoutes(app, { requireOwner: authOptions.requireOwner, summaries: () => options.saveSphereSummaries });
   registerSaveSphereResurfaceRoutes(app, { requireOwner: authOptions.requireOwner, resurface: () => options.saveSphereResurface?.service });
   registerSaveSphereNotifyRoutes(app, { requireOwner: authOptions.requireOwner, notify: () => options.saveSphereNotify?.service });
+  registerSaveSphereNotifyDigestRoutes(app, { requireOwner: authOptions.requireOwner, digest: () => options.saveSphereNotifyDigest?.service, now });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;

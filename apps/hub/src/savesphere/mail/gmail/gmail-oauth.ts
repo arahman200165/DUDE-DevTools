@@ -1,4 +1,4 @@
-import { GMAIL_READONLY_SCOPE } from '@dude-devtools/contracts/hub';
+import { GMAIL_READONLY_SCOPE, GMAIL_SEND_SCOPE } from '@dude-devtools/contracts/hub';
 import { codeChallengeS256 } from '../../../auth/oidc/pkce.js';
 import { refreshDriveAccessToken, revokeDriveToken } from '../../../hub/drive-oauth.js';
 import type { DriveTokenRefresh } from '../../../hub/drive-oauth.js';
@@ -90,3 +90,61 @@ export const refreshGmailAccessToken = (input: { fetch: GmailFetch; endpoints: P
 
 /** Best-effort revocation of a refresh token at Google (the remove path). Never throws; true when Google confirmed. */
 export const revokeGmailToken = (input: { fetch: GmailFetch; endpoints: Pick<GmailEndpoints, 'revokeUrl'>; refreshToken: string }): Promise<boolean> => revokeDriveToken(input);
+
+// ---- The SEND consent (32-SS5, Milestone 1041, PD-260) ----------------------------------------------------------------------------------------------------
+
+/** The scopes of the explicit send consent: `gmail.send` and nothing else that reads mail, plus the two identity scopes (`openid email`) whose ONLY use is to prove the account that consented is the connection's own. */
+export const GMAIL_SEND_CONSENT_SCOPES: readonly string[] = [GMAIL_SEND_SCOPE, 'openid', 'email'];
+const SEND_GRANT_ALLOWED: ReadonlySet<string> = new Set([GMAIL_SEND_SCOPE, 'openid', 'email', 'https://www.googleapis.com/auth/userinfo.email']);
+
+/** The send consent URL: like the read consent but asking for the send scope (and the identity scopes) only; a fresh consent screen every time (`prompt=consent`) so a refresh token is issued. */
+export function buildGmailSendAuthorizationUrl(input: { endpoints: Pick<GmailEndpoints, 'authUrl'>; clientId: string; redirectUri: string; state: string; codeVerifier: string }): string {
+  const url = new URL(buildGmailAuthorizationUrl(input));
+  url.searchParams.set('scope', GMAIL_SEND_CONSENT_SCOPES.join(' '));
+  return url.toString();
+}
+
+/** The `email` claim of an id token that came straight from Google's token endpoint over TLS (OIDC allows skipping the signature check then). Only a plausible address of at most 254 characters, with a verified flag when present. */
+export function googleIdTokenEmail(idToken: unknown): string | null {
+  if (typeof idToken !== 'string' || idToken.length === 0 || idToken.length > 16_384) return null;
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const claims: unknown = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'));
+    if (typeof claims !== 'object' || claims === null) return null;
+    const { email, email_verified: verified } = claims as { email?: unknown; email_verified?: unknown };
+    if (typeof email !== 'string' || email.length === 0 || email.length > 254 || !/^[\x21-\x7e]+$/.test(email) || email.indexOf('@') < 1) return null;
+    if (verified === false) return null;
+    return email;
+  } catch { return null; }
+}
+
+export type GmailSendExchange =
+  | { status: 'ok'; refreshToken: string; email: string }
+  | { status: 'rejected'; error: GmailOAuthError }
+  | { status: 'no-refresh-token' | 'scope-refused' | 'invalid-response' | 'unreachable' };
+
+export async function exchangeGmailSendCode(input: {
+  fetch: GmailFetch; endpoints: Pick<GmailEndpoints, 'tokenUrl'>; clientId: string; clientSecret: string; redirectUri: string; code: string; codeVerifier: string;
+}): Promise<GmailSendExchange> {
+  const result = await postForm(input.fetch, input.endpoints.tokenUrl, new URLSearchParams({
+    grant_type: 'authorization_code', code: input.code, redirect_uri: input.redirectUri, code_verifier: input.codeVerifier, client_id: input.clientId, client_secret: input.clientSecret,
+  }));
+  if (result === 'unreachable' || result.status >= 500 || result.status === 429) return { status: 'unreachable' };
+  if (result.status !== 200) return { status: 'rejected', error: errorName(result.json) };
+  const json = result.json;
+  const tokenType = json?.['token_type'];
+  if (json === undefined || (typeof tokenType === 'string' && tokenType.toLowerCase() !== 'bearer')) return { status: 'invalid-response' };
+  const scope = json['scope'];
+  if (typeof scope === 'string') {
+    const granted = scope.split(/\s+/).filter((s) => s.length > 0);
+    // The grant must include the send scope and nothing that reads mail: any other scope is refused (and the token revoked by the caller).
+    if (!granted.includes(GMAIL_SEND_SCOPE) || granted.some((s) => !SEND_GRANT_ALLOWED.has(s))) return { status: 'scope-refused' };
+  }
+  const refreshToken = json['refresh_token'];
+  if (typeof refreshToken !== 'string' || refreshToken.length === 0) return { status: 'no-refresh-token' };
+  if (!tokenShape(refreshToken, 2048)) return { status: 'invalid-response' };
+  const email = googleIdTokenEmail(json['id_token']);
+  if (email === null) return { status: 'invalid-response' };
+  return { status: 'ok', refreshToken, email };
+}

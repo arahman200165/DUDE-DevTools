@@ -8,7 +8,10 @@ import type { MailParser } from '../mail-parser.js';
 import { parsedMail } from '../mail-fixtures.js';
 import { createGmailConnector } from './gmail-connector.js';
 import type { GmailConnector, GmailConnectorDeps, GmailSecrets, GoogleClientConfig } from './gmail-connector.js';
-import { FAKE_ACCESS_TOKEN, FAKE_CLIENT_SECRET, FAKE_REFRESH_TOKEN, FakeGoogle, GMAIL_HOST } from './fake-google.js';
+import { FAKE_ACCESS_TOKEN, FAKE_CLIENT_SECRET, FAKE_REFRESH_TOKEN, FAKE_SEND_ACCESS_TOKEN, FAKE_SEND_REFRESH_TOKEN, FakeGoogle, GMAIL_HOST } from './fake-google.js';
+import { DigestSendError } from '../mail-send-access.js';
+import { sendDigestViaGmail } from '../../notify/digest/gmail-sender.js';
+import { buildDigestMessage, DIGEST_EXAMPLE_COUNTS } from '../../notify/digest/digest-template.js';
 import { GOOGLE_GMAIL_ENDPOINTS } from './gmail-oauth.js';
 
 const OWNER = { kind: 'owner' as const, id: 'owner-1' };
@@ -476,5 +479,125 @@ describe('gmail connector: secrets and mail content stay out of every record', (
     expect(polled()).toBe(1);
     const row = JSON.parse(rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-connector-polled')[0]!.payload_json) as Record<string, unknown>;
     expect(row).toMatchObject({ connection: id, trigger: 'owner', outcome: 'ok', captured: 1 });
+  });
+});
+
+describe('gmail connector: the send grant (the email digest, Milestone 1041)', () => {
+  const sendConsent = async (rig: Rig, id: string, code = 'send-code-ok'): Promise<{ url: URL; outcome: Awaited<ReturnType<GmailConnector['authorizations']['handleCallback']>>; status: ReturnType<GmailConnector['consentStatus']> }> => {
+    const started = rig.connector.send.startConsent(id, OWNER);
+    const url = new URL(started.authorizationUrl);
+    const outcome = await rig.connector.authorizations.handleCallback({ state: url.searchParams.get('state')!, code, error: undefined });
+    return { url, outcome, status: rig.connector.consentStatus(started.pendingId) };
+  };
+
+  it('the read link never asks for a send scope and the send consent asks for the send scope (and identity) only', async () => {
+    const rig = start();
+    const readUrl = new URL(rig.connector.startConsent({}, OWNER).authorizationUrl);
+    expect(readUrl.searchParams.get('scope')).toBe(GMAIL_READONLY_SCOPE);
+    expect(readUrl.searchParams.get('scope')).not.toMatch(/send|compose|modify/);
+    const id = await rig.link();
+    const { url } = await sendConsent(rig, id);
+    const scopes = url.searchParams.get('scope')!.split(' ');
+    expect(scopes).toContain('https://www.googleapis.com/auth/gmail.send');
+    expect(scopes.filter((s) => s.includes('gmail.'))).toEqual(['https://www.googleapis.com/auth/gmail.send']);
+    expect(url.searchParams.get('include_granted_scopes')).toBeNull();
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+  });
+
+  it('stores the send grant as a SECOND secret next to the read token, audits it and leaves the read grant alone', async () => {
+    const rig = start();
+    const id = await rig.link();
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    const { outcome, status } = await sendConsent(rig, id);
+    expect(outcome.result).toBe('authorized');
+    expect(status.state).toBe('authorized');
+    expect(rig.connector.send.hasSendGrant(id)).toBe(true);
+    expect(rig.secrets.getToken(id)).toBe(FAKE_REFRESH_TOKEN);
+    expect(rig.secrets.getToken(`send:${id}`)).toBe(FAKE_SEND_REFRESH_TOKEN);
+    const granted = rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-send-scope-granted');
+    expect(granted).toHaveLength(1);
+    expect(JSON.parse(granted[0]!.payload_json)).toMatchObject({ provider: 'gmail', connection: id });
+    expect(JSON.stringify(rig.fx.outbox())).not.toMatch(/SEND-REFRESH-MARKER|SEND-ACCESS-MARKER|owner@example/);
+    // The connection still polls with its read token.
+    labelled(rig.google, 't1', 'hello');
+    expect((await rig.poll(id)).counts).toMatchObject({ captured: 1 });
+  });
+
+  it('refuses a consent by a different account (account-mismatch), revokes what it was given and stores nothing', async () => {
+    const rig = start();
+    const id = await rig.link();
+    rig.google.sendEmail = 'someone.else@example.test';
+    const { status } = await sendConsent(rig, id);
+    expect(status).toMatchObject({ state: 'failed', reason: 'account-mismatch' });
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    expect(rig.google.revoked).toContain(FAKE_SEND_REFRESH_TOKEN);
+    expect(rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-send-scope-granted')).toEqual([]);
+  });
+
+  it('refuses a consent that did not grant the send scope, and one whose id token names no address', async () => {
+    const rig = start();
+    const id = await rig.link();
+    rig.google.sendGrantedScope = 'openid https://www.googleapis.com/auth/userinfo.email';
+    expect((await sendConsent(rig, id)).status.state).toBe('failed');
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    rig.google.sendGrantedScope = 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly';
+    expect((await sendConsent(rig, id)).status.state).toBe('failed');
+    rig.google.sendGrantedScope = 'https://www.googleapis.com/auth/gmail.send openid';
+    rig.google.sendEmail = null;
+    expect((await sendConsent(rig, id)).status.state).toBe('failed');
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+  });
+
+  it('opens the account for one send: the address is the provider\'s answer, and a digest goes through the real sender to the account itself', async () => {
+    const rig = start();
+    const id = await rig.link();
+    await sendConsent(rig, id);
+    const opened = await rig.connector.send.open(id);
+    expect(opened).toMatchObject({ provider: 'gmail', address: ADDRESS });
+    expect(await opened.getToken()).toBe(FAKE_SEND_ACCESS_TOKEN);
+    const message = buildDigestMessage({ counts: DIGEST_EXAMPLE_COUNTS, hubUrl: 'https://hub.example.test' });
+    if (typeof message === 'string') throw new Error(message);
+    const result = await sendDigestViaGmail({ fetch: opened.fetch, apiBase: opened.apiBase, getToken: opened.getToken, accountAddress: opened.address, message, now: new Date(rig.fx.ctx.now()) });
+    expect(result).toEqual({ status: 'sent' });
+    expect(rig.google.sent).toHaveLength(1);
+    const posts = rig.google.requests.filter((r) => r.method === 'POST' && r.host === GMAIL_HOST);
+    expect(posts.map((r) => r.path)).toEqual(['/gmail/v1/users/me/messages/send']);
+  });
+
+  it('open refuses when there is no grant, when the account behind the connection changed, and when the send token was revoked', async () => {
+    const rig = start();
+    const id = await rig.link();
+    await expect(rig.connector.send.open(id)).rejects.toMatchObject({ code: 'send-scope-missing' });
+    await sendConsent(rig, id);
+    rig.google.email = 'changed@example.test';
+    await expect(rig.connector.send.open(id)).rejects.toMatchObject({ code: 'account-mismatch' });
+    rig.google.email = ADDRESS;
+    const opened = await rig.connector.send.open(id);
+    rig.google.sendRefreshValid = false;
+    await expect(opened.getToken()).rejects.toBeInstanceOf(DigestSendError);
+    await expect(opened.getToken()).rejects.toMatchObject({ code: 'reauthorize-needed' });
+    await expect(rig.connector.send.open('missing')).rejects.toMatchObject({ code: 'account-missing' });
+  });
+
+  it('revoking forgets the send token, asks Google to revoke it and audits it; the read token stays', async () => {
+    const rig = start();
+    const id = await rig.link();
+    await sendConsent(rig, id);
+    expect(await rig.connector.send.revoke(id, OWNER)).toEqual({ providerRevoked: true });
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    expect(rig.google.revoked).toEqual([FAKE_SEND_REFRESH_TOKEN]);
+    expect(rig.secrets.getToken(id)).toBe(FAKE_REFRESH_TOKEN);
+    const revoked = rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-send-scope-revoked');
+    expect(revoked).toHaveLength(1);
+    expect(JSON.parse(revoked[0]!.payload_json)).toMatchObject({ provider: 'gmail', connection: id, providerRevoked: true });
+  });
+
+  it('removing the connection also drops the send token', async () => {
+    const rig = start();
+    const id = await rig.link();
+    await sendConsent(rig, id);
+    await rig.connector.remove(id, OWNER);
+    expect(rig.secrets.getToken(`send:${id}`)).toBeNull();
+    expect(rig.google.revoked).toContain(FAKE_SEND_REFRESH_TOKEN);
   });
 });

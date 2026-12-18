@@ -1,19 +1,21 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NOTIFY_KINDS, defaultNotifyPreferences, notifyPreferencesEqual, parseNotifyPreferences } from '@dude-devtools/savesphere';
-import type { DigestCadence, NotifyChannel, NotifyKind, NotifyPreferences } from '@dude-devtools/savesphere';
+import type { NotifyChannel, NotifyKind, NotifyPreferences } from '@dude-devtools/savesphere';
 import {
-  DELIVERY_REASON_TEXT, KIND_LABELS, NOTIFY_LOCAL_ONLY_NOTE, NOTIFY_PREVIEW_NOTE, NOTIFY_PRIVACY_NOTE, NOTIFY_QUIET_NOTE, NOTIFY_UNAVAILABLE, SNOOZE_BOUNDS, WEEKDAY_NAMES, channelRows, snoozeFromInput, toastStatusLine,
+  DELIVERY_REASON_TEXT, KIND_LABELS, NOTIFY_LOCAL_ONLY_NOTE, NOTIFY_PREVIEW_NOTE, NOTIFY_PRIVACY_NOTE, NOTIFY_QUIET_NOTE, NOTIFY_UNAVAILABLE, SNOOZE_BOUNDS, channelRows, snoozeFromInput, toastStatusLine,
 } from './notify-view';
+import { SaveSphereEmailDigest } from './savesphere-email-digest';
 import { SaveSphereNotifyStore } from './notify.store';
 
 /**
  * Settings > SaveSphere > Notifications (32-SS5, Milestone 1039; PD-260). Pause all, which channels are on and which kinds each carries (reminders, tasks due, flashcards due, items to review), quiet hours (a time window
- * that holds desktop, Android and email notifications until it ends and never touches the in-app counts), the default snooze, the email digest schedule (saved now, sent from Milestone 1041) and a "Send test (preview)"
+ * that holds desktop, Android and email notifications until it ends and never touches the in-app counts), the default snooze, the email digest (its own section, `app-savesphere-email-digest`, Milestone 1041: the digest's switch and schedule are saved there, not in this form) and a "Send test (preview)"
  * button per channel that shows the exact, content-free text a notification would have. Hub web edits the Hub's copy; a desktop edits the local setting. Lazy (the settings page mounts it inside `@defer`). Every
  * sentence is fixed: a title is never part of a notification, so none is on this screen.
  */
 @Component({
   selector: 'app-savesphere-notification-settings',
+  imports: [SaveSphereEmailDigest],
   template: `
     <section data-setting class="flex flex-col gap-2" data-testid="notify-settings" aria-labelledby="notify-settings-h">
       <h3 id="notify-settings-h" class="text-ui-sm font-semibold text-text">Notifications</h3>
@@ -34,10 +36,12 @@ import { SaveSphereNotifyStore } from './notify.store';
           @for (row of rows(); track row.channel) {
             <fieldset class="flex flex-col gap-1 rounded border border-border px-3 py-2" [attr.data-channel]="row.channel">
               <legend class="px-1 text-ui text-text">{{ row.label }}</legend>
-              <label class="flex items-center gap-2 text-ui text-text">
-                <input type="checkbox" class="accent-accent" [attr.data-testid]="'notify-channel-' + row.channel" [checked]="form().channels[row.channel].enabled" [disabled]="form().pauseAll" (change)="setChannel(row.channel, $any($event.target).checked)" />
-                On
-              </label>
+              @if (row.channel !== 'email-digest') {
+                <label class="flex items-center gap-2 text-ui text-text">
+                  <input type="checkbox" class="accent-accent" [attr.data-testid]="'notify-channel-' + row.channel" [checked]="form().channels[row.channel].enabled" [disabled]="form().pauseAll" (change)="setChannel(row.channel, $any($event.target).checked)" />
+                  On
+                </label>
+              }
               <p class="text-ui-xs text-text-muted">{{ row.about }}</p>
               @if (row.note) { <p class="text-ui-xs text-text-muted" [attr.data-testid]="'notify-note-' + row.channel">{{ row.note }}</p> }
               @if (row.channel === 'desktop-toast' && toastLine(); as line) {
@@ -47,30 +51,13 @@ import { SaveSphereNotifyStore } from './notify.store';
                 @for (kind of kinds; track kind) {
                   <label class="flex items-center gap-1 text-ui text-text">
                     <input type="checkbox" class="accent-accent" [attr.data-testid]="'notify-kind-' + row.channel + '-' + kind" [checked]="form().channels[row.channel].kinds[kind]"
-                      [disabled]="form().pauseAll || !form().channels[row.channel].enabled" (change)="setKind(row.channel, kind, $any($event.target).checked)" />
+                      [disabled]="form().pauseAll || (row.channel !== 'email-digest' && !form().channels[row.channel].enabled)" (change)="setKind(row.channel, kind, $any($event.target).checked)" />
                     {{ kindLabels[kind] }}
                   </label>
                 }
               </div>
               @if (row.channel === 'email-digest') {
-                <div class="flex flex-wrap items-end gap-3 pl-6" data-testid="notify-digest">
-                  <label class="flex flex-col gap-1 text-ui text-text">Send
-                    <select class="dude-input w-28" data-testid="notify-digest-cadence" [value]="form().digest.cadence" (change)="setDigest({ cadence: $any($event.target).value })">
-                      <option value="daily">daily</option>
-                      <option value="weekly">weekly</option>
-                    </select>
-                  </label>
-                  @if (form().digest.cadence === 'weekly') {
-                    <label class="flex flex-col gap-1 text-ui text-text">On
-                      <select class="dude-input w-32" data-testid="notify-digest-weekday" [value]="form().digest.weekday" (change)="setDigest({ weekday: +$any($event.target).value })">
-                        @for (name of weekdays; track name; let i = $index) { <option [value]="i + 1" [selected]="form().digest.weekday === i + 1">{{ name }}</option> }
-                      </select>
-                    </label>
-                  }
-                  <label class="flex flex-col gap-1 text-ui text-text">At
-                    <input type="time" class="dude-input w-32" data-testid="notify-digest-time" [value]="form().digest.time" (input)="setDigest({ time: $any($event.target).value })" />
-                  </label>
-                </div>
+                <p class="pl-6 text-ui-xs text-text-muted" data-testid="notify-digest-pointer">Switch the digest on or off, and choose its account and schedule, in the Email digest section below.</p>
               }
               <div class="pl-6">
                 <button type="button" class="dude-chip dude-chip-off" [attr.data-testid]="'notify-test-' + row.channel" (click)="store.test(row.channel, testKind(row.channel))">Send test (preview)</button>
@@ -119,6 +106,7 @@ import { SaveSphereNotifyStore } from './notify.store';
         }
       }
     </section>
+    <app-savesphere-email-digest />
   `,
 })
 export class SaveSphereNotificationSettings {
@@ -130,9 +118,9 @@ export class SaveSphereNotificationSettings {
   protected readonly unavailable = NOTIFY_UNAVAILABLE;
   protected readonly previewNote = NOTIFY_PREVIEW_NOTE;
   protected readonly snooze = SNOOZE_BOUNDS;
-  protected readonly weekdays = WEEKDAY_NAMES;
   protected readonly form = signal<NotifyPreferences>(defaultNotifyPreferences());
   protected readonly saving = signal(false);
+  private lastSaved: NotifyPreferences = defaultNotifyPreferences();
   protected readonly toastLine = computed(() => toastStatusLine(this.store.toastStatus()));
   protected readonly rows = computed(() => channelRows(this.store.host));
   protected readonly dirty = computed(() => !notifyPreferencesEqual(this.form(), this.store.prefs()));
@@ -144,8 +132,13 @@ export class SaveSphereNotificationSettings {
 
   constructor() {
     effect(() => {
-      const saved = this.store.prefs();
-      untracked(() => this.form.set(parseNotifyPreferences(saved)));
+      const saved = parseNotifyPreferences(this.store.prefs());
+      untracked(() => {
+        // The digest section saves the digest switch and schedule itself and reloads the preferences; a reload never drops an unsaved edit here, it only brings those parts in.
+        const clean = notifyPreferencesEqual(this.form(), this.lastSaved);
+        this.lastSaved = saved;
+        this.form.set(clean ? saved : withDigestOf(this.form(), saved));
+      });
     });
     void this.store.load();
     inject(DestroyRef).onDestroy(() => this.store.clearPreview());
@@ -170,24 +163,27 @@ export class SaveSphereNotificationSettings {
 
   protected setPause(on: boolean): void { this.change((d) => { d.pauseAll = on; }); }
   protected setChannel(channel: NotifyChannel, on: boolean): void {
-    this.change((d) => {
-      d.channels[channel].enabled = on;
-      if (channel === 'email-digest') d.digest.enabled = on;
-    });
+    this.change((d) => { d.channels[channel].enabled = on; });
   }
   protected setKind(channel: NotifyChannel, kind: NotifyKind, on: boolean): void { this.change((d) => { d.channels[channel].kinds[kind] = on; }); }
   protected setQuiet(patch: Partial<NotifyPreferences['quietHours']>): void { this.change((d) => { d.quietHours = { ...d.quietHours, ...patch }; }); }
   protected setSnooze(text: string): void { this.change((d) => { d.snoozeDefaultMinutes = snoozeFromInput(text, d.snoozeDefaultMinutes); }); }
-  protected setDigest(patch: Partial<{ cadence: DigestCadence; time: string; weekday: number }>): void { this.change((d) => { d.digest = { ...d.digest, ...patch }; }); }
 
   protected async save(): Promise<void> {
     if (this.problem() !== null || this.saving() || !this.dirty()) return;
     this.saving.set(true);
     try {
-      await this.store.save(this.form());
+      await this.store.save(withDigestOf(this.form(), this.store.prefs()));
     } finally {
       this.saving.set(false);
     }
   }
 }
 
+/** `prefs` with the email digest's switch and schedule taken from `source`: those are saved only by the digest section, so this form never overwrites them. */
+function withDigestOf(prefs: NotifyPreferences, source: NotifyPreferences): NotifyPreferences {
+  const next = parseNotifyPreferences(prefs);
+  next.digest = { ...source.digest };
+  next.channels['email-digest'].enabled = source.channels['email-digest'].enabled;
+  return next;
+}

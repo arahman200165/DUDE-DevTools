@@ -14,10 +14,12 @@ import type { SaveSphereActor, SaveSphereContext } from '../../context.js';
 import type { MailCaptureService } from '../mail-capture-service.js';
 import { GmailApiError, GMAIL_MESSAGE_MAX_BYTES, createGmailClient } from './gmail-client.js';
 import type { GmailClient } from './gmail-client.js';
-import { GOOGLE_GMAIL_ENDPOINTS, buildGmailAuthorizationUrl, exchangeGmailCode, refreshGmailAccessToken, revokeGmailToken } from './gmail-oauth.js';
+import { GOOGLE_GMAIL_ENDPOINTS, buildGmailAuthorizationUrl, buildGmailSendAuthorizationUrl, exchangeGmailCode, exchangeGmailSendCode, refreshGmailAccessToken, revokeGmailToken } from './gmail-oauth.js';
 import type { GmailEndpoints, GmailFetch } from './gmail-oauth.js';
 import { accountHashOf, createGmailStore, maskAddress } from './gmail-store.js';
 import type { ConnectionRow, GmailStore } from './gmail-store.js';
+import { DigestSendError, sendTokenKey } from '../mail-send-access.js';
+import type { MailSendAccess } from '../mail-send-access.js';
 
 /**
  * The Gmail connector (32-SS3, Milestone 907, PD-192): incremental `gmail.readonly` consent per linked Google account, and a poll that captures the threads of ONE watched label into the mail pipeline.
@@ -98,6 +100,8 @@ export interface GmailConnector {
   consentStatus(pendingId: string): GmailConsentStatus;
   /** The in-memory authorization the callback route spends. */
   readonly authorizations: OAuthAuthorizations;
+  /** The explicit SEND consent and grant of the email digest (Milestone 1041). The read link never asks for it. */
+  readonly send: MailSendAccess;
   setLabel(id: string, labelName: string, actor: SaveSphereActor): MailConnection;
   setEnabled(id: string, enabled: boolean, actor: SaveSphereActor): MailConnection;
   remove(id: string, actor: SaveSphereActor): Promise<MailConnectionRemoveResponse>;
@@ -144,7 +148,9 @@ export function createGmailConnector(ctx: SaveSphereContext, deps: GmailConnecto
   const caps = { messages: deps.caps?.messages ?? GMAIL_RUN_MESSAGE_CAP, calls: deps.caps?.calls ?? GMAIL_RUN_CALL_CAP, pages: deps.caps?.pages ?? GMAIL_RUN_PAGE_CAP };
   const running = new Set<string>();
   /** What the one waiting consent was started for (never a secret). */
-  let meta: { pendingId: string; labelName: string; connectionId?: string } | undefined;
+  let meta: { pendingId: string; labelName: string; connectionId?: string; purpose?: 'send' } | undefined;
+  /** True only while the send consent's authorization URL is being built (the one `begin` call of `send.startConsent`). */
+  let buildingSend = false;
 
   // ---- audit -------------------------------------------------------------------------------------------------------------------------------
 
@@ -234,11 +240,48 @@ export function createGmailConnector(ctx: SaveSphereContext, deps: GmailConnecto
     return { status: 'ok', refreshToken: '' };
   }
 
+  const auditSend = (actor: SaveSphereActor, connection: string, event: 'savesphere.mail-send-scope-granted' | 'savesphere.mail-send-scope-revoked', extra: Record<string, boolean> = {}): void => {
+    auditEvent(ctx, { event, actor, at: ctx.now(), dedupeKey: `gmail.send-scope:${ctx.newId()}`, detail: { provider: 'gmail', connection, ...extra } });
+  };
+
+  /**
+   * The SEND consent's callback (Milestone 1041): exchanges the code, proves from the id token that the account that consented IS the connection's own (a different account is revoked and refused: `account-mismatch`),
+   * and stores the send refresh token as a SECOND entry of the secret map (the read token is untouched). The send grant never replaces the read grant and the read link never asks for it.
+   */
+  async function completeSend(input: { clientId: string; clientSecret: string; redirectUri: string; code: string; codeVerifier: string }): Promise<
+    { status: 'ok'; refreshToken: string } | { status: 'rejected'; error: string } | { status: 'no-refresh-token' | 'scope-refused' | 'invalid-response' | 'unreachable' }
+  > {
+    const connectionId = meta?.purpose === 'send' ? meta.connectionId : undefined;
+    const row = connectionId === undefined ? undefined : store.get(connectionId);
+    if (row === undefined) return { status: 'rejected', error: 'unknown' };
+    const exchanged = await exchangeGmailSendCode({ fetch: doFetch, endpoints, ...input });
+    if (exchanged.status === 'rejected') return { status: 'rejected', error: exchanged.error };
+    if (exchanged.status !== 'ok') return { status: exchanged.status };
+    const { refreshToken, email } = exchanged;
+    if (accountHashOf('gmail', email) !== row.accountHash) {
+      await revoke(refreshToken);
+      return { status: 'rejected', error: 'account-mismatch' };
+    }
+    const key = sendTokenKey(row.id);
+    let previous: string | null = null;
+    try { previous = deps.secrets.getToken(key); } catch { previous = null; }
+    try {
+      deps.secrets.putToken(key, refreshToken);
+      commit(ctx, () => { auditSend({ kind: 'owner' }, row.id, 'savesphere.mail-send-scope-granted'); });
+    } catch {
+      try { if (previous !== null) deps.secrets.putToken(key, previous); else deps.secrets.deleteToken(key); } catch { /* the next consent replaces it */ }
+      await revoke(refreshToken);
+      return { status: 'rejected', error: 'store-failed' };
+    }
+    try { deps.markSecretExpected?.(true); } catch { /* provisioning status only */ }
+    return { status: 'ok', refreshToken: '' };
+  }
+
   const authorizations = createOAuthAuthorizations({
     callbackPath: HUB_SAVESPHERE_GMAIL_CALLBACK_PATH,
     completesInline: true,
-    buildAuthorizationUrl: (input) => buildGmailAuthorizationUrl({ endpoints, ...input }),
-    exchangeCode: (input) => completeLink(input),
+    buildAuthorizationUrl: (input) => (buildingSend ? buildGmailSendAuthorizationUrl : buildGmailAuthorizationUrl)({ endpoints, ...input }),
+    exchangeCode: (input) => (meta?.purpose === 'send' ? completeSend(input) : completeLink(input)),
   }, { now: ctx.now });
 
   const validLabel = (raw: unknown): string => {
@@ -477,10 +520,68 @@ export function createGmailConnector(ctx: SaveSphereContext, deps: GmailConnecto
     }
   }
 
+  // ---- the send grant (the email digest, Milestone 1041) -------------------------------------------------------------------------------------
+
+  const readSendToken = (id: string): string | null => {
+    try { return deps.secrets.getToken(sendTokenKey(id)); } catch { return null; }
+  };
+
+  const send: MailSendAccess = {
+    hasSendGrant: (id) => store.get(id) !== undefined && readSendToken(id) !== null,
+
+    startConsent(id) {
+      const row = need(id);
+      const google = deps.google();
+      if (google.state !== 'ready') throw new GmailSetupError(google.state);
+      buildingSend = true;
+      let started: ReturnType<typeof authorizations.begin>;
+      try { started = authorizations.begin({ clientId: google.clientId, clientSecret: google.clientSecret, redirectOrigin: google.redirectOrigin }); } finally { buildingSend = false; }
+      meta = { pendingId: started.pendingId, labelName: row.labelName, connectionId: id, purpose: 'send' };
+      return { pendingId: started.pendingId, authorizationUrl: started.authorizationUrl, redirectUri: started.redirectUri, expiresAt: started.expiresAt };
+    },
+
+    async revoke(id, actor) {
+      need(id);
+      const token = readSendToken(id);
+      try { deps.secrets.deleteToken(sendTokenKey(id)); } catch { /* an unreadable map cannot be edited; the grant is never read again */ }
+      const providerRevoked = token === null ? false : await revoke(token);
+      commit(ctx, () => { auditSend(actor, id, 'savesphere.mail-send-scope-revoked', { providerRevoked }); });
+      return { providerRevoked };
+    },
+
+    async open(id) {
+      const row = store.get(id);
+      if (row === undefined) throw new DigestSendError('account-missing');
+      const google = deps.google();
+      if (google.state !== 'ready') throw new DigestSendError('client-missing');
+      let sendToken: string | null;
+      let readToken: string | null;
+      try { sendToken = deps.secrets.getToken(sendTokenKey(id)); readToken = deps.secrets.getToken(id); } catch { throw new DigestSendError('secret-unreadable'); }
+      if (sendToken === null) throw new DigestSendError('send-scope-missing');
+      if (readToken === null) throw new DigestSendError('reauthorize-needed');
+      const refresh = async (token: string): Promise<string> => {
+        const refreshed = await refreshGmailAccessToken({ fetch: doFetch, endpoints, clientId: google.clientId, clientSecret: google.clientSecret, refreshToken: token });
+        if (refreshed.status === 'revoked') throw new DigestSendError('reauthorize-needed');
+        if (refreshed.status === 'rejected') throw new DigestSendError(refreshed.error === 'invalid_client' ? 'client-missing' : 'unavailable');
+        if (refreshed.status !== 'ok') throw new DigestSendError('unavailable');
+        return refreshed.accessToken;
+      };
+      // The address is the PROVIDER's answer for the connected account (read with the read grant), and must be the account this connection was linked for.
+      let address: string;
+      try { address = (await createGmailClient({ fetch: doFetch, endpoints, accessToken: await refresh(readToken) }).getProfile()).emailAddress; } catch (error) {
+        if (error instanceof DigestSendError) throw error;
+        throw new DigestSendError(error instanceof GmailApiError && error.kind === 'unauthorized' ? 'reauthorize-needed' : 'unavailable');
+      }
+      if (accountHashOf('gmail', address) !== row.accountHash) throw new DigestSendError('account-mismatch');
+      return { provider: 'gmail', address, getToken: () => refresh(sendToken), apiBase: endpoints.apiBase, fetch: doFetch };
+    },
+  };
+
   // ---- the service -------------------------------------------------------------------------------------------------------------------------
 
   return {
     authorizations,
+    send,
 
     list() {
       const google = deps.google();
@@ -532,7 +633,10 @@ export function createGmailConnector(ctx: SaveSphereContext, deps: GmailConnecto
       need(id);
       let token: string | null = null;
       try { token = deps.secrets.getToken(id); } catch { token = null; }
+      const sendToken = readSendToken(id);
       try { deps.secrets.deleteToken(id); } catch { /* an unreadable map cannot be edited; the row is removed regardless and the token never read again */ }
+      try { deps.secrets.deleteToken(sendTokenKey(id)); } catch { /* the same */ }
+      if (sendToken !== null) { const providerRevoked = await revoke(sendToken); commit(ctx, () => { auditSend(actor, id, 'savesphere.mail-send-scope-revoked', { providerRevoked, removed: true }); }); }
       const revoked = token === null ? false : await revoke(token);
       commit(ctx, () => {
         store.delete(id);

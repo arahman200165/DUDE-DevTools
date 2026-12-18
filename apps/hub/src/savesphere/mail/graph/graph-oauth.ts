@@ -1,4 +1,4 @@
-import { GRAPH_BASE_SCOPES, GRAPH_CHAT_SCOPE, GRAPH_CONSUMER_TENANT_ID } from '@dude-devtools/contracts/hub';
+import { GRAPH_BASE_SCOPES, GRAPH_CHAT_SCOPE, GRAPH_CONSUMER_TENANT_ID, GRAPH_MAIL_SEND_SCOPE } from '@dude-devtools/contracts/hub';
 import type { GraphAccountKind, GraphAuthority } from '@dude-devtools/contracts/hub';
 import { codeChallengeS256 } from '../../../auth/oidc/pkce.js';
 import { postForm } from '../../../hub/oauth-http.js';
@@ -206,4 +206,46 @@ export async function refreshGraphAccessToken(input: {
     refreshToken = rotated;
   }
   return { status: 'ok', accessToken, refreshToken };
+}
+
+// ---- The SEND consent (32-SS5, Milestone 1041, PD-260) ----------------------------------------------------------------------------------------------------
+
+/** The scopes of the explicit send consent: `Mail.Send` and nothing that reads mail, plus `offline_access` (a refresh token) and `openid` (the id token whose tenant and object id prove the account is the connection's own). */
+export const GRAPH_SEND_CONSENT_SCOPES: readonly string[] = ['openid', 'offline_access', GRAPH_MAIL_SEND_SCOPE];
+const SEND_GRANT_ALLOWED: ReadonlySet<string> = new Set(['openid', 'profile', 'email', 'offline_access', 'mail.send']);
+
+/** True only when a `scope` response includes `Mail.Send` and nothing beyond it and the identity scopes (a missing `scope` is accepted, as for the read consent). */
+export function sendGrantOk(scope: unknown): boolean {
+  if (typeof scope !== 'string') return true;
+  const granted = scope.split(/\s+/).filter((s) => s.length > 0).map(normalizeScope);
+  return granted.includes('mail.send') && granted.every((s) => SEND_GRANT_ALLOWED.has(s));
+}
+
+export type GraphSendExchange =
+  | { status: 'ok'; refreshToken: string; claims: { tenantId: string; objectId: string } }
+  | { status: 'rejected'; error: string }
+  | { status: 'no-refresh-token' | 'scope-refused' | 'invalid-response' | 'unreachable' };
+
+/** The authorization-code exchange of the send consent (a public client: no secret). Only the refresh token and the id token's claims are returned: the access token is dropped unused. */
+export async function exchangeGraphSendCode(input: {
+  fetch: GraphFetch; endpoints: Pick<GraphEndpoints, 'loginBase'>; authority: GraphAuthority; clientId: string; redirectUri: string; code: string; codeVerifier: string;
+}): Promise<GraphSendExchange> {
+  const result = await postForm(input.fetch, graphTokenUrl(input.endpoints, input.authority), new URLSearchParams({
+    grant_type: 'authorization_code', code: input.code, redirect_uri: input.redirectUri, code_verifier: input.codeVerifier, client_id: input.clientId, scope: GRAPH_SEND_CONSENT_SCOPES.join(' '),
+  }));
+  if (result === 'unreachable' || result.status >= 500 || result.status === 429) return { status: 'unreachable' };
+  if (result.status !== 200) {
+    const refusal = classifyGraphRefusal(result.json);
+    return { status: 'rejected', error: refusal === 'client-unknown' ? 'invalid_client' : refusal };
+  }
+  const json = result.json;
+  const tokenType = json?.['token_type'];
+  if (json === undefined || (typeof tokenType === 'string' && tokenType.toLowerCase() !== 'bearer')) return { status: 'invalid-response' };
+  if (!sendGrantOk(json['scope'])) return { status: 'scope-refused' };
+  const refreshToken = json['refresh_token'];
+  if (typeof refreshToken !== 'string' || refreshToken.length === 0) return { status: 'no-refresh-token' };
+  if (refreshToken.length > REFRESH_TOKEN_MAX || !TOKEN_PATTERN.test(refreshToken)) return { status: 'invalid-response' };
+  const claims = idTokenClaims(json['id_token']);
+  if (claims === null) return { status: 'invalid-response' };
+  return { status: 'ok', refreshToken, claims };
 }

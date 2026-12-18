@@ -150,7 +150,7 @@ export type GmailConsentStart = Static<typeof GmailConsentStart>;
 export const GMAIL_CONSENT_FAILURES = [
   'declined', 'provider-error', 'no-code',
   'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope', 'access_denied', 'unknown',
-  'no-refresh-token', 'scope-refused', 'invalid-response', 'unreachable', 'api-disabled', 'profile-failed', 'store-failed', 'limit-reached',
+  'no-refresh-token', 'scope-refused', 'invalid-response', 'unreachable', 'api-disabled', 'profile-failed', 'store-failed', 'limit-reached', 'account-mismatch',
 ] as const;
 export type GmailConsentFailure = (typeof GMAIL_CONSENT_FAILURES)[number];
 

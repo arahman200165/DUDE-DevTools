@@ -10,6 +10,9 @@ import { GraphRefusal, chatBodyText, createGraphConnector } from './graph-connec
 import type { GraphConnector, GraphConnectorDeps, GraphSecrets } from './graph-connector.js';
 import { FAKE_GRAPH_ACCESS_MARKER, FAKE_GRAPH_REFRESH_TOKEN, FAKE_OBJECT_ID, FAKE_WORK_TENANT, FakeGraph, GRAPH_HOST, LOGIN_HOST } from './fake-graph.js';
 import { MICROSOFT_GRAPH_ENDPOINTS } from './graph-oauth.js';
+import { DigestSendError } from '../mail-send-access.js';
+import { sendDigestViaGraph } from '../../notify/digest/graph-sender.js';
+import { buildDigestMessage, DIGEST_EXAMPLE_COUNTS } from '../../notify/digest/digest-template.js';
 
 const OWNER = { kind: 'owner' as const, id: 'owner-1' };
 const CLIENT_ID = '22222222-3333-4444-5555-666666666666';
@@ -592,5 +595,100 @@ describe('graph connector: management', () => {
     const second = await rig.poll(id);
     expect(second.outcome).toBe('busy');
     expect((await first).outcome).toBe('ok');
+  });
+});
+
+describe('graph connector: the send grant (the email digest, Milestone 1041)', () => {
+  type Rig = ReturnType<typeof start>;
+  /** Graph's own `/me` id is the account's object id (the fake defaults to a different one). */
+  const linked = async (rig: Rig, options: { work?: boolean } = {}): Promise<string> => { rig.graph.meId = rig.graph.objectId; return rig.link(options); };
+  const sendConsent = async (rig: Rig, id: string) => {
+    const started = rig.connector.send.startConsent(id, OWNER);
+    const url = new URL(started.authorizationUrl);
+    const outcome = await rig.connector.authorizations.handleCallback({ state: url.searchParams.get('state')!, code: 'code-ok', error: undefined });
+    return { url, outcome, status: rig.connector.consentStatus(started.pendingId) };
+  };
+
+  it('the read link never asks for Mail.Send and the send consent asks for Mail.Send and the identity scopes only', async () => {
+    const rig = start();
+    expect(new URL(rig.start().authorizationUrl).searchParams.get('scope')).not.toMatch(/Send|ReadWrite/);
+    const id = await linked(rig);
+    const { url } = await sendConsent(rig, id);
+    const scopes = url.searchParams.get('scope')!.split(' ');
+    expect(scopes).toContain('Mail.Send');
+    expect(scopes).not.toContain('Mail.Read');
+    expect(scopes.filter((s) => /^Mail\./.test(s))).toEqual(['Mail.Send']);
+  });
+
+  it('stores the send grant as a second secret, audits it and leaves the read token alone', async () => {
+    const rig = start();
+    const id = await linked(rig);
+    const readToken = rig.secrets.getToken(id);
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    const { status } = await sendConsent(rig, id);
+    expect(status.state).toBe('authorized');
+    expect(rig.connector.send.hasSendGrant(id)).toBe(true);
+    expect(rig.secrets.getToken(id)).toBe(readToken);
+    expect(rig.secrets.getToken(`send:${id}`)).not.toBeNull();
+    const granted = rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-send-scope-granted');
+    expect(granted).toHaveLength(1);
+    expect(JSON.parse(granted[0]!.payload_json)).toMatchObject({ provider: 'microsoft', connection: id });
+    expect(JSON.stringify(rig.fx.outbox())).not.toMatch(/REFRESH-MARKER|ACCESS-MARKER|owner@example/);
+  });
+
+  it('refuses a consent by a different account (account-mismatch) and a grant without Mail.Send, and stores nothing', async () => {
+    const rig = start();
+    const id = await linked(rig);
+    rig.graph.objectId = 'ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee';
+    expect((await sendConsent(rig, id)).status).toMatchObject({ state: 'failed', reason: 'account-mismatch' });
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    rig.graph.objectId = FAKE_OBJECT_ID;
+    rig.graph.grantedScope = 'openid offline_access';
+    expect((await sendConsent(rig, id)).status.state).toBe('failed');
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    expect(rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-send-scope-granted')).toEqual([]);
+  });
+
+  it('opens the account for one send and a digest goes to the account itself through POST me/sendMail', async () => {
+    const rig = start();
+    const id = await linked(rig);
+    await expect(rig.connector.send.open(id)).rejects.toMatchObject({ code: 'send-scope-missing' });
+    await sendConsent(rig, id);
+    const opened = await rig.connector.send.open(id);
+    expect(opened).toMatchObject({ provider: 'microsoft', address: ADDRESS });
+    const message = buildDigestMessage({ counts: DIGEST_EXAMPLE_COUNTS, hubUrl: 'https://hub.example.test' });
+    if (typeof message === 'string') throw new Error(message);
+    expect(await sendDigestViaGraph({ fetch: opened.fetch, apiBase: opened.apiBase, getToken: opened.getToken, accountAddress: opened.address, message })).toEqual({ status: 'sent' });
+    expect(rig.graph.sent).toHaveLength(1);
+    expect(JSON.parse(rig.graph.sent[0]!.body!).message.toRecipients).toEqual([{ emailAddress: { address: ADDRESS } }]);
+    expect(rig.graph.requests.filter((r) => r.method === 'POST' && r.host === GRAPH_HOST).map((r) => r.path)).toEqual(['/v1.0/me/sendMail']);
+  });
+
+  it('open refuses when the account behind the connection changed, and a rotated send token is kept for the next send', async () => {
+    const rig = start();
+    const id = await linked(rig);
+    await sendConsent(rig, id);
+    const before = rig.secrets.getToken(`send:${id}`);
+    const opened = await rig.connector.send.open(id);
+    await opened.getToken();
+    expect(rig.secrets.getToken(`send:${id}`)).not.toBe(before);
+    expect(rig.secrets.getToken(`send:${id}`)).not.toBeNull();
+    await opened.getToken();
+    rig.graph.meId = 'someone-else-id';
+    await expect(rig.connector.send.open(id)).rejects.toMatchObject({ code: 'account-mismatch' });
+    await expect(rig.connector.send.open('missing')).rejects.toBeInstanceOf(DigestSendError);
+  });
+
+  it('revoking forgets the send token locally (Microsoft has no revocation endpoint), audits it, and removing the connection drops it too', async () => {
+    const rig = start();
+    const id = await linked(rig);
+    await sendConsent(rig, id);
+    expect(await rig.connector.send.revoke(id, OWNER)).toEqual({ providerRevoked: false });
+    expect(rig.connector.send.hasSendGrant(id)).toBe(false);
+    expect(rig.graph.requests.filter((r) => r.path.includes('revoke'))).toEqual([]);
+    expect(rig.fx.outbox().filter((e) => e.event === 'savesphere.mail-send-scope-revoked')).toHaveLength(1);
+    await sendConsent(rig, id);
+    await rig.connector.remove(id, OWNER);
+    expect(rig.secrets.getToken(`send:${id}`)).toBeNull();
   });
 });

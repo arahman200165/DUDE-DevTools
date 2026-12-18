@@ -9,6 +9,10 @@ import { GOOGLE_GMAIL_ENDPOINTS } from './gmail-oauth.js';
 export const FAKE_ACCESS_TOKEN = 'ya29.ACCESS-MARKER-0001';
 export const FAKE_REFRESH_TOKEN = '1//REFRESH-MARKER-0001';
 export const FAKE_CLIENT_SECRET = 'GOCSPX-CLIENT-SECRET-MARKER';
+/** The SEND grant (Milestone 1041): its own refresh and access tokens, issued only for the code `send-code-ok`. */
+export const FAKE_SEND_REFRESH_TOKEN = '1//SEND-REFRESH-MARKER-0001';
+export const FAKE_SEND_ACCESS_TOKEN = 'ya29.SEND-ACCESS-MARKER-0001';
+export const SEND_PATH = '/gmail/v1/users/me/messages/send';
 
 export interface FakeMessage { id: string; threadId: string; labelIds: string[]; raw: Uint8Array; sizeEstimate?: number }
 export interface FakeRequest { method: string; host: string; path: string; query: URLSearchParams; body: string | null }
@@ -36,6 +40,11 @@ export class FakeGoogle {
   returnRefreshToken = true;
   revoked: string[] = [];
   revokeStatus = 200;
+  /** The send consent (Milestone 1041): the scopes the exchange reports, the address its id token names, whether the send refresh token still works, and every message `messages.send` received. */
+  sendGrantedScope = 'https://www.googleapis.com/auth/gmail.send openid https://www.googleapis.com/auth/userinfo.email';
+  sendEmail: string | null = 'owner@example.test';
+  sendRefreshValid = true;
+  readonly sent: Array<{ authorization: string | null; raw: string }> = [];
   /** `path prefix -> statuses` consumed one per matching request (a status of 0 is a network error). Body defaults to `{}`; `reasons` become the error reasons. */
   readonly failures = new Map<string, Array<{ status: number; reason?: string }>>();
   /** When set, a request to this path waits for the promise first (concurrency specs). */
@@ -88,6 +97,11 @@ export class FakeGoogle {
       return json(failure.status, { error: { code: failure.status, message: 'Marker error text that must never be kept: subject Subject-MARKER', ...(failure.reason === undefined ? {} : { errors: [{ reason: failure.reason }] }) } });
     }
     const authorization = (init?.headers as Record<string, string> | undefined)?.authorization;
+    if (url.pathname === SEND_PATH) {
+      if (method !== 'POST' || authorization !== `Bearer ${FAKE_SEND_ACCESS_TOKEN}`) return json(401, { error: { code: 401, message: 'Invalid Credentials' } });
+      this.sent.push({ authorization: authorization ?? null, raw: (JSON.parse(body ?? '{}') as { raw?: string }).raw ?? '' });
+      return json(200, { id: this.newId('s'), threadId: this.newId('t'), labelIds: ['SENT'] });
+    }
     if (authorization !== `Bearer ${FAKE_ACCESS_TOKEN}`) return json(401, { error: { code: 401, message: 'Invalid Credentials' } });
     return this.gmail(request);
   };
@@ -97,11 +111,20 @@ export class FakeGoogle {
     if (request.path === '/revoke') { this.revoked.push(form.get('token') ?? ''); return json(this.revokeStatus, {}); }
     if (request.method !== 'POST' || request.path !== '/token') return json(404, {});
     if (form.get('client_secret') !== FAKE_CLIENT_SECRET) return json(401, { error: 'invalid_client' });
+    if (form.get('grant_type') === 'authorization_code' && form.get('code') === 'send-code-ok') {
+      if ((form.get('code_verifier') ?? '').length < 43) return json(400, { error: 'invalid_grant' });
+      const idToken = this.sendEmail === null ? {} : { id_token: `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify({ email: this.sendEmail, email_verified: true })).toString('base64url')}.sig` };
+      return json(200, { access_token: FAKE_SEND_ACCESS_TOKEN, expires_in: 3599, token_type: 'Bearer', scope: this.sendGrantedScope, refresh_token: FAKE_SEND_REFRESH_TOKEN, ...idToken });
+    }
     if (form.get('grant_type') === 'authorization_code') {
       if (form.get('code') !== 'code-ok' || (form.get('code_verifier') ?? '').length < 43) return json(400, { error: 'invalid_grant' });
       return json(200, {
         access_token: FAKE_ACCESS_TOKEN, expires_in: 3599, token_type: 'Bearer', scope: this.grantedScope, ...(this.returnRefreshToken ? { refresh_token: FAKE_REFRESH_TOKEN } : {}),
       });
+    }
+    if (form.get('grant_type') === 'refresh_token' && form.get('refresh_token') === FAKE_SEND_REFRESH_TOKEN) {
+      if (!this.sendRefreshValid) return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+      return json(200, { access_token: FAKE_SEND_ACCESS_TOKEN, expires_in: 3599, token_type: 'Bearer' });
     }
     if (form.get('grant_type') === 'refresh_token') {
       if (this.validRefreshToken === null || form.get('refresh_token') !== this.validRefreshToken) return json(400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });

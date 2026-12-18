@@ -16,10 +16,12 @@ import type { MailCaptureService } from '../mail-capture-service.js';
 import { maskAddress } from '../gmail/gmail-store.js';
 import { GraphApiError, createGraphClient } from './graph-client.js';
 import type { GraphChatMessage, GraphClient, GraphMailItem } from './graph-client.js';
-import { MICROSOFT_GRAPH_ENDPOINTS, accountKindOf, buildGraphAuthorizationUrl, classifyGraphCallbackError, exchangeGraphCode, graphScopes, refreshGraphAccessToken } from './graph-oauth.js';
+import { GRAPH_SEND_CONSENT_SCOPES, MICROSOFT_GRAPH_ENDPOINTS, accountKindOf, buildGraphAuthorizationUrl, classifyGraphCallbackError, exchangeGraphCode, exchangeGraphSendCode, graphScopes, refreshGraphAccessToken } from './graph-oauth.js';
 import type { GraphEndpoints, GraphFetch } from './graph-oauth.js';
 import { createGraphStore, graphAccountHashOf } from './graph-store.js';
 import type { GraphConnectionRow, GraphStore } from './graph-store.js';
+import { DigestSendError, sendTokenKey } from '../mail-send-access.js';
+import type { MailSendAccess } from '../mail-send-access.js';
 
 /**
  * The Microsoft Graph connector (32-SS3, Milestone 908, PD-192): delegated, read-only consent per linked Microsoft account (a personal account or an employer tenant, each through the owner's OWN app
@@ -131,6 +133,8 @@ export interface GraphConnector {
   consentStatus(pendingId: string): GraphConsentStatus;
   /** The in-memory authorization the callback route spends. */
   readonly authorizations: OAuthAuthorizations;
+  /** The explicit SEND consent and grant of the email digest (Milestone 1041). The read link never asks for it. */
+  readonly send: MailSendAccess;
   listFolders(id: string): Promise<GraphFoldersResponse>;
   setWatch(id: string, watch: GraphWatchRequest, actor: SaveSphereActor): GraphConnection;
   setTeams(id: string, request: GraphTeamsRequest, actor: SaveSphereActor): GraphConnection;
@@ -224,7 +228,7 @@ export function createGraphConnector(ctx: SaveSphereContext, deps: GraphConnecto
   /** What the one waiting consent was started for (never a secret). */
   interface ConsentMeta {
     pendingId: string; clientId: string; authority: GraphConsentRequest['authority']; acknowledged: boolean; folderId: string | null; category: string | null; includeExisting: boolean; teams: boolean;
-    scopes: string[]; connectionId?: string;
+    scopes: string[]; connectionId?: string; purpose?: 'send';
   }
   let meta: ConsentMeta | undefined;
   let building: ConsentMeta | undefined;
@@ -327,12 +331,45 @@ export function createGraphConnector(ctx: SaveSphereContext, deps: GraphConnecto
     return { status: 'ok', refreshToken: '' };
   }
 
+  const auditSend = (actor: SaveSphereActor, connection: string, event: 'savesphere.mail-send-scope-granted' | 'savesphere.mail-send-scope-revoked', extra: Record<string, boolean> = {}): void => {
+    auditEvent(ctx, { event, actor, at: ctx.now(), dedupeKey: `graph.send-scope:${ctx.newId()}`, detail: { provider: 'microsoft', connection, ...extra } });
+  };
+
+  /**
+   * The SEND consent's callback (Milestone 1041): exchanges the code for `Mail.Send` (and `openid`, `offline_access`), proves from the id token's tenant and object id that the account that consented IS the connection's own
+   * (a different account is refused: `account-mismatch`; Microsoft has no revocation endpoint, so nothing is stored and the owner removes it on the app-access page) and stores the send refresh token as a SECOND entry of the
+   * secret map. The read token is untouched.
+   */
+  async function completeSend(input: { clientId: string; clientSecret: string; redirectUri: string; code: string; codeVerifier: string }): Promise<
+    { status: 'ok'; refreshToken: string } | { status: 'rejected'; error: string } | { status: 'no-refresh-token' | 'scope-refused' | 'invalid-response' | 'unreachable' }
+  > {
+    const m = meta;
+    const row = m?.purpose === 'send' && m.connectionId !== undefined ? store.get(m.connectionId) : undefined;
+    if (m === undefined || row === undefined) return { status: 'rejected', error: 'unknown' };
+    const exchanged = await exchangeGraphSendCode({ fetch: doFetch, endpoints, authority: m.authority, clientId: input.clientId, redirectUri: input.redirectUri, code: input.code, codeVerifier: input.codeVerifier });
+    if (exchanged.status === 'rejected') return { status: 'rejected', error: exchanged.error };
+    if (exchanged.status !== 'ok') return { status: exchanged.status };
+    if (graphAccountHashOf(exchanged.claims.tenantId, exchanged.claims.objectId) !== row.accountHash) return { status: 'rejected', error: 'account-mismatch' };
+    const key = sendTokenKey(row.id);
+    let previous: string | null = null;
+    try { previous = deps.secrets.getToken(key); } catch { previous = null; }
+    try {
+      deps.secrets.putToken(key, exchanged.refreshToken);
+      commit(ctx, () => { auditSend({ kind: 'owner' }, row.id, 'savesphere.mail-send-scope-granted'); });
+    } catch {
+      try { if (previous !== null) deps.secrets.putToken(key, previous); else deps.secrets.deleteToken(key); } catch { /* the next consent replaces it */ }
+      return { status: 'rejected', error: 'store-failed' };
+    }
+    try { deps.markSecretExpected?.(true); } catch { /* provisioning status only */ }
+    return { status: 'ok', refreshToken: '' };
+  }
+
   const authorizations = createOAuthAuthorizations({
     callbackPath: HUB_SAVESPHERE_GRAPH_CALLBACK_PATH,
     completesInline: true,
     classifyCallbackError: classifyGraphCallbackError,
     buildAuthorizationUrl: (input) => buildGraphAuthorizationUrl({ endpoints, authority: building!.authority, scopes: building!.scopes, ...input }),
-    exchangeCode: (input) => completeLink(input),
+    exchangeCode: (input) => (meta?.purpose === 'send' ? completeSend(input) : completeLink(input)),
   }, { now: ctx.now });
 
   // ---- the poll -----------------------------------------------------------------------------------------------------------------------------
@@ -589,6 +626,71 @@ export function createGraphConnector(ctx: SaveSphereContext, deps: GraphConnecto
     return new GraphImportAccessError('unavailable');
   };
 
+  // ---- the send grant (the email digest, Milestone 1041) -------------------------------------------------------------------------------------
+
+  const readSendToken = (id: string): string | null => {
+    try { return deps.secrets.getToken(sendTokenKey(id)); } catch { return null; }
+  };
+
+  /** An access token for the SEND grant; Microsoft rotates the refresh token, so a rotated one is stored FIRST (under the send key). */
+  function sendTokenSource(row: GraphConnectionRow): (options?: { forceRefresh?: boolean }) => Promise<string> {
+    const key = sendTokenKey(row.id);
+    return async () => {
+      let current: string | null;
+      try { current = deps.secrets.getToken(key); } catch { throw new DigestSendError('secret-unreadable'); }
+      if (current === null) throw new DigestSendError('send-scope-missing');
+      const refreshed = await refreshGraphAccessToken({ fetch: doFetch, endpoints, authority: row.authority, clientId: row.clientId, refreshToken: current });
+      if (refreshed.status === 'revoked') throw new DigestSendError('reauthorize-needed');
+      if (refreshed.status === 'admin-consent-required') throw new DigestSendError('send-scope-missing');
+      if (refreshed.status === 'client-rejected') throw new DigestSendError('client-missing');
+      if (refreshed.status !== 'ok') throw new DigestSendError('unavailable');
+      if (refreshed.refreshToken !== undefined && refreshed.refreshToken !== current) {
+        try { deps.secrets.putToken(key, refreshed.refreshToken); } catch { throw new DigestSendError('secret-unreadable'); }
+      }
+      return refreshed.accessToken;
+    };
+  }
+
+  const send: MailSendAccess = {
+    hasSendGrant: (id) => store.get(id) !== undefined && readSendToken(id) !== null,
+
+    startConsent(id) {
+      const row = need(id);
+      const origin = deps.origin();
+      if (origin === undefined) throw new GraphRefusal(409, 'unavailable', 'This Hub has no public address yet, so Microsoft has nowhere to redirect to. Set up the Hub address first.');
+      building = {
+        pendingId: '', clientId: row.clientId, authority: row.authority, acknowledged: row.employerAck, folderId: row.folderId, category: row.category, includeExisting: false, teams: false,
+        scopes: [...GRAPH_SEND_CONSENT_SCOPES], connectionId: id, purpose: 'send',
+      };
+      const started = authorizations.begin({ clientId: row.clientId, clientSecret: '', redirectOrigin: origin });
+      building.pendingId = started.pendingId;
+      meta = building;
+      return { pendingId: started.pendingId, authorizationUrl: started.authorizationUrl, redirectUri: started.redirectUri, expiresAt: started.expiresAt };
+    },
+
+    revoke(id, actor) {
+      need(id);
+      try { deps.secrets.deleteToken(sendTokenKey(id)); } catch { /* an unreadable map cannot be edited; the grant is never read again */ }
+      commit(ctx, () => { auditSend(actor, id, 'savesphere.mail-send-scope-revoked', { providerRevoked: false }); });
+      // Microsoft has no token revocation endpoint: the owner removes the grant on the app-access page of the account.
+      return Promise.resolve({ providerRevoked: false });
+    },
+
+    async open(id) {
+      const row = store.get(id);
+      if (row === undefined) throw new DigestSendError('account-missing');
+      if (readSendToken(id) === null) throw new DigestSendError('send-scope-missing');
+      // The address is Microsoft's answer for the connected account (read with the read grant) and must be the account this connection was linked for (tenant and object id).
+      let me: { id: string; address: string };
+      try { me = await (await clientFor(row)).getMe(); } catch (error) {
+        if (error instanceof RunStop) throw new DigestSendError(error.kind === 'reauthorize-needed' || error.kind === 'secret-unreadable' || error.kind === 'client-rejected' ? (error.kind === 'client-rejected' ? 'client-missing' : error.kind) : 'unavailable');
+        throw new DigestSendError(error instanceof GraphApiError && error.kind === 'unauthorized' ? 'reauthorize-needed' : 'unavailable');
+      }
+      if (graphAccountHashOf(row.tenantId, me.id) !== row.accountHash) throw new DigestSendError('account-mismatch');
+      return { provider: 'microsoft', address: me.address, getToken: sendTokenSource(row), apiBase: endpoints.apiBase, fetch: doFetch };
+    },
+  };
+
   const importAccess: GraphImportAccess = {
     describe(connectionId) {
       const row = store.get(connectionId);
@@ -656,6 +758,7 @@ export function createGraphConnector(ctx: SaveSphereContext, deps: GraphConnecto
 
   return {
     authorizations,
+    send,
     importAccess,
 
     list() {
@@ -758,10 +861,13 @@ export function createGraphConnector(ctx: SaveSphereContext, deps: GraphConnecto
 
     remove(id, actor) {
       need(id);
+      const hadSend = readSendToken(id) !== null;
+      try { deps.secrets.deleteToken(sendTokenKey(id)); } catch { /* the same */ }
       try { deps.secrets.deleteToken(id); } catch { /* an unreadable map cannot be edited; the row is removed regardless and the token never read again */ }
       commit(ctx, () => {
         store.delete(id);
         auditChange(actor, id, 'removed');
+        if (hadSend) auditSend(actor, id, 'savesphere.mail-send-scope-revoked', { providerRevoked: false, removed: true });
       });
       if (store.count() === 0) { try { deps.markSecretExpected?.(false); } catch { /* provisioning status only */ } }
       return Promise.resolve({ removed: true as const });

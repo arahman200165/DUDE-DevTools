@@ -1,5 +1,5 @@
-import { RESURFACE_RULES, applyResurfaceAction, computeResurfacing, isPermutationOf, localDateOf, parseResurface, rerankCandidates } from '@dude-devtools/savesphere';
-import type { Reminder, ResurfaceAction, ResurfaceCandidate, ResurfaceCardState, ResurfaceItem, ResurfaceJournalEntry, ResurfaceLink, ResurfaceResult, ResurfaceTask } from '@dude-devtools/savesphere';
+import { RESURFACE_RULES, applyResurfaceAction, collectDueCounts, computeResurfacing, isPermutationOf, localDateOf, parseResurface, rerankCandidates } from '@dude-devtools/savesphere';
+import type { CollectTask, DueCounts, NotifyChannel, NotifyPreferences, Reminder, ResurfaceAction, ResurfaceCandidate, ResurfaceCardState, ResurfaceItem, ResurfaceJournalEntry, ResurfaceLink, ResurfaceResult, ResurfaceTask } from '@dude-devtools/savesphere';
 import type { SaveSphereResurfaceActionResponse, SaveSphereResurfaceResponse, SaveSphereResurfaceSettings } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
@@ -8,7 +8,7 @@ import type { ItemsService } from '../items-service.js';
 import type { HubAi } from '../ai/index.js';
 import type { NearDuplicateStore } from '../ai/organize/near-duplicates.js';
 import { JOURNAL_DATE_PROPERTY, JOURNAL_PERIOD_PROPERTY } from '../structure/journal-service.js';
-import { TASK_STATUS_PROPERTY } from '../structure/tasks-service.js';
+import { TASK_DUE_PROPERTY, TASK_STATUS_PROPERTY } from '../structure/tasks-service.js';
 import { readReminderSettings } from '../structure/reminder-settings.js';
 import { createSimilarityReader } from './resurface-rank.js';
 import { parseResurfaceText } from './resurface-attr.js';
@@ -26,6 +26,11 @@ export interface ResurfaceService {
   updateSettings(patch: unknown, actor: SaveSphereActor): SaveSphereResurfaceSettings;
   act(itemId: string, input: { action: ResurfaceAction; until?: string | undefined }, actor: SaveSphereActor): SaveSphereResurfaceActionResponse;
   undo(itemId: string, actor: SaveSphereActor): SaveSphereResurfaceActionResponse;
+  /**
+   * What is due, as COUNTS only (32-SS5, Milestone 1041, the email digest): reminders, tasks due or overdue, cards due and items to review, read from the Hub's own data through the same vault, trash and archive
+   * exclusions as the list (a vault item has no `items` row here) and filtered by the preferences of `channel` (`collectDueCounts`). No title, id or text leaves it.
+   */
+  dueCounts(input: { prefs: NotifyPreferences; channel: NotifyChannel; tz: string }): DueCounts;
 }
 
 export interface ResurfaceServiceDeps {
@@ -130,6 +135,28 @@ export function createResurfaceService(deps: ResurfaceServiceDeps): ResurfaceSer
         timeZone: tz,
         generatedAt: now,
       };
+    },
+
+    dueCounts({ prefs, channel, tz }) {
+      const now = iso(ctx.now());
+      const reminderSettings = readReminderSettings(db);
+      const { rows: _rows, ...rest } = gather(now, tz);
+      void _rows;
+      const result = computeResurfacing({ ...rest, settings: readResurfaceSettings(db), ignoreCaps: false, ...(reminderSettings.quietHours === null ? {} : { quietHours: reminderSettings.quietHours }) });
+      const due = (db.prepare(
+        `SELECT i.id AS id, json_extract(s.value_json, '$') AS status, d.value_date AS due FROM items i
+           LEFT JOIN item_properties s ON s.item_id = i.id AND s.property_id = ?
+           LEFT JOIN item_properties d ON d.item_id = i.id AND d.property_id = ?
+          WHERE i.type = 'task' AND i.trashed_at IS NULL AND i.archived = 0 AND i.conflict_of IS NULL AND d.value_date IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = i.id) ORDER BY i.id LIMIT ?`,
+      ).all(TASK_STATUS_PROPERTY, TASK_DUE_PROPERTY, READ_ITEMS) as unknown as Array<{ id: string; status: string | null; due: string | null }>)
+        .map((row): CollectTask => ({ itemId: row.id, status: row.status ?? 'todo', due: row.due }));
+      return collectDueCounts({
+        now, tz, prefs, channel,
+        items: rest.items.map((item) => ({ id: item.id, type: item.type, archived: item.archived, trashedAt: item.trashedAt, resurface: item.resurface ?? null })),
+        reminders: rest.reminders, tasks: due, cardState: rest.cardState, resurfaceCandidates: result.candidates,
+        ...(reminderSettings.quietHours === null ? {} : { reminderQuietHours: reminderSettings.quietHours }),
+      });
     },
 
     settings: () => resurfaceSettingsView(readResurfaceSettings(db)),

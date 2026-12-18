@@ -23,6 +23,7 @@ import type {
   SaveSphereImportSourcesResponse, SaveSphereImportStageRequest, SaveSphereImportGraphStartRequest, SaveSphereImportGraphFetchRequest, SaveSphereImportRun, SaveSphereImportRunsResponse, SaveSphereImportRunPreview, SaveSphereImportReport,
   SaveSphereExportPreviewRequest, SaveSphereExportPreview, SaveSphereExportRequest, SaveSphereExportJob, SaveSphereExportJobsResponse, SaveSphereExportDeleteResponse,
   SaveSphereImportPreview, SaveSphereImportRequest, SaveSphereImportJob, SaveSphereImportJobsResponse,
+  SaveSphereDigestState, SaveSphereDigestUpdate, SaveSphereDigestTestResponse, SaveSphereDigestConsentStart, SaveSphereDigestRevokeResponse,
 } from '@dude-devtools/contracts/hub';
 import type { AgentDiagnostics } from '@dude-devtools/contracts';
 import type {
@@ -365,6 +366,18 @@ export interface HubAdminPort {
   setImapEnabled?(id: string, enabled: boolean): Promise<ImapConnection>;
   pollImapConnection?(id: string): Promise<ImapConnectionPollResponse>;
   removeImapConnection?(id: string): Promise<ImapConnectionRemoveResponse>;
+
+  /**
+   * The SaveSphere email digest (32-SS5, Milestone 1041; PD-260), Hub-served web build only, owner-session calls. `saveSphereDigest` reads the state (accounts, schedule, last and next send, last outcome as a closed
+   * code, the exact fixed text); `updateSaveSphereDigest` saves the schedule and the account. `sendSaveSphereDigestTest` (a real email), `startSaveSphereDigestConsent` (the explicit SEND re-consent for one
+   * connection; poll that provider's `...ConsentStatus` call with the `pendingId`) and `revokeSaveSphereDigest` need step-up (the adapter prompts and retries). A 409 refusal carries one of the closed reasons
+   * `imap-cannot-send`, `no-hub-url`, `no-send-account`, `send-scope-missing` as the error code. Nothing here carries an address or any item text.
+   */
+  saveSphereDigest?(): Promise<SaveSphereDigestState>;
+  updateSaveSphereDigest?(body: SaveSphereDigestUpdate): Promise<SaveSphereDigestState>;
+  sendSaveSphereDigestTest?(): Promise<SaveSphereDigestTestResponse>;
+  startSaveSphereDigestConsent?(connectionId: string): Promise<SaveSphereDigestConsentStart>;
+  revokeSaveSphereDigest?(connectionId: string): Promise<SaveSphereDigestRevokeResponse>;
 
   /**
    * SaveSphere import and export (32-SS3, Milestone 913; PD-197, PD-203), Hub-served web build only, owner-session calls over the import framework (912) and the DUDE-DevTools-format export and import (885, 886) routes.

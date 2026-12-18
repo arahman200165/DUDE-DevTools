@@ -188,7 +188,7 @@ export const GRAPH_CONSENT_FAILURES = [
   'declined', 'provider-error', 'no-code',
   'admin-consent-required', 'client-not-public', 'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope', 'access_denied',
   'interaction_required', 'consent_required', 'login_required', 'unknown',
-  'no-refresh-token', 'scope-refused', 'invalid-response', 'unreachable', 'profile-failed', 'store-failed', 'limit-reached', 'folder-not-found',
+  'no-refresh-token', 'scope-refused', 'invalid-response', 'unreachable', 'profile-failed', 'store-failed', 'limit-reached', 'folder-not-found', 'account-mismatch',
 ] as const;
 export type GraphConsentFailure = (typeof GRAPH_CONSENT_FAILURES)[number];
 

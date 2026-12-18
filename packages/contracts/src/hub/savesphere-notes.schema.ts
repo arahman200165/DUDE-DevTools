@@ -150,6 +150,8 @@ export const SAVESPHERE_ERROR_REASONS = [
   // The Copilot routes (Milestone 1035, PD-258; the same set is `SAVESPHERE_COPILOT_REFUSAL_REASONS`): why nothing was asked of the model, or its answer could not be used.
   'task-disabled', 'paused', 'no-provider', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
   'no-sources', 'bad-answer', 'thread-full',
+  // The email digest routes (Milestone 1041, PD-260): why it cannot be set up or sent. An IMAP connection cannot send, the Hub needs a public address for the one link, the account needs a send grant (the explicit re-consent).
+  'imap-cannot-send', 'no-hub-url', 'no-send-account', 'send-scope-missing',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 

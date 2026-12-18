@@ -84,6 +84,7 @@ export const GMAIL_CONSENT_FAILURE_WORDS: Readonly<Partial<Record<GmailConsentFa
   unauthorized_client: 'Google does not allow this client to ask for that access. Check the client in your Google Cloud project.',
   unreachable: 'Google could not be reached from the Hub. Try again.',
   'store-failed': 'The Hub could not store the sign-in, so nothing was linked.',
+  'account-mismatch': 'You signed in with a different Google account than the one connected here, so nothing was changed. Choose the connected account at Google and try again.',
 };
 const GMAIL_CONSENT_FAILURE_FALLBACK = 'The link did not finish and nothing was linked. Try again, and check that the redirect address below is registered on your Google client.';
 
@@ -191,6 +192,7 @@ export const GRAPH_CONSENT_FAILURE_WORDS: Readonly<Partial<Record<GraphConsentFa
   'folder-not-found': 'The chosen folder was not found in that mailbox, so nothing was linked.',
   unreachable: 'Microsoft could not be reached from the Hub. Try again.',
   'store-failed': 'The Hub could not store the sign-in, so nothing was linked.',
+  'account-mismatch': 'You signed in with a different Microsoft account than the one connected here, so nothing was changed. Choose the connected account and try again.',
 };
 const GRAPH_CONSENT_FAILURE_FALLBACK = 'The link did not finish and nothing was linked. Try again, and check that the redirect address below is registered on your Azure app.';
 

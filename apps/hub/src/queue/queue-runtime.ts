@@ -29,6 +29,8 @@ import type { ComputedColumnsService } from '../savesphere/structure/computed-co
 import { AI_KIND_CONCURRENCY, isAiJobKind } from '../savesphere/ai/pipeline/job-kinds.js';
 import type { AiPipeline } from '../savesphere/ai/pipeline/pipeline.js';
 import { MAIL_POLL_INTERVAL_MS, MAIL_POLL_KIND } from '../savesphere/mail/gmail/gmail-job.js';
+import { EMAIL_DIGEST_KIND, EMAIL_DIGEST_TICK_MS } from '../savesphere/notify/digest/digest-job.js';
+import type { DigestService } from '../savesphere/notify/digest/digest-service.js';
 import { createDefaultJobHandlers } from './handlers.js';
 import { createJobQueue } from './job-queue.js';
 import type { JobQueue } from './job-queue.js';
@@ -49,6 +51,8 @@ export const DEFAULT_QUEUE_SCHEDULES: readonly QueueSchedule[] = [
   { kind: 'capture.fetch-metadata', intervalMs: LINK_FETCH_SWEEP_INTERVAL_MS, payload: {} },
   /** The Gmail connector's five-minute poll (Milestone 907); it does nothing until a connection exists. */
   { kind: MAIL_POLL_KIND, intervalMs: MAIL_POLL_INTERVAL_MS, payload: {} },
+  /** The email digest's tick (Milestone 1041): looks at the owner's schedule and returns at once unless a digest is due. */
+  { kind: EMAIL_DIGEST_KIND, intervalMs: EMAIL_DIGEST_TICK_MS, payload: {} },
 ];
 
 export interface QueueRuntimeOptions {
@@ -86,6 +90,8 @@ export interface QueueRuntime {
   bindGraph(service: Pick<GraphConnector, 'pollDue'>): void;
   /** Binds the IMAP connector (Milestone 909); the same `mail.poll` sweep polls it after Graph. */
   bindImap(service: Pick<ImapConnector, 'pollDue'>): void;
+  /** Binds the email digest (Milestone 1041), built after the runtime; until then `notify.email-digest` does nothing. */
+  bindDigest(service: Pick<DigestService, 'runDue'>): void;
   /** Binds the import run service (Milestone 912), built after the runtime like the link-fetch service; until then `import.parse` and `import.commit` do nothing. */
   bindImportRuns(service: Pick<ImportRunService, 'runParse' | 'runCommit'> & Partial<Pick<ImportRunService, 'runResolveLinks' | 'runGraphFetch'>>): void;
   /** Binds the handwriting recognition service (Milestone 973), built after the runtime like the link-fetch service; until then `ink.recognize` does nothing. */
@@ -139,6 +145,7 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
   let gmail: Pick<GmailConnector, 'pollDue'> | undefined;
   let graph: Pick<GraphConnector, 'pollDue'> | undefined;
   let imap: Pick<ImapConnector, 'pollDue'> | undefined;
+  let digest: Pick<DigestService, 'runDue'> | undefined;
   let importRuns: (Pick<ImportRunService, 'runParse' | 'runCommit'> & Partial<Pick<ImportRunService, 'runResolveLinks' | 'runGraphFetch'>>) | undefined;
   let inkRecognition: Pick<InkRecognitionService, 'run'> | undefined;
   let pdfExport: Pick<PdfExportService, 'run'> | undefined;
@@ -146,7 +153,7 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
   let structure: Pick<ItemPropertiesService, 'promoteType'> | undefined;
   let computed: Pick<ComputedColumnsService, 'recomputeStep'> | undefined;
   let ai: Pick<AiPipeline, 'runJob' | 'mayClaim'> | undefined;
-  const handlers = createDefaultJobHandlers({ db: store.db, blobs, drainAudit, uploads, inkRecognition: () => inkRecognition, pdfExport: () => pdfExport, recognition: () => recognition, structure: () => structure, computed: () => computed, ai: () => ai, linkFetch: () => linkFetch, readableText: () => readableText, extractText: () => extractText, archive: () => archive, gmail: () => gmail, graph: () => graph, imap: () => imap, importRuns: () => importRuns });
+  const handlers = createDefaultJobHandlers({ db: store.db, blobs, drainAudit, uploads, inkRecognition: () => inkRecognition, pdfExport: () => pdfExport, recognition: () => recognition, structure: () => structure, computed: () => computed, ai: () => ai, digest: () => digest, linkFetch: () => linkFetch, readableText: () => readableText, extractText: () => extractText, archive: () => archive, gmail: () => gmail, graph: () => graph, imap: () => imap, importRuns: () => importRuns });
   let runner: QueueRunner | undefined;
   return {
     status: () => queue.status(),
@@ -158,6 +165,7 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
     bindGmail: (service) => { gmail = service; },
     bindGraph: (service) => { graph = service; },
     bindImap: (service) => { imap = service; },
+    bindDigest: (service) => { digest = service; },
     bindImportRuns: (service) => { importRuns = service; },
     bindInkRecognition: (service) => { inkRecognition = service; },
     bindPdfExport: (service) => { pdfExport = service; },
