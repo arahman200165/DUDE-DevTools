@@ -37,7 +37,7 @@ export function deepLinkGolden() {
   const accept = [...new Set(Object.values(NOTIFY_LIST_PATH)), `/savesphere/${A}`, `/savesphere/${A.toUpperCase()}`, `/savesphere/${B}`];
   const reject = [
     '', '/', 'app', 'savesphere/reminders', '/savesphere', '/savesphere/', '/savesphere/reminders/', '/savesphere/reminders?x=1', '/savesphere/reminders#a', '/savesphere/agenda ', ' /savesphere/agenda',
-    'https://evil.test/app', '//evil.test/app', 'dude-devtools://savesphere/agenda', '/savesphere/../app', '/savesphere/./agenda', '/savesphere/not-a-uuid', `/savesphere/${A}/`, `/savesphere/${A}?a=b`,
+    'https://evil.test/app', '//evil.test/app', 'dude-devtools://savesphere/agenda', '/savesphere/../app', '/savesphere/./agenda', '/savesphere/not-a-uuid', `/savesphere/${A}/`, `/savesphere/${A}\n`, `/savesphere/${A}?a=b`,
     `/savesphere/${A}#x`, `/savesphere/${A}%2e`, `/savesphere/${A.slice(0, -1)}`, `/savesphere/${A}0`, '/app/', '/App', '/SAVESPHERE/agenda', '/vault', '/tools/base64', `/savesphere/${'a'.repeat(100)}`,
     '/savesphere/reminders\n', '/savesphere\\agenda',
   ];

@@ -30,7 +30,7 @@ describe('savesphere.db migration 0037 summaries', () => {
     const before = openReady(SAVESPHERE_MIGRATIONS.slice(0, 36));
     before.db.prepare("INSERT INTO items(id, type, title, created_at, updated_at) VALUES('n1', 'note', 'Kept', ?, ?)").run(T, T);
     before.close();
-    const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
+    const after = openReady(SAVESPHERE_MIGRATIONS.slice(0, 37), before.dir);
     expect(getMeta(after.db, 'schema_version')).toBe('37');
     expect(after.db.prepare("SELECT id, title FROM items WHERE id = 'n1'").get()).toEqual({ id: 'n1', title: 'Kept' });
     after.close();

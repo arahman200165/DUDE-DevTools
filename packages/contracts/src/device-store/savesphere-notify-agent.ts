@@ -19,7 +19,8 @@ export type SaveSphereToastKind = (typeof NOTIFY_TOAST_KINDS)[number];
 /** The closed sentences `notifyTextFor` and `notifyMixedText` produce: a whole number in a fixed phrase. */
 export const NOTIFY_TOAST_TEXT_RE = /^\d{1,5} (reminders? (is|are) due|tasks? (is|are) due today|cards? (is|are) due|items? to review|things need your attention)$/;
 /** A path only: the Home panels, one of the four lists, or one item by UUID. */
-export const NOTIFY_TOAST_LINK_RE = /^\/(app|savesphere\/(reminders|agenda|review|resurfaced|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))$/i;
+/** The fixed segments are case-sensitive (as `isNotifyDeepLink` is); only the hex of the item id may be either case. */
+export const NOTIFY_TOAST_LINK_RE = /^\/(app|savesphere\/(reminders|agenda|review|resurfaced|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))$/;
 export const NOTIFY_TOAST_COUNT_MAX = 39_996;
 
 export interface SaveSphereToastRequest {
@@ -52,6 +53,11 @@ const isPlain = (v: unknown): v is Record<string, unknown> => {
 
 /** The strict shape of one toast request, or null: exactly these five keys, the fixed title, a closed sentence, a path-only link. Never throws. */
 export function parseToastRequest(value: unknown): SaveSphereToastRequest | null {
+  // A getter or a Proxy that throws is not a toast (a wire frame is plain JSON and has neither; the promise is that this never throws).
+  try { return parseToastRequestUnchecked(value); } catch { return null; }
+}
+
+function parseToastRequestUnchecked(value: unknown): SaveSphereToastRequest | null {
   if (!isPlain(value)) return null;
   const keys = Object.keys(value);
   if (keys.length !== 5 || !['kind', 'count', 'title', 'text', 'deepLink'].every((k) => keys.includes(k))) return null;

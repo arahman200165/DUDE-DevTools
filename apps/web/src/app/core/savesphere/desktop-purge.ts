@@ -1,5 +1,6 @@
 import type { SaveSpherePurgePreview, SaveSpherePurgeResponse, SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
 import type { DesktopHubBridge, DesktopHubResult } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
+import { hasPurgeBridge } from './desktop-purge-bridge';
 import { SAVESPHERE_REASON_MESSAGES } from './savesphere-errors';
 import { SaveSphereError } from './savesphere.port';
 
@@ -26,9 +27,7 @@ const INVALID_MESSAGE = 'Only items in the trash can be purged, so nothing was d
 const REFUSED_MESSAGE = 'The Hub refused the purge, so nothing was deleted.';
 const UNAVAILABLE_MESSAGE = 'The desktop app could not reach the Hub for a purge, so nothing was deleted.';
 
-/** True when the preload carries all three purge methods (an older build does not: the purge then stays "needs the Hub"). */
-export const hasPurgeBridge = (hub: DesktopHubBridge | undefined): boolean =>
-  typeof hub?.saveSphereTrashSummary === 'function' && typeof hub.saveSpherePurgePreview === 'function' && typeof hub.saveSpherePurge === 'function';
+export { hasPurgeBridge };
 
 /** An Agent or Hub failure code (the bridge's `{ code }`) as a `SaveSphereError` with a fixed sentence. */
 export function mapDesktopPurgeError(error: { readonly code: string } | undefined, step: 'summary' | 'preview' | 'apply'): SaveSphereError {

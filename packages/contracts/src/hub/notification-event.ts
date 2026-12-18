@@ -1,5 +1,6 @@
-import { HUB_NOTIFICATION_KINDS, HUB_NOTIFICATION_SEVERITIES, HUB_NOTIFICATION_TITLE_MAX } from './notifications.schema.js';
-import type { HubNotificationKind, NotificationEventData } from './notifications.schema.js';
+import { HUB_NOTIFICATION_KINDS, HUB_NOTIFICATION_SEVERITIES, HUB_NOTIFICATION_TITLE_MAX } from './notification-kinds.js';
+import type { HubNotificationKind } from './notification-kinds.js';
+import type { NotificationEventData } from './notifications.schema.js';
 
 /**
  * Re-validates a `notification` realtime payload where it crosses a trust boundary (the Hub web page, desktop main) without the wire schemas'

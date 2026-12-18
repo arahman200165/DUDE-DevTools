@@ -123,7 +123,7 @@ describe('backup v2 engine: chained backups, dedupe and restore', () => {
     expect(second).toMatchObject({ newBlobs: 1, reusedBlobs: 1 });
     // Only C and the small databases were written: the second run's packs are about a third of the first's.
     expect(second.packBytesWritten).toBeGreaterThan(MIB);
-    expect(second.packBytesWritten).toBeLessThan(MIB + 1400 * KIB); // 32-SS5 (migrations 0015 to 0033, 1322 KiB measured at 0033, which adds card_state, card_reviews and their indexes; migrations 0015 to 0028, 1221 KiB measured; was 1097 KiB at 0027 and 1005 KiB at 0024; 0028 adds five tables and about thirty indexes): the two empty-schema databases grow with each migration (every table and index is a page)
+    expect(second.packBytesWritten).toBeLessThan(MIB + 1500 * KIB); // 32-SS5 (migrations 0015 to 0038, 1402 KiB measured at 0038, which adds copilot_threads, summaries and the resurfacing tables; migrations 0015 to 0033, 1322 KiB measured at 0033, which adds card_state, card_reviews and their indexes; migrations 0015 to 0028, 1221 KiB measured; was 1097 KiB at 0027 and 1005 KiB at 0024; 0028 adds five tables and about thirty indexes): the two empty-schema databases grow with each migration (every table and index is a page)
     expect(await h.blobsOf(second.backupId)).toEqual([b, c].sort());
 
     h.advance(3_600_000);
@@ -131,7 +131,7 @@ describe('backup v2 engine: chained backups, dedupe and restore', () => {
     const d = await h.ss.add(blobD, 'item-d');
     const third = await h.run();
     expect(third).toMatchObject({ newBlobs: 1, reusedBlobs: 2 });
-    expect(third.packBytesWritten).toBeLessThan(512 * KIB + 1400 * KIB);
+    expect(third.packBytesWritten).toBeLessThan(512 * KIB + 1500 * KIB);
     expect(await h.blobsOf(third.backupId)).toEqual([b, c, d].sort());
     expect(h.objects('manifests')).toHaveLength(3);
     expect(readDestinationState(h.hub.db, 'd-1')).toMatchObject({ lastOutcome: 'success', lastBackupId: third.backupId });

@@ -2,7 +2,7 @@ import type { NearDuplicateStore } from '../ai/organize/near-duplicates.js';
 
 /**
  * The similarity behind the optional re-rank (32-SS5, Milestone 1038, PD-259, PD-255): the cosine of an item's stored vectors to the CENTROID of the owner's recent-activity vectors (the notes changed most recently). It reads
- * ONLY vectors that are already in `vectors.db`: no query is embedded, no model and no provider is called, so there is nothing to bill and nothing to send, and the local embedder is not involved (hybrid search is the
+ * ONLY vectors that are already in the vector index (read through the vector store, never by path): no query is embedded, no model and no provider is called, so there is nothing to bill and nothing to send, and the local embedder is not involved (hybrid search is the
  * same). A candidate with no stored vector has no similarity, and the re-rank puts it after the ones that have one.
  */
 const PER_ITEM_VECTORS = 4;

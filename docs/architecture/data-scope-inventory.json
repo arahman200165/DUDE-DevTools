@@ -350,7 +350,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 90,
+      "line": 94,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -3337,7 +3337,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 90,
+      "line": 94,
       "operation": "keyStore.set(id, key)",
       "namespace": null,
       "key": null,
@@ -5304,7 +5304,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/notify/notify.store.ts",
-      "line": 24,
+      "line": 27,
       "operation": "inject(PersistenceService).signal<unknown>('savesphere.notify', 'preferences', 'local', null, { writeDefault: false })",
       "namespace": "savesphere.notify",
       "key": "preferences",

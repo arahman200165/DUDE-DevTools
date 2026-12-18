@@ -59,10 +59,7 @@ export const COPILOT_REFUSAL_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /** The closed `reason` of a summary refusal (32-SS5, Milestone 1037; the contract's `SAVESPHERE_SUMMARY_REFUSAL_REASONS` = the Copilot's set without `thread-full`, a spec holds the two equal). Same rule as the Copilot's. */
-export const SUMMARY_REFUSAL_CODES: ReadonlySet<string> = new Set([
-  'task-disabled', 'paused', 'no-provider', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
-  'no-sources', 'bad-answer',
-]);
+export const SUMMARY_REFUSAL_CODES: ReadonlySet<string> = new Set([...COPILOT_REFUSAL_CODES].filter((code) => code !== 'thread-full'));
 const unavailable = (what: string): Promise<never> => Promise.reject(new HubAdminError(HUB_ADMIN_UNAVAILABLE, `${what} is only available in the desktop app.`));
 
 /**
@@ -125,31 +122,20 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     }
   }
 
-  /** `viaClient` for the Copilot's ask and preview: a 409 whose `reason` is one of the closed Copilot reasons keeps it as the error code (the Ask panel words it). */
-  async function copilotCall<T>(call: (client: HubClient) => Promise<T>): Promise<T> {
+  /** `viaClient` for the Copilot and summary calls that can be refused: a 409 whose `reason` is one of the closed reasons of `codes` keeps it as the error code (the Ask and Summary panels word it). */
+  const refusalCall = (codes: ReadonlySet<string>) => async <T>(call: (client: HubClient) => Promise<T>): Promise<T> => {
     const { module } = await load();
     return viaClient(async (client) => {
       try {
         return await call(client);
       } catch (error) {
-        if (error instanceof module.HubApiError && error.reason !== undefined && COPILOT_REFUSAL_CODES.has(error.reason)) throw new HubAdminError(error.reason, error.message);
+        if (error instanceof module.HubApiError && error.reason !== undefined && codes.has(error.reason)) throw new HubAdminError(error.reason, error.message);
         throw error;
       }
     });
-  }
-
-  /** `viaClient` for summarize and its preview: a 409 whose `reason` is one of the closed summary reasons keeps it as the error code (the summary panel words it). */
-  async function summaryCall<T>(call: (client: HubClient) => Promise<T>): Promise<T> {
-    const { module } = await load();
-    return viaClient(async (client) => {
-      try {
-        return await call(client);
-      } catch (error) {
-        if (error instanceof module.HubApiError && error.reason !== undefined && SUMMARY_REFUSAL_CODES.has(error.reason)) throw new HubAdminError(error.reason, error.message);
-        throw error;
-      }
-    });
-  }
+  };
+  const copilotCall = refusalCall(COPILOT_REFUSAL_CODES);
+  const summaryCall = refusalCall(SUMMARY_REFUSAL_CODES);
 
   const remember = (session: SignInResponse): SignInResponse => {
     hubCsrf.set(session.csrfToken);

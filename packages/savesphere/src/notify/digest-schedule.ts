@@ -6,7 +6,7 @@ import type { NotifyPreferences } from './model.js';
  * When the email digest is next due (32-SS5, Milestone 1041; PD-260). Pure: the clock, the zone and the baseline are arguments, no I/O.
  *
  * A digest has SLOTS: with a daily cadence one per local calendar day at `digest.time`, with a weekly one a slot only on the ISO weekday `digest.weekday`. Times are read as WALL time in `tz`, so a DST change never moves a
- * slot (a time in a spring-forward gap resolves to the first instant after the gap, one that occurs twice to its first occurrence: `zonedDateTimeToInstant`).
+ * slot (a time in a spring-forward gap is moved forward by the length of the gap, so 02:30 becomes 03:30; one that occurs twice resolves to its first occurrence: `zonedDateTimeToInstant`).
  *
  * `since` is the BASELINE: the instant of the last send, or, when nothing has been sent yet, the instant the schedule was last turned on or changed (the caller stores it; a schedule turned on at 09:00 does not send for
  * the 08:00 slot that had already passed). The answer is the earliest slot strictly after `since`:
@@ -55,9 +55,9 @@ export function nextDigestAt(prefs: NotifyPreferences, tz: string, since: string
   const oldest = shiftDate(todayLocal, -SCAN_BACK_DAYS);
   const from = shiftDate(sinceLocal > oldest ? sinceLocal : oldest, -1);
   const slots = digestSlots(prefs, tz, from, shiftDate(todayLocal, SCAN_FORWARD_DAYS));
-  // A baseline older than the scan window has certainly missed a slot (the window holds at least one of any cadence): the earliest slot the scan sees stands for it.
-  const baseline = sinceLocal < oldest ? Number.NEGATIVE_INFINITY : sinceMs;
-  const next = slots.find((slot) => slot > baseline);
+  // A baseline older than the scan window has certainly missed a slot (the window holds at least one of any cadence): the earliest slot the scan sees after it stands for it. The comparison is always against the real
+  // baseline: a baseline only just older than the window (its local date is before the window but a scanned slot of that first date is earlier than the baseline) must not yield a slot BEFORE it.
+  const next = slots.find((slot) => slot > sinceMs);
   return next === undefined ? null : new Date(next);
 }
 

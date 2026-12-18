@@ -17,30 +17,20 @@ export class SaveSphereAskCommandSource implements CommandSource {
 
   commands(): readonly PaletteCommand[] {
     if (!this.port.available) return [];
-    const commands: PaletteCommand[] = [
-      {
-        id: 'savesphere:ask', kind: 'savesphere', title: 'Ask SaveSphere', keywords: ['ask', 'copilot', 'question', 'chat', 'answer', 'ai', 'notes', 'search', 'savesphere'],
-        description: 'Ask a question of your own notes; every claim in the answer shows the item it came from',
-        execute: async () => void (await this.router.navigate(['/savesphere/ask'])),
-      },
-    ];
+    const router = this.router;
+    const command = (id: string, title: string, keywords: string[], description: string, to: string[], param?: string): PaletteCommand => ({
+      id: `savesphere:${id}`, kind: 'savesphere', title, keywords: [...keywords, 'ai', 'savesphere'], description,
+      execute: async () => void (await (param === undefined ? router.navigate(to) : router.navigate(to, { queryParams: { [param]: Date.now().toString(36) } }))),
+    });
+    const commands = [command('ask', 'Ask SaveSphere', ['ask', 'copilot', 'question', 'chat', 'answer', 'notes', 'search'], 'Ask a question of your own notes; every claim in the answer shows the item it came from', ['/savesphere/ask'])];
     const itemId = this.port.capabilities.inbox ? openItemOf(this.router.url) : null;
     if (itemId !== null) {
-      commands.push({
-        id: 'savesphere:ask-item', kind: 'savesphere', title: 'Ask about this item', keywords: ['ask', 'copilot', 'question', 'this', 'item', 'note', 'ai', 'savesphere'],
-        description: 'Ask a question about this item and the items it links to',
-        execute: async () => void (await this.router.navigate(['/savesphere', itemId], { queryParams: { ask: Date.now().toString(36) } })),
-      });
-      commands.push({
-        id: 'savesphere:summarize-item', kind: 'savesphere', title: 'Summarize this item', keywords: ['summarize', 'summary', 'tldr', 'recap', 'this', 'item', 'note', 'ai', 'savesphere'],
-        description: 'Opens the Summary section of this item; a summary is made only when you press Generate',
-        execute: async () => void (await this.router.navigate(['/savesphere', itemId], { queryParams: { summarize: Date.now().toString(36) } })),
-      });
-      commands.push({
-        id: 'savesphere:related-items', kind: 'savesphere', title: 'Show related items', keywords: ['related', 'similar', 'links', 'backlinks', 'neighbours', 'neighbors', 'this', 'item', 'savesphere'],
-        description: 'Lists the items this item links to, the items that link to it and similar items',
-        execute: async () => void (await this.router.navigate(['/savesphere', itemId], { queryParams: { related: Date.now().toString(36) } })),
-      });
+      const to = ['/savesphere', itemId];
+      commands.push(
+        command('ask-item', 'Ask about this item', ['ask', 'copilot', 'question', 'this', 'item', 'note'], 'Ask a question about this item and the items it links to', to, 'ask'),
+        command('summarize-item', 'Summarize this item', ['summarize', 'summary', 'tldr', 'recap', 'this', 'item', 'note'], 'Opens the Summary section of this item; a summary is made only when you press Generate', to, 'summarize'),
+        command('related-items', 'Show related items', ['related', 'similar', 'links', 'backlinks', 'this', 'item'], 'Lists the items this item links to, the items that link to it and similar items', to, 'related'),
+      );
     }
     return commands;
   }

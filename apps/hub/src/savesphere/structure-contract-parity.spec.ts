@@ -71,6 +71,6 @@ describe('structure: the portable package, the contracts, the codecs and the Hub
     expect(itemPropertyCodec.decode({ ...value, value: 'x'.repeat(PROPERTY_TEXT_MAX_LENGTH + 1) }, undefined)).toBeNull();
     expect(itemPropertyCodec.decode({ ...value, value: Array.from({ length: RELATIONS_PER_PROPERTY_MAX }, (_, i) => `i${i}`) }, undefined)).not.toBeNull();
     expect(itemPropertyCodec.decode({ ...value, value: Array.from({ length: RELATIONS_PER_PROPERTY_MAX + 1 }, (_, i) => `i${i}`) }, undefined)).toBeNull();
-    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS)).toHaveLength(10); // the five structure entities and, from Milestones 1015, 1016 and 1018, the task completion log row, the reminder, the card review and the card state, and (Milestone 1032) the item pins
+    expect(Object.keys(SAVESPHERE_STRUCTURE_CODECS)).toHaveLength(11); // the five structure entities and, from Milestones 1015, 1016 and 1018, the task completion log row, the reminder, the card review and the card state, (Milestone 1032) the item pins and (Milestone 1038) the resurfacing state
   });
 });

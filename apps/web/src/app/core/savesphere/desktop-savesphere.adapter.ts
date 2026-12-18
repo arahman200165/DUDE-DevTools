@@ -3,7 +3,7 @@ import type { DesktopHubBridge, DesktopHubResult, DesktopSaveSphereBridge } from
 import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import { ATTACHMENT_OPEN_MAX_BYTES } from './savesphere-attachments';
 import type { DesktopInbox } from './desktop-inbox';
-import { hasPurgeBridge } from './desktop-purge';
+import { hasPurgeBridge } from './desktop-purge-bridge';
 import type { DesktopPurge } from './desktop-purge';
 import {
   SaveSphereError, type SaveSphereAttachmentFile, type SaveSphereCapabilities, type SaveSphereFailedOp, type SaveSphereReplicaEvent, type SaveSphereReplicaFacet, type SaveSpherePort,

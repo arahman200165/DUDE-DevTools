@@ -60,16 +60,16 @@ describe('dude-devtools-hub bundle with SaveSphere storage', () => {
         return JSON.parse(res.body) as unknown;
       };
 
-      // The echo job plus the five scheduled maintenance jobs (blob verify, staging sweep, upload expiry, the bookmark fetch sweep, the mail poll) all finish.
+      // The echo job plus the six scheduled maintenance jobs (blob verify, staging sweep, upload expiry, the bookmark fetch sweep, the mail poll, and the email digest check of 32-SS5 Milestone 1041) all finish.
       let queue: HubQueueStatusResponse | undefined;
       for (let i = 0; i < 100; i += 1) {
         queue = (await get('/queue')) as HubQueueStatusResponse;
-        if (queue.counts.succeeded >= 6) break;
+        if (queue.counts.succeeded >= 7) break;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       expect(Value.Check(HubQueueStatusResponse, queue)).toBe(true);
-      expect(queue).toMatchObject({ available: true, counts: { queued: 0, running: 0, succeeded: 6, failed: 0, dead: 0 } });
-      expect(queue!.kinds.map((k) => k.kind)).toEqual(['blobs.staging-sweep', 'blobs.verify', 'capture.fetch-metadata', 'mail.poll', 'noop.echo', 'uploads.expire']);
+      expect(queue).toMatchObject({ available: true, counts: { queued: 0, running: 0, succeeded: 7, failed: 0, dead: 0 } });
+      expect(queue!.kinds.map((k) => k.kind)).toEqual(['blobs.staging-sweep', 'blobs.verify', 'capture.fetch-metadata', 'mail.poll', 'noop.echo', 'notify.email-digest', 'uploads.expire']);
 
       const jobs = (await get('/jobs')) as HubJobsResponse;
       expect(Value.Check(HubJobsResponse, jobs)).toBe(true);

@@ -14,7 +14,8 @@ export function provideSaveSphereNotifyOpen(): EnvironmentProviders {
     if (bridge?.onNotifyOpen === undefined) return;
     const router = inject(Router);
     bridge.onNotifyOpen((path) => {
-      void import('@dude-devtools/savesphere').then(({ isNotifyDeepLink }) => {
+      // The narrow module, never the package root: a dynamic import of the root is a whole-namespace use, so the bundler stops tree-shaking it and pulls ~130 kB of the package into `main` (found at the Milestone 1045 gate).
+      void import('@dude-devtools/savesphere/notify/payload').then(({ isNotifyDeepLink }) => {
         if (isNotifyDeepLink(path)) void router.navigateByUrl(path);
       }).catch(() => undefined);
     });

@@ -9,6 +9,7 @@ import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import type { HubAi } from '../ai/index.js';
 import { eligibleItem } from '../ai/pipeline/source.js';
 import { isVaultItem } from '../recognition/vault-guard.js';
+import { stripUnsentLinks } from '../copilot/strip-links.js';
 import { SummaryVaultError } from './summary-sources.js';
 import type { SummarySources } from './summary-sources.js';
 import type { StoredSummary, StoredSummaryPoint, SummaryStore } from './summary-store.js';
@@ -155,7 +156,10 @@ export function createSummaryService(deps: SummaryServiceDeps): SummaryService {
 
     const byHandleText = new Map(sent.map((s) => [s.handle, s.passage.text] as const));
     const byHandle = new Map(sent.map((s) => [s.handle, s.passage] as const));
-    const verified = verifyCitations({ answer: summaryAsCopilotAnswer(parsed.answer), passagesByHandle: byHandleText });
+    // A link to an item that was not sent is plain text here too (the client demotes it again; the stored text must not carry it).
+    const sentIds = new Set(sentItems);
+    const clean = { ...parsed.answer, summary: stripUnsentLinks(parsed.answer.summary, sentIds), points: parsed.answer.points.map((p) => ({ ...p, text: stripUnsentLinks(p.text, sentIds) })) };
+    const verified = verifyCitations({ answer: summaryAsCopilotAnswer(clean), passagesByHandle: byHandleText });
     const points: StoredSummaryPoint[] = verified.claims.map((claim) => {
       const seen = new Set<string>();
       const citations = claim.handles.flatMap((handle) => {

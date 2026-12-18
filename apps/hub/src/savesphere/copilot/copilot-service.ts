@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
-  AiError, COPILOT_LIMITS, buildCopilotPrompt, copilotItemLinkIds, estimateCostMicroUsd, parseCopilotAnswer, renderCopilotMarkdown, verifyCitations,
+  AiError, COPILOT_LIMITS, buildCopilotPrompt, estimateCostMicroUsd, parseCopilotAnswer, verifyCitations,
 } from '@dude-devtools/savesphere-ai';
 import type { CitationEmbeddingSimilarity, CopilotAnswer, ModelInfo, ModelPrice, Provider } from '@dude-devtools/savesphere-ai';
 import { SAVESPHERE_COPILOT_LIMITS } from '@dude-devtools/contracts/hub';
@@ -14,6 +14,7 @@ import type { HubAi } from '../ai/index.js';
 import type { PassageEmbedder } from '../ai/embeddings/embed-core.js';
 import { eligibleItem } from '../ai/pipeline/source.js';
 import type { Retriever, RetrievedPassage } from './retrieval.js';
+import { stripUnsentLinks } from './strip-links.js';
 import { THREAD_MAX_BYTES, threadTitleOf } from './thread-store.js';
 import type { StoredClaim, StoredThread, StoredTurn, ThreadStore } from './thread-store.js';
 
@@ -117,16 +118,6 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
 
   const historyOf = (thread: StoredThread | undefined): Array<{ role: 'user' | 'assistant'; content: string }> =>
     (thread?.messages ?? []).flatMap((turn) => [{ role: 'user' as const, content: turn.question }, { role: 'assistant' as const, content: turn.answer }]);
-
-  /** Replaces every link to an item that was not sent with its label: the model cannot link the owner to an item it was not shown (the client demotes such a link again). */
-  function stripUnsentLinks(answer: string, sent: ReadonlySet<string>): string {
-    let out = answer;
-    for (const itemId of new Set(copilotItemLinkIds(renderCopilotMarkdown(answer)))) {
-      if (sent.has(itemId)) continue;
-      out = out.replace(new RegExp(`\\[([^\\]]*)\\]\\(savesphere:item/${itemId.replace(/[^0-9a-f-]/gi, '')}\\)`, 'gi'), '$1');
-    }
-    return out;
-  }
 
   /** A synchronous claim-to-passage similarity from the local embedder, computed up front for the claims that cited something and the passages they cited. Undefined when the embedder is absent or fails. */
   async function similarityOf(answer: CopilotAnswer, byHandle: ReadonlyMap<number, string>): Promise<CitationEmbeddingSimilarity | undefined> {

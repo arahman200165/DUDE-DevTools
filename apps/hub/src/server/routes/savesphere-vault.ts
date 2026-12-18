@@ -150,7 +150,7 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
   const desktopClaim = (request: FastifyRequest, reply: FastifyReply): string | undefined => {
     const access = request.vaultAccess as VaultAccess;
     const actor = access.caller.actor;
-    const platform = access.kind === 'vault-token' && actor.kind === 'device' ? getDevice(db, actor.id)?.platform : undefined;
+    const platform = access.kind === 'vault-token' && actor.kind === 'device' ? getDevice(db, actor.id ?? '')?.platform : undefined;
     if (actor.kind !== 'device' || platform === undefined || !DESKTOP_PLATFORMS.includes(platform)) {
       sendError(reply, 400, 'bad-request', 'Only the desktop app can say it is the desktop app.', 'invalid');
       return undefined;

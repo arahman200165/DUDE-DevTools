@@ -232,10 +232,10 @@ function auditCloudSlot(): void {
 }
 
 function auditAndroidManifest(): void {
-  // PD-228, PD-235: no new permission (the allowlist is the 32-SS3 one); the scanner's one component is non-exported and in the privacy test's allowlist.
+  // PD-228, PD-235: no new permission in 32-SS4 (the allowlist is the 32-SS3 one; 32-SS5 Milestones 1004 and 1040 later added POST_NOTIFICATIONS and the opt-in SCHEDULE_EXACT_ALARM, and the privacy test owns the set); the scanner's one component is non-exported and in the privacy test's allowlist.
   const privacy = createRequire(file('package.json'))('./apps/mobile/plugins/with-android-privacy.cjs') as { allowedPermissions: string[] };
   expect([...privacy.allowedPermissions].sort()).toEqual([
-    'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
+    'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
   ]);
   const test = read('tests/mobile-native-privacy.test.mjs');
   expect(test).toContain("find('com.google.mlkit.vision.documentscanner.internal.GmsDocumentScanningDelegateActivity').exported, 'false'");

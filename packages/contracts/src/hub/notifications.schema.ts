@@ -1,4 +1,6 @@
 import Type, { type Static } from 'typebox';
+import { HUB_NOTIFICATION_KINDS, HUB_NOTIFICATION_SEVERITIES, HUB_NOTIFICATION_TITLE_MAX } from './notification-kinds.js';
+import type { HubNotificationKind, HubNotificationSeverity } from './notification-kinds.js';
 
 /**
  * Hub notifications (PD-109, PD-110). Credential: owner cookie or bearer session, or a device token whose desktop row holds the
@@ -6,16 +8,9 @@ import Type, { type Static } from 'typebox';
  */
 export const HUB_NOTIFICATIONS_PATH = '/api/v1/notifications';
 
-/** The closed list of notification producers' kinds; a producer is added only with its own milestone. */
-export const HUB_NOTIFICATION_KINDS = [
-  'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert', 'ai-backlog',
-] as const;
-export type HubNotificationKind = (typeof HUB_NOTIFICATION_KINDS)[number];
+export { HUB_NOTIFICATION_KINDS, HUB_NOTIFICATION_SEVERITIES, HUB_NOTIFICATION_TITLE_MAX } from './notification-kinds.js';
+export type { HubNotificationKind, HubNotificationSeverity } from './notification-kinds.js';
 
-export const HUB_NOTIFICATION_SEVERITIES = ['info', 'warning', 'error'] as const;
-export type HubNotificationSeverity = (typeof HUB_NOTIFICATION_SEVERITIES)[number];
-
-export const HUB_NOTIFICATION_TITLE_MAX = 120;
 /** A short sentence or two: never a secret, a path, a stack or record content. */
 export const HUB_NOTIFICATION_BODY_MAX = 300;
 /** Longest `ids` list of one mark-read request. */

@@ -26,6 +26,20 @@ describe('toast request (Milestone 1040, PD-260)', () => {
   });
 });
 
+describe('toast request: an object that throws is refused, never thrown (Milestone 1045)', () => {
+  it('a throwing getter or Proxy is null', () => {
+    expect(parseToastRequest({ ...toast, get text(): string { throw new Error('boom'); } })).toBeNull();
+    expect(parseToastRequest(new Proxy({}, { ownKeys: () => { throw new Error('boom'); }, getPrototypeOf: () => { throw new Error('boom'); } }))).toBeNull();
+  });
+});
+
+describe('toast link: fixed segments are case-sensitive (Milestone 1045)', () => {
+  it('refuses /App and /savesphere/Reminders, accepts an upper-case item id', () => {
+    for (const deepLink of ['/App', '/APP', '/savesphere/Reminders', '/SaveSphere/reminders', '/savesphere/AGENDA']) expect(parseToastRequest({ ...toast, deepLink }), deepLink).toBeNull();
+    expect(parseToastRequest({ ...toast, count: 1, text: '1 reminder is due', deepLink: `/savesphere/${ID.toUpperCase()}` })).not.toBeNull();
+  });
+});
+
 describe('push frame and methods', () => {
   it('parses a toast frame and drops a hostile one', () => {
     expect(parseAgentEvent({ type: 'event', event: 'savesphere.notify.toast', toast })).toEqual({ type: 'event', event: 'savesphere.notify.toast', toast });

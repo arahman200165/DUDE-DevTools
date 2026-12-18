@@ -381,8 +381,10 @@ describe('Desktop purge is not reachable except from the trash view (Milestone 1
     ]);
     // (`testing/` holds the fake bridges that stand in for the preload.)
     const bridgeCallers = sourceFiles('apps/web/src/app').filter((file) => !file.includes('/testing/') && /\bsaveSpherePurge(Preview)?\b/.test(text(file))).sort();
-    // The desktop reaches the route only in desktop-purge.ts (the Agent's owner session); the other caller is the Hub-web adapter over its own cookie session.
-    expect(bridgeCallers).toEqual(['apps/web/src/app/core/savesphere/desktop-purge.ts', 'apps/web/src/app/core/savesphere/hub-web-savesphere.adapter.ts']);
+    // The desktop reaches the route only in desktop-purge.ts (the Agent's owner session); the other caller is the Hub-web adapter over its own cookie session. desktop-purge-bridge.ts
+    // only names the methods to test that the preload has them (`typeof ... === 'function'`, Milestone 1045: split out so the adapter does not import the purge flow eagerly); it never calls one.
+    expect(bridgeCallers).toEqual(['apps/web/src/app/core/savesphere/desktop-purge-bridge.ts', 'apps/web/src/app/core/savesphere/desktop-purge.ts', 'apps/web/src/app/core/savesphere/hub-web-savesphere.adapter.ts']);
+    expect(text('apps/web/src/app/core/savesphere/desktop-purge-bridge.ts').replace(/typeof [\w.?]+ === 'function'/g, '')).not.toMatch(/saveSpherePurge|saveSphereTrashSummary/);
     for (const file of sourceFiles('apps/web/src/app/core/routing')) expect(text(file), file).not.toMatch(/purge/i);
   });
 

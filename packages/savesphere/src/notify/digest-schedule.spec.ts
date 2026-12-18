@@ -47,7 +47,7 @@ describe('nextDigestAt (Milestone 1041)', () => {
     expect(iso(nextDigestAt(prefs({ cadence: 'weekly', weekday: 1 }), 'Asia/Tokyo', '2026-12-17T00:00:00Z', '2026-12-17T01:00:00Z'))).toBe('2026-12-20T23:00:00.000Z');
   });
 
-  it('DST: the spring-forward day keeps 08:00 local (12:00Z after the change) and a time in the gap resolves to the instant after the jump', () => {
+  it('DST: the spring-forward day keeps 08:00 local (12:00Z after the change) and a time in the gap moves forward by the gap (02:30 reads as 03:30 EDT)', () => {
     // 2026-03-08: New York jumps 02:00 EST to 03:00 EDT.
     expect(iso(nextDigestAt(prefs(), NY, '2026-03-07T14:00:00Z', '2026-03-07T15:00:00Z'))).toBe('2026-03-08T12:00:00.000Z');
     expect(iso(nextDigestAt(prefs({ time: '02:30' }), NY, '2026-03-07T12:00:00Z', '2026-03-07T12:30:00Z'))).toBe('2026-03-08T07:30:00.000Z');
@@ -74,6 +74,21 @@ describe('nextDigestAt (Milestone 1041)', () => {
     expect(digestDue(prefs(), 'UTC', '2026-01-01T00:00:00Z', '2026-12-17T12:00:00Z')).toBe(true);
     expect(digestDue(prefs({ cadence: 'weekly', weekday: 3 }), 'UTC', '2026-01-01T00:00:00Z', '2026-12-17T12:00:00Z')).toBe(true);
     expect(digestDue(prefs(), 'UTC', '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')).toBe(false);
+  });
+
+  it('a baseline just older than the scan window never yields a slot before it, and the answer never moves earlier as the clock advances (Milestone 1045 gate)', () => {
+    // Weekly Sunday 21:40 in Lord Howe (UTC+10:30): the baseline is 21:46 local on the Sunday that opens a window nine days back, six minutes AFTER that day's slot.
+    const p = prefs({ cadence: 'weekly', weekday: 7, time: '21:40' });
+    const since = '2028-05-07T11:16:06.110Z';
+    const next = nextDigestAt(p, 'Australia/Lord_Howe', since, '2028-05-16T15:42:55.701Z')!;
+    expect(next.getTime()).toBeGreaterThan(Date.parse(since));
+    expect(next.toISOString()).toBe('2028-05-14T11:10:00.000Z');
+    // The same baseline, daily 01:18 UTC: a later clock may not answer an earlier slot than an earlier clock did.
+    const daily = prefs({ time: '01:18' });
+    const early = nextDigestAt(daily, 'UTC', '2026-12-06T02:00:00Z', '2026-12-14T12:00:00Z')!.getTime();
+    const late = nextDigestAt(daily, 'UTC', '2026-12-06T02:00:00Z', '2026-12-16T12:00:00Z')!.getTime();
+    expect(early).toBe(Date.parse('2026-12-07T01:18:00Z'));
+    expect(late).toBeGreaterThanOrEqual(early);
   });
 
   it('a weekly missed window sends once and the next slot is a week away', () => {

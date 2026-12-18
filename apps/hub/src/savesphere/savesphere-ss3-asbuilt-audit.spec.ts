@@ -134,10 +134,10 @@ function auditAndroidSharePath(): void {
 }
 
 function auditAndroidManifest(): void {
-  // PD-186: the exact allowlist (the privacy test is the owner of the assertion; this audit reads the SAME plugin and pins the same set, and cites the test).
+  // PD-186: the exact allowlist, plus POST_NOTIFICATIONS and the opt-in SCHEDULE_EXACT_ALARM from 32-SS5 Milestone 1040 (the privacy test is the owner of the assertion; this audit reads the SAME plugin and pins the same set, and cites the test).
   const privacy = createRequire(file('package.json'))('./apps/mobile/plugins/with-android-privacy.cjs') as { allowedPermissions: string[]; blockedPermissions: string[] };
   expect([...privacy.allowedPermissions].sort()).toEqual([
-    'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
+    'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
   ]);
   expect(privacy.allowedPermissions).not.toContain('android.permission.FOREGROUND_SERVICE');
   for (const p of privacy.allowedPermissions) expect(privacy.blockedPermissions, p).not.toContain(p);
