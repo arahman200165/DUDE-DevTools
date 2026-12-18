@@ -452,4 +452,36 @@ describe('Hub web admin adapter', () => {
       expect(hubCsrf.get()).toBe('csrf-9');
     });
   });
+
+  describe('the Copilot (Milestone 1036)', () => {
+    const ID = '0198f8a0-0000-7000-8000-0000000000f1';
+    const refusal = (reason: string) => ({ error: { code: 'conflict', message: 'Server text that must not be shown.', reason } });
+
+    it('keeps a closed refusal reason as the error code (the Ask panel words it) and any other 409 as the HTTP code', async () => {
+      const { admin, calls } = setup((c) => {
+        if (c.url === '/api/v1/savesphere/copilot/ask') return { status: 409, body: refusal('spend-cap') };
+        if (c.url === '/api/v1/savesphere/copilot/preview') return { status: 409, body: { error: { code: 'conflict', message: 'm', reason: 'revision-conflict' } } };
+        return { status: 404, body: envelope('not-found', 'no') };
+      });
+      hubCsrf.set('csrf-1');
+      await expect(admin.askCopilot?.({ question: 'Q?' })).rejects.toMatchObject({ name: 'HubAdminError', code: 'spend-cap' });
+      await expect(admin.previewCopilot?.({ question: 'Q?' })).rejects.toMatchObject({ name: 'HubAdminError', code: 'conflict' });
+      expect(calls[0]).toMatchObject({ method: 'POST', body: { question: 'Q?' } });
+      expect(calls[0]?.headers['X-DUDE-CSRF']).toBe('csrf-1');
+    });
+
+    it('lists, reads and deletes threads on the owner routes, and deletes every thread only with confirm: true', async () => {
+      const { admin, calls } = setup((c) => {
+        if (c.url === '/api/v1/savesphere/copilot/threads' && c.method === 'GET') return { status: 200, body: { threads: [] } };
+        if (c.url === '/api/v1/savesphere/copilot/threads' && c.method === 'DELETE') return { status: 200, body: { deleted: 3 } };
+        if (c.url === `/api/v1/savesphere/copilot/threads/${ID}` && c.method === 'DELETE') return { status: 200, body: { deleted: 1 } };
+        return { status: 404, body: envelope('not-found', 'no') };
+      });
+      hubCsrf.set('csrf-1');
+      await expect(admin.listCopilotThreads?.()).resolves.toEqual({ threads: [] });
+      await expect(admin.deleteCopilotThread?.(ID)).resolves.toEqual({ deleted: 1 });
+      await expect(admin.deleteAllCopilotThreads?.()).resolves.toEqual({ deleted: 3 });
+      expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: '/api/v1/savesphere/copilot/threads', body: { confirm: true } });
+    });
+  });
 });

@@ -6,6 +6,7 @@ import { normalizeSearchQuery } from './savesphere-search';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from './savesphere-view-model';
 import { SaveSphereJournalCommandSource } from './savesphere-journal-command-source';
 import { SaveSphereRemindersCommandSource } from './savesphere-reminders-command-source';
+import { SaveSphereAskCommandSource } from './savesphere-ask-command-source';
 import { SaveSphereOrganizeCommandSource } from './savesphere-organize-command-source';
 import { SaveSphereReviewCommandSource } from './savesphere-review-command-source';
 import { SaveSphereGraphCommandSource } from './savesphere-graph-command-source';
@@ -106,6 +107,9 @@ export const SAVESPHERE_COMMAND_SOURCE_PROVIDERS: Provider[] = [
   // AI organization (Milestone 1032): one entry on the page of an item; it navigates with a one-time token and reads nothing on startup.
   SaveSphereOrganizeCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereOrganizeCommandSource, multi: true },
+  // The Copilot (Milestone 1036): `Ask SaveSphere` (a static entry that navigates to the lazy route) and, on an item page, `Ask about this item` with a one-time token; nothing is read on startup.
+  SaveSphereAskCommandSource,
+  { provide: COMMAND_SOURCE, useExisting: SaveSphereAskCommandSource, multi: true },
   // AI processing (Milestone 1027): one static entry that navigates to the lazy processing route; nothing is read on startup.
   SaveSphereProcessingCommandSource,
   { provide: COMMAND_SOURCE, useExisting: SaveSphereProcessingCommandSource, multi: true },

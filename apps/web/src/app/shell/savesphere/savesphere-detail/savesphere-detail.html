@@ -238,6 +238,15 @@
               }
             }
 
+            @if (hubWeb && item.trashedAt === null) {
+              <!-- Ask about this item (Milestone 1036): the Copilot scoped to this item and its links; a lazy chunk, only on Hub web, closed until opened. Nothing is read or sent until the owner asks. -->
+              @defer (on idle) {
+                <app-savesphere-ask-item-panel [itemId]="item.id" [openToken]="askToken()" />
+              } @error {
+                <p class="text-ui-xs text-error" role="alert">The Ask section could not be loaded. Reload the page and try again.</p>
+              }
+            }
+
             <section aria-labelledby="savesphere-tags-heading">
               <h2 id="savesphere-tags-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Tags</h2>
               <app-savesphere-tag-input class="mt-1 block" [tags]="item.tags" [known]="store.tags()" [disabled]="!store.detailEditable()" (tagsChange)="setTags($event)" />

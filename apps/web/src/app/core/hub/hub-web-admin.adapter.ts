@@ -11,6 +11,7 @@ import type {
   SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudResponse, SaveSphereAiUsageResponse,
   SaveSphereAiSettings, SaveSphereAiProviderAddResponse, SaveSphereAiProviderRemoveResponse, SaveSphereAiProvider, SaveSphereAiKeyResponse, SaveSphereAiCapResponse, SaveSphereAiLedgerResponse, SaveSphereAiDisclosureResponse, SaveSphereEmbeddingModelStatus, SaveSphereEmbeddingsStatus, SaveSphereItemProposalResponse, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalResponse, SaveSphereUndoProposalResponse, SaveSpherePinsResponse,
   SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
+  SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewResponse, SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentStart, GraphConsentStatus, GraphFoldersResponse,
@@ -44,6 +45,14 @@ const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'teams-not-supported', 'teams-consent-needed', 'stale-proposal', 'proposal-decided',
 ]);
 
+/**
+ * The closed `reason` of a Copilot refusal (32-SS5, Milestone 1036; the contract's `SAVESPHERE_COPILOT_REFUSAL_REASONS`, a spec holds the two equal). Only the Copilot calls turn a 409 into one of these codes (several are common words
+ * that other routes use for other things), so a refusal reaches the Ask panel as the reason it words itself.
+ */
+export const COPILOT_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'task-disabled', 'paused', 'no-provider', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
+  'no-sources', 'bad-answer', 'thread-full',
+]);
 const unavailable = (what: string): Promise<never> => Promise.reject(new HubAdminError(HUB_ADMIN_UNAVAILABLE, `${what} is only available in the desktop app.`));
 
 /**
@@ -104,6 +113,19 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
       }
       throw await normalize(error, module);
     }
+  }
+
+  /** `viaClient` for the Copilot's ask and preview: a 409 whose `reason` is one of the closed Copilot reasons keeps it as the error code (the Ask panel words it). */
+  async function copilotCall<T>(call: (client: HubClient) => Promise<T>): Promise<T> {
+    const { module } = await load();
+    return viaClient(async (client) => {
+      try {
+        return await call(client);
+      } catch (error) {
+        if (error instanceof module.HubApiError && error.reason !== undefined && COPILOT_REFUSAL_CODES.has(error.reason)) throw new HubAdminError(error.reason, error.message);
+        throw error;
+      }
+    });
   }
 
   const remember = (session: SignInResponse): SignInResponse => {
@@ -252,6 +274,12 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     undoProposal: (proposalId): Promise<SaveSphereUndoProposalResponse> => viaClient((c) => c.saveSphereUndoProposal(undefined, proposalId)),
     setItemPins: (itemId, body): Promise<SaveSpherePinsResponse> => viaClient((c) => c.saveSphereSetItemPins(undefined, itemId, body)),
     organizeItem: (itemId): Promise<SaveSphereOrganizeRequestResponse> => viaClient((c) => c.saveSphereOrganizeItem(undefined, itemId)),
+    askCopilot: (body): Promise<SaveSphereCopilotAskResponse> => copilotCall((c) => c.saveSphereCopilotAsk(undefined, body)),
+    previewCopilot: (body): Promise<SaveSphereCopilotPreviewResponse> => copilotCall((c) => c.saveSphereCopilotPreview(undefined, body)),
+    listCopilotThreads: (): Promise<SaveSphereCopilotThreadsResponse> => viaClient((c) => c.saveSphereCopilotThreads(undefined)),
+    getCopilotThread: (id): Promise<SaveSphereCopilotThread> => viaClient((c) => c.saveSphereCopilotThread(undefined, id)),
+    deleteCopilotThread: (id): Promise<SaveSphereCopilotDeleteResponse> => viaClient((c) => c.saveSphereCopilotDeleteThread(undefined, id)),
+    deleteAllCopilotThreads: (): Promise<SaveSphereCopilotDeleteResponse> => viaClient((c) => c.saveSphereCopilotDeleteAllThreads(undefined, true)),
     getItemNearDuplicates: (itemId): Promise<SaveSphereNearDuplicatesResponse> => viaClient((c) => c.saveSphereItemNearDuplicates(undefined, itemId)),
     getMailAllowlist: (): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereGetMailAllowlist(undefined)),
     setMailAllowlist: (entries): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereSetMailAllowlist(undefined, entries)),

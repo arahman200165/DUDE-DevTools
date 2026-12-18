@@ -13,6 +13,7 @@ import type {
   SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereAiProviderCreate, SaveSphereAiProviderAddResponse, SaveSphereAiProviderRemoveResponse, SaveSphereAiProvider, SaveSphereAiProviderModelsUpdate,
   SaveSphereAiKeyResponse, SaveSphereAiCapResponse, SaveSphereAiLedgerResponse, SaveSphereAiDisclosureResponse, SaveSphereEmbeddingModelStatus, SaveSphereEmbeddingsStatus, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
   SaveSphereUndoProposalResponse, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
+  SaveSphereCopilotAskRequest, SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewRequest, SaveSphereCopilotPreviewResponse, SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -298,6 +299,17 @@ export interface HubAdminPort {
   undoProposal?(proposalId: string): Promise<SaveSphereUndoProposalResponse>;
   setItemPins?(itemId: string, body: SaveSpherePinsRequest): Promise<SaveSpherePinsResponse>;
   organizeItem?(itemId: string): Promise<SaveSphereOrganizeRequestResponse>;
+  /**
+   * The Copilot (32-SS5, Milestone 1036, PD-258), Hub-served web build only, owner-session calls, no step-up. `previewCopilot` runs the retrieval and prompt WITHOUT a provider call (which items and how many passages would
+   * be sent, the estimated cost, the cap check, and `refusal` when an ask would be refused now); `askCopilot` asks (a refusal is the error code = the Hub's closed 409 `reason`: `task-disabled`, `paused`, `no-provider`,
+   * `spend-cap`, `no-sources`, `thread-full`, `bad-answer`, ...). Threads are Hub-only: `deleteAllCopilotThreads` sends `confirm: true`. The desktop adapter has none of these (its owner session lives in the main process).
+   */
+  askCopilot?(body: SaveSphereCopilotAskRequest): Promise<SaveSphereCopilotAskResponse>;
+  previewCopilot?(body: SaveSphereCopilotPreviewRequest): Promise<SaveSphereCopilotPreviewResponse>;
+  listCopilotThreads?(): Promise<SaveSphereCopilotThreadsResponse>;
+  getCopilotThread?(threadId: string): Promise<SaveSphereCopilotThread>;
+  deleteCopilotThread?(threadId: string): Promise<SaveSphereCopilotDeleteResponse>;
+  deleteAllCopilotThreads?(): Promise<SaveSphereCopilotDeleteResponse>;
   getItemNearDuplicates?(itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
 
   /**

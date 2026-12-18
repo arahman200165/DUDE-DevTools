@@ -143,6 +143,13 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
         loadComponent: withLoadFallback('SaveSphereAiSettingsPage', () => import('../../shell/savesphere/ai-settings/savesphere-ai-settings-page').then((m) => m.SaveSphereAiSettingsPage)),
       },
+      // Ask SaveSphere, the Copilot (32-SS5, Milestone 1036, PD-258): lazy; declared before `savesphere/:itemId`. It matches wherever SaveSphere exists (not only Hub web) so a desktop sees the page's explanation that the
+      // Copilot needs the Hub's owner session instead of a missing route; the page calls nothing without it.
+      {
+        path: 'savesphere/ask',
+        canMatch: [saveSphereAvailableMatch],
+        loadComponent: withLoadFallback('SaveSphereAskPage', () => import('../../shell/savesphere/ask/savesphere-ask-page').then((m) => m.SaveSphereAskPage)),
+      },
       {
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],

@@ -27,6 +27,7 @@
     "@dude-devtools/persistence": "*",
     "@dude-devtools/sample-data": "*",
     "@dude-devtools/savesphere": "*",
+    "@dude-devtools/savesphere-ai": "*",
     "@dude-devtools/savesphere-canvas": "*",
     "@dude-devtools/savesphere-doc": "*",
     "@dude-devtools/savesphere-editor": "*",
