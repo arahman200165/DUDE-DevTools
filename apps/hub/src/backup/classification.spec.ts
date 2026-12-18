@@ -6,7 +6,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { hubPaths } from '../config/data-dir.js';
 import { openHubDb } from '../db/open-hub-db.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
-import { HUB_KEPT_TABLES, SAVESPHERE_FTS_TABLES, HUB_DERIVED_DATA_FILES, SAVESPHERE_FTS_TABLE_NAMES, SAVESPHERE_KEPT_TABLES, SAVESPHERE_SCRUBBED_TABLES, SCRUBBED_TABLES } from './snapshot.js';
+import { HUB_KEPT_TABLES, SAVESPHERE_FTS_TABLES, HUB_DERIVED_DATA_FILES, SAVESPHERE_FTS_TABLE_NAMES, SAVESPHERE_KEPT_TABLES, SAVESPHERE_SCRUBBED_ARTIFACT_KINDS, SAVESPHERE_SCRUBBED_TABLES, SCRUBBED_TABLES } from './snapshot.js';
 
 const tablesOf = (db: Db): string[] =>
   (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
@@ -162,6 +162,16 @@ describe('backup scrub classification covers every table of both databases', () 
       expect(SAVESPHERE_SCRUBBED_TABLES).toContain(table);
       expect(SAVESPHERE_KEPT_TABLES).not.toContain(table);
     }
+  });
+
+  it('scrubs the stored proposals with the proposal, summary, thread and embedding artifacts and keeps the owner learning counters (32-SS5, Milestone 1034, PD-257, PD-264)', () => {
+    expect(saveSphereTables).toContain('ai_proposals');
+    expect(SAVESPHERE_SCRUBBED_TABLES).toContain('ai_proposals');
+    expect(SAVESPHERE_KEPT_TABLES).not.toContain('ai_proposals');
+    expect(SAVESPHERE_SCRUBBED_ARTIFACT_KINDS).toEqual(['summary', 'proposal', 'thread', 'embedding']); // `transcript` stays, like the recognition results
+    expect(saveSphereTables).toContain('ai_organize_prior');
+    expect(SAVESPHERE_KEPT_TABLES).toContain('ai_organize_prior');
+    expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain('ai_organize_prior');
   });
 
   it('scrubs the materialized computed columns, their values and the maintenance queue: derived like the FTS indexes, rebuilt after a restore (32-SS5, Milestone 1011, PD-245)', () => {

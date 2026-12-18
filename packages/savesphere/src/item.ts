@@ -155,8 +155,9 @@ export function isValidTitle(value: unknown): value is string {
   return typeof value === 'string' && value.length <= TITLE_MAX_LENGTH;
 }
 
+/** A name is non-blank, within the limit and has no NUL: SQLite's `length()` stops at the first NUL, so a name that starts with one would fail the table's `length(name) >= 1` check with a raw database error instead of a closed refusal. */
 export function isValidCollectionName(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value.length <= COLLECTION_NAME_MAX_LENGTH;
+  return typeof value === 'string' && value.trim().length > 0 && !value.includes('\u0000') && value.length <= COLLECTION_NAME_MAX_LENGTH;
 }
 
 export function isValidLinkLabel(value: unknown): value is string {

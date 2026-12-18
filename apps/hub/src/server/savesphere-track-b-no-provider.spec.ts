@@ -62,9 +62,12 @@ describe('the structure half with no provider configured', () => {
     expect(hostOf('https://api.anthropic.com/v1/messages')).toBe('api.anthropic.com');
   });
 
-  it('has no AI configuration anywhere to read: no table, setting or secret that could hold a provider, a model or a key', () => {
+  it('has no AI configuration anywhere to read: no table, setting or secret that could hold a provider, a model or a key (the Track C tables exist and are empty)', () => {
     const tables = (t.rows("SELECT name FROM sqlite_master WHERE type = 'table'") as Array<{ name: string }>).map((r) => r.name);
-    expect(tables.filter((name) => /^(ai_|provider|model|llm|embedding|copilot)/i.test(name))).toEqual([]);
+    // Track C (Milestones 1025 and 1032) added the Hub-only usage records and the organization tables; a fresh Hub holds no row in any of them and no table could hold a provider, a model or a key.
+    const trackC = ['ai_disclosures', 'ai_ledger', 'ai_proposals', 'ai_organize_prior'];
+    expect(tables.filter((name) => /^(ai_|provider|model|llm|embedding|copilot)/i.test(name) && !trackC.includes(name))).toEqual([]);
+    for (const name of trackC) expect([name, (t.rows(`SELECT COUNT(*) AS n FROM ${name}`) as Array<{ n: number }>)[0]!.n]).toEqual([name, 0]);
   });
 
   it('drives types, properties, tasks, reminders, the journal, flashcards, the graph, views, saved searches and the deck export, all 2xx, with no outbound call', async () => {

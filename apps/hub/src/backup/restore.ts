@@ -16,7 +16,7 @@ import { HUB_MIGRATIONS } from '../db/migrations/index.js';
 import { setAuthority } from '../hub/authority.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import { rebuildSearchIndex } from '../savesphere-db/search-index.js';
-import { dropEmbeddingArtifacts, removeVectorsFiles } from '../savesphere/ai/vectors/restore-support.js';
+import { dropAiDerivedData, removeVectorsFiles } from '../savesphere/ai/vectors/restore-support.js';
 import { audit } from '../security/audit.js';
 import { newId as defaultNewId } from '../util/ids.js';
 import { BACKUP_CONFIG_FILE, BACKUP_DB_FILE } from './create-backup.js';
@@ -474,10 +474,11 @@ async function stageSaveSphere(reader: BackupV2Reader, entry: BackupV2FileEntry 
     transaction(db, () => {
       for (const table of SAVESPHERE_SCRUBBED_TABLES) if (tableExists(table)) db.exec(`DELETE FROM ${table}`);
       for (const prefix of SAVESPHERE_SCRUBBED_META_PREFIXES) db.prepare("DELETE FROM meta WHERE substr(key, 1, ?) = ?").run(prefix.length, prefix);
+      // The AI's derived content (summaries, proposals, threads and the embedding pointers, with the summary passages) is never in a backup (PD-255, PD-264); an older backup might carry it: drop it BEFORE the index is rebuilt, so the backfill
+      // re-embeds everything and a proposal or summary is made again on request (the old `vectors.db` is deleted after the swap).
+      if (tableExists('derived_artifacts') && tableExists('doc_blocks')) dropAiDerivedData(db, now());
       // The backup carries no search index (it is derived state): rebuild both FTS5 indexes from the restored passages and titles (Milestone 869).
       rebuildSearchIndex(db);
-      // Vectors are derived and never in a backup (PD-255): forget the embedding pointers so the backfill re-embeds everything (the old `vectors.db` is deleted after the swap).
-      if (tableExists('derived_artifacts')) dropEmbeddingArtifacts(db, now());
     });
     if (tableExists('blobs')) {
       const missing: string[] = [];

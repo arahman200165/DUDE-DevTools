@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TAGS_PER_ITEM_MAX, TAG_NAME_MAX_LENGTH, TITLE_MAX_LENGTH } from './limits.js';
-import { ITEM_BASE_KINDS, ITEM_TYPES, LINK_KINDS, NOTE_LIKE_ITEM_TYPES, SYSTEM_LINK_KINDS, VAULT_ITEM_TYPES, isItemBaseKind, isItemType, isLinkKind, isNoteLikeItemType, isVaultItemType, normalizeTagName, validateItemMeta, type ItemMeta } from './item.js';
+import { ITEM_BASE_KINDS, ITEM_TYPES, LINK_KINDS, NOTE_LIKE_ITEM_TYPES, SYSTEM_LINK_KINDS, VAULT_ITEM_TYPES, isItemBaseKind, isItemType, isValidCollectionName, isLinkKind, isNoteLikeItemType, isVaultItemType, normalizeTagName, validateItemMeta, type ItemMeta } from './item.js';
 
 const COLLECTION = '01890000-0000-7000-8000-000000000001';
 const meta = (patch: Partial<ItemMeta> = {}): ItemMeta => ({ type: 'note', title: 'T', pinned: false, archived: false, needsReview: false, trashedAt: null, collectionIds: [], tags: [], ...patch });
@@ -60,5 +60,12 @@ describe('validateItemMeta', () => {
     const tags = Array.from({ length: TAGS_PER_ITEM_MAX + 1 }, (_, i) => 't' + i);
     expect(validateItemMeta(meta({ title: 'x'.repeat(TITLE_MAX_LENGTH + 1), tags, collectionIds: ['not-an-id'] }))).toEqual(['title', 'tags', 'collectionIds']);
     expect(validateItemMeta(meta({ tags: ['Upper'] }))).toEqual(['tags']);
+  });
+});
+
+describe('collection names', () => {
+  it('refuse a blank name and a NUL (SQLite stops measuring at a NUL, so such a name reached the table check as a raw database error: found by the Milestone 1034 apply fuzz)', () => {
+    expect([isValidCollectionName('Recipes'), isValidCollectionName('  a  ')]).toEqual([true, true]);
+    expect([isValidCollectionName(''), isValidCollectionName('   '), isValidCollectionName('\u0000'), isValidCollectionName('\u0000\u0001x'), isValidCollectionName('a\u0000b'), isValidCollectionName(7)]).toEqual([false, false, false, false, false, false]);
   });
 });

@@ -73,11 +73,11 @@ describe('a backup never carries vectors and a restore rebuilds them', () => {
     if (output !== null) addBlobRef(db, { sha256: output, ownerKind: 'derived-artifact', ownerId: id, now: at });
   };
 
-  it('keeps vectors.db out of the single-file export, deletes the replaced Hub\'s vectors.db on restore and drops the embedding pointers (summaries stay)', { timeout: 120_000 }, async () => {
+  it('keeps vectors.db out of the single-file export, deletes the replaced Hub\'s vectors.db on restore and drops the embedding pointers (and, since Milestone 1034, the summaries; a transcript stays)', { timeout: 120_000 }, async () => {
     const w = await world();
     itemRow(w.ss.sdb, 'i1');
     artifact(w.ss.sdb, 'a-embed', 'i1', 'embedding', sha('embed-pointer'));
-    artifact(w.ss.sdb, 'a-summary', 'i1', 'summary', sha('summary-text'));
+    artifact(w.ss.sdb, 'a-transcript', 'i1', 'transcript', sha('transcript-text'));
     // A real-looking vectors.db beside the databases (a library-free stand-in when the real one cannot load: the point is the file set).
     writeFileSync(w.paths.vectorsDbPath, 'VECTOR-SENTINEL-not-a-database');
 
@@ -101,9 +101,9 @@ describe('a backup never carries vectors and a restore rebuilds them', () => {
     for (const suffix of ['', '-wal', '-shm']) expect(existsSync(`${targetPaths.vectorsDbPath}${suffix}`)).toBe(false);
     const restored = openSqliteDatabase(targetPaths.saveSphereDbPath);
     closers.push(() => { try { restored.close(); } catch { /* closed */ } });
-    expect(restored.prepare('SELECT id, kind FROM derived_artifacts ORDER BY id').all()).toEqual([{ id: 'a-summary', kind: 'summary' }]);
+    expect(restored.prepare('SELECT id, kind FROM derived_artifacts ORDER BY id').all()).toEqual([{ id: 'a-transcript', kind: 'transcript' }]);
     expect(restored.prepare("SELECT COUNT(*) AS n FROM blob_refs WHERE owner_kind = 'derived-artifact' AND owner_id = 'a-embed'").get()).toEqual({ n: 0 });
-    expect(restored.prepare("SELECT COUNT(*) AS n FROM blob_refs WHERE owner_kind = 'derived-artifact' AND owner_id = 'a-summary'").get()).toEqual({ n: 1 });
+    expect(restored.prepare("SELECT COUNT(*) AS n FROM blob_refs WHERE owner_kind = 'derived-artifact' AND owner_id = 'a-transcript'").get()).toEqual({ n: 1 });
     expect(restored.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%vec%' OR name LIKE '%embedding%'").all()).toEqual([]);
   });
 

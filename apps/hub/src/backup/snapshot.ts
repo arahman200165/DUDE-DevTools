@@ -51,7 +51,29 @@ export const HUB_KEPT_TABLES = [
  * `ai_disclosures` and `ai_ledger` (32-SS5, Milestone 1025, migration 0034, PD-252, PD-263) are the Hub-only AI usage records (counts, closed names and micro-USD estimates; no content, prompt or key): classified local-only like the
  * derived artifacts, so a backup and a support copy carry none of them. A restored Hub starts a new month-to-date (its spend cap is the owner's setting, kept in the `settings` row `ai`; the provider keys are only in the machine-bound secret store).
  */
-export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty', 'ai_disclosures', 'ai_ledger'] as const;
+export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty', 'ai_disclosures', 'ai_ledger', 'ai_proposals'] as const;
+
+/**
+ * PD-264 (Milestone 1034): the same scrub removes the AI's DERIVED CONTENT from every `VACUUM INTO` copy, and the Hub has one copy mechanism (the backup snapshot is also the support copy). `ai_proposals` (the decision state of a stored
+ * proposal) is scrubbed with its `proposal` artifact, and `SAVESPHERE_SCRUBBED_ARTIFACT_KINDS` (`summary`, `proposal`, `thread`, `embedding`) name the `derived_artifacts` rows removed with their blob references (`scrubAiDerivedData`);
+ * the passages of a summary in `doc_blocks` go with them. `transcript` artifacts and their passages are NOT scrubbed: like `recognition_pages` they are what the owner's own recordings contain (kept content that costs a long
+ * run to recreate and travels with the audio it describes). `ai_organize_prior` (the owner's accept and reject counters per tag name and destination, never content) is owner learning history, KEPT and restored with the owner's
+ * settings; no other category exists for it, and no provider ever reads it. A restore applies the same scrub again (an older backup, defence in depth): a proposal regenerates when the owner asks, a summary when it is requested, and
+ * embeddings by the backfill.
+ */
+export const SAVESPHERE_SCRUBBED_ARTIFACT_KINDS = ['summary', 'proposal', 'thread', 'embedding'] as const;
+
+const SCRUBBED_ARTIFACT_KIND_LIST = SAVESPHERE_SCRUBBED_ARTIFACT_KINDS.map((kind) => `'${kind}'`).join(', ');
+
+/**
+ * Removes the AI's derived content from a `savesphere.db` COPY (the snapshot, inside its scrub transaction): the artifacts of `SAVESPHERE_SCRUBBED_ARTIFACT_KINDS` with their blob references (the unreferenced bytes are then
+ * dropped by the copy's own orphan sweep, so a v2 backup never carries them) and the summary passages. It never touches a live database (`restore` uses `dropAiDerivedArtifacts`, which also marks the blob for the collector).
+ */
+export function scrubAiDerivedData(copy: { exec(sql: string): unknown }): void {
+  copy.exec(`DELETE FROM blob_refs WHERE owner_kind = 'derived-artifact' AND owner_id IN (SELECT id FROM derived_artifacts WHERE kind IN (${SCRUBBED_ARTIFACT_KIND_LIST}))`);
+  copy.exec(`DELETE FROM derived_artifacts WHERE kind IN (${SCRUBBED_ARTIFACT_KIND_LIST})`);
+  copy.exec("DELETE FROM doc_blocks WHERE kind = 'summary'");
+}
 
 /**
  * `savesphere.db` tables kept as is. Each content table added by a later milestone is classified here or above, never silently.
@@ -82,7 +104,7 @@ export const SAVESPHERE_KEPT_TABLES = [
   'capture_versions',
   'import_runs', 'import_sources', 'import_graph_versions',
   'pdf_annotation_layers', 'recognition_pages', 'recognition_item_flags',
-  'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'structure_revisions', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'ai_proposals', 'ai_organize_prior',
+  'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'structure_revisions', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'ai_organize_prior',
 ] as const;
 
 /**
@@ -151,6 +173,7 @@ export const SAVESPHERE_SNAPSHOT_SPEC: SnapshotSpec = {
   metaPrefixes: SAVESPHERE_SCRUBBED_META_PREFIXES,
   counted: SAVESPHERE_COUNTED_TABLES,
   extra: (copy) => {
+    if (tableExists(copy, 'derived_artifacts') && tableExists(copy, 'doc_blocks') && tableExists(copy, 'blob_refs')) scrubAiDerivedData(copy);
     clearSearchIndex(copy);
     if (!tableExists(copy, 'blobs') || !tableExists(copy, 'blob_refs')) return;
     copy.exec('DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM blob_refs r WHERE r.blob_sha256 = blobs.sha256)');
