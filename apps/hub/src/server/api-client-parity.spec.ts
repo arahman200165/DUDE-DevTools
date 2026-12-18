@@ -210,6 +210,12 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereCopilotThread: ['t', ID],
   saveSphereCopilotDeleteThread: ['t', ID],
   saveSphereCopilotDeleteAllThreads: ['t', true],
+  // 32-SS5 (Milestone 1037): summaries (summarize, preview, read, delete) and related items.
+  saveSphereSummarize: ['t', { kind: 'item', id: ID }],
+  saveSphereSummaryPreview: ['t', { kind: 'item', id: ID }],
+  saveSphereGetSummary: ['t', { kind: 'notebook', id: ID }],
+  saveSphereDeleteSummary: ['t', ID],
+  saveSphereItemRelated: ['t', ID],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

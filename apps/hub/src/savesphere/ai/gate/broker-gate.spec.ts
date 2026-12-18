@@ -434,7 +434,7 @@ describe('every AI entry point goes through the broker with a task and item ids 
   const rel = (file: string): string => path.relative(HUB_SRC, file).split(path.sep).join('/');
   const files = walk(HUB_SRC);
 
-  it('the only broker call sites are the summarize processor, the organize processor, the cloud recognition adapter and the Copilot service, and each names a task and item ids', () => {
+  it('the only broker call sites are the summarize processor, the organize processor, the cloud recognition adapter, the Copilot service and the summary service, and each names a task and item ids', () => {
     const SITE = /\bbroker\.(call|chat|embed|vision|handwriting|transcribe)\(/g;
     const sites = files.flatMap((f) => [...code(f).matchAll(SITE)].map((m) => `${rel(f)}:${m[1]}`));
     expect(sites.sort()).toEqual([
@@ -443,26 +443,28 @@ describe('every AI entry point goes through the broker with a task and item ids 
       'savesphere/ai/recognition/broker-cloud-recognition.ts:handwriting',
       'savesphere/ai/recognition/broker-cloud-recognition.ts:vision',
       'savesphere/copilot/copilot-service.ts:chat', // Milestone 1035 (PD-258): the one call of an ask, under task `copilot`, with the ids of the items whose passages are sent
+      'savesphere/summaries/summary-service.ts:chat', // Milestone 1037 (PD-258): the one call of a summary, under task `summaries`, with the ids of the items whose passages are sent
     ]);
     const by = (name: string): string => code(path.join(HUB_SRC, name));
     // Each call's first argument is a context naming the task and the item ids (inline or built in the same file just above the call).
     expect(by('savesphere/ai/organize/organize-processor.ts')).toMatch(/broker\.chat\(\s*\{ task: 'organization', itemIds: \[itemId\]/);
     expect(by('savesphere/ai/pipeline/processors.ts')).toMatch(/broker\.chat\(\s*\{ task: 'summaries', itemIds: \[job\.target\.itemId\]/);
     expect(by('savesphere/copilot/copilot-service.ts')).toMatch(/broker\.chat\(\s*\{ task: 'copilot', itemIds: sentItems/);
+    expect(by('savesphere/summaries/summary-service.ts')).toMatch(/broker\.chat\(\s*\{ task: 'summaries', itemIds: sentItems/);
     expect(by('savesphere/ai/recognition/broker-cloud-recognition.ts')).toMatch(/const call = \{ task: CLOUD_RECOGNITION_TASK, itemIds: \[context\.itemId\]/);
     expect(by('savesphere/ai/recognition/broker-cloud-recognition.ts')).toMatch(/broker\.handwriting\(call, input\) : await broker\.vision\(call, input\)/);
   });
 
   it('the broker is reachable only through the AI layer: no other file reads `.broker` or builds one', () => {
-    // The one exception is the Copilot service (Milestone 1035): it only CALLS the handed broker (`broker.chat` above), never builds one, and its dependency is the narrowed `Pick<HubAi, 'broker' | ...>`.
-    const outside = files.filter((f) => !rel(f).startsWith('savesphere/ai/') && rel(f) !== 'savesphere/copilot/copilot-service.ts');
+    // The exceptions are the Copilot service (Milestone 1035) and the summary service (Milestone 1037): each only CALLS the handed broker (`broker.chat` above), never builds one, and its dependency is the narrowed `Pick<HubAi, 'broker' | ...>`.
+    const outside = files.filter((f) => !rel(f).startsWith('savesphere/ai/') && rel(f) !== 'savesphere/copilot/copilot-service.ts' && rel(f) !== 'savesphere/summaries/summary-service.ts');
     const hits = outside.filter((f) => /\.broker\b|\bcreateBroker\b/.test(code(f))).map(rel);
     expect(hits).toEqual([]);
     const inside = files.filter((f) => rel(f).startsWith('savesphere/ai/') && /\bcreateBroker\b/.test(code(f))).map(rel);
     expect(inside).toEqual(['savesphere/ai/index.ts']);
     // Inside the AI layer `.broker` is handed to jobs by the pipeline and to the cloud slot adapter and nothing else.
     const holders = files.filter((f) => /\.broker\b/.test(code(f))).map(rel).sort();
-    expect(holders).toEqual(['savesphere/ai/organize/organize-processor.ts', 'savesphere/ai/pipeline/pipeline.ts', 'savesphere/ai/pipeline/processors.ts', 'savesphere/ai/recognition/broker-cloud-recognition.ts', 'savesphere/copilot/copilot-service.ts']);
+    expect(holders).toEqual(['savesphere/ai/organize/organize-processor.ts', 'savesphere/ai/pipeline/pipeline.ts', 'savesphere/ai/pipeline/processors.ts', 'savesphere/ai/recognition/broker-cloud-recognition.ts', 'savesphere/copilot/copilot-service.ts', 'savesphere/summaries/summary-service.ts']);
   });
 
   it('no file outside the AI layer imports a provider adapter or the provider fetches, and the provider host is named in one file only', () => {

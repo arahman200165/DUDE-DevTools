@@ -33,6 +33,8 @@ import { SaveSphereLocalGraph } from '../graph/savesphere-local-graph/savesphere
 import { SaveSphereTaskPanel } from '../tasks/savesphere-task-panel/savesphere-task-panel';
 import { SaveSphereOrganizePanel } from '../inbox-suggestions/savesphere-organize-panel';
 import { SaveSphereAskItemPanel } from '../ask/savesphere-ask-item-panel';
+import { SaveSphereRelatedPanel } from '../summaries/savesphere-related-panel';
+import { SaveSphereSummaryPanel } from '../summaries/savesphere-summary-panel';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -44,7 +46,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel],
+  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -66,6 +68,9 @@ export class SaveSphereDetail {
   protected readonly organizeToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('organize'))), { initialValue: this.route.snapshot.queryParamMap.get('organize') });
   /** `?ask=<token>` (Ctrl+K "Ask about this item") opens the Ask section once; the panel removes the token afterwards (Milestone 1036). */
   protected readonly askToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('ask'))), { initialValue: this.route.snapshot.queryParamMap.get('ask') });
+  /** `?summarize=<token>` (Ctrl+K "Summarize this item") opens the Summary section once; `?related=<token>` (Ctrl+K "Show related items") opens Related items (Milestone 1037). The panels remove the token afterwards. */
+  protected readonly summarizeToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('summarize'))), { initialValue: this.route.snapshot.queryParamMap.get('summarize') });
+  protected readonly relatedToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('related'))), { initialValue: this.route.snapshot.queryParamMap.get('related') });
   protected readonly graphToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('graph'))), { initialValue: this.route.snapshot.queryParamMap.get('graph') });
 
   /** `?t=<seconds>&a=<attachment>` (a transcript search result, Milestone 1030) moves that recording's player to the moment; bounded and validated (`parseSeekRequest`), so a malformed link just opens the item. */

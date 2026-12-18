@@ -12,6 +12,7 @@ import type {
   SaveSphereAiSettings, SaveSphereAiProviderAddResponse, SaveSphereAiProviderRemoveResponse, SaveSphereAiProvider, SaveSphereAiKeyResponse, SaveSphereAiCapResponse, SaveSphereAiLedgerResponse, SaveSphereAiDisclosureResponse, SaveSphereEmbeddingModelStatus, SaveSphereEmbeddingsStatus, SaveSphereItemProposalResponse, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalResponse, SaveSphereUndoProposalResponse, SaveSpherePinsResponse,
   SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
   SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewResponse, SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
+  SaveSphereSummaryTarget, SaveSphereSummarizeResponse, SaveSphereSummaryPreviewResponse, SaveSphereSummaryGetResponse, SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentStart, GraphConsentStatus, GraphFoldersResponse,
@@ -52,6 +53,12 @@ const CLOSED_REASONS: ReadonlySet<string> = new Set([
 export const COPILOT_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'task-disabled', 'paused', 'no-provider', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
   'no-sources', 'bad-answer', 'thread-full',
+]);
+
+/** The closed `reason` of a summary refusal (32-SS5, Milestone 1037; the contract's `SAVESPHERE_SUMMARY_REFUSAL_REASONS` = the Copilot's set without `thread-full`, a spec holds the two equal). Same rule as the Copilot's. */
+export const SUMMARY_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'task-disabled', 'paused', 'no-provider', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
+  'no-sources', 'bad-answer',
 ]);
 const unavailable = (what: string): Promise<never> => Promise.reject(new HubAdminError(HUB_ADMIN_UNAVAILABLE, `${what} is only available in the desktop app.`));
 
@@ -123,6 +130,19 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
         return await call(client);
       } catch (error) {
         if (error instanceof module.HubApiError && error.reason !== undefined && COPILOT_REFUSAL_CODES.has(error.reason)) throw new HubAdminError(error.reason, error.message);
+        throw error;
+      }
+    });
+  }
+
+  /** `viaClient` for summarize and its preview: a 409 whose `reason` is one of the closed summary reasons keeps it as the error code (the summary panel words it). */
+  async function summaryCall<T>(call: (client: HubClient) => Promise<T>): Promise<T> {
+    const { module } = await load();
+    return viaClient(async (client) => {
+      try {
+        return await call(client);
+      } catch (error) {
+        if (error instanceof module.HubApiError && error.reason !== undefined && SUMMARY_REFUSAL_CODES.has(error.reason)) throw new HubAdminError(error.reason, error.message);
         throw error;
       }
     });
@@ -280,6 +300,11 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     getCopilotThread: (id): Promise<SaveSphereCopilotThread> => viaClient((c) => c.saveSphereCopilotThread(undefined, id)),
     deleteCopilotThread: (id): Promise<SaveSphereCopilotDeleteResponse> => viaClient((c) => c.saveSphereCopilotDeleteThread(undefined, id)),
     deleteAllCopilotThreads: (): Promise<SaveSphereCopilotDeleteResponse> => viaClient((c) => c.saveSphereCopilotDeleteAllThreads(undefined, true)),
+    summarize: (target: SaveSphereSummaryTarget): Promise<SaveSphereSummarizeResponse> => summaryCall((c) => c.saveSphereSummarize(undefined, target)),
+    previewSummary: (target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryPreviewResponse> => summaryCall((c) => c.saveSphereSummaryPreview(undefined, target)),
+    getSummary: (target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryGetResponse> => viaClient((c) => c.saveSphereGetSummary(undefined, target)),
+    deleteSummary: (id: string): Promise<SaveSphereSummaryDeleteResponse> => viaClient((c) => c.saveSphereDeleteSummary(undefined, id)),
+    getRelatedItems: (itemId: string): Promise<SaveSphereRelatedResponse> => viaClient((c) => c.saveSphereItemRelated(undefined, itemId)),
     getItemNearDuplicates: (itemId): Promise<SaveSphereNearDuplicatesResponse> => viaClient((c) => c.saveSphereItemNearDuplicates(undefined, itemId)),
     getMailAllowlist: (): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereGetMailAllowlist(undefined)),
     setMailAllowlist: (entries): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereSetMailAllowlist(undefined, entries)),

@@ -60,6 +60,8 @@ import { registerSaveSphereAiCloudRecognitionRoutes } from './routes/savesphere-
 import type { CloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
 import { registerSaveSphereAiOrganizeRoutes } from './routes/savesphere-ai-organize.js';
 import { registerSaveSphereAiCopilotRoutes } from './routes/savesphere-ai-copilot.js';
+import { registerSaveSphereAiSummariesRoutes } from './routes/savesphere-ai-summaries.js';
+import type { HubSummaries } from '../savesphere/summaries/index.js';
 import type { CopilotService } from '../savesphere/copilot/copilot-service.js';
 import type { OrganizeService } from '../savesphere/ai/organize/organize-service.js';
 import type { TranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
@@ -320,6 +322,8 @@ export interface CreateHubServerOptions {
   saveSphereOrganize?: { service: OrganizeService };
   /** The Copilot (Milestone 1035): ask, preview and the thread routes. */
   saveSphereCopilot?: { service: CopilotService };
+  /** Summaries and related items (Milestone 1037): the summary routes and `GET /items/:id/related`; absent means they answer 409 `unavailable`. */
+  saveSphereSummaries?: HubSummaries;
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
   saveSphereHybrid?: { service: HybridSearchService };
   /**
@@ -545,6 +549,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
   });
   registerSaveSphereAiCopilotRoutes(app, { requireOwner: authOptions.requireOwner, copilot: () => options.saveSphereCopilot?.service });
+  registerSaveSphereAiSummariesRoutes(app, { requireOwner: authOptions.requireOwner, summaries: () => options.saveSphereSummaries });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;

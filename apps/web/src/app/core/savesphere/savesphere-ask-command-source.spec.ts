@@ -36,13 +36,23 @@ describe('SaveSphereAskCommandSource', () => {
   it('adds "Ask about this item" on the page of an item, which opens it with a one-time token', async () => {
     const { navigate, source } = setup(`/savesphere/${ID}?x=1`);
     const commands = source.commands();
-    expect(commands.map((c) => c.title)).toEqual(['Ask SaveSphere', 'Ask about this item']);
+    expect(commands.map((c) => c.title)).toEqual(['Ask SaveSphere', 'Ask about this item', 'Summarize this item', 'Show related items']);
     await commands[1]!.execute();
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/savesphere', ID], { queryParams: { ask: expect.stringMatching(/^[0-9a-z]+$/) } });
   });
 
+  it('adds "Summarize this item" and "Show related items" on the page of an item, each opening its section with its own one-time token (Milestone 1037)', async () => {
+    const { navigate, source } = setup(`/savesphere/${ID}`);
+    const commands = source.commands();
+    expect(commands.map((c) => c.id)).toEqual(['savesphere:ask', 'savesphere:ask-item', 'savesphere:summarize-item', 'savesphere:related-items']);
+    await commands[2]!.execute();
+    expect(navigate).toHaveBeenLastCalledWith(['/savesphere', ID], { queryParams: { summarize: expect.stringMatching(/^[0-9a-z]+$/) } });
+    await commands[3]!.execute();
+    expect(navigate).toHaveBeenLastCalledWith(['/savesphere', ID], { queryParams: { related: expect.stringMatching(/^[0-9a-z]+$/) } });
+  });
+
   it('lists only "Ask SaveSphere" where there is no Hub inbox (the desktop: the page explains the Hub is needed), and nothing where SaveSphere is absent', () => {
-    expect(setup(`/savesphere/${ID}`, { capabilities: NO_INBOX }).source.commands().map((c) => c.title)).toEqual(['Ask SaveSphere']);
+    expect(setup(`/savesphere/${ID}`, { capabilities: NO_INBOX }).source.commands().map((c) => c.title)).toEqual(['Ask SaveSphere']); // no Summarize / Related either
     expect(setup('/savesphere', { available: false }).source.commands()).toEqual([]);
   });
 });

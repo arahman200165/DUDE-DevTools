@@ -247,6 +247,16 @@
               }
             }
 
+            @if (hubWeb && item.trashedAt === null) {
+              <!-- Summary and related items (Milestone 1037): lazy chunks, only on Hub web, closed until opened. Opening only reads; a summary is made by Generate, which previews what would be sent first. -->
+              @defer (on idle) {
+                <app-savesphere-summary-panel kind="item" [targetId]="item.id" [openToken]="summarizeToken()" />
+                <app-savesphere-related-panel [itemId]="item.id" [openToken]="relatedToken()" />
+              } @error {
+                <p class="text-ui-xs text-error" role="alert">The Summary and Related items sections could not be loaded. Reload the page and try again.</p>
+              }
+            }
+
             <section aria-labelledby="savesphere-tags-heading">
               <h2 id="savesphere-tags-heading" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Tags</h2>
               <app-savesphere-tag-input class="mt-1 block" [tags]="item.tags" [known]="store.tags()" [disabled]="!store.detailEditable()" (tagsChange)="setTags($event)" />

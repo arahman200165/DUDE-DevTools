@@ -79,9 +79,11 @@ import {
   SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse, SaveSphereProposalsQuery,
   HUB_SAVESPHERE_COPILOT_ASK_PATH, HUB_SAVESPHERE_COPILOT_PREVIEW_PATH, HUB_SAVESPHERE_COPILOT_THREADS_PATH, saveSphereCopilotThreadPath, SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewResponse,
   SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
+  HUB_SAVESPHERE_SUMMARIES_PATH, HUB_SAVESPHERE_SUMMARIES_PREVIEW_PATH, saveSphereSummaryPath, saveSphereItemRelatedPath, SaveSphereSummarizeResponse, SaveSphereSummaryPreviewResponse, SaveSphereSummaryGetResponse,
+  SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
 } from '@dude-devtools/contracts/hub';
 import type {
-  SaveSphereCopilotAskRequest, SaveSphereCopilotPreviewRequest,
+  SaveSphereCopilotAskRequest, SaveSphereCopilotPreviewRequest, SaveSphereSummaryTarget,
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
   SaveSphereReplicaBudgetRequest, SaveSphereReplicaOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
@@ -699,6 +701,17 @@ export interface HubClient {
   saveSphereCopilotThread(auth: Bearer, threadId: string): Promise<SaveSphereCopilotThread>;
   saveSphereCopilotDeleteThread(auth: Bearer, threadId: string): Promise<SaveSphereCopilotDeleteResponse>;
   saveSphereCopilotDeleteAllThreads(auth: Bearer, confirm: true): Promise<SaveSphereCopilotDeleteResponse>;
+  /**
+   * Summaries and related items (32-SS5, Milestone 1037, PD-258; owner only, audited `savesphere.summary-created|summary-deleted`, counts only). `saveSphereSummarize` reads the target's bounded passages (never the vault), calls the
+   * AI broker once under task `summaries`, verifies the citations and stores the result separate from the owner's text (a 409 `reason` names why nothing was asked: off, paused, no provider, the cap, never send to cloud, no sources,
+   * a model answer that did not fit). `saveSphereSummaryPreview` runs the same retrieval and NEVER calls a provider (the disclosure a cloud user sees first). `saveSphereGetSummary` returns the target's latest summary with `stale` computed now,
+   * `saveSphereItemRelated` the item's links and vector neighbours with no model call.
+   */
+  saveSphereSummarize(auth: Bearer, target: SaveSphereSummaryTarget): Promise<SaveSphereSummarizeResponse>;
+  saveSphereSummaryPreview(auth: Bearer, target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryPreviewResponse>;
+  saveSphereGetSummary(auth: Bearer, target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryGetResponse>;
+  saveSphereDeleteSummary(auth: Bearer, summaryId: string): Promise<SaveSphereSummaryDeleteResponse>;
+  saveSphereItemRelated(auth: Bearer, itemId: string): Promise<SaveSphereRelatedResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1261,6 +1274,11 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereCopilotThread: (auth, threadId) => call(SaveSphereCopilotThread, { method: 'GET', path: saveSphereCopilotThreadPath(threadId) }, auth),
     saveSphereCopilotDeleteThread: (auth, threadId) => call(SaveSphereCopilotDeleteResponse, { method: 'DELETE', path: saveSphereCopilotThreadPath(threadId) }, auth),
     saveSphereCopilotDeleteAllThreads: (auth, confirm) => call(SaveSphereCopilotDeleteResponse, { method: 'DELETE', path: HUB_SAVESPHERE_COPILOT_THREADS_PATH, body: { confirm } }, auth),
+    saveSphereSummarize: (auth, target) => call(SaveSphereSummarizeResponse, { method: 'POST', path: HUB_SAVESPHERE_SUMMARIES_PATH, body: { target } }, auth),
+    saveSphereSummaryPreview: (auth, target) => call(SaveSphereSummaryPreviewResponse, { method: 'POST', path: HUB_SAVESPHERE_SUMMARIES_PREVIEW_PATH, body: { target } }, auth),
+    saveSphereGetSummary: (auth, target) => call(SaveSphereSummaryGetResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SUMMARIES_PATH}${queryOf({ targetKind: target.kind, targetId: target.id })}` }, auth),
+    saveSphereDeleteSummary: (auth, summaryId) => call(SaveSphereSummaryDeleteResponse, { method: 'DELETE', path: saveSphereSummaryPath(summaryId) }, auth),
+    saveSphereItemRelated: (auth, itemId) => call(SaveSphereRelatedResponse, { method: 'GET', path: saveSphereItemRelatedPath(itemId) }, auth),
     saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
     saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
     saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),

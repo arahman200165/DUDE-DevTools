@@ -484,4 +484,43 @@ describe('Hub web admin adapter', () => {
       expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: '/api/v1/savesphere/copilot/threads', body: { confirm: true } });
     });
   });
+
+  describe('summaries and related items (Milestone 1037)', () => {
+    const ID = '0198f8a0-0000-7000-8000-0000000000f1';
+    const TARGET = { kind: 'item', id: ID } as const;
+    const refusal = (reason: string) => ({ error: { code: 'conflict', message: 'Server text that must not be shown.', reason } });
+
+    it('keeps a closed refusal reason as the error code for summarize and its preview only; any other 409 stays the HTTP code', async () => {
+      const { admin, calls } = setup((c) => {
+        if (c.url === '/api/v1/savesphere/summaries' && c.method === 'POST') return { status: 409, body: refusal('no-sources') };
+        if (c.url === '/api/v1/savesphere/summaries/preview') return { status: 409, body: refusal('spend-cap') };
+        if (c.url.startsWith('/api/v1/savesphere/summaries?')) return { status: 409, body: refusal('paused') };
+        if (c.url === `/api/v1/savesphere/summaries/${ID}`) return { status: 409, body: refusal('timeout') };
+        if (c.url === `/api/v1/savesphere/items/${ID}/related`) return { status: 409, body: refusal('vault') };
+        return { status: 404, body: envelope('not-found', 'no') };
+      });
+      hubCsrf.set('csrf-1');
+      await expect(admin.summarize?.(TARGET)).rejects.toMatchObject({ name: 'HubAdminError', code: 'no-sources' });
+      await expect(admin.previewSummary?.(TARGET)).rejects.toMatchObject({ name: 'HubAdminError', code: 'spend-cap' });
+      await expect(admin.getSummary?.(TARGET)).rejects.toMatchObject({ name: 'HubAdminError', code: 'conflict' });
+      await expect(admin.deleteSummary?.(ID)).rejects.toMatchObject({ name: 'HubAdminError', code: 'conflict' });
+      await expect(admin.getRelatedItems?.(ID)).rejects.toMatchObject({ name: 'HubAdminError', code: 'conflict' });
+      expect(calls[0]).toMatchObject({ method: 'POST', body: { target: TARGET } });
+      expect(calls[0]?.headers['X-DUDE-CSRF']).toBe('csrf-1');
+    });
+
+    it('reads a summary by target, deletes one by id and reads related items on the owner routes', async () => {
+      const { admin, calls } = setup((c) => {
+        if (c.url.startsWith('/api/v1/savesphere/summaries?')) return { status: 200, body: { summary: null } };
+        if (c.url === `/api/v1/savesphere/summaries/${ID}` && c.method === 'DELETE') return { status: 200, body: { deleted: 1 } };
+        if (c.url === `/api/v1/savesphere/items/${ID}/related`) return { status: 200, body: { items: [], degraded: 'no-embeddings' } };
+        return { status: 404, body: envelope('not-found', 'no') };
+      });
+      hubCsrf.set('csrf-1');
+      await expect(admin.getSummary?.(TARGET)).resolves.toEqual({ summary: null });
+      expect(calls[0]?.url).toBe(`/api/v1/savesphere/summaries?targetKind=item&targetId=${ID}`);
+      await expect(admin.deleteSummary?.(ID)).resolves.toEqual({ deleted: 1 });
+      await expect(admin.getRelatedItems?.(ID)).resolves.toEqual({ items: [], degraded: 'no-embeddings' });
+    });
+  });
 });

@@ -14,6 +14,7 @@ import type {
   SaveSphereAiKeyResponse, SaveSphereAiCapResponse, SaveSphereAiLedgerResponse, SaveSphereAiDisclosureResponse, SaveSphereEmbeddingModelStatus, SaveSphereEmbeddingsStatus, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
   SaveSphereUndoProposalResponse, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
   SaveSphereCopilotAskRequest, SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewRequest, SaveSphereCopilotPreviewResponse, SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
+  SaveSphereSummaryTarget, SaveSphereSummarizeResponse, SaveSphereSummaryPreviewResponse, SaveSphereSummaryGetResponse, SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
   MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse, GmailConsentRequest, GmailConsentStart, GmailConsentStatus,
   GraphConnection, GraphConnectionsResponse, GraphConnectionPollResponse, GraphConnectionRemoveResponse, GraphConsentRequest, GraphConsentStart, GraphConsentStatus,
@@ -310,6 +311,16 @@ export interface HubAdminPort {
   getCopilotThread?(threadId: string): Promise<SaveSphereCopilotThread>;
   deleteCopilotThread?(threadId: string): Promise<SaveSphereCopilotDeleteResponse>;
   deleteAllCopilotThreads?(): Promise<SaveSphereCopilotDeleteResponse>;
+  /**
+   * Summaries and related items (32-SS5, Milestone 1037, PD-258), Hub-served web build only, owner-session calls. `previewSummary` runs the retrieval and prompt WITHOUT a provider call (the disclosure a cloud provider shows
+   * first); `summarize` summarizes one item, notebook or collection (a refusal is the error code = the Hub's closed 409 `reason`, as for the Copilot); `getSummary` reads the target's latest summary (`summary: null` when there is
+   * none, `stale` computed now); `deleteSummary` removes one; `getRelatedItems` lists links, backlinks and similar items (no model call). The desktop adapter has none of these.
+   */
+  summarize?(target: SaveSphereSummaryTarget): Promise<SaveSphereSummarizeResponse>;
+  previewSummary?(target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryPreviewResponse>;
+  getSummary?(target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryGetResponse>;
+  deleteSummary?(id: string): Promise<SaveSphereSummaryDeleteResponse>;
+  getRelatedItems?(itemId: string): Promise<SaveSphereRelatedResponse>;
   getItemNearDuplicates?(itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
 
   /**

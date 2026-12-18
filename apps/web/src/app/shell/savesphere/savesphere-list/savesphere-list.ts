@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { SaveSphereItem } from '@dude-devtools/contracts/hub';
+import type { SaveSphereItem, SaveSphereSummaryTarget } from '@dude-devtools/contracts/hub';
+import { nodeDepth } from '../../../core/savesphere/savesphere-collections';
 import { failedOpView } from '../../../core/savesphere/savesphere-conflicts';
 import {
   SAVESPHERE_VIEWS, activeFilterCount, type SaveSphereFilters, type SaveSphereTypeFilter, type SaveSphereView,
@@ -29,6 +30,7 @@ import { SaveSphereSearchesPanel } from '../searches/savesphere-searches-panel/s
 import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-views-page';
 import { SaveSphereQuickAdd } from '../tasks/savesphere-quick-add/savesphere-quick-add';
+import { SaveSphereSummaryPanel } from '../summaries/savesphere-summary-panel';
 
 /**
  * `/savesphere` -- the SaveSphere list (shell exception #15, `shell/AGENTS.md`): the library, archived and trash views, the filter bar (type, tag, collection,
@@ -39,7 +41,7 @@ import { SaveSphereQuickAdd } from '../tasks/savesphere-quick-add/savesphere-qui
  */
 @Component({
   selector: 'app-savesphere-list',
-  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch, SaveSphereQuickAdd],
+  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch, SaveSphereQuickAdd, SaveSphereSummaryPanel],
   templateUrl: './savesphere-list.html',
 })
 export class SaveSphereList {
@@ -69,6 +71,16 @@ export class SaveSphereList {
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
   private readonly results = viewChild(SaveSphereSearchResults);
 
+  /**
+   * The notebook or collection the list is filtered to, as a summary target (32-SS5, Milestone 1037): a ROOT collection is a notebook, a nested one a collection. Hub web only (`canCapture`); a smart collection (a saved
+   * search) has no stored members to summarize, so it gets none. The panel is a deferred, lazy chunk that reads nothing until it is opened.
+   */
+  protected readonly summaryTarget = computed<SaveSphereSummaryTarget | null>(() => {
+    const id = this.store.filters().collectionId;
+    if (!this.canCapture || id === null || this.searches.smartIds().has(id)) return null;
+    const depth = nodeDepth(this.store.collectionTree(), id);
+    return depth === null ? null : { kind: depth === 1 ? 'notebook' : 'collection', id };
+  });
   protected readonly failedOpViews = computed(() => this.store.failedOps().data.map(failedOpView));
   protected readonly queryMax = SEARCH_QUERY_MAX;
   protected readonly ignoredFilters = computed(() => searchIgnoredFilters(this.store.filters()));

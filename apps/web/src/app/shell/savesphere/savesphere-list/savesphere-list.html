@@ -219,6 +219,15 @@
   </div>
 
   <div class="min-h-0 flex-1 overflow-y-auto" #region tabindex="-1">
+    @if (summaryTarget(); as target) {
+      <div class="px-3 pt-1.5" data-testid="savesphere-collection-summary">
+        @defer (on idle) {
+          <app-savesphere-summary-panel [kind]="target.kind" [targetId]="target.id" />
+        } @error {
+          <p class="text-ui-xs text-error" role="alert">The Summary section could not be loaded. Reload the page and try again.</p>
+        }
+      </div>
+    }
     <div class="px-3 pt-1.5" role="status" aria-live="polite" data-testid="savesphere-offline">
       @if (store.offline()) {
         <p class="flex items-start gap-1.5 rounded-sm border border-border bg-panel px-2 py-1 text-ui text-text">

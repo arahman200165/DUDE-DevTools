@@ -27,6 +27,7 @@ import { createCloudRecognitionProcessor } from '../savesphere/ai/recognition/cl
 import { createCloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
 import { createHubOrganize } from '../savesphere/ai/organize/index.js';
 import { createHubCopilot } from '../savesphere/copilot/index.js';
+import { createHubSummaries } from '../savesphere/summaries/index.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
@@ -494,6 +495,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   const copilot = saveSphere && saveSphereAi && hybridSearch
     ? createHubCopilot({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, hybrid: hybridSearch, search: saveSphere.notes.search, ...(queryEmbedder ? { embedder: queryEmbedder, embeddingsReady: embeddingEngineReady } : {}) })
     : undefined;
+  // 32-SS5 (Milestone 1037): summaries (stored, cited, with a stale marker) and related items. A summary reaches a model ONLY through the broker (task `summaries`); related items are links plus the vector neighbours and never call a model.
+  const summaries = saveSphere && saveSphereAi ? createHubSummaries({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, vectors: vectorStore }) : undefined;
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
@@ -562,6 +565,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(cloudRecognition ? { saveSphereCloudRecognition: { service: cloudRecognition } } : {}),
     ...(organize ? { saveSphereOrganize: { service: organize.service } } : {}),
     ...(copilot ? { saveSphereCopilot: { service: copilot.service } } : {}),
+    ...(summaries ? { saveSphereSummaries: summaries } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

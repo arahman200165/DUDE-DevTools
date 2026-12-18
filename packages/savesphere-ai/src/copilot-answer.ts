@@ -60,7 +60,7 @@ function plainObject(value: unknown, allowed: readonly string[]): Record<string,
 const own = (object: Record<string, unknown>, key: string): unknown => (Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined);
 
 /** Nesting depth of JSON text, counted without parsing (a nesting bomb never reaches `JSON.parse`). String contents and escapes are skipped. */
-function jsonDepthExceeds(text: string, max: number): boolean {
+export function jsonDepthExceeds(text: string, max: number): boolean {
   let depth = 0;
   let inString = false;
   for (let i = 0; i < text.length; i++) {
@@ -78,7 +78,7 @@ function jsonDepthExceeds(text: string, max: number): boolean {
 }
 
 /** The nesting of an already parsed value, iteratively and bounded (a cyclic value ends at the bound). */
-function valueDepthExceeds(root: unknown, max: number): boolean {
+export function valueDepthExceeds(root: unknown, max: number): boolean {
   const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 1 }];
   let nodes = 0;
   while (stack.length > 0) {
