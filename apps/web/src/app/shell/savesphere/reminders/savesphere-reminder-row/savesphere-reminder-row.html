@@ -32,7 +32,7 @@
   }
   @if (menuOpen()) {
     <div [id]="id + '-menu'" role="group" aria-label="Snooze until" class="flex w-full flex-wrap items-end gap-1 pl-2">
-      @for (choice of choices; track choice.id) {
+      @for (choice of choices(); track choice.id) {
         <button type="button" class="dude-chip dude-chip-off" [attr.data-snooze]="choice.id" [disabled]="busy()" (click)="choose(choice.id)">{{ choice.label }}</button>
       }
       <button type="button" class="dude-chip" [class]="picking() ? 'dude-chip-on' : 'dude-chip-off'" data-snooze="pick" [attr.aria-expanded]="picking()" (click)="startPick()">Pick…</button>

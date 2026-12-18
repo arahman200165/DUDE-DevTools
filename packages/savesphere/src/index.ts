@@ -45,3 +45,4 @@ export * from './replica-structure-ops.js';
 export * from './graph/index.js';
 export * from './organize/index.js';
 export * from './resurface/index.js';
+export * from './notify/index.js';

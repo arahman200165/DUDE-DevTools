@@ -81,6 +81,8 @@ import {
   SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
   HUB_SAVESPHERE_SUMMARIES_PATH, HUB_SAVESPHERE_SUMMARIES_PREVIEW_PATH, saveSphereSummaryPath, saveSphereItemRelatedPath, SaveSphereSummarizeResponse, SaveSphereSummaryPreviewResponse, SaveSphereSummaryGetResponse,
   SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
+  HUB_SAVESPHERE_NOTIFY_PERMISSION_DENIED_PATH, HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH, HUB_SAVESPHERE_NOTIFY_TEST_PATH, SaveSphereNotifyPermissionDeniedRequest, SaveSphereNotifyPermissionDeniedResponse,
+  SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse,
   HUB_SAVESPHERE_RESURFACE_PATH, HUB_SAVESPHERE_RESURFACE_SETTINGS_PATH, saveSphereItemResurfacePath, SaveSphereResurfaceResponse, SaveSphereResurfaceSettings, SaveSphereResurfaceActionResponse,
 } from '@dude-devtools/contracts/hub';
 import type {
@@ -723,6 +725,16 @@ export interface HubClient {
   saveSphereUpdateResurfaceSettings(auth: Bearer, body: SaveSphereResurfaceSettingsUpdate): Promise<SaveSphereResurfaceSettings>;
   saveSphereItemResurface(auth: Bearer, itemId: string, body: SaveSphereResurfaceActionRequest): Promise<SaveSphereResurfaceActionResponse>;
   saveSphereClearItemResurface(auth: Bearer, itemId: string): Promise<SaveSphereResurfaceActionResponse>;
+  /**
+   * Notifications (32-SS5, Milestone 1039, PD-260; owner only, `no-store`). `saveSphereNotifyPreferences` and its update read and replace the owner's one preferences document (pause all, channel and kind switches, quiet
+   * hours, the snooze default, the digest schedule; audited `savesphere.settings-changed`, group names only). `saveSphereNotifyTest` PREVIEWS the content-free payload (a fixed sentence, a count and a path) a test count would
+   * produce on a channel and whether the saved preferences would deliver it now; it sends nothing outside the Hub (audited `savesphere.notification-sent`, channel and count). `saveSphereNotifyPermissionDenied` records a
+   * client's local counter of refused notification permission (audited `savesphere.notification-permission-denied`, channel and count).
+   */
+  saveSphereNotifyPreferences(auth: Bearer): Promise<SaveSphereNotifyPreferences>;
+  saveSphereUpdateNotifyPreferences(auth: Bearer, body: SaveSphereNotifyPreferences): Promise<SaveSphereNotifyPreferences>;
+  saveSphereNotifyTest(auth: Bearer, body: SaveSphereNotifyTestRequest): Promise<SaveSphereNotifyTestResponse>;
+  saveSphereNotifyPermissionDenied(auth: Bearer, body: SaveSphereNotifyPermissionDeniedRequest): Promise<SaveSphereNotifyPermissionDeniedResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1295,6 +1307,10 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereUpdateResurfaceSettings: (auth, body) => call(SaveSphereResurfaceSettings, { method: 'PUT', path: HUB_SAVESPHERE_RESURFACE_SETTINGS_PATH, body }, auth),
     saveSphereItemResurface: (auth, itemId, body) => call(SaveSphereResurfaceActionResponse, { method: 'POST', path: saveSphereItemResurfacePath(itemId), body }, auth),
     saveSphereClearItemResurface: (auth, itemId) => call(SaveSphereResurfaceActionResponse, { method: 'DELETE', path: saveSphereItemResurfacePath(itemId) }, auth),
+    saveSphereNotifyPreferences: (auth) => call(SaveSphereNotifyPreferences, { method: 'GET', path: HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH }, auth),
+    saveSphereUpdateNotifyPreferences: (auth, body) => call(SaveSphereNotifyPreferences, { method: 'PUT', path: HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH, body }, auth),
+    saveSphereNotifyTest: (auth, body) => call(SaveSphereNotifyTestResponse, { method: 'POST', path: HUB_SAVESPHERE_NOTIFY_TEST_PATH, body }, auth),
+    saveSphereNotifyPermissionDenied: (auth, body) => call(SaveSphereNotifyPermissionDeniedResponse, { method: 'POST', path: HUB_SAVESPHERE_NOTIFY_PERMISSION_DENIED_PATH, body }, auth),
     saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
     saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
     saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),

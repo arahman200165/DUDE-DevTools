@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { SNOOZE_CHOICES, inputsOfInstant, pickedInstant, snoozeUntil, type ReminderView, type SnoozeChoice } from '../reminders-model';
+import { DEFAULT_SNOOZE_MINUTES, inputsOfInstant, pickedInstant, snoozeChoices, snoozeUntil, type ReminderView, type SnoozeChoice } from '../reminders-model';
 
 let nextId = 0;
 
@@ -24,13 +24,15 @@ export class SaveSphereReminderRow {
   readonly editable = input(true);
   /** Whether a reminder of your own shows Delete (the Home panel and the bell offer only Snooze and Dismiss). */
   readonly deletable = input(true);
+  /** The owner's snooze default in minutes (notification preferences, Milestone 1039): the first snooze choice. */
+  readonly defaultSnoozeMinutes = input(DEFAULT_SNOOZE_MINUTES);
 
   readonly snoozed = output<string>();
   readonly dismissed = output<void>();
   readonly deleted = output<void>();
 
   protected readonly id = `savesphere-reminder-${nextId++}`;
-  protected readonly choices = SNOOZE_CHOICES;
+  protected readonly choices = computed(() => snoozeChoices(this.defaultSnoozeMinutes()));
   protected readonly menuOpen = signal(false);
   protected readonly picking = signal(false);
   protected readonly dateDraft = signal('');
@@ -45,7 +47,7 @@ export class SaveSphereReminderRow {
   }
 
   protected choose(choice: SnoozeChoice): void {
-    this.snoozed.emit(snoozeUntil(choice, this.now(), this.timeZone()));
+    this.snoozed.emit(snoozeUntil(choice, this.now(), this.timeZone(), this.defaultSnoozeMinutes()));
     this.menuOpen.set(false);
   }
 

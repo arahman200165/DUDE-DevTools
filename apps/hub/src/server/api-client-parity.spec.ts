@@ -222,6 +222,11 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereUpdateResurfaceSettings: ['t', { staleDays: 60 }],
   saveSphereItemResurface: ['t', ID, { action: 'dismiss' }],
   saveSphereClearItemResurface: ['t', ID],
+  // 32-SS5 (Milestone 1039): notification preferences, the content-free test preview and the permission-denied report.
+  saveSphereNotifyPreferences: ['t'],
+  saveSphereUpdateNotifyPreferences: ['t', { pauseAll: true }],
+  saveSphereNotifyTest: ['t', { channel: 'in-app' }],
+  saveSphereNotifyPermissionDenied: ['t', { channel: 'android-notification', count: 1 }],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

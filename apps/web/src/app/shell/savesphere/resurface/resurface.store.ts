@@ -43,6 +43,8 @@ export class SaveSphereResurfaceStore {
   readonly reviewLimit = this.reviewLimitState.asReadonly();
 
   readonly homeView = computed<ResurfaceListView>(() => this.viewOf('home', RESURFACE_PANEL_ROWS));
+  /** Items the Home list offers under the rules that are neither reminders nor cards (those are counted as themselves): the bell's "items to review" (Milestone 1039). */
+  readonly reviewCount = computed(() => (this.responses.home()?.candidates ?? []).filter((c) => c.rule === 'linked' || c.rule === 'on-this-day' || c.rule === 'stale').length);
   readonly reviewView = computed<ResurfaceListView>(() => this.viewOf('review', this.reviewLimitState()));
 
   private viewOf(mode: ResurfaceMode, limit: number): ResurfaceListView {

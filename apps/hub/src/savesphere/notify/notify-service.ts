@@ -1,0 +1,96 @@
+import { NOTIFY_CHANNELS, NOTIFY_SETTINGS_ROW, buildNotificationPayload, decideDelivery, decodeNotifyPreferences, defaultNotifyPreferences, encodeNotifyPreferences, hostTimeZone, parseNotifyPreferences } from '@dude-devtools/savesphere';
+import type { NotifyChannel, NotifyKind, NotifyPreferences } from '@dude-devtools/savesphere';
+import type { SaveSphereNotifyPayload, SaveSphereNotifyPermissionDeniedRequest, SaveSphereNotifyPermissionDeniedResponse, SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse } from '@dude-devtools/contracts/hub';
+import type { Db } from '@dude-devtools/sqlite-store';
+import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
+import type { SaveSphereActor, SaveSphereContext } from '../context.js';
+import { readReminderSettings } from '../structure/reminder-settings.js';
+
+/**
+ * The notification preferences and the test preview on the Hub (32-SS5, Milestone 1039, PD-260, PD-263, PD-264). The owner's preferences are ONE `settings` row named `notify` in `savesphere.db` (the key
+ * `savesphere.notify:preferences` of the persistence package, environment scope), read and written only through the portable parser of `@dude-devtools/savesphere`, so what is stored is always a complete, closed document
+ * (an unknown key is dropped on the way in and out). Reads are total; a write is a full document, validated by the route schema and then normalised by the parser.
+ *
+ * Nothing here sends anything. `test` builds the CONTENT-FREE payload a test count would produce (`buildNotificationPayload`: a fixed sentence, a count and a path) and says whether the saved preferences would deliver it
+ * now (`decideDelivery`, quiet hours read in the owner's zone); it audits `savesphere.notification-sent` with `{ channel, count, preview: true }`. `permissionDenied` records a client's local counter of refused permission
+ * requests. Audit details are channel names, counts and group names: never a title, a text or a payload.
+ */
+export interface NotifyService {
+  preferences(): SaveSphereNotifyPreferences;
+  updatePreferences(input: unknown, actor: SaveSphereActor): SaveSphereNotifyPreferences;
+  test(request: SaveSphereNotifyTestRequest, actor: SaveSphereActor): SaveSphereNotifyTestResponse;
+  permissionDenied(request: SaveSphereNotifyPermissionDeniedRequest, actor: SaveSphereActor): SaveSphereNotifyPermissionDeniedResponse;
+}
+
+export function readNotifyPreferences(db: Db): NotifyPreferences {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(NOTIFY_SETTINGS_ROW) as { value: string } | undefined;
+  return row === undefined ? defaultNotifyPreferences() : decodeNotifyPreferences(row.value);
+}
+
+export const notifyPreferencesView = (prefs: NotifyPreferences): SaveSphereNotifyPreferences => prefs as SaveSphereNotifyPreferences;
+
+/** The groups of the document that differ, by name (`pauseAll`, `channel:desktop-toast`, `quietHours`, `snoozeDefaultMinutes`, `digest`). */
+export function changedNotifyGroups(before: NotifyPreferences, after: NotifyPreferences): string[] {
+  const out: string[] = [];
+  if (before.pauseAll !== after.pauseAll) out.push('pauseAll');
+  for (const channel of NOTIFY_CHANNELS) if (JSON.stringify(before.channels[channel]) !== JSON.stringify(after.channels[channel])) out.push(`channel:${channel}`);
+  if (JSON.stringify(before.quietHours) !== JSON.stringify(after.quietHours)) out.push('quietHours');
+  if (before.snoozeDefaultMinutes !== after.snoozeDefaultMinutes) out.push('snoozeDefaultMinutes');
+  if (JSON.stringify(before.digest) !== JSON.stringify(after.digest)) out.push('digest');
+  return out;
+}
+
+export const NOTIFY_TEST_DEFAULT_COUNT = 2;
+export const NOTIFY_TEST_DEFAULT_KIND: NotifyKind = 'reminder';
+
+export function createNotifyService(deps: { ctx: SaveSphereContext }): NotifyService {
+  const { ctx } = deps;
+  const db: Db = ctx.db;
+  const zone = (): string => {
+    const tz = readReminderSettings(db).ownerTimeZone;
+    return tz === '' ? hostTimeZone() : tz;
+  };
+  return {
+    preferences: () => notifyPreferencesView(readNotifyPreferences(db)),
+
+    updatePreferences(input, actor) {
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new SaveSphereError('invalid', 'The notification preferences need an object.');
+      const before = readNotifyPreferences(db);
+      const next = parseNotifyPreferences(input);
+      const changed = changedNotifyGroups(before, next);
+      commit(ctx, () => {
+        const at = ctx.now();
+        db.prepare('INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(NOTIFY_SETTINGS_ROW, encodeNotifyPreferences(next), iso(at));
+        if (changed.length > 0) auditEvent(ctx, { event: 'savesphere.settings-changed', actor, at, dedupeKey: `settings.changed:${ctx.newId()}`, detail: { setting: 'notify', changed: changed.join(',') } });
+      });
+      return notifyPreferencesView(next);
+    },
+
+    test(request, actor) {
+      const channel: NotifyChannel = request.channel;
+      const kind: NotifyKind = request.kind ?? NOTIFY_TEST_DEFAULT_KIND;
+      const count = request.count ?? NOTIFY_TEST_DEFAULT_COUNT;
+      const payload = buildNotificationPayload({ channel, counts: { [kind]: count } });
+      if (payload === null) throw new SaveSphereError('invalid', 'A test needs a count of at least one.');
+      const at = ctx.now();
+      const decision = decideDelivery(readNotifyPreferences(db), channel, kind, at, zone());
+      commit(ctx, () => {
+        auditEvent(ctx, { event: 'savesphere.notification-sent', actor, at, dedupeKey: `notification.sent:${ctx.newId()}`, detail: { channel, count: payload.count, preview: true } });
+      });
+      return {
+        payload: payload as SaveSphereNotifyPayload,
+        deliver: decision.deliver,
+        reason: decision.reason,
+        ...(decision.deferUntil === undefined ? {} : { deferUntil: decision.deferUntil.toISOString() }),
+        preview: true,
+      };
+    },
+
+    permissionDenied(request, actor) {
+      commit(ctx, () => {
+        auditEvent(ctx, { event: 'savesphere.notification-permission-denied', actor, at: ctx.now(), dedupeKey: `notification.permission-denied:${ctx.newId()}`, detail: { channel: request.channel, count: request.count } });
+      });
+      return { recorded: true };
+    },
+  };
+}

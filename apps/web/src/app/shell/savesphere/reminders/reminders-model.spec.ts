@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_QUIET, OFFSET_CHOICES, REMINDER_LIMIT_PER_ITEM, detectZoneChange, formFromSettings, formatOffset, inputsOfInstant, laterToday, nextWeek, offsetOfId, pickedInstant, reminderPresets, sameForm,
-  settingsProblem, snoozeUntil, toReminderView, toPortableReminder, toggleOffset, tomorrowMorning, updateFromForm, zoneDiffers,
+  settingsProblem, snoozeChoices, snoozeUntil, toReminderView, toPortableReminder, toggleOffset, tomorrowMorning, updateFromForm, zoneDiffers,
 } from './reminders-model';
 import { reminder, SETTINGS } from './testing/reminders-fixtures';
 
@@ -130,5 +130,19 @@ describe('the settings form', () => {
     expect(settingsProblem({ ...ok, quietEnabled: true, quietStart: '', quietEnd: '07:00' })).toContain('times');
     // A window that passes midnight is fine.
     expect(settingsProblem({ ...ok, quietEnabled: true, quietStart: '22:00', quietEnd: '07:00' })).toBeNull();
+  });
+});
+
+describe('the snooze default from the notification preferences (Milestone 1039)', () => {
+  const NOW = '2026-12-11T17:00:00.000Z';
+  it('moves only the first choice, in label and in instant, and falls back to 10 minutes for nonsense', () => {
+    expect(snoozeChoices(25).map((c) => c.label)).toEqual(['25 minutes', '1 hour', 'Tomorrow']);
+    expect(snoozeChoices(1)[0]!.label).toBe('1 minute');
+    expect(snoozeChoices().map((c) => c.id)).toEqual(['10-minutes', '1-hour', 'tomorrow']);
+    expect(snoozeUntil('10-minutes', NOW, 'UTC', 25)).toBe('2026-12-11T17:25:00.000Z');
+    expect(snoozeUntil('10-minutes', NOW, 'UTC')).toBe('2026-12-11T17:10:00.000Z');
+    expect(snoozeUntil('10-minutes', NOW, 'UTC', Number.NaN)).toBe('2026-12-11T17:10:00.000Z');
+    expect(snoozeUntil('1-hour', NOW, 'UTC', 25)).toBe('2026-12-11T18:00:00.000Z');
+    expect(snoozeChoices(0)[0]!.label).toBe('10 minutes');
   });
 });

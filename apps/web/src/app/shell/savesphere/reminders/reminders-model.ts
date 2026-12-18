@@ -122,10 +122,17 @@ export const SNOOZE_CHOICES: ReadonlyArray<{ readonly id: SnoozeChoice; readonly
   { id: '10-minutes', label: '10 minutes' }, { id: '1-hour', label: '1 hour' }, { id: 'tomorrow', label: 'Tomorrow' },
 ];
 
-/** The instant a snooze choice ends: 10 minutes or an hour from now, or tomorrow at 09:00 in the owner's zone. */
-export function snoozeUntil(choice: SnoozeChoice, now: string, tz: string): string {
+/** The first choice follows the owner's snooze default (notification preferences, Milestone 1039; 10 minutes until they choose another). Its id stays `10-minutes`. */
+export function snoozeChoices(defaultMinutes: number = DEFAULT_SNOOZE_MINUTES): ReadonlyArray<{ readonly id: SnoozeChoice; readonly label: string }> {
+  const minutes = Number.isInteger(defaultMinutes) && defaultMinutes >= 1 ? defaultMinutes : DEFAULT_SNOOZE_MINUTES;
+  return [{ id: '10-minutes', label: `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` }, ...SNOOZE_CHOICES.slice(1)];
+}
+export const DEFAULT_SNOOZE_MINUTES = 10;
+
+/** The instant a snooze choice ends: the default snooze (10 minutes unless the owner chose another) or an hour from now, or tomorrow at 09:00 in the owner's zone. */
+export function snoozeUntil(choice: SnoozeChoice, now: string, tz: string, defaultMinutes: number = DEFAULT_SNOOZE_MINUTES): string {
   const nowMs = Date.parse(now);
-  if (choice === '10-minutes') return new Date(nowMs + 10 * MINUTE).toISOString();
+  if (choice === '10-minutes') return new Date(nowMs + (Number.isInteger(defaultMinutes) && defaultMinutes >= 1 ? defaultMinutes : DEFAULT_SNOOZE_MINUTES) * MINUTE).toISOString();
   if (choice === '1-hour') return new Date(nowMs + 60 * MINUTE).toISOString();
   return tomorrowMorning(now, tz) ?? new Date(nowMs + DAY_MS).toISOString();
 }

@@ -70,6 +70,7 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.copilot-thread-created', 'savesphere.copilot-thread-deleted', 'savesphere.copilot-answer',
   'savesphere.summary-created', 'savesphere.summary-deleted',
   'savesphere.resurface-updated',
+  'savesphere.notification-sent', 'savesphere.notification-permission-denied',
 ] as const;
 export type HubAuditEvent = (typeof HUB_AUDIT_EVENTS)[number];
 

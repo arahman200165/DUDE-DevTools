@@ -189,6 +189,8 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.summary-created': 'AI summary created',
   'savesphere.summary-deleted': 'AI summary deleted',
   'savesphere.resurface-updated': 'Resurfacing choice changed',
+  'savesphere.notification-sent': 'Notification preview built',
+  'savesphere.notification-permission-denied': 'Notification permission refused on a device',
   'savesphere.attachment-trashed': 'Attachment moved to the trash',
   'savesphere.attachment-restored': 'Attachment restored from the trash',
   'savesphere.history-thinned': 'Old note history thinned',

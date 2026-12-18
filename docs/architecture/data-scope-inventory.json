@@ -15,7 +15,7 @@
     "agent-table": 57,
     "hub-table": 34,
     "mobile-table": 39,
-    "setting-definition": 7,
+    "setting-definition": 8,
     "policy-rule": 784,
     "entity-codec": 10
   },
@@ -350,7 +350,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 86,
+      "line": 90,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -3337,7 +3337,7 @@
     },
     {
       "source": "apps/hub/src/server/savesphere-structure-test-helpers.ts",
-      "line": 86,
+      "line": 90,
       "operation": "keyStore.set(id, key)",
       "namespace": null,
       "key": null,
@@ -5301,6 +5301,20 @@
       "sensitivity": "sensitive",
       "classificationBasis": "regex-heuristic (review flag)",
       "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/shell/savesphere/notify/notify.store.ts",
+      "line": 24,
+      "operation": "inject(PersistenceService).signal<unknown>('savesphere.notify', 'preferences', 'local', null, { writeDefault: false })",
+      "namespace": "savesphere.notify",
+      "key": "preferences",
+      "storage": "PersistenceService",
+      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:savesphere.notify:preferences",
+      "retention": "local",
+      "scope": "environment",
+      "sensitivity": "non-sensitive",
+      "classificationBasis": "setting-definition",
+      "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
     },
     {
       "source": "apps/web/src/app/shell/savesphere/reminders/reminders.store.ts",
