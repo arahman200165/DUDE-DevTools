@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import { parseHubPublicUrl } from '@dude-devtools/contracts';
-import { COLLAB_DOCUMENT_TITLE_MAX, COLLAB_ROOM_NAME_MAX, HUB_NOTIFICATION_MARK_MAX, isCollabHistoryDocKey, isPublicCaDomain, isCollabSnapshotId, isOwnerViewTopic, parseNotificationEvent } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_ID_PATTERN, SAVESPHERE_PURGE_MAX_ITEMS, COLLAB_DOCUMENT_TITLE_MAX, COLLAB_ROOM_NAME_MAX, HUB_NOTIFICATION_MARK_MAX, isCollabHistoryDocKey, isPublicCaDomain, isCollabSnapshotId, isOwnerViewTopic, parseNotificationEvent } from '@dude-devtools/contracts/hub';
 import type { AgentHubOwnerStatus, AgentHubStatus, AgentMethod, AgentMethodMap } from '@dude-devtools/contracts';
 import type { DesktopHubEnrollment, DesktopHubOwnerStatus, DesktopHubProbe, DesktopHubResult, DesktopHubStatus } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { isUuidShaped, validateDisplayName } from '@dude-devtools/persistence';
@@ -29,6 +29,7 @@ const FORBIDDEN = 'forbidden';
 const isPairingString = (value: string): boolean => value.startsWith('dude-pair:v1:') || value.startsWith('dude-pair:v2:');
 const BASE64URL = /^[A-Za-z0-9_-]{1,128}$/;
 const SESSION_ID = /^[0-9a-f]{16}$/;
+const SAVESPHERE_ID = new RegExp(SAVESPHERE_ID_PATTERN);
 const HOST = /^[A-Za-z0-9.:_\-[\]]{1,255}$/;
 
 type Fail = { readonly ok: false; readonly code: string; readonly message: string };
@@ -90,6 +91,9 @@ interface Definition<M extends AgentMethod, P, R> {
 const none = (args: readonly unknown[]): Parsed<Record<string, never>> => (args.length === 0 ? { ok: true, params: {} } : bad());
 const uuidArg = (v: unknown): v is string => isUuidShaped(v);
 const tokenArg = (v: unknown): v is string => typeof v === 'string' && BASE64URL.test(v);
+/** The items of a purge: 1 to 500 distinct Hub ids (`SAVESPHERE_PURGE_MAX_ITEMS`). */
+const purgeIdsArg = (v: unknown): v is readonly string[] =>
+  Array.isArray(v) && v.length >= 1 && v.length <= SAVESPHERE_PURGE_MAX_ITEMS && v.every((id) => typeof id === 'string' && SAVESPHERE_ID.test(id)) && new Set(v).size === v.length;
 
 export const RECOVERY_CONSENT_MESSAGE = "Confirm it's you to reset the DUDE-DevTools Hub owner password";
 
@@ -218,6 +222,24 @@ export function registerHubHandlers(
   define({ channel: 'dude:hub:owner:presence', method: 'hub.owner.presence', parse: none });
   define({ channel: 'dude:hub:owner:diagnostics', method: 'hub.owner.diagnostics', parse: none });
   define({ channel: 'dude:hub:owner:jobs', method: 'hub.owner.jobs', parse: none });
+
+  // The desktop purge of trashed SaveSphere items (32-SS5, Milestone 1044, PD-261): Hub item ids only, a preview token, no path and no flag the renderer could use to widen it.
+  define({ channel: 'dude:hub:owner:saveSphereTrashSummary', method: 'hub.owner.saveSphereTrashSummary', parse: none });
+  define({
+    channel: 'dude:hub:owner:saveSpherePurgePreview', method: 'hub.owner.saveSpherePurgePreview',
+    parse: (args) => {
+      if (args.length === 0) return { ok: true, params: {} };
+      return args.length === 1 && purgeIdsArg(args[0]) ? { ok: true, params: { itemIds: [...args[0]] } } : bad();
+    },
+  });
+  define({
+    channel: 'dude:hub:owner:saveSpherePurge', method: 'hub.owner.saveSpherePurge',
+    parse: (args) => {
+      if (args.length < 1 || args.length > 2 || !isString(args[0], 1, 256) || !tokenArg(args[0])) return bad();
+      if (args.length === 1) return { ok: true, params: { confirmToken: args[0] } };
+      return purgeIdsArg(args[1]) ? { ok: true, params: { confirmToken: args[0], itemIds: [...args[1]] } } : bad();
+    },
+  });
 
   // Notifications (PD-109/PD-110): the agent picks the credential (owner session here, else this device's grant); main only validates the shapes.
   define({ channel: 'dude:hub:notifications:list', method: 'notifications.list', parse: none });

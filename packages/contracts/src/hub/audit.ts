@@ -37,7 +37,7 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.collection-created', 'savesphere.collection-updated', 'savesphere.collection-trashed', 'savesphere.collection-restored',
   'savesphere.attachment-added', 'savesphere.attachment-trashed', 'savesphere.attachment-restored',
   'savesphere.history-thinned', 'savesphere.version-restored', 'savesphere.settings-changed',
-  'savesphere.item-purged', 'savesphere.trash-expiry-marked',
+  'savesphere.item-purged', 'savesphere.purge-desktop', 'savesphere.trash-expiry-marked',
   'savesphere.replica-enabled', 'savesphere.replica-confirmed', 'savesphere.replica-disabled', 'savesphere.replica-refused',
   'savesphere.vault-created', 'savesphere.vault-unlocked', 'savesphere.vault-locked', 'savesphere.vault-unlock-failed',
   'savesphere.vault-recovery-used', 'savesphere.vault-secret-copied', 'savesphere.vault-rotated', 'savesphere.vault-destroyed',

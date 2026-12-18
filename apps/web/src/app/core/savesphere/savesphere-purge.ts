@@ -77,6 +77,16 @@ export function previewNotes(summary: SaveSpherePurgeSummary): readonly string[]
 export const acknowledgementLabel = (items: number): string =>
   `I understand that ${plural(items, 'item', 'items')} will be deleted permanently and that backups keep them until their retention expires.`;
 
+/** The word of the desktop's typed confirmation (32-SS5, Milestone 1044): the owner types `PURGE <count>`, exactly, for more than one item. */
+export const PURGE_WORD = 'PURGE';
+/** The exact phrase the desktop asks for: the word and the number of items the PREVIEW said (so a different count is not a confirmation of this preview). */
+export const purgePhrase = (items: number): string => `${PURGE_WORD} ${items}`;
+/** Whether what was typed confirms a purge of `items`: exactly one needs no phrase (the explicit delete button is the confirmation), more than one needs the phrase (case-sensitive, surrounding blanks ignored). */
+export const typedConfirmationMatches = (typed: string, items: number): boolean => items === 1 || (items > 1 && typed.trim() === purgePhrase(items));
+export const typedConfirmationLabel = (items: number): string => `Type ${purgePhrase(items)} to confirm that ${plural(items, 'item', 'items')} will be deleted permanently.`;
+/** Said after a desktop purge: the Hub deleted at once, and this computer's copy follows by sync. */
+export const DESKTOP_SYNC_SENTENCE = "This computer's copy removes them when it next syncs with the Hub, which was just requested.";
+
 export const confirmButtonLabel = (items: number): string => `Delete ${plural(items, 'item', 'items')} permanently`;
 
 /** The title the owner sees over the preview. */

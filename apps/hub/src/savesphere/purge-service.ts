@@ -26,7 +26,7 @@ import type { ItemsService } from './items-service.js';
  * - `plan(selection)` is read-only. The selection is every purge-eligible item (the oldest `SAVESPHERE_PURGE_MAX_ITEMS`) or an explicit list of items that
  *   are IN THE TRASH (a live item is refused, an unknown one is not found). The plan counts what a purge would remove and carries a DIGEST over the exact item
  *   ids and their revisions, so a restore, an edit that reached the trashed item, or a different selection is a different digest.
- * - `apply(plan, actor)` re-reads the selection inside one transaction and refuses (`stale-revision`, 409) when its digest moved. Then, in that one
+ * - `apply(plan, actor, options?)` (`options.desktopDeviceId` also writes `savesphere.purge-desktop`, counts and bytes only) re-reads the selection inside one transaction and refuses (`stale-revision`, 409) when its digest moved. Then, in that one
  *   transaction and in this order: every attachment's blob reference is released (`releaseItemBlobRefs`), so are a bookmark's (owner kind `bookmark`: its icon and
  *   preview image) and each derived artifact's (owner kind `derived-artifact`: its output; Milestone 896), the wikilinks in SURVIVING items that point at a
  *   purged item are demoted to unresolved (`to_item_id` and `to_block_id` cleared, so the source keeps its dangling wikilink; PD-164 migration 0006 note), the
@@ -60,12 +60,15 @@ export interface PurgePlan {
 
 export interface MarkExpiredResult { marked: number }
 
+/** What the desktop's apply adds (32-SS5, Milestone 1044): the device the owner bearer is bound to, for `savesphere.purge-desktop`. */
+export interface PurgeApplyOptions { desktopDeviceId?: string }
+
 export interface PurgeService {
   trashSummary(): SaveSphereTrashSummary;
   /** The daily job's run: marks the expired trash purge-eligible and audits the count (when it is not zero). */
   markExpired(options?: { retentionMs?: number }): MarkExpiredResult;
   plan(selection: PurgeSelection): PurgePlan;
-  apply(plan: PurgePlan, actor: SaveSphereActor): Promise<SaveSpherePurgeResponse>;
+  apply(plan: PurgePlan, actor: SaveSphereActor, options?: PurgeApplyOptions): Promise<SaveSpherePurgeResponse>;
 }
 
 export interface PurgeServiceDeps {
@@ -182,7 +185,7 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
   }
 
   /** Releases, demotes, writes the tombstones and deletes, all inside `commit`. Returns what it did. */
-  function removeItems(plan: PurgePlan, actor: SaveSphereActor): { attachments: number; demoted: number; removed: number; released: string[] } {
+  function removeItems(plan: PurgePlan, actor: SaveSphereActor, options: PurgeApplyOptions): { attachments: number; demoted: number; removed: number; released: string[] } {
     const at = ctx.now();
     const ids = plan.itemIds;
     const marks = placeholders(ids.length);
@@ -220,6 +223,16 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
       event: 'savesphere.item-purged', actor, at, dedupeKey: `item.purged:${ctx.newId()}`,
       detail: { items: ids.length, attachments: measured.attachments.length, linksDemoted: measured.demoted.length, linksRemoved: measured.removed.length, blobsReleased: measured.blobs.length, mode: plan.mode },
     });
+    // The desktop's purge (Milestone 1044, PD-263): the same transaction, the numbers the owner confirmed (the plan's counts and bytes), never a title or a name.
+    if (options.desktopDeviceId !== undefined) {
+      auditEvent(ctx, {
+        event: 'savesphere.purge-desktop', actor, at, dedupeKey: `item.purged-desktop:${ctx.newId()}`,
+        detail: {
+          deviceId: options.desktopDeviceId, items: ids.length, attachments: measured.attachments.length, blobCount: plan.summary.blobCount,
+          blobBytes: plan.summary.blobBytes, docBytes: plan.summary.docBytes, mode: plan.mode,
+        },
+      });
+    }
     return { attachments: measured.attachments.length, demoted: measured.demoted.length, removed: measured.removed.length, released: measured.hashes };
   }
 
@@ -263,7 +276,7 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
 
     plan: planFrom,
 
-    async apply(plan, actor) {
+    async apply(plan, actor, options = {}) {
       const empty: SaveSpherePurgeResponse = { purged: 0, attachments: 0, linksDemoted: 0, linksRemoved: 0, blobsDeleted: 0, bytesFreed: 0, blobsDeferred: 0 };
       if (plan.itemIds.length === 0) return empty;
       const done = commit(ctx, () => {
@@ -272,7 +285,7 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
         let current: ItemRow[];
         try { current = selectRows({ itemIds: plan.itemIds }).rows; } catch (error) { throw error instanceof SaveSphereError && (error.code === 'not-found' || error.code === 'invalid') ? stale : error; }
         if (digestOf(plan.mode, current) !== plan.digest) throw stale;
-        return removeItems(plan, actor);
+        return removeItems(plan, actor, options);
       });
       for (const id of plan.itemIds) deps.docs?.evict(id);
       const swept = done.released.length === 0 ? { deleted: 0, bytes: 0, deferred: 0 } : await sweep(done.released, actor);

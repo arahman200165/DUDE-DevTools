@@ -248,7 +248,7 @@ export class SaveSphereList {
 
   /** Delete permanently is never a one-click delete: it opens the same previewed, acknowledged, step-up purge flow as the bulk button. */
   protected purge(item: SaveSphereItem): void {
-    void this.trashStore.startPurge({ mode: 'items', itemIds: [item.id] });
+    void this.trashStore.startPurgeOf(item);
   }
 
   protected resolve(item: SaveSphereItem): Promise<void> {

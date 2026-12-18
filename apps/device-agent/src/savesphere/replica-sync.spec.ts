@@ -113,6 +113,25 @@ describe('syncOnce', () => {
   });
 });
 
+describe('syncOnce: the desktop purge (32-SS5, Milestone 1044, PD-261)', () => {
+  it('applies the tombstones of a purge of several trashed items and keeps every item that was not purged', async () => {
+    const { driver, hub, replica, blobs } = setup();
+    const blob = bytesOf(4, 5, 6);
+    for (const id of ['t1', 't2', 'keep']) hub.addItem(hubItem(id, id === 'keep' ? {} : { trashedAt: T0, purgeEligible: true }));
+    hub.addAttachment(hubAttachment('att1', 't1', blob), blob);
+    await driver.syncOnce();
+    expect(replica.getItem('t1')).not.toBeNull();
+    expect(replica.getItem('t2')).not.toBeNull();
+    hub.purgeItem('t1');
+    hub.purgeItem('t2');
+    await driver.syncOnce();
+    expect(replica.getItem('t1')).toBeNull();
+    expect(replica.getItem('t2')).toBeNull();
+    expect(blobs.keys()).toEqual([]);
+    expect(replica.getItem('keep')).not.toBeNull();
+  });
+});
+
 describe('syncOnce: stop on error, back-off hints and resumable cursors', () => {
   it('stops at the failing phase, releases claimed work, keeps the cursor and doubles the back-off', async () => {
     const { driver, hub, replica } = setup();

@@ -1,6 +1,6 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, untracked, viewChild } from '@angular/core';
 import {
-  BACKUP_SENTENCE, PERMANENT_SENTENCE, STEP_UP_SENTENCE, acknowledgementLabel, confirmButtonLabel, describeTrashSummary, previewNotes, previewRows, previewTitle,
+  BACKUP_SENTENCE, DESKTOP_SYNC_SENTENCE, PERMANENT_SENTENCE, STEP_UP_SENTENCE, acknowledgementLabel, confirmButtonLabel, describeTrashSummary, previewNotes, previewRows, previewTitle, purgePhrase, typedConfirmationLabel,
 } from '../../../core/savesphere/savesphere-purge';
 import { SaveSphereTrashStore } from '../../../core/savesphere/savesphere-trash.store';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
@@ -51,6 +51,13 @@ export class SaveSpherePurgePanel {
     return Number.isNaN(at) ? null : new Date(at).toLocaleTimeString();
   });
 
+  /** The desktop's confirmation (Milestone 1044): `typed`, so a phrase for more than one item and only the explicit button for exactly one; otherwise the Hub web tick. */
+  protected readonly typedMode = this.trash.confirmation === 'typed';
+  protected readonly phrase = computed(() => purgePhrase(this.itemCount()));
+  protected readonly typedLabel = computed(() => typedConfirmationLabel(this.itemCount()));
+  protected readonly typedValue = computed(() => this.flow().typed);
+  protected readonly desktopSync = DESKTOP_SYNC_SENTENCE;
+
   protected readonly permanent = PERMANENT_SENTENCE;
   protected readonly backups = BACKUP_SENTENCE;
   protected readonly stepUp = STEP_UP_SENTENCE;
@@ -65,6 +72,10 @@ export class SaveSpherePurgePanel {
 
   protected purgeEligible(): void {
     void this.trash.startPurge({ mode: 'eligible' });
+  }
+
+  protected typeConfirmation(event: Event): void {
+    this.trash.setTyped((event.target as HTMLInputElement).value);
   }
 
   protected acknowledge(event: Event): void {

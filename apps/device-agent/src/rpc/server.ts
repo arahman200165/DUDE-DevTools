@@ -110,6 +110,21 @@ function idOf(v: unknown, name: string): string {
   if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(v)) throw invalid(`${name} must be 1 to 64 letters, digits, "_" or "-".`);
   return v;
 }
+/** The purge selection of the desktop's calls: absent (every purge-eligible item) or 1 to 500 distinct Hub ids. */
+function purgeSelection(v: unknown): { itemIds?: string[] } {
+  if (v === undefined) return {};
+  if (!Array.isArray(v) || v.length === 0 || v.length > 500 || new Set(v).size !== v.length) throw invalid('itemIds must be 1 to 500 distinct ids.');
+  return { itemIds: v.map((id) => idOf(id, 'itemIds')) };
+}
+/** A purge call whose 409 `stale-preview` (the selection moved since the preview) keeps its closed reason, with a fixed sentence, across the RPC. */
+async function purgeStale<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof HubApiError && error.status === 409 && error.reason === 'stale-preview') throw new RpcError('stale-preview', 'The trash changed since the preview.');
+    throw error;
+  }
+}
 function engineOf(v: unknown): 'fs' | 'sys' {
   if (v !== 'fs' && v !== 'sys') throw invalid('engine must be "fs" or "sys".');
   return v;
@@ -615,6 +630,11 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     'hub.owner.regenerateRecoveryCodes': (p) => owner((api, t) => api.regenerateRecoveryCodes(t, str(p.confirmToken, 'confirmToken'))),
     'hub.owner.changePassword': (p) => owner((api, t) => api.changePassword(t, str(p.currentPassword, 'currentPassword'), str(p.newPassword, 'newPassword'))),
     'hub.owner.jobs': () => owner((api, t) => api.listJobs(t)),
+    // The desktop purge (32-SS5, Milestone 1044, PD-261): the owner bearer only (always stepped up), so nothing here without an owner signed in on this Agent. The Agent
+    // keeps no token and no answer; `client: 'desktop'` is added HERE so the renderer cannot choose it, and a moved selection keeps its closed reason.
+    'hub.owner.saveSphereTrashSummary': () => owner((api, t) => api.saveSphereTrashSummary(t)),
+    'hub.owner.saveSpherePurgePreview': (p) => owner((api, t) => purgeStale(() => api.saveSpherePurgePreview(t, purgeSelection(p.itemIds)))),
+    'hub.owner.saveSpherePurge': (p) => owner((api, t) => purgeStale(() => api.saveSpherePurge(t, { ...purgeSelection(p.itemIds), confirmToken: boundedStr(p.confirmToken, 'confirmToken', 256), client: 'desktop' }))),
     'hub.owner.stageImportFile': (p) => owner(async (api, t) => {
       try {
         return await stageImportFile(api, t, { path: str(p.path, 'path'), fileName: str(p.fileName, 'fileName'), sourceKind: str(p.sourceKind, 'sourceKind') });

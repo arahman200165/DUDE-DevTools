@@ -9,7 +9,8 @@ import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.s
  * - `GET  /api/v1/savesphere/trash`           what the trash holds: how many items, how many the daily `savesphere-trash-mark` job marked `purgeEligible`. A read.
  * - `POST /api/v1/savesphere/purge/preview`   writes nothing; says exactly what a purge of the selection would remove and issues a single-use, 60-second token
  *                                             bound to the session and to the exact selection (the item ids and their revisions).
- * - `POST /api/v1/savesphere/purge`           the destructive apply: the same selection plus that token. Audit `savesphere.item-purged` (counts only) and, when
+ * - `POST /api/v1/savesphere/purge`           the destructive apply: the same selection plus that token (a moved selection is 409 `conflict` with the reason
+ *                                             `stale-preview`). Audit `savesphere.item-purged` (counts only), `savesphere.purge-desktop` for `client: 'desktop'` and, when
  *                                             blob files were removed, `blobs.gc-applied`.
  *
  * Nothing is ever deleted by a timer (PD-167): the daily job only marks. The SELECTION is either every `purge_eligible` item (`itemIds` absent; the oldest
@@ -55,8 +56,16 @@ export type SaveSphereTrashSummary = Static<typeof SaveSphereTrashSummary>;
 export const SaveSpherePurgePreviewRequest = Type.Object({ itemIds: Type.Optional(ItemIds) }, { additionalProperties: false });
 export type SaveSpherePurgePreviewRequest = Static<typeof SaveSpherePurgePreviewRequest>;
 
+/**
+ * `client: 'desktop'` (32-SS5, Milestone 1044, PD-261) is the desktop app's claim, sent only with the owner BEARER session the Device Agent holds. The Hub accepts
+ * it only from a bearer session bound to a desktop-platform device (else 400 `invalid`, nothing spent or deleted) and then ALSO writes the audit event
+ * `savesphere.purge-desktop` (device id, counts and bytes; never a title or a name) next to `savesphere.item-purged`. It changes nothing else: the preview, the
+ * single-use token, the digest and the deletion are the same.
+ */
+export const SAVESPHERE_PURGE_CLIENTS = ['desktop'] as const;
+
 export const SaveSpherePurgeRequest = Type.Object(
-  { itemIds: Type.Optional(ItemIds), confirmToken: Type.String({ minLength: 1, maxLength: 256 }) },
+  { itemIds: Type.Optional(ItemIds), confirmToken: Type.String({ minLength: 1, maxLength: 256 }), client: Type.Optional(strEnum(SAVESPHERE_PURGE_CLIENTS)) },
   { additionalProperties: false },
 );
 export type SaveSpherePurgeRequest = Static<typeof SaveSpherePurgeRequest>;

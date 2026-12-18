@@ -1,4 +1,4 @@
-import type { TlsCertificatesResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, PairingCodeResponse, SessionListResponse, AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, RecoveryCodesResponse, SyncCategory, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, HubJobsResponse, HubNotificationsResponse, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, SaveSphereImportRun } from '../hub/index.js';
+import type { TlsCertificatesResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, PairingCodeResponse, SessionListResponse, AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, RecoveryCodesResponse, SyncCategory, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, HubJobsResponse, HubNotificationsResponse, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, SaveSphereImportRun, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse } from '../hub/index.js';
 import { COLLAB_MAX_CONTROL_BYTES, COLLAB_MAX_FRAME_BYTES } from '../hub/collab.schema.js';
 import { isOwnerViewTopic } from '../hub/owner-view-topics.js';
 import type { OwnerViewTopic } from '../hub/owner-view-topics.js';
@@ -438,6 +438,15 @@ export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMe
   'hub.owner.recoveryCodesPreview': { params: Record<string, never>; result: ConfirmPreview };
   'hub.owner.regenerateRecoveryCodes': { params: { confirmToken: string }; result: RecoveryCodesResponse };
   'hub.owner.changePassword': { params: { currentPassword: string; newPassword: string }; result: { ok: true } };
+  /**
+   * The desktop purge (32-SS5, Milestone 1044, PD-261; Destructive-Action Contract). Owner BEARER only (a bearer session is always stepped up), so they fail
+   * `owner-not-signed-in` unless the owner is signed in on this Agent. `saveSphereTrashSummary` reads; `saveSpherePurgePreview` changes nothing and returns the Hub's
+   * single-use token and the counts and bytes; `saveSpherePurge` sends the SAME selection with that token and ALWAYS `client: 'desktop'` (the Hub then audits
+   * `savesphere.purge-desktop`). The Agent keeps no token and no answer.
+   */
+  'hub.owner.saveSphereTrashSummary': { params: Record<string, never>; result: SaveSphereTrashSummary };
+  'hub.owner.saveSpherePurgePreview': { params: { itemIds?: string[] }; result: SaveSpherePurgePreview };
+  'hub.owner.saveSpherePurge': { params: { itemIds?: string[]; confirmToken: string }; result: SaveSpherePurgeResponse };
   /** Owner read of the Hub's background jobs (PD-112; view-only). Errors: `owner-not-signed-in`, `owner-session-expired`, `hub-*`. */
   'hub.owner.jobs': { params: Record<string, never>; result: HubJobsResponse };
   /**
@@ -572,7 +581,7 @@ export const AGENT_METHODS = [
   'collab.rooms.list', 'collab.rooms.create', 'collab.rooms.keep', 'collab.documents.list', 'collab.documents.delete',
   'collab.history.list', 'collab.history.get', 'collab.history.restore', 'hub.owner.diagnostics', 'hub.owner.createPairingCode', 'hub.owner.backupStatus', 'hub.owner.renameDevice', 'hub.owner.revokeDevicePreview', 'hub.owner.revokeDevice',
   'hub.owner.setRecoveryTrust', 'hub.owner.setNotificationsAccess', 'hub.owner.listSessions', 'hub.owner.revokeSession', 'hub.owner.revokeAllPreview', 'hub.owner.revokeAll',
-  'hub.owner.listAudit', 'hub.owner.listSecurityAlerts', 'hub.owner.markSecurityAlertsSeen', 'hub.owner.recoveryCodesPreview', 'hub.owner.regenerateRecoveryCodes', 'hub.owner.changePassword', 'hub.owner.jobs', 'hub.owner.stageImportFile', 'notifications.list', 'notifications.markRead', 'notifications.dismiss', 'hub.recoverOwner',
+  'hub.owner.listAudit', 'hub.owner.listSecurityAlerts', 'hub.owner.markSecurityAlertsSeen', 'hub.owner.recoveryCodesPreview', 'hub.owner.regenerateRecoveryCodes', 'hub.owner.changePassword', 'hub.owner.saveSphereTrashSummary', 'hub.owner.saveSpherePurgePreview', 'hub.owner.saveSpherePurge', 'hub.owner.jobs', 'hub.owner.stageImportFile', 'notifications.list', 'notifications.markRead', 'notifications.dismiss', 'hub.recoverOwner',
   'sync.status', 'sync.setCategories', 'sync.setPaused', 'sync.now', 'sync.conflicts.list', 'sync.conflicts.resolve',
   'sync.quarantine.list', 'sync.quarantine.retry', 'sync.quarantine.discardPreview', 'sync.quarantine.discard', 'sync.quarantine.export',
   'sync.firstSync.preview', 'sync.firstSync.apply', 'sync.standalone.preview', 'sync.standalone.apply',

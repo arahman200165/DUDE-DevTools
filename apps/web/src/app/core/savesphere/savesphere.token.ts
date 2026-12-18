@@ -42,6 +42,6 @@ export const SAVESPHERE = new InjectionToken<SaveSpherePort>('DUDE-DevTools Save
       const hub = createHubWebSaveSphere({ loadApiClient: loadHubClient, requestStepUp: (message) => stepUp.ask(message), workDevice: () => work.enabled() });
       // The opt-in IndexedDB read cache of PD-172 (off until the owner turns it on) lies around the Hub adapter; it is never in the service-worker cache.
       return withSaveSphereReadCache(hub, inject(SaveSphereCacheService));
-    }, () => (bridge.get()?.savesphere === undefined ? null : createDesktopSaveSphere({ bridge: () => bridge.get()?.savesphere })));
+    }, () => (bridge.get()?.savesphere === undefined ? null : createDesktopSaveSphere({ bridge: () => bridge.get()?.savesphere, hubBridge: () => bridge.get()?.hub })));
   },
 });

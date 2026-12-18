@@ -1,4 +1,4 @@
-import type { AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, OkResponse, PairingCodeResponse, RecoveryCodesResponse, SessionListResponse, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, OwnerViewTopic, HubJobsResponse, HubNotificationsResponse, HubNotificationPreferences, MarkNotificationsReadRequest, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse } from "../../hub/index.js";
+import type { AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, OkResponse, PairingCodeResponse, RecoveryCodesResponse, SessionListResponse, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, OwnerViewTopic, HubJobsResponse, HubNotificationsResponse, HubNotificationPreferences, MarkNotificationsReadRequest, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse } from "../../hub/index.js";
 import type { LlmChatRequest, LlmChatResult } from "./llm-chat.model.js";
 import type { DesktopSampleWorkbenchBridge } from "./sample-workbench-bridge.model.js";
 import type { SnapshotDiff, SnapshotHeader } from "../../fs/snapshot-diff.js";
@@ -270,6 +270,15 @@ export interface DesktopHubBridge {
   changePassword(currentPassword: string, newPassword: string): Promise<DesktopHubResult<OkResponse>>;
   /** Owner session required: the Hub's background jobs (PD-112; view-only, there is no way to run one). */
   listJobs(): Promise<DesktopHubResult<HubJobsResponse>>;
+  /**
+   * The desktop purge of trashed SaveSphere items (32-SS5, Milestone 1044, PD-261). Owner session required: `owner-not-signed-in` (the desktop shows "Sign in to the
+   * Hub to purge") or `owner-session-expired`. `saveSphereTrashSummary` reads. `saveSpherePurgePreview` deletes nothing and returns the Hub's counts, bytes and a
+   * single-use 60-second `confirmToken` bound to the exact selection (`itemIds` absent: every purge-eligible item); `saveSpherePurge` sends the SAME selection with
+   * that token (the Hub answers 409 `stale-preview` when the selection moved). Main adds `client: 'desktop'` itself.
+   */
+  saveSphereTrashSummary(): Promise<DesktopHubResult<SaveSphereTrashSummary>>;
+  saveSpherePurgePreview(itemIds?: readonly string[]): Promise<DesktopHubResult<SaveSpherePurgePreview>>;
+  saveSpherePurge(confirmToken: string, itemIds?: readonly string[]): Promise<DesktopHubResult<SaveSpherePurgeResponse>>;
   /**
    * The Hub's notifications (PD-109), newest first. The agent reads them with the owner's session when the owner is signed in on this desktop and
    * otherwise with this device's token, which the Hub accepts only after the owner granted this device notification access (PD-110). Error codes:

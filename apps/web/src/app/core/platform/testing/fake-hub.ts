@@ -147,6 +147,10 @@ export function fakeHub(options: { password?: string; localHub?: FakeLocalHubSce
     onNotification: () => () => undefined,
     onOpenNotifications: () => () => undefined,
     listJobs: track('listJobs', async () => needOwner() ?? ok({ jobs: [...FAKE_HUB_JOBS] })),
+    // The desktop purge (Milestone 1044) has its own fake Hub in `savesphere-desktop-purge.confirmation-boundary.spec.ts`; here only the owner gate and an empty trash.
+    saveSphereTrashSummary: track('saveSphereTrashSummary', async () => needOwner() ?? ok({ trashed: 0, purgeEligible: 0, oldestTrashedAt: null, retentionDays: 30 })),
+    saveSpherePurgePreview: track('saveSpherePurgePreview', async () => needOwner() ?? fail('hub-bad-request', 'Nothing to purge.')),
+    saveSpherePurge: track('saveSpherePurge', async () => needOwner() ?? badConfirm()),
     listNotifications: track('listNotifications', async () => needOwner() ?? ok({ notifications: [...notifications.values()], unread: [...notifications.values()].filter((n) => n.readAt === null).length })),
     markNotificationsRead: track('markNotificationsRead', async (target: { ids: string[] } | { all: true }) => {
       const denied = needOwner();

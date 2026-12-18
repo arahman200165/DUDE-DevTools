@@ -1,8 +1,10 @@
 import { signal, type Signal } from '@angular/core';
-import type { DesktopHubResult, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
+import type { DesktopHubBridge, DesktopHubResult, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import { ATTACHMENT_OPEN_MAX_BYTES } from './savesphere-attachments';
 import type { DesktopInbox } from './desktop-inbox';
+import { hasPurgeBridge } from './desktop-purge';
+import type { DesktopPurge } from './desktop-purge';
 import {
   SaveSphereError, type SaveSphereAttachmentFile, type SaveSphereCapabilities, type SaveSphereFailedOp, type SaveSphereReplicaEvent, type SaveSphereReplicaFacet, type SaveSpherePort,
 } from './savesphere.port';
@@ -23,6 +25,11 @@ export interface DesktopSaveSpherePort extends SaveSpherePort {
 export interface DesktopSaveSphereOptions {
   /** Looked up per call: the bridge may appear after preload, and an absent one makes the destination unavailable. */
   readonly bridge: () => DesktopSaveSphereBridge | undefined;
+  /**
+   * The preload's Hub bridge (32-SS5, Milestone 1044, PD-261): the desktop purge goes through the Device Agent's OWNER session (`window.dude.hub.saveSphere*`), never a
+   * credential in the renderer. Absent or without the three purge methods, the purge stays "needs the Hub".
+   */
+  readonly hubBridge?: () => DesktopHubBridge | undefined;
   /** Loads the Yjs applier lazily (never a static import: Yjs stays out of the eager chunk). Tests pass a stub. */
   readonly loadApplier?: () => Promise<{ refreshStaleDerived(io: DesktopSaveSphereBridge): Promise<number> }>;
 }
@@ -215,6 +222,15 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
         throw error;
       },
     ));
+  // The desktop purge (Milestone 1044) is a lazy module too; a purge asks the replica to sync afterwards so the Hub's tombstones reach it at once.
+  let purgeModule: Promise<DesktopPurge> | undefined;
+  const purgeOps = (): Promise<DesktopPurge> => (purgeModule ??= import('./desktop-purge').then(
+      (m) => m.createDesktopPurge(() => options.hubBridge?.(), () => void bridge()?.syncNow().catch(() => undefined)),
+      (error: unknown) => {
+        purgeModule = undefined; // a failed chunk load is not cached
+        throw error;
+      },
+    ));
   const needsHub = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub'));
   const itemOrThrow = async (id: string) => {
     const item = await run((b) => b.getItem({ itemId: id }));
@@ -232,8 +248,9 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     get capabilities(): SaveSphereCapabilities {
       const b = bridge();
       const inbox = typeof b?.listInbox === 'function' && typeof b.inboxCount === 'function' && typeof b.triageInbox === 'function';
-      if (typeof b?.taskAgenda !== 'function') return inbox ? { ...NO_CAPABILITIES, inboxLocal: true } : NO_CAPABILITIES;
-      return inbox ? STRUCTURE_AND_INBOX_CAPABILITIES : STRUCTURE_CAPABILITIES;
+      const base = typeof b?.taskAgenda !== 'function' ? (inbox ? { ...NO_CAPABILITIES, inboxLocal: true } : NO_CAPABILITIES) : (inbox ? STRUCTURE_AND_INBOX_CAPABILITIES : STRUCTURE_CAPABILITIES);
+      // The purge (Milestone 1044) is offered when the preload carries the owner-session purge methods, with the typed confirmation; signing in is checked at preview time.
+      return hasPurgeBridge(options.hubBridge?.()) ? { ...base, purge: true, purgeConfirmation: 'typed' } : base;
     },
     ready,
     replicaStatus: status.asReadonly(),
@@ -326,9 +343,10 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     restoreVersion: needsHub,
     getHistorySettings: needsHub,
     setHistorySettings: needsHub,
-    trashSummary: needsHub,
-    previewPurge: needsHub,
-    purge: needsHub,
+    // The trash summary and the purge go to the Hub through the Agent's owner session (Milestone 1044); without the preload methods they stay "needs the Hub".
+    trashSummary: async () => (hasPurgeBridge(options.hubBridge?.()) ? (await purgeOps()).trashSummary() : needsHub()),
+    previewPurge: async (itemIds) => (hasPurgeBridge(options.hubBridge?.()) ? (await purgeOps()).previewPurge(itemIds) : needsHub()),
+    purge: async (request) => (hasPurgeBridge(options.hubBridge?.()) ? (await purgeOps()).purge(request) : needsHub()),
     // The inbox is answered from the replica (Milestone 1022, `capabilities.inboxLocal`) through the lazy `desktop-inbox` module (PD-262); `capabilities.inbox` stays false, so the bookmark view, capture and the graph
     // are Hub web only.
     inboxList: async (query) => (await inbox()).list(query),

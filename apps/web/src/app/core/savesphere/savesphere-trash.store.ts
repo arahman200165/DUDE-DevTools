@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { SaveSpherePurgePreview, SaveSpherePurgeResponse, SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
+import type { SaveSphereItem, SaveSpherePurgePreview, SaveSpherePurgeResponse, SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
 import { mapPurgeError, mapSaveSphereError, purgeExpiredError } from './savesphere-errors';
-import { DEFAULT_RETENTION_DAYS, describeResult, previewIsFresh, selectionIds, type PurgeSelection } from './savesphere-purge';
+import { isVaultItemType } from '@dude-devtools/savesphere';
+import { DEFAULT_RETENTION_DAYS, describeResult, previewIsFresh, selectionIds, typedConfirmationMatches, type PurgeSelection } from './savesphere-purge';
 import { SaveSphereError } from './savesphere.port';
 import { SaveSphereStore, type LoadStatus } from './savesphere.store';
 import { SAVESPHERE } from './savesphere.token';
@@ -21,11 +22,16 @@ export interface PurgeFlow {
   /** When the preview ARRIVED on this page (milliseconds), for the 60-second confirmation. */
   readonly previewedAt: number;
   readonly acknowledged: boolean;
+  /** What the owner typed into the desktop's confirmation box (32-SS5, Milestone 1044); never sent anywhere. */
+  readonly typed: string;
   readonly result: SaveSpherePurgeResponse | null;
   readonly error: SaveSphereError | null;
 }
 
-const CLOSED: PurgeFlow = { phase: 'closed', selection: null, preview: null, previewedAt: 0, acknowledged: false, result: null, error: null };
+const CLOSED: PurgeFlow = { phase: 'closed', selection: null, preview: null, previewedAt: 0, acknowledged: false, typed: '', result: null, error: null };
+
+/** Said when a vault item is offered to the purge (the vault is purged only by its own flow, PD-264). */
+export const VAULT_PURGE_REFUSED = 'Vault items are not part of the trash purge. The vault has its own flow.';
 
 /**
  * The trash and permanent purge state of the SaveSphere list (32-SS2, Milestone 874; PD-130, PD-167). Deletion is only ever a previewed, acknowledged, step-up
@@ -40,6 +46,8 @@ export class SaveSphereTrashStore {
 
   /** Permanent purge is a Hub step-up action (PD-177): only Hub web offers it. The desktop replica and Pages and standalone web do not (`capabilities.purge`). */
   readonly purgeAvailable = this.port.capabilities.purge;
+  /** `typed` on the desktop (32-SS5, Milestone 1044): more than one item needs `PURGE <count>` typed, exactly one needs only the explicit button. Otherwise the Hub web "I understand" tick. */
+  readonly confirmation: 'acknowledge' | 'typed' = this.port.capabilities.purgeConfirmation ?? 'acknowledge';
 
   private readonly summaryState = signal<{ readonly status: LoadStatus; readonly data: SaveSphereTrashSummary | null; readonly error: SaveSphereError | null }>({ status: 'idle', data: null, error: null });
   private readonly flowState = signal<PurgeFlow>(CLOSED);
@@ -56,10 +64,15 @@ export class SaveSphereTrashStore {
     const result = this.flowState().result;
     return result === null ? null : describeResult(result);
   });
-  /** The confirm button is enabled only for a ready preview that deletes something and has been acknowledged. */
+  /**
+   * The confirm button is enabled only for a ready preview that deletes something and has been confirmed: the Hub web tick, or on the desktop the typed phrase (more
+   * than one item) or nothing more than the explicit button (exactly one).
+   */
   readonly canConfirm = computed(() => {
     const flow = this.flowState();
-    return flow.phase === 'ready' && flow.acknowledged && (flow.preview?.summary.items ?? 0) > 0;
+    const items = flow.preview?.summary.items ?? 0;
+    if (flow.phase !== 'ready' || items === 0) return false;
+    return this.confirmation === 'typed' ? typedConfirmationMatches(flow.typed, items) : flow.acknowledged;
   });
 
   // ---- Summary ---------------------------------------------------------------------------------------------------------------------------------------
@@ -96,6 +109,19 @@ export class SaveSphereTrashStore {
     }
   }
 
+  /**
+   * A row's "Delete permanently...": the selection is exactly that item. A vault item (or a type this client does not know to be an ordinary one) is refused here and
+   * never reaches a preview (PD-264): the vault is not purged by the trash flow.
+   */
+  startPurgeOf(item: Pick<SaveSphereItem, 'id' | 'type'>): Promise<void> {
+    if (isVaultItemType(item.type)) {
+      this.flowRequest++;
+      this.flowState.set({ ...CLOSED, phase: 'failed', error: new SaveSphereError('rejected', VAULT_PURGE_REFUSED, 'vault-type') });
+      return Promise.resolve();
+    }
+    return this.startPurge({ mode: 'items', itemIds: [item.id] });
+  }
+
   /** Previews the same selection again (after an expired or refused confirmation, or a cancelled password prompt). */
   repreview(): Promise<void> {
     const selection = this.flowState().selection;
@@ -104,6 +130,10 @@ export class SaveSphereTrashStore {
 
   setAcknowledged(acknowledged: boolean): void {
     this.flowState.update((flow) => (flow.phase === 'ready' ? { ...flow, acknowledged } : flow));
+  }
+
+  setTyped(typed: string): void {
+    this.flowState.update((flow) => (flow.phase === 'ready' ? { ...flow, typed } : flow));
   }
 
   /**
@@ -115,7 +145,7 @@ export class SaveSphereTrashStore {
     const flow = this.flowState();
     if (!this.canConfirm() || flow.preview === null || flow.selection === null) return;
     if (!previewIsFresh(flow.previewedAt, Date.now())) {
-      this.flowState.set({ ...flow, phase: 'failed', acknowledged: false, error: purgeExpiredError() });
+      this.flowState.set({ ...flow, phase: 'failed', acknowledged: false, typed: '', error: purgeExpiredError() });
       return;
     }
     const request = ++this.flowRequest;
@@ -124,7 +154,7 @@ export class SaveSphereTrashStore {
       const itemIds = selectionIds(flow.selection);
       const result = await this.port.purge({ ...(itemIds === undefined ? {} : { itemIds }), confirmToken: flow.preview.confirmToken });
       if (request !== this.flowRequest) return;
-      this.flowState.set({ ...flow, phase: 'done', acknowledged: false, result, error: null });
+      this.flowState.set({ ...flow, phase: 'done', acknowledged: false, typed: '', result, error: null });
       this.list.refresh();
       void this.loadSummary();
     } catch (error) {
@@ -133,7 +163,7 @@ export class SaveSphereTrashStore {
       if (mapped.reason === 'step-up-required') {
         this.flowState.set({ ...flow, phase: 'ready', error: mapped });
       } else {
-        this.flowState.set({ ...flow, phase: 'failed', acknowledged: false, error: mapped });
+        this.flowState.set({ ...flow, phase: 'failed', acknowledged: false, typed: '', error: mapped });
         void this.loadSummary();
         this.list.refresh();
       }

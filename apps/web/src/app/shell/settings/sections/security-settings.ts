@@ -197,6 +197,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.version-restored': 'Earlier version of a note or file restored',
   'savesphere.settings-changed': 'SaveSphere setting changed',
   'savesphere.item-purged': 'Items in the trash permanently deleted',
+  'savesphere.purge-desktop': 'Items in the trash permanently deleted from the desktop app',
   'savesphere.trash-expiry-marked': 'Trashed items marked as ready to delete',
   'savesphere.replica-enabled': 'A device started setting up a SaveSphere replica',
   'savesphere.replica-confirmed': 'A device confirmed its SaveSphere replica and storage budget',

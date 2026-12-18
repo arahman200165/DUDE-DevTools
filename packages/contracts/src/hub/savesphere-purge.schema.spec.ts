@@ -25,6 +25,10 @@ describe('SaveSphere purge contract', () => {
     expect(Value.Check(SaveSpherePurgeRequest, { confirmToken: 'x'.repeat(43) })).toBe(true);
     expect(Value.Check(SaveSpherePurgeRequest, { itemIds: [ID] })).toBe(false);
     expect(Value.Check(SaveSpherePurgeRequest, { itemIds: ['../x'], confirmToken: 'x' })).toBe(false);
+    // The desktop's claim (Milestone 1044): the closed word `desktop` and nothing else; the preview request has no claim.
+    expect(Value.Check(SaveSpherePurgeRequest, { confirmToken: 'x'.repeat(43), client: 'desktop' })).toBe(true);
+    expect(Value.Check(SaveSpherePurgeRequest, { confirmToken: 'x'.repeat(43), client: 'web' })).toBe(false);
+    expect(Value.Check(SaveSpherePurgePreviewRequest, { client: 'desktop' })).toBe(false);
   });
 
   it('describes the preview, the result and the trash summary', () => {

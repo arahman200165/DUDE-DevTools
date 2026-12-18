@@ -97,6 +97,9 @@ const VALID: Record<Exclude<keyof DesktopHubBridge, 'onStatusChanged' | 'onViewC
   installRootCertificate: { channel: 'dude:hub:rootCertificate:install', args: ['abcdefghijklmnop'], invalid: [[], [''], ['short'], ['a b c d e f g h i j k l'], [1], ['abcdefghijklmnop', 'x']] },
   changePassword: { channel: 'dude:hub:owner:changePassword', args: ['old', 'new'], invalid: [['old'], ['', 'new'], ['old', ''], [1, 2]] },
   listJobs: { channel: 'dude:hub:owner:jobs', args: [], invalid: [[1]] },
+  saveSphereTrashSummary: { channel: 'dude:hub:owner:saveSphereTrashSummary', args: [], invalid: [[1]] },
+  saveSpherePurgePreview: { channel: 'dude:hub:owner:saveSpherePurgePreview', args: [['item_1', 'item_2']], invalid: [[[]], [['a', 'a']], [['a b']], [[1]], ['a'], [{}], [Array.from({ length: 501 }, (_, i) => `i${i}`)], [['a'], 'x'], [null]] },
+  saveSpherePurge: { channel: 'dude:hub:owner:saveSpherePurge', args: [TOKEN, ['item_1']], invalid: [[], [1], ['a b'], [TOKEN, []], [TOKEN, ['a', 'a']], [TOKEN, 'item_1'], [TOKEN, ['item_1'], 'x'], [TOKEN, [{}]], ['a'.repeat(129)]] },
   listNotifications: { channel: 'dude:hub:notifications:list', args: [], invalid: [[1]] },
   markNotificationsRead: {
     channel: 'dude:hub:notifications:markRead', args: [{ all: true }],

@@ -50,6 +50,8 @@ export interface SaveSphereRouteOptions {
   purge: () => PurgeService | undefined;
   /** The hybrid search (Milestone 1029); without it `GET /search` is the keyword search alone and its answer carries no header. */
   hybrid?: () => HybridSearchService | undefined;
+  /** Whether a device id is a registered desktop (windows, macos or linux): the only device an owner BEARER session may say `client: 'desktop'` for (Milestone 1044). Absent: nobody may. */
+  desktopDevice?: (deviceId: string) => boolean;
   /** The Hub's single-use confirmation store (the purge's preview issues a token, the apply spends it) and its clock. */
   confirmations: ConfirmationStore;
   now: () => number;
@@ -610,6 +612,13 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
       nostore(reply);
       const purge = options.purge();
       if (purge === undefined) return unavailable(reply);
+      // `client: 'desktop'` is a claim only an owner bearer bound to a registered desktop can make (checked before the token is touched, so a refused claim spends nothing).
+      let desktopDeviceId: string | undefined;
+      if (request.body.client === 'desktop') {
+        const ctx = request.owner as OwnerContext;
+        if (ctx.kind !== 'bearer' || ctx.deviceId === null || options.desktopDevice?.(ctx.deviceId) !== true) return fail(reply, 400, 'bad-request', 'Only the desktop app can say it is the desktop app.', 'invalid');
+        desktopDeviceId = ctx.deviceId;
+      }
       // The token is spent on every attempt. A selection that cannot be planned any more (an item restored or purged since the preview) never matches the digest.
       let plan: PurgePlan | undefined;
       try { plan = purge.plan(selectionOf(request.body)); } catch (error) { if (!(error instanceof SaveSphereError)) throw error; }
@@ -617,12 +626,15 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
         token: request.body.confirmToken, action: SAVESPHERE_PURGE_ACTION, digest: plan?.digest ?? 'none', bindingId: (request.owner as OwnerContext).sessionHash, now: options.now(),
       });
       if (verdict === 'invalid') return fail(reply, 403, 'forbidden', 'The confirmation is missing, expired, already used or belongs to another selection or session.');
-      if (verdict === 'digest-mismatch' || plan === undefined) return fail(reply, 409, 'conflict', 'The trash changed since the preview. Preview the purge again.');
+      const stale = (): FastifyReply => fail(reply, 409, 'conflict', 'The trash changed since the preview. Preview the purge again.', 'stale-preview');
+      if (verdict === 'digest-mismatch' || plan === undefined) return stale();
       try {
-        const result = await purge.apply(plan, actorOf(request));
+        const result = await purge.apply(plan, actorOf(request), desktopDeviceId === undefined ? {} : { desktopDeviceId });
         for (const id of plan.itemIds) app.saveSphereDocSockets?.endItem(id);
         return reply.code(200).send(result);
       } catch (error) {
+        // The service re-reads the selection inside the transaction: a revision that moved in between is the same stale preview.
+        if (error instanceof SaveSphereError && error.code === 'stale-revision') return stale();
         return refuse(reply, error);
       }
     },

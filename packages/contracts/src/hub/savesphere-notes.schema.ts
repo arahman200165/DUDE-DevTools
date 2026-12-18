@@ -122,7 +122,7 @@ const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ typ
  */
 export const SAVESPHERE_ERROR_REASONS = [
   'invalid', 'not-found', 'exists', 'vault-type', 'type-immutable', 'cycle', 'depth-exceeded', 'limit-exceeded', 'stale-revision', 'tag-exists',
-  'revision-conflict', 'update-too-large', 'doc-too-large', 'batch-too-large', 'invalid-update', 'unsupported-type', 'unavailable',
+  'revision-conflict', 'stale-preview', 'update-too-large', 'doc-too-large', 'batch-too-large', 'invalid-update', 'unsupported-type', 'unavailable',
   'upload-not-complete', 'blob-unavailable', 'category-disabled', 'replica-not-enabled', 'replica-not-confirmed',
   // The vault routes (Milestone 883): where the vault is, and the refusals of its own steps.
   'no-vault', 'vault-exists', 'vault-locked', 'recovery-required', 'step-up-required', 'invalid-recovery-key', 'confirmation-required', 'stale-plan',

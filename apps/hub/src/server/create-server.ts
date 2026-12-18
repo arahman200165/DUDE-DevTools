@@ -43,6 +43,7 @@ import { createMailWorkerDeployer } from '../savesphere/mail/mail-worker-deploy.
 import type { MailIngestService } from '../savesphere/mail/mail-ingest-service.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 import { registerSaveSphereRoutes } from './routes/savesphere.js';
+import { getDevice } from '../devices/registry.js';
 import { registerSaveSphereStructureRoutes } from './routes/savesphere-structure.js';
 import { registerSaveSphereViewsRoutes } from './routes/savesphere-views.js';
 import { registerSaveSphereSearchesRoutes } from './routes/savesphere-searches.js';
@@ -529,7 +530,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     },
   });
   registerSaveSphereInboxRoutes(app, { requireOwner: authOptions.requireOwner, inbox: () => options.saveSphereNotes?.services.inbox });
-  registerSaveSphereRoutes(app, { requireOwner: authOptions.requireOwner, hybrid: () => options.saveSphereHybrid?.service, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, history: () => options.saveSphereHistory?.service, purge: () => options.saveSpherePurge?.service, confirmations, now });
+  registerSaveSphereRoutes(app, { requireOwner: authOptions.requireOwner, hybrid: () => options.saveSphereHybrid?.service, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, history: () => options.saveSphereHistory?.service, purge: () => options.saveSpherePurge?.service, desktopDevice: (deviceId) => ['windows', 'macos', 'linux'].includes(getDevice(options.hub.db, deviceId)?.platform ?? ''), confirmations, now });
   // 32-SS5 (Milestone 1007, PD-243, PD-244): owner-defined types, property definitions (and their previewed kind change), the previewed move of items between types and one item's property values.
   registerSaveSphereStructureRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, confirmations, now });
   // 32-SS5 (Milestone 1011, PD-246): saved views (CRUD and reorder), their paged evaluation and ad hoc query evaluation. Owner credential only; evaluation is a read and audits nothing.

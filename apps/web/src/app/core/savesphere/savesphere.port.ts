@@ -95,6 +95,11 @@ export interface SaveSphereCapabilities {
    * carries the inbox methods. It is NOT `inbox`: capture, the bookmark panel, the graph and the home panels stay Hub web only. Optional so a port literal written before Milestone 1022 still compiles; absent means false.
    */
   readonly inboxLocal?: boolean;
+  /**
+   * How the permanent purge is confirmed (32-SS5, Milestone 1044, PD-261). Absent: the Hub web flow (the owner ticks "I understand"). `typed`: the desktop flow, which is
+   * stricter (Destructive-Action Contract): more than one item needs the owner to type `PURGE <count>`, exactly one needs only the explicit delete button.
+   */
+  readonly purgeConfirmation?: 'typed';
 }
 
 /** What a replica pushes: rows or documents changed (`SaveSphereLocalChange`, ids only), or the status moved (a run started or ended, the category flipped, the budget changed). */
