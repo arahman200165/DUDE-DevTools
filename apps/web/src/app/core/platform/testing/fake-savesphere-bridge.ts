@@ -3,7 +3,7 @@ import type {
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereReplicaPreview } from '@dude-devtools/contracts/hub';
 import type {
-  SaveSphereLocalAttachment, SaveSphereLocalChange, SaveSphereLocalItem, SaveSphereLocalItemSave, SaveSphereLocalOp, SaveSphereLocalStatus,
+  SaveSphereNotifyStatus, SaveSphereLocalAttachment, SaveSphereLocalChange, SaveSphereLocalItem, SaveSphereLocalItemSave, SaveSphereLocalOp, SaveSphereLocalStatus,
 } from '@dude-devtools/contracts';
 
 /**
@@ -26,6 +26,10 @@ export interface FakeSaveSphereBridge extends DesktopSaveSphereBridge {
   setStatus(patch: Partial<SaveSphereLocalStatus>): void;
   emitChanged(change?: Partial<SaveSphereLocalChange>): void;
   emitStatus(): void;
+  /** The Agent's reminder-toast counters (32-SS5, Milestone 1040). */
+  setNotifyStatus(status: SaveSphereNotifyStatus): void;
+  /** Main pushes the validated path of a clicked toast. */
+  emitNotifyOpen(path: string): void;
 }
 
 const ok = <T>(result: T): DesktopHubResult<T> => ({ ok: true, result });
@@ -77,6 +81,8 @@ export function fakeSaveSphereBridge(initial: Partial<SaveSphereLocalStatus> = {
     const full: SaveSphereLocalChange = { source: 'sync', items: [], itemsTruncated: false, docs: [], state: false, outbox: false, blobs: false, ...change };
     for (const listener of [...changeListeners]) listener(full);
   };
+  let notifyStatus: SaveSphereNotifyStatus = { desktopToast: { supported: true, deniedCount: 0 } };
+  const openListeners = new Set<(path: string) => void>();
   const emitStatus = (): void => { for (const listener of [...statusListeners]) listener(status); };
   const visible = (): SaveSphereLocalItem[] => [...items.values()].filter((i) => i.trashedAt === null && !i.archived).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 
@@ -165,6 +171,8 @@ export function fakeSaveSphereBridge(initial: Partial<SaveSphereLocalStatus> = {
     }),
     onStatusChanged: (callback) => { statusListeners.add(callback); return () => { statusListeners.delete(callback); }; },
     onChanged: (callback) => { changeListeners.add(callback); return () => { changeListeners.delete(callback); }; },
+    notifyStatus: async () => { calls.push({ method: 'notifyStatus', params: undefined }); return ok(notifyStatus); },
+    onNotifyOpen: (callback) => { openListeners.add(callback); return () => { openListeners.delete(callback); }; },
     settle() {
       for (const id of unsettled) items.set(id, { ...(items.get(id) as SaveSphereLocalItem), syncState: 'synced' });
       for (const list of docs.values()) list.length = 0;
@@ -179,5 +187,7 @@ export function fakeSaveSphereBridge(initial: Partial<SaveSphereLocalStatus> = {
     setStatus(patch) { status = { ...status, ...patch }; },
     emitChanged,
     emitStatus,
+    setNotifyStatus: (next) => { notifyStatus = next; },
+    emitNotifyOpen: (path) => { for (const listener of [...openListeners]) listener(path); },
   };
 }

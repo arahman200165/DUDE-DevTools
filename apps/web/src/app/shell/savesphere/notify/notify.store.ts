@@ -4,6 +4,8 @@ import { buildNotificationPayload, decideDelivery, notifyPreferencesEqual, parse
 import type { NotifyChannel, NotifyKind, NotifyPreferences } from '@dude-devtools/savesphere';
 import { PersistenceService } from '../../../core/persistence/persistence.service';
 import { PlatformService } from '../../../core/platform/platform.service';
+import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
+import type { SaveSphereNotifyStatus } from '@dude-devtools/contracts';
 import { mapTasksError } from '../tasks/tasks-errors';
 import { TASKS_ENVIRONMENT } from '../tasks/tasks.token';
 import type { NotifyHost } from './notify-view';
@@ -21,6 +23,7 @@ export type NotifyStatus = 'idle' | 'loading' | 'ready' | 'error';
 export class SaveSphereNotifyStore {
   private readonly port = inject(SAVESPHERE_NOTIFY_PORT);
   private readonly env = inject(TASKS_ENVIRONMENT);
+  private readonly platformBridge = inject(PLATFORM_BRIDGE);
   private readonly prefsSetting = inject(PersistenceService).signal<unknown>('savesphere.notify', 'preferences', 'local', null, { writeDefault: false });
 
   readonly host: NotifyHost = ((): NotifyHost => {
@@ -37,15 +40,30 @@ export class SaveSphereNotifyStore {
   private readonly previewState = signal<SaveSphereNotifyTestResponse | null>(null);
   private request = 0;
 
+  private readonly toastState = signal<SaveSphereNotifyStatus['desktopToast'] | null>(null);
+  /** The Agent's desktop-toast counters (Milestone 1040): whether the system lets this device show toasts, how many it refused, when one last went out. Null off the desktop or until read. Counts and a time only. */
+  readonly toastStatus = this.toastState.asReadonly();
   readonly prefs = this.prefsState.asReadonly();
   readonly status = this.statusState.asReadonly();
   readonly message = this.messageState.asReadonly();
   readonly preview = this.previewState.asReadonly();
   readonly paused = computed(() => this.prefsState().pauseAll);
 
+  /** Reads the Agent's desktop-toast counters (a desktop only); a failed or missing read leaves the line out. */
+  async loadToastStatus(): Promise<void> {
+    if (this.host !== 'desktop') return;
+    const bridge = this.platformBridge.get()?.savesphere;
+    if (bridge?.notifyStatus === undefined) return;
+    try {
+      const result = await bridge.notifyStatus();
+      if (result.ok) this.toastState.set(result.result.desktopToast);
+    } catch { /* the line is simply left out */ }
+  }
+
   /** Reads the preferences: the Hub's on Hub web (mirrored locally), the local setting on a desktop. A failed read keeps what is shown and says so. */
   async load(): Promise<void> {
     if (!this.available) return;
+    void this.loadToastStatus();
     const request = ++this.request;
     if (this.statusState() !== 'ready') this.statusState.set('loading');
     if (!this.port.available) {

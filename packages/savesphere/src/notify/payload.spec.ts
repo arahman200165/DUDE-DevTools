@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../resurface/resurface-testing.js';
 import { NOTIFY_CHANNELS, NOTIFY_KINDS } from './model.js';
-import { NOTIFICATION_PUBLIC_TEXT, NOTIFICATION_TITLE, NOTIFY_COUNT_MAX, NOTIFY_LIST_PATH, buildNotificationPayload, clampNotifyCount, deepLinkFor, normalizeNotifyCounts, notifyMixedText, notifyTextFor } from './payload.js';
+import { NOTIFICATION_PUBLIC_TEXT, NOTIFICATION_TITLE, NOTIFY_COUNT_MAX, NOTIFY_LIST_PATH, buildNotificationPayload, clampNotifyCount, deepLinkFor, isNotifyDeepLink, normalizeNotifyCounts, notifyMixedText, notifyTextFor } from './payload.js';
 
 const ID = '0198f8a0-0000-7000-8000-000000000001';
 const SENTINEL = 'SENTINEL-Quarterly-Salary-9f3a';
@@ -134,6 +134,23 @@ describe('content-free payload (Milestone 1039, PD-260)', () => {
         expect(p.text).toMatch(/^\d+ (reminders? (is|are) due|tasks? (is|are) due today|cards? (is|are) due|items? to review|things need your attention)$/);
         expect(p.deepLink).toMatch(/^\/(app|savesphere\/(reminders|agenda|review|resurfaced|[0-9a-f-]{36}))$/);
       }
+    });
+  });
+  describe('isNotifyDeepLink (Milestone 1040: a receiver checks a link before navigating)', () => {
+    it('accepts exactly what the builder produces', () => {
+      for (const kind of [...NOTIFY_KINDS, 'mixed'] as const) {
+        expect(isNotifyDeepLink(deepLinkFor({ kind }))).toBe(true);
+        expect(isNotifyDeepLink(deepLinkFor({ kind, ids: [ID] }))).toBe(true);
+      }
+      expect(isNotifyDeepLink(`/savesphere/${ID}`)).toBe(true);
+    });
+
+    it('refuses anything that is not one of those paths', () => {
+      for (const bad of [
+        '', '/', '/savesphere', '/savesphere/', '/savesphere/reminders/', '/savesphere/reminders?x=1', '/savesphere/reminders#a', '//evil.example/savesphere/reminders', 'https://evil.example/savesphere/reminders',
+        'javascript:alert(1)', 'dude-devtools://tool/base64', '/savesphere/../settings', '/savesphere/%2e%2e/settings', '/savesphere/not-an-id', `/savesphere/${ID}/x`, `/savesphere/${ID}?q=1`, '/settings', '/app/x', '\\savesphere\\reminders',
+        `/savesphere/${SENTINEL}`, 'x'.repeat(500), null, undefined, 42, {}, [],
+      ]) expect(isNotifyDeepLink(bad)).toBe(false);
     });
   });
 });

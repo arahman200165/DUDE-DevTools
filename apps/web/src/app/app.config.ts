@@ -19,6 +19,7 @@ import { SAVESPHERE_COMMAND_SOURCE_PROVIDERS } from './core/savesphere/savespher
 import { provideSaveSphereCaptureQueue } from './core/savesphere/savesphere-capture-queue.lazy';
 import { provideSaveSphereMirrorDriver } from './core/savesphere/mirror/mirror-driver.lazy';
 import { provideSaveSphereEditorSessions } from './core/savesphere/editor-session/editor-session.lazy';
+import { provideSaveSphereNotifyOpen } from './core/savesphere/notify/notify-open.lazy';
 import { AppearanceService } from './core/appearance/appearance.service';
 import { SyncStatusService } from './core/sync/sync-status.service';
 import { PresenceService } from './core/presence/presence.service';
@@ -62,6 +63,8 @@ export const appConfig: ApplicationConfig = {
     provideSaveSphereMirrorDriver(),
     // The desktop's external-editor round-trip (32-SS3, Milestone 921, PD-196): only an initializer that, where the bridge has `savesphereEditor`, imports the session service when the browser is idle; every other build loads nothing.
     provideSaveSphereEditorSessions(),
+    // Where a clicked desktop reminder toast opens the app (32-SS5, Milestone 1040, PD-260): only an initializer that, where the bridge has `savesphere.onNotifyOpen`, subscribes and navigates to a validated SaveSphere path; every other build loads nothing.
+    provideSaveSphereNotifyOpen(),
     provideRouter(routes),
     ...(isSampleRenderer() ? [{ provide: LocationStrategy, useClass: SampleLocationStrategy }] : []),
     // Per-route title, description, canonical, Open Graph and JSON-LD (Phase 32-DX D2); only the public web build marks pages indexable.

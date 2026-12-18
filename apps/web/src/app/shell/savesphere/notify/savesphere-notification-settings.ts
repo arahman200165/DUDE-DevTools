@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { NOTIFY_KINDS, defaultNotifyPreferences, notifyPreferencesEqual, parseNotifyPreferences } from '@dude-devtools/savesphere';
 import type { DigestCadence, NotifyChannel, NotifyKind, NotifyPreferences } from '@dude-devtools/savesphere';
 import {
-  DELIVERY_REASON_TEXT, KIND_LABELS, NOTIFY_LOCAL_ONLY_NOTE, NOTIFY_PREVIEW_NOTE, NOTIFY_PRIVACY_NOTE, NOTIFY_QUIET_NOTE, NOTIFY_UNAVAILABLE, SNOOZE_BOUNDS, WEEKDAY_NAMES, channelRows, snoozeFromInput,
+  DELIVERY_REASON_TEXT, KIND_LABELS, NOTIFY_LOCAL_ONLY_NOTE, NOTIFY_PREVIEW_NOTE, NOTIFY_PRIVACY_NOTE, NOTIFY_QUIET_NOTE, NOTIFY_UNAVAILABLE, SNOOZE_BOUNDS, WEEKDAY_NAMES, channelRows, snoozeFromInput, toastStatusLine,
 } from './notify-view';
 import { SaveSphereNotifyStore } from './notify.store';
 
@@ -40,6 +40,9 @@ import { SaveSphereNotifyStore } from './notify.store';
               </label>
               <p class="text-ui-xs text-text-muted">{{ row.about }}</p>
               @if (row.note) { <p class="text-ui-xs text-text-muted" [attr.data-testid]="'notify-note-' + row.channel">{{ row.note }}</p> }
+              @if (row.channel === 'desktop-toast' && toastLine(); as line) {
+                <p class="text-ui-xs" [class.text-warning]="line.blocked" [class.text-text-muted]="!line.blocked" role="status" data-testid="notify-toast-status">{{ line.text }}@if (line.detail) { <span> {{ line.detail }}</span> }</p>
+              }
               <div class="flex flex-wrap gap-x-4 gap-y-1 pl-6">
                 @for (kind of kinds; track kind) {
                   <label class="flex items-center gap-1 text-ui text-text">
@@ -130,6 +133,7 @@ export class SaveSphereNotificationSettings {
   protected readonly weekdays = WEEKDAY_NAMES;
   protected readonly form = signal<NotifyPreferences>(defaultNotifyPreferences());
   protected readonly saving = signal(false);
+  protected readonly toastLine = computed(() => toastStatusLine(this.store.toastStatus()));
   protected readonly rows = computed(() => channelRows(this.store.host));
   protected readonly dirty = computed(() => !notifyPreferencesEqual(this.form(), this.store.prefs()));
   protected readonly where = computed(() => (this.store.host === 'hub-web' ? 'These settings are kept on your Hub and follow you to your other devices.' : NOTIFY_LOCAL_ONLY_NOTE));

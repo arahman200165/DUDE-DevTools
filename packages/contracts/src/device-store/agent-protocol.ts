@@ -9,6 +9,8 @@ import type { AgentCaptureChangedEvent, CaptureAgentMethodMap } from './capture-
 import { WATCH_CAPTURE_AGENT_METHODS } from './watch-capture-agent.js';
 import type { WatchCaptureAgentMethodMap } from './watch-capture-agent.js';
 import { MIRROR_AGENT_METHODS } from './mirror-agent.js';
+import { NOTIFY_AGENT_METHODS, parseToastRequest } from './savesphere-notify-agent.js';
+import type { NotifyAgentMethodMap, SaveSphereToastRequest } from './savesphere-notify-agent.js';
 import type { MirrorAgentMethodMap } from './mirror-agent.js';
 import type { EntityCommit, EntityCommitResult, KvMutation, ResetKind, StoreHealth, DeviceStoreBoot } from './device-store.model.js';
 
@@ -231,7 +233,9 @@ export type AgentCollabStateEvent = { type: 'event'; event: 'collab.state' } & C
 export interface AgentSaveSphereStatusEvent { type: 'event'; event: 'savesphere.status'; status: SaveSphereLocalStatus }
 /** Replica rows changed: ids only, never titles or bodies; the renderer refetches what it shows. `source: 'sync'` means the Hub changed them (a note's document may need reloading). */
 export interface AgentSaveSphereChangedEvent { type: 'event'; event: 'savesphere.changed'; change: SaveSphereLocalChange }
-export type AgentEvent = AgentCaptureChangedEvent | AgentSaveSphereStatusEvent | AgentSaveSphereChangedEvent | AgentHubStatusEvent | AgentSyncStatusEvent | AgentSyncAppliedEvent | AgentHubViewChangedEvent | AgentHubNotificationEvent | AgentCollabFrameEvent | AgentCollabStateEvent;
+/** The Agent's reminder sweeper decided a desktop toast may be shown now (32-SS5, Milestone 1040): a content-free request that only Electron main reads and raises. */
+export interface AgentSaveSphereNotifyToastEvent { type: 'event'; event: 'savesphere.notify.toast'; toast: SaveSphereToastRequest }
+export type AgentEvent = AgentSaveSphereNotifyToastEvent | AgentCaptureChangedEvent | AgentSaveSphereStatusEvent | AgentSaveSphereChangedEvent | AgentHubStatusEvent | AgentSyncStatusEvent | AgentSyncAppliedEvent | AgentHubViewChangedEvent | AgentHubNotificationEvent | AgentCollabFrameEvent | AgentCollabStateEvent;
 export type AgentEventName = AgentEvent['event'];
 function parseSaveSphereChange(frame: Record<string, unknown>): AgentEvent | null {
   const change = frame['change'];
@@ -249,6 +253,10 @@ export function parseAgentEvent(frame: unknown): AgentEvent | null {
   if ((frame['event'] === 'hub.status' || frame['event'] === 'sync.status') && isRecord(frame['status'])) return frame as unknown as AgentEvent;
   if (frame['event'] === 'savesphere.status' && isRecord(frame['status'])) return frame as unknown as AgentEvent;
   if (frame['event'] === 'savesphere.changed') return parseSaveSphereChange(frame);
+  if (frame['event'] === 'savesphere.notify.toast') {
+    const toast = parseToastRequest(frame['toast']);
+    return toast === null ? null : { type: 'event', event: 'savesphere.notify.toast', toast };
+  }
   if (frame['event'] === 'capture.changed') return parseCaptureChangedEvent(frame);
   if (frame['event'] === 'sync.applied' && Array.isArray(frame['changes'])) return frame as unknown as AgentEvent;
   if (frame['event'] === 'hub.viewChanged' && isOwnerViewTopic(frame['topic'])) return frame as unknown as AgentEvent;
@@ -309,7 +317,7 @@ export interface AgentStandbyStatus {
  * Closed method table of the Device Agent RPC (main to agent). Main validates every request against
  * `AGENT_METHODS`; anything else is rejected before it reaches the agent.
  */
-export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMethodMap, WatchCaptureAgentMethodMap, MirrorAgentMethodMap {
+export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMethodMap, WatchCaptureAgentMethodMap, MirrorAgentMethodMap, NotifyAgentMethodMap {
   /** The store is opened from the startup config; this reports its health. */
   'store.open': { params: Record<string, never>; result: StoreHealth };
   'store.health': { params: Record<string, never>; result: StoreHealth };
@@ -571,6 +579,7 @@ export const AGENT_METHODS = [
   ...CAPTURE_AGENT_METHODS,
   ...WATCH_CAPTURE_AGENT_METHODS,
   ...MIRROR_AGENT_METHODS,
+  ...NOTIFY_AGENT_METHODS,
   'legacy.import', 'store.cleanExit', 'store.checkpoint', 'store.shutdown', 'store.quarantine',
 ] as const satisfies readonly AgentMethod[];
 

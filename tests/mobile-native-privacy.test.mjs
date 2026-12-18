@@ -36,11 +36,13 @@ test('privacy plugin strips every blocked permission a library could add and all
   // expo-network adds ACCESS_NETWORK_STATE and expo-haptics adds VIBRATE; CAMERA comes from expo-camera and INTERNET from the Hub client; WAKE_LOCK and RECEIVE_BOOT_COMPLETED are the normal
   // permissions the one capture upload job (androidx.work, PD-186, Milestone 903) merges in. FOREGROUND_SERVICE is stripped by with-savesphere-capture.cjs, never allowed.
   assert.deepEqual([...allowedPermissions].sort(), [
-    'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET',
-    'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
+    'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS',
+    'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
   ]);
   for (const permission of allowedPermissions) assert.ok(!blockedPermissions.includes(permission), permission);
   assert.ok(!allowedPermissions.includes('android.permission.FOREGROUND_SERVICE'));
+  // Local reminders (32-SS5, Milestones 1004 and 1040): POST_NOTIFICATIONS and the opt-in SCHEDULE_EXACT_ALARM are the whole delta; USE_EXACT_ALARM is never allowed (Play restricts it to alarm-clock, timer and calendar apps).
+  assert.ok(!allowedPermissions.includes('android.permission.USE_EXACT_ALARM'));
 });
 test('file and photo access use SAF and the Photo Picker: expo-image-picker requests no photo or microphone permission', () => {
   const config = readFileSync(new URL('../apps/mobile/app.config.ts', import.meta.url), 'utf8');
@@ -396,20 +398,66 @@ test('the scanner module pins the ML Kit scanner exactly, declares no permission
   assert.equal(withoutComments(readFileSync(path.join(kotlinRoot, 'ScanModel.kt'), 'utf8')).includes('const val SCAN_DIRECTORY = "savesphere-scan"'), true);
 });
 
+// Local reminder alarms (32-SS5, Milestone 1040, PD-260, PD-263, spike 1004): the `dude-devtools-alarms` module. It declares exactly two permissions (POST_NOTIFICATIONS and the owner's opt-in SCHEDULE_EXACT_ALARM, both in the
+// plugin allowlist), three components that are ALL `exported="false"` and state it, a boot receiver on BOOT_COMPLETED only (never LOCKED_BOOT_COMPLETED) and no network, job or foreground-service API.
+test('the alarms module declares exactly the two reminder permissions and three non-exported components, boots on BOOT_COMPLETED only, and never reaches the network, a job, a foreground service or USE_EXACT_ALARM', () => {
+  const root = new URL('../apps/mobile/modules/dude-devtools-alarms/', import.meta.url);
+  assert.deepEqual(JSON.parse(readFileSync(new URL('expo-module.config.json', root), 'utf8')).android.modules, ['expo.modules.dudedevtoolsalarms.DudeDevToolsAlarmsModule']);
+  const manifest = readFileSync(new URL('android/src/main/AndroidManifest.xml', root), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  assert.deepEqual([...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map(match => match[1]).sort(), ['android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM']);
+  for (const permission of ['android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM']) assert.ok(allowedPermissions.includes(permission), `${permission} is in the plugin allowlist`);
+  assert.ok(!/USE_EXACT_ALARM|FOREGROUND_SERVICE|WAKE_LOCK|INTERNET|ACCESS_NETWORK_STATE|LOCKED_BOOT_COMPLETED|directBootAware|Spike|spike/.test(manifest));
+  const components = manifestComponents(manifest);
+  assert.deepEqual(components.map(item => item.name).sort(), [
+    'expo.modules.dudedevtoolsalarms.ReminderAlarmReceiver', 'expo.modules.dudedevtoolsalarms.ReminderBootReceiver', 'expo.modules.dudedevtoolsalarms.ReminderOpenActivity',
+  ]);
+  for (const item of components) assert.equal(item.exported, 'false', `${item.name} states android:exported="false"`);
+  const boot = manifest.split('<receiver').find(item => item.includes('ReminderBootReceiver'));
+  assert.deepEqual([...boot.matchAll(/<action android:name="([^"]+)"/g)].map(match => match[1]).sort(), [
+    'android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED', 'android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED', 'android.intent.action.TIMEZONE_CHANGED', 'android.intent.action.TIME_SET',
+  ]);
+  const opener = manifest.split('<activity').find(item => item.includes('ReminderOpenActivity')).split('/>')[0];
+  assert.ok(!/<intent-filter/.test(opener), 'the trampoline has no intent filter');
+  assert.match(opener, /android:noHistory="true"/);
+  const kotlinRoot = fileURLToPath(new URL('android/src/main/java/expo/modules/dudedevtoolsalarms/', root));
+  const kotlin = readdirSync(kotlinRoot).filter(name => name.endsWith('.kt')).sort();
+  assert.deepEqual(kotlin, [
+    'AlarmScheduler.kt', 'AndroidAlarmPort.kt', 'DudeDevToolsAlarmsModule.kt', 'NotifyDeepLink.kt', 'NotifyPrefs.kt', 'NotifyText.kt', 'OpenRequests.kt', 'PrefsStore.kt', 'QuietHours.kt', 'ReminderAlarmReceiver.kt',
+    'ReminderBootReceiver.kt', 'ReminderNotifier.kt', 'ReminderOpenActivity.kt', 'ReminderPlanner.kt', 'ReminderRuntime.kt', 'ReminderState.kt', 'ReminderSweep.kt', 'ReplicaSql.kt', 'SqliteReplicaSource.kt',
+  ]);
+  for (const name of kotlin) {
+    const text = withoutComments(readFileSync(path.join(kotlinRoot, name), 'utf8'));
+    assert.ok(!/okhttp|HttpURLConnection|java\.net\.|WorkManager|JobScheduler|startForeground|setAlarmClock|USE_EXACT_ALARM|printStackTrace|Timber/.test(text), `${name} reaches for the network, a job, a foreground service or the alarm clock`);
+    // Logging is limited to fixed strings: no interpolation, no concatenation (a log line never carries an id, a count or any content).
+    for (const line of text.split('\n').filter(item => /\bLog\./.test(item))) assert.ok(/Log\.[iw]\(TAG, "[^"$]*"\)/.test(line), `${name}: a log line must be a fixed string: ${line.trim()}`);
+    // The replica is read, never written.
+    assert.ok(!/\b(INSERT|UPDATE|DELETE|DROP|ALTER)\b/.test(text), `${name} writes SQL`);
+  }
+  assert.ok(withoutComments(readFileSync(path.join(kotlinRoot, 'SqliteReplicaSource.kt'), 'utf8')).includes('OPEN_READONLY'));
+  // Exact scheduling is guarded by the SDK check and canScheduleExactAlarms(); inexact setAndAllowWhileIdle is the default call.
+  const port = withoutComments(readFileSync(path.join(kotlinRoot, 'AndroidAlarmPort.kt'), 'utf8'));
+  assert.ok(port.includes('canScheduleExactAlarms()') && /SDK_INT < 31/.test(port) && port.includes('setAndAllowWhileIdle') && port.includes('setExactAndAllowWhileIdle'));
+  // The notification: private, with a public version, default importance, and a link that passes the deep-link rule first.
+  const notifier = withoutComments(readFileSync(path.join(kotlinRoot, 'ReminderNotifier.kt'), 'utf8'));
+  assert.ok(notifier.includes('VISIBILITY_PRIVATE') && notifier.includes('setPublicVersion') && notifier.includes('IMPORTANCE_DEFAULT') && notifier.includes('NotifyDeepLink.isValid'));
+  // The golden tables the JVM tests and the node drift spec share.
+  assert.deepEqual(readdirSync(fileURLToPath(new URL('fixtures/', root))).sort(), ['deep-link-golden.json', 'notify-payload-golden.json', 'planner-golden.json']);
+});
+
 // The REAL merged release manifest (the artifact of `./gradlew :app:processReleaseManifestForPackage` in apps/mobile/android, after `npm run mobile:prebuild`) is the ground truth for the
 // permission allowlist and the exported-component set. It is a build product, so it is read when present and fresh; when it is absent or older than a source it depends on, the test says so
 // loudly and skips, unless DUDE_REQUIRE_MERGED_RELEASE_MANIFEST=1 (set it after a release build, as the package pipeline does) which turns "absent or stale" into a failure.
 const androidApp = new URL('../apps/mobile/android/app/', import.meta.url);
 const mergedManifestPath = process.env.DUDE_MERGED_RELEASE_MANIFEST || fileURLToPath(new URL('build/intermediates/packaged_manifests/release/processReleaseManifestForPackage/AndroidManifest.xml', androidApp));
 const manifestSources = () => [
-  ...['dude-devtools-hub', 'dude-devtools-ink', 'dude-devtools-pdf', 'dude-devtools-savesphere-capture', 'dude-devtools-scanner', 'dude-devtools-share'].flatMap(name => [`../apps/mobile/modules/${name}/android/src/main/AndroidManifest.xml`, `../apps/mobile/modules/${name}/android/build.gradle`]),
+  ...['dude-devtools-alarms', 'dude-devtools-hub', 'dude-devtools-ink', 'dude-devtools-pdf', 'dude-devtools-savesphere-capture', 'dude-devtools-scanner', 'dude-devtools-share'].flatMap(name => [`../apps/mobile/modules/${name}/android/src/main/AndroidManifest.xml`, `../apps/mobile/modules/${name}/android/build.gradle`]),
   ...readdirSync(new URL('../apps/mobile/plugins/', import.meta.url)).filter(name => name.endsWith('.cjs')).map(name => `../apps/mobile/plugins/${name}`),
   '../apps/mobile/app.config.ts', '../apps/mobile/android/app/src/main/AndroidManifest.xml',
 ].map(file => fileURLToPath(new URL(file, import.meta.url))).filter(existsSync);
 
 const EXPECTED_RELEASE_PERMISSIONS = [
-  'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.RECEIVE_BOOT_COMPLETED',
-  'android.permission.VIBRATE', 'android.permission.WAKE_LOCK', `${appPackage}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
+  'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK', `${appPackage}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
 ].sort();
 // The six exported components of the merged release manifest (PD-186): the app's launcher, the SaveSphere share activity, the Quick Settings tile, WorkManager's system-only job service and the
 // two receivers guarded by the DUMP permission (shell and system only). The widget receiver, the trampoline and every provider are not exported.
@@ -443,6 +491,10 @@ test('the merged RELEASE manifest requests exactly the vetted permissions and ex
   assert.equal(find('expo.modules.dudedevtoolssavespherecapture.SaveSphereTileService').permission, 'android.permission.BIND_QUICK_SETTINGS_TILE');
   assert.equal(find('expo.modules.dudedevtoolssavespherecapture.SaveSphereWidgetProvider').exported, 'false');
   assert.equal(find('expo.modules.dudedevtoolssavespherecapture.SaveSphereLaunchActivity').exported, 'false');
+  // RECORDED SECURITY DECISION (32-SS5, Milestones 1004 and 1040, PD-260): the local reminder alarms add three components and none is exported (the system's own boot, clock and permission broadcasts still reach the receiver),
+  // so the six exported components are unchanged. No USE_EXACT_ALARM, no foreground service, no new WAKE_LOCK.
+  for (const name of ['ReminderAlarmReceiver', 'ReminderBootReceiver', 'ReminderOpenActivity']) assert.equal(find(`expo.modules.dudedevtoolsalarms.${name}`).exported, 'false', name);
+  assert.ok(!xml.includes('USE_EXACT_ALARM"'), 'USE_EXACT_ALARM is never declared');
   // RECORDED SECURITY DECISION (32-SS4, Milestone 981, PD-228): the ML Kit document scanner library merges exactly ONE component, Google's own scanner activity (portrait, full-screen). It is NOT exported
   // (only this app can start it), and it is the only document-scanner component: the exact component allowlist gained it and nothing else (the other com.google components come from expo-camera's barcode scanner and Play services, as before). The permission allowlist and the six exported components are unchanged.
   assert.equal(find('com.google.mlkit.vision.documentscanner.internal.GmsDocumentScanningDelegateActivity').exported, 'false');

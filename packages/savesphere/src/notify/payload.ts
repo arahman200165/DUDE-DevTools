@@ -75,6 +75,16 @@ export function deepLinkFor(input: DeepLinkInput): string | null {
   return NOTIFY_LIST_PATH[kind];
 }
 
+/**
+ * True for exactly the paths `deepLinkFor` and `buildNotificationPayload` can produce: one of the constant list paths (`NOTIFY_LIST_PATH`) or `/savesphere/<uuid>`. A path only: no scheme, host, query, fragment, dot
+ * segment or trailing slash. A receiver that gets a link from outside its own code (desktop main on a toast click, the Android intent) checks it with this before navigating, and drops anything else.
+ */
+export function isNotifyDeepLink(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 82) return false;
+  if ((Object.values(NOTIFY_LIST_PATH) as string[]).includes(value)) return true;
+  return value.startsWith('/savesphere/') && isNotifyId(value.slice('/savesphere/'.length));
+}
+
 // ---- The payload -------------------------------------------------------------------------------------------------------------------------------------
 
 export interface NotificationPayloadInput {

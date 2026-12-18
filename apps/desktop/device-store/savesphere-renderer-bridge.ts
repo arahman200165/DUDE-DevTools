@@ -65,6 +65,12 @@ export function saveSphereRendererBridge(namespace = 'dude:savesphere'): Desktop
     listOps: (p) => ipcRenderer.invoke(`${namespace}:ops:list`, p ?? {}),
     dismissOp: (p) => ipcRenderer.invoke(`${namespace}:ops:dismiss`, p),
     readAttachment: (p) => ipcRenderer.invoke(`${namespace}:attachments:read`, p),
+    notifyStatus: () => ipcRenderer.invoke(`${namespace}:notify:status`),
+    onNotifyOpen: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, path: unknown) => { if (typeof path === 'string') callback(path); };
+      ipcRenderer.on(`${namespace}:notify:open`, listener);
+      return () => ipcRenderer.removeListener(`${namespace}:notify:open`, listener);
+    },
     onStatusChanged: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, status: Parameters<typeof callback>[0]) => callback(status);
       ipcRenderer.on(`${namespace}:statusChanged`, listener);

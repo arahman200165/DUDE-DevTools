@@ -1,0 +1,203 @@
+{
+  "listPath": "/savesphere/reminders",
+  "rows": [
+    {
+      "count": 1,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 1,
+      "title": "DUDE-DevTools",
+      "text": "1 reminder is due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 1,
+      "idsName": "one-valid",
+      "ids": [
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+      ],
+      "shownCount": 1,
+      "title": "DUDE-DevTools",
+      "text": "1 reminder is due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+    },
+    {
+      "count": 1,
+      "idsName": "one-valid-uppercase",
+      "ids": [
+        "0198A1B2-C3D4-7E5F-8A6B-7C8D9E0F1A01"
+      ],
+      "shownCount": 1,
+      "title": "DUDE-DevTools",
+      "text": "1 reminder is due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+    },
+    {
+      "count": 1,
+      "idsName": "one-invalid",
+      "ids": [
+        "not an id"
+      ],
+      "shownCount": 1,
+      "title": "DUDE-DevTools",
+      "text": "1 reminder is due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 1,
+      "idsName": "two-valid",
+      "ids": [
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02"
+      ],
+      "shownCount": 1,
+      "title": "DUDE-DevTools",
+      "text": "1 reminder is due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 2,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 2,
+      "title": "DUDE-DevTools",
+      "text": "2 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 2,
+      "idsName": "one-valid",
+      "ids": [
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+      ],
+      "shownCount": 2,
+      "title": "DUDE-DevTools",
+      "text": "2 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 2,
+      "idsName": "one-valid-uppercase",
+      "ids": [
+        "0198A1B2-C3D4-7E5F-8A6B-7C8D9E0F1A01"
+      ],
+      "shownCount": 2,
+      "title": "DUDE-DevTools",
+      "text": "2 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 2,
+      "idsName": "one-invalid",
+      "ids": [
+        "not an id"
+      ],
+      "shownCount": 2,
+      "title": "DUDE-DevTools",
+      "text": "2 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 2,
+      "idsName": "two-valid",
+      "ids": [
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02"
+      ],
+      "shownCount": 2,
+      "title": "DUDE-DevTools",
+      "text": "2 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 3,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 3,
+      "title": "DUDE-DevTools",
+      "text": "3 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 9,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 9,
+      "title": "DUDE-DevTools",
+      "text": "9 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 10,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 10,
+      "title": "DUDE-DevTools",
+      "text": "10 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 99,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 99,
+      "title": "DUDE-DevTools",
+      "text": "99 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 1000,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 1000,
+      "title": "DUDE-DevTools",
+      "text": "1000 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 9999,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 9999,
+      "title": "DUDE-DevTools",
+      "text": "9999 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 10000,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 9999,
+      "title": "DUDE-DevTools",
+      "text": "9999 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    },
+    {
+      "count": 123456,
+      "idsName": "none",
+      "ids": [],
+      "shownCount": 9999,
+      "title": "DUDE-DevTools",
+      "text": "9999 reminders are due",
+      "publicText": "DUDE-DevTools",
+      "deepLink": "/savesphere/reminders"
+    }
+  ]
+}

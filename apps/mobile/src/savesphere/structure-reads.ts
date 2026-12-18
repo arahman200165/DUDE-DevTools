@@ -6,6 +6,7 @@ import { bucketOf } from '@dude-devtools/savesphere/task';
 import type { AgendaBucket } from '@dude-devtools/savesphere/task';
 import { cardSidesFromPassages, selectDueCards } from '@dude-devtools/savesphere-srs';
 import type { QueueCard } from '@dude-devtools/savesphere-srs';
+import type { ArmableReminder } from './notify/alarm-plan';
 import type { ReplicaContext } from './context';
 import { isoNow } from './context';
 import { CARD_COLUMNS, COMPLETION_COLUMNS, REMINDER_COLUMNS, cardScheduler, readLocalTask, readStoredProperty, toCompletionRecord, toReminder, toReminderRecord } from './structure-store';
@@ -51,6 +52,8 @@ export interface StructureReads {
   taskCompletions(taskId: string, limit?: number): Promise<SaveSphereTaskCompletion[]>;
   listReminders(filter?: { itemId?: string; state?: string }): Promise<SaveSphereReminder[]>;
   dueReminders(): Promise<{ reminders: SaveSphereReminder[]; now: string }>;
+  /** Every pending or snoozed reminder on a live, unarchived, unconflicted, non-vault item, joined to its item (ids, kinds, instants and flags only): what the local alarms are planned from (Milestone 1040, PD-260). */
+  armableReminders(): Promise<ArmableReminder[]>;
   journalEntries(range: { from: string; to: string }): Promise<Array<{ id: string; date: string; period: 'day' | 'week' }>>;
   journalOnThisDay(input: { today: string; maxYears?: number }): Promise<Array<{ id: string; date: string; yearsAgo: number }>>;
   listDecks(options?: { tz?: string }): Promise<DeckRow[]>;
@@ -142,6 +145,18 @@ export function createStructureReads(ctx: ReplicaContext): StructureReads {
       const due = dueReminders(rows.map(toReminder), now, ctx.reminderSettings().quietHours);
       const byId = new Map(rows.map((r) => [r.id, r]));
       return { reminders: due.map((r) => toReminderRecord(byId.get(r.id) as ReminderRow)), now };
+    },
+
+    async armableReminders() {
+      const rows = await db.all<Pick<ReminderRow, 'id' | 'item_id' | 'kind' | 'at' | 'state' | 'snoozed_until'> & { item_type: string; item_archived: number; item_trashed_at: string | null; item_conflict_of: string | null }>(
+        `SELECT r.id, r.item_id, r.kind, r.at, r.state, r.snoozed_until, i.type AS item_type, i.archived AS item_archived, i.trashed_at AS item_trashed_at, i.conflict_of AS item_conflict_of
+           FROM reminders r JOIN items i ON i.item_id = r.item_id
+          WHERE r.withdrawn = 0 AND r.state IN ('pending', 'snoozed') AND i.trashed_at IS NULL AND i.archived = 0 AND i.conflict_of IS NULL AND i.type NOT LIKE 'vault%'
+          ORDER BY r.at, r.id LIMIT 5000`,
+      );
+      return rows.map((r) => ({
+        id: r.id, itemId: r.item_id, itemType: r.item_type, kind: r.kind, at: r.at, state: r.state, snoozedUntil: r.snoozed_until, trashedAt: r.item_trashed_at, archived: r.item_archived !== 0, conflictOf: r.item_conflict_of,
+      }));
     },
 
     async journalEntries(range) {

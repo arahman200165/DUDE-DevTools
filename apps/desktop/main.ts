@@ -53,6 +53,7 @@ import { registerMirrorHandlers } from './savesphere-mirror/mirror-bridge';
 import { registerEditorHandlers } from './savesphere-editor/editor-bridge';
 import { destroyQuickCapture, prewarmQuickCapture, registerQuickCaptureHandlers, registerQuickCaptureHotkey, summonQuickCapture, unregisterQuickCaptureHotkey } from './quick-capture/quick-capture';
 import { installHubNotificationToasts } from './hub-notification-toasts';
+import { installSaveSphereNotifyToasts } from './savesphere-notify-toasts';
 import { registerSyncHandlers } from './device-store/sync-bridge';
 import { registerPresenceHandlers } from './device-store/presence-bridge';
 import { registerCollabHubHandlers } from './collab-hub-bridge';
@@ -149,6 +150,8 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   registerHubHandlers(window);
   // OS notifications for live Hub notifications (PD-110): raised here, not in the renderer, so they work while the window is hidden in the tray.
   installHubNotificationToasts(window, getDeviceStoreHost);
+  // SaveSphere reminder toasts (32-SS5, Milestone 1040, PD-260): the Agent decides what is due and asks main to raise one content-free toast; a click opens the app at a validated path.
+  installSaveSphereNotifyToasts(window, getDeviceStoreHost);
   registerSyncHandlers(window);
   registerPresenceHandlers(window);
   registerStandbyHandlers(window);

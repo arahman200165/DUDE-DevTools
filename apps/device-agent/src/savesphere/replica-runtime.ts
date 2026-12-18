@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type {
-  AgentHubStatus, AgentSyncStatus, SaveSphereAgentMethod, SaveSphereAgentMethodMap, SaveSphereLocalChange, SaveSphereLocalPhase, SaveSphereLocalRun, SaveSphereLocalStatus,
+  AgentHubStatus, AgentSyncStatus, SaveSphereNotifyStatus, SaveSphereAgentMethod, SaveSphereAgentMethodMap, SaveSphereLocalChange, SaveSphereLocalPhase, SaveSphereLocalRun, SaveSphereLocalStatus,
 } from '@dude-devtools/contracts';
 import { SAVESPHERE_ATTACHMENT_SLICE_DEFAULT_BYTES, SAVESPHERE_ATTACHMENT_SLICE_MAX_BYTES, SAVESPHERE_CHANGE_ITEMS_MAX, SAVESPHERE_DOC_READ_MAX_BYTES, SAVESPHERE_METHODS } from '@dude-devtools/contracts';
 import type { SaveState } from '@dude-devtools/savesphere';
+import type { Db } from '@dude-devtools/sqlite-store';
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import { HubManagerError } from '../hub/errors.js';
 import type { HubConnectionManager } from '../hub/hub-client.js';
@@ -65,6 +66,8 @@ export interface ReplicaRuntimeDeps {
   hub?: SaveSphereHubPort;
   limits?: Partial<SyncLimits>;
   backoff?: Partial<SyncBackoff>;
+  /** `savesphere.notify.status` (32-SS5, Milestone 1040): the reminder sweeper's counters; answered here only because every `savesphere.*` method is served by this runtime. */
+  notifyStatus?: () => SaveSphereNotifyStatus;
 }
 
 export class SaveSphereRuntimeError extends Error {
@@ -83,6 +86,8 @@ export interface ReplicaRuntime {
   wipeAfterAuthorityLoss(): Promise<void>;
   /** Emits the coalesced change and status events now (specs; production uses the `changeMs` window). */
   flush(): void;
+  /** Runs a READ-ONLY function over the open replica's database (the reminder sweeper, Milestone 1040); null while SaveSphere is off, not enabled or not open on this device. Never opens or creates the file. */
+  read<T>(fn: (db: Db) => T): T | null;
 }
 
 const SYNC_BLOCKS: ReadonlySet<string> = new Set(['standalone', 'revoked', 'needs-reconcile', 'hub-outdated', 'paused', 'needs-first-sync']);
@@ -650,6 +655,7 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     'savesphere.cards.review': (p) => { const out = local(() => need().structureEdits.reviewCard(p.itemId, p.ordinal, p.rating, p.durationMs)); return { opId: out.opId, reviewId: out.reviewId, state: cardState(out.card) }; },
     'savesphere.cards.undoReview': (p) => { const out = local(() => need().structureEdits.undoReviewCard(p.itemId, p.ordinal)); return { opId: out.opId, state: cardState(out.card) }; },
     'savesphere.attachments.read': readAttachment,
+    'savesphere.notify.status': () => deps.notifyStatus?.() ?? { desktopToast: { supported: true, deniedCount: 0 } },
   };
 
   return {
@@ -695,5 +701,9 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
       try { await wipe({ discardPending: true, force: true }); } catch { /* recorded in status().message */ }
     },
     flush,
+    read(fn) {
+      if (!started || !categoryOn() || replica === null || !replica.state().enabled) return null;
+      return fn(replica.db);
+    },
   };
 }

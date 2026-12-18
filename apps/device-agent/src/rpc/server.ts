@@ -1,4 +1,4 @@
-import { CAPTURE_AGENT_METHODS, MIRROR_AGENT_METHODS, SAVESPHERE_AGENT_METHODS, WATCH_CAPTURE_AGENT_METHODS, isAgentMethod } from '@dude-devtools/contracts';
+import { CAPTURE_AGENT_METHODS, MIRROR_AGENT_METHODS, NOTIFY_METHODS, SAVESPHERE_AGENT_METHODS, WATCH_CAPTURE_AGENT_METHODS, isAgentMethod } from '@dude-devtools/contracts';
 import { COLLAB_DOCUMENT_TITLE_MAX, COLLAB_ROOM_NAME_MAX, HUB_NOTIFICATION_MARK_MAX, HubTrustChange, isCollabHistoryDocKey, MarkNotificationsReadRequest, PresenceActivity, SYNC_WIRE_CATEGORY_IDS } from '@dude-devtools/contracts/hub';
 import { Value } from 'typebox/value';
 import type { SyncCategory } from '@dude-devtools/contracts/hub';
@@ -44,6 +44,7 @@ import type { ReplicaRuntime } from '../savesphere/replica-runtime.js';
 import { CaptureRuntimeError } from '../savesphere/capture/capture-runtime.js';
 import { StageImportError, stageImportFile } from '../savesphere/import/stage-import-file.js';
 import type { CaptureRuntime } from '../savesphere/capture/capture-runtime.js';
+import type { NotifySweeper } from '../savesphere/notify/notify-sweeper.js';
 import { MirrorRuntimeError } from '../savesphere/mirror/mirror-runtime.js';
 import type { MirrorRuntime } from '../savesphere/mirror/mirror-runtime.js';
 
@@ -68,6 +69,8 @@ export interface RpcDeps {
   capture?: CaptureRuntime;
   /** The Markdown mirror journal (32-SS3, Milestone 919); absent in tests that do not exercise it. */
   mirror?: MirrorRuntime;
+  /** The desktop reminder sweeper (32-SS5, Milestone 1040): main reports toast outcomes to it and a settings write nudges it; absent in tests that do not exercise it. */
+  notify?: NotifySweeper;
 }
 
 /** What a request knows about its caller: the desktop connection, for the methods that are bound to one (the collaboration relay, PD-106). */
@@ -295,6 +298,8 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
       if (!Array.isArray(p.mutations)) throw invalid('mutations must be an array.');
       commitKvBatch(db(), p.mutations, undefined, deps.now, commitCtx());
       deps.sync?.notifyLocalCommit();
+      // The owner's notification preferences changed (or arrived by sync): the sweeper re-decides without waiting for its timer.
+      if (p.mutations.some((m) => m.namespace === 'savesphere.notify')) deps.notify?.recompute();
       return { count: p.mutations.length };
     },
     'entity.commit': (p) => {
@@ -628,6 +633,13 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     // Watched-folder capture (Milestone 910): main-only; the journal and the staged copy live here, the watching and the reading stay in desktop main.
     ...(Object.fromEntries(WATCH_CAPTURE_AGENT_METHODS.map((method) => [method, (p: unknown) => watchCall(method, p)])) as unknown as Pick<Handlers, WatchCaptureAgentMethod>),
     // Markdown mirror journal (Milestone 919): main-only; the folder, the engine and every file write stay in desktop main, only the durable journal lives here.
+    // Desktop toasts (32-SS5, Milestone 1040): main-only; what main did with a toast, or that the machine resumed. Re-parsed here with the same grammar main applied.
+    'notify.report': (p) => {
+      const parsed = NOTIFY_METHODS['notify.report'].parse(p);
+      if (!parsed.ok) throw invalid(parsed.message);
+      deps.notify?.report(parsed.params.event);
+      return { ok: true };
+    },
     ...(Object.fromEntries(MIRROR_AGENT_METHODS.map((method) => [method, (p: unknown) => mirrorCall(method, p)])) as unknown as Pick<Handlers, MirrorAgentMethod>),
     // The legacy userData import is implemented in M621; until then nothing is imported.
     'legacy.import': () => ({ status: 'none', imported: {}, warnings: [] }),

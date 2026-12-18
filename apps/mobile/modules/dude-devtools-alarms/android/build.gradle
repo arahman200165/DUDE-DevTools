@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'top.dudetools'
+version = '0.0.0'
+
+android {
+  namespace 'expo.modules.dudedevtoolsalarms'
+  defaultConfig {
+    minSdkVersion 29
+    versionCode 1
+    versionName project.version.toString()
+  }
+}
+
+dependencies {
+  // Plain-JVM unit tests (./gradlew :dude-devtools-alarms:testDebugUnitTest). android.jar's org.json is a stub there; the real library lets the tests parse the preferences document and the golden tables.
+  // No dependency at runtime beyond the platform and expo-modules-core: no network client, no WorkManager, no AndroidX scheduling library (PD-096, PD-260).
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20240303'
+}

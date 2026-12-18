@@ -504,6 +504,12 @@ export interface DesktopSaveSphereBridge {
   listOps(params?: SaveSphereParams<'savesphere.ops.list'>): SaveSphereCall<'savesphere.ops.list'>;
   dismissOp(params: SaveSphereParams<'savesphere.ops.dismiss'>): SaveSphereCall<'savesphere.ops.dismiss'>;
   readAttachment(params: SaveSphereParams<'savesphere.attachments.read'>): SaveSphereCall<'savesphere.attachments.read'>;
+  /**
+   * Desktop reminder toasts (32-SS5, Milestone 1040, PD-260): whether the system lets this device show them, how many it refused and when one last went out (`notifyStatus`), and the PATH a clicked toast asks the app
+   * to open (`onNotifyOpen`, already validated by main; the renderer validates it again before it navigates). Optional ONLY so a renderer fake built before Milestone 1040 still compiles; the real preload provides both.
+   */
+  notifyStatus?(): SaveSphereCall<'savesphere.notify.status'>;
+  onNotifyOpen?(callback: (path: string) => void): () => void;
   /** Pushed whenever the replica's status changes (a run starts or ends, the category flips, the budget moves). Returns the unsubscribe function. */
   onStatusChanged(callback: (status: SaveSphereLocalStatus) => void): () => void;
   /** Pushed when rows or documents changed (ids only); `source: 'sync'` means the Hub changed them. Returns the unsubscribe function. */

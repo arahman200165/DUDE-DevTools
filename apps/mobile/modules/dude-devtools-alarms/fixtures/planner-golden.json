@@ -1,0 +1,1612 @@
+[
+  {
+    "name": "future and past pending, soonest first",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": null,
+    "rows": [
+      {
+        "id": "rem:b",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T15:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:a",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:old",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T09:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:old2",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T11:59:59.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [
+        {
+          "id": "rem:a",
+          "at": "2026-12-18T13:00:00.000Z"
+        },
+        {
+          "id": "rem:b",
+          "at": "2026-12-18T15:00:00.000Z"
+        }
+      ],
+      "dueIds": [
+        "rem:old",
+        "rem:old2"
+      ],
+      "dueItemIds": [
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+      ],
+      "blocked": 0
+    }
+  },
+  {
+    "name": "snoozed uses the snooze end, fired and dismissed are never planned",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": null,
+    "rows": [
+      {
+        "id": "rem:s1",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T08:00:00.000Z",
+        "state": "snoozed",
+        "snoozedUntil": "2026-12-18T14:00:00.000Z",
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:s2",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T08:00:00.000Z",
+        "state": "snoozed",
+        "snoozedUntil": "2026-12-18T11:00:00.000Z",
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:f",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "fired",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:d",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:30:00.000Z",
+        "state": "dismissed",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [
+        {
+          "id": "rem:s1",
+          "at": "2026-12-18T14:00:00.000Z"
+        }
+      ],
+      "dueIds": [
+        "rem:s2"
+      ],
+      "dueItemIds": [
+        "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02"
+      ],
+      "blocked": 0
+    }
+  },
+  {
+    "name": "trashed, archived, conflicted and vault items are never planned",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": null,
+    "rows": [
+      {
+        "id": "rem:ok",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:trash",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": "2026-12-17T00:00:00.000Z",
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:arch",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": true,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:conf",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+      },
+      {
+        "id": "rem:vault",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "vault-note",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:vault-past",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "vault-login",
+        "kind": "due",
+        "at": "2026-12-18T10:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [
+        {
+          "id": "rem:ok",
+          "at": "2026-12-18T13:00:00.000Z"
+        }
+      ],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 0
+    }
+  },
+  {
+    "name": "pause all blocks everything and arms nothing",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": {
+      "pauseAll": true
+    },
+    "rows": [
+      {
+        "id": "rem:a",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:p",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T10:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 2
+    }
+  },
+  {
+    "name": "the Android channel off blocks everything",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": {
+      "channels": {
+        "android-notification": {
+          "enabled": false
+        }
+      }
+    },
+    "rows": [
+      {
+        "id": "rem:a",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 1
+    }
+  },
+  {
+    "name": "the reminder kind off blocks everything",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": {
+      "channels": {
+        "android-notification": {
+          "kinds": {
+            "reminder": false
+          }
+        }
+      }
+    },
+    "rows": [
+      {
+        "id": "rem:a",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 1
+    }
+  },
+  {
+    "name": "quiet hours defer to the end of the window in the device zone (UTC)",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": {
+      "quietHours": {
+        "enabled": true,
+        "start": "22:00",
+        "end": "07:00"
+      }
+    },
+    "rows": [
+      {
+        "id": "rem:late",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T23:30:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:early",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-19T03:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:day",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T15:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:edge",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-19T07:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [
+        {
+          "id": "rem:day",
+          "at": "2026-12-18T15:00:00.000Z"
+        },
+        {
+          "id": "rem:early",
+          "at": "2026-12-19T07:00:00.000Z"
+        },
+        {
+          "id": "rem:edge",
+          "at": "2026-12-19T07:00:00.000Z"
+        },
+        {
+          "id": "rem:late",
+          "at": "2026-12-19T07:00:00.000Z"
+        }
+      ],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 0
+    }
+  },
+  {
+    "name": "quiet hours are read in the device zone (New York), and a due reminder inside the window is deferred, not due",
+    "now": "2026-12-19T03:30:00.000Z",
+    "tz": "America/New_York",
+    "prefs": {
+      "quietHours": {
+        "enabled": true,
+        "start": "22:00",
+        "end": "07:00"
+      }
+    },
+    "rows": [
+      {
+        "id": "rem:evening",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-19T02:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:tonight",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-19T04:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:morning",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a03",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-19T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [
+        {
+          "id": "rem:evening",
+          "at": "2026-12-19T12:00:00.000Z"
+        },
+        {
+          "id": "rem:tonight",
+          "at": "2026-12-19T12:00:00.000Z"
+        },
+        {
+          "id": "rem:morning",
+          "at": "2026-12-19T13:00:00.000Z"
+        }
+      ],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 0
+    }
+  },
+  {
+    "name": "only the nearest 64 are armed",
+    "now": "2026-12-18T12:00:00.000Z",
+    "tz": "UTC",
+    "prefs": null,
+    "rows": [
+      {
+        "id": "rem:many-00",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:01:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-01",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:02:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-02",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:03:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-03",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:04:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-04",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:05:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-05",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:06:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-06",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:07:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-07",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:08:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-08",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:09:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-09",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:10:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-10",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:11:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-11",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:12:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-12",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:13:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-13",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:14:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-14",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:15:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-15",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:16:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-16",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:17:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-17",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:18:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-18",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:19:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-19",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:20:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-20",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:21:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-21",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:22:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-22",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:23:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-23",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:24:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-24",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:25:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-25",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:26:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-26",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:27:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-27",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:28:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-28",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:29:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-29",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:30:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-30",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:31:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-31",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:32:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-32",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:33:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-33",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:34:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-34",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:35:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-35",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:36:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-36",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:37:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-37",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:38:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-38",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:39:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-39",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:40:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-40",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:41:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-41",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:42:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-42",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:43:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-43",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:44:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-44",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:45:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-45",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:46:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-46",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:47:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-47",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:48:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-48",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:49:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-49",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:50:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-50",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:51:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-51",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:52:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-52",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:53:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-53",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:54:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-54",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:55:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-55",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:56:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-56",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:57:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-57",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:58:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-58",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T12:59:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-59",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:00:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-60",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:01:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-61",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:02:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-62",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:03:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-63",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:04:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-64",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:05:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-65",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:06:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-66",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:07:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-67",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:08:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-68",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:09:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      },
+      {
+        "id": "rem:many-69",
+        "itemId": "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01",
+        "itemType": "task",
+        "kind": "due",
+        "at": "2026-12-18T13:10:00.000Z",
+        "state": "pending",
+        "snoozedUntil": null,
+        "trashedAt": null,
+        "archived": false,
+        "conflictOf": null
+      }
+    ],
+    "expected": {
+      "arm": [
+        {
+          "id": "rem:many-00",
+          "at": "2026-12-18T12:01:00.000Z"
+        },
+        {
+          "id": "rem:many-01",
+          "at": "2026-12-18T12:02:00.000Z"
+        },
+        {
+          "id": "rem:many-02",
+          "at": "2026-12-18T12:03:00.000Z"
+        },
+        {
+          "id": "rem:many-03",
+          "at": "2026-12-18T12:04:00.000Z"
+        },
+        {
+          "id": "rem:many-04",
+          "at": "2026-12-18T12:05:00.000Z"
+        },
+        {
+          "id": "rem:many-05",
+          "at": "2026-12-18T12:06:00.000Z"
+        },
+        {
+          "id": "rem:many-06",
+          "at": "2026-12-18T12:07:00.000Z"
+        },
+        {
+          "id": "rem:many-07",
+          "at": "2026-12-18T12:08:00.000Z"
+        },
+        {
+          "id": "rem:many-08",
+          "at": "2026-12-18T12:09:00.000Z"
+        },
+        {
+          "id": "rem:many-09",
+          "at": "2026-12-18T12:10:00.000Z"
+        },
+        {
+          "id": "rem:many-10",
+          "at": "2026-12-18T12:11:00.000Z"
+        },
+        {
+          "id": "rem:many-11",
+          "at": "2026-12-18T12:12:00.000Z"
+        },
+        {
+          "id": "rem:many-12",
+          "at": "2026-12-18T12:13:00.000Z"
+        },
+        {
+          "id": "rem:many-13",
+          "at": "2026-12-18T12:14:00.000Z"
+        },
+        {
+          "id": "rem:many-14",
+          "at": "2026-12-18T12:15:00.000Z"
+        },
+        {
+          "id": "rem:many-15",
+          "at": "2026-12-18T12:16:00.000Z"
+        },
+        {
+          "id": "rem:many-16",
+          "at": "2026-12-18T12:17:00.000Z"
+        },
+        {
+          "id": "rem:many-17",
+          "at": "2026-12-18T12:18:00.000Z"
+        },
+        {
+          "id": "rem:many-18",
+          "at": "2026-12-18T12:19:00.000Z"
+        },
+        {
+          "id": "rem:many-19",
+          "at": "2026-12-18T12:20:00.000Z"
+        },
+        {
+          "id": "rem:many-20",
+          "at": "2026-12-18T12:21:00.000Z"
+        },
+        {
+          "id": "rem:many-21",
+          "at": "2026-12-18T12:22:00.000Z"
+        },
+        {
+          "id": "rem:many-22",
+          "at": "2026-12-18T12:23:00.000Z"
+        },
+        {
+          "id": "rem:many-23",
+          "at": "2026-12-18T12:24:00.000Z"
+        },
+        {
+          "id": "rem:many-24",
+          "at": "2026-12-18T12:25:00.000Z"
+        },
+        {
+          "id": "rem:many-25",
+          "at": "2026-12-18T12:26:00.000Z"
+        },
+        {
+          "id": "rem:many-26",
+          "at": "2026-12-18T12:27:00.000Z"
+        },
+        {
+          "id": "rem:many-27",
+          "at": "2026-12-18T12:28:00.000Z"
+        },
+        {
+          "id": "rem:many-28",
+          "at": "2026-12-18T12:29:00.000Z"
+        },
+        {
+          "id": "rem:many-29",
+          "at": "2026-12-18T12:30:00.000Z"
+        },
+        {
+          "id": "rem:many-30",
+          "at": "2026-12-18T12:31:00.000Z"
+        },
+        {
+          "id": "rem:many-31",
+          "at": "2026-12-18T12:32:00.000Z"
+        },
+        {
+          "id": "rem:many-32",
+          "at": "2026-12-18T12:33:00.000Z"
+        },
+        {
+          "id": "rem:many-33",
+          "at": "2026-12-18T12:34:00.000Z"
+        },
+        {
+          "id": "rem:many-34",
+          "at": "2026-12-18T12:35:00.000Z"
+        },
+        {
+          "id": "rem:many-35",
+          "at": "2026-12-18T12:36:00.000Z"
+        },
+        {
+          "id": "rem:many-36",
+          "at": "2026-12-18T12:37:00.000Z"
+        },
+        {
+          "id": "rem:many-37",
+          "at": "2026-12-18T12:38:00.000Z"
+        },
+        {
+          "id": "rem:many-38",
+          "at": "2026-12-18T12:39:00.000Z"
+        },
+        {
+          "id": "rem:many-39",
+          "at": "2026-12-18T12:40:00.000Z"
+        },
+        {
+          "id": "rem:many-40",
+          "at": "2026-12-18T12:41:00.000Z"
+        },
+        {
+          "id": "rem:many-41",
+          "at": "2026-12-18T12:42:00.000Z"
+        },
+        {
+          "id": "rem:many-42",
+          "at": "2026-12-18T12:43:00.000Z"
+        },
+        {
+          "id": "rem:many-43",
+          "at": "2026-12-18T12:44:00.000Z"
+        },
+        {
+          "id": "rem:many-44",
+          "at": "2026-12-18T12:45:00.000Z"
+        },
+        {
+          "id": "rem:many-45",
+          "at": "2026-12-18T12:46:00.000Z"
+        },
+        {
+          "id": "rem:many-46",
+          "at": "2026-12-18T12:47:00.000Z"
+        },
+        {
+          "id": "rem:many-47",
+          "at": "2026-12-18T12:48:00.000Z"
+        },
+        {
+          "id": "rem:many-48",
+          "at": "2026-12-18T12:49:00.000Z"
+        },
+        {
+          "id": "rem:many-49",
+          "at": "2026-12-18T12:50:00.000Z"
+        },
+        {
+          "id": "rem:many-50",
+          "at": "2026-12-18T12:51:00.000Z"
+        },
+        {
+          "id": "rem:many-51",
+          "at": "2026-12-18T12:52:00.000Z"
+        },
+        {
+          "id": "rem:many-52",
+          "at": "2026-12-18T12:53:00.000Z"
+        },
+        {
+          "id": "rem:many-53",
+          "at": "2026-12-18T12:54:00.000Z"
+        },
+        {
+          "id": "rem:many-54",
+          "at": "2026-12-18T12:55:00.000Z"
+        },
+        {
+          "id": "rem:many-55",
+          "at": "2026-12-18T12:56:00.000Z"
+        },
+        {
+          "id": "rem:many-56",
+          "at": "2026-12-18T12:57:00.000Z"
+        },
+        {
+          "id": "rem:many-57",
+          "at": "2026-12-18T12:58:00.000Z"
+        },
+        {
+          "id": "rem:many-58",
+          "at": "2026-12-18T12:59:00.000Z"
+        },
+        {
+          "id": "rem:many-59",
+          "at": "2026-12-18T13:00:00.000Z"
+        },
+        {
+          "id": "rem:many-60",
+          "at": "2026-12-18T13:01:00.000Z"
+        },
+        {
+          "id": "rem:many-61",
+          "at": "2026-12-18T13:02:00.000Z"
+        },
+        {
+          "id": "rem:many-62",
+          "at": "2026-12-18T13:03:00.000Z"
+        },
+        {
+          "id": "rem:many-63",
+          "at": "2026-12-18T13:04:00.000Z"
+        }
+      ],
+      "dueIds": [],
+      "dueItemIds": [],
+      "blocked": 0
+    }
+  }
+]

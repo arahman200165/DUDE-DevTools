@@ -28,6 +28,10 @@ import type { ReplicaRuntime, ReplicaRuntimeIntervals } from './savesphere/repli
 import { createCaptureRuntime } from './savesphere/capture/capture-runtime.js';
 import type { CaptureRuntime } from './savesphere/capture/capture-runtime.js';
 import { createMirrorRuntime } from './savesphere/mirror/mirror-runtime.js';
+import { createNotifySweeper } from './savesphere/notify/notify-sweeper.js';
+import type { NotifySweeper } from './savesphere/notify/notify-sweeper.js';
+import { readNotifyPreferences } from './savesphere/notify/notify-preferences.js';
+import { readNotifySnapshot } from './savesphere/notify/notify-snapshot.js';
 
 /** Sent as `ready.boot` on every authenticated connection before any request is served. */
 export type AgentReadyEvent =
@@ -66,7 +70,7 @@ export type RunningAgent =
   }
   | { status: 'already-running' };
 
-interface Opened { server: RpcServer; store: DeviceStore | null; event: AgentReadyEvent; hub?: HubRuntime; sync?: SyncRuntime; standby?: StandbyPuller; replica?: ReplicaRuntime; capture?: CaptureRuntime }
+interface Opened { server: RpcServer; store: DeviceStore | null; event: AgentReadyEvent; hub?: HubRuntime; sync?: SyncRuntime; standby?: StandbyPuller; replica?: ReplicaRuntime; capture?: CaptureRuntime; notify?: NotifySweeper }
 
 const NO_CONFIG_MESSAGE = 'The agent has not received its configuration from the desktop yet.';
 
@@ -134,8 +138,11 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
       try { standby.start(); } catch { /* the store stays usable; the puller reports its own state */ }
       // SaveSphere replica (32-SS2, PD-169/PD-171): opens `savesphere-replica.db` only while the `savesphere` sync category is on, syncs on the 31D cadence and
       // triggers, and pushes ids-only change events and its status to every desktop. It needs no desktop either.
+      // `notify` is assigned just below: the replica answers `savesphere.notify.status` from it (32-SS5, Milestone 1040).
+      let notify: NotifySweeper | undefined;
       const replica = createReplicaRuntime({
         dir: options.storeDir, manager: hub.manager, sync, now, newId: () => uuidv7(bytes, () => now().getTime()), intervals: options.replicaIntervals,
+        notifyStatus: () => notify?.status() ?? { desktopToast: { supported: true, deniedCount: 0 } },
       });
       replica.onStatus((status) => {
         for (const connection of [...connections]) void connection.send({ type: 'event', event: 'savesphere.status', status }).catch(() => undefined);
@@ -144,6 +151,30 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
         for (const connection of [...connections]) void connection.send({ type: 'event', event: 'savesphere.changed', change }).catch(() => undefined);
       });
       try { replica.start(); } catch { /* the store stays usable; the replica reports its own state */ }
+      // Desktop reminder toasts (32-SS5, Milestone 1040, PD-260): while this Agent runs it computes what is due from the replica and asks the connected desktop's main process to raise ONE content-free toast. It needs
+      // no window, only a connection to hand the request to; with the Agent not running nothing fires and the bell shows what is due on the next start.
+      notify = createNotifySweeper({
+        read: (nowIso) => replica.read((db) => readNotifySnapshot(db, nowIso)),
+        preferences: () => readNotifyPreferences(store.db),
+        now,
+        emit: (toast) => {
+          const targets = [...connections];
+          for (const connection of targets) void connection.send({ type: 'event', event: 'savesphere.notify.toast', toast }).catch(() => undefined);
+          return targets.length > 0;
+        },
+        // The Hub route is owner-only: only an Agent that holds an owner session can record the count; otherwise it stays local and `savesphere.notify.status` shows it.
+        reportDenied: async (count) => {
+          try {
+            await hub.manager.owner.withOwner((api, token) => api.saveSphereNotifyPermissionDenied(token, { channel: 'desktop-toast', count }));
+            return true;
+          } catch { return false; }
+        },
+      });
+      const sweeper = notify;
+      replica.onChange(() => sweeper.recompute());
+      replica.onStatus(() => sweeper.recompute());
+      sync.onApplied(() => sweeper.recompute());
+      try { sweeper.start(); } catch { /* the store stays usable; reminders just do not toast */ }
       // Desktop capture queue (32-SS3, Milestone 901, PD-184/PD-188): staged files and captures are acknowledged locally and drained to the Hub under the device credential,
       // with or without a desktop attached. It does not use the replica, so a capture survives the replica being off.
       const capture = createCaptureRuntime({
@@ -158,7 +189,7 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
       // Markdown mirror journal (32-SS3, Milestone 919, PD-195): durable paths, hashes and front matter only; desktop main owns the folder and every file write.
       const mirror = createMirrorRuntime({ db: store.db, deviceId: () => readDeviceRecord(store.db, config.capabilities).deviceId, now: () => now().getTime() });
       return {
-        server: createRpcServer(store, { now, randomBytes: bytes, storeDir: options.storeDir, hub, sync, standby, replica, capture, mirror }),
+        server: createRpcServer(store, { now, randomBytes: bytes, storeDir: options.storeDir, hub, sync, standby, replica, capture, mirror, notify: sweeper }),
         store,
         event: { type: 'ready', status: 'ready', health: result.health },
         hub,
@@ -166,6 +197,7 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
         standby,
         replica,
         capture,
+        notify: sweeper,
       };
     }
     return {
@@ -197,6 +229,8 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
       // (health, shutdown) that is not cached, so the first real desktop connection still opens the store.
       const current = openPromise ? await openPromise : placeholder();
       connections.add(connection);
+      // A desktop is attached now: whatever could not be toasted while nobody could raise it is decided again.
+      current.notify?.recompute();
       // The collaboration relay pushes Hub frames and state only to the connection that holds the socket (PD-106); it is let go with the connection.
       const holder: CollabHolder = {
         id: connection,
@@ -233,6 +267,7 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
   const close = async (): Promise<void> => {
     // Close the store cleanly (checkpoint) unless a shutdown request already did.
     const current = await openPromise?.catch(() => null);
+    current?.notify?.stop();
     current?.capture?.stop();
     current?.replica?.stop();
     current?.standby?.stop();

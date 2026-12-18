@@ -27,12 +27,12 @@ export const KIND_LABELS: Readonly<Record<NotifyKind, string>> = {
 export const CHANNEL_COPY: Readonly<Record<NotifyChannel, { readonly about: string; readonly hosts: readonly NotifyHost[]; readonly elsewhere: string | null; readonly pending: string | null }>> = {
   'in-app': { about: 'Counts in the Home panels and the bell. Quiet hours never apply here, because nothing interrupts you.', hosts: ['hub-web', 'desktop', 'other'], elsewhere: null, pending: null },
   'desktop-toast': {
-    about: 'A Windows notification from the DUDE-DevTools desktop app while it is running. It says how many things are due and never shows a title.',
-    hosts: ['desktop'], elsewhere: 'Only in the Windows desktop app. This setting is kept and the desktop app follows it once desktop notifications are switched on in a later step.', pending: 'Delivery on the desktop is set up in a later step: the choice is saved now.',
+    about: 'A Windows notification from the DUDE-DevTools desktop app while it is running. It says how many things are due and never shows a title. Nothing is shown while the app is closed; the bell shows what is due the next time it starts.',
+    hosts: ['desktop'], elsewhere: 'Only in the Windows desktop app. This setting is kept and the desktop app follows it through settings sync.', pending: null,
   },
   'android-notification': {
-    about: 'A notification on your Android phone, scheduled on the phone from your synced reminders. It says how many things are due and never shows a title.',
-    hosts: [], elsewhere: 'Only on the Android app. This setting is kept and the phone follows it once Android notifications are switched on in a later step.', pending: 'Delivery on Android is set up in a later step: the choice is saved now.',
+    about: 'A notification on your Android phone, scheduled on the phone from your synced reminders. It says how many reminders are due and never shows a title. Timing is approximate unless you allow exact timing on the phone, and nothing arrives while the Android app is force-stopped; the bell shows what is overdue.',
+    hosts: [], elsewhere: 'Only on the Android app. This setting is kept and the phone follows it through settings sync. Turning on notifications and exact timing is done on the phone (Settings > SaveSphere > Reminder notifications).', pending: null,
   },
   'email-digest': {
     about: 'A daily or weekly email to your own address with counts only: no titles and no excerpts.',
@@ -57,6 +57,30 @@ export const DELIVERY_REASON_TEXT: Readonly<Record<'ok' | 'paused' | 'channel-of
   'quiet-hours': 'With your settings this would wait until quiet hours end.',
 };
 export const SETTINGS_PATH = '/settings/savesphere';
+
+/** Said when the operating system refused a desktop notification (unsupported, switched off or failed): nothing is lost, the bell has it (Milestone 1040). */
+export const TOAST_BLOCKED_TEXT = 'Desktop notifications are blocked by the system; reminders still appear in the bell.';
+export const TOAST_BLOCKED_HINT = 'Turn them on for DUDE-DevTools in Windows Settings > System > Notifications.';
+
+export interface ToastStatusLine {
+  readonly blocked: boolean;
+  readonly text: string;
+  /** A second fixed sentence (what to do, or when the last one was shown). */
+  readonly detail: string | null;
+}
+
+/**
+ * The line under the desktop notification row, from the Agent's counters (`savesphere.notify.status`): counts and a time only, never a notification's text. Null until the Agent has attempted a toast, so a desktop
+ * that has not shown one says nothing it cannot know.
+ */
+export function toastStatusLine(status: { supported: boolean; deniedCount: number; lastFiredAt?: string } | null, locale?: string): ToastStatusLine | null {
+  if (status === null) return null;
+  const refused = status.deniedCount > 0 ? `${status.deniedCount} ${status.deniedCount === 1 ? 'notification was' : 'notifications were'} refused since the app started.` : null;
+  if (!status.supported) return { blocked: true, text: TOAST_BLOCKED_TEXT, detail: refused === null ? TOAST_BLOCKED_HINT : `${refused} ${TOAST_BLOCKED_HINT}` };
+  const at = status.lastFiredAt === undefined ? null : new Date(status.lastFiredAt);
+  if (at === null || Number.isNaN(at.getTime())) return refused === null ? null : { blocked: false, text: 'Desktop notifications work again.', detail: refused };
+  return { blocked: false, text: `The last desktop notification was shown ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(at)}.`, detail: refused };
+}
 
 export interface ChannelRowView {
   readonly channel: NotifyChannel;

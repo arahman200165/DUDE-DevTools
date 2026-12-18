@@ -3,6 +3,7 @@ import type { SaveSphereReplicaPreview } from '../hub/savesphere-replica.schema.
 import type { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from '../hub/savesphere-structure.schema.js';
 import type { SaveSphereReminder } from '../hub/savesphere-reminders-routes.schema.js';
 import type { SaveSphereTaskCompletion } from '../hub/savesphere-tasks-routes.schema.js';
+import type { SaveSphereNotifyStatus } from './savesphere-notify-agent.js';
 
 /**
  * The SaveSphere replica as the Device Agent serves it to desktop main (32-SS2, Milestone 878, PD-169, PD-171). The Agent owns
@@ -425,6 +426,8 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.cards.undoReview': { params: { itemId: string; ordinal: number }; result: { opId: string; state: SaveSphereLocalCardState } };
   /** A slice of an attachment (default 4 MiB, at most 8 MiB). Served from this device when it holds the file; otherwise fetched from the Hub when it fits the budget (`blob-unavailable` offline or over budget). */
   'savesphere.attachments.read': { params: { attachmentId: string; start?: number; length?: number }; result: SaveSphereLocalAttachmentSlice };
+  /** Desktop toasts (32-SS5, Milestone 1040): whether the system lets this device show them, how many it refused, when the last went out. Counts and a time only; the toast sender is the Agent's reminder sweeper. */
+  'savesphere.notify.status': { params: None; result: SaveSphereNotifyStatus };
 }
 
 export type SaveSphereAgentMethod = keyof SaveSphereAgentMethodMap;
@@ -1071,6 +1074,7 @@ export const SAVESPHERE_METHODS = {
       };
     },
   },
+  'savesphere.notify.status': { channel: 'dude:savesphere:notify:status', arity: 0, parse: none },
 } satisfies { [M in SaveSphereAgentMethod]: MethodDefinition<M> };
 
 export const SAVESPHERE_AGENT_METHODS = Object.keys(SAVESPHERE_METHODS) as SaveSphereAgentMethod[];

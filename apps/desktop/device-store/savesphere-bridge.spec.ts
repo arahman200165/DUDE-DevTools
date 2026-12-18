@@ -94,6 +94,7 @@ const VALID = {
   listOps: { channel: 'dude:savesphere:ops:list', method: 'savesphere.ops.list', args: [{ states: ['rejected'] }], params: { states: ['rejected'] }, invalid: [[], [{ states: [] }], [{ states: ['done'] }]] },
   dismissOp: { channel: 'dude:savesphere:ops:dismiss', method: 'savesphere.ops.dismiss', args: [{ opId: 'op-1' }], params: { opId: 'op-1' }, invalid: [[], [{ opId: '' }], [{ opId: 5 }]] },
   readAttachment: { channel: 'dude:savesphere:attachments:read', method: 'savesphere.attachments.read', args: [{ attachmentId: 'a1', start: 0, length: 100 }], params: { attachmentId: 'a1', start: 0, length: 100 }, invalid: [[], [{ attachmentId: 'a1', length: 0 }], [{ attachmentId: 'a1', start: -1 }], [{ attachmentId: '../x' }], [{ path: 'C:/x' }]] },
+  notifyStatus: { channel: 'dude:savesphere:notify:status', method: 'savesphere.notify.status', args: [], params: {}, invalid: [[{}], [1], ['x']] },
 } satisfies Record<Exclude<keyof DesktopSaveSphereBridge, 'onStatusChanged' | 'onChanged'>, Case>;
 
 function fakeHost(handler: (method: string, params: unknown, options?: unknown) => unknown = () => ({ ok: true })) {
@@ -135,8 +136,10 @@ describe('savesphere bridge', () => {
     }
     expect(preload).toContain('ipcRenderer.on(`${namespace}:statusChanged`');
     expect(preload).toContain('ipcRenderer.on(`${namespace}:changed`');
+    // Milestone 1040: the push main sends when a reminder toast is clicked (a validated path; `savesphere-notify-toasts.ts` sends it)
+    expect(preload).toContain('ipcRenderer.on(`${namespace}:notify:open`');
     const used = [...preload.matchAll(/`\$\{namespace\}(:[A-Za-z:]+)`/g)].map((m) => 'dude:savesphere' + m[1]);
-    const allowed = new Set([...Object.values(VALID).map((v) => v.channel), 'dude:savesphere:statusChanged', 'dude:savesphere:changed']);
+    const allowed = new Set([...Object.values(VALID).map((v) => v.channel), 'dude:savesphere:statusChanged', 'dude:savesphere:changed', 'dude:savesphere:notify:open']);
     for (const channel of used) expect(allowed.has(channel), channel).toBe(true);
   });
 

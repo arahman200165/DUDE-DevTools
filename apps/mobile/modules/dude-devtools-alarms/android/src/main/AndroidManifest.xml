@@ -1,0 +1,32 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- RECORDED SECURITY DECISION (32-SS5, Milestones 1004 and 1040, PD-260, PD-263): the two permissions below are the whole permission delta of local reminders. Nothing else: no USE_EXACT_ALARM (Play restricts it to
+       alarm-clock, timer and calendar apps), no FOREGROUND_SERVICE, no new WAKE_LOCK (AlarmManager holds the wake lock around onReceive), no network permission, no storage. RECEIVE_BOOT_COMPLETED is already merged by
+       WorkManager (PD-186) and also serves the boot receiver below. Both are allowlisted in plugins/with-android-privacy.cjs and pinned by tests/mobile-native-privacy.test.mjs. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Only for the owner's opt-in "exact timing": the app asks the system "Alarms & reminders" screen, never grants itself, and checks canScheduleExactAlarms() before every exact call. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <application>
+    <!-- The alarm. NOT exported: AlarmManager delivers a PendingIntent the app itself created, and nothing else may send to it. Posts ONE content-free notification replaced by a count. -->
+    <receiver android:name="expo.modules.dudedevtoolsalarms.ReminderAlarmReceiver" android:exported="false" />
+    <!-- Restores the alarms after a reboot, an update, a clock change or a change of the exact-alarm permission. NOT exported: the system broadcasts still reach it (measured, spike 1004). BOOT_COMPLETED only, never
+         LOCKED_BOOT_COMPLETED (credential-encrypted storage, where the replica lives, is sealed then, and a device-protected copy would put reminder data where it is readable before the unlock). Local data only, no network. -->
+    <receiver android:name="expo.modules.dudedevtoolsalarms.ReminderBootReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
+    <!-- The trampoline of the notification's content intent, like SaveSphereLaunchActivity: not exported, no UI. It accepts only a path that passes the portable isNotifyDeepLink rule, records it in process memory and opens
+         MainActivity; JavaScript pulls it with takeOpenRequest(). -->
+    <activity
+      android:name="expo.modules.dudedevtoolsalarms.ReminderOpenActivity"
+      android:exported="false"
+      android:theme="@style/Theme.ReminderOpen"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:noHistory="true" />
+  </application>
+</manifest>

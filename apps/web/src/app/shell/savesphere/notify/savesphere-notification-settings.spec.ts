@@ -2,6 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { PlatformService } from '../../../core/platform/platform.service';
+import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
+import { fakeElectronBridge } from '../../../core/platform/testing/fake-electron-bridge';
+import { fakeSaveSphereBridge } from '../../../core/platform/testing/fake-savesphere-bridge';
 import { TASKS_ENVIRONMENT } from '../tasks/tasks.token';
 import { fixedEnvironment } from '../tasks/testing/tasks-fixtures';
 import { SaveSphereNotificationSettings } from './savesphere-notification-settings';
@@ -144,5 +147,48 @@ describe('Settings > SaveSphere > Notifications (Milestone 1039)', () => {
     expect(q<HTMLInputElement>('notify-pause')?.checked).toBe(true);
     await q('notify-save')!.click();
     expect(port.updatePreferences).not.toHaveBeenCalled();
+  });
+});
+
+describe('desktop notifications on the Electron desktop (Milestone 1040)', () => {
+  async function mountDesktop(status?: { supported: boolean; deniedCount: number; lastFiredAt?: string }) {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    const savesphere = fakeSaveSphereBridge();
+    if (status !== undefined) savesphere.setNotifyStatus({ desktopToast: status });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PlatformService, useValue: { hostKind: 'desktop' } },
+        { provide: PLATFORM_BRIDGE, useValue: { get: () => fakeElectronBridge({ savesphere }) } },
+        { provide: SAVESPHERE_NOTIFY_PORT, useValue: createUnavailableNotify() },
+        { provide: TASKS_ENVIRONMENT, useValue: fixedEnvironment() },
+      ],
+    });
+    const fixture = TestBed.createComponent(SaveSphereNotificationSettings);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await flush(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    return { savesphere, q: <T extends HTMLElement = HTMLElement>(id: string): T | null => el.querySelector<T>(`[data-testid="${id}"]`) };
+  }
+
+  it('is live on the desktop: no "later step" note, and the Agent was asked for its counters', async () => {
+    const { q, savesphere } = await mountDesktop();
+    expect(q('notify-note-desktop-toast')).toBeNull();
+    expect(q('notify-channel-desktop-toast')).not.toBeNull();
+    expect(savesphere.calls.some((c) => c.method === 'notifyStatus')).toBe(true);
+    expect(q('notify-toast-status')).toBeNull();
+  });
+
+  it('says the system blocked desktop notifications and that the bell still has the reminders', async () => {
+    const { q } = await mountDesktop({ supported: false, deniedCount: 2 });
+    const line = q('notify-toast-status')!;
+    expect(line.textContent).toContain('Desktop notifications are blocked by the system; reminders still appear in the bell.');
+    expect(line.textContent).toContain('2 notifications were refused');
+  });
+
+  it('shows when the last desktop notification was shown', async () => {
+    const { q } = await mountDesktop({ supported: true, deniedCount: 0, lastFiredAt: '2026-12-17T10:00:00.000Z' });
+    expect(q('notify-toast-status')?.textContent).toContain('The last desktop notification was shown');
   });
 });

@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { defaultNotifyPreferences, parseNotifyPreferences } from '@dude-devtools/savesphere';
-import { CHANNEL_COPY, CHANNEL_LABELS, DELIVERY_REASON_TEXT, KIND_LABELS, NOTIFY_PRIVACY_NOTE, bellModel, channelRows, snoozeFromInput } from './notify-view';
+import { CHANNEL_COPY, CHANNEL_LABELS, DELIVERY_REASON_TEXT, KIND_LABELS, NOTIFY_PRIVACY_NOTE, bellModel, channelRows, snoozeFromInput, toastStatusLine } from './notify-view';
 
 const NOW = '2026-12-17T23:30:00.000Z';
+
+describe('the desktop toast status line (Milestone 1040)', () => {
+  it('says nothing until the Agent has attempted a toast', () => {
+    expect(toastStatusLine(null)).toBeNull();
+    expect(toastStatusLine({ supported: true, deniedCount: 0 })).toBeNull();
+  });
+
+  it('says the system blocked them, that the bell still has the reminders, and what to do', () => {
+    const line = toastStatusLine({ supported: false, deniedCount: 3 })!;
+    expect(line.blocked).toBe(true);
+    expect(line.text).toBe('Desktop notifications are blocked by the system; reminders still appear in the bell.');
+    expect(line.detail).toContain('3 notifications were refused');
+    expect(line.detail).toContain('Windows Settings');
+    expect(toastStatusLine({ supported: false, deniedCount: 1 })!.detail).toContain('1 notification was refused');
+  });
+
+  it('shows when the last one was shown, and recovers after a refusal', () => {
+    expect(toastStatusLine({ supported: true, deniedCount: 0, lastFiredAt: '2026-12-17T10:00:00.000Z' }, 'en-US')!.text).toMatch(/^The last desktop notification was shown .*2026/);
+    expect(toastStatusLine({ supported: true, deniedCount: 2, lastFiredAt: 'nonsense' })).toMatchObject({ blocked: false, text: 'Desktop notifications work again.' });
+    expect(toastStatusLine({ supported: true, deniedCount: 0, lastFiredAt: 'nonsense' })).toBeNull();
+  });
+});
 
 describe('the notification settings view model (Milestone 1039)', () => {
   it('says honestly where each channel works: toast on the desktop only, Android on the phone only, the digest later', () => {
@@ -13,8 +35,7 @@ describe('the notification settings view model (Milestone 1039)', () => {
     expect(web['android-notification']!.note).toBe(CHANNEL_COPY['android-notification'].elsewhere);
     expect(web['email-digest']!.note).toContain('later step');
     const desktop = Object.fromEntries(channelRows('desktop').map((r) => [r.channel, r]));
-    expect(desktop['desktop-toast']!.note).toBe(CHANNEL_COPY['desktop-toast'].pending);
-    expect(desktop['desktop-toast']!.here).toBe(false);
+    expect(desktop['desktop-toast']).toMatchObject({ here: true, note: null });
     expect(channelRows('other').map((r) => r.label)).toEqual(Object.values(CHANNEL_LABELS));
   });
 

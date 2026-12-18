@@ -12,7 +12,7 @@ export type {
   AgentMethodMap, AgentMethod, AgentRequest, AgentResponse, AgentHistoryRecord, AgentNetworkRun, JournalEngine,
   AgentJournalEntry, AgentSecretPurpose, AgentSecretStatus, AgentSnapshotHeader, AgentResetPreview, AgentStandalonePreview, LegacyImportResult, AgentHubEnrollment, AgentHubState, AgentHubAuthorityReason, AgentHubStatus, AgentHubEnrollError, AgentHubProbe, AgentHubBootstrapError, AgentHubBootstrapResult, AgentHubOwnerStatus, AgentDiagnostics, AgentDiagnosticsState, AgentHubStatusEvent,
   AgentSyncPhase, AgentSyncStatus, AgentAppliedChange, SyncConflictKind, SyncConflictView, SyncConflictChoice, QuarantinedOpView, QuarantinedOpExport, SyncCategoryFlags, FirstSyncChoice, FirstSyncEntityRef, FirstSyncNameCollision, FirstSyncCategoryPreview, FirstSyncPreview, AgentSyncStatusEvent, AgentSyncAppliedEvent, AgentHubViewChangedEvent, AgentHubNotificationEvent, AgentCollabFrameEvent, AgentCollabStateEvent, CollabRelayFrame, CollabRelayState, CollabRefusalReason, AgentEvent, AgentEventName,
-  AgentStandbyPhase, AgentStandbyRepositoryStatus, AgentStandbyStatus, AgentSaveSphereStatusEvent, AgentSaveSphereChangedEvent,
+  AgentStandbyPhase, AgentStandbyRepositoryStatus, AgentStandbyStatus, AgentSaveSphereStatusEvent, AgentSaveSphereChangedEvent, AgentSaveSphereNotifyToastEvent,
 } from "./device-store/agent-protocol.js";
 export type {
   SaveSphereAgentMethodMap, SaveSphereAgentMethod, SaveSphereParsed, SaveSphereParser, SaveSphereLocalSaveState, SaveSphereLocalItem, SaveSphereLocalCollection, SaveSphereLocalTag, SaveSphereLocalLink,
@@ -47,6 +47,10 @@ export {
 export type {
   MirrorJournalState, MirrorJournalReason, MirrorJournalRecord, MirrorJournalCounts, MirrorAttentionEntry, MirrorCursorRecord, MirrorAgentMethodMap, MirrorAgentMethod, MirrorParsed, MirrorParser,
 } from "./device-store/mirror-agent.js";
+export type { SaveSphereToastKind, SaveSphereToastRequest, SaveSphereNotifyStatus, NotifyReportEvent, NotifyAgentMethodMap, NotifyAgentMethod, NotifyParsed } from "./device-store/savesphere-notify-agent.js";
+export {
+  NOTIFY_TOAST_TITLE, NOTIFY_TOAST_KINDS, NOTIFY_TOAST_TEXT_RE, NOTIFY_TOAST_LINK_RE, NOTIFY_TOAST_COUNT_MAX, NOTIFY_METHODS, NOTIFY_AGENT_METHODS, isNotifyAgentMethod, parseToastRequest,
+} from "./device-store/savesphere-notify-agent.js";
 export {
   MIRROR_METHODS, MIRROR_AGENT_METHODS, MIRROR_JOURNAL_STATES, MIRROR_JOURNAL_REASONS, MIRROR_JOURNAL_BATCH_MAX, MIRROR_JOURNAL_PAGE_MAX, MIRROR_REL_PATH_MAX, MIRROR_FRONT_MATTER_STORE_MAX, MIRROR_BASE_BODY_MAX_CHARS, MIRROR_ATTENTION_LIMIT_MAX,
   isMirrorGrantId, isMirrorItemId, isMirrorRelPath, isMirrorAgentMethod,

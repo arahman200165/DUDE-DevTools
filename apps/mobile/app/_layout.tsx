@@ -14,6 +14,7 @@ import { useBackgroundWipe } from '../src/tools-host/use-background-wipe';
 import { useKeyboardBack } from '../src/tools-host/use-keyboard-back';
 import { useIncomingShare } from '../src/share/use-incoming-share';
 import { useCaptureIntake } from '../src/savesphere/capture/use-capture-intake';
+import { useReminderAlarms } from '../src/savesphere/notify/use-reminder-alarms';
 
 installMobileEngineHost();
 
@@ -24,6 +25,8 @@ function WorkbenchNavigator() {
   useIncomingShare();
   // The SaveSphere share intake and the widget/tile trampoline leave files and a pending link; this opens the capture route and reconciles the queue (Milestone 902).
   useCaptureIntake();
+  // Local reminder alarms (Milestone 1040, PD-260): planned from the replica while the app is open, plus the screen a tapped notification names. Foreground only; the module's receivers read local data themselves.
+  useReminderAlarms();
   // One shell-level handler covers every screen and tab: the first Back with a keyboard up only dismisses it.
   useKeyboardBack();
   // The vault locks whenever the app leaves the foreground, wherever the owner has navigated to (Milestone 884).

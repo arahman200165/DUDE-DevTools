@@ -1,0 +1,4 @@
+<resources>
+  <string name="reminder_channel_name">Reminders</string>
+  <string name="reminder_channel_description">How many reminders are due. Never the title or text of a note, task or card.</string>
+</resources>

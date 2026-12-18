@@ -16,10 +16,16 @@ const blockedPermissions = [
  * The only permissions DUDE-DevTools Preview may declare (merged manifest), see tests/mobile-native-privacy.test.mjs. WAKE_LOCK and RECEIVE_BOOT_COMPLETED are the normal permissions that the one capture
  * upload job (androidx.work, PD-186, Milestone 903) merges in; its FOREGROUND_SERVICE is stripped by `with-savesphere-capture.cjs`. The merged manifest also holds the own-package
  * `<applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core), which is not a system permission and is asserted separately.
+ *
+ * RECORDED SECURITY DECISION (32-SS5, Milestones 1004 and 1040, PD-260, PD-263): POST_NOTIFICATIONS (requested in context from Settings, with an in-app fallback when denied) and SCHEDULE_EXACT_ALARM (only the owner's
+ * opt-in "exact timing": denied by default, granted by the owner in the system "Alarms & reminders" screen) are declared by the `dude-devtools-alarms` module's own manifest for the local reminder alarms. RECEIVE_BOOT_COMPLETED
+ * (already merged by WorkManager) now also serves that module's non-exported boot receiver. NEVER USE_EXACT_ALARM (Google Play restricts it to alarm-clock, timer and calendar apps), FOREGROUND_SERVICE, a new WAKE_LOCK
+ * or a network permission for reminders.
  */
 const allowedPermissions = [
   'android.permission.INTERNET', 'android.permission.CAMERA', 'android.permission.VIBRATE', 'android.permission.ACCESS_NETWORK_STATE',
   'android.permission.WAKE_LOCK', 'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM',
 ];
 function applyPrivacy(application) {
   application.$ = { ...application.$, 'android:allowBackup': 'false', 'android:usesCleartextTraffic': 'false', 'android:fullBackupContent': '@xml/dude_backup_rules', 'android:dataExtractionRules': '@xml/dude_data_extraction_rules' };
