@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as Y from 'yjs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MIRROR_JOURNAL_REASONS } from '@dude-devtools/contracts';
 import type { MirrorAgentMethod, MirrorAgentMethodMap } from '@dude-devtools/contracts';
 import type { DesktopMirrorPushPayload } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
@@ -36,6 +36,9 @@ import type { IncomingDocs, IncomingReplica } from '../apps/web/src/app/core/sav
 import { MirrorPayloadBuilder } from '../apps/web/src/app/core/savesphere/mirror/mirror-payload-builder';
 import type { MirrorReplicaPort } from '../apps/web/src/app/core/savesphere/mirror/mirror-payload-builder';
 import { editorSaveToIncomingEvent } from '../apps/web/src/app/core/savesphere/editor-session/editor-session-rules';
+
+// The test wires its own desktop ports and connects directly to the in-process Agent.
+vi.mock('electron', () => ({}));
 
 afterEach(async () => {
   for (const close of closers.splice(0)) close();

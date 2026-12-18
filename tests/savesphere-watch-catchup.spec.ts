@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeWatchPath } from '@dude-devtools/contracts';
 import type { WatchCaptureAgentMethod, WatchCaptureAgentMethodMap } from '@dude-devtools/contracts';
 import type { FolderCaptureSettings } from '@dude-devtools/contracts/fs/watch-types';
@@ -21,6 +21,9 @@ import { createCaptureRuntime } from '../apps/device-agent/src/savesphere/captur
 import type { CaptureHubPort, CaptureRuntime } from '../apps/device-agent/src/savesphere/capture/capture-runtime.js';
 import type { AgentHubStatus, AgentSyncPhase, AgentSyncStatus } from '@dude-devtools/contracts';
 import type { SaveSphereCaptureEnvelope, SaveSphereCaptureResponse } from '@dude-devtools/contracts/hub';
+
+// The test wires its own desktop ports and connects directly to the in-process Agent.
+vi.mock('electron', () => ({}));
 
 const runtimes: CaptureRuntime[] = [];
 afterEach(async () => {
