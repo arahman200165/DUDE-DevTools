@@ -3318,9 +3318,9 @@ The product became findable and describable. The web build is renamed and served
 
 <a id="phase-32-ss5"></a>
 
-## Phase 32-SS5 — SaveSphere Structure and Copilot (In progress; Tracks A and B built, Milestones 1006–1024)
+## Phase 32-SS5 — SaveSphere Structure and Copilot (Built, Milestones 1000–1047; first-release declaration gated on owed passes)
 
-**Status:** in progress (2026-12-13). The five spikes (Milestones 1001–1005, spike code only) ended in GO for all four tracks, and **Track A is built (Milestones 1006–1014)**, with its gate run on 2026-12-14. **Track B is built (Milestones 1015–1024)**, with its [Structure gate](../delivery/PHASE32SS5_PLAN.md#milestone-1024--structure-gate) verified on 2026-12-15. **Track C is built (Milestones 1025–1034)**, with its [AI foundation gate](../delivery/PHASE32SS5_PLAN.md#milestone-1034--track-c-suites-and-gate) verified on 2026-12-17. Track D is not started. See the [Track A as-built notes](../delivery/PHASE32SS5_PLAN.md#milestone-1006--storage-and-contracts). See the [go/no-go decision](../delivery/PHASE32SS5_PLAN.md#pd-242--sequencing-decisions-five-spikes-with-a-gono-go-then-four-gated-tracks-in-two-halves) and the [spike README](../delivery/spikes/ss5/README.md). Milestone 1000 (2026-12-13) recorded decisions [PD-242–PD-267](../delivery/PHASE32SS5_PLAN.md) for Milestones 1000–1047: five spikes with a go/no-go (1001 properties and formulas, 1002 vectors and the local embedding model, 1003 transcription, 1004 Android alarms and notifications, 1005 graph and Anki), then the Structure half (Track A types, properties and views, 1006–1014; Track B work and memory, 1015–1024, ending in the Structure gate) and the AI and Copilot half (Track C AI foundation, 1025–1034; Track D Copilot, delivery and carried items, 1035–1046), and the as-built documentation, acceptance document and release checklist at 1047. It is the first SaveSphere release phase: it is BUILT at a green automated gate (Milestone 1046), and the first release is declared only at the separate release checklist, which lists every owed physical pass from 32-SS1 to 32-SS5 (PD-265); the physical passes do not gate the closure of 32-SS5. This entry gains the as-built outcome when the phase closes.
+**Status:** built (2026-12-13 to 2026-12-18; Milestones 1000–1047), the first-release declaration gated on the owed passes ([acceptance](../delivery/PHASE32SS5_ACCEPTANCE.md), PD-265). The five spikes (Milestones 1001–1005, spike code only) ended in GO for all four tracks; **Track A** (1006–1014, gate 2026-12-14), **Track B** (1015–1024, [Structure gate](../delivery/PHASE32SS5_PLAN.md#milestone-1024--structure-gate) 2026-12-15), **Track C** (1025–1034, [AI foundation gate](../delivery/PHASE32SS5_PLAN.md#milestone-1034--track-c-suites-and-gate) 2026-12-17) and **Track D** (1035–1045, [Track D gate](../delivery/PHASE32SS5_PLAN.md#milestone-1045--track-d-suites-and-gate) 2026-12-18) are built and each gated; the exit suites are Milestone 1046 and the as-built documentation is Milestone 1047 (the [As built (summary)](../delivery/PHASE32SS5_PLAN.md#as-built-summary) and the [final gate record](../delivery/PHASE32SS5_PLAN.md#phase-32-ss5-final-gate-record)). Nothing has run on a physical device, a real mail account, a real provider or the reference Hub host. See the [go/no-go decision](../delivery/PHASE32SS5_PLAN.md#pd-242--sequencing-decisions-five-spikes-with-a-gono-go-then-four-gated-tracks-in-two-halves).
 
 | Milestone | Deliverable |
 |---|---|
@@ -3349,6 +3349,29 @@ The product became findable and describable. The web build is renamed and served
 | 1022 | The inbox on desktop and Android (commit `7f752b02`): shared triage planners and rules, desktop replica inbox reads and triage with the outbox, the desktop inbox screen, an Android inbox screen with parity to the Agent, and convert to task |
 | 1023 | Home panels and the bell (commit `3eb765d8`): Agenda and Cards panels, the bell reading local reminders, the Reminders panel made real, the Resurfaced placeholder kept until Track D, and the Android due-reminders list |
 | 1024 | Structure gate (verified 2026-12-15): offline merge matrices and Hub/desktop/Android convergence, recurrence across DST, Anki round trips and archive refusal checks, graph budgets, provider-free routes and vault isolation. Recorded the production build, Chromium smoke and remaining live proofs in the [gate record](../delivery/PHASE32SS5_PLAN.md#milestone-1024--structure-gate). |
+| 1025 | The AI foundation: `@dude-devtools/savesphere-ai` (slots, broker, fake provider), the ledger and disclosure tables (migration 0034), settings, write-only keys and ten audit events |
+| 1026 | The adapters: Anthropic (constant origin, the whole egress allowlist) and a local OpenAI-compatible endpoint with the private-address rules, the address-pinned transport and the two-step confirmation for a non-LAN host |
+| 1027 | The pipeline: six AI queue kinds, the processor registry and versions, derived artifacts with provenance, triggers, backfill and sweep, the Processing page |
+| 1028 | Embeddings: `vectors.db` (int8, 384 dimensions), the on-host bge-small-en-v1.5 model on `onnxruntime-node`, the drift check, the two-step rebuild; the Hub Docker base moves to glibc (`node:24-slim`) |
+| 1029 | Hybrid search: reciprocal rank fusion with a bounded link boost and the keyword fallback on the existing search route; p95 within the PD-255 budgets on a loaded workstation |
+| 1030 | Transcription: the whisper.cpp sidecar, 5-minute chunks, `transcript` passages, jump-to-moment, the Transcript panel |
+| 1031 | Cloud recognition through the broker on the PD-229 slot, with the new `spend-cap` refusal |
+| 1032 | Confidence-gated organization: the proposal parser and apply layer with an allowlist fuzz, pins, the "AI" revision, inbox suggestions, near-duplicates (migration 0035) |
+| 1033 | The AI settings and disclosure page on Hub web |
+| 1034 | Track C gate (2026-12-17): 8,382 package, 6,571 Hub and 11,342 Angular tests; a backup scrub gap found and fixed; initial bundle 1,462.2 kB |
+| 1035 | The Copilot backend: retrieval, delimited-data prompts, strict answers, the citation verifier and Hub-only threads (migration 0036) |
+| 1036 | The Ask panel on Hub web (Electron says it needs the Hub); no thread-export toggle |
+| 1037 | Summaries (a Hub-only `summaries` table, migration 0037) and Related items |
+| 1038 | Resurfacing: five deterministic rules, an optional re-rank over stored vectors, the Resurfaced panel and Review list (migration 0038) |
+| 1039 | The notification model: channels, preferences, quiet hours and the content-free payload builder |
+| 1040 | Desktop toasts and Android local alarms (inexact by default, exact as an opt-in, `BOOT_COMPLETED` only) |
+| 1041 | The email digest through the owner's own Gmail or Microsoft 365 account with a separate send re-consent |
+| 1042 | `FLAG_SECURE` on the Android vault screens, the Android Ask browser handoff, the inbox suggestions slot on both clients |
+| 1043 | The desktop vault IPC with the session in Electron main |
+| 1044 | Desktop purge under the Destructive-Action Contract with a typed confirmation |
+| 1045 | Track D gate (2026-12-18): six product defects and an eager-bundle regression found and fixed; initial bundle 1,379.7 kB, 47.9 kB below the Milestone 1000 baseline |
+| 1046 | Exit suites: search budgets at 50,000 items, the AI limits, the offline matrix, the vault-leak sweep over about 265 routes, the bundle budgets and the as-built audit; a resurfacing cost fix (3,657 ms to 103–158 ms p95) |
+| 1047 | As-built documentation: the as-built summary, `PHASE32SS5_ACCEPTANCE.md` (the release-gate checklist, 15 OWED ids as guided scripts, the owner decisions) and the final gate record; documentation only |
 
 ## Historical V1 Definition of Done
 

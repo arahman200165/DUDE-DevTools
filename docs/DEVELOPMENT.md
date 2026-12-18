@@ -142,7 +142,7 @@ Limitations and the full behaviour are in the [Sample Data Generator plan](deliv
 
 ## Delivery history
 
-The product was built in phases, each shipped as numbered milestone commits to `master` (`Milestone N: <Tool Name>`). In outline: the framework and the first tool batches (Phases 1 to 7), the Windows desktop app (Phase 8), the Persistent Workspace, History, pipelines and Smart Paste, networking, DNS and TLS, filesystem and Windows tools (Phases 21 to 31), the Hub, desktop synchronization and the Android preview (Phases 31A to 31I, with **DUDE 2.0 declared at Milestone 786**), collaboration persistence (31J), and the SaveSphere program on the Hub (32-SS1 to 32-SS4, Milestones 829 to 997: platform, notes, capture, and ink, PDF, recognition and the canvas, the last with its closure gated on physical device passes). Phase 32-DX (discoverability, the rename to DUDE-DevTools and the `dudetools.top` domain) is complete and live. The shipped detail is in [Delivery history](history/DELIVERY_HISTORY.md) and the future sequencing is in the [Roadmap](delivery/ROADMAP.md).
+The product was built in phases, each shipped as numbered milestone commits to `master` (`Milestone N: <Tool Name>`). In outline: the framework and the first tool batches (Phases 1 to 7), the Windows desktop app (Phase 8), the Persistent Workspace, History, pipelines and Smart Paste, networking, DNS and TLS, filesystem and Windows tools (Phases 21 to 31), the Hub, desktop synchronization and the Android preview (Phases 31A to 31I, with **DUDE 2.0 declared at Milestone 786**), collaboration persistence (31J), and the SaveSphere program on the Hub (32-SS1 to 32-SS5, Milestones 829 to 1047: platform, notes, capture, ink, PDF, recognition and the canvas, and structure, the AI foundation, the Copilot and notification channels; 32-SS4 has its closure and 32-SS5 its first-release declaration gated on physical and live passes). Phase 32-DX (discoverability, the rename to DUDE-DevTools and the `dudetools.top` domain) is complete and live. The shipped detail is in [Delivery history](history/DELIVERY_HISTORY.md) and the future sequencing is in the [Roadmap](delivery/ROADMAP.md).
 
 ## Documentation
 
@@ -151,7 +151,7 @@ Start with [the master PRD](DUDE_PRD.md) for product direction, invariants, curr
 - [Product behavior](product/PRODUCT_SPEC.md) and [UX](product/UX_SPEC.md).
 - [System architecture](architecture/SYSTEM_ARCHITECTURE.md), [data and sync](architecture/DATA_SYNC_ARCHITECTURE.md), and [security architecture](architecture/SECURITY_ARCHITECTURE.md).
 - [Roadmap](delivery/ROADMAP.md) and [quality/release acceptance](delivery/QUALITY_AND_RELEASE.md).
-- [SaveSphere](savesphere/README.md) (the personal knowledge system, built through 32-SS4) and its [program decisions](delivery/PHASE32SS_PLAN.md).
+- [SaveSphere](savesphere/README.md) (the personal knowledge system, built through 32-SS5) and its [program decisions](delivery/PHASE32SS_PLAN.md).
 - [Delivery history](history/DELIVERY_HISTORY.md) and [decision provenance](history/DECISION_LOG.md).
 
 The [root PRD index](../DUDE_PRD.md) preserves former section references.

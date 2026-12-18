@@ -77,7 +77,7 @@ Phase 31C added an optional, self-hosted **DUDE Hub** that you run on a machine 
 Planned for the rest of the program:
 - capture comes in from the phone's share sheet, email, watched folders and imports (Samsung Notes, Evernote, OneNote, WhatsApp, Teams, Instagram, TikTok, email);
 - (built in 32-SS4, closure gated on the physical passes) handwriting, PDFs and canvases join typed notes;
-- an AI Copilot answers from the owner's own sources with citations (planned for 32-SS5, with owner-defined types and views, tasks, a journal, flashcards, content-free reminder toasts on the desktop and the desktop inbox, vault and purge carried over from 32-SS4; the desktop vault would be online-only through the Hub with its session in main-process memory).
+- an AI Copilot answers from the owner's own sources with citations (built in 32-SS5 on Hub web, with owner-defined types and views, tasks, a journal, flashcards, content-free reminder toasts on the desktop, the desktop inbox, and the vault and purge carried over from 32-SS4; the desktop vault is online-only through the Hub with its session in main-process memory, desktop purge needs the owner signed in on the Agent, and the desktop Ask panel needs the Hub; the first-release declaration is gated on the owed passes, see the [acceptance](delivery/PHASE32SS5_ACCEPTANCE.md)).
 
 See [SaveSphere documentation](savesphere/README.md) and the [decisions](delivery/PHASE32SS_PLAN.md).
 

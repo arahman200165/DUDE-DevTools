@@ -572,7 +572,7 @@ Nothing in this section is implemented. It records the security contract that th
 - **Limited writes.** AI writes are revisions authored by "AI" that the owner can undo. AI never deletes, merges or rewrites owner text, and it never changes a field the owner pinned.
 - **Citations.** Citations are checked against the retrieved sources before they are shown.
 - **Testing.** Prompt-injection tests are part of the gate.
-- **Planned detail (Milestone 1000, not built).** [PD-252 to PD-259 and PD-264](../delivery/PHASE32SS5_PLAN.md) refine this boundary; the contract is recorded in [32-SS5: structure, AI and delivery](#32-ss5-structure-ai-and-delivery-planned-milestone-1000).
+- **Detail (decided at Milestone 1000, built by Milestone 1047).** [PD-252 to PD-259 and PD-264](../delivery/PHASE32SS5_PLAN.md) refine this boundary; the contract is recorded in [32-SS5: structure, AI and delivery](#32-ss5-structure-ai-and-delivery-built-milestone-1047).
 
 **Vault (32-SS2, PD-138).**
 - **Keys.** Vault content is encrypted at rest with its own data key, separate from the canonical database and the backup passphrase. Unlocking needs step-up, the unlock window is short, and the vault re-locks when idle.
@@ -633,9 +633,9 @@ This section records the security contract of [Phase 32-SS4](../delivery/PHASE32
 
 **Audit additions (planned).** `savesphere.*` events, each carrying identifiers and counts only and never content: `ink-recognized`, `ocr-completed`, `ocr-failed`, `recognition-backfill-started`, `recognition-backfill-completed`, `annotated-copy-exported`, `scan-captured`, `canvas-created` (built at Milestone 990), `image-links-upgraded`, `recognition-engine-changed` and `handwriting-model-consent` (device-reported).
 
-### 32-SS5: structure, AI and delivery (planned, Milestone 1000)
+### 32-SS5: structure, AI and delivery (built at Milestone 1047; device and live proofs owed)
 
-This section records the security contract that [Phase 32-SS5](../delivery/PHASE32SS5_PLAN.md) (decisions PD-242 to PD-267, Milestones 1000 to 1047) plans to build. **Nothing here is implemented.** Items marked PROPOSED are recorded decisions awaiting confirmation at the named spike or milestone, and `SECURITY.md` is regenerated when they are confirmed. Every rule above still applies.
+This section records the security contract that [Phase 32-SS5](../delivery/PHASE32SS5_PLAN.md) (decisions PD-242 to PD-267, Milestones 1000 to 1047) built and gated by the suites listed in the [acceptance document](../delivery/PHASE32SS5_ACCEPTANCE.md#automated-exit-gate-evidence); the plan's [As built (summary)](../delivery/PHASE32SS5_PLAN.md#as-built-summary) and its entries win where they differ. **Not proven live:** every Android alarm, notification and `FLAG_SECURE` behaviour on a device, the desktop vault and purge against a real Hub, the digest and the send scopes on real mail accounts, any real provider (a real Anthropic key or a local model server), the telemetry of the Linux ONNX runtime and the sidecars under the Hub service account; each is a guided script in that document. Items marked PROPOSED were confirmed or amended by the milestone entries. Every rule above still applies.
 
 **The AI boundary as planned (PD-252, PD-253, PD-264).**
 - **Providers and the broker.** `@dude-devtools/savesphere-ai` defines the slots (`chat`, `embeddings`, `vision`, `handwriting`, `transcription`) and a **broker** that is the only path to a provider. Two adapters are planned: a local OpenAI-compatible endpoint (Ollama, LM Studio) and Anthropic cloud with an owner-supplied key. SaveSphere works with no provider configured. Adapters use `fetch`, not a vendor SDK.

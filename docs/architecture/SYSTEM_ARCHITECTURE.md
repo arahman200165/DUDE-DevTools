@@ -366,7 +366,7 @@ Do not spend time rewriting mature libraries to reduce dependency count.
 - the Android document scanner is the ML Kit scanner from Google Play services, disclosed (PD-228);
 - the canvas engine is our own, on Yjs and the ink engine, with `rbush` and a fractional-index helper (PD-233).
 
-**Planned for Phase 32-SS5 (Milestone 1000, [PD-242 to PD-267](../delivery/PHASE32SS5_PLAN.md); nothing built, versions pinned at the spike that introduces each):**
+**Decided for Phase 32-SS5 (Milestone 1000, [PD-242 to PD-267](../delivery/PHASE32SS5_PLAN.md)) and built by Milestone 1047 ([as-built summary](../delivery/PHASE32SS5_PLAN.md#as-built-summary); versions pinned at the spike that introduced each):**
 - AI providers sit behind one interface and a broker in `@dude-devtools/savesphere-ai` (PD-252, PD-253): a local OpenAI-compatible adapter and an Anthropic adapter, both on `fetch` with no vendor SDK, replacing the "cloud OCR or handwriting adapter" candidate; the Hub's egress allowlist gains exactly the cloud provider's hostname;
 - the vector index is the already provisioned `sqlite-vec`, with a local ONNX embedding model (spike 1002, PD-255);
 - transcription is a whisper.cpp sidecar (spike 1003, PD-256);
@@ -390,7 +390,7 @@ User-supplied API keys are the default credential model for external services. D
 - No DUDE-operated cloud proxy is part of the current architecture/product direction.
 - A **local bundled proxy/backend** is allowed and already shipped where browser restrictions or credential isolation make it necessary (for example Phase 8 Stage 4's LLM proxy, which Phase 31B replaced with a sender-checked main-process IPC call).
 - User-owned/self-hosted relays, servers, and remote runners are allowed when the user explicitly configures them.
-- **Hub-side AI (planned, Phase 32-SS5).** SaveSphere's organizer and Copilot run on the Hub through a pluggable provider interface with separate chat, embedding, vision/OCR, handwriting and transcription slots ([PD-135](../delivery/PHASE32SS_PLAN.md)). Provider credentials are owner-supplied Hub secrets, and every task discloses what it sends and to which provider. The choice of providers, and of local versus cloud processing, is deferred to 32-SS5 planning. The desktop LLM IPC bridge stays for developer tools, and Phase 36 may reuse the Hub interface.
+- **Hub-side AI (built, Phase 32-SS5).** SaveSphere's organizer and Copilot run on the Hub through a pluggable provider interface with separate chat, embedding, vision/OCR, handwriting and transcription slots ([PD-135](../delivery/PHASE32SS_PLAN.md)). Provider credentials are owner-supplied Hub secrets, and every task discloses what it sends and to which provider. The choice of providers, and of local versus cloud processing, is deferred to 32-SS5 planning. The desktop LLM IPC bridge stays for developer tools, and Phase 36 may reuse the Hub interface.
 - Network activity, persistence behavior, platform/native capabilities, and external-data boundaries must be represented in canonical tool/capability metadata and remain consumable by shell-level disclosure UI rather than being buried only inside individual tool implementations.
 
 Each API-backed tool should declare:
