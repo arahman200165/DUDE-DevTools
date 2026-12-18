@@ -5,13 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { probeSqliteVec, sqliteVecPin, SQLITE_VEC_DLL_SHA256, SQLITE_VEC_LINUX_X64_SO_SHA256, SQLITE_VEC_VERSION } from './sqlite-vec.js';
 
 const root = path.resolve(import.meta.dirname, '..', '..', '..', '..');
-const vendored = path.join(root, 'build', 'vendor', 'sqlite-vec', 'vec0.dll');
+const pin = sqliteVecPin();
+const vendored = path.join(root, 'build', 'vendor', 'sqlite-vec', pin?.fileName ?? 'vec0.dll');
 
 describe('sqlite-vec pin', () => {
   it('matches the fetch script', () => {
     const script = readFileSync(path.join(root, 'scripts', 'fetch-sqlite-vec.mjs'), 'utf8');
     expect(script).toContain(`SQLITE_VEC_VERSION = '${SQLITE_VEC_VERSION}'`);
     expect(script).toContain(`SQLITE_VEC_DLL_SHA256 = '${SQLITE_VEC_DLL_SHA256}'`);
+    expect(script).toContain(`SQLITE_VEC_LINUX_X64_SO_SHA256 = '${SQLITE_VEC_LINUX_X64_SO_SHA256}'`);
   });
 });
 
@@ -45,11 +47,11 @@ describe('probeSqliteVec', () => {
       writeFileSync(fake, 'not a library');
       const state = probeSqliteVec(fake);
       expect(state.available).toBe(false);
-      if (!state.available && process.platform === 'win32') expect(state.reason).toMatch(/hash mismatch/);
+      if (!state.available && pin !== undefined) expect(state.reason).toMatch(/hash mismatch/);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
-  it.skipIf(process.platform !== 'win32' || process.arch !== 'x64' || !existsSync(vendored))('loads the pinned library and reports its version', () => {
+  it.skipIf(pin === undefined || !existsSync(vendored))('loads the pinned library and reports its version', () => {
     const state = probeSqliteVec(vendored);
     expect(state).toMatchObject({ available: true });
     if (state.available) expect(state.version).toContain(SQLITE_VEC_VERSION);

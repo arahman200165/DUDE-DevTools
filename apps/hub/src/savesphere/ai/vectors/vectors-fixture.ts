@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { loadSqliteVecInto, probeSqliteVec } from '../../../db/sqlite-vec.js';
+import { loadSqliteVecInto, probeSqliteVec, sqliteVecPin } from '../../../db/sqlite-vec.js';
 import type { SqliteVecState } from '../../../db/sqlite-vec.js';
 import { VECTOR_DEFAULT_INT8_SCALE } from './vector-constants.js';
 import { createVectorStore } from './vector-store.js';
@@ -10,11 +10,11 @@ import type { VectorModelMeta, VectorStore } from './vector-store.js';
 
 /** Test-only helpers for the vector component specs (never imported by production code). */
 
-/** The pinned Windows library vendored by `npm run hub:sqlite-vec`; the real-library specs skip with a clear message when it cannot load (another platform, not fetched). */
-export const VENDORED_VEC = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'build', 'vendor', 'sqlite-vec', 'vec0.dll');
+/** The platform's pinned library, staged by `npm run hub:sqlite-vec`. */
+export const VENDORED_VEC = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..', '..', 'build', 'vendor', 'sqlite-vec', sqliteVecPin()?.fileName ?? 'vec0.dll');
 export const realLoader = (db: DatabaseSync): SqliteVecState => loadSqliteVecInto(db, VENDORED_VEC);
 export const realLibraryLoads: boolean = existsSync(VENDORED_VEC) && probeSqliteVec(VENDORED_VEC).available;
-export const REAL_LIBRARY_SKIP_NOTE = 'skipped: the pinned sqlite-vec library does not load on this machine (run "npm run hub:sqlite-vec" on Windows x64)';
+export const REAL_LIBRARY_SKIP_NOTE = 'skipped: the pinned sqlite-vec library does not load on this machine (run "npm run hub:sqlite-vec" on Windows or glibc Linux x64)';
 
 export const TEST_MODEL: VectorModelMeta = { modelId: 'bge-small-en-v1.5-int8', dimension: 384, quantization: 'int8', scale: VECTOR_DEFAULT_INT8_SCALE, tokenizerHash: 'tok-a' };
 

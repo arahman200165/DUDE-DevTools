@@ -167,6 +167,9 @@ jobs:
       - name: Electron boundary tests
         run: npm run test:electron
 
+      - name: Stage the pinned sqlite-vec extension for the Hub suite
+        run: npm run hub:sqlite-vec
+
       - name: Hub service tests (foreground Hub integration suite)
         run: npm run test:hub
 
