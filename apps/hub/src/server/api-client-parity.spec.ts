@@ -203,6 +203,13 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereSetItemPins: ['t', ID, { pins: { title: true } }],
   saveSphereOrganizeItem: ['t', ID],
   saveSphereItemNearDuplicates: ['t', ID],
+  // 32-SS5 (Milestone 1035): the Copilot (ask, preview, threads).
+  saveSphereCopilotAsk: ['t', { question: 'What did I write?', scope: { onlyItemId: ID } }],
+  saveSphereCopilotPreview: ['t', { question: 'What did I write?' }],
+  saveSphereCopilotThreads: ['t'],
+  saveSphereCopilotThread: ['t', ID],
+  saveSphereCopilotDeleteThread: ['t', ID],
+  saveSphereCopilotDeleteAllThreads: ['t', true],
   // 32-SS5 (Milestone 1017): the journal.
   saveSphereOpenJournalEntry: ['t', { period: 'day', localDate: '2026-12-14' }],
   saveSphereListJournalEntries: ['t', { from: '2026-12-01', to: '2026-12-31' }],

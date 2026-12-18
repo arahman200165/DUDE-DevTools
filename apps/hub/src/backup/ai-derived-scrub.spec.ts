@@ -31,7 +31,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
-const SENTINELS = { summary: 'SENTINEL-SUMMARY-PASSAGE-1034', transcript: 'kept transcript passage about herons' };
+const SENTINELS = { summary: 'SENTINEL-SUMMARY-PASSAGE-1034', transcript: 'kept transcript passage about herons', thread: 'SENTINEL-COPILOT-QUESTION-1035' };
 
 function seed(db: Db): void {
   db.prepare("INSERT INTO items(id, type, title, created_at, updated_at) VALUES('i1', 'note', 'N', ?, ?)").run(STAMP, STAMP);
@@ -45,6 +45,7 @@ function seed(db: Db): void {
   artifact('a-transcript', 'transcript', sha('blob-transcript'));
   artifact('a-ocr', 'ocr-text', sha('blob-ocr'));
   db.prepare("INSERT INTO ai_proposals(artifact_id, item_id, status, suggestion_count, content_hash, created_at) VALUES('a-proposal', 'i1', 'open', 2, 'h', ?)").run(STAMP);
+  db.prepare("INSERT INTO copilot_threads(id, title, provider_id, model, turns, messages, created_at, updated_at) VALUES('th1', ?, 'p', 'm', 1, ?, ?, ?)").run(SENTINELS.thread, JSON.stringify([{ question: SENTINELS.thread }]), STAMP, STAMP);
   db.prepare("INSERT INTO ai_organize_prior(kind, key, accepted, rejected, never, updated_at) VALUES('tag', 'herons', 3, 1, 0, ?)").run(STAMP);
   db.prepare("INSERT INTO ai_organize_prior(kind, key, accepted, rejected, never, updated_at) VALUES('destination', 'birds', 0, 2, 1, ?)").run(STAMP);
   const block = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
@@ -74,6 +75,7 @@ describe('the AI derived-content scrub (Milestone 1034, PD-264)', () => {
         expect(rows(copy, 'SELECT id FROM derived_artifacts ORDER BY id')).toEqual([{ id: 'a-ocr' }, { id: 'a-transcript' }]);
         expect(rows(copy, 'SELECT COUNT(*) AS n FROM ai_proposals')).toEqual([{ n: 0 }]);
         expect(rows(copy, 'SELECT COUNT(*) AS n FROM ai_ledger')).toEqual([{ n: 0 }]);
+        expect(rows(copy, 'SELECT COUNT(*) AS n FROM copilot_threads')).toEqual([{ n: 0 }]); // Copilot threads (Milestone 1035) are Hub-only and never travel
         expect(rows(copy, "SELECT owner_id FROM blob_refs WHERE owner_kind = 'derived-artifact' ORDER BY owner_id")).toEqual([{ owner_id: 'a-ocr' }, { owner_id: 'a-transcript' }]);
         expect(rows(copy, 'SELECT blob_sha256 FROM blob_refs ORDER BY blob_sha256').length).toBe(2);
         expect(rows(copy, 'SELECT sha256 FROM blobs ORDER BY sha256')).toHaveLength(2); // the scrubbed artifacts' bytes are no longer catalogued, so a v2 backup carries none
@@ -88,6 +90,7 @@ describe('the AI derived-content scrub (Milestone 1034, PD-264)', () => {
       }
       const raw = readFileSync(snapshot.file).toString('latin1');
       expect(raw).not.toContain(SENTINELS.summary);
+      expect(raw).not.toContain(SENTINELS.thread);
       expect(raw).toContain('kept transcript passage about herons'); // positive control: the sentinel check can see text that is there
     } finally {
       snapshot.dispose();
@@ -95,6 +98,7 @@ describe('the AI derived-content scrub (Milestone 1034, PD-264)', () => {
     // The live database is never touched by the copy.
     expect(rows(ss.sdb, 'SELECT COUNT(*) AS n FROM derived_artifacts')).toEqual([{ n: 6 }]);
     expect(rows(ss.sdb, 'SELECT COUNT(*) AS n FROM ai_proposals')).toEqual([{ n: 1 }]);
+    expect(rows(ss.sdb, 'SELECT COUNT(*) AS n FROM copilot_threads')).toEqual([{ n: 1 }]);
   });
 
   it('a real backup restores the owner state: the counters, transcripts and recognition results come back; the restored index is sound', { timeout: 120_000 }, async () => {

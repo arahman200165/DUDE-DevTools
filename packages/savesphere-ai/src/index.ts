@@ -12,3 +12,7 @@ export * from './fake-provider.js';
 export * from './fake-clock.js';
 export * from './adapters/index.js';
 export * from './organize-prompt.js';
+export * from './copilot-prompt.js';
+export * from './copilot-answer.js';
+export * from './citation-verifier.js';
+export * from './copilot-render.js';

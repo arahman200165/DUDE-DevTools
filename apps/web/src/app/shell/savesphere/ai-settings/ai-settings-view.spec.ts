@@ -101,12 +101,13 @@ describe('task and provider eligibility by slot', () => {
     expect(noAdapter.reason).toContain('no adapter');
   });
 
-  it('marks a task with no processor "later release" and leaves every task open when the status is unknown', () => {
+  it('marks a task with no processor "later release", treats the Copilot as a Hub service, and leaves every task open when the status is unknown', () => {
     expect(hasProcessor('copilot', null)).toBe(true);
-    expect(hasProcessor('copilot', processing())).toBe(false); // no job kind
+    expect(hasProcessor('copilot', processing())).toBe(true); // a Hub service (no job kind): switched on like any chat task (Milestone 1035)
     expect(hasProcessor('resurface-rank', processing({ 'ai.resurface-rank': null }))).toBe(false);
     expect(hasProcessor('summaries', processing())).toBe(true);
-    expect(taskStatus('copilot', settings(), processing())).toBe('later-release');
+    expect(taskStatus('copilot', settings(), processing())).toBe('disabled');
+    expect(taskStatus('resurface-rank', settings(), processing({ 'ai.resurface-rank': null }))).toBe('later-release');
     expect(taskStatus('organization', settings(), processing())).toBe('disabled');
   });
 
@@ -140,7 +141,10 @@ describe('gating: a cloud task cannot be enabled without the acknowledgement', (
     expect(canEnableTask('organization', s('organization'), processing(), new Set())).toMatchObject({ ok: false, reason: 'Choose a provider first.' });
     expect(canEnableTask('embeddings', s('embeddings', 'claude'), processing(), new Set()).ok).toBe(false);
     expect(canEnableTask('organization', s('organization', 'gone'), processing(), new Set()).ok).toBe(false);
-    expect(canEnableTask('copilot', s('copilot', 'ollama'), processing(), new Set()).ok).toBe(false);
+    expect(canEnableTask('resurface-rank', s('resurface-rank', 'ollama'), processing({ 'ai.resurface-rank': null }), new Set()).ok).toBe(false);
+    expect(canEnableTask('copilot', s('copilot', 'ollama'), processing(), new Set()).ok).toBe(true);
+    expect(canEnableTask('copilot', s('copilot', 'claude'), processing(), new Set())).toMatchObject({ ok: false, needsAck: true });
+    expect(canEnableTask('copilot', s('copilot'), processing(), new Set())).toMatchObject({ ok: false, reason: 'Choose a provider first.' });
     expect(canEnableTask('embeddings', s('embeddings'), processing(), new Set()).ok).toBe(true);
     expect(canEnableTask('transcription', s('transcription'), processing(), new Set()).ok).toBe(true);
   });

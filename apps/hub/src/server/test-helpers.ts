@@ -88,6 +88,7 @@ export interface TestHubOptions {
   saveSphereTranscription?: CreateHubServerOptions['saveSphereTranscription'];
   saveSphereCloudRecognition?: CreateHubServerOptions['saveSphereCloudRecognition'];
   saveSphereOrganize?: CreateHubServerOptions['saveSphereOrganize'];
+  saveSphereCopilot?: CreateHubServerOptions['saveSphereCopilot'];
   saveSphereHybrid?: CreateHubServerOptions['saveSphereHybrid'];
   /** The SaveSphere verified import service (Milestone 886); absent means the import routes answer 409. */
   saveSphereImport?: CreateHubServerOptions['saveSphereImport'];

@@ -13,7 +13,7 @@ import type { AiPipelineDeps } from './pipeline.js';
 export const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 /** Spec fixture of the AI pipeline (Milestone 1027): a real `savesphere.db`, the durable queue over it, `createHubAi` with a fake chat provider, the pipeline and a way to make notes with text. */
-export function openPipelineFixture(options: { limits?: AiPipelineDeps['limits']; hubBusy?: () => boolean; tasks?: Array<'summaries' | 'embeddings' | 'organization' | 'transcription'>; /** What the fake model answers (default a short summary). */ chatAnswer?: (request: ChatRequest) => string; /** `cloud`: the fake provider is a keyed cloud provider with a spend cap (the never-cloud and vault guards then matter). */ egress?: 'local' | 'cloud' } = {}) {
+export function openPipelineFixture(options: { limits?: AiPipelineDeps['limits']; hubBusy?: () => boolean; tasks?: Array<'summaries' | 'embeddings' | 'organization' | 'transcription' | 'copilot'>; /** What the fake model answers (default a short summary). */ chatAnswer?: (request: ChatRequest) => string; /** `cloud`: the fake provider is a keyed cloud provider with a spend cap (the never-cloud and vault guards then matter). */ egress?: 'local' | 'cloud' } = {}) {
   const fx = openAttachmentsFixture('2026-12-17T10:00:00.000Z');
   const audit: AiAudit & { rows: Array<{ event: string; detail: Record<string, unknown> }> } = {
     rows: [], emit(event, detail) { this.rows.push({ event, detail }); }, atomic: (work) => work(),

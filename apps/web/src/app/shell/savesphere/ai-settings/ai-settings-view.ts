@@ -132,7 +132,10 @@ export function eligibleProviders(task: SaveSphereAiTask, providers: readonly Sa
 
 export type TaskStatus = 'enabled' | 'disabled' | 'paused' | 'no-provider' | 'later-release';
 
-/** The job kind of each task whose processing status row says whether a processor exists; `copilot` has no job kind in this build. */
+/** Tasks that run as a Hub service answering a request, not as a queued job (Milestone 1035): the Copilot has no job kind and no processor row, and is switched on like any other chat task. */
+export const SERVICE_TASKS: readonly SaveSphereAiTask[] = ['copilot'];
+
+/** The job kind of each task whose processing status row says whether a processor exists; a `SERVICE_TASKS` task (`copilot`) has no job kind. */
 const TASK_KIND: Readonly<Partial<Record<SaveSphereAiTask, string>>> = {
   organization: 'ai.organize',
   summaries: 'ai.summarize',
@@ -143,10 +146,11 @@ const TASK_KIND: Readonly<Partial<Record<SaveSphereAiTask, string>>> = {
 };
 
 /**
- * A task with no processor yet (`copilot` has no job kind; `resurface-rank` reports `processor: null`) is "later release" and cannot be switched on. When the processing status is not known no task is marked.
+ * A task with no processor yet (`resurface-rank` reports `processor: null`) is "later release" and cannot be switched on; the Copilot is a Hub service and is always available to switch on (Milestone 1035). When the
+ * processing status is not known no task is marked.
  */
 export function hasProcessor(task: SaveSphereAiTask, processing: SaveSphereAiProcessingStatus | null): boolean {
-  if (processing === null) return true;
+  if (processing === null || SERVICE_TASKS.includes(task)) return true;
   const kind = TASK_KIND[task];
   if (kind === undefined) return false;
   const row = processing.kinds.find((k) => k.kind === kind);

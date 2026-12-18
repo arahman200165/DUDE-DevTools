@@ -147,6 +147,9 @@ export const SAVESPHERE_ERROR_REASONS = [
   'unknown-model', 'model-refused', 'model-not-installed',
   // The organization routes (Milestone 1032, PD-257): a proposal made from content that has changed since (re-queue it), and one the owner already accepted or rejected.
   'stale-proposal', 'proposal-decided',
+  // The Copilot routes (Milestone 1035, PD-258; the same set is `SAVESPHERE_COPILOT_REFUSAL_REASONS`): why nothing was asked of the model, or its answer could not be used.
+  'task-disabled', 'paused', 'no-provider', 'vault', 'never-cloud', 'spend-cap', 'circuit-open', 'timeout', 'provider-error', 'provider-refused', 'invalid-response', 'unsupported-slot', 'input-too-large', 'aborted',
+  'no-sources', 'bad-answer', 'thread-full',
 ] as const;
 export type SaveSphereErrorReason = (typeof SAVESPHERE_ERROR_REASONS)[number];
 

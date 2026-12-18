@@ -59,6 +59,8 @@ import { registerSaveSphereAiTranscriptionRoutes } from './routes/savesphere-ai-
 import { registerSaveSphereAiCloudRecognitionRoutes } from './routes/savesphere-ai-cloud-recognition.js';
 import type { CloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
 import { registerSaveSphereAiOrganizeRoutes } from './routes/savesphere-ai-organize.js';
+import { registerSaveSphereAiCopilotRoutes } from './routes/savesphere-ai-copilot.js';
+import type { CopilotService } from '../savesphere/copilot/copilot-service.js';
 import type { OrganizeService } from '../savesphere/ai/organize/organize-service.js';
 import type { TranscriptionService } from '../savesphere/ai/transcription/transcription-service.js';
 import { eligibleItem } from '../savesphere/ai/pipeline/source.js';
@@ -316,6 +318,8 @@ export interface CreateHubServerOptions {
   saveSphereCloudRecognition?: { service: CloudRecognitionService };
   /** Confidence-gated organization (Milestone 1032): the proposals, pins, organize request and near-duplicates routes. */
   saveSphereOrganize?: { service: OrganizeService };
+  /** The Copilot (Milestone 1035): ask, preview and the thread routes. */
+  saveSphereCopilot?: { service: CopilotService };
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
   saveSphereHybrid?: { service: HybridSearchService };
   /**
@@ -540,6 +544,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     requireOwner: authOptions.requireOwner, organize: () => options.saveSphereOrganize?.service,
     itemEligible: (id) => { const db = options.saveSphereNotes?.services.ctx.db; return db === undefined ? true : eligibleItem(db, id); },
   });
+  registerSaveSphereAiCopilotRoutes(app, { requireOwner: authOptions.requireOwner, copilot: () => options.saveSphereCopilot?.service });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.
   let replicaService: ReplicaService | undefined;

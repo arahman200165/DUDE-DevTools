@@ -77,8 +77,11 @@ import {
   HUB_SAVESPHERE_AI_PROPOSALS_PATH, saveSphereAiProposalAcceptPath, saveSphereAiProposalRejectPath, saveSphereItemProposalPath, saveSphereItemPinsPath, saveSphereItemOrganizePath, saveSphereItemNearDuplicatesPath,
   SaveSphereProposalsResponse, saveSphereAiProposalUndoPath, SaveSphereUndoProposalResponse, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
   SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse, SaveSphereProposalsQuery,
+  HUB_SAVESPHERE_COPILOT_ASK_PATH, HUB_SAVESPHERE_COPILOT_PREVIEW_PATH, HUB_SAVESPHERE_COPILOT_THREADS_PATH, saveSphereCopilotThreadPath, SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewResponse,
+  SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
 } from '@dude-devtools/contracts/hub';
 import type {
+  SaveSphereCopilotAskRequest, SaveSphereCopilotPreviewRequest,
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
   SaveSphereReplicaBudgetRequest, SaveSphereReplicaOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
@@ -684,6 +687,18 @@ export interface HubClient {
   saveSphereSetItemPins(auth: Bearer, itemId: string, body: SaveSpherePinsRequest): Promise<SaveSpherePinsResponse>;
   saveSphereOrganizeItem(auth: Bearer, itemId: string): Promise<SaveSphereOrganizeRequestResponse>;
   saveSphereItemNearDuplicates(auth: Bearer, itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
+  /**
+   * The Copilot (32-SS5, Milestone 1035, PD-258; owner only, audited `savesphere.copilot-answer|copilot-thread-created|copilot-thread-deleted`, counts only). `saveSphereCopilotAsk` retrieves passages (never the vault), calls the
+   * broker under task `copilot`, verifies each cited handle and returns the answer with verified citations (item and block ids) and a disclosure summary; 409 with a closed `reason` when the task is off, paused, has no provider, the cap or
+   * an item's never-send-to-cloud flag refuses, there is no source (`no-sources`), the thread is full (`thread-full`) or the model's answer did not fit the schema (`bad-answer`). `saveSphereCopilotPreview` runs the same retrieval and
+   * NEVER calls a provider: which items and how many passages would be sent, the estimated cost and the cap check. Threads are Hub-only; `saveSphereCopilotDeleteAllThreads` needs `confirm: true`.
+   */
+  saveSphereCopilotAsk(auth: Bearer, body: SaveSphereCopilotAskRequest): Promise<SaveSphereCopilotAskResponse>;
+  saveSphereCopilotPreview(auth: Bearer, body: SaveSphereCopilotPreviewRequest): Promise<SaveSphereCopilotPreviewResponse>;
+  saveSphereCopilotThreads(auth: Bearer): Promise<SaveSphereCopilotThreadsResponse>;
+  saveSphereCopilotThread(auth: Bearer, threadId: string): Promise<SaveSphereCopilotThread>;
+  saveSphereCopilotDeleteThread(auth: Bearer, threadId: string): Promise<SaveSphereCopilotDeleteResponse>;
+  saveSphereCopilotDeleteAllThreads(auth: Bearer, confirm: true): Promise<SaveSphereCopilotDeleteResponse>;
   saveSphereCardsSettings(auth: Bearer): Promise<SaveSphereSrsSettings>;
   saveSphereUpdateCardsSettings(auth: Bearer, body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
   /**
@@ -1240,6 +1255,12 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereSetItemPins: (auth, itemId, body) => call(SaveSpherePinsResponse, { method: 'PUT', path: saveSphereItemPinsPath(itemId), body }, auth),
     saveSphereOrganizeItem: (auth, itemId) => call(SaveSphereOrganizeRequestResponse, { method: 'POST', path: saveSphereItemOrganizePath(itemId), body: {} }, auth),
     saveSphereItemNearDuplicates: (auth, itemId) => call(SaveSphereNearDuplicatesResponse, { method: 'GET', path: saveSphereItemNearDuplicatesPath(itemId) }, auth),
+    saveSphereCopilotAsk: (auth, body) => call(SaveSphereCopilotAskResponse, { method: 'POST', path: HUB_SAVESPHERE_COPILOT_ASK_PATH, body }, auth),
+    saveSphereCopilotPreview: (auth, body) => call(SaveSphereCopilotPreviewResponse, { method: 'POST', path: HUB_SAVESPHERE_COPILOT_PREVIEW_PATH, body }, auth),
+    saveSphereCopilotThreads: (auth) => call(SaveSphereCopilotThreadsResponse, { method: 'GET', path: HUB_SAVESPHERE_COPILOT_THREADS_PATH }, auth),
+    saveSphereCopilotThread: (auth, threadId) => call(SaveSphereCopilotThread, { method: 'GET', path: saveSphereCopilotThreadPath(threadId) }, auth),
+    saveSphereCopilotDeleteThread: (auth, threadId) => call(SaveSphereCopilotDeleteResponse, { method: 'DELETE', path: saveSphereCopilotThreadPath(threadId) }, auth),
+    saveSphereCopilotDeleteAllThreads: (auth, confirm) => call(SaveSphereCopilotDeleteResponse, { method: 'DELETE', path: HUB_SAVESPHERE_COPILOT_THREADS_PATH, body: { confirm } }, auth),
     saveSphereAiLedger: (auth, query) => call(SaveSphereAiLedgerResponse, { method: 'GET', path: `${HUB_SAVESPHERE_AI_LEDGER_PATH}${queryOf({ month: query?.month, limit: query?.limit })}` }, auth),
     saveSphereAiUsage: (auth) => call(SaveSphereAiUsageResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_USAGE_PATH }, auth),
     saveSphereAiDisclosure: (auth) => call(SaveSphereAiDisclosureResponse, { method: 'GET', path: HUB_SAVESPHERE_AI_DISCLOSURE_PATH }, auth),

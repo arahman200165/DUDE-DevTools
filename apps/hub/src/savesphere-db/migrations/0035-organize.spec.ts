@@ -27,7 +27,7 @@ describe('savesphere.db migration 0035 organize', () => {
     before.db.prepare("INSERT INTO items(id, type, title, created_at, updated_at) VALUES('n1', 'note', 'Kept', ?, ?)").run(T, T);
     before.db.prepare('INSERT INTO structure_revisions(id, kind, entity_id, affected, payload, created_at, undone_at) VALUES(?, ?, ?, ?, ?, ?, ?)').run('keep', 'cards-reset', 'd1', 1, '{"x":1}', T, T);
     before.close();
-    const after = openReady(SAVESPHERE_MIGRATIONS, before.dir);
+    const after = openReady(SAVESPHERE_MIGRATIONS.slice(0, 35), before.dir);
     expect(getMeta(after.db, 'schema_version')).toBe('35');
     expect(after.db.prepare("SELECT id, title, pins, owner_edited FROM items WHERE id = 'n1'").get()).toEqual({ id: 'n1', title: 'Kept', pins: '{}', owner_edited: 0 });
     expect(after.db.prepare("SELECT item_id, revision, actor FROM item_revisions WHERE item_id = 'n1'").all()).toEqual([{ item_id: 'n1', revision: 1, actor: null }]);

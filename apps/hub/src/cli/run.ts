@@ -26,6 +26,7 @@ import { createBrokerCloudProvider } from '../savesphere/ai/recognition/broker-c
 import { createCloudRecognitionProcessor } from '../savesphere/ai/recognition/cloud-recognition-processor.js';
 import { createCloudRecognitionService } from '../savesphere/ai/recognition/cloud-recognition-service.js';
 import { createHubOrganize } from '../savesphere/ai/organize/index.js';
+import { createHubCopilot } from '../savesphere/copilot/index.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
@@ -459,10 +460,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   await embedEngine?.refresh().catch(() => false);
   // 32-SS5 (Milestone 1029): hybrid search over the keyword search and the vector index. The query is embedded by its OWN embed runner (its own one-at-a-time queue over the same worker pool), so a search never waits behind a
   // backfill batch; vectors, passages and the backfill state come from the embeddings status (cached by the service). Without the model, the runtime or the library the answer is the keyword search with the reason in the header.
-  const hybridSearch = saveSphere && aiPipeline && vectorStore && embeddings && queueRuntime
+  const queryEmbedder = saveSphere && aiPipeline && vectorStore && embeddings && queueRuntime
+    ? createEmbedRunner({ workers: queueRuntime.workers, workDir: path.join(paths.workersDir, 'embed-query'), modelPaths: () => embedAssets.paths(), ortRoot })
+    : undefined;
+  const embeddingEngineReady = (): boolean => { const processor = aiPipeline?.processors.get('ai.embed'); return processor !== undefined && processor.stub !== true; };
+  const hybridSearch = saveSphere && aiPipeline && vectorStore && embeddings && queueRuntime && queryEmbedder
     ? createHybridSearch({
       db: saveSphere.notes.ctx.db, search: saveSphere.notes.search, items: saveSphere.notes.items, store: vectorStore,
-      embedder: createEmbedRunner({ workers: queueRuntime.workers, workDir: path.join(paths.workersDir, 'embed-query'), modelPaths: () => embedAssets.paths(), ortRoot }),
+      embedder: queryEmbedder,
       engine: () => { const processor = aiPipeline.processors.get('ai.embed'); return processor !== undefined && processor.stub !== true ? 'ready' : 'missing'; },
       status: () => { const s = embeddings.status(); return { vectors: s.vectors, passages: s.passages, backfillRunning: s.backfill?.state === 'running' || s.queuedJobs > 0 }; },
     })
@@ -483,6 +488,11 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   // 32-SS5 (Milestone 1032): confidence-gated organization. The real `ai.organize` processor replaces the stub (registered BEFORE the triggers bind); it only ever produces a stored proposal, and the apply service is the one door to a change.
   const organize = saveSphere && saveSphereAi && aiPipeline
     ? createHubOrganize({ ctx: saveSphere.notes.ctx, notes: saveSphere.notes, ai: saveSphereAi, pipeline: aiPipeline, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}), ...(vectorStore ? { vectors: vectorStore } : {}) })
+    : undefined;
+  // 32-SS5 (Milestone 1035): the Copilot. Retrieval is the hybrid search above (a Hub without the vector index answers from the keyword search); the model is reached ONLY through the broker (task `copilot`), and the
+  // citation check uses the same local query embedder when the embedding engine is ready. It has no tools and never reads the vault.
+  const copilot = saveSphere && saveSphereAi && hybridSearch
+    ? createHubCopilot({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, hybrid: hybridSearch, search: saveSphere.notes.search, ...(queryEmbedder ? { embedder: queryEmbedder, embeddingsReady: embeddingEngineReady } : {}) })
     : undefined;
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
@@ -551,6 +561,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(transcription ? { saveSphereTranscription: { service: transcription } } : {}),
     ...(cloudRecognition ? { saveSphereCloudRecognition: { service: cloudRecognition } } : {}),
     ...(organize ? { saveSphereOrganize: { service: organize.service } } : {}),
+    ...(copilot ? { saveSphereCopilot: { service: copilot.service } } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

@@ -43,6 +43,7 @@ export * from './savesphere-srs-routes.schema.js';
 export * from './savesphere-ai-routes.schema.js';
 export * from './savesphere-ai-processing.schema.js';
 export * from './savesphere-organize.schema.js';
+export * from './savesphere-copilot.schema.js';
 export * from './savesphere-ai-embeddings.schema.js';
 export * from './savesphere-ai-transcription.schema.js';
 export * from './savesphere-recognition-cloud.schema.js';

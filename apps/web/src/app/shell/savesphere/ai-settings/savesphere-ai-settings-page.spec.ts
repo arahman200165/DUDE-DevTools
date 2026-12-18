@@ -72,9 +72,10 @@ describe('SaveSphereAiSettingsPage', () => {
     const { el } = await setup();
     expect(byId(el, 'ai-banner')?.textContent).toContain('works with no provider. Nothing is sent anywhere by default.');
     for (const task of SAVESPHERE_AI_TASKS) expect(byId(el, `ai-task-${task}`), task).not.toBeNull();
-    expect(byId(el, 'ai-task-status-copilot')?.textContent).toBe('Coming in a later release');
+    expect(byId(el, 'ai-task-status-copilot')?.textContent).toBe('Disabled'); // a Hub service: switched on like any chat task (Milestone 1035)
     expect(byId(el, 'ai-task-status-resurface-rank')?.textContent).toBe('Coming in a later release');
-    expect(byId(el, 'ai-enable-copilot')).toBeNull();
+    expect(byId(el, 'ai-enable-copilot')).not.toBeNull();
+    expect(byId(el, 'ai-enable-resurface-rank')).toBeNull();
     expect(byId(el, 'ai-task-status-organization')?.textContent).toBe('Disabled');
     expect(byId(el, 'ai-cap-default')?.textContent).toContain('Cloud calls are impossible at 0');
   });
