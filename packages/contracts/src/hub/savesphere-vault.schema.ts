@@ -106,6 +106,27 @@ export type SaveSphereVaultRevisionParams = Static<typeof SaveSphereVaultRevisio
 export const SaveSphereVaultEmptyRequest = Type.Object({}, { additionalProperties: false });
 export type SaveSphereVaultEmptyRequest = Static<typeof SaveSphereVaultEmptyRequest>;
 
+/**
+ * The desktop vault session (32-SS5, Milestone 1043, PD-261, PD-263). The Electron main process holds a vault token (`dvt_`) and tells the Hub that the request comes from the desktop app by `client: 'desktop'` on
+ * `unlock` and `lock`; the Hub then ALSO writes `savesphere.vault-desktop-unlock` / `savesphere.vault-desktop-lock` (device id, counts and a closed reason; never a title, a field, a token or a password) next to the
+ * vault service's own `vault-unlocked` / `vault-locked` row. `client` is accepted only with a VAULT TOKEN (400 `invalid` otherwise), and only from a desktop-kind device the Hub already knows. `reason` is the closed
+ * list below (`lock` only); without it a desktop lock is audited as `manual`. A body without either field is exactly the old `{}` of every other client.
+ */
+export const SAVESPHERE_VAULT_CLIENTS = ['desktop'] as const;
+export type SaveSphereVaultClient = (typeof SAVESPHERE_VAULT_CLIENTS)[number];
+export const SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS = ['manual', 'idle', 'suspend', 'lock-screen', 'quit', 'token-expired'] as const;
+export type SaveSphereVaultDesktopLockReason = (typeof SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS)[number];
+export const SaveSphereVaultUnlockRequest = Type.Object({ client: Type.Optional(Type.Unsafe<SaveSphereVaultClient>({ type: 'string', enum: [...SAVESPHERE_VAULT_CLIENTS] })) }, { additionalProperties: false });
+export type SaveSphereVaultUnlockRequest = Static<typeof SaveSphereVaultUnlockRequest>;
+export const SaveSphereVaultLockRequest = Type.Object(
+  {
+    client: Type.Optional(Type.Unsafe<SaveSphereVaultClient>({ type: 'string', enum: [...SAVESPHERE_VAULT_CLIENTS] })),
+    reason: Type.Optional(Type.Unsafe<SaveSphereVaultDesktopLockReason>({ type: 'string', enum: [...SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS] })),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereVaultLockRequest = Static<typeof SaveSphereVaultLockRequest>;
+
 export const SaveSphereVaultStatus = Type.Object({
   state: strEnum(SAVESPHERE_VAULT_STATES),
   version: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),

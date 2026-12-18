@@ -792,6 +792,51 @@ export interface DesktopMirrorBridge {
   onIncomingReady(callback: () => void): () => void;
 }
 
+// ---- Milestone 1043: the desktop vault (PD-261, PD-264) ---------------------------------------------------------------------------------------------------
+
+/** Why the desktop vault session locked (a closed list; the renderer owns the sentence). `hub-locked`: the Hub locked it (its own idle lock). `session-ended`: the Hub refused the token. `unavailable`: the Hub could not be reached. */
+export const DESKTOP_VAULT_LOCK_REASONS = ['manual', 'idle', 'suspend', 'lock-screen', 'quit', 'token-expired', 'renderer-reset', 'unavailable', 'session-ended', 'hub-locked'] as const;
+export type DesktopVaultLockReason = (typeof DESKTOP_VAULT_LOCK_REASONS)[number];
+/** Why the vault cannot be used at all right now: no connection to the Hub (`offline`), no enrolled Hub (`not-enrolled`), a Hub this device must not use (`blocked`: revoked, incompatible, untrusted certificate, changed authority) or no running Device Agent (`agent`). */
+export const DESKTOP_VAULT_UNAVAILABLE_REASONS = ['offline', 'not-enrolled', 'blocked', 'agent'] as const;
+export type DesktopVaultUnavailableReason = (typeof DESKTOP_VAULT_UNAVAILABLE_REASONS)[number];
+export type DesktopVaultState = 'unavailable' | 'locked' | 'unlocking' | 'unlocked';
+/** What main knows about the session. Content-free: no title, count of items, token or password. The remaining times are measured on main's clock when the status was made. */
+export interface DesktopVaultStatus {
+  readonly state: DesktopVaultState;
+  readonly unavailableReason: DesktopVaultUnavailableReason | null;
+  readonly lastLock: DesktopVaultLockReason | null;
+  readonly idleTimeoutMs: number;
+  readonly idleRemainingMs: number | null;
+  readonly tokenRemainingMs: number | null;
+  /** While wrong passwords have locked unlocking for a while: how long (no call is made until then). */
+  readonly retryAfterMs: number | null;
+}
+export type DesktopVaultErrorCode =
+  | 'forbidden' | 'bad-request' | 'rate-limited' | 'too-large' | 'internal'
+  | 'wrong-password' | 'locked-out' | 'vault-locked' | 'no-vault' | 'recovery-required' | 'step-up-required' | 'session-ended' | 'not-found' | 'invalid' | 'limit-exceeded' | 'conflict' | 'unavailable' | 'failed';
+export type DesktopVaultItemType = 'secure-note' | 'credential' | 'id-record';
+export interface DesktopVaultItemSummary { readonly id: string; readonly type: DesktopVaultItemType; readonly title: string; readonly revision: number; readonly createdAt: string; readonly updatedAt: string; readonly trashedAt: string | null }
+export interface DesktopVaultItem extends DesktopVaultItemSummary { readonly fields: Readonly<Record<string, string>> }
+/**
+ * The desktop vault (32-SS5, Milestone 1043, PD-261, PD-264). Electron main holds the session (the password is given to `unlock` once and never kept; the vault token and every decrypted value stay in main's memory);
+ * the vault is online-only through the Hub (offline or unenrolled answers `unavailable` and makes no call) and caches nothing on disk. Every method answers `{ ok, result | error: { code, message, retryAfterMs? } }` with a
+ * fixed sentence per code. Channels `dude:savesphereVault:*`; `onStateChanged` is pushed (content-free) on every state change.
+ */
+export interface DesktopVaultBridge {
+  status(): Promise<DesktopHubResult<DesktopVaultStatus>>;
+  unlock(params: { readonly password: string }): Promise<DesktopHubResult<DesktopVaultStatus>>;
+  lock(): Promise<DesktopHubResult<DesktopVaultStatus>>;
+  list(params: { readonly trashed?: boolean }): Promise<DesktopHubResult<{ readonly items: readonly DesktopVaultItemSummary[] }>>;
+  get(params: { readonly id: string }): Promise<DesktopHubResult<DesktopVaultItem>>;
+  create(params: { readonly type: DesktopVaultItemType; readonly title: string; readonly fields?: Readonly<Record<string, string>> }): Promise<DesktopHubResult<DesktopVaultItem>>;
+  update(params: { readonly id: string; readonly title?: string; readonly fields?: Readonly<Record<string, string>>; readonly basedOnRevision?: number }): Promise<DesktopHubResult<{ readonly item: DesktopVaultItem; readonly superseded: boolean }>>;
+  trash(params: { readonly id: string }): Promise<DesktopHubResult<DesktopVaultItemSummary>>;
+  restore(params: { readonly id: string }): Promise<DesktopHubResult<DesktopVaultItemSummary>>;
+  copy(params: { readonly id: string; readonly field: string }): Promise<DesktopHubResult<{ readonly value: string }>>;
+  onStateChanged(callback: (status: DesktopVaultStatus) => void): () => void;
+}
+
 // ---- Milestone 921: the external-editor round-trip (PD-196) -----------------------------------------------------------------------------------------------
 
 /** The most sessions at once, and the largest copy (in UTF-8 bytes) main writes or reads back (PD-204). */
@@ -870,6 +915,8 @@ export interface PlatformBridge {
   readonly savesphereMirror?: DesktopMirrorBridge;
   /** Absent on builds that predate the external-editor round-trip (32-SS3, Milestone 921). */
   readonly savesphereEditor?: DesktopEditorBridge;
+  /** Absent on builds that predate the desktop vault (32-SS5, Milestone 1043). */
+  readonly savesphereVault?: DesktopVaultBridge;
   /** Absent on builds that predate desktop folder import (32-SS3, Milestone 913). */
   readonly saveSphereImport?: DesktopSaveSphereImportBridge;
   /** Absent on builds that predate desktop capture (32-SS3, Milestone 901). */

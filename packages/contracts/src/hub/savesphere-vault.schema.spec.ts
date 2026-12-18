@@ -6,7 +6,7 @@ import { SAVESPHERE_ERROR_REASONS } from './savesphere-notes.schema.js';
 import {
   HUB_SAVESPHERE_VAULT_PATHS, SAVESPHERE_VAULT_DESTROY_ACTION, SAVESPHERE_VAULT_DESTROY_CONSEQUENCE_CLASS, SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_ITEM_TYPES, SAVESPHERE_VAULT_TOKEN_TTL_SECONDS,
   SaveSphereVaultCopyRequest, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyRequest, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest,
-  SaveSphereVaultSearchRequest, SaveSphereVaultStatus, SaveSphereVaultTokenRequest, SaveSphereVaultTokenResponse, SaveSphereVaultUnlockRecoveryRequest, saveSphereVaultItemCopyPath,
+  SaveSphereVaultLockRequest, SaveSphereVaultUnlockRequest, SaveSphereVaultSearchRequest, SaveSphereVaultStatus, SaveSphereVaultTokenRequest, SaveSphereVaultTokenResponse, SaveSphereVaultUnlockRecoveryRequest, saveSphereVaultItemCopyPath,
   saveSphereVaultItemPath, saveSphereVaultRevisionPath,
 } from './savesphere-vault.schema.js';
 
@@ -76,5 +76,16 @@ describe('SaveSphere vault contract', () => {
   it('adds the vault failure reasons and the token audit events', () => {
     for (const reason of ['no-vault', 'vault-exists', 'vault-locked', 'recovery-required', 'step-up-required', 'invalid-recovery-key', 'confirmation-required', 'stale-plan']) expect(SAVESPHERE_ERROR_REASONS).toContain(reason);
     for (const event of ['savesphere.vault-token-minted', 'savesphere.vault-token-denied']) expect(HUB_AUDIT_EVENTS).toContain(event);
+  });
+
+  it('the desktop session fields are a closed, optional pair on unlock and lock', () => {
+    expect(Value.Check(SaveSphereVaultUnlockRequest, {})).toBe(true);
+    expect(Value.Check(SaveSphereVaultUnlockRequest, { client: 'desktop' })).toBe(true);
+    expect(Value.Check(SaveSphereVaultUnlockRequest, { client: 'phone' })).toBe(false);
+    expect(Value.Check(SaveSphereVaultUnlockRequest, { client: 'desktop', reason: 'idle' })).toBe(false);
+    expect(Value.Check(SaveSphereVaultLockRequest, {})).toBe(true);
+    for (const reason of ['manual', 'idle', 'suspend', 'lock-screen', 'quit', 'token-expired']) expect(Value.Check(SaveSphereVaultLockRequest, { client: 'desktop', reason })).toBe(true);
+    expect(Value.Check(SaveSphereVaultLockRequest, { client: 'desktop', reason: 'because' })).toBe(false);
+    expect(Value.Check(SaveSphereVaultLockRequest, { extra: 1 })).toBe(false);
   });
 });

@@ -7,7 +7,7 @@ import { settingsUnsavedChangesGuard } from '../../shell/settings/settings-unsav
 import { hubSessionGuard } from '../hub/hub-guards';
 import { categoryPageGuard, landingRedirectGuard, publicPageGuard } from './landing-redirect.guard';
 import { hubRoutes } from './hub.routes';
-import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
+import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereDesktopVaultMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
 
 // The Pipelines, Smart Paste, Workspace, History, Quick Run, Projects, Settings, Browse Tools, Insights and
 // SaveSphere routes below are the deliberate exceptions to "never edit this file to wire up a feature"
@@ -160,6 +160,12 @@ export const routes: Routes = [
         path: 'savesphere/vault',
         canMatch: [saveSphereAvailableMatch, saveSphereVaultMatch],
         loadComponent: withLoadFallback('SaveSphereVaultPage', () => import('../../shell/savesphere/vault/savesphere-vault-page/savesphere-vault-page').then((m) => m.SaveSphereVaultPage)),
+      },
+      // The desktop vault (32-SS5, Milestone 1043, PD-261): the same URL, a small lazy page over the main-process session. Only a desktop with the vault bridge matches; Hub web matched the route above.
+      {
+        path: 'savesphere/vault',
+        canMatch: [saveSphereDesktopVaultMatch],
+        loadComponent: withLoadFallback('DesktopVaultPage', () => import('../../shell/savesphere/desktop-vault/desktop-vault-page').then((m) => m.DesktopVaultPage)),
       },
       // The PDF viewer (Milestone 977, PD-225): a lazy page under the item. Four segments, so it never competes with `savesphere/:itemId`.
       {

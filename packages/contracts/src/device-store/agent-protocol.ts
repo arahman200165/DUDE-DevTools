@@ -11,6 +11,8 @@ import type { WatchCaptureAgentMethodMap } from './watch-capture-agent.js';
 import { MIRROR_AGENT_METHODS } from './mirror-agent.js';
 import { NOTIFY_AGENT_METHODS, parseToastRequest } from './savesphere-notify-agent.js';
 import type { NotifyAgentMethodMap, SaveSphereToastRequest } from './savesphere-notify-agent.js';
+import { VAULT_AGENT_METHODS } from './savesphere-vault-agent.js';
+import type { VaultAgentMethodMap } from './savesphere-vault-agent.js';
 import type { MirrorAgentMethodMap } from './mirror-agent.js';
 import type { EntityCommit, EntityCommitResult, KvMutation, ResetKind, StoreHealth, DeviceStoreBoot } from './device-store.model.js';
 
@@ -317,7 +319,7 @@ export interface AgentStandbyStatus {
  * Closed method table of the Device Agent RPC (main to agent). Main validates every request against
  * `AGENT_METHODS`; anything else is rejected before it reaches the agent.
  */
-export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMethodMap, WatchCaptureAgentMethodMap, MirrorAgentMethodMap, NotifyAgentMethodMap {
+export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMethodMap, WatchCaptureAgentMethodMap, MirrorAgentMethodMap, NotifyAgentMethodMap, VaultAgentMethodMap {
   /** The store is opened from the startup config; this reports its health. */
   'store.open': { params: Record<string, never>; result: StoreHealth };
   'store.health': { params: Record<string, never>; result: StoreHealth };
@@ -580,6 +582,7 @@ export const AGENT_METHODS = [
   ...WATCH_CAPTURE_AGENT_METHODS,
   ...MIRROR_AGENT_METHODS,
   ...NOTIFY_AGENT_METHODS,
+  ...VAULT_AGENT_METHODS,
   'legacy.import', 'store.cleanExit', 'store.checkpoint', 'store.shutdown', 'store.quarantine',
 ] as const satisfies readonly AgentMethod[];
 

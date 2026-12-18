@@ -54,6 +54,7 @@ import { registerEditorHandlers } from './savesphere-editor/editor-bridge';
 import { destroyQuickCapture, prewarmQuickCapture, registerQuickCaptureHandlers, registerQuickCaptureHotkey, summonQuickCapture, unregisterQuickCaptureHotkey } from './quick-capture/quick-capture';
 import { installHubNotificationToasts } from './hub-notification-toasts';
 import { installSaveSphereNotifyToasts } from './savesphere-notify-toasts';
+import { registerSaveSphereVaultHandlers } from './savesphere-vault-ipc';
 import { registerSyncHandlers } from './device-store/sync-bridge';
 import { registerPresenceHandlers } from './device-store/presence-bridge';
 import { registerCollabHubHandlers } from './collab-hub-bridge';
@@ -85,6 +86,9 @@ async function resolveWindowUrl(): Promise<string> {
   installAppProtocol(browserDistRoot);
   return APP_BASE_URL;
 }
+
+/** The renderer's base URL once the window has one (the vault IPC checks the sender frame against it). */
+let rendererBaseUrl: string | null = null;
 
 async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   markPerf('createWindow-start');
@@ -165,6 +169,8 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   registerMirrorHandlers(window);
   // External-editor round-trip (32-SS3, Milestone 921, PD-196): a Markdown copy in a DUDE-DevTools-owned temp folder, opened in the default app; each save comes back through the mirror's merge.
   registerEditorHandlers(window);
+  // The desktop vault (32-SS5, Milestone 1043, PD-261): main holds the session (password, token, decrypted values); the renderer asks per request over a sender-, rate-, size- and grammar-checked allowlist.
+  registerSaveSphereVaultHandlers(window, () => rendererBaseUrl);
   registerCollabHubHandlers(window);
   registerStoreResetHandlers(window, defaultStoreResetDeps(() => app.getPath('userData'), async () => {
     await startDeviceStore();
@@ -183,6 +189,7 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
 
   markPerf('window-constructed');
   const baseUrl = await baseUrlPromise;
+  rendererBaseUrl = baseUrl;
   closeSampleWindows = registerSampleWindows(window, baseUrl);
   markPerf('app-protocol-ready');
   window.webContents.on('will-navigate', (event, target) => {

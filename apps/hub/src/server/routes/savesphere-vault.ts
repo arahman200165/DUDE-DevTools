@@ -5,15 +5,16 @@ import {
   HUB_SAVESPHERE_VAULT_PATHS, SAVESPHERE_VAULT_BODY_LIMIT, SAVESPHERE_VAULT_DESTROY_ACTION, SAVESPHERE_VAULT_DESTROY_CONSEQUENCE_CLASS, SAVESPHERE_VAULT_TOKEN_SCOPE,
   SaveSphereErrorEnvelope, SaveSphereVaultCopyRequest, SaveSphereVaultCopyResponse, SaveSphereVaultCreateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyRequest,
   SaveSphereVaultDestroyResponse, SaveSphereVaultEmptyRequest, SaveSphereVaultIdParams, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemSummary,
-  SaveSphereVaultItemUpdateRequest, SaveSphereVaultListQuery, SaveSphereVaultListResponse, SaveSphereVaultLockResponse, SaveSphereVaultRevisionParams,
+  SaveSphereVaultItemUpdateRequest, SaveSphereVaultListQuery, SaveSphereVaultListResponse, SaveSphereVaultLockRequest, SaveSphereVaultLockResponse, SaveSphereVaultRevisionParams,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultRotateResponse, SaveSphereVaultSearchRequest, SaveSphereVaultStatus, SaveSphereVaultTokenRequest, SaveSphereVaultTokenResponse,
-  SaveSphereVaultUnlockRecoveryRequest, SaveSphereVaultUpdateResponse, VAULT_TOKEN_PREFIX,
+  SaveSphereVaultUnlockRecoveryRequest, SaveSphereVaultUnlockRequest, SaveSphereVaultUpdateResponse, VAULT_TOKEN_PREFIX,
 } from '@dude-devtools/contracts/hub';
 import type { HubErrorCode, SaveSphereErrorReason } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
 import { checkOwnerPassword } from '../../auth/owner-password-check.js';
 import { STEP_UP_WINDOW_MS, isSteppedUp } from '../../auth/sessions.js';
 import { mintVaultToken, resolveVaultToken } from '../../auth/vault-tokens.js';
+import { getDevice } from '../../devices/registry.js';
 import type { SaveSphereActor } from '../../savesphere/context.js';
 import type { VaultService } from '../../savesphere/vault/vault-service.js';
 import { VaultError } from '../../savesphere/vault/vault-types.js';
@@ -69,6 +70,8 @@ export const VAULT_FAILURES: Record<VaultErrorCode, { status: number; code: HubE
   'confirmation-required': { status: 403, code: 'forbidden', reason: 'confirmation-required' },
   'stale-plan': { status: 409, code: 'conflict', reason: 'stale-plan' },
 };
+
+const DESKTOP_PLATFORMS: readonly string[] = ['windows', 'macos', 'linux'];
 
 /** A locked-out `POST /vault/token` is audited at most once per device per this long (the throttle still counts every attempt). */
 export const VAULT_TOKEN_DENIED_AUDIT_MIN_MS = 60_000;
@@ -140,6 +143,21 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
     return undefined;
   }, (request) => (request.vaultTokenId === undefined ? undefined : `vault:${request.vaultTokenId}`));
 
+  /**
+   * `client: 'desktop'` (Milestone 1043, PD-263): only a VAULT TOKEN whose device is a desktop PLATFORM (`windows`, `macos`, `linux`) may say it; an Android phone, a browser or an owner session may not (400 `invalid`).
+   * Returns the device id to audit, or `undefined` after answering 400.
+   */
+  const desktopClaim = (request: FastifyRequest, reply: FastifyReply): string | undefined => {
+    const access = request.vaultAccess as VaultAccess;
+    const actor = access.caller.actor;
+    const platform = access.kind === 'vault-token' && actor.kind === 'device' ? getDevice(db, actor.id)?.platform : undefined;
+    if (actor.kind !== 'device' || platform === undefined || !DESKTOP_PLATFORMS.includes(platform)) {
+      sendError(reply, 400, 'bad-request', 'Only the desktop app can say it is the desktop app.', 'invalid');
+      return undefined;
+    }
+    return actor.id;
+  };
+
   const anyCaller = requireVaultAccess(true);
   const ownerOnly = requireVaultAccess(false);
 
@@ -184,8 +202,20 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
 
     typed.post(
       HUB_SAVESPHERE_VAULT_PATHS.unlock,
-      { preHandler: anyCaller, schema: { body: SaveSphereVaultEmptyRequest, response: { 200: SaveSphereVaultStatus, ...ERRORS } } },
-      async (request, reply) => run(reply, (vault) => reply.code(200).send(vault.unlock(callerOf(request)))),
+      { preHandler: anyCaller, schema: { body: SaveSphereVaultUnlockRequest, response: { 200: SaveSphereVaultStatus, ...ERRORS } } },
+      async (request, reply) => {
+        const desktopId = request.body.client === 'desktop' ? desktopClaim(request, reply) : undefined;
+        if (request.body.client === 'desktop' && desktopId === undefined) return reply;
+        return run(reply, (vault) => {
+          const status = vault.unlock(callerOf(request));
+          // Written only after the service opened (or already had open) the vault: ids, a count and nothing else.
+          if (desktopId !== undefined) {
+            const at = now();
+            audit(db, { event: 'savesphere.vault-desktop-unlock', outcome: 'success', actorKind: 'device', actorId: desktopId, ip: ipOf(request), detail: { deviceId: desktopId, items: status.items }, now: at });
+          }
+          return reply.code(200).send(status);
+        });
+      },
     );
 
     typed.post(
@@ -214,11 +244,20 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
 
     typed.post(
       HUB_SAVESPHERE_VAULT_PATHS.lock,
-      { preHandler: anyCaller, schema: { body: SaveSphereVaultEmptyRequest, response: { 200: SaveSphereVaultLockResponse, ...ERRORS } } },
-      async (request, reply) => run(reply, (vault) => {
-        const wasUnlocked = vault.lock(actorOf(request));
-        return reply.code(200).send({ wasUnlocked, status: vault.status() });
-      }),
+      { preHandler: anyCaller, schema: { body: SaveSphereVaultLockRequest, response: { 200: SaveSphereVaultLockResponse, ...ERRORS } } },
+      async (request, reply) => {
+        const { client, reason } = request.body;
+        if (reason !== undefined && client !== 'desktop') return sendError(reply, 400, 'bad-request', 'A lock reason is only for the desktop app.', 'invalid');
+        const desktopId = client === 'desktop' ? desktopClaim(request, reply) : undefined;
+        if (client === 'desktop' && desktopId === undefined) return reply;
+        return run(reply, (vault) => {
+          const wasUnlocked = vault.lock(actorOf(request));
+          if (desktopId !== undefined) {
+            audit(db, { event: 'savesphere.vault-desktop-lock', outcome: 'success', actorKind: 'device', actorId: desktopId, ip: ipOf(request), detail: { deviceId: desktopId, wasUnlocked, reason: reason ?? 'manual' }, now: now() });
+          }
+          return reply.code(200).send({ wasUnlocked, status: vault.status() });
+        });
+      },
     );
 
     // ---- items ---------------------------------------------------------------------------------------------------------------------------------------

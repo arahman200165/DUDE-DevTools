@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { PlatformBridge, FileWatchEvent, DesktopOpenItem } from "@dude-devtools/contracts/shared/models/platform-bridge.model";
 import type { CaptureStatus } from "@dude-devtools/contracts";
 import { saveSphereRendererBridge } from './device-store/savesphere-renderer-bridge';
+import { saveSphereVaultRendererBridge } from './savesphere-vault-renderer-bridge';
 
 // A static flag baked in at preload time from `additionalArguments` (`main.ts`'s `createWindow`),
 // the same way `platform.isDesktop` below is a plain literal rather than an IPC round-trip.
@@ -294,6 +295,7 @@ const bridge: PlatformBridge = {
       return () => ipcRenderer.removeListener('dude:savesphereMirror:statusChanged', listener);
     },
   },
+  savesphereVault: saveSphereVaultRendererBridge(),
   savesphereEditor: {
     open: (payload) => ipcRenderer.invoke('dude:savesphereEditor:open', payload),
     stop: (params) => ipcRenderer.invoke('dude:savesphereEditor:stop', params),

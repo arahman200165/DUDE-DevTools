@@ -1,4 +1,4 @@
-import { CAPTURE_AGENT_METHODS, MIRROR_AGENT_METHODS, NOTIFY_METHODS, SAVESPHERE_AGENT_METHODS, WATCH_CAPTURE_AGENT_METHODS, isAgentMethod } from '@dude-devtools/contracts';
+import { CAPTURE_AGENT_METHODS, MIRROR_AGENT_METHODS, NOTIFY_METHODS, VAULT_FAILURE_MESSAGES, vaultRpcCode, SAVESPHERE_AGENT_METHODS, WATCH_CAPTURE_AGENT_METHODS, isAgentMethod } from '@dude-devtools/contracts';
 import { COLLAB_DOCUMENT_TITLE_MAX, COLLAB_ROOM_NAME_MAX, HUB_NOTIFICATION_MARK_MAX, HubTrustChange, isCollabHistoryDocKey, MarkNotificationsReadRequest, PresenceActivity, SYNC_WIRE_CATEGORY_IDS } from '@dude-devtools/contracts/hub';
 import { Value } from 'typebox/value';
 import type { SyncCategory } from '@dude-devtools/contracts/hub';
@@ -27,6 +27,7 @@ import { workingEnvironmentId } from '../store/environment.js';
 import { applyReset, previewReset, resetDigestMatches } from '../store/reset.js';
 import { DEFAULT_HISTORY_RETENTION } from '../store/repos/retention.js';
 import { quarantineStore } from '../store/open-store.js';
+import { VaultProxyError, createVaultProxy } from '../savesphere/vault/vault-proxy.js';
 import { HUB_TRANSFERRED_CODE, HubApiError, HubProtocolError, isHubTransferredError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
 import { HubManagerError } from '../hub/errors.js';
@@ -268,6 +269,22 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
   const owner = <T>(fn: (api: HubClient, ownerToken: string) => Promise<T>): Promise<T> => hubGuard(() => hubRuntime().manager.owner.withOwner(fn));
   const device = <T>(fn: (api: HubClient, deviceToken: string) => Promise<T>): Promise<T> =>
     hubGuard(() => hubRuntime().manager.deviceCall(fn, { authRetryOn403: false }));
+
+  /**
+   * The desktop vault transport (Milestone 1043, PD-261): main-only, stateless. Built per call over the live manager so nothing outlives the call; a refusal is the closed `vault-*` code with its fixed sentence
+   * (`VaultProxyError`), never a Hub message, a token or a value.
+   */
+  const vault = async <T>(work: (proxy: ReturnType<typeof createVaultProxy>) => Promise<T>): Promise<T> => {
+    try {
+      const manager = hubRuntime().manager;
+      return await work(createVaultProxy({ deviceCall: (fn, o) => manager.deviceCall(fn, o), call: (fn) => manager.call(fn) }));
+    } catch (error) {
+      if (error instanceof VaultProxyError) throw new RpcError(vaultRpcCode(error.code), error.message);
+      // Anything else (no Hub runtime, a connection refusal) is a fixed sentence too.
+      if (error instanceof RpcError || error instanceof HubManagerError) throw new RpcError(vaultRpcCode('unavailable'), VAULT_FAILURE_MESSAGES.unavailable);
+      throw new RpcError(vaultRpcCode('failed'), VAULT_FAILURE_MESSAGES.failed);
+    }
+  };
 
   /** The Hub clear a `deleteFromHub` preview prepared; kept here (not by the caller) so apply needs no confirmation id and cannot swap it. */
   let pendingHubClear: { digest: string; confirmationId: string } | null = null;
@@ -633,6 +650,9 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     // Watched-folder capture (Milestone 910): main-only; the journal and the staged copy live here, the watching and the reading stay in desktop main.
     ...(Object.fromEntries(WATCH_CAPTURE_AGENT_METHODS.map((method) => [method, (p: unknown) => watchCall(method, p)])) as unknown as Pick<Handlers, WatchCaptureAgentMethod>),
     // Markdown mirror journal (Milestone 919): main-only; the folder, the engine and every file write stay in desktop main, only the durable journal lives here.
+    // The desktop vault (32-SS5, Milestone 1043): the Agent only carries main's calls; the session, the token and every value stay in main.
+    'vault.mint': (p) => vault((proxy) => proxy.mint(p)),
+    'vault.call': (p) => vault((proxy) => proxy.call(p)),
     // Desktop toasts (32-SS5, Milestone 1040): main-only; what main did with a toast, or that the machine resumed. Re-parsed here with the same grammar main applied.
     'notify.report': (p) => {
       const parsed = NOTIFY_METHODS['notify.report'].parse(p);

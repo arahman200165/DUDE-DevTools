@@ -1,5 +1,6 @@
 import { inject } from '@angular/core';
 import type { CanMatchFn } from '@angular/router';
+import { PLATFORM_BRIDGE } from '../platform/platform-bridge.adapter';
 import { SAVESPHERE } from './savesphere.token';
 
 /**
@@ -45,3 +46,9 @@ export const saveSphereVaultMatch: CanMatchFn = async () => {
   if (port.ready !== undefined) await port.ready;
   return port.available && port.capabilities.vault;
 };
+
+/**
+ * Matches only on a desktop whose preload carries the vault bridge (32-SS5, Milestone 1043, PD-261): `/savesphere/vault` then loads the small desktop vault page, which needs no replica (the vault is online-only through
+ * the Hub, never in the replica). Declared AFTER the Hub web route of the same path, so Hub web keeps its full page and every other host has no vault route.
+ */
+export const saveSphereDesktopVaultMatch: CanMatchFn = () => inject(PLATFORM_BRIDGE).get()?.savesphereVault !== undefined;

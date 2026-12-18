@@ -53,7 +53,7 @@ import {
   HUB_SAVESPHERE_IMPORTS_PATHS, HUB_SAVESPHERE_IMPORTS_GRAPH_PATH, saveSphereImportRunFetchPath, SaveSphereImportGraphStartRequest, SaveSphereImportGraphFetchRequest, saveSphereImportRunPath, saveSphereImportRunPreviewPath, saveSphereImportRunCommitPath, saveSphereImportRunCancelPath, saveSphereImportRunReportPath,
   SaveSphereImportSourcesResponse, SaveSphereImportRun, SaveSphereImportRunsResponse, SaveSphereImportRunPreview, SaveSphereImportReport,
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
-  SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
+  type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse,
   HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
   BootstrapResponse, TlsCertificatesResponse, AuditListResponse, SecurityAlertsResponse, PresenceResponse, HUB_PRESENCE_PATH, HubJobsResponse, HUB_JOBS_PATH, HubQueueStatusResponse, HUB_QUEUE_PATH, HubProvisioningResponse, HUB_PROVISIONING_PATH, HubTunnelStatusResponse, HUB_TUNNEL_PATH, HubNotificationsResponse, HUB_NOTIFICATIONS_PATH, CollabRoom, CollabRoomsResponse, HUB_COLLAB_ROOMS_PATH, KeepCollabRoomResponse, CollabDocumentsResponse, HUB_COLLAB_DOCUMENTS_PATH, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, HUB_COLLAB_HISTORY_PATH, HubDiagnosticsReport, ReachabilityEchoResponse, BackupStatusResponse,
@@ -876,11 +876,12 @@ export interface HubClient {
   /** Makes the vault (owner, step-up). The recovery key in the answer is shown once; the vault is left unlocked. */
   saveSphereVaultCreate(auth: Bearer): Promise<SaveSphereVaultCreateResponse>;
   /** Opens the vault with the machine-bound key (needs step-up; token ok within its first five minutes). */
-  saveSphereVaultUnlock(auth: Bearer): Promise<SaveSphereVaultStatus>;
+  /** Opens the vault (step-up). `client: 'desktop'` (vault token only) also writes the Hub audit event `savesphere.vault-desktop-unlock`. */
+  saveSphereVaultUnlock(auth: Bearer, options?: { client?: SaveSphereVaultClient }): Promise<SaveSphereVaultStatus>;
   /** Opens the vault with the printable recovery key and re-wraps it under this machine (owner, step-up). A wrong key is 403 and counts toward a lockout. */
   saveSphereVaultUnlockWithRecovery(auth: Bearer, recoveryKey: string): Promise<SaveSphereVaultStatus>;
   /** Locks the vault now (token ok). */
-  saveSphereVaultLock(auth: Bearer): Promise<SaveSphereVaultLockResponse>;
+  saveSphereVaultLock(auth: Bearer, options?: { client?: SaveSphereVaultClient; reason?: SaveSphereVaultDesktopLockReason }): Promise<SaveSphereVaultLockResponse>;
   /** DEVICE token plus the owner password: mints the Android vault token. A wrong password is 403 (and counts toward the owner lockout), a lockout 423. */
   saveSphereVaultMintToken(auth: Bearer, password: string, options?: { ttlSeconds?: number }): Promise<SaveSphereVaultTokenResponse>;
   /** (token ok) */
@@ -1416,9 +1417,9 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
 
     saveSphereVaultStatus: (auth) => call(SaveSphereVaultStatus, { method: 'GET', path: HUB_SAVESPHERE_VAULT_PATHS.status }, auth),
     saveSphereVaultCreate: (auth) => call(SaveSphereVaultCreateResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.create, body: {} }, auth),
-    saveSphereVaultUnlock: (auth) => call(SaveSphereVaultStatus, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.unlock, body: {} }, auth),
+    saveSphereVaultUnlock: (auth, options) => call(SaveSphereVaultStatus, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.unlock, body: options?.client === undefined ? {} : { client: options.client } }, auth),
     saveSphereVaultUnlockWithRecovery: (auth, recoveryKey) => call(SaveSphereVaultStatus, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.unlockRecovery, body: { recoveryKey } }, auth),
-    saveSphereVaultLock: (auth) => call(SaveSphereVaultLockResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.lock, body: {} }, auth),
+    saveSphereVaultLock: (auth, options) => call(SaveSphereVaultLockResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.lock, body: { ...(options?.client === undefined ? {} : { client: options.client }), ...(options?.reason === undefined ? {} : { reason: options.reason }) } }, auth),
     saveSphereVaultMintToken: (auth, password, options) => call(SaveSphereVaultTokenResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.token, body: { password, ...(options?.ttlSeconds === undefined ? {} : { ttlSeconds: options.ttlSeconds }) } }, auth),
     saveSphereVaultCreateItem: (auth, body) => call(SaveSphereVaultItem, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.items, body }, auth),
     saveSphereVaultListItems: (auth, options) => call(SaveSphereVaultListResponse, { method: 'GET', path: `${HUB_SAVESPHERE_VAULT_PATHS.items}${queryOf({ trashed: options?.trashed })}` }, auth),

@@ -51,6 +51,11 @@ export type { SaveSphereToastKind, SaveSphereToastRequest, SaveSphereNotifyStatu
 export {
   NOTIFY_TOAST_TITLE, NOTIFY_TOAST_KINDS, NOTIFY_TOAST_TEXT_RE, NOTIFY_TOAST_LINK_RE, NOTIFY_TOAST_COUNT_MAX, NOTIFY_METHODS, NOTIFY_AGENT_METHODS, isNotifyAgentMethod, parseToastRequest,
 } from "./device-store/savesphere-notify-agent.js";
+export type { VaultAgentOp, VaultOpParams, VaultOpResults, VaultFailureCode, VaultAgentMethodMap, VaultAgentMethod, VaultParsed } from "./device-store/savesphere-vault-agent.js";
+export {
+  VAULT_AGENT_OPS, VAULT_AGENT_TOKEN_RE, VAULT_PASSWORD_MAX, VAULT_ITEM_ID_RE, VAULT_TITLE_MAX, VAULT_FIELD_MAX_CHARS, VAULT_ITEM_MAX_CHARS, VAULT_FAILURE_CODES, VAULT_FAILURE_MESSAGES, VAULT_OP_PARSERS, VAULT_METHODS, VAULT_AGENT_METHODS,
+  isVaultFailureCode, vaultRpcCode, vaultFailureOfRpcCode, isVaultAgentMethod,
+} from "./device-store/savesphere-vault-agent.js";
 export {
   MIRROR_METHODS, MIRROR_AGENT_METHODS, MIRROR_JOURNAL_STATES, MIRROR_JOURNAL_REASONS, MIRROR_JOURNAL_BATCH_MAX, MIRROR_JOURNAL_PAGE_MAX, MIRROR_REL_PATH_MAX, MIRROR_FRONT_MATTER_STORE_MAX, MIRROR_BASE_BODY_MAX_CHARS, MIRROR_ATTENTION_LIMIT_MAX,
   isMirrorGrantId, isMirrorItemId, isMirrorRelPath, isMirrorAgentMethod,
