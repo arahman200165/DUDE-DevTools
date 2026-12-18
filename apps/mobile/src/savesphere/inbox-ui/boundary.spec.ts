@@ -41,11 +41,11 @@ describe('the inbox screen', () => {
     expect(importers.map(file => file.replace(/\\/g, '/'))).toEqual(['savesphere/inbox.tsx']);
   });
 
-  it('labels every control: no Button without a title, a labelled field for every input, and the suggestions slot says it is not built', () => {
+  it('labels every control: no Button without a title, a labelled field for every input, and the suggestions slot is the Hub-only note', () => {
     const screen = read(SCREEN);
     expect(screen).not.toMatch(/<Button(?![^>]*\btitle=)/);
     expect(screen).not.toMatch(/<Field(?![^>]*\blabel=)/);
-    expect(screen).toContain('SUGGESTIONS_SLOT');
+    expect(screen).toContain('suggestionsSlotView');
     expect(screen).toContain('RefreshControl');
   });
 
@@ -53,3 +53,14 @@ describe('the inbox screen', () => {
     expect(ALL.filter(file => /purge/i.test(read(file).replace(/never purges?|nothing here purges|a purge is the Hub|no purge|Nothing is ever purged/gi, '')))).toEqual([]);
   });
 });
+
+describe('the suggestions slot (Milestone 1042)', () => {
+  const code = (file: string): string => read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
+  it('opens a URL only through the Ask handOff (one openURL, behind handOff), and reaches no Hub client, replica proposals or vault', () => {
+    expect(ALL.filter(file => /Linking\.openURL|openURL\(/.test(code(file)))).toEqual([SCREEN]);
+    expect(code(SCREEN).match(/openURL/g)).toHaveLength(1);
+    expect(code(SCREEN)).toMatch(/handOff\(slot\.plan, url, target => Linking\.openURL\(target\)\)/);
+    expect(ALL.filter(file => /api-client|HubClient|saveSphereAiProposals|saveSphereItemProposal|proposal/i.test(code(file)))).toEqual([]);
+  });
+});
+

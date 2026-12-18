@@ -223,6 +223,15 @@ export function snoozeUntil(choice: SnoozeChoice['id'], now: Date): string {
 
 // ---- Counts ------------------------------------------------------------------------------------------------------------------------------------------
 
+/**
+ * The suggestions slot of the desktop's own inbox (32-SS5, Milestone 1042, PD-257). AI proposals are Hub-only (they are never in the change feed, so never in this replica) and the Hub's proposal routes are owner-only; this
+ * app holds an owner session only in memory after a password sign-in and has no bridge for them, so the slot says where suggestions are made and nothing is read, counted or called here.
+ */
+export const DESKTOP_SUGGESTIONS_SLOT = {
+  title: 'Suggestions',
+  text: 'AI suggestions for notebooks, tags and links are made on your Hub and stay there, so they are not shown on this computer. Open the Hub\'s web inbox in a browser to review them. Filing, tagging, snoozing, archiving and trashing here work as usual and sync to the Hub.',
+} as const;
+
 export const EMPTY_INBOX_COUNT: SaveSphereInboxCount = { total: 0, needsReview: 0, duplicates: 0, snoozed: 0, nextWakeAt: null };
 
 /** The number on a tab or the navigation badge: `99+` past 99 so the badge stays a fixed width. */

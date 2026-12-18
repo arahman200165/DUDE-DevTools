@@ -2,7 +2,7 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { Router, RouterLink } from '@angular/router';
 import type { SaveSphereInboxEntry, SaveSphereInboxTab } from '@dude-devtools/contracts/hub';
 import {
-  CHANNEL_LABELS, INBOX_TABS, SNOOZE_CHOICES, badgeLabel, badgeText, moveActive, parseTagList, snoozeUntil,
+  CHANNEL_LABELS, DESKTOP_SUGGESTIONS_SLOT, INBOX_TABS, SNOOZE_CHOICES, badgeLabel, badgeText, moveActive, parseTagList, snoozeUntil,
   type InboxChannelFilter, type InboxTypeFilter, type SnoozeChoice,
 } from '../../../core/savesphere/savesphere-inbox';
 import { SaveSphereInboxStore } from '../../../core/savesphere/savesphere-inbox.store';
@@ -24,7 +24,7 @@ import { SaveSphereBulkPropertyPanel } from '../properties/savesphere-bulk-prope
  * archive, trash, Done, snooze) and keyboard operation (j and k or the arrows move between rows, Enter opens, x selects, e marks done). Reads and writes only through `SaveSphereInboxStore` and
  * `SaveSphereStore` (collections for "File into"). The result of a bulk action is said once in a polite live region. Hub-live on Hub web: an unreachable Hub is an error state with Retry. On a desktop (Milestone 1022,
  * PD-261, `store.local`) it is the replica's own inbox, offline-first: no capture box, drop zone, waiting-to-upload list, source filter or move-to-type; it adds "To task", a per-row snooze, the keys s, t, f and l, and a
- * visible empty slot for suggestions that arrive with the AI features (Milestones 1032 and 1042; nothing is computed here).
+ * suggestions slot that says AI suggestions are made on the Hub and are not copied here (Milestone 1042: proposals are Hub-only and owner-only; nothing is read, counted or called here).
  */
 @Component({
   selector: 'app-savesphere-inbox',
@@ -42,6 +42,7 @@ export class SaveSphereInbox {
   protected readonly snoozeChoices = SNOOZE_CHOICES;
   protected readonly badgeText = badgeText;
   protected readonly badgeLabel = badgeLabel;
+  protected readonly suggestionsSlot = DESKTOP_SUGGESTIONS_SLOT;
 
   /** The row that owns the roving tab stop (an index into the shown rows). */
   private readonly cursor = signal(0);

@@ -4,6 +4,7 @@ import { checkSnoozeUntil } from '@dude-devtools/savesphere/inbox-replica-ops';
 import type { InboxTriageRequestAction } from '@dude-devtools/savesphere/inbox-replica-ops';
 import { zonedDateTimeToInstant } from '@dude-devtools/savesphere/task';
 import { formatRelativeTime, plural } from '../format';
+import { resolveAsk, type AskConnection, type AskPlan } from '../ask-ui/ask-model';
 import type { InboxEntryRow } from '../inbox-reads';
 import type { InboxTriageOutcomeRow } from '../inbox-triage';
 import { TYPE_LABELS, itemTitle } from '../item-model';
@@ -220,7 +221,23 @@ export function queueBanner(state: QueueState): string | null {
   return lines.length === 0 ? null : lines.join(' ');
 }
 
-/** The slot where filing and tagging suggestions will appear (PD-257). It is labelled and EMPTY: suggestions are not built in this milestone. */
-export const SUGGESTIONS_SLOT = { title: 'Suggestions', text: 'Suggestions for where to file and which tags to add arrive with the AI features. None are offered yet.' } as const;
+/**
+ * The suggestions slot (PD-257, 32-SS5 Milestone 1042). AI proposals are Hub-only (never in the change feed, so never in this replica: there is no suggestion count here) and the Hub's proposal routes are owner-only, while
+ * this phone holds a device token. So the slot says where suggestions are made and, for a Hub with a public certificate, opens the Hub's own web inbox in the browser through the ONE `handOff` of the Ask screen (the URL is
+ * built by `resolveAsk`; nothing but the stored public domain is used, never an item, a title or text). It makes no Hub call and the vault never reaches it.
+ */
+export const SUGGESTIONS_SLOT = { title: 'Suggestions', text: 'AI suggestions for notebooks, tags and links are made on your Hub and stay there, so they are not shown on this phone. Filing, tagging, snoozing, archiving and trashing here work as usual.' } as const;
+export const SUGGESTIONS_OPEN_LABEL = 'Review suggestions in your Hub';
+export const SUGGESTIONS_PINNED_NOTE = 'To review them, open your Hub from a computer: a browser cannot verify the pinned certificate this phone uses.';
+export const SUGGESTIONS_OFFLINE_NOTE = 'Connect this phone to your Hub (Settings, Connection) and suggestions can be reviewed in its web inbox.';
+
+export interface SuggestionsSlotView { readonly title: string; readonly text: string; readonly note: string; readonly plan: AskPlan; readonly url: string | null; readonly domain: string | null }
+
+/** What the slot shows for this connection. `url` is the plan's own inbox URL (public certificate only) or null; `plan` is what `handOff` checks the URL against. */
+export function suggestionsSlotView(connection: AskConnection): SuggestionsSlotView {
+  const plan = resolveAsk(connection, null);
+  const note = plan.kind === 'browser' ? `Opens ${plan.domain} in your browser. Only the address is used; nothing from this inbox leaves the phone.` : plan.kind === 'pinned' ? SUGGESTIONS_PINNED_NOTE : SUGGESTIONS_OFFLINE_NOTE;
+  return { title: SUGGESTIONS_SLOT.title, text: SUGGESTIONS_SLOT.text, note, plan, url: plan.kind === 'browser' ? plan.inboxUrl : null, domain: plan.kind === 'browser' ? plan.domain : null };
+}
 
 export const NO_NOTEBOOKS = 'There is no notebook or collection on this phone yet. Create one on the Hub or the web, then sync.';

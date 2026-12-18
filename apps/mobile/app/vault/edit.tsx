@@ -1,3 +1,5 @@
 import { VaultEditScreen } from '../../src/screens/vault-edit-screen';
+import { SecureScreenGate } from '../../src/ui/secure-screen-gate';
 
-export default function VaultEditRoute() { return <VaultEditScreen />; }
+/** FLAG_SECURE while focused; no vault content until the window is confirmed secure (32-SS5, Milestone 1042, PD-261). */
+export default function VaultEditRoute() { return <SecureScreenGate><VaultEditScreen /></SecureScreenGate>; }

@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'top.dudetools'
+version = '0.0.0'
+
+android {
+  namespace 'expo.modules.dudedevtoolssecurescreen'
+  defaultConfig {
+    minSdkVersion 29
+    versionCode 1
+    versionName project.version.toString()
+  }
+}
+
+dependencies {
+  // No library beyond the platform and the Expo module runtime (32-SS5, Milestone 1042, PD-261). Plain-JVM unit tests (./gradlew :dude-devtools-secure-screen:testDebugUnitTest): the reference-counting
+  // controller takes a window abstraction, so no Android class is loaded.
+  testImplementation 'junit:junit:4.13.2'
+}

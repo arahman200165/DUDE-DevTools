@@ -141,9 +141,9 @@
   }
 
   @if (store.local) {
-    <!-- The suggestions slot (PD-257): empty until the AI features arrive (Milestones 1032 and 1042). Nothing here is computed, and nothing leaves the device. -->
+    <!-- The suggestions slot (PD-257, Milestone 1042): proposals are Hub-only and owner-only, so this says where they are made; nothing is read or called here. -->
     <div class="border-b border-border px-3 py-1.5 text-ui-xs text-text-muted" data-testid="savesphere-inbox-suggestions" role="group" aria-label="Suggestions">
-      <span class="font-semibold text-text">Suggestions</span>: none yet. Suggested notebooks, tags and links for these items will appear here, arriving with the AI features.
+      <span class="font-semibold text-text">{{ suggestionsSlot.title }}</span>: {{ suggestionsSlot.text }}
     </div>
   }
 

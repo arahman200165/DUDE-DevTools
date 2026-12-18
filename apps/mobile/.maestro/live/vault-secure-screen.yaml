@@ -1,0 +1,38 @@
+# LIVE flow (Milestone 1042, PD-261, OWED-ANDROID-FLAG-SECURE-DEVICE): needs a REAL Hub and an already-paired phone. It is NOT run by `npm run test:e2e:mobile` or CI (scripts/mobile-e2e.mjs reads only
+# .maestro/*.yaml and .maestro/tools/*.yaml, never this folder) and it never calls clearState, because pairing needs a QR scan Maestro cannot do. It needs no vault password: the Vault screen and the
+# password prompt are enough, because FLAG_SECURE is on both and the vault content is hidden until it is confirmed.
+#
+# Prerequisites
+#   - A debug or preview build of DUDE-DevTools installed on the device or emulator, already PAIRED with a Hub, SaveSphere turned on and its first sync confirmed (the SaveSphere tab is visible).
+#   - A Hub that has a vault (so the Unlock button is offered).
+#
+# Run (from the repository root; ANDROID_SERIAL selects the device). The screenshots are written to the folder you run it from.
+#   maestro --device "$ANDROID_SERIAL" test apps/mobile/.maestro/live/vault-secure-screen.yaml
+#   node apps/mobile/.maestro/live/screenshot-blank.mjs --blank vault-secure-locked.png vault-secure-unlock.png --visible secure-control-home.png
+# The node line is the assertion: both vault screenshots must be blank (a FLAG_SECURE window is captured as a black image) and the control screenshot of an ordinary screen must NOT be. A device pass also
+# checks by hand: the recents thumbnail of the Vault screen is blank, and a screen recording shows black while the vault is open.
+appId: top.dudetools.preview
+name: Vault screens are excluded from screenshots (FLAG_SECURE, live Hub)
+---
+- launchApp:
+    permissions:
+      camera: deny
+- assertVisible: "This workbench"
+# Control: an ordinary screen DOES produce a visible screenshot (so a blank vault screenshot means the flag, not a broken capture).
+- takeScreenshot: secure-control-home
+- tapOn: "SaveSphere.*"
+- tapOn:
+    id: "vault-entry"
+- assertVisible:
+    id: "vault-locked"
+- takeScreenshot: vault-secure-locked
+- tapOn:
+    id: "vault-unlock-open"
+- assertVisible:
+    id: "vault-phishing-notice"
+- takeScreenshot: vault-secure-unlock
+# Leaving the vault clears the flag: the SaveSphere screen is capturable again (checked by hand: its screenshot is not blank).
+- tapOn:
+    id: "vault-unlock-cancel"
+- back
+- takeScreenshot: secure-control-after-leaving

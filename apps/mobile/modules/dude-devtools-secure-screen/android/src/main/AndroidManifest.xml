@@ -1,0 +1,2 @@
+<!-- 32-SS5 (Milestone 1042, PD-261): the module declares NO permission and NO activity, service, receiver or provider; FLAG_SECURE is a window flag and needs neither. tests/mobile-native-privacy.test.mjs asserts it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

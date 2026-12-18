@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { INBOX_BULK_MAX } from '@dude-devtools/savesphere/inbox';
+import { handOff } from '../ask-ui/ask-model';
 import type { InboxEntryRow } from '../inbox-reads';
 import type { ReplicaItem } from '../types';
 import {
-  EMPTY_COUNTS, INBOX_TAB_INFO, SUGGESTIONS_SLOT, badgeLabel, badgeText, describeOutcome, entryTitle, parseSnoozePick, parseTagList, pruneSelection, queueBanner, selectAll, selectionLabel, settledIds,
+  EMPTY_COUNTS, INBOX_TAB_INFO, SUGGESTIONS_OFFLINE_NOTE, SUGGESTIONS_PINNED_NOTE, SUGGESTIONS_SLOT, badgeLabel, suggestionsSlotView, badgeText, describeOutcome, entryTitle, parseSnoozePick, parseTagList, pruneSelection, queueBanner, selectAll, selectionLabel, settledIds,
   snapshotOf, snoozePresets, tabAccessibilityLabel, tabCount, tabTitle, toInboxRow, toggleSelected, trashMessage, wakeDelay,
 } from './inbox-model';
 
@@ -140,8 +141,38 @@ describe('the queue banner and the suggestions slot', () => {
     expect(queueBanner({ connected: false, waiting: 1, failed: 0 })).toBe('Offline or not connected to your Hub. Changes are saved on this phone and sync when you connect. 1 change is waiting to sync.');
     expect(queueBanner({ connected: true, waiting: 0, failed: 1 })).toBe('1 change was refused by the Hub and put back.');
   });
-  it('labels the empty suggestions slot as coming with the AI features', () => {
-    expect(SUGGESTIONS_SLOT.text).toMatch(/AI features/);
-    expect(SUGGESTIONS_SLOT.text).toMatch(/None are offered yet/);
+  it('says suggestions are made on the Hub and are not on this phone (no count, no AI-features promise)', () => {
+    expect(SUGGESTIONS_SLOT.text).toMatch(/made on your Hub/);
+    expect(SUGGESTIONS_SLOT.text).toMatch(/not shown on this phone/);
+    expect(SUGGESTIONS_SLOT.text).not.toMatch(/\d/);
+  });
+});
+
+describe('suggestionsSlotView (Milestone 1042)', () => {
+  const PUBLIC = { kind: 'connected', trustMode: 'public-ca', trustDomain: 'hub.example-owner.dev' } as const;
+  it('offers the one Hub inbox URL only for a connection with a public certificate', () => {
+    const view = suggestionsSlotView(PUBLIC);
+    expect(view.url).toBe('https://hub.example-owner.dev/savesphere/inbox');
+    expect(view.domain).toBe('hub.example-owner.dev');
+    expect(view.note).toContain('nothing from this inbox leaves the phone');
+  });
+  it('offers nothing when not connected (a connect note) or pinned (a browser cannot verify it), and builds no URL', () => {
+    for (const connection of [{ kind: 'offline' }, { kind: 'unconfigured' }, { kind: 'connected', trustMode: 'pinned' }, { kind: 'connected', trustMode: 'public-ca', trustDomain: 'localhost' }, { kind: 'connected', trustMode: 'public-ca', trustDomain: 'https://evil.example/x' }] as const) {
+      const view = suggestionsSlotView(connection);
+      expect(view.url, JSON.stringify(connection)).toBeNull();
+      expect(view.domain).toBeNull();
+    }
+    expect(suggestionsSlotView({ kind: 'offline' }).note).toBe(SUGGESTIONS_OFFLINE_NOTE);
+    expect(suggestionsSlotView({ kind: 'connected', trustMode: 'pinned' }).note).toBe(SUGGESTIONS_PINNED_NOTE);
+  });
+  it('hands off only the plan-built inbox URL, never a vault or item URL, a query, or another host', async () => {
+    const view = suggestionsSlotView(PUBLIC);
+    const open = vi.fn(async () => undefined);
+    expect(await handOff(view.plan, view.url!, open)).toEqual({ ok: true, message: null });
+    expect(open).toHaveBeenCalledWith('https://hub.example-owner.dev/savesphere/inbox');
+    for (const url of ['https://hub.example-owner.dev/savesphere/inbox?q=secret', 'https://hub.example-owner.dev/vault', 'https://evil.example/savesphere/inbox', 'http://hub.example-owner.dev/savesphere/inbox']) expect(await handOff(view.plan, url, open), url).toEqual({ ok: false, message: null });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(await handOff(suggestionsSlotView({ kind: 'connected', trustMode: 'pinned' }).plan, 'https://hub.example-owner.dev/savesphere/inbox', open)).toEqual({ ok: false, message: null });
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });

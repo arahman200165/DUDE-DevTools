@@ -9,6 +9,7 @@ import { EMPTY_SEARCH, SEARCH_DEBOUNCE_MS, SEARCH_PAGE_SIZE, appendSearch, norma
 import type { ItemSaveRow } from '../savesphere/save-state';
 import { entryTitle, badgeLabel } from '../savesphere/inbox-ui/inbox-model';
 import { createInboxPort } from '../savesphere/inbox-ui/inbox-port';
+import { ASK_ENTRY } from '../savesphere/ask-ui/routes';
 import { INBOX_ENTRY } from '../savesphere/inbox-ui/routes';
 import { STRUCTURE_ENTRIES } from '../savesphere/structure-ui/routes';
 import { useSaveSphere } from '../savesphere/use-savesphere';
@@ -103,6 +104,7 @@ export function SaveSphereScreen() {
     <Button testID="capture-entry" title="Capture" hint="Save a note, link, photo or file to SaveSphere" onPress={() => router.push('/savesphere/capture')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
       <Button testID={INBOX_ENTRY.testID} title={entryTitle(inboxCount)} accessibilityLabel={inboxCount > 0 ? `Inbox, ${badgeLabel(inboxCount)}` : 'Inbox'} hint={INBOX_ENTRY.hint} onPress={() => router.push(INBOX_ENTRY.route)} />
+      <Button testID={ASK_ENTRY.testID} title={ASK_ENTRY.title} hint={ASK_ENTRY.hint} onPress={() => router.push(ASK_ENTRY.route)} />
       {STRUCTURE_ENTRIES.map(entry => <Button key={entry.route} testID={entry.testID} title={entry.title} hint={entry.hint} onPress={() => router.push(entry.route)} />)}
     </ScrollView>
     {runtime !== null && <Suspense fallback={null}><DueReminders /></Suspense>}

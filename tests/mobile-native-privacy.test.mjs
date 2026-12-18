@@ -326,6 +326,28 @@ test('the ink module is a local autolinked module that declares no permission an
   assert.ok(withoutComments(readFileSync(path.join(kotlinRoot, 'InkGeometry.kt'), 'utf8')).includes('2.54f / 96f'));
 });
 
+// FLAG_SECURE for the vault screens (32-SS5, Milestone 1042, PD-261): `dude-devtools-secure-screen` flips one window flag. No permission, no component, no network, file, storage, log or WebView; the owner
+// counting is plain Kotlin that the JVM tests cover, and the Android adapter is the only file that imports the framework.
+const secureModule = new URL('../apps/mobile/modules/dude-devtools-secure-screen/', import.meta.url);
+test('the secure-screen module declares no permission and no component, sets FLAG_SECURE on the activity window only, and has no network, file, storage or log', () => {
+  assert.deepEqual(JSON.parse(readFileSync(new URL('expo-module.config.json', secureModule), 'utf8')).android.modules, ['expo.modules.dudedevtoolssecurescreen.DudeDevToolsSecureScreenModule']);
+  const manifest = readFileSync(new URL('android/src/main/AndroidManifest.xml', secureModule), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  assert.ok(!/uses-permission|uses-feature|<application|<intent-filter|<queries/.test(manifest), 'the manifest declares nothing');
+  assert.deepEqual(manifestComponents(manifest), []);
+  const kotlinRoot = fileURLToPath(new URL('android/src/main/java/expo/modules/dudedevtoolssecurescreen/', secureModule));
+  assert.deepEqual(readdirSync(kotlinRoot).sort(), ['ActivityWindow.kt', 'DudeDevToolsSecureScreenModule.kt', 'SecureScreenController.kt']);
+  for (const name of readdirSync(kotlinRoot)) {
+    const text = withoutComments(readFileSync(path.join(kotlinRoot, name), 'utf8'));
+    assert.ok(!/\bLog\.|println\(|Timber|printStackTrace|okhttp|HttpURLConnection|java\.net\.|java\.io\.|SharedPreferences|ContentResolver|WebView|evaluateJavascript|startActivity|sendBroadcast|\bIntent\b/.test(text), `${name} logs, stores, reaches the network or starts a component`);
+    // The counting rules are plain Kotlin (the JVM tests); only the adapter and the module touch the framework.
+    if (name === 'SecureScreenController.kt') assert.ok(!/^import /m.test(text), 'the controller imports nothing');
+  }
+  const adapter = withoutComments(readFileSync(path.join(kotlinRoot, 'ActivityWindow.kt'), 'utf8'));
+  assert.ok(adapter.includes('FLAG_SECURE') && adapter.includes('window.addFlags') && adapter.includes('window.clearFlags'));
+  const module = withoutComments(readFileSync(path.join(kotlinRoot, 'DudeDevToolsSecureScreenModule.kt'), 'utf8'));
+  assert.ok(module.includes('Queues.MAIN') && module.includes('OnActivityEntersForeground'), 'the window is touched on the main thread and re-applied when the activity returns');
+});
+
 // The Android PDF byte path (32-SS4, Milestone 979, PD-225): `dude-devtools-pdf` wraps the React Native WebView's `WebViewClient` so ONE synthetic URL answers with ranges of ONE private file and every
 // other http(s) request gets an empty 403. No permission, no component, no network client, no `file:` or `content:` serving and nothing it reads outside the app's private files directory.
 const pdfModule = new URL('../apps/mobile/modules/dude-devtools-pdf/android/', import.meta.url);
@@ -450,7 +472,7 @@ test('the alarms module declares exactly the two reminder permissions and three 
 const androidApp = new URL('../apps/mobile/android/app/', import.meta.url);
 const mergedManifestPath = process.env.DUDE_MERGED_RELEASE_MANIFEST || fileURLToPath(new URL('build/intermediates/packaged_manifests/release/processReleaseManifestForPackage/AndroidManifest.xml', androidApp));
 const manifestSources = () => [
-  ...['dude-devtools-alarms', 'dude-devtools-hub', 'dude-devtools-ink', 'dude-devtools-pdf', 'dude-devtools-savesphere-capture', 'dude-devtools-scanner', 'dude-devtools-share'].flatMap(name => [`../apps/mobile/modules/${name}/android/src/main/AndroidManifest.xml`, `../apps/mobile/modules/${name}/android/build.gradle`]),
+  ...['dude-devtools-alarms', 'dude-devtools-hub', 'dude-devtools-ink', 'dude-devtools-pdf', 'dude-devtools-savesphere-capture', 'dude-devtools-scanner', 'dude-devtools-secure-screen', 'dude-devtools-share'].flatMap(name => [`../apps/mobile/modules/${name}/android/src/main/AndroidManifest.xml`, `../apps/mobile/modules/${name}/android/build.gradle`]),
   ...readdirSync(new URL('../apps/mobile/plugins/', import.meta.url)).filter(name => name.endsWith('.cjs')).map(name => `../apps/mobile/plugins/${name}`),
   '../apps/mobile/app.config.ts', '../apps/mobile/android/app/src/main/AndroidManifest.xml',
 ].map(file => fileURLToPath(new URL(file, import.meta.url))).filter(existsSync);

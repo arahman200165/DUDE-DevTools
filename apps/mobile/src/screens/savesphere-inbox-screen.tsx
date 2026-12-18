@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { handOff } from '../savesphere/ask-ui/ask-model';
 import type { InboxCounts, InboxTab } from '@dude-devtools/savesphere/inbox';
 import { INBOX_PAGE_DEFAULT } from '@dude-devtools/savesphere/inbox';
 import type { InboxEntryRow } from '../savesphere/inbox-reads';
-import { INBOX_TAB_INFO, EMPTY_COUNTS, UNDO_TRASH_MS, describeOutcome, parseSnoozePick, parseTagList, pruneSelection, queueBanner, selectAll, selectionLabel, settledIds, snapshotOf, snoozeFilterFor, snoozePresets, tabAccessibilityLabel, tabTitle, toInboxRow, toggleSelected, trashMessage, wakeDelay, NO_NOTEBOOKS, SUGGESTIONS_SLOT } from '../savesphere/inbox-ui/inbox-model';
+import { INBOX_TAB_INFO, EMPTY_COUNTS, UNDO_TRASH_MS, describeOutcome, parseSnoozePick, parseTagList, pruneSelection, queueBanner, selectAll, selectionLabel, settledIds, snapshotOf, snoozeFilterFor, snoozePresets, tabAccessibilityLabel, tabTitle, toInboxRow, toggleSelected, trashMessage, wakeDelay, NO_NOTEBOOKS, SUGGESTIONS_OPEN_LABEL, suggestionsSlotView } from '../savesphere/inbox-ui/inbox-model';
 import type { InboxRowModel, TrashedSnapshot } from '../savesphere/inbox-ui/inbox-model';
 import type { InboxPort, NotebookOption } from '../savesphere/inbox-ui/inbox-port';
 import type { InboxTriageRequest } from '../savesphere/inbox-triage';
@@ -25,7 +26,7 @@ interface UndoOffer { readonly snapshots: readonly TrashedSnapshot[] }
  * selection can be filed, tagged or archived in one go. Every action is written to this phone and queued; pulling down runs the ONE foreground sync (PD-096: no background sync). Lazy: reached only through its route.
  */
 export function SaveSphereInboxScreen() {
-  const { theme, actions } = useWorkbench();
+  const { theme, actions, snapshot } = useWorkbench();
   const router = useRouter();
   const { port, revision, ready, connected, waiting, failed } = useInbox();
   const tz = useMemo(deviceTimeZone, []);
@@ -46,6 +47,9 @@ export function SaveSphereInboxScreen() {
   const [paging, setPaging] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const action = useAction();
+  const slot = useMemo(() => suggestionsSlotView(snapshot.connection), [snapshot.connection]);
+  const [slotMessage, setSlotMessage] = useState<string | null>(null);
+  const openSlot = async (url: string) => { setSlotMessage((await handOff(slot.plan, url, target => Linking.openURL(target))).message); };
 
   useEffect(() => {
     if (!ready) return undefined;
@@ -119,9 +123,12 @@ export function SaveSphereInboxScreen() {
       <Button testID="inbox-snoozed-toggle" title={showSnoozed ? 'Back to the inbox' : `Snoozed ${counts.snoozed}`} accessibilityLabel={showSnoozed ? 'Show the inbox again' : `Show snoozed items, ${counts.snoozed}`} selected={showSnoozed} onPress={() => { setShowSnoozed(value => !value); setSelected(new Set()); }} />
     </ScrollView>
     {banner !== null && <Label testID="inbox-banner" muted accessibilityLiveRegion="polite">{banner}</Label>}
-    <View testID="inbox-suggestions" accessible accessibilityLabel={`${SUGGESTIONS_SLOT.title}. ${SUGGESTIONS_SLOT.text}`} style={{ gap: theme.metrics.spaceMicro, padding: theme.metrics.spaceNormal, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.metrics.radius }}>
-      <Label style={{ fontWeight: '600' }}>{SUGGESTIONS_SLOT.title}</Label>
-      <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{SUGGESTIONS_SLOT.text}</Label>
+    <View testID="inbox-suggestions" accessible={false} style={{ gap: theme.metrics.spaceMicro, padding: theme.metrics.spaceNormal, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.metrics.radius }}>
+      <Label accessibilityRole="header" style={{ fontWeight: '600' }}>{slot.title}</Label>
+      <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{slot.text}</Label>
+      <Label muted testID="inbox-suggestions-note" style={{ fontSize: theme.metrics.textUiSm }}>{slot.note}</Label>
+      {slot.url !== null && <Button testID="inbox-suggestions-open" title={SUGGESTIONS_OPEN_LABEL} hint={`Opens ${slot.domain ?? 'your Hub'} in your browser`} onPress={() => { void openSlot(slot.url!); }} />}
+      {slotMessage !== null && <Label accessibilityRole="alert" testID="inbox-suggestions-open-failed">{slotMessage}</Label>}
     </View>
     {selecting && <View style={{ gap: theme.metrics.spaceNormal }}>
       <Label accessibilityLiveRegion="polite" style={{ fontWeight: '600' }}>{selectionLabel(selected.size)}</Label>

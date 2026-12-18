@@ -51,6 +51,7 @@ function WorkbenchNavigator() {
       <Stack.Screen name="savesphere/journal" options={{ title: 'Journal' }} />
       <Stack.Screen name="savesphere/review" options={{ title: 'Review' }} />
       <Stack.Screen name="savesphere/views" options={{ title: 'Views' }} />
+      <Stack.Screen name="savesphere/ask" options={{ title: 'Ask' }} />
       <Stack.Screen name="vault/index" options={{ title: 'Vault' }} />
       <Stack.Screen name="vault/unlock" options={{ title: 'Unlock the vault' }} />
       <Stack.Screen name="vault/edit" options={{ title: 'Vault item' }} />

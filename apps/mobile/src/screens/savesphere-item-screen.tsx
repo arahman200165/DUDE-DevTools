@@ -4,6 +4,8 @@ import { isNoteLikeItemType } from '@dude-devtools/savesphere/item';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { shareFile } from '../kit/file-io';
 import { openAttachment } from '../savesphere/attachment-open';
+import { askRoute } from '../savesphere/ask-ui/routes';
+import { canAskAboutItem } from '../savesphere/ask-ui/ask-model';
 import { canvasRoute, elementParam, itemRoute } from '../savesphere/item-route';
 import { pdfNative } from '../savesphere/pdf-host/native';
 import { isViewablePdf } from '../savesphere/pdf-host/source';
@@ -165,6 +167,7 @@ export function SaveSphereItemScreen() {
       {removed > 0 && <Button title={showRemoved ? 'Hide removed attachments' : `Show ${removed} removed`} onPress={() => setShowRemoved(value => !value)} />}
     </Section>}
     {runtime !== null && <Suspense fallback={<Label muted accessibilityLiveRegion="polite">Loading properties…</Label>}><StructurePanel itemId={item.id} /></Suspense>}
+    {canAskAboutItem(item) && <Button testID="ask-item-entry" title="Ask, summarize, related (your Hub)" hint="The Copilot runs on your Hub" onPress={() => router.push(askRoute(item.id))} />}
     {loaded.backlinks.length > 0 && <Section title="Linked from">
       {loaded.backlinks.map(link => <Button key={link.itemId} title={link.note === null ? link.title : `${link.title} (${link.note})`} accessibilityLabel={link.accessibilityLabel} hint="Open item" onPress={() => router.push(`/savesphere/${link.itemId}`)} />)}
     </Section>}

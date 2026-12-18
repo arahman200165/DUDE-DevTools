@@ -199,6 +199,6 @@ describe('source boundaries', () => {
 
   it('only the runtime, the hooks, the screens and the shared parts import the vault; the replica, sync and editor code never do', () => {
     const importers = sources(root, /\.tsx?$/).filter((file) => !file.startsWith(here) && imports(file).some((spec) => /(?:^|\/)vault\//.test(spec))).map((file) => path.relative(root, file).replaceAll('\\', '/'));
-    expect(importers.filter((file) => !/^(screens\/(vault-|savesphere-)|ui\/savesphere-parts|savesphere\/runtime)/.test(file) && !/^\.\.\//.test(file))).toEqual([]);
+    expect(importers.filter((file) => !/^(screens\/(vault-|savesphere-)|ui\/savesphere-parts|ui\/secure-screen-gate|savesphere\/runtime)/.test(file) && !/^\.\.\//.test(file))).toEqual([]);
   });
 });

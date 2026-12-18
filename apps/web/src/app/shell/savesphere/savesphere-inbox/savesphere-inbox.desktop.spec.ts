@@ -1,10 +1,12 @@
-import { signal } from '@angular/core';
+import { signal, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { CAPTURE_QUEUE_VIEW } from '../../../core/savesphere/savesphere-capture-queue';
+import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { bulk, collection, createFakeSaveSpherePort, inboxEntry, item } from '../../../core/savesphere/testing/fake-savesphere-port';
+import { DESKTOP_SUGGESTIONS_SLOT } from '../../../core/savesphere/savesphere-inbox';
 import { SaveSphereInbox } from './savesphere-inbox';
 
 /** The inbox screen on a desktop (32-SS5, Milestone 1022, PD-261): the replica's own inbox, offline-first, with the triage actions and the keys of the Hub inbox plus "To task". */
@@ -20,13 +22,13 @@ const LOCAL = { history: false, purge: false, markReviewed: false, vault: false,
 const list = vi.fn(async () => ({ entries: [inboxEntry(item('a', { title: 'First' }), { channel: null }), inboxEntry(item('b', { title: 'Second' }), { channel: null })], nextCursor: null as string | null }));
 const count = vi.fn(async () => ({ total: 2, needsReview: 0, duplicates: 0, snoozed: 1, nextWakeAt: null as string | null }));
 
-async function render(overrides: Parameters<typeof createFakeSaveSpherePort>[0] = {}) {
+async function render(overrides: Parameters<typeof createFakeSaveSpherePort>[0] = {}, extraProviders: Provider[] = []) {
   TestBed.resetTestingModule();
   const port = createFakeSaveSpherePort({
     kind: 'desktop', capabilities: LOCAL, inboxList: list, inboxCount: count, inboxConvertToTask: vi.fn(async (body: { itemIds: readonly string[] }) => bulk('done', body.itemIds)),
     collectionTree: vi.fn(async () => ({ collections: [] })), listCollections: vi.fn(async () => ({ collections: [collection('c1', { name: 'Reading' })] })), ...overrides,
   });
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: SAVESPHERE, useValue: port }, { provide: CAPTURE_QUEUE_VIEW, useValue: { entries: signal([]) } }] });
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: SAVESPHERE, useValue: port }, { provide: CAPTURE_QUEUE_VIEW, useValue: { entries: signal([]) } }, ...extraProviders] });
   const fixture = TestBed.createComponent(SaveSphereInbox);
   fixture.detectChanges();
   await flush(fixture);
@@ -40,7 +42,7 @@ async function render(overrides: Parameters<typeof createFakeSaveSpherePort>[0] 
 }
 
 describe('SaveSphereInbox on a desktop (Milestone 1022)', () => {
-  it('lists the replica\'s inbox with counts and the empty suggestions slot, and offers no capture, source filter or move-to-type', async () => {
+  it('lists the replica\'s inbox with counts and the Hub-only suggestions slot, and offers no capture, source filter or move-to-type', async () => {
     const { root, text, rows } = await render();
     expect(rows()).toHaveLength(2);
     expect(text()).toContain('All (2)');
@@ -52,7 +54,8 @@ describe('SaveSphereInbox on a desktop (Milestone 1022)', () => {
     expect(root.querySelector('select[aria-label="Filter by type"]')).not.toBeNull();
     expect(rows()[0]?.querySelector('[data-testid="savesphere-inbox-channel"]')).toBeNull();
     const slot = root.querySelector('[data-testid="savesphere-inbox-suggestions"]') as HTMLElement;
-    expect(slot.textContent).toContain('arriving with the AI features');
+    expect(slot.textContent).toContain('made on your Hub');
+    expect(slot.textContent).toContain('web inbox');
     expect(slot.querySelectorAll('button, a, li')).toHaveLength(0);
     expect(text()).toContain('works offline');
   });
@@ -148,5 +151,37 @@ describe('SaveSphereInbox on Hub web is unchanged by the desktop additions', () 
     for (const k of ['s', 't', 'f', 'l']) row.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     await flush(fixture);
     expect(port.inboxSnooze).not.toHaveBeenCalled();
+  });
+});
+
+describe('the desktop suggestions slot (32-SS5, Milestone 1042, PD-257): AI proposals are Hub-only, so the slot says where they are made', () => {
+  it('states the Hub-only rule with the fixed text, shows no badge or suggestion component, and reads or calls nothing for it', async () => {
+    const hub = { getItemProposal: vi.fn(), acceptProposal: vi.fn(), rejectProposal: vi.fn(), undoProposal: vi.fn(), setItemPins: vi.fn(), organizeItem: vi.fn(), askCopilot: vi.fn() };
+    const { root, text, rows } = await render({}, [{ provide: HUB_ADMIN, useValue: hub }]);
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions"]')?.textContent).toContain(DESKTOP_SUGGESTIONS_SLOT.text);
+    expect(root.querySelector('app-savesphere-inbox-suggestions')).toBeNull();
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions-badge"]')).toBeNull();
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions-open"]')).toBeNull();
+    expect(text()).not.toMatch(/Suggestions \(\d+\)/);
+    for (const [name, fn] of Object.entries(hub)) expect(fn, name).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('never shows a suggestion count on a row even when an entry carries one (a replica has none; the badge is Hub web only), and hostile text stays inert', async () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    const entry = { ...inboxEntry(item('a', { title: hostile }), { channel: null }), suggestionCount: 3 };
+    const { root, rows } = await render({ inboxList: vi.fn(async () => ({ entries: [entry], nextCursor: null as string | null })) });
+    expect(rows()).toHaveLength(1);
+    expect(root.querySelector('[data-testid="savesphere-inbox-suggestions-badge"]')).toBeNull();
+    expect(root.querySelector('img')).toBeNull();
+    expect(rows()[0]?.textContent).toContain(hostile);
+  });
+
+  it('keeps the triage controls beside the slot working: Done, Archive, Trash, To task and the row snooze are still offered', async () => {
+    const { rows } = await render();
+    const row = rows()[0] as HTMLElement;
+    expect(row.querySelector('[data-testid="savesphere-inbox-row-convert"]')).not.toBeNull();
+    expect(row.querySelector('[data-testid="savesphere-inbox-row-snooze"]')).not.toBeNull();
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(expect.arrayContaining(['To task', 'Done', 'Archive', 'Trash']));
   });
 });

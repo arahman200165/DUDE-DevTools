@@ -1,3 +1,5 @@
 import { VaultItemScreen } from '../../../src/screens/vault-item-screen';
+import { SecureScreenGate } from '../../../src/ui/secure-screen-gate';
 
-export default function VaultItemRoute() { return <VaultItemScreen />; }
+/** FLAG_SECURE while focused; no vault content until the window is confirmed secure (32-SS5, Milestone 1042, PD-261). */
+export default function VaultItemRoute() { return <SecureScreenGate><VaultItemScreen /></SecureScreenGate>; }
