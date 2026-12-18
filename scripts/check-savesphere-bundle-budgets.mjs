@@ -11,6 +11,11 @@
 // (b) Android: the three self-contained WebView bundles (note, PDF, canvas) in apps/mobile/assets, raw and gzip, against the ceilings the
 //     packages/savesphere-editor bundle specs hold (the specs keep the same numbers; a test here compares them).
 //
+// 32-SS5 Track D (Milestone 1046, PD-262) adds the per-chunk ceilings of the Track B, C and D lazy areas (the Ask page and item panel, summaries, related
+// items, resurfacing, the notification and email digest settings, the AI settings and processing pages, the graph, the review session, the agenda, the
+// journal, reminders, the desktop vault page and the purge panel) and the INITIAL ceiling of PD-262: the entry closure plus the stylesheet may not exceed
+// the Milestone 1000 baseline plus 40 kB, both recorded in `scripts/savesphere-bundle-baseline.json` (with the last measured figures).
+//
 // Usage: node scripts/check-savesphere-bundle-budgets.mjs [distDir]   (a postbuild step; also imported by tests/savesphere-bundle-budgets.spec.ts)
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,6 +24,10 @@ import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+
+/** The PD-262 initial baseline, its growth ceiling and the last measurement (a checked-in file: a ceiling is never raised silently). */
+export const BASELINE_FILE = 'scripts/savesphere-bundle-baseline.json';
+export const BASELINE = JSON.parse(readFileSync(path.join(ROOT, BASELINE_FILE), 'utf8'));
 
 /**
  * Modules that must never be in the static closure of the entry chunk. The Track A part names only the query modules of `packages/savesphere/dist/`
@@ -52,6 +61,30 @@ export const LAZY_CHUNKS = [
   { id: 'properties-area', marker: 'shell/savesphere/properties/savesphere-property-panel/savesphere-property-panel.ts', ceiling: 60_000 },
   { id: 'views-area', marker: 'shell/savesphere/views/savesphere-views-page/savesphere-views-page.ts', ceiling: 213_000 },
   { id: 'searches-area', marker: 'shell/savesphere/searches/savesphere-searches-panel/savesphere-searches-panel.ts', ceiling: 60_000 },
+  // 32-SS5 Tracks B, C and D (Milestone 1046). Measured on the real Pages production build of 2026-12-18 (raw bytes of the chunk); each ceiling is the measurement
+  // plus 10 % rounded up to 500 bytes, set at the first measurement and never raised silently (PD-262). Several components that share one importer share one chunk
+  // (the resurfaced page holds the settings form, the notification settings hold the email digest); a marker names one module of the chunk. Measured: ask-page 9,440,
+  // ask-item-panel 3,706, summary-panel 15,656, related-panel 5,193, resurfaced-page 5,982, resurfaced-panel 2,713, notification-settings 34,507, ai-settings 70,658,
+  // graph-page 15,392, graph-canvas 46,390, review-page 26,516, ai-processing 16,846, desktop-vault 17,565, purge-panel 92,569, desktop-purge 1,776, agenda-page 18,215,
+  // journal-page 24,033, reminders-page 5,116.
+  { id: 'ask-page', marker: 'shell/savesphere/ask/savesphere-ask-page.ts', ceiling: 10_500 },
+  { id: 'ask-item-panel', marker: 'shell/savesphere/ask/savesphere-ask-item-panel.ts', ceiling: 4_500 },
+  { id: 'summary-panel', marker: 'shell/savesphere/summaries/savesphere-summary-panel.ts', ceiling: 17_500 },
+  { id: 'related-panel', marker: 'shell/savesphere/summaries/savesphere-related-panel.ts', ceiling: 6_000 },
+  { id: 'resurfaced-page', marker: 'shell/savesphere/resurface/savesphere-resurfaced-page.ts', ceiling: 7_000 },
+  { id: 'resurfaced-panel', marker: 'shell/savesphere/resurface/savesphere-resurfaced-panel.ts', ceiling: 3_000 },
+  { id: 'notification-settings', marker: 'shell/savesphere/notify/savesphere-notification-settings.ts', ceiling: 38_000 },
+  { id: 'ai-settings', marker: 'shell/savesphere/ai-settings/savesphere-ai-settings-page.ts', ceiling: 78_000 },
+  { id: 'graph-page', marker: 'shell/savesphere/graph/savesphere-graph-page/savesphere-graph-page.ts', ceiling: 17_000 },
+  { id: 'graph-canvas', marker: 'shell/savesphere/graph/graph-canvas.ts', ceiling: 51_500 },
+  { id: 'review-page', marker: 'shell/savesphere/review/savesphere-review-page/savesphere-review-page.ts', ceiling: 29_500 },
+  { id: 'ai-processing', marker: 'shell/savesphere/ai-processing/savesphere-ai-processing-page.ts', ceiling: 19_000 },
+  { id: 'desktop-vault', marker: 'shell/savesphere/desktop-vault/desktop-vault-page.ts', ceiling: 19_500 },
+  { id: 'purge-panel', marker: 'shell/savesphere/savesphere-purge-panel/savesphere-purge-panel.ts', ceiling: 102_000 },
+  { id: 'desktop-purge', marker: 'core/savesphere/desktop-purge.ts', ceiling: 2_000 },
+  { id: 'agenda-page', marker: 'shell/savesphere/tasks/savesphere-agenda-page/savesphere-agenda-page.ts', ceiling: 20_500 },
+  { id: 'journal-page', marker: 'shell/savesphere/journal/savesphere-journal-page/savesphere-journal-page.ts', ceiling: 26_500 },
+  { id: 'reminders-page', marker: 'shell/savesphere/reminders/savesphere-reminders-page/savesphere-reminders-page.ts', ceiling: 6_000 },
 ];
 
 /** The Android WebView bundles (Milestones 861, 979, 994): the SAME ceilings as `packages/savesphere-editor/src/*-webview-bundle.spec.ts`. */
@@ -80,18 +113,23 @@ export function initialClosure(outputs) {
   return { entry, files: seen };
 }
 
-/** @returns {{ problems: string[], initialJsBytes: number, initialFiles: number, lazy: Array<{ id: string, file: string, bytes: number, ceiling: number }> }} */
+/** @returns {{ problems: string[], initialJsBytes: number, initialCssBytes: number, initialTotalBytes: number, initialFiles: number, lazy: Array<{ id: string, file: string, bytes: number, ceiling: number }> }} */
 export function evaluateWebBuild(stats, ngsw) {
   const outputs = stats.outputs;
   const problems = [];
   const { files } = initialClosure(outputs);
   let initialJsBytes = 0;
+  let initialCssBytes = 0;
+  for (const [key, out] of Object.entries(outputs)) if (/^styles-[A-Za-z0-9_-]+\.css$/.test(key.split('/').pop())) initialCssBytes += out.bytes;
   for (const key of files) {
     initialJsBytes += outputs[key].bytes;
     for (const input of Object.keys(outputs[key].inputs ?? {})) {
       if (FORBIDDEN_INITIAL.test(input)) problems.push(`the initial closure (${key}) holds ${input}: ink, PDF, canvas, formula and query code must load lazily`);
     }
   }
+  // PD-262: the initial total (entry closure plus stylesheet) stays within the baseline plus the growth ceiling.
+  const initialTotalBytes = initialJsBytes + initialCssBytes;
+  if (initialTotalBytes > BASELINE.ceilingBytes) problems.push(`the initial total is ${initialTotalBytes} bytes, over the PD-262 ceiling of ${BASELINE.ceilingBytes} (the ${BASELINE.baselineInitialBytes} baseline plus ${BASELINE.growthCeilingBytes})`);
   const lazy = [];
   for (const spec of LAZY_CHUNKS) {
     const hits = Object.entries(outputs).filter(([k, v]) => k.endsWith('.js') && Object.keys(v.inputs ?? {}).some((i) => i.replaceAll('\\', '/').includes(spec.marker)));
@@ -107,7 +145,7 @@ export function evaluateWebBuild(stats, ngsw) {
   const app = (ngsw.assetGroups ?? []).find((g) => g.name === 'app');
   if (!app) problems.push('the ngsw `app` asset group is missing');
   else for (const url of app.urls) if (!APP_GROUP_ALLOWED.test(url)) problems.push(`the prefetched app group holds ${url}`);
-  return { problems, initialJsBytes, initialFiles: files.size, lazy };
+  return { problems, initialJsBytes, initialCssBytes, initialTotalBytes, initialFiles: files.size, lazy };
 }
 
 /** Raw and gzip sizes of the three WebView bundles (a bundle that does not exist is a problem). */
@@ -139,7 +177,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const problems = [];
   if (existsSync(statsFile) && existsSync(ngswFile)) {
     const web = evaluateWebBuild(JSON.parse(readFileSync(statsFile, 'utf8')), JSON.parse(readFileSync(ngswFile, 'utf8')));
-    console.log(`SaveSphere web chunks: the entry closure is ${web.initialFiles} files, ${kb(web.initialJsBytes)} of JavaScript, with no ink, PDF, canvas, formula, query, Yjs or Tiptap module.`);
+    console.log(`SaveSphere web chunks: the entry closure is ${web.initialFiles} files, ${kb(web.initialJsBytes)} of JavaScript, with no ink, PDF, canvas, formula, query, Yjs or Tiptap module; the initial total with the stylesheet is ${kb(web.initialTotalBytes)} (PD-262 ceiling ${kb(BASELINE.ceilingBytes)}).`);
     for (const l of web.lazy) console.log(`  lazy ${l.id.padEnd(20)} ${l.file.padEnd(24)} ${kb(l.bytes).padStart(10)} (ceiling ${kb(l.ceiling)})`);
     problems.push(...web.problems);
   }

@@ -51,11 +51,12 @@ describe('the web chunk budgets judge a build', () => {
     expect(result.lazy).toHaveLength(LAZY_CHUNKS.length);
   });
 
-  it('names the lazy chunks of the SS4 features (canvas, PDF, ink) and of the Track A areas (formula engine, query validator, types, properties, views, searches)', async () => {
+  it('names the lazy chunks of the SS4 features (canvas, PDF, ink), of the Track A areas (formula engine, query validator, types, properties, views, searches) and of the Track B, C and D areas (Milestone 1046)', async () => {
     const { LAZY_CHUNKS } = await load();
     expect(LAZY_CHUNKS.map((c) => c.id).sort()).toEqual([
-      'canvas-engine', 'canvas-page', 'canvas-text-editor', 'formula-engine', 'ink-engine', 'ink-store', 'pdf-page', 'pdf-reader', 'pdfjs-library', 'pdfjs-worker',
-      'properties-area', 'query-validate', 'searches-area', 'types-area', 'views-area',
+      'agenda-page', 'ai-processing', 'ai-settings', 'ask-item-panel', 'ask-page', 'canvas-engine', 'canvas-page', 'canvas-text-editor', 'desktop-purge', 'desktop-vault', 'formula-engine', 'graph-canvas', 'graph-page',
+      'ink-engine', 'ink-store', 'journal-page', 'notification-settings', 'pdf-page', 'pdf-reader', 'pdfjs-library', 'pdfjs-worker', 'properties-area', 'purge-panel', 'query-validate', 'related-panel',
+      'reminders-page', 'resurfaced-page', 'resurfaced-panel', 'review-page', 'searches-area', 'summary-panel', 'types-area', 'views-area',
     ]);
   });
 

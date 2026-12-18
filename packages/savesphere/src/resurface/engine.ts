@@ -196,7 +196,20 @@ export function computeResurfacing(input: ResurfaceInput): ResurfaceResult {
     else if (!list.includes(itemId)) list.push(itemId);
   };
   for (const entry of input.journalEntries) if (entry.period === 'day' && byId.has(entry.itemId)) addDated(entry.localDate, entry.itemId);
-  for (const item of byId.values()) if (STALE_KINDS.has(item.type) && !Number.isNaN(Date.parse(item.createdAt))) addDated(localDateOf(item.createdAt, input.tz), item.id);
+  // Only an item created within two days of today's month and day (in the instant's own written date) can have a LOCAL creation date on it (a zone is at most 14 hours from UTC), so the zone conversion, the costly
+  // step for 50,000 items, is skipped for every other item. A creation time that does not start with a date is converted as before.
+  const nearToday = new Set<string>();
+  const todayDayMs = Date.parse(`${today}T00:00:00.000Z`);
+  if (!Number.isNaN(todayDayMs)) {
+    for (let k = -2; k <= 2; k += 1) nearToday.add(new Date(todayDayMs + k * DAY_MS).toISOString().slice(5, 10));
+    if (nearToday.has('02-28') || nearToday.has('03-01')) nearToday.add('02-29');
+  }
+  for (const item of byId.values()) {
+    if (!STALE_KINDS.has(item.type) || Number.isNaN(Date.parse(item.createdAt))) continue;
+    const written = /^\d{4}-(\d{2}-\d{2})/.exec(item.createdAt);
+    if (nearToday.size > 0 && written !== null && !nearToday.has(written[1] as string)) continue;
+    addDated(localDateOf(item.createdAt, input.tz), item.id);
+  }
   for (const hit of onThisDay(datesToItems.keys(), today, { maxYears: 100 })) {
     for (const itemId of datesToItems.get(hit.date) ?? []) {
       const isJournal = byId.get(itemId)?.type === 'journal';

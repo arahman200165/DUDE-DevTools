@@ -1,0 +1,16 @@
+{
+  "_comment": "PD-262 (32-SS5): the initial web bundle (the entry closure plus the stylesheet of the Pages production build) may not exceed the Milestone 1000 baseline by more than the growth ceiling. The baseline and the ceiling are set at the first measurement and are never raised silently (a raise is a dated PD). `lastMeasured` is rewritten by the milestone that measures; tests/savesphere-bundle-exit.spec.ts asserts the file's own arithmetic, the angular.json budgets and the per-chunk ceilings of scripts/check-savesphere-bundle-budgets.mjs.",
+  "baselineInitialBytes": 1427570,
+  "growthCeilingBytes": 40000,
+  "ceilingBytes": 1467570,
+  "baselineMeasuredAt": { "date": "2026-12-13", "milestone": 1000 },
+  "lastMeasured": {
+    "date": "2026-12-18",
+    "milestone": 1046,
+    "configuration": "production,pages",
+    "mainBytes": 1286657,
+    "stylesBytes": 93163,
+    "initialBytes": 1379820,
+    "prefetchGroupBytes": 1478219
+  }
+}

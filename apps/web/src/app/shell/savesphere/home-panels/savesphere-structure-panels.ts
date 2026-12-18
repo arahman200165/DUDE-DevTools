@@ -140,7 +140,7 @@ export class SaveSphereCardsPanel {
 
 /**
  * The Reminders Home panel (32-SS5, Milestone 1023; PD-248, PD-259): the reminders that are due now (the portable `dueReminders`, so quiet hours and unexpired snoozes are applied) with Snooze and Dismiss, and how many
- * come up in the next seven days. The same lists the bell reads, through the same `SaveSphereRemindersStore`. The Resurfaced panel next to it stays a placeholder until Track D. Lazy; read again on focus and every
+ * come up in the next seven days. The same lists the bell reads, through the same `SaveSphereRemindersStore`. The Resurfaced panel next to it (Milestone 1038) is `resurface/savesphere-resurfaced-panel.ts`. Lazy; read again on focus and every
  * 60 seconds while visible.
  */
 @Component({

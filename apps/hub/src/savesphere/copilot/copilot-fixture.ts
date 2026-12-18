@@ -1,5 +1,5 @@
 import { createFakeProvider } from '@dude-devtools/savesphere-ai';
-import type { ChatRequest, FakeProvider } from '@dude-devtools/savesphere-ai';
+import type { ChatRequest, ClockPort, FakeProvider } from '@dude-devtools/savesphere-ai';
 import { createHubAi, createContextAudit } from '../ai/index.js';
 import type { HubAi } from '../ai/index.js';
 import type { PassageEmbedder } from '../ai/embeddings/embed-core.js';
@@ -32,6 +32,8 @@ export interface CopilotFixtureOptions {
   embedder?: PassageEmbedder;
   embeddingsReady?: boolean;
   hybrid?: Parameters<typeof openHybridFixture>[0];
+  /** The broker's clock and timers (the exit suites pass a fake one to drive a request deadline and the breaker's cooldown); default real timers over the fixture's own controllable clock. */
+  clock?: ClockPort;
 }
 
 /**
@@ -42,7 +44,7 @@ export function openCopilotFixture(options: CopilotFixtureOptions = {}) {
   const hybrid: HybridFixture = openHybridFixture({ embedder: queryEmbedder({}), ...(options.hybrid ?? {}) });
   const keys = new Map<string, string>();
   const ai: HubAi = createHubAi({
-    db: hybrid.db, audit: createContextAudit(hybrid.notes.ctx), now: hybrid.vault.now,
+    db: hybrid.db, audit: createContextAudit(hybrid.notes.ctx), now: hybrid.vault.now, ...(options.clock === undefined ? {} : { clock: options.clock }),
     secrets: { has: (id) => keys.has(id), get: (id) => keys.get(id) ?? null, put: (id, key) => { keys.set(id, key); }, delete: (id) => keys.delete(id) },
   });
   const cloud = options.egress === 'cloud';

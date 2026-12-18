@@ -142,13 +142,29 @@ const pad = (n: number, width: number): string => String(n).padStart(width, '0')
 
 interface ZonedParts { year: number; month: number; day: number; hour: number; minute: number; second: number }
 
-function zonedParts(ms: number, tz: string): ZonedParts {
+/**
+ * One formatter per zone. Constructing an `Intl.DateTimeFormat` costs tens of microseconds, and the resurfacing engine reads the local date of EVERY item (50,000 on the PD-255 corpus): a formatter built per call
+ * made `computeResurfacing` take 3.5 s there (Milestone 1046); with the cache it is a few hundred milliseconds. The map is bounded (a hostile zone string cannot grow it without limit).
+ */
+const ZONE_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+const ZONE_FORMATTERS_MAX = 64;
+
+function formatterFor(tz: string): Intl.DateTimeFormat {
+  const known = ZONE_FORMATTERS.get(tz);
+  if (known !== undefined) return known;
   let format: Intl.DateTimeFormat;
   try {
     format = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   } catch {
     format = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
+  if (ZONE_FORMATTERS.size >= ZONE_FORMATTERS_MAX) ZONE_FORMATTERS.clear();
+  ZONE_FORMATTERS.set(tz, format);
+  return format;
+}
+
+function zonedParts(ms: number, tz: string): ZonedParts {
+  const format = formatterFor(tz);
   const out: ZonedParts = { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0 };
   for (const part of format.formatToParts(new Date(ms))) {
     if (part.type in out) out[part.type as keyof ZonedParts] = Number(part.value);

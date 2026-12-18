@@ -1,20 +1,13 @@
-import { existsSync } from 'node:fs';
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
-import { fakeEmbedding } from '@dude-devtools/savesphere-ai';
-import { transaction } from '@dude-devtools/sqlite-store';
-import { hubPaths } from '../../../config/data-dir.js';
-import { openSaveSphereDb } from '../../../savesphere-db/open.js';
-import { createNotesServices } from '../../index.js';
 import type { PassageEmbedder } from '../embeddings/embed-core.js';
 import { createInProcessEmbedder } from '../embeddings/embed-runner.js';
 import { loadOrt } from '../embeddings/ort-session.js';
-import { createVectorStore } from '../vectors/vector-store.js';
 import { VECTOR_DEFAULT_INT8_SCALE } from '../vectors/vector-constants.js';
-import { TEST_MODEL, VENDORED_VEC, realLibraryLoads, realLoader, seededVectors } from '../vectors/vectors-fixture.js';
+import { VENDORED_VEC, realLibraryLoads } from '../vectors/vectors-fixture.js';
+import { buildCorpusQueries, padVectorStore, pct, seedHybridCorpus } from './hybrid-corpus-fixture.js';
 import { createHybridSearch } from './hybrid-search.js';
 import type { HybridSearchService } from './hybrid-search.js';
 
@@ -39,128 +32,11 @@ const FTS_BUDGET_MS = 200;
 const HYBRID_BUDGET_MS = 1_000;
 const PAD_TO_ROWS = 400_000;
 
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const SYLLABLES = ['ka', 'lo', 'mi', 'ra', 'ten', 'vo', 'sul', 'dor', 'an', 'pe', 'qui', 'zen', 'bar', 'fil', 'gus', 'hep', 'jin', 'nor', 'wex', 'yar'];
-const COMMON = ['the', 'and', 'for', 'with', 'note', 'meeting', 'project', 'review', 'plan', 'idea', 'todo', 'draft', 'notes', 'summary', 'weekly', 'budget', 'design', 'api', 'code', 'test'];
-
-function buildVocabulary(rand: () => number): string[] {
-  const words = new Set<string>(COMMON);
-  while (words.size < 12_000) {
-    const n = 2 + Math.floor(rand() * 3);
-    let word = '';
-    for (let i = 0; i < n; i += 1) word += SYLLABLES[Math.floor(rand() * SYLLABLES.length)];
-    words.add(word);
-  }
-  return [...words];
-}
-
-const zipf = (rand: () => number, size: number): number => Math.min(size - 1, Math.floor(Math.pow(size, rand())) - 1);
-const pct = (sorted: number[], p: number): number => sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] as number;
-
-/** The fake provider's hash embedding, memoized per word: the passage vector is the normalized sum of its words' vectors. */
-function memoizedHashEmbedder(): { embed(text: string): Float32Array } {
-  const cache = new Map<string, Float32Array>();
-  const word = (w: string): Float32Array => {
-    let v = cache.get(w);
-    if (v === undefined) { v = Float32Array.from(fakeEmbedding(w)); cache.set(w, v); }
-    return v;
-  };
-  return {
-    embed(text) {
-      const out = new Float32Array(384);
-      for (const w of text.toLowerCase().split(/\s+/).filter(Boolean)) { const v = word(w); for (let i = 0; i < 384; i += 1) out[i] = (out[i] as number) + (v[i] as number); }
-      let norm = 0;
-      for (const x of out) norm += x * x;
-      norm = Math.sqrt(norm) || 1;
-      for (let i = 0; i < 384; i += 1) out[i] = (out[i] as number) / norm;
-      return out;
-    },
-  };
-}
-
 describe.skipIf(!realLibraryLoads)(`hybrid search benchmark: ${ITEMS.toLocaleString('en-US')} items (PD-255)${realLibraryLoads ? '' : ' (skipped: the pinned sqlite-vec library does not load here)'}`, () => {
   it(`keeps the keyword path under ${FTS_BUDGET_MS} ms and the hybrid path under ${HYBRID_BUDGET_MS} ms at p95 over ${QUERIES} queries, at the corpus size and padded to ${PAD_TO_ROWS.toLocaleString('en-US')} vector rows`, { timeout: 1_800_000 }, async () => {
-    const rand = mulberry32(1029);
-    const vocabulary = buildVocabulary(rand);
-    const root = mkdtempSync(path.join(os.tmpdir(), 'ss-1029-'));
-    const opened = openSaveSphereDb(hubPaths(root));
-    if (opened.status !== 'ready') throw new Error('expected ready');
-    const { db } = opened.store;
-    const notes = createNotesServices({ db, now: () => Date.parse('2026-12-17T00:00:00.000Z') });
-    const words = (count: number): string => Array.from({ length: count }, () => vocabulary[zipf(rand, vocabulary.length)]!).join(' ');
-    const start = Date.parse('2024-01-01T00:00:00.000Z');
-    const TAGS = Array.from({ length: 40 }, (_, i) => `tag${i}`);
-    const hasher = memoizedHashEmbedder();
-    const store = createVectorStore({ file: path.join(root, 'vectors.db'), loadLibrary: realLoader });
-    store.ensureModel(TEST_MODEL);
-
-    // ---- seed: items, passages, tags in SQL; vectors in batches -----------------------------------------------------------------------------------------------------------
-    let passageCount = 0;
-    const seedStart = performance.now();
-    const pending: Array<{ itemId: string; blockId: string; seq: number; chunk: number; kind: string; contentHash: string; vector: Float32Array }> = [];
-    let vectorMs = 0;
-    const flush = (): void => { const t = performance.now(); store.upsert(pending); pending.length = 0; vectorMs += performance.now() - t; };
-    transaction(db, () => {
-      const insertItem = db.prepare('INSERT INTO items(id, type, title, created_at, updated_at) VALUES(?, ?, ?, ?, ?)');
-      const insertPassage = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
-      const insertTag = db.prepare('INSERT INTO tags(id, name, created_at) VALUES(?, ?, ?)');
-      const insertItemTag = db.prepare('INSERT INTO item_tags(item_id, tag_id, added_at) VALUES(?, ?, ?)');
-      TAGS.forEach((name, i) => insertTag.run(`tag-${i}`, name, '2024-01-01T00:00:00.000Z'));
-      for (let i = 0; i < ITEMS; i += 1) {
-        const id = `item-${String(i).padStart(6, '0')}`;
-        const at = new Date(start + Math.floor(rand() * 700) * 86_400_000 + i).toISOString();
-        const isFile = rand() < 0.15;
-        insertItem.run(id, isFile ? 'file' : 'note', words(3 + Math.floor(rand() * 6)), at, at);
-        if (!isFile) {
-          const blocks = 2 + Math.floor(rand() * 5);
-          for (let b = 0; b < blocks; b += 1) {
-            const text = words(10 + Math.floor(rand() * 31));
-            const kind = b === 0 && rand() < 0.3 ? 'heading' : 'paragraph';
-            const hash = `h${i}-${b}`;
-            insertPassage.run(id, b, `b${b}`, kind, text, hash);
-            pending.push({ itemId: id, blockId: `b${b}`, seq: 0, chunk: 0, kind, contentHash: hash, vector: hasher.embed(text) });
-            passageCount += 1;
-          }
-        }
-        if (pending.length >= 2_000) flush();
-        if (rand() < 0.7) insertItemTag.run(id, `tag-${zipf(rand, TAGS.length)}`, at);
-      }
-    });
-    flush();
-    // Links among items (the link boost reads them): 3 per hundred items.
-    transaction(db, () => {
-      const link = db.prepare("INSERT INTO links(id, from_item_id, to_item_id, kind, source, created_at) VALUES(?, ?, ?, 'related', 'manual', ?)");
-      for (let i = 0; i < 1_500; i += 1) {
-        const a = `item-${String(Math.floor(rand() * ITEMS)).padStart(6, '0')}`;
-        const b = `item-${String(Math.floor(rand() * ITEMS)).padStart(6, '0')}`;
-        if (a !== b) link.run(`l${i}`, a, b, '2026-12-01T00:00:00.000Z');
-      }
-    });
-    const seedMs = performance.now() - seedStart;
-    const vectorRows = store.count();
-
-    // ---- queries: 1 to 3 terms from the Zipf vocabulary (the commonest words over-represented), half with a prefix last term, a third filtered ---------------------------------------
-    const queries: Array<{ q: string; limit: number; type?: 'file'; tag?: string; from?: string; to?: string }> = [];
-    for (let q = 0; q < QUERIES; q += 1) {
-      const termCount = 1 + Math.floor(rand() * 3);
-      const terms = Array.from({ length: termCount }, () => vocabulary[q % 5 === 0 ? Math.floor(rand() * COMMON.length) : zipf(rand, vocabulary.length)]!);
-      if (rand() < 0.5) terms[terms.length - 1] = terms[terms.length - 1]!.slice(0, 2 + Math.floor(rand() * 3));
-      const query: (typeof queries)[number] = { q: terms.join(' '), limit: 20 };
-      const filter = rand();
-      if (filter < 0.1) query.type = 'file';
-      else if (filter < 0.2) query.tag = TAGS[zipf(rand, TAGS.length)]!;
-      else if (filter < 0.3) { query.from = '2024-06-01T00:00:00.000Z'; query.to = '2025-06-01T00:00:00.000Z'; }
-      queries.push(query);
-    }
+    const corpus = seedHybridCorpus({ items: ITEMS, seed: 1029, prefix: 'ss-1029-', now: Date.parse('2026-12-17T00:00:00.000Z') });
+    const { db, notes, store, hasher, passageCount, vectorRows, seedMs, vectorMs } = corpus;
+    const queries = buildCorpusQueries(corpus, QUERIES);
 
     const embedder: PassageEmbedder = { embed: async (texts) => texts.map((text) => [hasher.embed(text)]) };
     const hybrid: HybridSearchService = createHybridSearch({
@@ -198,20 +74,13 @@ describe.skipIf(!realLibraryLoads)(`hybrid search benchmark: ${ITEMS.toLocaleStr
     const atCorpus = await measure(`${vectorRows} rows`);
 
     // ---- pad to the PD-255 row count with filler vectors ----------------------------------------------------------------------------------------------------------------------
-    const padStart = performance.now();
-    const filler = seededVectors(1_000, 384, 4242);
-    let added = 0;
-    while (store.count() < PAD_TO_ROWS) {
-      const batch = Math.min(2_000, PAD_TO_ROWS - store.count());
-      store.upsert(Array.from({ length: batch }, (_unused, n) => ({ itemId: `filler-${String(added + n).padStart(7, '0')}`, blockId: 'f', seq: 0, chunk: 0, kind: 'paragraph', contentHash: 'f', vector: filler[(added + n) % filler.length] as Float32Array })));
-      added += batch;
-    }
-    process.stdout.write(`[1029] padded to ${store.count()} vector rows in ${((performance.now() - padStart) / 1000).toFixed(1)} s; vectors.db ${(store.status().fileBytes / 1048576).toFixed(0)} MB; scale ${VECTOR_DEFAULT_INT8_SCALE}\n`);
+    const padded = padVectorStore(store, PAD_TO_ROWS);
+    process.stdout.write(`[1029] padded to ${store.count()} vector rows in ${(padded.ms / 1000).toFixed(1)} s; vectors.db ${(store.status().fileBytes / 1048576).toFixed(0)} MB; scale ${VECTOR_DEFAULT_INT8_SCALE}\n`);
     const atPad = await measure(`${store.count()} rows`);
 
     store.close();
-    opened.store.close();
-    rmSync(root, { recursive: true, force: true });
+    corpus.opened.store.close();
+    rmSync(corpus.root, { recursive: true, force: true });
 
     for (const [label, result] of [['corpus', atCorpus], ['padded', atPad]] as const) {
       expect(result.fts, `keyword p95 (${label})`).toBeLessThan(FTS_BUDGET_MS);
