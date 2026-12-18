@@ -208,7 +208,7 @@
     "rfc4648": "^1.5.4",
     "rrule": "^2.8.1",
     "rxjs": "~7.8.0",
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "smol-toml": "^1.8.0",
     "soundex-code": "^2.0.1",
     "specificity": "^1.0.0",
@@ -285,8 +285,15 @@
     "packages/*"
   ],
   "overrides": {
+    "app-builder-lib": {
+      "semver@~7.7.3": "$semver"
+    },
+    "electron-updater": {
+      "semver": "$semver"
+    },
     "react-native-reanimated": "4.5.1",
     "react-native-worklets": "0.10.1",
+    "semver@^6": "6.3.2",
     "shell-quote": "1.12.0"
   }
 }

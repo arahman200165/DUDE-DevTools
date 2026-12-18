@@ -271,7 +271,7 @@ jobs:
           $CURL $URL/api/v1/hello | jq -e '.bootstrapped == true'
 
       # 32-SS1 platform (Milestone 854): provision through the real CLI, restart, then storage, the queue, resumable uploads, ingest tokens and backup
-      # v2 (add, run, verify, drill, offline restore) inside the image; the tunnel, the power policy and vector search must report "unavailable" here.
+      # v2 (add, run, verify, drill, offline restore) inside the image; vector search must be ready and the tunnel and power policy must be unavailable.
       # Replay locally with `node scripts/docker-smoke-platform.mjs` against the same container.
       - name: Platform smoke inside the image
         run: node scripts/docker-smoke-platform.mjs --container hub --port 47600

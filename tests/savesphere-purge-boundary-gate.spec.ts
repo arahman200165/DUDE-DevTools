@@ -48,6 +48,7 @@ describe('the purge is named only by the pinned files', () => {
     const found = matching(sources('apps/web/src'), PURGE_NAME);
     expect(found).toEqual([
       'apps/web/src/app/core/platform/testing/fake-hub.ts',
+      'apps/web/src/app/core/savesphere/desktop-purge-bridge.ts',
       'apps/web/src/app/core/savesphere/desktop-purge.ts',
       'apps/web/src/app/core/savesphere/hub-web-savesphere.adapter.ts',
       'apps/web/src/app/core/savesphere/savesphere-purge.ts',
@@ -58,6 +59,10 @@ describe('the purge is named only by the pinned files', () => {
       'apps/web/src/app/shell/savesphere/savesphere-purge-panel/savesphere-purge-panel.ts',
     ]);
     for (const file of found) expect(file, file).not.toMatch(/routes?|command|shortcut|hotkey|keybinding|deep-link|notification|notify|toast|navigator|menu/i);
+    const bridgeSource = text('apps/web/src/app/core/savesphere/desktop-purge-bridge.ts');
+    const capabilityChecks = /typeof hub\??\.(saveSphereTrashSummary|saveSpherePurgePreview|saveSpherePurge) === 'function'/g;
+    expect([...bridgeSource.matchAll(capabilityChecks)].map(([, method]) => method)).toEqual(['saveSphereTrashSummary', 'saveSpherePurgePreview', 'saveSpherePurge']);
+    expect(bridgeSource.replace(capabilityChecks, '')).not.toMatch(PURGE_NAME);
   });
 
   it('packages: the contract, the typed api-client method and the Agent protocol and bridge types, nothing else (no engine or portable package calls a purge)', () => {
@@ -69,13 +74,14 @@ describe('the purge is named only by the pinned files', () => {
     ]);
   });
 
-  it('apps/hub: the service, the owner routes and their wiring (plus the three shared test helpers), and no other module names the purge contract', () => {
+  it('apps/hub: the service, the owner routes and their wiring (plus the shared test helpers), and no other module names the purge contract', () => {
     expect(matching(sources('apps/hub'), PURGE_NAME)).toEqual([
       'apps/hub/src/cli/run.ts',
       'apps/hub/src/savesphere/purge-service.ts',
       'apps/hub/src/server/auth-test-helpers.ts',
       'apps/hub/src/server/create-server.ts',
       'apps/hub/src/server/routes/savesphere.ts',
+      'apps/hub/src/server/savesphere-structure-test-helpers.ts',
       'apps/hub/src/server/test-helpers.ts',
       'apps/hub/src/server/uploads-test-helpers.ts',
     ]);

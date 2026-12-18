@@ -1,8 +1,8 @@
 // The SaveSphere platform half of the `docker-smoke` CI job (32-SS1, Milestone 854): against the running, already bootstrapped Hub container it
 // provisions the content store through the real CLI, restarts the container, and then proves the platform works in the Docker image and that the
 // Windows-only parts say so plainly:
-//   - provisioning: content store, blob store, FTS, queue and workers `ready`; vector search, the managed tunnel and the power policy `unavailable`
-//     (by design: no sqlite-vec build for musl, no cloudflared and no powercfg in the image), never an error and never `needs-attention`;
+//   - provisioning: content store, blob store, FTS, vector search, queue and workers `ready`; managed tunnel and power policy `unavailable`
+//     (the glibc image ships sqlite-vec, and omits cloudflared and powercfg);
 //   - a resumable chunked upload (a repeated chunk, a wrong hash) becomes a blob on the volume, byte for byte (`sha256sum` inside the container);
 //   - the durable queue runs its scheduled jobs (nothing dead, nothing failed);
 //   - an ingest token pings and is then revoked in two steps;
@@ -125,8 +125,8 @@ async function main() {
   const after = await owner('GET', '/api/v1/provisioning');
   const state = (id) => after.json.components.find((c) => c.id === id)?.state;
   console.log(after.json.components.map((c) => `${c.id}=${c.state}`).join(' '), `overall=${after.json.overall}`);
-  for (const id of ['content-store', 'blob-store', 'fts', 'queue', 'workers']) assert(state(id) === 'ready', `${id} is ${state(id)}, expected ready`);
-  for (const id of ['vector', 'tunnel', 'power']) assert(state(id) === 'unavailable', `${id} is ${state(id)}, expected unavailable in the Docker image`);
+  for (const id of ['content-store', 'blob-store', 'fts', 'vector', 'queue', 'workers']) assert(state(id) === 'ready', `${id} is ${state(id)}, expected ready`);
+  for (const id of ['tunnel', 'power']) assert(state(id) === 'unavailable', `${id} is ${state(id)}, expected unavailable in the Docker image`);
   assert(after.json.overall !== 'needs-attention' && after.json.overall !== 'not-provisioned', `overall is ${after.json.overall}`);
   const tunnelAfter = await owner('GET', '/api/v1/tunnel');
   assert(tunnelAfter.json.supported === false, 'the tunnel is still unsupported after provisioning');
