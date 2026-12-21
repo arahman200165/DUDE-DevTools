@@ -74,7 +74,7 @@
     "nanoid": "^6.0.1",
     "node-forge": "^1.4.0",
     "node-sql-parser": "^5.4.0",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.2",
     "parse-duration": "^2.1.9",
     "picomatch": "^4.0.7",
     "pixelmatch": "^7.2.0",
