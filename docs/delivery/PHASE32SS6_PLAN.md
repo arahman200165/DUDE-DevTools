@@ -75,6 +75,7 @@ Added at Milestone 1118. Empty on purpose.
   - **1051, guest app.** A second build entry reusing the editor, PDF, ink and canvas code, with no service worker or owner storage, inside its budget. Fallback: a lazy route tree in the main build with its own guard and storage namespace.
   - **1052, Google guests and phone keys.** Verified-email claim, the owner's OAuth client in Testing and Published states, test-user limits, and an Android Keystore biometric key.
   - **1053, desktop parity sizing.** Which Hub web views run over the replica port unchanged.
+- *Amended at Milestone 1053:* all five spikes ended in go, four of them with plan changes; no fallback was taken. Tracks A to I proceed.
 
 ### PD-269 — Guest principals, invitations and sessions
 
@@ -267,14 +268,17 @@ As built the phone has a device credential only, plus the vault's password-minte
 
 - Desktop: an IPC bridge for Ask, saved threads and suggestion review, usable while signed in as owner.
 - Android: native Ask, summaries and related items over PD-283. The vault stays excluded.
+- *Amended by spike 1053:* the desktop bridge also carries summaries and related items, so desktop and Android offer the same Copilot set.
 
 ### PD-289 — Desktop parity
 
 - Desktop gains notebook and link authoring, attachment add, tag rename and merge, mark reviewed, types and views, task conversion, reminder settings, flashcards and deck export, graph, PDF annotation and annotated export, new canvas, and vault search and revisions.
+- *Amended by spike 1053:* saved-search authoring, item history, capture, bookmarks and AI settings stay Hub web only. No SaveSphere document records them as gaps; this records it.
 
 ### PD-290 — Android parity
 
 - Android gains resurfacing, pins and suggestion counts, relation editing, pending-sync state, notification preferences with the quiet window, alarms for tasks, cards and review, new canvas, "Convert to text", a work-device switch and the global graph.
+- *Amended by spike 1053:* the Android global graph is computed on the phone from the replica with the portable graph core, because the phone's owner credential does not reach graph routes.
 
 ### PD-291 — Gaps with a decision attached
 
@@ -362,8 +366,8 @@ A "SaveSphere backlog" section in the [roadmap](ROADMAP.md) records, without bui
 **Track D, owner surfaces**
 - 1078: Hub web share dialog, Sharing screen, badges, filing warnings.
 - 1079: activity, bell, digest, invite email.
-- 1080: replica versions desktop 6 to 7 and Android 7 to 8 (comments, share marks, pins, suggestion counts, resurfacing).
-- 1081: desktop sharing and comments.
+- 1080: replica versions desktop 6 to 7 and Android 7 to 8 (comments, share marks, pins, suggestion counts, resurfacing). *Amended by spike 1053:* lands in parts (Hub feed and contracts, desktop, Android) and carries every column, table and operation the spike lists, including `items.pins`, `items.resurface`, `items.suggestion_count`, share marks, guest provenance, comment tables and a feed sequence reset so pins and resurfacing backfill.
+- 1081: desktop sharing and comments. *Amended by spike 1053:* first builds the desktop owner bridge (Hub-live calls), which 1099 to 1104 also use.
 - 1082: Android owner sign-in.
 - 1083: Android sharing and comments.
 - 1084: sharing exit suites.
@@ -471,3 +475,14 @@ A spike, not a build step: results are in [`docs/delivery/spikes/ss6/guest-app/`
 - **Sizes (raw).** Initial 249 kB JavaScript and 93 kB CSS; note 1,379 kB, PDF 1,453 kB plus 507 kB pdf.js, canvas 1,423 kB, worker 1,262 kB. The excess is mostly the tool registry, owner stores, TypeBox and the editor barrel.
 - **Plan changes.** The dated amendments under PD-278.
 - **Not verified.** A real Hub, session, socket or static handler; editing, comments and search; the seams; tools mode; math, ink content, images and cards; other browsers and phones.
+
+### Milestone 1053 — desktop parity sizing, and the go or no-go
+
+A read-only spike: results are in [`docs/delivery/spikes/ss6/desktop-parity/`](spikes/ss6/desktop-parity/RESULTS.md). **Result: go, with plan changes.** Nothing was run.
+
+- **Over the replica unchanged:** note body, wikilinks, ink, existing canvases, item tags and notebook membership, task work, journal, card review, property values, view evaluation, inbox, search, PDF reading and basic vault.
+- **Needing replica work:** notebook changes, manual links, attachments, PDF annotation, task conversion, mark reviewed and new canvas.
+- **Needing the owner bridge:** types and properties, saved views, tag rename and merge, notebook reorder, attachment trash, annotated export, reminder settings, flashcard management, deck export, graph, Ask and suggestion review. No milestone built the bridge; 1081 now does.
+- **Order.** 1089 precedes attachment work (1100). Items wanted after the 1080 version bump may take a second bump.
+- **Not verified:** offline annotation pushes before layer registration, IPC limits for long calls and downloads, and the duplicate-toast defect, which was not located.
+- **Go or no-go (PD-268):** **go** for all tracks. 1049 (guest-visible data), 1050 (attribution per block), 1051 (guest app build) and 1052 (Google guests and phone keys) each passed with plan changes and no fallback. Their owed live proofs are listed in their entries.
