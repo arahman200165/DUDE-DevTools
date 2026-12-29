@@ -118,6 +118,7 @@ Content tables have no principal column and services query globally. Owner route
 - **Full collaborator:** Editor plus move, trash and restore, tags and properties.
 - Any toggle can be changed per share; the owner can save named presets of their own.
 - Changing a preset does not silently change existing shares.
+- *Amended by spike 1049:* the share dialog states that version history includes text deleted before sharing. The spike suggested starting history at share creation; it is not taken, because the owner chose history including earlier deletions.
 
 ### PD-273 — Links to things that are not shared
 
@@ -126,6 +127,12 @@ Content tables have no principal column and services query globally. Owner route
 - Formula and rollup values that depend on an unshared item show "Private".
 - Backlinks, graph and related items list shared items only.
 - A blob is served to a guest only when it is **attached to a granted item**. A reference inside a document grants nothing, so a guest cannot expose a file by pasting a hash.
+- *Amended by spike 1049:* a wikilink that has a target ID stores the ID, block ID and typed alias only, with neither `targetText` nor `label` copying the title.
+- *Amended by spike 1049:* target IDs are disclosed, and a UUIDv7 reveals the item's creation time. "No title, preview or ID" becomes "no title or preview".
+- *Amended by spike 1049:* a typed link that resolves is rewritten to the ID form by a Hub edit before the note is shared; the share dialog lists unresolved ones; a guest's typed `[[Title]]` never resolves by title.
+- *Amended by spike 1049:* owner search keeps matching linked titles through an owner-only index column; titles never return to passages a guest can read.
+- *Amended by spike 1049:* guest card previews and exports show "Private item" and never use a stored card title.
+- *Amended by spike 1049:* the Markdown mirror resolves titles back to IDs, which also fixes a present defect where editing any line in the mirror turns ID links into text links.
 
 ### PD-274 — Guest editing
 
@@ -138,6 +145,10 @@ Content tables have no principal column and services query globally. Owner route
 - History rows, document updates and activity record the actor (owner device or guest).
 - **Version restore** is a forward edit, as today.
 - Limits: 100 MB per file, 2 GB stored per guest, 120 requests a minute.
+- *Amended by spike 1049:* a guest receives only Hub-computed diffs of the loaded document, never writer bytes, the update log or the stored state.
+- *Amended by spike 1049:* a guest cannot open or be relayed a document while it has pending updates.
+- *Amended by spike 1049:* the Hub drops stale handwriting-recognition records before serving a guest and on each apply while a share is live.
+- *Amended by spike 1049:* guest writes that add a cached title beside a link ID, or any card data beyond `item` and `vault`, are rejected.
 
 ### PD-275 — Presence
 
@@ -405,3 +416,12 @@ Per-milestone entries are added here as the milestones land, newest at the botto
 As built (2026-12-29), documentation only; no code, no migration and no `angular.json` change.
 
 - **Docs amended.** [`PHASE32SS_PLAN.md`](PHASE32SS_PLAN.md), [ROADMAP](ROADMAP.md), [DUDE_PRD](../DUDE_PRD.md), the [`docs/savesphere/`](../savesphere/README.md) set, [SECURITY_ARCHITECTURE](../architecture/SECURITY_ARCHITECTURE.md), [DATA_SYNC_ARCHITECTURE](../architecture/DATA_SYNC_ARCHITECTURE.md), [QUALITY_AND_RELEASE](QUALITY_AND_RELEASE.md) and [`AGENTS.md`](../../AGENTS.md).
+
+### Milestone 1049 — what a guest can receive (spike)
+
+A spike, not a build step: results are in [`docs/delivery/spikes/ss6/guest-data/`](spikes/ss6/guest-data/RESULTS.md); nothing outside that folder was changed by the spike. **Result: go, with plan changes.** The code as built fails the criterion; the fallback (warn and list titles) is not needed.
+
+- **Leaks found as built.** Picker wikilinks store the title twice; typed links keep the title; the live relay forwards writer bytes, including text typed and deleted offline; recognition records keep the text of erased handwriting; pending updates can re-encode deleted text.
+- **Holds.** Deleted text, elements, strokes and image hashes are absent from guest state, and `gc` is off in no product code.
+- **Plan changes.** The dated amendments under PD-272, PD-273 and PD-274.
+- **Not verified.** The socket itself, guest authentication, a real network, Android and desktop under the new link shape, a running mirror, a PDF layer through the Hub store, and every non-Yjs surface. The fixes are prototypes; the pending-update guard and write validation were not prototyped.
