@@ -189,6 +189,10 @@ No comment model exists for notes; PDF annotations have no author.
 - A separate entry at `/shared` with "Shared with me", readers, editors, comments, search, history and download. The public page at `/s/` shares its readers.
 - It loads no owner stores, registers no service worker and persists no shared content.
 - **Tools:** a guest may open the browser-capable developer tools in a tools-only shell mode. No Hub destinations, no settings sync, state kept under a guest-only local namespace. No tool manifest changes.
+- *Amended by spike 1051:* the guest app is a separate `guest` build target (`deployUrl` `/guest/`), copied into the Hub web build after the service-worker manifest is made; `/shared`, `/s/` and `/guest/**` are excluded from the owner service worker, and the static handler answers those routes with the guest index under a guest CSP (no `wasm-unsafe-eval`, no remote images).
+- *Amended by spike 1051:* needed seams are a receive-only document session (a read-only editor still sends a block ID update), an appearance mirror that does not write the owner's `localStorage` key, a read-only canvas input, a PDF reader that works without annotation IDs, and re-provided root services so owner stores and the tool registry stay out of the guest graph.
+- *Amended by spike 1051, budgets (raw, warn / error):* guest initial with CSS 450 / 550 kB; lazy note 950 kB / 1.1 MB; lazy PDF without worker and lazy canvas 1.2 / 1.4 MB each; PDF worker 1.7 MB. The route ceilings need about 500 kB of cuts that are not yet built.
+- *Amended by spike 1051, guest tools:* guest tools run in the main Hub build, with a guest session reporting the standalone web host kind and storage namespaced for the guest. This needs no manifest or shell change. A guest then has what a visitor to the public web app has, including local pipelines, projects and settings.
 
 ### PD-279 — Owner management, activity and pause
 
@@ -458,3 +462,12 @@ A spike, not a build step: results are in [`docs/delivery/spikes/ss6/provenance/
 - **Cost.** Fingerprints over-mark: a guest's everyday phrase can flag an unrelated owner note.
 - **Plan changes.** The dated amendments under PD-274 and PD-280.
 - **Not verified.** The socket, guest sessions, a real SQL predicate (exclusion was simulated), real providers or embedder, performance and ledger size, desktop, Android and a real browser.
+
+### Milestone 1051 — the guest app (spike)
+
+A spike, not a build step: results are in [`docs/delivery/spikes/ss6/guest-app/`](spikes/ss6/guest-app/RESULTS.md); nothing outside that folder was changed by the spike. **Result: go, with plan changes.** The lazy route tree fallback is not needed.
+
+- **Evidence.** The unedited note editor, PDF reader and canvas view rendered in a separate entry through injection stubs, in headless Chromium under a strict CSP, with no violations or page errors.
+- **Sizes (raw).** Initial 249 kB JavaScript and 93 kB CSS; note 1,379 kB, PDF 1,453 kB plus 507 kB pdf.js, canvas 1,423 kB, worker 1,262 kB. The excess is mostly the tool registry, owner stores, TypeBox and the editor barrel.
+- **Plan changes.** The dated amendments under PD-278.
+- **Not verified.** A real Hub, session, socket or static handler; editing, comments and search; the seams; tools mode; math, ink content, images and cards; other browsers and phones.
