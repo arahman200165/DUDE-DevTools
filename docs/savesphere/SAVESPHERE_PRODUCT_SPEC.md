@@ -1,6 +1,6 @@
 # SaveSphere Product Specification
 
-This specification describes the planned behavior of SaveSphere, the owner's personal knowledge system inside DUDE. Phases 32-SS1 to 32-SS4 are built (their acceptance documents list the live passes still owed), so capabilities marked 32-SS1, 32-SS2, 32-SS3 and 32-SS4 describe built behavior except where the [SS2](../delivery/PHASE32SS2_PLAN.md#ss2-as-built-summary), [SS3](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary) and [SS4](../delivery/PHASE32SS4_PLAN.md#as-built-summary) as-built summaries record a deviation or a known gap, which win over this text; 32-SS4 is built ([PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md), Milestones 962 to 997) but **its closure is gated on the physical device passes** ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): what its sections describe is built, specced and gated, and not run on a device; 32-SS6 is still planned, and the specification states what it must deliver. 32-SS5 (Structure and Copilot, [PD-242 to PD-267](../delivery/PHASE32SS5_PLAN.md), Milestones 1000 to 1047) is **built at Milestone 1047** (types, properties, formulas, views, tasks, the journal, flashcards, the graph, the AI foundation, the Copilot, resurfacing, the notification channels and the carried SS4 items), with the first-release declaration gated on the owed passes ([acceptance](../delivery/PHASE32SS5_ACCEPTANCE.md)); none of it has had a device, real-account, real-provider or reference-host pass; where a "(32-SS5)" section below differs from that plan, the plan wins. The phase that delivers each capability is marked inline, for example "(32-SS3)".
+This specification describes the planned behavior of SaveSphere, the owner's personal knowledge system inside DUDE. Phases 32-SS1 to 32-SS4 are built (their acceptance documents list the live passes still owed), so capabilities marked 32-SS1, 32-SS2, 32-SS3 and 32-SS4 describe built behavior except where the [SS2](../delivery/PHASE32SS2_PLAN.md#ss2-as-built-summary), [SS3](../delivery/PHASE32SS3_PLAN.md#ss3-as-built-summary) and [SS4](../delivery/PHASE32SS4_PLAN.md#as-built-summary) as-built summaries record a deviation or a known gap, which win over this text; 32-SS4 is built ([PD-217 to PD-239](../delivery/PHASE32SS4_PLAN.md), Milestones 962 to 997) but **its closure is gated on the physical device passes** ([acceptance](../delivery/PHASE32SS4_ACCEPTANCE.md)): what its sections describe is built, specced and gated, and not run on a device; 32-SS6 (sharing and SaveSphere wrap-up, [PD-268 to PD-295](../delivery/PHASE32SS6_PLAN.md), approved 2026-12-29) is planned and not built, and the specification states what it must deliver. 32-SS5 (Structure and Copilot, [PD-242 to PD-267](../delivery/PHASE32SS5_PLAN.md), Milestones 1000 to 1047) is **built at Milestone 1047** (types, properties, formulas, views, tasks, the journal, flashcards, the graph, the AI foundation, the Copilot, resurfacing, the notification channels and the carried SS4 items), with the first-release declaration gated on the owed passes ([acceptance](../delivery/PHASE32SS5_ACCEPTANCE.md)); none of it has had a device, real-account, real-provider or reference-host pass; where a "(32-SS5)" section below differs from that plan, the plan wins. The phase that delivers each capability is marked inline, for example "(32-SS3)".
 
 Read [the master PRD](../DUDE_PRD.md) first. Product direction and invariants live there; the [SaveSphere program decisions](../delivery/PHASE32SS_PLAN.md) govern this program, and this document owns the detailed SaveSphere product contracts within them.
 
@@ -58,13 +58,14 @@ Principles:
 - **Android app.** The existing DUDE Android app gains a SaveSphere area (32-SS2), the share target, a home-screen widget and a Quick Settings tile for capture (32-SS3), and native pen ink and document scanning through local Kotlin modules, with PDF viewing and annotation in a locked WebView bundle (32-SS4, [PD-127](../delivery/PHASE32SS_PLAN.md), [PD-222, PD-225 and PD-228](../delivery/PHASE32SS4_PLAN.md)).
 - **Windows desktop.** The Electron desktop hosts the same destination, quick capture, watched folders and the Markdown mirror (32-SS3), and Windows pen ink (32-SS4); Hub web in a browser can also write ink with a pen ([PD-221](../delivery/PHASE32SS4_PLAN.md#pd-221--inking-on-every-pen-capable-surface)).
 - **Web and PWA.** The Hub-served web app, installable as a PWA, is the surface for the Linux laptop and the office PC, and the PWA share target is a capture channel (32-SS3).
+- **Guest view and public page (32-SS6, planned).** Invited guests use a separate view at `/shared`; public-link visitors use a read-only page at `/s/` ([Sharing](#sharing)).
 - **The GitHub Pages companion** stays anonymous and Hub-less ([PD-122](../delivery/PHASE32SS_PLAN.md)); it has no SaveSphere content.
 
 All surfaces follow the [DUDE UX Specification](../product/UX_SPEC.md): token-only theming in every theme, contrast mode and palette, keyboard reachability and screen-reader support.
 
 ### Sign-in and reachability
 
-- Every path on the owner's domain requires an owner session, or from 32-SS6 a guest session. Static assets (including the cached offline shell) are public so the sign-in page can load, and every API, websocket and admin route is gated except sign-in, recovery, the token-only ingest path and public share links ([PD-122](../delivery/PHASE32SS_PLAN.md), [PD-144](../delivery/PHASE32SS1_PLAN.md)).
+- Every path on the owner's domain requires an owner session, or from 32-SS6 a guest session limited to what was shared. Static assets (including the cached offline shell) are public so the sign-in page can load, and every API, websocket and admin route is gated except sign-in (from 32-SS6 including guest sign-in and invite redemption), recovery, the token-only ingest path and public share links ([PD-122](../delivery/PHASE32SS_PLAN.md), [PD-144](../delivery/PHASE32SS1_PLAN.md)).
 - The owner signs in with Google; the password and recovery codes remain as the fallback, and the Hub works with Google unreachable ([PD-121](../delivery/PHASE32SS_PLAN.md), 32-SS1).
 - The reference Hub is the owner's Windows PC. When it is off, asleep or rebooting, SaveSphere is reachable only from local replicas, caches and capture queues. A browser or installed PWA that has loaded the site before shows a "Hub offline" state from its cached shell; a first-time visitor sees the ingress provider's error page, because nothing the owner runs is online to serve anything else ([PD-123](../delivery/PHASE32SS_PLAN.md), 32-SS1).
 
@@ -121,7 +122,7 @@ The rich-text editor is Tiptap/ProseMirror bound to Yjs. It SHALL support:
 
 Pasted, imported and captured HTML is sanitized before it is stored or rendered.
 
-**Saving.** Edits autosave continuously; there is no Save button. The editor always shows the current save state (see [Offline behavior per surface](#offline-behavior-per-surface)). Concurrent edits from the owner's devices, and from 32-SS6 from guests with edit access, merge in real time through DUDE's Yjs collaboration ([Data, Persistence and Synchronization](../architecture/DATA_SYNC_ARCHITECTURE.md#as-built-in-phase-31j-collaborative-documents-and-realtime-depth)).
+**Saving.** Edits autosave continuously; there is no Save button. The editor always shows the current save state (see [Offline behavior per surface](#offline-behavior-per-surface)). Concurrent edits from the owner's devices, and from 32-SS6 from guests with edit access (with a who-is-here list and no cursors), merge in real time through DUDE's Yjs collaboration ([Data, Persistence and Synchronization](../architecture/DATA_SYNC_ARCHITECTURE.md#as-built-in-phase-31j-collaborative-documents-and-realtime-depth)).
 
 ### Handwriting and hybrid notes (32-SS4)
 
@@ -183,6 +184,7 @@ Defined by [PD-134](../delivery/PHASE32SS_PLAN.md) and refined by [PD-257](../de
 - When the owner sets, changes or rejects a field, that field is pinned and AI never changes it again.
 - AI never deletes or merges items and never rewrites the owner's own text; this is enforced by an allowlisted apply layer, not by prompting.
 - The vault is never organized, and an item marked "never send to cloud" is organized only by a local provider.
+- From 32-SS6, what a guest writes never triggers organization, auto-apply, tasks or summaries unless the share's AI policy is "full" ([Sharing](#sharing)).
 
 ### Views, saved searches and smart collections (32-SS5)
 
@@ -256,9 +258,9 @@ There is no push service (no FCM, no third-party relay), no SMS and no channel t
 
 ### Portability
 
-- **Export (32-SS2).** A full export is always available: Markdown for content, JSON for structure, the original files, and a checksummed manifest. Vault content is excluded unless the owner explicitly includes it.
+- **Export (32-SS2).** A full export is always available: Markdown for content, JSON for structure, the original files, and a checksummed manifest. Vault content is excluded unless the owner explicitly includes it. **As built,** reading the code indicates that an export holding bookmarks, tasks or other newer types likely cannot be re-imported (not yet run), and it omits types, views and annotations. **Planned (32-SS6, [PD-286](../delivery/PHASE32SS6_PLAN.md#pd-286--export-and-data-integrity)):** export format 2 covers every item type, types and properties, views, tasks and completions, reviews, PDF annotations and comments, with a round-trip test; format 1 is dropped; a notebook can be exported on its own, and desktop and Android gain export and import screens. An export never carries guests, shares or link tokens.
 - **Markdown mirror (32-SS3).** A desktop can mirror SaveSphere into a folder the owner chooses, as Markdown with front matter plus original attachments, usable from Obsidian and VS Code. The mirror syncs both ways: an external edit returns as a new version, and a conflict produces a conflict copy rather than overwriting anything. Mirror writes run under a standing authorization the owner grants per folder, per the [Destructive-Action Contract](../architecture/SECURITY_ARCHITECTURE.md#destructive-action-contract), and the mirror never deletes outside its folder. The Linux laptop gets no mirror until Phase 39 ([PD-133](../delivery/PHASE32SS_PLAN.md), [PD-127](../delivery/PHASE32SS_PLAN.md)). As built (Milestones 919 to 920), a user rename or folder move is undone by the next outgoing push, a rename is recognised only by its `savesphere_id`, file items and the bookmark URL are not mirrored yet, and table alignment, image titles and soft breaks are lost in the Markdown.
-- **Backup (32-SS1).** DUDE's backup v2 covers SaveSphere content, including every original in the blob store, without a size cap, to a local or second drive, an S3-compatible bucket, another DUDE device acting as a warm standby, or Google Drive or OneDrive. Every backup is verified before it counts, a restore drill is scheduled, and an overdue or failed backup raises a Hub notification ([PD-124](../delivery/PHASE32SS_PLAN.md)).
+- **Backup (32-SS1).** DUDE's backup v2 covers SaveSphere content, including every original in the blob store, without a size cap, to a local or second drive, an S3-compatible bucket, another DUDE device acting as a warm standby, or Google Drive or OneDrive. Every backup is verified before it counts, a restore drill is scheduled, and an overdue or failed backup raises a Hub notification ([PD-124](../delivery/PHASE32SS_PLAN.md)). From 32-SS6, restoring a backup starts with all sharing paused until the owner turns it back on.
 
 ## The vault
 
@@ -274,13 +276,20 @@ Defined by [PD-138](../delivery/PHASE32SS_PLAN.md) (32-SS2).
 
 ## Sharing
 
-Defined by [PD-139](../delivery/PHASE32SS_PLAN.md) (32-SS6). Until 32-SS6, SaveSphere has exactly one user, the owner.
+Defined by [PD-139](../delivery/PHASE32SS_PLAN.md) and refined by [PD-268 to PD-285](../delivery/PHASE32SS6_PLAN.md#decisions) (32-SS6, **planned, not built**). Until 32-SS6 is built, SaveSphere has exactly one user, the owner. Sharing is meant for a few close people, and stays switched off until its security gate passes.
 
-- **Guests.** The owner invites named Google accounts as guest principals with view, comment or edit access to the notebooks or items the owner selects. Guests with edit access co-edit through the same Yjs collaboration as the owner's devices.
-- **Public links.** Read-only, expiring and revocable links to selected content. They are among the few unauthenticated paths on the domain.
-- **Limits.** Guests never see the vault, AI settings, devices, tool state or admin pages, and cannot invite others. The owner remains the sole admin.
-- **Audit.** Every grant, link and access is audited, and the owner can review and revoke any grant or link.
-- Full multi-tenant or family spaces stay out of scope ([Scope ceilings](#scope-ceilings)). General participants for the rest of DUDE remain Phase 53.
+- **What can be shared.** Single items, notebooks, smart collections and saved searches, database views and task lists. Vault items, journal entries, flashcards, Copilot threads, AI settings, devices, admin pages and tool state are never shared.
+- **Guests.** The owner invites a named Google account by email, with a one-time link that can be copied or emailed. Guests sign in with Google only and see a separate guest view, plus the browser-capable developer tools.
+- **Access levels.** Built-in presets are Viewer (read, search, download, AI text and OCR), Commenter (plus comments), Editor (plus editing, adding, working tasks and version history) and Full collaborator (plus moving within the share, trash and restore, and tags and properties). Any permission can be changed per share, and the owner can save presets.
+- **Editing together.** Guests with edit access co-edit notes, canvases, ink and PDF annotations; changes merge live, with a list of who is here and no cursors. A guest delete is gentle: an item also filed outside the shared notebook is only removed from that notebook.
+- **Comments.** Comments can be anchored to note text, PDF, ink or canvas, or to the item as a whole, with replies and resolve. Public links never show them.
+- **Linked things that are not shared.** When sharing, the owner chooses which linked items to include; the rest show "Private item".
+- **New additions.** Anything that later lands in a shared notebook or matches a shared query is shared automatically and clearly marked; filing into a shared notebook warns first.
+- **Public links.** Read-only links to anything shareable, showing live content. They expire after 30 days by default and may be set never to expire, can be revoked, and can have a password, a view limit, photo metadata removal and hidden downloads.
+- **AI and guest writing.** A global default with a per-share override decides whether the owner's AI may use what guests write. By default it is searchable and citable, labelled as guest-written, and never triggers automatic actions.
+- **Management and activity.** The owner manages shares from Hub web, desktop and Android, can pause all sharing at once, and hears about guest activity through the bell and the digest (there is no push service, and guests get no email notifications).
+- **Audit.** Grants, revocations, invites, sign-ins and guest changes are audited; public-link visits are counted per link per day.
+- **Not included.** Guests inviting others or a second admin, guest sign-in without Google, assigning tasks to guests, live cursors and public links that write. Full multi-tenant or family spaces stay out of scope ([Scope ceilings](#scope-ceilings)). General participants for the rest of DUDE remain Phase 53.
 
 ## Scope ceilings
 
@@ -305,7 +314,7 @@ Messaging and social sources (WhatsApp, Instagram, TikTok) are captured only thr
 
 ## Acceptance themes
 
-The first SaveSphere release gate closes at the end of 32-SS5 ([PD-117](../delivery/PHASE32SS_PLAN.md)); 32-SS6 has its own exit gate. At the product level, the gate must prove:
+There is one SaveSphere release declaration, at the end of 32-SS6, and it includes sharing ([PD-294](../delivery/PHASE32SS6_PLAN.md#pd-294--closure-and-release), which changes [PD-117](../delivery/PHASE32SS_PLAN.md)). At the product level, the gate must prove:
 
 - **No lost captures or edits offline.** Captures and edits made offline on desktop and Android, and captures queued in the PWA, survive restarts and reach the Hub when it returns.
 - **No duplicates on retry.** Retried captures and re-run imports never create duplicate items.
@@ -315,6 +324,7 @@ The first SaveSphere release gate closes at the end of 32-SS5 ([PD-117](../deliv
 - **The vault never leaks.** Vault content never reaches AI, embeddings, indexes, the mirror, ingest tokens, sharing or an export that did not explicitly include it.
 - **Restore works.** Restoring a version, restoring from trash and restoring a backup onto a Hub all bring back exactly what was saved.
 - **AI stays within its limits.** AI changes are undoable revisions, suggest-first is the default, pinned fields are never changed, and AI never deletes, merges or rewrites the owner's text; with no provider configured, SaveSphere still works.
-- **Sign-in gating holds.** No SaveSphere content is reachable on the owner's domain without a session, except through a public link the owner created.
+- **Sign-in gating holds.** No SaveSphere content is reachable on the owner's domain without an owner session, or a guest session that was granted it, except through a public link the owner created.
+- **Sharing stays within its grants.** A guest or visitor never reaches anything unshared, the vault, admin, devices, sync, tool state, AI settings or owner realtime; revocation and expiry take effect; and a real guest on an outside network has signed in, edited, commented and been revoked, and a public link has opened and expired.
 
 The formal checklist is the [SaveSphere First Release Definition of Done](../delivery/QUALITY_AND_RELEASE.md#savesphere-first-release-definition-of-done--all-planned). Performance targets are measured and recorded during each phase.

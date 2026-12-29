@@ -1,0 +1,407 @@
+# Phase 32-SS6 implementation decisions: Sharing and SaveSphere wrap-up
+
+Status: **PLANNED (approved by the owner 2026-12-29, nothing built).** Decisions PD-268 to PD-295 and Milestones 1048 to 1118 follow owner Q&A and a read of the docs and as-built code. Milestone 1048 records them and changes documentation only. Where a later as-built entry contradicts a decision, the entry wins.
+
+32-SS6 is the last SaveSphere phase. It has two halves:
+
+- **Half 1, sharing:** named Google guests, public links, comments, guest editing, and sharing management on Hub web, desktop and Android.
+- **Half 2, wrap-up:** every open SaveSphere code gap from SS1 to [SS5](PHASE32SS5_PLAN.md), then the owner's own passes (run or waived), then the release declaration.
+
+It refines [PD-117](PHASE32SS_PLAN.md#decisions), [PD-121](PHASE32SS_PLAN.md#decisions), [PD-122](PHASE32SS_PLAN.md#decisions) and [PD-139](PHASE32SS_PLAN.md#decisions). Milestone 1048 amends them so no stale rationale remains.
+
+## Calls made in drafting (accepted with the plan)
+
+- **One release declaration, at the end, including sharing.** This changes [PD-117](PHASE32SS_PLAN.md#decisions), which keeps SS6 out of the first release.
+- **The export bug waits for the wrap-up half** (Milestone 1086). Library export likely cannot be re-imported once it holds bookmarks, tasks or other newer types. This was found by reading the code and has not been run.
+- **There is no push service.** The "push channels" offered during Q&A for guest activity do not exist. The owner gets the bell, the email digest, and Android local notifications after the phone syncs.
+- **A "task list" is a notebook or saved view of tasks**, not a new object. Guests can add tasks only to a notebook-backed list.
+- **Guest delete is gentle.** If the item is also filed outside the shared notebook, delete only removes it from that notebook.
+- **Creating an invite or a public link asks for the owner's password** (step-up).
+- **Restoring a backup pauses all sharing** until the owner turns it back on.
+- **Version history is off in the Viewer and Commenter presets**, because it shows text deleted before the owner shared.
+
+## Out of scope
+
+- Multi-tenant or family spaces; guest-to-guest invitations; a second admin.
+- Sharing the vault, journal, flashcards, Copilot threads, AI settings, devices, admin pages or tools state.
+- Guest sign-in without Google; guest email notifications; task assignment to guests; live cursors.
+- Public links that write.
+- [PD-140](PHASE32SS_PLAN.md#decisions) exclusions (autofill password manager, scraping, hosted service, external database, iOS, macOS).
+- Items with a later phase: passkeys and TOTP (81), end-to-end encryption (82), desktop LLM bridge reuse (36), general participants (53).
+- Items given a home but not built (PD-292).
+
+## Owner Q&A, 2026-12-29 (locked)
+
+- **First audience:** a few close people.
+- **Shareable:** single items, notebooks, smart collections and views, task lists.
+- **Edit:** full notebook editing.
+- **Comments:** anchored everywhere (note text, PDF, ink, canvas) plus an item thread.
+- **Sign-in:** Google only. **Invites:** email or copied link.
+- **Guest surface:** a separate guest view, plus the client-side developer tools.
+- **Live editing:** live merge with a who-is-here list, no cursors.
+- **Unshared links:** the share dialog asks which linked items to include; the rest show "Private item".
+- **Guest extras:** version history, download and export, search, AI text and OCR; customizable with presets.
+- **New additions:** shared automatically and clearly marked.
+- **Guest writing and AI:** customizable, a global default plus per share.
+- **Presets:** built-in ones plus the owner's own, with per-share toggles.
+- **Public links:** live content; target anything shareable; expire in 30 days by default and may never expire; optional password, view limit, photo metadata removal and download blocking.
+- **Managed from:** Hub web, desktop and Android.
+- **Activity:** bell plus digest.
+- **Shared tasks:** guests work the list; reminders go only to the owner.
+- **Ingress:** not set up yet.
+- **Wrap-up:** this phase clears all pending SaveSphere items, including every code gap; native Android Copilot, desktop Copilot, vault move and unpin are named.
+- **The owner's passes:** each is run or waived by a dated note.
+- **Order:** sharing first, debts and release last.
+- **Done:** security proofs required, including a real outside-network guest and public-link pass.
+- **Compatibility:** no existing users, so formats and protocols may break cleanly.
+- **Phone sign-in:** biometric with a longer session.
+- **Deferred items with no phase:** give them a roadmap home.
+
+## As built (summary)
+
+Added at Milestone 1118. Empty on purpose.
+
+## Decisions
+
+### PD-268 — Sequencing, spikes and gates
+
+- One phase, two halves. Half 1 is Tracks A to D; half 2 is Tracks E to I. Half 2 starts only after the sharing gate (Milestone 1085).
+- Sharing stays behind an owner switch, **off by default**, until Milestone 1085 passes.
+- Gates are marked ⟂: `npm run lint`, `npm test`, `test:hub`, `test:electron`, `test:packages`, `test:high-consequence`, `test:mobile`, `check:mobile`, `check:dockerfiles`, `check:generated`, `check:inventory`, `hub:compile`, a real `npm run build` budget check and hard navigation of new routes.
+- Work goes to fresh subagents in small chunks; the orchestrator batches gates.
+- Five spikes run first. A failed proof is recorded and not worked around:
+  - **1049, what a guest can receive.** Prove a guest editor's Yjs state carries no unshared title, preview or deleted text. Wikilinks store the target ID and any typed alias, not a cached title. Fallback: editable shares warn and list the titles the owner is disclosing.
+  - **1050, who wrote what.** Attribute guest writing per block. Fallback: attribute per item.
+  - **1051, guest app.** A second build entry reusing the editor, PDF, ink and canvas code, with no service worker or owner storage, inside its budget. Fallback: a lazy route tree in the main build with its own guard and storage namespace.
+  - **1052, Google guests and phone keys.** Verified-email claim, the owner's OAuth client in Testing and Published states, test-user limits, and an Android Keystore biometric key.
+  - **1053, desktop parity sizing.** Which Hub web views run over the replica port unchanged.
+
+### PD-269 — Guest principals, invitations and sessions
+
+As built there is exactly one owner, `sessions.owner_id` is not nullable, and a non-owner Google account is refused.
+
+- Guests live in new tables in `dude-devtools.db` (`guests`, `guest_invites`, `guest_sessions`). A guest is never a row in `owner` or `sessions`.
+- **Invite:** the owner types an email and picks a share. The link is one-time, valid 7 days, hashed at rest. It is copied, or emailed through the connected Gmail or Microsoft 365 account.
+- Email sending widens the send-consent wording, today limited to the owner's own digest, and needs re-consent.
+- **Binding:** redemption needs a Google sign-in whose verified email matches. The account `sub` is bound then, and later sign-ins match on `sub` only.
+- **Session:** its own cookie (`__Host-dude_guest`), CSRF header, 30-day rolling expiry, listed and revocable.
+- [PD-121](PHASE32SS_PLAN.md#decisions) is amended: a non-owner account is accepted only when it redeems a live invite or is already a bound guest.
+- Limit: 25 guests.
+
+### PD-270 — Authorization is a separate, deny-by-default surface
+
+Content tables have no principal column and services query globally. Owner routes are not retrofitted.
+
+- Guests use only `/api/v1/guest/*`; public visitors only `/api/v1/public/*`.
+- One **grant resolver** answers "may this principal do this capability to this item". Every guest and public read and write goes through it.
+- Guest responses come from a **guest read model** that lists allowed fields. Owner DTOs are never returned.
+- Owner routes reject guest credentials and guest routes reject owner credentials. An enumeration spec probes every route both ways.
+- Each new anonymous route is added to the route-gating allowlist under this decision.
+- Guests never reach the change feed, a replica, owner realtime topics, uploads, the inbox, capture, Copilot or any AI call.
+
+### PD-271 — Share targets and membership
+
+- **Targets:** item, notebook (with nested notebooks), smart collection or saved search, database view, task list.
+- A share is a target, a capability set, an AI policy, an optional expiry and its members. Guests may belong to several shares; capabilities are the union per item.
+- Query targets are evaluated live. New matches are shared automatically.
+- **Never shared, even when a query matches or a notebook holds them:** vault items, journal entries, flashcards and review logs, Copilot threads, trashed items (except to someone who may restore them).
+- **Marking:** shared notebooks and items carry a badge. Filing into a shared notebook warns. A query share shows what it currently exposes and how many items.
+- Moving an item out of every shared scope removes access at once. Moving it into the vault revokes explicit item shares.
+- Limit: 200 shares.
+
+### PD-272 — Capabilities and presets
+
+- Toggles: comment; edit content; add items and attachments; work tasks; move within the share; trash and restore; tags and properties; version history; download and export; search; AI text and OCR.
+- **Viewer:** read, search, download, AI text and OCR.
+- **Commenter:** Viewer plus comment.
+- **Editor:** Commenter plus edit, add, work tasks and version history.
+- **Full collaborator:** Editor plus move, trash and restore, tags and properties.
+- Any toggle can be changed per share; the owner can save named presets of their own.
+- Changing a preset does not silently change existing shares.
+
+### PD-273 — Links to things that are not shared
+
+- The share dialog lists items one step away (wikilinks, canvas cards, relations, embeds). The owner ticks which to include; they become explicit members.
+- Everything else renders as **"Private item"** with no title, preview or ID. Links added later do the same until included.
+- Formula and rollup values that depend on an unshared item show "Private".
+- Backlinks, graph and related items list shared items only.
+- A blob is served to a guest only when it is **attached to a granted item**. A reference inside a document grants nothing, so a guest cannot expose a file by pasting a hash.
+
+### PD-274 — Guest editing
+
+- Guests edit through the SaveSphere document socket with a second credential family, authorized per document.
+- Guest updates are validated against the schema and ceilings before they apply; a refused update closes the socket with a typed reason.
+- Revocation, expiry or a capability change closes affected sockets within 5 seconds.
+- Editable: notes, canvases, ink, PDF annotation layers, titles, and with the toggles attachments, tags, properties and nested notebooks inside the share.
+- Guests never purge, create top-level notebooks, change sharing or move anything outside the share.
+- A guest may not trash-restore items they did not trash unless the share has trash and restore.
+- History rows, document updates and activity record the actor (owner device or guest).
+- **Version restore** is a forward edit, as today.
+- Limits: 100 MB per file, 2 GB stored per guest, 120 requests a minute.
+
+### PD-275 — Presence
+
+- A Hub-computed "who is here" list per open item, with names set by the Hub.
+- It travels on the realtime channel. Yjs awareness stays a protocol error. No cursors.
+
+### PD-276 — Comments
+
+No comment model exists for notes; PDF annotations have no author.
+
+- Threads and replies are relational rows, not part of the Yjs document, so comment-only guests never write documents.
+- **Anchors:** item thread; note text (Yjs relative positions plus the quoted text); PDF page and quads; ink page and rectangle; canvas element or point.
+- An anchor whose target is deleted becomes "orphaned" and keeps its quote.
+- Reply, resolve and reopen; authors edit and delete their own; the owner deletes any.
+- Comments reach desktop and Android replicas and can be written offline by the owner.
+- Public links never show comments.
+- Limits: 10,000 characters, 1,000 comments per item.
+
+### PD-277 — Public links
+
+- A link is `/s/#<256-bit token>`. The token stays in the fragment, so it is not in server or tunnel request logs. The page exchanges it for a short visit cookie.
+- Tokens and passwords are stored hashed (the password with Argon2id).
+- Expiry defaults to 30 days, from 1 day to never. Never-expiring links are flagged.
+- Options: password; view limit (one count per visit, so chat link previews do not consume it); strip EXIF and XMP from JPEG, PNG and WebP (**on by default**; other image types are refused while it is on); hide downloads (a deterrent only).
+- Content is live and read-only, with no socket. History, comments, AI text and OCR are not exposed.
+- Headers: `noindex`, `no-referrer`, `no-store`, strict CSP.
+- Limits: 200 active links; 30 visits a minute per IP; 5 password attempts in 15 minutes.
+- Public saved searches, views and task lists publish new matches automatically. The link screen shows a live preview and count.
+
+### PD-278 — The guest app and guest tools
+
+- A separate entry at `/shared` with "Shared with me", readers, editors, comments, search, history and download. The public page at `/s/` shares its readers.
+- It loads no owner stores, registers no service worker and persists no shared content.
+- **Tools:** a guest may open the browser-capable developer tools in a tools-only shell mode. No Hub destinations, no settings sync, state kept under a guest-only local namespace. No tool manifest changes.
+
+### PD-279 — Owner management, activity and pause
+
+- A **Sharing** screen lists guests, shares, links, sessions, view counts and last access, with revoke on each. A "Share" action sits on items, notebooks, views and task lists.
+- **Pause all sharing** closes every guest session and link at once.
+- Desktop uses the signed-in owner bridge; Android uses PD-283. Both need the Hub reachable to change shares.
+- Activity (invite redeemed, comment, edit, create, trash) feeds the bell and the digest, grouped per guest and item per hour.
+
+### PD-280 — AI and guest writing
+
+- Policy per share, with a global default: **full**, **read** (default) or **excluded**.
+- **Read:** guest text is indexed and the Copilot may cite it, labelled as guest-written. It never triggers organization, auto-apply, tasks or summaries.
+- **Excluded:** guest-written blocks reach no provider and no embedding.
+- Guests never cause an AI call or spend. They only see text already derived.
+
+### PD-281 — Audit, rate limits and access records
+
+- New audit actor kind `guest`. Lifecycle events are always audited: invite, redeem, sign-in, refusal, share and link create, change and revoke, pause, guest create, trash, move and restore.
+- Link visits are aggregated per link per day in a separate access table with its own cap, so visitors cannot push security events out of the 100,000-row audit log.
+- Guest and public traffic have their own rate-limit buckets; repeated token failures feed the IP block without locking out the owner.
+
+### PD-282 — Backup, restore, export, purge
+
+- Guests, shares, links and comments are backed up. Sessions and invite tokens are scrubbed.
+- Restore, transfer or standby promotion starts with sharing **paused**.
+- Export carries comments, never guests, shares or link tokens.
+- Purging an item removes its comments, grants and link targets.
+
+### PD-283 — Android owner sign-in
+
+As built the phone has a device credential only, plus the vault's password-minted token.
+
+- Password once mints a device-bound owner credential, stored in the Android Keystore behind biometrics, valid 30 days, revocable from Devices.
+- It is exchanged for 15-minute owner tokens held in memory.
+- It never satisfies step-up and never unlocks the vault; both still need the password.
+- This records the security decision that [OWED-ANDROID-COPILOT-NATIVE](PHASE32SS5_ACCEPTANCE.md) required.
+
+### PD-284 — Ingress and availability
+
+- Both the managed Cloudflare Tunnel and direct public mode are supported; setting one up is part of the Milestone 1085 guide.
+- Guests depend on the owner's PC being on. Downtime stays accepted.
+- With a tunnel, the share screen says Cloudflare can read the traffic.
+
+### PD-285 — Standard catalogue
+
+- Closed sets for audit events, settings keys (sharing switch, AI guest default, presets), queue kinds (invite mail, expiry sweep, activity digest) and data scopes.
+- Every route has TypeBox schemas, a typed `@dude-devtools/api-client` method, a route-gating entry, a declared credential type and an audit event.
+- No new dependency is planned; metadata stripping is in-house.
+
+### PD-286 — Export and data integrity
+
+- Export format 2 covers every item type, types and properties, views, tasks and completions, reviews, PDF annotations and comments, with a round-trip spec over a library holding one of each. Format 1 is dropped.
+- Scoped (notebook) export and export/import screens on desktop and Android.
+- Replica feed tombstone compaction with `cursor-expired`, per-field edit times, and idempotent attachment attach.
+
+### PD-287 — Vault move and unpin
+
+- Moving an item into the vault encrypts it and scrubs documents, search, vectors, history, derived text, blobs, comments, shares and replicas.
+- It follows the [Destructive-Action Contract](../architecture/SECURITY_ARCHITECTURE.md#destructive-action-contract). The preview states that **older backups still hold the plain text**.
+- Organization pins can be removed one field at a time.
+
+### PD-288 — Copilot on desktop and Android
+
+- Desktop: an IPC bridge for Ask, saved threads and suggestion review, usable while signed in as owner.
+- Android: native Ask, summaries and related items over PD-283. The vault stays excluded.
+
+### PD-289 — Desktop parity
+
+- Desktop gains notebook and link authoring, attachment add, tag rename and merge, mark reviewed, types and views, task conversion, reminder settings, flashcards and deck export, graph, PDF annotation and annotated export, new canvas, and vault search and revisions.
+
+### PD-290 — Android parity
+
+- Android gains resurfacing, pins and suggestion counts, relation editing, pending-sync state, notification preferences with the quiet window, alarms for tasks, cards and review, new canvas, "Convert to text", a work-device switch and the global graph.
+
+### PD-291 — Gaps with a decision attached
+
+- Archive fetch is DNS-pinned and answers 401 before 400.
+- Summaries answer 404 for both a vault ID and an unknown ID.
+- A new owner-or-device audit route records notification, permission and consent events.
+- Related items targets p95 of 1.5 s or less on the 50,000-item fixture by using fewer query vectors.
+- The citation check adds negation handling and embedding similarity; its remaining limits stay recorded.
+
+### PD-292 — Deferred items get a home
+
+A "SaveSphere backlog" section in the [roadmap](ROADMAP.md) records, without building: the `.sdocx` parser, DOCX and EPUB text extraction and thumbnails, the Android external-editor round-trip, non-English AI and OCR, calendar sync and `.ics`, "Edit as ink", searchable-PDF export, annotating DOCX and images, push notifications, the S3 blob tier, and code signing with MS Store packaging.
+
+### PD-293 — The owner's passes
+
+- The acceptance document groups every owed pass into sessions: S25 Ultra; Galaxy Tab; Windows pen and display; installed desktop with Hub; elevated terminal; live network and second machine; real accounts; real exports and third-party apps; DUDE-DevTools leftovers (WinGet install, outreach); judgement records; and the new sharing passes.
+- Each step is **passed**, or **waived** by a dated [PD-140 entry](PHASE32SS_PLAN.md#dated-scope-entries-pd-140) with its consequence stated.
+- What an agent can run (Docker checks, browser passes, CI evidence, PageSpeed) it runs first, so the owner's list is shorter.
+
+### PD-294 — Closure and release
+
+- **SS6 BUILT** needs all of:
+  - a green automated gate;
+  - guest isolation (no vault, admin, device, sync, tools state, AI settings or owner realtime);
+  - link expiry and revocation;
+  - audit coverage;
+  - **OWED-SHARE-OUTSIDE**: a real guest on an outside network signs in, edits, comments and is revoked, and a public link opens and expires. This pass cannot be waived.
+- **Release declaration** (Milestone 1118): every other pass is run or waived, then SaveSphere including sharing is declared.
+
+### PD-295 — As-built constraints this phase must resolve
+
+- One owner and no principal column: PD-269, PD-270.
+- Non-owner Google accounts are refused: PD-269.
+- The document socket is owner-only and rejects awareness: PD-274, PD-275.
+- Wikilinks cache titles inside Yjs state: PD-273, spike 1049.
+- Blobs are found by hash and may return any attachment: PD-273.
+- The Hub web guard knows only the owner session: PD-278.
+- History rows carry no author: PD-274.
+- The [SS5](PHASE32SS5_PLAN.md) as-built audit asserts there is no guest or link table: updated at 1054.
+- The audit log is capped at 100,000 rows: PD-281.
+- Send consent is scoped to the digest: PD-269.
+- Android has no owner credential: PD-283.
+- Export casts every item type to note, file or canvas: PD-286.
+- ARCH ["Sharing"](../savesphere/SAVESPHERE_ARCHITECTURE.md#sharing) proposes awareness reuse, which is not built: rewritten at 1048.
+- The [roadmap](ROADMAP.md#phase-32-ss6), [PD-139](PHASE32SS_PLAN.md#decisions) and [security docs](../architecture/SECURITY_ARCHITECTURE.md) list different exclusions: the union applies.
+
+## Milestone map
+
+### Half 1, sharing
+
+**Decisions and spikes**
+- 1048: decisions and docs only. Amend [PD-117, 121, 122, 139](PHASE32SS_PLAN.md#decisions); the security, data-sync, PRD and SaveSphere docs; the roadmap; fix stale status lines.
+- 1049 to 1053: the five spikes of PD-268; go or no-go recorded at 1053.
+
+**Track A, identity and grants**
+- 1054: migrations, codecs, contracts, actor kind, audit spec update.
+- 1055: guests, invites, Google redemption, guest sessions.
+- 1056: grant resolver and guest read model for items and notebooks.
+- 1057: query targets, views, task lists, included linked items, "Private item".
+- 1058: guest search, attachments, download, export, history.
+- 1059: owner share, preset, guest and pause routes with step-up and api-client.
+- 1060 ⟂: isolation gate (route enumeration both ways, leak sweep).
+
+**Track B, public links and guest app**
+- 1061: tokens, passwords, expiry, view limits, visit sessions.
+- 1062: public projection, metadata stripping, headers, rate limits.
+- 1063: guest app entry and sign-in.
+- 1064: readers for note, file, PDF, ink, canvas, bookmark, list, view and task list.
+- 1065: public page.
+- 1066: guest tools mode.
+- 1067 ⟂: gate.
+
+**Track C, guest editing and comments**
+- 1068: guest document socket, attribution, live revocation.
+- 1069: create, upload, trash, move, tags, properties, quotas.
+- 1070: guest task work.
+- 1071: editors in the guest app.
+- 1072: presence.
+- 1073: comment store and routes.
+- 1074: note anchors and item threads.
+- 1075: PDF, ink and canvas anchors.
+- 1076: AI policy and provenance.
+- 1077 ⟂: gate.
+
+**Track D, owner surfaces**
+- 1078: Hub web share dialog, Sharing screen, badges, filing warnings.
+- 1079: activity, bell, digest, invite email.
+- 1080: replica versions desktop 6 to 7 and Android 7 to 8 (comments, share marks, pins, suggestion counts, resurfacing).
+- 1081: desktop sharing and comments.
+- 1082: Android owner sign-in.
+- 1083: Android sharing and comments.
+- 1084: sharing exit suites.
+- 1085 ⟂: **sharing gate**, including the owner's OWED-SHARE-OUTSIDE pass; the sharing switch becomes available.
+
+### Half 2, wrap-up
+
+**Track E, data and correctness**
+- 1086: export format 2 for every type and structure, with round trip.
+- 1087: annotations and comments in export, notebook export, desktop and Android screens.
+- 1088: vault move and unpin.
+- 1089: tombstone compaction, per-field edit times, attach idempotency.
+- 1090: audit route, named snapshots, blob cleanup trigger, restore from bucket.
+- 1091: search relevance floor and result depth, off-thread kNN, related cost, citations, stale embeddings, M4A and Opus audio, handwriting disclosure, summaries 404.
+- 1092 ⟂: gate.
+
+**Track F, Hub and web**
+- 1093: setup wizard off-switches and S3, tunnel notice and job, orphan `cloudflared`, standby indicator, stale backup commands.
+- 1094: DNS pin, auth order, TikTok re-queue, canvas element cap.
+- 1095: column widths, "Insert today's tasks", journal templates, quick-add recurrence, convert to task, bulk preview, time-zone due buckets, duplicate pruning.
+- 1096: code highlighting, inline math, backlink passages, list filters and counts, open uploads, Markdown mirror gaps.
+- 1097: thread export, last-opened signal, large backlink rollups.
+- 1098 ⟂: gate.
+
+**Track G, desktop parity**
+- 1099: Copilot bridge, Ask and suggestions.
+- 1100: notebook, link, attachment and tag authoring, mark reviewed.
+- 1101: types, properties and views.
+- 1102: task conversion, reminders, duplicate-toast fix, flashcards and deck export.
+- 1103: graph.
+- 1104: PDF annotation, annotated export, new canvas.
+- 1105: vault search and revisions.
+- 1106 ⟂: quick-capture appearance, Agent crash and scale specs, gate.
+
+**Track H, Android parity**
+- 1107: native Ask, summaries, related items.
+- 1108: resurfacing, pins, suggestion counts, relation editing, pending-sync state.
+- 1109: notification preferences, quiet window, alarms.
+- 1110: new canvas, "Convert to text", work-device switch.
+- 1111: global graph.
+- 1112 ⟂: gate.
+
+**Track I, closing**
+- 1113: end-to-end and Maestro suites, CI manifest flag, `check:webview`, the failing two-desktop test, the worker tsconfig error, recorded gate observations.
+- 1114: agent-run passes (Docker, browser, CI evidence, PageSpeed, telemetry capture).
+- 1115: acceptance document with grouped owner sessions.
+- 1116: whole-phase exit suites (isolation, vault-leak with guests, offline matrix, budgets, constraint audit).
+- 1117: the owner's session results and the fixes they cause.
+- 1118: as-built docs, roadmap backlog, release declaration.
+
+## Planned structure
+
+**Routes.** `/shared/*` (guest app), `/s/` (public page), `/savesphere/sharing` (owner). API: `/api/v1/guest/*`, `/api/v1/public/*`, `/api/v1/savesphere/{shares,links,guests,presets,comments}`, `/api/v1/auth/device-owner`.
+
+**Packages and code.** `apps/hub/src/savesphere/sharing/` (resolver, read model, shares, links, comments, activity); `apps/hub/src/auth/guest/`; portable share, capability and anchor rules in `packages/savesphere/src/sharing/`; schemas in `@dude-devtools/contracts/hub`; a guest build target in `apps/web`.
+
+**Storage migrations.** `dude-devtools.db` from 0015: guests, invites, guest sessions, device owner credentials. `savesphere.db` from 0039: shares, members, links, presets; comments; actor and block provenance; access counts and activity; then wrap-up changes.
+
+**Tests.** Unit specs for the resolver and capability rules; two-way route enumeration; a leak suite that plants secret strings in unshared items and scans every guest and public response, socket frame and blob; revocation-timing specs; confirmation-boundary specs for vault move, purge and revoke-all; `e2e/hub` flows for invite, co-edit and public link.
+
+**Budgets.** The main initial bundle stays within 1.5 MB warn and 1.6 MB error. The guest entry gets its own budget, set by spike 1051.
+
+## Deviations and implementation notes
+
+Per-milestone entries are added here as the milestones land, newest at the bottom.
+
+### Milestone 1048 — decisions and docs
+
+As built (2026-12-29), documentation only; no code, no migration and no `angular.json` change.
+
+- **Docs amended.** [`PHASE32SS_PLAN.md`](PHASE32SS_PLAN.md), [ROADMAP](ROADMAP.md), [DUDE_PRD](../DUDE_PRD.md), the [`docs/savesphere/`](../savesphere/README.md) set, [SECURITY_ARCHITECTURE](../architecture/SECURITY_ARCHITECTURE.md), [DATA_SYNC_ARCHITECTURE](../architecture/DATA_SYNC_ARCHITECTURE.md), [QUALITY_AND_RELEASE](QUALITY_AND_RELEASE.md) and [`AGENTS.md`](../../AGENTS.md).

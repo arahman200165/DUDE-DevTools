@@ -44,7 +44,7 @@ Acceptance for new native features is primarily against the Windows desktop prod
 
 ### Hub web on the owner's domain (planned, Phase 32-SS1)
 
-From Phase 32-SS1, a Hub designated with a domain serves the full DUDE web application and SaveSphere from the owner's bare domain (the reference deployment is `abdulssavesphere.com`). Every route requires sign-in, with Google as the primary method ([PD-119](../delivery/PHASE32SS_PLAN.md), [PD-121](../delivery/PHASE32SS_PLAN.md), [PD-122](../delivery/PHASE32SS_PLAN.md)). The GitHub Pages companion above remains the anonymous, Hub-less surface. The SaveSphere product contract is in the [SaveSphere product specification](../savesphere/SAVESPHERE_PRODUCT_SPEC.md).
+From Phase 32-SS1, a Hub designated with a domain serves the full DUDE web application and SaveSphere from the owner's bare domain (the reference deployment is `abdulssavesphere.com`). Every route requires sign-in, with Google as the primary method ([PD-119](../delivery/PHASE32SS_PLAN.md), [PD-121](../delivery/PHASE32SS_PLAN.md), [PD-122](../delivery/PHASE32SS_PLAN.md)); Phase 32-SS6 plans invited Google guests and public read-only links as the sharing exceptions ([plan](../delivery/PHASE32SS6_PLAN.md), not built). The GitHub Pages companion above remains the anonymous, Hub-less surface. The SaveSphere product contract is in the [SaveSphere product specification](../savesphere/SAVESPHERE_PRODUCT_SPEC.md).
 
 ### Not Currently Required / Future Roadmap
 
@@ -314,7 +314,7 @@ Device setup must keep authentication failure, unreachable endpoint, incompatibl
 - importing Samsung Notes, Evernote, OneNote, WhatsApp, Teams, Instagram, TikTok and email history (32-SS3, 32-SS4);
 - taking everyday typed, handwritten and PDF notes (32-SS2, 32-SS4);
 - finding or asking about anything through search and the Copilot (32-SS5);
-- sharing selected notebooks (32-SS6).
+- sharing selected items, notebooks, smart collections, views and task lists with a few invited guests or by public read-only link, with comments and co-editing (32-SS6).
 
 The capture-specific failure states are in [SaveSphere capture and import](../savesphere/CAPTURE_AND_IMPORT.md). A capture made offline is queued and acknowledged locally. A duplicate retry never creates a second item. An import is previewed before it commits.
 ## Functional Capability Model
@@ -506,7 +506,7 @@ The original exclusions are preserved here so none of their rationale disappears
 - **Collaborative editing** — already partially reopened and shipped through same-machine/LAN collaboration plus a BYO relay in Phase 8. Phase 53 expands self-hosted/accountless collaboration; Phase 84's DUDE-hosted service is conditional and blocked while the current hosted-cloud boundary stands.
 - **DUDE-operated hosted snippet service** — a user-operated/self-hosted snippet-sharing service is in Phase 32; a DUDE-hosted service is not part of the current direction.
 - **Extension marketplace / plugin installation from remote sources** — Phase 56 introduces a Local Plugin SDK; Phase 57 proposes signed, permission-declared extensions. Remote extension code must never become arbitrary native-code execution. A DUDE-hosted marketplace backend remains conditional; local/self-hosted catalogs are compatible with the current boundary.
-- **Third-party authentication** — optional external OAuth may be enabled by a Hub owner, but a self-contained owner authentication and recovery path is required. Phase 32-SS1 plans Google OIDC as the owner's primary sign-in, with linked accounts. The Argon2id password and recovery codes remain a complete fallback, so no external OAuth provider is mandatory ([PD-121](../delivery/PHASE32SS_PLAN.md)). Enterprise SSO and source-hosting integrations remain later scope (Phase 86).
+- **Third-party authentication** — optional external OAuth may be enabled by a Hub owner, but a self-contained owner authentication and recovery path is required. Phase 32-SS1 plans Google OIDC as the owner's primary sign-in, with linked accounts; Phase 32-SS6 plans Google-only sign-in for invited SaveSphere guests. The Argon2id password and recovery codes remain a complete fallback, so no external OAuth provider is mandatory ([PD-121](../delivery/PHASE32SS_PLAN.md)). Enterprise SSO and source-hosting integrations remain later scope (Phase 86).
 - **Personal notes and knowledge management** — not part of the weekend scope, and until 2026-10-25 present only as developer-knowledge items (Phase 68). Now planned as SaveSphere, Phases 32-SS1 to 32-SS6 ([PD-116–PD-140](../delivery/PHASE32SS_PLAN.md)), under the scope ceiling in [Durable Product Boundaries](../DUDE_PRD.md#durable-product-boundaries).
 - **Mobile-first layout** — desktop is not redesigned around a phone. A separate React Native mobile-native client with approximately 30–50 compatible tools moves to Phases 31H–31I; Phase 91 becomes mobile depth and continuity.
 - **Firefox-specific / Safari-specific optimization** — moved to distant Phase 92 Universal Web Platform rather than being permanently excluded.
