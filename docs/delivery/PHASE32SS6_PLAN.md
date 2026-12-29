@@ -153,6 +153,8 @@ Content tables have no principal column and services query globally. Owner route
 - *Amended by spike 1049:* a guest cannot open or be relayed a document while it has pending updates.
 - *Amended by spike 1049:* the Hub drops stale handwriting-recognition records before serving a guest and on each apply while a share is live.
 - *Amended by spike 1049:* guest writes that add a cached title beside a link ID, or any card data beyond `item` and `vault`, are rejected.
+- *Amended by spike 1050:* a guest may write only under Yjs client IDs it introduced, with no clock gap or pending structs; otherwise a guest writing under the owner's client ID silently loses the owner's next typing.
+- *Amended by spike 1050:* the actor is passed into the document store's apply, and provenance is recorded in the same transaction.
 
 ### PD-275 — Presence
 
@@ -202,6 +204,10 @@ No comment model exists for notes; PDF annotations have no author.
 - **Read:** guest text is indexed and the Copilot may cite it, labelled as guest-written. It never triggers organization, auto-apply, tasks or summaries.
 - **Excluded:** guest-written blocks reach no provider and no embedding.
 - Guests never cause an AI call or spend. They only see text already derived.
+- *Amended by spike 1050:* attribution is per block. Storage is `guest_ranges` (Yjs struct ranges by guest and share), `guest_prints` (hashes of guest text and strokes), `doc_blocks.ai_class` (owner, guest-read, guest-excluded) and matching columns for titles, names, properties, attachments and derived artifacts; all are backed up.
+- *Amended by spike 1050:* a block is guest-written while it has a live guest character or stroke, a fingerprint match or a guest source. It clears when none remain, or by an audited owner action "Treat as mine". Recognition inherits from strokes; extracted and OCR text inherits from the attachment.
+- *Amended by spike 1050:* one eligibility predicate serves every reader, including the titles, tag names and notebook names put into prompts. The class is part of the change test and the embedding, content and summary hashes. Changing a policy purges affected vectors, summaries, proposals and history.
+- *Amended by spike 1050, the bound of "excluded":* it covers guest text where the guest put it, and verbatim copies of 16 characters or more. A shorter copy, a paraphrase, retyping, or text composed by deleting owner characters is not attributable. Fingerprints of phrases the owner had already written elsewhere are not recorded, to limit over-marking.
 
 ### PD-281 — Audit, rate limits and access records
 
@@ -442,3 +448,13 @@ A spike, not a build step: results are in [`docs/delivery/spikes/ss6/identity/`]
 - **Evidence.** The code, Google's documentation, the Expo package sources and one route-credential probe on a temporary Hub.
 - **Plan changes.** The dated amendments under PD-269, PD-279 and PD-283.
 - **Owed.** OWED-GOOGLE-GUEST-TESTING, OWED-GOOGLE-GUEST-PUBLISHED, OWED-GOOGLE-OWNER-PUBLISHED, OWED-GOOGLE-INVITE-SEND, OWED-ANDROID-BIOMETRIC-KEY, OWED-ANDROID-BIOMETRIC-REENROLL, OWED-ANDROID-BIOMETRIC-WEAK.
+
+### Milestone 1050 — who wrote what (spike)
+
+A spike, not a build step: results are in [`docs/delivery/spikes/ss6/provenance/`](spikes/ss6/provenance/RESULTS.md); nothing outside that folder was changed by the spike. **Result: go, per block, with plan changes.** The per-item fallback is not needed and would not close the copy gaps.
+
+- **Evidence.** The real Hub document store, materializer and `savesphere.db`, and the real editor in jsdom. Under "excluded" no planted secret reached the embedder or provider readers within the bound recorded in PD-280.
+- **Found as built.** Guest tag and notebook names would enter the organization prompt for unrelated owner notes. A client-ID collision silently drops the owner's typing.
+- **Cost.** Fingerprints over-mark: a guest's everyday phrase can flag an unrelated owner note.
+- **Plan changes.** The dated amendments under PD-274 and PD-280.
+- **Not verified.** The socket, guest sessions, a real SQL predicate (exclusion was simulated), real providers or embedder, performance and ledger size, desktop, Android and a real browser.
