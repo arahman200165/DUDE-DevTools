@@ -87,6 +87,10 @@ As built there is exactly one owner, `sessions.owner_id` is not nullable, and a 
 - **Session:** its own cookie (`__Host-dude_guest`), CSRF header, 30-day rolling expiry, listed and revocable.
 - [PD-121](PHASE32SS_PLAN.md#decisions) is amended: a non-owner account is accepted only when it redeems a live invite or is already a bound guest.
 - Limit: 25 guests.
+- *Amended by spike 1052:* `oidc_flows` is rebuilt by a migration to allow invite and guest purposes, each with an explicit branch (today any purpose other than `link` silently starts a sign-in).
+- *Amended by spike 1052:* `email_verified` must be exactly true, and `hd` is extracted.
+- *Amended by spike 1052:* invite mail uses its own sender and a Hub-recorded consent; no new OAuth scope. Without a connected mail account the invite link can only be copied.
+- *Amended by spike 1052:* the release guide publishes the OAuth app to In production without submitting it for verification, never in Personal mode, and re-consents Gmail afterwards.
 
 ### PD-270 — Authorization is a separate, deny-by-default surface
 
@@ -190,6 +194,7 @@ No comment model exists for notes; PDF annotations have no author.
 - **Pause all sharing** closes every guest session and link at once.
 - Desktop uses the signed-in owner bridge; Android uses PD-283. Both need the Hub reachable to change shares.
 - Activity (invite redeemed, comment, edit, create, trash) feeds the bell and the digest, grouped per guest and item per hour.
+- *Amended by spike 1052:* creating an invite or a public link needs a password entry in the last 5 minutes on every session kind, enforced by the Hub. The desktop's bearer session is otherwise always stepped up, so this rule is added for these two actions.
 
 ### PD-280 — AI and guest writing
 
@@ -219,6 +224,10 @@ As built the phone has a device credential only, plus the vault's password-minte
 - It is exchanged for 15-minute owner tokens held in memory.
 - It never satisfies step-up and never unlocks the vault; both still need the password.
 - This records the security decision that [OWED-ANDROID-COPILOT-NATIVE](PHASE32SS5_ACCEPTANCE.md) required.
+- *Amended by spike 1052:* the phone is not limited to a device credential today: `POST /auth/owner/bearer` turns a device token and password into an always-stepped-up session. The phone does not use it.
+- *Amended by spike 1052:* the phone credential has its own tables and token prefix and an allowlist of route families (sharing, comments, Copilot, summaries, related items); every other owner route refuses it.
+- *Amended by spike 1052:* typing the password on the phone grants its current token 5 minutes of step-up, so invites and public links can be made there. The stored credential alone never does.
+- *Amended by spike 1052:* strong biometrics only, with no PIN fallback; without one, or after re-enrolment, the password is asked. The secret is held by the native module and does not reach JavaScript. This adds the biometric permission.
 
 ### PD-284 — Ingress and availability
 
@@ -425,3 +434,11 @@ A spike, not a build step: results are in [`docs/delivery/spikes/ss6/guest-data/
 - **Holds.** Deleted text, elements, strokes and image hashes are absent from guest state, and `gc` is off in no product code.
 - **Plan changes.** The dated amendments under PD-272, PD-273 and PD-274.
 - **Not verified.** The socket itself, guest authentication, a real network, Android and desktop under the new link shape, a running mirror, a PDF layer through the Hub store, and every non-Yjs surface. The fixes are prototypes; the pending-update guard and write validation were not prototyped.
+
+### Milestone 1052 — Google guests and phone keys (spike)
+
+A spike, not a build step: results are in [`docs/delivery/spikes/ss6/identity/`](spikes/ss6/identity/RESULTS.md); nothing outside that folder was changed by the spike. **Result: go, with plan changes.** Nothing ran against a real Google account, phone or emulator.
+
+- **Evidence.** The code, Google's documentation, the Expo package sources and one route-credential probe on a temporary Hub.
+- **Plan changes.** The dated amendments under PD-269, PD-279 and PD-283.
+- **Owed.** OWED-GOOGLE-GUEST-TESTING, OWED-GOOGLE-GUEST-PUBLISHED, OWED-GOOGLE-OWNER-PUBLISHED, OWED-GOOGLE-INVITE-SEND, OWED-ANDROID-BIOMETRIC-KEY, OWED-ANDROID-BIOMETRIC-REENROLL, OWED-ANDROID-BIOMETRIC-WEAK.
