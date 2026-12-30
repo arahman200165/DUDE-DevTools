@@ -973,3 +973,9 @@ Fixes from the gate run.
 - **Stale specs.** The SS3 and SS4 audits list `USE_BIOMETRIC` (1082). The structure parity spec expects the `mark` feed kind, and the vault leak spec sends `feedVersion` (both 1080). The vault leak spec now also checks the whole feed, the refused old version, every replica entity kind and the owner operations against vault ids: nothing reaches a replica.
 - **Desktop sync specs.** The 6 `sync-integration` failures did not recur alone, with all Agent specs, under CPU load or in the whole desktop run, with no change to sync code. The cause is not known; treat a repeat as a real defect to trace. The `hub-integration` proxy-pin failure needs an Administrator terminal.
 - **Documents.** [Turning sharing on](../savesphere/SHARING_SETUP.md) and the [acceptance document](PHASE32SS6_ACCEPTANCE.md). The gate stays open until OWED-SHARE-OUTSIDE is passed.
+
+Automated results on the finished tree:
+
+- `test:packages`: 8,620 passed. `test:hub`, in three shards: 7,257 passed, 15 skipped. Web: 11,673 passed. `test:electron`: 3,305 passed, 4 skipped, 1 failed, the elevated-terminal test recorded at 1060. Lint, `check:inventory`, `check:generated`, `check:dockerfiles`, `test:mobile`, `check:mobile`, `test:high-consequence`, `hub:compile` and the production build with its bundle budgets passed; `e2e/hub/80-sharing` 8 of 8.
+- The desktop sync suite failed six cases once, in this gate's first run, and passed alone, under load and in two full runs after it. The cause is not known.
+- **The gate is not passed:** OWED-SHARE-OUTSIDE is open ([acceptance](PHASE32SS6_ACCEPTANCE.md)).
