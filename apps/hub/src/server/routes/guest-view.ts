@@ -10,6 +10,7 @@ import type { RequireGuestOptions } from '../../auth/guest/guest-auth.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import { createGuestReadModel } from '../../savesphere/sharing/guest-read-model.js';
 import type { GuestReadModel } from '../../savesphere/sharing/guest-read-model.js';
+import type { ReachEngine } from '../../savesphere/sharing/target-reach.js';
 import { envelope } from '../errors.js';
 
 /**
@@ -20,6 +21,8 @@ import { envelope } from '../errors.js';
 export interface GuestViewRouteOptions extends Pick<RequireGuestOptions, 'store' | 'sharingActive' | 'limiter'> {
   /** The open `savesphere.db`, absent until SaveSphere storage exists. */
   db: () => Db | undefined;
+  /** The owner's query and formula engine over that database. Absent, query shares reach nothing and no property is told. */
+  engine: () => ReachEngine | undefined;
   now: () => number;
 }
 
@@ -30,7 +33,7 @@ export function registerGuestViewRoutes(app: FastifyInstance, options: GuestView
   const readModel = (): GuestReadModel | undefined => {
     const db = options.db();
     if (db === undefined) return undefined;
-    model ??= createGuestReadModel({ db, now: options.now });
+    model ??= createGuestReadModel({ db, now: options.now, engine: options.engine });
     return model;
   };
   const errors = { 400: ErrorEnvelope, 401: ErrorEnvelope, 403: ErrorEnvelope, 404: ErrorEnvelope, 429: ErrorEnvelope };

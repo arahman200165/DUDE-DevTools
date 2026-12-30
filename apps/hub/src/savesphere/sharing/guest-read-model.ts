@@ -6,11 +6,13 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { clampLimit, decodeCursor, encodeCursor } from '../context.js';
 import { createGrantResolver } from './grant-resolver.js';
 import type { GuestAccess, GuestItemAccess, GuestItemKey, GuestShareAccess } from './grant-resolver.js';
+import { createGuestItemRelations } from './guest-item-relations.js';
+import type { ReachEngine } from './target-reach.js';
 
 /**
- * The guest read model (32-SS6, Milestone 1056, PD-270): the ONLY source of what a guest is answered about shared content. Every field is picked by name into a guest shape; no owner DTO is built and no row
- * is spread. What a guest may see is decided by the grant resolver alone; this module reads columns only for the ids the resolver allowed. Metadata only: no document content, links, properties,
- * attachments or derived text. Document state is deliberately not served (the spike 1049 rules are not yet met by the Hub or the editor).
+ * The guest read model (32-SS6, Milestones 1056 and 1057, PD-270): the ONLY source of what a guest is answered about shared content. Every field is picked by name into a guest shape; no owner DTO is built and no row
+ * is spread. What a guest may see is decided by the grant resolver alone; this module reads columns only for the ids the resolver allowed. No document content, attachments or derived text; an item's
+ * properties and links come from `guest-item-relations.ts`. Document state is deliberately not served (the spike 1049 rules are not yet met by the Hub or the editor).
  */
 export interface GuestReadModel {
   shares(guestId: string): SaveSphereGuestShare[];
@@ -26,9 +28,10 @@ const shareOf = (share: GuestShareAccess): SaveSphereGuestShare => ({
   shareId: share.id, kind: share.kind, title: share.title, capabilities: [...share.capabilities], expiresAt: share.expiresAt,
 });
 
-export function createGuestReadModel(options: { db: Db; now?: () => number }): GuestReadModel {
+export function createGuestReadModel(options: { db: Db; now?: () => number; engine?: () => ReachEngine | undefined }): GuestReadModel {
   const { db } = options;
   const resolver = createGrantResolver(options);
+  const relations = createGuestItemRelations(options);
 
   /** The one place an item is described: null unless the resolver allows it. */
   function itemOf(access: GuestAccess, itemId: string): { item: SaveSphereGuestItem; allowed: GuestItemAccess } | null {
@@ -62,10 +65,11 @@ export function createGuestReadModel(options: { db: Db; now?: () => number }): G
     },
 
     item(guestId, itemId) {
-      const found = itemOf(resolver.access(guestId), itemId);
+      const access = resolver.access(guestId);
+      const found = itemOf(access, itemId);
       if (found === null) return null;
       const tags = db.prepare('SELECT t.name AS name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ? ORDER BY t.name COLLATE NOCASE').all(itemId) as unknown as Array<{ name: string }>;
-      return { ...found.item, tags: tags.map((t) => t.name), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })) };
+      return { ...found.item, tags: tags.map((t) => t.name), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations(access, itemId) };
     },
   };
 }

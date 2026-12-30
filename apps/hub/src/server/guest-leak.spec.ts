@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { PropertyConfig, PropertyDefKind, ViewQuery } from '@dude-devtools/savesphere';
 import { transaction } from '@dude-devtools/sqlite-store';
 import { createGuestStore } from '../auth/guest/guest-store.js';
 import type { GuestStore } from '../auth/guest/guest-store.js';
@@ -21,7 +22,7 @@ import type { OidcHub } from './oidc-test-helpers.js';
 import { tempDir } from './test-helpers.js';
 
 /**
- * The guest leak suite (32-SS6, Milestone 1056, PD-270, PD-271, PD-273). One library holds shared and unshared content, several share shapes for two guests and marker strings everywhere a guest must not
+ * The guest leak suite (32-SS6, Milestones 1056 and 1057, PD-270, PD-271, PD-273). One library holds shared and unshared content, several share shapes for two guests and marker strings everywhere a guest must not
  * reach. Every route under `/api/v1/guest/` is called (`guest-sweep-test-helpers.ts`), and no forbidden string or id may appear in any header, body or cursor. Each string is "forbidden to a guest unless
  * listed as allowed", so a new marker is forbidden by default.
  */
@@ -74,16 +75,19 @@ async function seed(): Promise<World> {
   const sdb = opened.store;
   const db = sdb.db;
   const routes: string[] = [];
+  let clock: () => number = Date.now;
+  const now = (): number => clock();
+  const notes = createNotesServices({ db, now });
   const h = await startOidcHub({
     hub: {
       saveSphereSharing: { db },
+      saveSphereNotes: { services: notes },
       rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN },
       configure: (app) => { app.addHook('onRoute', (route) => { for (const method of [route.method].flat()) if (route.url.startsWith('/api/v1/guest/')) routes.push(`${method === 'HEAD' ? 'GET' : method} ${route.url}`); }); },
     },
   });
-  const now = (): number => h.clock.t;
+  clock = () => h.clock.t;
   const store = createGuestStore({ db: h.hub.hub.db, now });
-  const notes = createNotesServices({ db, now });
   const shares = createShareService(notes.ctx, { isLiveGuest: (guestId) => store.listGuests().some((g) => g.guestId === guestId && g.revokedAt === null) });
   writeSharingSettings(db, { enabled: true, paused: false, aiGuestDefault: 'read' }, now());
 
@@ -100,9 +104,18 @@ async function seed(): Promise<World> {
     return id;
   };
   const notebook = (key: string, parent?: string): string => keep(key, notes.collections.create({ name: mark(key), parentId: parent === undefined ? null : ids[parent]! }, OWNER).id);
-  const item = (key: string, options: { type?: string; in?: string[]; tags?: string[] } = {}): string => {
+  const item = (key: string, options: { type?: string; typeKey?: string; in?: string[]; tags?: string[] } = {}): string => {
     h.clock.t += 1000;
-    return keep(key, notes.items.create({ type: options.type ?? 'note', title: mark(key), collectionIds: (options.in ?? []).map((n) => ids[n]!), tags: (options.tags ?? []).map(mark) }, OWNER).id);
+    return keep(key, notes.items.create({
+      type: options.type ?? 'note', title: mark(key), collectionIds: (options.in ?? []).map((n) => ids[n]!), tags: (options.tags ?? []).map(mark),
+      ...(options.typeKey === undefined ? {} : { typeId: ids[options.typeKey]! }),
+    }, OWNER).id);
+  };
+  const tagged = (...tags: string[]): ViewQuery => ({ filters: [{ mode: 'or', conditions: tags.map((tag) => ({ field: 'tags', op: 'has', value: mark(tag) })) }] });
+  const property = (key: string, typeKey: string, kind: PropertyDefKind, config: PropertyConfig = {}): string =>
+    keep(key, notes.structure.properties.create({ typeId: ids[typeKey]!, name: mark(key), kind, config }, OWNER).id);
+  const set = (itemKey: string, propertyKey: string, value: string | string[]): void => {
+    notes.structure.itemProperties.write(ids[itemKey]!, [{ propertyId: ids[propertyKey]!, value, basedOnRevision: 0 }], OWNER);
   };
 
   // Notebooks: the shared root sits under a parent no guest may learn of.
@@ -136,15 +149,65 @@ async function seed(): Promise<World> {
   item('revoked');
   item('querySubject', { type: 'task' });
 
-  const smartSearch = notes.structure.savedSearches.create({ name: mark('smartSearch') }, OWNER);
+  // A type whose items are shared, with every kind of property a guest can meet, and a type no guest meets.
+  keep('jobType', notes.structure.types.create({ name: mark('jobType') }, OWNER).id);
+  keep('otherType', notes.structure.types.create({ name: mark('otherType') }, OWNER).id);
+  property('statusProp', 'jobType', 'select', { options: [{ id: 'used', name: mark('usedOption'), color: null }, { id: 'unused', name: mark('unusedOption'), color: null }] });
+  property('textProp', 'jobType', 'text');
+  property('relProp', 'jobType', 'relation', { targetTypeId: ids['jobType']! });
+  const rollupOf = (target: string, aggregate: 'unique' | 'count'): PropertyConfig => ({ relationPropertyId: ids['relProp']!, targetPropertyId: ids[target]!, aggregate });
+  property('rollupProp', 'jobType', 'rollup', rollupOf('textProp', 'unique'));
+  property('countProp', 'jobType', 'rollup', rollupOf('textProp', 'count'));
+  property('formulaProp', 'jobType', 'formula', { source: `prop("${ids['textProp']!}")` });
+  property('deepProp', 'jobType', 'formula', { source: `prop("${ids['rollupProp']!}")` });
+  property('emptyProp', 'jobType', 'text');
+  property('otherProp', 'otherType', 'text');
+
+  item('relShared', { typeKey: 'jobType', in: ['rootNb'] });
+  item('relSecret', { typeKey: 'jobType' });
+  item('typedMixed', { typeKey: 'jobType', in: ['rootNb'] });
+  item('typedClean', { typeKey: 'jobType', in: ['rootNb'] });
+  item('otherTyped', { typeKey: 'otherType' });
+  set('relShared', 'textProp', mark('relSharedText'));
+  set('relSecret', 'textProp', mark('relSecretText'));
+  set('typedMixed', 'statusProp', 'used');
+  set('typedMixed', 'textProp', mark('typedText'));
+  set('typedMixed', 'relProp', [ids['relShared']!, ids['relSecret']!]);
+  set('typedClean', 'relProp', [ids['relShared']!]);
+  set('otherTyped', 'otherProp', mark('otherValue'));
+
+  // Query targets: what each shared query matches, what it must still leave out, and queries nobody shared.
+  item('queryHit', { tags: ['tagQuery'] });
+  item('queryTask', { type: 'task', tags: ['tagQuery'] });
+  item('queryJournal', { type: 'journal', tags: ['tagQuery'] });
+  item('queryFlashcard', { type: 'flashcard', tags: ['tagQuery'] });
+  item('queryTrashed', { tags: ['tagQuery'] });
+  item('viewNote', { typeKey: 'jobType', tags: ['tagView'] });
+  item('viewTask', { type: 'task', tags: ['tagView'] });
+  item('smartHit', { tags: ['tagSmart'] });
+  item('nestedSmartHit', { tags: ['tagNested'] });
+  item('otherQueryHit', { tags: ['tagOtherQuery'] });
+  set('viewNote', 'statusProp', 'used');
+
+  const smartSearch = notes.structure.savedSearches.create({ name: mark('smartSearch'), query: tagged('tagNested') }, OWNER);
   transaction(db, () => notes.structure.savedSearches.link(smartSearch.id, ids['smartNb']!, OWNER));
-  keep('search', notes.structure.savedSearches.create({ name: mark('searchName') }, OWNER).id);
-  keep('view', notes.structure.views.create({ name: mark('viewName'), kind: 'list' }, OWNER).id);
+  notebook('smartSharedNb');
+  keep('smartShared', notes.structure.savedSearches.create({ name: mark('smartSharedSearch'), query: tagged('tagSmart') }, OWNER).id);
+  transaction(db, () => notes.structure.savedSearches.link(ids['smartShared']!, ids['smartSharedNb']!, OWNER));
+  keep('search', notes.structure.savedSearches.create({ name: mark('searchName'), query: tagged('tagQuery', 'searchFilterValue') }, OWNER).id);
+  keep('view', notes.structure.views.create({ name: mark('viewName'), kind: 'board', query: { ...tagged('tagView', 'viewFilterValue'), groupBy: ids['statusProp']! } }, OWNER).id);
+  keep('otherSearch', notes.structure.savedSearches.create({ name: mark('otherSearchName'), query: tagged('tagOtherQuery', 'otherFilterValue') }, OWNER).id);
+  keep('otherView', notes.structure.views.create({ name: mark('otherViewName'), kind: 'list', query: tagged('tagOtherQuery') }, OWNER).id);
   notes.items.trash(ids['trashed']!, OWNER);
+  notes.items.trash(ids['queryTrashed']!, OWNER);
   notes.collections.trash(ids['trashedNb']!, OWNER);
 
   // Links, passages, files and fields that are not part of the metadata read model, on shared and unshared items alike.
   notes.links.create({ fromItemId: ids['sharedNote']!, toItemId: ids['unshared']!, kind: 'related', label: mark('linkLabel') });
+  notes.links.create({ fromItemId: ids['sharedNote']!, toItemId: ids['sharedSecond']!, kind: 'related', label: mark('sharedLinkLabel') });
+  notes.links.create({ fromItemId: ids['unshared']!, toItemId: ids['sharedSecond']!, kind: 'related' });
+  db.prepare("INSERT INTO links(id, from_item_id, to_item_id, target_text, kind, source, created_at) VALUES('wl-2', ?, NULL, ?, 'wikilink', 'wikilink', ?)")
+    .run(ids['sharedNote']!, mark('unresolvedText'), new Date(now()).toISOString());
   db.prepare("INSERT INTO links(id, from_item_id, to_item_id, target_text, kind, label, source, created_at) VALUES('wl-1', ?, ?, ?, 'wikilink', ?, 'wikilink', ?)")
     .run(ids['sharedNote']!, ids['unshared']!, mark('wikilinkTarget'), mark('wikilinkLabel'), new Date(now()).toISOString());
   const passage = db.prepare("INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, 0, 'b1', 'paragraph', ?, 'h')");
@@ -187,6 +250,7 @@ async function seed(): Promise<World> {
   keep('viewShare', share({ target: { kind: 'view', id: ids['view']! }, capabilities: ['comment'], memberGuestIds: members }));
   keep('viewListShare', share({ target: { kind: 'task-list', source: 'view', id: ids['view']! }, capabilities: ['tasks'], memberGuestIds: members }));
   keep('expiredShare', share({ target: { kind: 'item', id: ids['expired']! }, capabilities: [], expiresAt: new Date(now() + 1000).toISOString(), memberGuestIds: members }));
+  keep('smartShare', share({ target: { kind: 'saved-search', id: ids['smartShared']! }, capabilities: ['comment'], memberGuestIds: members }));
   keep('revokedShare', share({ target: { kind: 'item', id: ids['revoked']! }, capabilities: [], memberGuestIds: members }));
   shares.revoke(ids['revokedShare']!, OWNER);
   keep('bobShare', share({ target: { kind: 'item', id: ids['bobOnly']! }, capabilities: ['trash'], memberGuestIds: [bob.id] }));
@@ -200,7 +264,7 @@ async function seed(): Promise<World> {
     ...(request.anonymous === true ? {} : { headers: { cookie: `__Host-dude_guest=${guest.cookie}` } }),
   });
 
-  const shareKeys = ['notebookShare', 'itemShare', 'taskShare', 'searchShare', 'viewShare', 'viewListShare', 'expiredShare', 'revokedShare', 'bobShare'];
+  const shareKeys = ['notebookShare', 'itemShare', 'taskShare', 'searchShare', 'viewShare', 'viewListShare', 'smartShare', 'expiredShare', 'revokedShare', 'bobShare'];
   return {
     h, sdb, store, notes, shares, routes, ids, universe, ann, bob, cat, inviteToken, call, share,
     sweepWorld: () => ({
@@ -213,13 +277,22 @@ async function seed(): Promise<World> {
   };
 }
 
+/** What ann was given by notebook, item, task list and include; then by the shared queries. */
+const ANN_ITEMS = [
+  'sharedNote', 'sharedSecond', 'childNote', 'childEvent', 'included', 'single', 'choreTask', 'choreSubTask', 'relShared', 'typedMixed', 'typedClean',
+  'querySubject', 'queryHit', 'queryTask', 'viewNote', 'viewTask', 'smartHit',
+];
+
 /** What each guest may be told. Everything else seeded is forbidden to them. */
 const ALLOWED: Record<'ann' | 'bob' | 'cat', readonly string[]> = {
   ann: [
-    'rootNb', 'childNb', 'choresNb',
-    'sharedNote', 'sharedSecond', 'childNote', 'childEvent', 'included', 'single', 'choreTask', 'choreSubTask',
-    'tagShared', 'tagSingle',
-    ...['rootNb', 'childNb', 'choresNb', 'sharedNote', 'sharedSecond', 'childNote', 'childEvent', 'included', 'single', 'choreTask', 'choreSubTask', 'notebookShare', 'itemShare', 'taskShare'].map((key) => `id:${key}`),
+    'rootNb', 'childNb', 'choresNb', 'smartSharedNb', 'searchName', 'viewName',
+    ...ANN_ITEMS,
+    'tagShared', 'tagSingle', 'tagQuery', 'tagView', 'tagSmart',
+    // Properties of a shared item's type that have a value, and the chosen option only.
+    'statusProp', 'textProp', 'relProp', 'rollupProp', 'countProp', 'formulaProp', 'deepProp', 'usedOption', 'typedText', 'relSharedText',
+    ...['rootNb', 'childNb', 'choresNb', ...ANN_ITEMS, 'notebookShare', 'itemShare', 'taskShare', 'searchShare', 'viewShare', 'viewListShare', 'smartShare'].map((key) => `id:${key}`),
+    ...['statusProp', 'textProp', 'relProp', 'rollupProp', 'countProp', 'formulaProp', 'deepProp'].map((key) => `id:${key}`),
   ],
   bob: ['bobOnly', 'tagBob', 'id:bobOnly', 'id:bobShare', 'id:bobGuest', 'bobEmail'],
   cat: [],
@@ -288,13 +361,83 @@ describe('guest leak sweep', () => {
     expect([...succeeded].sort()).toEqual(expected.sort());
   }, 120_000);
 
-  it('gives ann exactly the three shares that reach something, with only the shared names', async () => {
+  it('gives ann exactly the seven shares that reach something, with only the shared names', async () => {
     const res = await get(w, w.ann, '/guest/shares');
-    expect(res.json.shares).toEqual([
-      { shareId: w.ids['notebookShare'], kind: 'notebook', title: 'zq-rootNb-marker', capabilities: ['comment', 'download'], expiresAt: null },
-      { shareId: w.ids['itemShare'], kind: 'item', title: 'zq-single-marker', capabilities: ['edit'], expiresAt: null },
-      { shareId: w.ids['taskShare'], kind: 'task-list', title: 'zq-choresNb-marker', capabilities: ['tasks'], expiresAt: null },
-    ]);
+    const entry = (key: string, kind: string, title: string, capabilities: string[]): unknown => ({ shareId: w.ids[key], kind, title: `zq-${title}-marker`, capabilities, expiresAt: null });
+    expect(res.json.shares).toHaveLength(7);
+    expect(res.json.shares).toEqual(expect.arrayContaining([
+      entry('notebookShare', 'notebook', 'rootNb', ['comment', 'download']),
+      entry('itemShare', 'item', 'single', ['edit']),
+      entry('taskShare', 'task-list', 'choresNb', ['tasks']),
+      entry('searchShare', 'saved-search', 'searchName', ['comment']),
+      entry('viewShare', 'view', 'viewName', ['comment']),
+      entry('viewListShare', 'task-list', 'viewName', ['tasks']),
+      entry('smartShare', 'saved-search', 'smartSharedNb', ['comment']),
+    ]));
+  });
+
+  it('lists what each shared query matches now, and tells nothing about the query itself', async () => {
+    const list = async (key: string): Promise<string[]> => titlesOf(await get(w, w.ann, `/guest/shares/${w.ids[key]}/items`));
+    expect(await list('searchShare')).toEqual(['queryHit', 'querySubject', 'queryTask']);
+    expect(await list('viewShare')).toEqual(['viewNote', 'viewTask']);
+    expect(await list('viewListShare')).toEqual(['viewTask']);
+    expect(await list('smartShare')).toEqual(['smartHit']);
+    for (const key of ['searchShare', 'viewShare', 'viewListShare', 'smartShare']) {
+      const res = await get(w, w.ann, `/guest/shares/${w.ids[key]}`);
+      expect(Object.keys(res.json.share).sort()).toEqual(['capabilities', 'expiresAt', 'kind', 'shareId', 'title']);
+      expect(res.json.notebooks).toEqual([]);
+      expect((await get(w, w.ann, `/guest/shares/${w.ids[key]}/items?notebookId=${w.ids['smartSharedNb']}`)).status).toBe(404);
+    }
+    const base = `/guest/shares/${w.ids['searchShare']}/items`;
+    const paged: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const res: ApiResult = await get(w, w.ann, `${base}?limit=1${cursor === null ? '' : `&cursor=${cursor}`}`);
+      paged.push(...res.json.items.map((i: { id: string }) => i.id));
+      cursor = res.json.nextCursor;
+    } while (cursor !== null);
+    expect(paged).toEqual((await get(w, w.ann, base)).json.items.map((i: { id: string }) => i.id));
+    expect(new Set(paged).size).toBe(3);
+  });
+
+  it('tells a shared item’s properties, with a private placeholder for whatever reads something unshared', async () => {
+    const properties = async (key: string): Promise<Record<string, unknown>> => {
+      const res = await get(w, w.ann, `/guest/items/${w.ids[key]}`);
+      return Object.fromEntries((res.json.item.properties as Array<{ name: string; private: boolean; value: unknown; related?: unknown }>).map((p) => [p.name.slice(3, -'-marker'.length), p.related ?? (p.private ? 'PRIVATE' : p.value)]));
+    };
+    const relShared = { itemId: w.ids['relShared'], title: 'zq-relShared-marker' };
+    expect(await properties('typedMixed')).toEqual({
+      statusProp: 'zq-usedOption-marker', textProp: 'zq-typedText-marker', relProp: [relShared, { private: true }],
+      rollupProp: 'PRIVATE', countProp: 'PRIVATE', formulaProp: 'zq-typedText-marker', deepProp: 'PRIVATE',
+    });
+    const clean = await properties('typedClean');
+    expect(clean).toMatchObject({ relProp: [relShared], countProp: 1 });
+    expect(JSON.stringify([clean['rollupProp'], clean['deepProp']])).toContain('zq-relSharedText-marker');
+    expect(await properties('single')).toEqual({});
+  });
+
+  it('turns what a rollup reads private, or readable, on the next request', async () => {
+    const rollup = async (): Promise<{ private: boolean }> =>
+      (await get(w, w.ann, `/guest/items/${w.ids['typedClean']}`)).json.item.properties.find((p: { propertyId: string }) => p.propertyId === w.ids['rollupProp']);
+    w.notes.items.trash(w.ids['relShared']!, OWNER);
+    expect(await rollup()).toMatchObject({ private: true, value: null });
+    w.notes.items.restore(w.ids['relShared']!, OWNER);
+    expect(await rollup()).toMatchObject({ private: false });
+  });
+
+  it('lists links among shared items, unshared targets as placeholders and no unshared backlinks', async () => {
+    const note = (await get(w, w.ann, `/guest/items/${w.ids['sharedNote']}`)).json.item;
+    expect(note.links).toHaveLength(3);
+    expect(note.links).toEqual(expect.arrayContaining([
+      { kind: 'related', target: { itemId: w.ids['sharedSecond'], title: 'zq-sharedSecond-marker' } },
+      { kind: 'related', target: { private: true } },
+      { kind: 'wikilink', target: { private: true } },
+    ]));
+    expect(note.backlinks).toEqual([]);
+    const second = (await get(w, w.ann, `/guest/items/${w.ids['sharedSecond']}`)).json.item;
+    expect(second.backlinks).toEqual([{ kind: 'related', itemId: w.ids['sharedNote'], title: 'zq-sharedNote-marker' }]);
+    const related = (await get(w, w.ann, `/guest/items/${w.ids['relShared']}`)).json.item;
+    expect(related.backlinks.map((b: { kind: string; itemId: string }) => [b.kind, b.itemId]).sort()).toEqual([['property', w.ids['typedClean']], ['property', w.ids['typedMixed']]].sort());
   });
 
   it('lists a notebook share with its nested notebooks and nothing above the shared root', async () => {
@@ -304,7 +447,7 @@ describe('guest leak sweep', () => {
       { id: w.ids['childNb'], name: 'zq-childNb-marker', parentId: w.ids['rootNb'] },
     ]);
     const base = `/guest/shares/${w.ids['notebookShare']}/items`;
-    expect(titlesOf(await get(w, w.ann, base))).toEqual(['childEvent', 'childNote', 'included', 'sharedNote', 'sharedSecond']);
+    expect(titlesOf(await get(w, w.ann, base))).toEqual(['childEvent', 'childNote', 'included', 'relShared', 'sharedNote', 'sharedSecond', 'typedClean', 'typedMixed']);
     expect(titlesOf(await get(w, w.ann, `${base}?notebookId=${w.ids['childNb']}`))).toEqual(['childEvent', 'childNote']);
     for (const hidden of ['parentNb', 'siblingNb', 'otherNb', 'trashedNb', 'smartNb']) expect((await get(w, w.ann, `${base}?notebookId=${w.ids[hidden]}`)).status, hidden).toBe(404);
   });
@@ -320,7 +463,7 @@ describe('guest leak sweep', () => {
       cursor = res.json.nextCursor;
     } while (cursor !== null);
     expect(paged).toEqual(all);
-    expect(new Set(paged).size).toBe(5);
+    expect(new Set(paged).size).toBe(8);
   });
 
   it('shows a task list as its tasks and the list name only', async () => {
@@ -335,6 +478,7 @@ describe('guest leak sweep', () => {
     expect(shared.json.item).toEqual({
       id: w.ids['sharedNote'], type: 'note', title: 'zq-sharedNote-marker', createdAt: expect.any(String), updatedAt: expect.any(String),
       capabilities: ['comment', 'download'], tags: ['zq-tagshared-marker'], notebooks: [{ id: w.ids['rootNb'], name: 'zq-rootNb-marker' }],
+      properties: [], links: expect.any(Array), backlinks: [],
     });
     const single = await get(w, w.ann, `/guest/items/${w.ids['single']}`);
     expect(single.json.item).toMatchObject({ capabilities: ['edit'], notebooks: [] });
@@ -342,7 +486,7 @@ describe('guest leak sweep', () => {
 
   it('answers the same 404 for unshared, never-shareable, trashed, vault and unknown items', async () => {
     const bodies = new Set<string>();
-    for (const id of [...['unshared', 'unsharedInParent', 'journal', 'flashcard', 'trashed', 'inTrashedNb', 'querySubject', 'expired', 'revoked', 'bobOnly', 'vaultNote'].map((key) => w.ids[key]!), MISSING_ITEM]) {
+    for (const id of [...['unshared', 'unsharedInParent', 'journal', 'flashcard', 'trashed', 'inTrashedNb', 'queryJournal', 'queryFlashcard', 'queryTrashed', 'nestedSmartHit', 'otherQueryHit', 'relSecret', 'otherTyped', 'expired', 'revoked', 'bobOnly', 'vaultNote'].map((key) => w.ids[key]!), MISSING_ITEM]) {
       const res = await get(w, w.ann, `/guest/items/${id}`);
       expect(res.status).toBe(404);
       bodies.add(res.raw.body);
@@ -411,6 +555,22 @@ describe('guest access ends on the next request', () => {
     w.h.clock.t += 61_000;
     expect(await capabilities()).toEqual([]);
     expect((await get(w, w.ann, `/guest/shares/${extra}`)).status).toBe(404);
+  });
+
+  it('follows a query as items start and stop matching, and drops it with its search or view', async () => {
+    const added = w.notes.items.create({ type: 'note', title: 'added later', tags: ['zq-tagQuery-marker'] }, OWNER).id;
+    const status = async (): Promise<number> => (await get(w, w.ann, `/guest/items/${added}`)).status;
+    expect(await status()).toBe(200);
+    w.notes.items.trash(added, OWNER);
+    expect(await status()).toBe(404);
+    w.notes.structure.savedSearches.delete(w.ids['search']!, OWNER);
+    expect(await sharedStatus('queryHit')).toBe(404);
+    expect(await sharedStatus('querySubject')).toBe(404);
+    w.notes.structure.views.delete(w.ids['view']!, OWNER);
+    expect(await sharedStatus('viewNote')).toBe(404);
+    expect(await sharedStatus('viewTask')).toBe(404);
+    w.notes.collections.trash(w.ids['smartSharedNb']!, OWNER);
+    expect(await sharedStatus('smartHit')).toBe(404);
   });
 
   it('revoking a share, pausing, turning sharing off and revoking the guest each end access at once', async () => {

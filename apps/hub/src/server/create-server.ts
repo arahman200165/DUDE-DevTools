@@ -499,7 +499,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerOidcRoutes(app, { ...authOptions, oidc, guest: createGuestCallback(guests) });
   registerGuestRoutes(app, { ...guests, oidc, limiter });
   // The guest read routes (Milestone 1056, PD-270): metadata of what is shared with the signed-in guest, decided by the one grant resolver.
-  registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, now });
+  registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, now });
   // The Google Drive backup consent's redirect target (Milestone 856): session-less, in-memory only, exempt from the cross-site refusal only while a connect waits.
   registerDriveCallbackRoute(app, { db: options.hub.db, now, drive: driveAuthorizations });
   // The OneDrive backup consent's redirect target (Milestone 857): the same rules for Microsoft's redirect.

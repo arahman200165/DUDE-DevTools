@@ -61,6 +61,11 @@ export interface QueryService {
   evaluateSavedSearch(searchId: string, request: { cursor?: string | null; pageSize?: number; visibleProperties?: readonly string[] }): QueryEvaluation;
   /** The ids of one page of a raw query, in order (no item rows): the saved search's members for a smart collection. */
   evaluateIds(raw: unknown): QueryIdsPage;
+  /**
+   * Every member of a raw query in its order, at most `limit`, in ONE run (no item rows, no cells, no paging): what a share of a query reaches (32-SS6). `truncated` when the limit, or the candidate scan
+   * cap, left members out.
+   */
+  evaluateMembers(raw: unknown, limit: number): { ids: string[]; truncated: boolean };
 }
 
 const parseJson = (text: string): unknown => { try { return JSON.parse(text) as unknown; } catch { return null; } };
@@ -148,12 +153,14 @@ export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsS
   }
 
   /** Validates, expands, compiles and runs a raw query down to the ids of one page (the cells are loaded by `run`). */
-  function planAndPage(rawQuery: unknown, viewDefs?: readonly QueryPropertyDef[]) {
+  function planAndPage(rawQuery: unknown, wholeLimit?: number) {
     const flushed = deps.computed.flush();
     const state = deps.computed.schemaState();
-    const defs = viewDefs ?? state.queryDefs;
+    const defs = state.queryDefs;
     const outer = validate(rawQuery, defs);
-    const query = expand(outer, defs);
+    const expanded = expand(outer, defs);
+    // `evaluateMembers` takes one page as large as its limit; a page size is not part of a query's identity.
+    const query = wholeLimit === undefined ? expanded : { ...expanded, pageSize: wholeLimit, cursor: null };
     const nowMs = ctx.now();
     const now = iso(nowMs);
     const materialized = flushed.clean ? deps.computed.materialized() : new Map<string, string>();
@@ -211,6 +218,10 @@ export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsS
 
   return {
     evaluate: (raw) => run(raw),
+    evaluateMembers(raw, limit) {
+      const page = planAndPage(raw, limit);
+      return { ids: page.ids, truncated: page.truncated || page.nextCursor !== null };
+    },
     evaluateIds(raw) {
       const page = planAndPage(raw);
       return { ids: page.ids, nextCursor: page.nextCursor, plan: page.plan, volatile: page.volatile, truncated: page.truncated, queryHash: queryHash(page.query), evaluatedAt: page.now };

@@ -520,3 +520,15 @@ As built.
 - **Leak suite.** Secret strings are planted in unshared material and every guest route is swept; a route added without being swept fails the suite.
 - **Results.** `test:hub`: 6,970 passed, 15 skipped. `test:packages`: 8,597 passed. Lint passed.
 - **Not done here.** Owner routes (1059) and everything about document state (1058).
+
+### Milestone 1057 — query targets, linked items and "Private item"
+
+As built.
+
+- **Saved searches, smart collections, views and view-backed task lists** are share targets, evaluated live per request with the same exclusions, at most once per share per request, with a 5,000-member cap.
+- **Query definitions are never shown.** A guest sees the share's name and the items, newest change first; no filters, notebooks or counts.
+- **Fail closed.** A query that would lose a condition (a deleted property or option), is damaged or has a missing source reaches nothing, included items too; one refused only at run time keeps its included items.
+- **Item details.** Properties of the item's own type with chosen select names only; unreadable relation targets and computed inputs show as private; links to unshared items are "private" placeholders; backlinks come only from readable items (at most 100). Smart collections nested in a shared notebook stay hidden.
+- **Share dialog support.** A service lists the items one step away from a proposed target and the unresolved typed links; it gets a route at 1059.
+- **Observations.** A count rollup with no target property does not compile today, so guests see it as private. Properties filled from a capture's source metadata are part of the item and are visible to named guests.
+- **Results.** `test:hub`: 6,986 passed, 15 skipped. `test:packages`: 8,597 passed. Lint passed.
