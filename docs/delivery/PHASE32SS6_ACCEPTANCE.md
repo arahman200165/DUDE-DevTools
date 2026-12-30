@@ -95,7 +95,7 @@ Passed 2026-12-30: 3 of 3, Windows 11, repository at Milestone 1085.
 
 ### E2. Elevated Hub browser suites
 
-- [ ] In an Administrator terminal: `npm run build:hub-web`, `npm run hub:compile`, then `npm run test:e2e:hub -- 50-backup-transfer 70-platform`. Expect all steps to pass. Two things on the machine stop it: an installed Hub service that is running (restore refuses; stop it first with `dude-devtools-hub service stop`), and less than 5% of the drive free (the upload steps of `70-platform` are refused). On 2026-12-30 step 2 of each passed; `50-backup-transfer` stopped at step 3 for the first reason and `70-platform` at step 3 for the second.
+- [ ] In an Administrator terminal: `npm run build:hub-web`, `npm run hub:compile`, then `npm run test:e2e:hub -- 50-backup-transfer 70-platform`. Expect all steps to pass. Two things on the machine stop it: an installed Hub service that is running (restore refuses; stop it first with `dude-devtools-hub service stop`), and less than 5% of the drive free (the upload steps of `70-platform` are refused). On 2026-12-30 `50-backup-transfer` passed 6 of 6 with the installed service stopped; `70-platform` passed steps 1 and 2 and stopped at step 3 for the second reason.
 
 **Result: OWED.**
 
@@ -194,7 +194,7 @@ Recorded in the as-built notes; none is a gate failure by itself.
 |---|---|---|---|---|
 | O1 OWED-SHARE-OUTSIDE (cannot be waived) | OWED | | | |
 | E1 Elevated `hub-integration` | PASSED | 2026-12-30 | Windows 11 | 3 of 3 |
-| E2 Elevated `e2e/hub` 50 and 70 | OWED | | | |
+| E2 Elevated `e2e/hub` 50 and 70 | OWED (`70-platform` only) | 2026-12-30 | Windows 11 | `50-backup-transfer` 6 of 6; `70-platform` stopped at step 3, too little free disk |
 | A1 to A4 Android | OWED | | | |
 | D1 Desktop | OWED | | | |
 | G1 to G4 Google | OWED | | | |
