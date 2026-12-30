@@ -751,3 +751,20 @@ Presence (PD-275): "who is here" per open item. Memory only, computed by the Hub
 - **Not covered.** The owner on desktop or Android (replicas use no document socket), an owner or guest on a file or bookmark's owner page (no channel), and public link visitors, who are neither shown nor told.
 - **Also.** The `savesphere.annotation-layer-created` row of a guest's new PDF layer names the guest.
 - **Results.** Targeted runs only: Hub presence, realtime, socket, wiring, guest write, leak and route-gating specs, contracts realtime and doc specs, guest, realtime client and nearby web specs, the guest build and budget (376.2 kB initial), the owner `ng build`, `check:design`, `check:boundaries`, `check:inventory` (data-scope line numbers regenerated), `check:names`, lint on changed files. No browser, screen reader or full suite.
+
+### Milestone 1073
+
+Comment store and routes (PD-276). Hub only; no comment UI and no anchor drawing (1074, 1075).
+
+- **Store.** Migration 0046: `comment_threads` and `comments`, both cascading from the item, both in backup. Never part of a document.
+- **Anchors.** `packages/savesphere/src/sharing/anchors.ts`: item; text (two Yjs relative positions, no client quote); PDF (attachment, page, up to 64 quads, the selected text); ink (block ID and rectangle); canvas (element ID or point).
+- **Quotes.** The Hub derives a text or canvas quote from its own document, up to 2,000 characters; a typed or unlabelled link reads `[link]`.
+- **Orphaned.** A thread whose text, block, element or PDF is gone is `orphaned` and keeps its quote. Re-checked on every read, 500 ms after a document change, and when an attachment is trashed or restored.
+- **Routes.** The same five for owner and guest under `/items/:itemId/` (`comment-threads`, `replies`, `resolve`, `reopen`, `comments/:commentId`), in `savesphere-comments.schema.ts`, with api-client methods.
+- **Who.** A guest who can read the item reads its comments; writing needs `comment`; anything else is the 404 of a missing item. Authors edit and delete their own; the owner deletes any and edits only their own. Anyone who may comment may resolve and reopen. Names are set by the Hub; no author ID or email is answered. Public links have no comment route, and no other answer counts comments.
+- **Limits.** 10,000 characters; 1,000 comments an item. Guest comment writes share the 300 an hour guest write budget. Deletion is final (no tombstone row, no confirmation step); the last comment takes its thread.
+- **Feed.** New kinds `comment-thread` and `comment` (upsert and delete). The replica feed leaves them out, because existing replicas refuse unknown kinds. 1080 must add their entity bodies, stop filtering and reset `feed_seq`. A purge writes no comment rows.
+- **Notification.** Realtime event `item-comments` to the owner's browser sockets; `{type:'comments'}` to a guest presence socket watching the item.
+- **Audit.** Five `savesphere.comment-*` events, ids only; a guest's new comment also writes `guest_activity` with action `comment`.
+- **Accepted.** A quote keeps text later deleted, and a guest who may read sees it without `history`. A PDF quote stays after its attachment goes. Owner search does not index comments.
+- **Results.** Targeted runs only: comment route, guest leak, replica route, api-client parity, realtime, presence socket, backup classification, migration, sharing, vault-leak exit and guest write specs; contracts, api-client and portable sharing specs; type checks; `check:boundaries`, `check:inventory`, `check:names`; lint on changed files. No full suite, web specs or browser.

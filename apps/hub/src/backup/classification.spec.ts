@@ -78,7 +78,7 @@ describe('backup scrub classification covers every table of both databases', () 
     }
     expect(HUB_KEPT_TABLES).toContain('guests');
     expect(SCRUBBED_TABLES).not.toContain('guests');
-    for (const table of ['shares', 'share_included_items', 'share_members', 'share_presets', 'public_links', 'public_link_days']) {
+    for (const table of ['shares', 'share_included_items', 'share_members', 'share_presets', 'public_links', 'public_link_days', 'comment_threads', 'comments']) {
       expect(saveSphereTables).toContain(table);
       expect(SAVESPHERE_KEPT_TABLES).toContain(table);
       expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain(table);

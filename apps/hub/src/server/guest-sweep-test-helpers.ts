@@ -33,6 +33,8 @@ export interface SweepWorld {
   attachments: readonly { itemId: string; attachmentId: string }[];
   /** Every saved version with its own item, and some asked for through another item. */
   versions: readonly { itemId: string; versionId: string }[];
+  /** Every comment thread and its first comment with their own item, and some asked for through another item (Milestone 1073). */
+  comments: readonly { itemId: string; threadId: string; commentId: string }[];
 }
 
 /** The files of a guest export (`.tar.gz`), by path. */
@@ -148,6 +150,14 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   'PUT /api/v1/guest/uploads/:id/chunks/:index': { writes: true, requests: () => [change('PUT', '/guest/uploads/no-such-upload/chunks/0', {})] },
   'POST /api/v1/guest/uploads/:id/complete': { writes: true, requests: () => [change('POST', '/guest/uploads/no-such-upload/complete')] },
   'DELETE /api/v1/guest/uploads/:id': { writes: true, requests: () => [change('DELETE', '/guest/uploads/no-such-upload')] },
+  // Comments (Milestone 1073).
+  'GET /api/v1/guest/items/:itemId/comment-threads': { requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}/comment-threads`)) },
+  'POST /api/v1/guest/items/:itemId/comment-threads': perItem('POST', '/comment-threads', () => ({ anchor: { kind: 'item' }, body: 'swept' })),
+  'POST /api/v1/guest/items/:itemId/comment-threads/:threadId/replies': { writes: true, requests: (w) => w.comments.map((c) => change('POST', `/guest/items/${c.itemId}/comment-threads/${c.threadId}/replies`, { body: 'swept' })) },
+  'POST /api/v1/guest/items/:itemId/comment-threads/:threadId/resolve': { writes: true, requests: (w) => w.comments.map((c) => change('POST', `/guest/items/${c.itemId}/comment-threads/${c.threadId}/resolve`)) },
+  'POST /api/v1/guest/items/:itemId/comment-threads/:threadId/reopen': { writes: true, requests: (w) => w.comments.map((c) => change('POST', `/guest/items/${c.itemId}/comment-threads/${c.threadId}/reopen`)) },
+  'PATCH /api/v1/guest/items/:itemId/comments/:commentId': { writes: true, requests: (w) => w.comments.map((c) => change('PATCH', `/guest/items/${c.itemId}/comments/${c.commentId}`, { body: 'swept' })) },
+  'DELETE /api/v1/guest/items/:itemId/comments/:commentId': { writes: true, requests: (w) => w.comments.map((c) => change('DELETE', `/guest/items/${c.itemId}/comments/${c.commentId}`)) },
 };
 
 /** Every content route of one public link's visit, the refused requests included (Milestone 1062). `:linkId` is the link asked, whosever visit is presented. */

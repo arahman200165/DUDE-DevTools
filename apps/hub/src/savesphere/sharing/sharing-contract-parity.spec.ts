@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARING_SETTINGS, GUEST_AI_POLICIES, SHARE_CAPABILITIES, SHARE_TARGET_KINDS, SHARING_LIMITS, TASK_LIST_SOURCES } from '@dude-devtools/savesphere';
+import { COMMENT_ANCHOR_KINDS, COMMENT_ANCHOR_LIMITS, DEFAULT_SHARING_SETTINGS, GUEST_AI_POLICIES, SHARE_CAPABILITIES, SHARE_TARGET_KINDS, SHARING_LIMITS, TASK_LIST_SOURCES } from '@dude-devtools/savesphere';
 import {
-  SAVESPHERE_GUEST_AI_POLICIES, SAVESPHERE_PUBLIC_LINK_LIMITS, SAVESPHERE_SHARE_CAPABILITIES, SAVESPHERE_SHARE_TARGET_KINDS, SAVESPHERE_SHARING_LIMITS, SAVESPHERE_TASK_LIST_SOURCES,
+  SAVESPHERE_COMMENT_LIMITS, SaveSphereCommentAnchor, SAVESPHERE_GUEST_AI_POLICIES, SAVESPHERE_PUBLIC_LINK_LIMITS, SAVESPHERE_SHARE_CAPABILITIES, SAVESPHERE_SHARE_TARGET_KINDS, SAVESPHERE_SHARING_LIMITS, SAVESPHERE_TASK_LIST_SOURCES,
 } from '@dude-devtools/contracts/hub';
 import { SETTING_DEFINITIONS, isSyncableSettingKey } from '@dude-devtools/persistence';
 
@@ -17,6 +17,15 @@ describe('sharing contract parity', () => {
 
   it('has the same public-link bounds', () => {
     for (const [name, value] of Object.entries(SAVESPHERE_PUBLIC_LINK_LIMITS)) expect(SHARING_LIMITS[name as keyof typeof SHARING_LIMITS], name).toBe(value);
+  });
+
+  it('has the same comment bounds and anchor kinds', () => {
+    expect(SAVESPHERE_COMMENT_LIMITS).toEqual({
+      bodyMax: SHARING_LIMITS.commentMaxLength, commentsPerItem: SHARING_LIMITS.commentsPerItem, quoteMax: COMMENT_ANCHOR_LIMITS.quoteMaxChars, positionMax: COMMENT_ANCHOR_LIMITS.positionMaxChars,
+      maxQuads: COMMENT_ANCHOR_LIMITS.maxQuads, maxPageIndex: COMMENT_ANCHOR_LIMITS.maxPageIndex, maxCoordinate: COMMENT_ANCHOR_LIMITS.maxCoordinate,
+    });
+    const kinds = SaveSphereCommentAnchor.anyOf.map((member) => (member.properties.kind as { const: string }).const);
+    expect([...new Set(kinds)].sort()).toEqual([...COMMENT_ANCHOR_KINDS].sort());
   });
 
   it('declares the sharing settings with the portable defaults: sharing is off', () => {

@@ -157,6 +157,9 @@ import type { PasswordParams } from '../auth/password.js';
 import { createStaticHandler } from './static.js';
 import { ensureActiveTlsPin } from './tls-pins.js';
 import { ItemPresence } from '../realtime/item-presence.js';
+import { ItemComments } from '../realtime/item-comments.js';
+import { createGuestWriteBudget } from '../savesphere/sharing/guest-actions.js';
+import { registerCommentRoutes } from './routes/comments.js';
 import { registerRealtime } from '../realtime/realtime.js';
 import { registerWsHost } from '../realtime/ws-host.js';
 import { registerDocSocket } from '../savesphere/docs/doc-socket.js';
@@ -479,8 +482,11 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // Who has each item open (32-SS6, PD-275), in memory: the document sockets write it, and it goes out on the realtime socket (owner) and guest presence sockets.
   const itemPresence = new ItemPresence();
   app.decorate('itemPresence', itemPresence);
+  // Which items' comments changed (32-SS6, PD-276), for the same two sockets.
+  const itemComments = new ItemComments();
+  app.decorate('itemComments', itemComments);
   const realtime = registerRealtime(app, {
-    db: options.hub.db, now, hostGuard, activeSpki, itemPresence, ...(options.realtime ? { timings: options.realtime } : {}),
+    db: options.hub.db, now, hostGuard, activeSpki, itemPresence, itemComments, ...(options.realtime ? { timings: options.realtime } : {}),
   });
 
   const confirmations = new ConfirmationStore();
@@ -522,7 +528,10 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, docs: () => options.saveSphereDocs?.store, auditDb: options.hub.db, now });
   registerGuestContentRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, blobs: () => options.saveSphereNotes?.blobs, auditDb: options.hub.db, now });
   // What a guest changes outside documents (Milestone 1069): create, rename, move, trash and restore, tags, properties, attachments and the guest's resumable uploads.
-  registerGuestWriteRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, uploads: () => options.uploads?.service, docs: () => options.saveSphereDocs?.store, now });
+  const guestBudget = createGuestWriteBudget(now);
+  registerGuestWriteRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, uploads: () => options.uploads?.service, docs: () => options.saveSphereDocs?.store, budget: guestBudget, now });
+  // Comments (Milestone 1073, PD-276): the owner's and a guest's routes over one service; no public route.
+  registerCommentRoutes(app, { requireOwner: authOptions.requireOwner, store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, hubDb: options.hub.db, budget: guestBudget, changed: (itemId) => itemComments.emit(itemId), now });
   // The owner's sharing routes (Milestone 1059): switch and pause, shares, presets, guests, invites and guest sessions.
   registerSaveSphereSharingRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, guests: guests.store, inviteOrigin: () => options.config.oidc?.redirectOrigin, now });
   // Public links (Milestone 1061, PD-277): the owner's routes, and the anonymous open and visit routes under `/api/v1/public/`.
@@ -741,7 +750,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // The guest document socket (Milestone 1068, PD-274): its own path and credential; the same store, the guest store and the grant resolver.
   registerGuestDocSocket(app, {
     db: options.hub.db, now, hostGuard, store: options.saveSphereDocs?.store, contentDb: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure,
-    guests: guests.store, sharingActive: guests.sharingActive, limiter, presence: itemPresence, ...(options.saveSphereDocs?.guestSocket ? { timings: options.saveSphereDocs.guestSocket } : {}),
+    guests: guests.store, sharingActive: guests.sharingActive, limiter, presence: itemPresence, comments: itemComments, ...(options.saveSphereDocs?.guestSocket ? { timings: options.saveSphereDocs.guestSocket } : {}),
   });
   registerCollabRoomRoutes(app, { db: options.hub.db, now, rooms: collabRooms, hubEvents: app.hubEvents, requireOwner: authOptions.requireOwner, requireDevice });
   registerCollabHistoryRoutes(app, { db: options.hub.db, now, registry: collab, requireOwner: authOptions.requireOwner, requireDevice });

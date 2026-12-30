@@ -50,7 +50,7 @@ export const RealtimeClientMessage = Type.Union([
 export type RealtimeClientMessage = Static<typeof RealtimeClientMessage>;
 
 export const REALTIME_SESSION_KINDS = ['owner-cookie', 'owner-bearer', 'device'] as const;
-export const REALTIME_EVENTS = ['device-registry-changed', 'session-revoked', 'device-revoked', 'tls-next-pin', 'owner-recovered', 'changes-available', 'web-access-changed', 'presence-changed', 'owner-view-changed', 'notification', 'item-presence'] as const;
+export const REALTIME_EVENTS = ['device-registry-changed', 'session-revoked', 'device-revoked', 'tls-next-pin', 'owner-recovered', 'changes-available', 'web-access-changed', 'presence-changed', 'owner-view-changed', 'notification', 'item-presence', 'item-comments'] as const;
 
 export const RealtimeServerMessage = Type.Union([
   Type.Object({
@@ -65,7 +65,7 @@ export const RealtimeServerMessage = Type.Union([
   }),
   Type.Object({
     type: Type.Literal('event'),
-    event: Type.Union([Type.Literal('device-registry-changed'), Type.Literal('session-revoked'), Type.Literal('device-revoked'), Type.Literal('tls-next-pin'), Type.Literal('owner-recovered'), Type.Literal('changes-available'), Type.Literal('web-access-changed'), Type.Literal('presence-changed'), Type.Literal('owner-view-changed'), Type.Literal('notification'), Type.Literal('item-presence')]),
+    event: Type.Union([Type.Literal('device-registry-changed'), Type.Literal('session-revoked'), Type.Literal('device-revoked'), Type.Literal('tls-next-pin'), Type.Literal('owner-recovered'), Type.Literal('changes-available'), Type.Literal('web-access-changed'), Type.Literal('presence-changed'), Type.Literal('owner-view-changed'), Type.Literal('notification'), Type.Literal('item-presence'), Type.Literal('item-comments')]),
     data: Type.Record(Type.String(), Type.Unknown()),
   }),
   Type.Object({ type: Type.Literal('error'), code: Type.String() }),
@@ -102,6 +102,8 @@ export const RealtimeEventData = {
   'notification': NotificationEventData,
   /** Who else has one item open (32-SS6, PD-275); owner browser (cookie) sockets only. */
   'item-presence': SaveSphereItemPresence,
+  /** An item's comments changed (32-SS6, Milestone 1073; owner browser sockets only): the id alone, so the page reads the threads again. */
+  'item-comments': Type.Object({ itemId: Type.String({ pattern: '^[A-Za-z0-9_-]{1,64}$' }) }),
 } satisfies Record<RealtimeEvent, unknown>;
 export type RealtimeEventDataOf<E extends RealtimeEvent> = Static<(typeof RealtimeEventData)[E]>;
 
@@ -109,7 +111,7 @@ export type RealtimeEventDataOf<E extends RealtimeEvent> = Static<(typeof Realti
  * Events introduced in 31J. They reach only sockets whose hello declared protocol 3 or later, because shipped clients
  * validate every event against the contract they were built with and would drop the connection (PD-100).
  */
-export const REALTIME_DEPTH_EVENTS: readonly RealtimeEvent[] = ['presence-changed', 'owner-view-changed', 'notification', 'item-presence'];
+export const REALTIME_DEPTH_EVENTS: readonly RealtimeEvent[] = ['presence-changed', 'owner-view-changed', 'notification', 'item-presence', 'item-comments'];
 
 export function realtimeEventAllowed(event: RealtimeEvent, clientProtocol: number, depthEvents: readonly RealtimeEvent[] = REALTIME_DEPTH_EVENTS): boolean {
   return clientProtocol >= HUB_REALTIME_DEPTH_PROTOCOL || !depthEvents.includes(event);

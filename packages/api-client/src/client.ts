@@ -104,6 +104,8 @@ import type {
 } from '@dude-devtools/contracts/hub';
 import {
   SaveSphereSharingState, SaveSphereSharingPauseResponse, SaveSphereSharesResponse, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePresetsResponse, SaveSphereSharePreset, SaveSphereGuestsResponse, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, saveSphereSharePath, saveSphereShareRevokePath, saveSphereShareMembersPath, saveSphereShareMemberPath, saveSphereShareItemsPath, saveSphereShareItemPath, saveSphereSharePresetPath, saveSphereGuestInviteRevokePath, saveSphereGuestRevokePath, saveSphereGuestSessionsPath, saveSphereGuestSessionsRevokePath, saveSphereGuestSessionPath,
+  SaveSphereCommentThreadsResponse, SaveSphereCommentThreadResponse, SaveSphereCommentDeleteResponse, type SaveSphereCommentCreateRequest, guestCommentThreadsPath, guestCommentRepliesPath, guestCommentResolvePath, guestCommentReopenPath, guestCommentPath,
+  saveSphereCommentThreadsPath, saveSphereCommentRepliesPath, saveSphereCommentResolvePath, saveSphereCommentReopenPath, saveSphereCommentPath,
   SaveSpherePublicLink, SaveSpherePublicLinksResponse, SaveSpherePublicLinkCreateResponse, SaveSpherePublicLinkAccessResponse, HUB_SAVESPHERE_PUBLIC_LINKS_PATH, saveSpherePublicLinkPath, saveSpherePublicLinkRevokePath,
   saveSpherePublicLinkAccessPath, PublicLinkOpenResponse, PublicLinkVisit, HUB_PUBLIC_PATHS, publicLinkVisitPath, PublicLinkShareResponse, PublicLinkItemsResponse, PublicLinkItemResponse, PublicLinkAttachmentsResponse, publicLinkSharePath, publicLinkItemsPath, publicLinkItemPath, publicLinkDocumentPath, publicLinkAttachmentsPath, publicLinkAttachmentPath, HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH,
 } from '@dude-devtools/contracts/hub';
@@ -300,6 +302,19 @@ export interface HubClient {
   /** Task work (Milestone 1070, `tasks`): status other than `done`, due and priority; completing is its own call, so recurrence applies. */
   guestUpdateTask(itemId: string, body: SaveSphereGuestTaskUpdateRequest): Promise<SaveSphereGuestTaskWriteResponse>;
   guestCompleteTask(itemId: string): Promise<SaveSphereGuestTaskWriteResponse>;
+  // 32-SS6 (Milestone 1073): comments, for the signed-in guest and for the owner.
+  guestCommentThreads(itemId: string): Promise<SaveSphereCommentThreadsResponse>;
+  guestCreateCommentThread(itemId: string, body: SaveSphereCommentCreateRequest): Promise<SaveSphereCommentThreadResponse>;
+  guestReplyToCommentThread(itemId: string, threadId: string, text: string): Promise<SaveSphereCommentThreadResponse>;
+  guestResolveCommentThread(itemId: string, threadId: string, resolved: boolean): Promise<SaveSphereCommentThreadResponse>;
+  guestEditComment(itemId: string, commentId: string, text: string): Promise<SaveSphereCommentThreadResponse>;
+  guestDeleteComment(itemId: string, commentId: string): Promise<SaveSphereCommentDeleteResponse>;
+  saveSphereCommentThreads(auth: Bearer, itemId: string): Promise<SaveSphereCommentThreadsResponse>;
+  saveSphereCreateCommentThread(auth: Bearer, itemId: string, body: SaveSphereCommentCreateRequest): Promise<SaveSphereCommentThreadResponse>;
+  saveSphereReplyToCommentThread(auth: Bearer, itemId: string, threadId: string, text: string): Promise<SaveSphereCommentThreadResponse>;
+  saveSphereResolveCommentThread(auth: Bearer, itemId: string, threadId: string, resolved: boolean): Promise<SaveSphereCommentThreadResponse>;
+  saveSphereEditComment(auth: Bearer, itemId: string, commentId: string, text: string): Promise<SaveSphereCommentThreadResponse>;
+  saveSphereDeleteComment(auth: Bearer, itemId: string, commentId: string): Promise<SaveSphereCommentDeleteResponse>;
   guestItemProperties(itemId: string): Promise<SaveSphereGuestEditablePropertiesResponse>;
   guestSetItemProperty(itemId: string, body: SaveSphereGuestPropertyUpdateRequest): Promise<SaveSphereGuestPropertyResponse>;
   guestAddAttachment(itemId: string, uploadId: string): Promise<SaveSphereGuestAttachResponse>;
@@ -1222,6 +1237,18 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     guestRemoveTag: (itemId, name) => call(SaveSphereGuestTagsResponse, { method: 'POST', path: guestItemTagRemovePath(itemId), body: { name } }),
     guestUpdateTask: (itemId, body) => call(SaveSphereGuestTaskWriteResponse, { method: 'PATCH', path: guestItemTaskPath(itemId), body }),
     guestCompleteTask: (itemId) => call(SaveSphereGuestTaskWriteResponse, { method: 'POST', path: guestItemTaskCompletePath(itemId) }),
+    guestCommentThreads: (itemId) => call(SaveSphereCommentThreadsResponse, { method: 'GET', path: guestCommentThreadsPath(itemId) }),
+    guestCreateCommentThread: (itemId, body) => call(SaveSphereCommentThreadResponse, { method: 'POST', path: guestCommentThreadsPath(itemId), body }),
+    guestReplyToCommentThread: (itemId, threadId, text) => call(SaveSphereCommentThreadResponse, { method: 'POST', path: guestCommentRepliesPath(itemId, threadId), body: { body: text } }),
+    guestResolveCommentThread: (itemId, threadId, resolved) => call(SaveSphereCommentThreadResponse, { method: 'POST', path: (resolved ? guestCommentResolvePath : guestCommentReopenPath)(itemId, threadId) }),
+    guestEditComment: (itemId, commentId, text) => call(SaveSphereCommentThreadResponse, { method: 'PATCH', path: guestCommentPath(itemId, commentId), body: { body: text } }),
+    guestDeleteComment: (itemId, commentId) => call(SaveSphereCommentDeleteResponse, { method: 'DELETE', path: guestCommentPath(itemId, commentId) }),
+    saveSphereCommentThreads: (auth, itemId) => call(SaveSphereCommentThreadsResponse, { method: 'GET', path: saveSphereCommentThreadsPath(itemId) }, auth),
+    saveSphereCreateCommentThread: (auth, itemId, body) => call(SaveSphereCommentThreadResponse, { method: 'POST', path: saveSphereCommentThreadsPath(itemId), body }, auth),
+    saveSphereReplyToCommentThread: (auth, itemId, threadId, text) => call(SaveSphereCommentThreadResponse, { method: 'POST', path: saveSphereCommentRepliesPath(itemId, threadId), body: { body: text } }, auth),
+    saveSphereResolveCommentThread: (auth, itemId, threadId, resolved) => call(SaveSphereCommentThreadResponse, { method: 'POST', path: (resolved ? saveSphereCommentResolvePath : saveSphereCommentReopenPath)(itemId, threadId) }, auth),
+    saveSphereEditComment: (auth, itemId, commentId, text) => call(SaveSphereCommentThreadResponse, { method: 'PATCH', path: saveSphereCommentPath(itemId, commentId), body: { body: text } }, auth),
+    saveSphereDeleteComment: (auth, itemId, commentId) => call(SaveSphereCommentDeleteResponse, { method: 'DELETE', path: saveSphereCommentPath(itemId, commentId) }, auth),
     guestItemProperties: (itemId) => call(SaveSphereGuestEditablePropertiesResponse, { method: 'GET', path: guestItemPropertiesPath(itemId) }),
     guestSetItemProperty: (itemId, body) => call(SaveSphereGuestPropertyResponse, { method: 'PATCH', path: guestItemPropertiesPath(itemId), body }),
     guestAddAttachment: (itemId, uploadId) => call(SaveSphereGuestAttachResponse, { method: 'POST', path: guestAttachmentsPath(itemId), body: { uploadId } }),

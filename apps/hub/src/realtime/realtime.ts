@@ -19,6 +19,7 @@ import { TOOL_METADATA } from '@dude-devtools/tool-registry';
 import { authenticateUpgrade, type WsPrincipal } from './ws-auth.js';
 import { PresenceTracker } from './presence.js';
 import { OWNER_PRESENCE_ID } from './item-presence.js';
+import type { ItemComments } from './item-comments.js';
 import type { ItemPresence } from './item-presence.js';
 import { ownerViewTopicsForAudit } from './owner-views.js';
 import { onAudit } from '../security/audit.js';
@@ -55,6 +56,8 @@ export interface RealtimeOptions {
   isKnownTool?: (toolId: string) => boolean;
   /** Who has each item open (PD-275): owner browser sockets hear the others. */
   itemPresence: ItemPresence;
+  /** Which items' comments changed (PD-276); the owner's browser sockets are told. */
+  itemComments?: ItemComments;
 }
 
 export interface RealtimeHub {
@@ -231,6 +234,9 @@ export function registerRealtime(app: FastifyInstance, options: RealtimeOptions)
     else toldItems.set(itemId, next);
     for (const conn of where(isBrowser)) sendEvent(conn, 'item-presence', { itemId, people });
   });
+  const stopItemComments = options.itemComments?.onChange((itemId) => {
+    for (const conn of where(isBrowser)) sendEvent(conn, 'item-comments', { itemId });
+  });
 
   app.addHook('preClose', async () => {
     for (const conn of [...connections]) close(conn, 1001, 'server shutting down');
@@ -239,6 +245,7 @@ export function registerRealtime(app: FastifyInstance, options: RealtimeOptions)
   app.addHook('onClose', async () => {
     stopAuditViews();
     stopItemPresence();
+    stopItemComments?.();
     for (const timer of pendingViews.values()) clearTimeout(timer);
     pendingViews.clear();
     app.hubEvents.off('device-registry-changed', onViewRegistryChanged);

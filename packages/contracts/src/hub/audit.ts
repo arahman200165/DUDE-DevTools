@@ -73,6 +73,8 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.copilot-thread-created', 'savesphere.copilot-thread-deleted', 'savesphere.copilot-answer',
   'savesphere.summary-created', 'savesphere.summary-deleted',
   'savesphere.resurface-updated',
+  // Comments (32-SS6, Milestone 1073, PD-276): ids only, never a body or a quote; the actor is the owner or the guest.
+  'savesphere.comment-created', 'savesphere.comment-updated', 'savesphere.comment-deleted', 'savesphere.comment-thread-resolved', 'savesphere.comment-thread-reopened',
   'savesphere.notification-sent', 'savesphere.notification-permission-denied',
   'savesphere.email-digest-sent', 'savesphere.mail-send-scope-granted', 'savesphere.mail-send-scope-revoked',
   'guest.invited', 'guest.invite-revoked', 'guest.redeemed', 'guest.signed-in', 'guest.refused', 'guest.session-revoked', 'guest.revoked',

@@ -28,6 +28,8 @@ export interface GuestWriteRouteOptions extends Pick<RequireGuestOptions, 'store
   uploads: () => UploadService | undefined;
   /** The document store, for registering a PDF's annotation layer. */
   docs: () => DocStore | undefined;
+  /** The hourly write budget, when other guest writes (comments) share it. */
+  budget?: ReturnType<typeof createGuestWriteBudget>;
   now: () => number;
 }
 
@@ -37,7 +39,7 @@ const TOO_MANY_MESSAGE = 'Too many changes. Try again later.';
 export function registerGuestWriteRoutes(app: FastifyInstance, options: GuestWriteRouteOptions): void {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const requireGuest = createRequireGuest({ store: options.store, sharingActive: options.sharingActive, limiter: options.limiter });
-  const budget = createGuestWriteBudget(options.now);
+  const budget = options.budget ?? createGuestWriteBudget(options.now);
   let built: GuestActions | undefined;
   const actions = (): GuestActions | undefined => {
     const services = options.services();

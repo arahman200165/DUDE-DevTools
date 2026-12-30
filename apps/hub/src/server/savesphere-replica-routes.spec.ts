@@ -372,6 +372,19 @@ describe('enable, preview, confirm, budgets and disable', () => {
 });
 
 describe('the metadata feed', () => {
+  it('keeps comment rows out until a replica can read them (32-SS6, Milestone 1073), moving the cursor past them', async () => {
+    const dev = await confirmed();
+    const item = await newNote('Commented');
+    const start = (await dev.call('GET', `${R}/feed`)).json.headSeq as number;
+    await ownerOk('POST', `${B}/items/${item.id}/comment-threads`, { anchor: { kind: 'item' }, body: 'Hello' });
+    expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE seq > ? AND entity_kind IN ('comment', 'comment-thread')", start)).toBe(2);
+    const page = await dev.call('GET', `${R}/feed?afterSeq=${start}`);
+    expect(Value.Check(SaveSphereReplicaFeedResponse, page.json)).toBe(true);
+    expect(page.json.entries).toEqual([]);
+    expect(page.json.nextSeq).toBe(page.json.headSeq);
+    expect(page.json.hasMore).toBe(false);
+  });
+
   it('pages the feed by cursor, in order, with tombstones as delete rows', async () => {
     const dev = await confirmed();
     const start = (await dev.call('GET', `${R}/feed`)).json.headSeq as number;

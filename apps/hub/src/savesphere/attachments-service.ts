@@ -7,6 +7,7 @@ import { appendFeed } from './change-feed.js';
 import { SaveSphereError, auditEvent, commit, deviceIdOf, iso } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import type { CreateItemInput, ItemView, ItemsService } from './items-service.js';
+import { markAttachmentThreads } from './sharing/comment-service.js';
 
 /**
  * Attachments (32-SS2, Milestone 868, PD-156, PD-158, PD-167, PD-174). An attachment is a named, typed reference from an item to a blob that a COMPLETED
@@ -219,6 +220,7 @@ export function createAttachmentsService(ctx: SaveSphereContext, deps: { items: 
       const at = ctx.now();
       const revision = row.revision + 1;
       db.prepare('UPDATE attachments SET trashed_at = ?, revision = ? WHERE id = ?').run(trashed ? iso(at) : null, revision, attachmentId);
+      markAttachmentThreads(db, attachmentId, trashed, at);
       appendFeed(db, { kind: 'attachment', id: attachmentId, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
       items.touchContent(itemId, actor, iso(at));
       const event = trashed ? 'savesphere.attachment-trashed' : 'savesphere.attachment-restored';

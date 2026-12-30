@@ -170,6 +170,21 @@ describe('item presence', () => {
     await sees(rt, item, []);
   });
 
+  it('tells a presence socket and the owner that the watched item\'s comments changed, by item id only (Milestone 1073)', async () => {
+    const g = guest('Ana');
+    const [item, other] = [note(), note('Private')];
+    share(item, [], g);
+    const rt = await realtime();
+    const watcher = await presence(g);
+    watcher.send({ type: 'watch', item });
+    await sees(watcher, item, []);
+    h.hub.app.itemComments.emit(other);
+    h.hub.app.itemComments.emit(item);
+    await waitUntil(() => watcher.controls.some((m) => m['type'] === 'comments'));
+    expect(watcher.controls.filter((m) => m['type'] === 'comments')).toEqual([{ type: 'comments', item }]);
+    await waitUntil(() => rt.controls.filter((m) => m['event'] === 'item-comments').length === 2);
+  });
+
   it('closes a presence socket that asks for an item it may not read, or for a document', async () => {
     const g = guest('Ana');
     share(note(), [], g);

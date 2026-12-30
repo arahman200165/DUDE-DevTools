@@ -107,6 +107,9 @@ describe('realtime WebSocket contract parity', () => {
     // item-presence: a guest arrives on an item (what the document and presence sockets record; proved over those in `item-presence-sockets.spec.ts`).
     h.hub.app.itemPresence.join('item-1', { kind: 'guest', id: 'g1', name: 'Ana' });
 
+    // item-comments: a comment changed on an item (what the comment service announces; proved in `server/comments-routes.spec.ts`).
+    h.hub.app.itemComments.emit('item-1');
+
     // session-revoked: a second owner session signs out; device-revoked: a desktop is revoked through preview and confirm.
     const second = await h.signIn();
     const signedOut = await open('signed-out owner', ownerHeaders(second), HUB_PROTOCOL_VERSION);

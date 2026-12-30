@@ -234,7 +234,8 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       const headSeq = latestFeedSeq(notes.ctx.db);
       // The cursor the device acknowledges is the one it asked after: it has applied everything up to it. A cursor ahead of the head (a restored Hub) is clamped.
       replicasOf().noteFeedPull(request.device!.deviceId, Math.min(afterSeq, headSeq));
-      return reply.code(200).send({ ...page, headSeq });
+      // Comment rows are left out until a replica can read their bodies (32-SS6, Milestone 1080): an older replica refuses a kind it does not know. The cursor still passes them.
+      return reply.code(200).send({ ...page, entries: page.entries.filter((entry) => entry.entityKind !== 'comment-thread' && entry.entityKind !== 'comment'), headSeq });
     }),
   );
 

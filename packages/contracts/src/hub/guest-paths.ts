@@ -107,3 +107,17 @@ export const HUB_GUEST_DOC_MAX_CONNECTIONS = 4;
 export const HUB_GUEST_DOC_RATE_LIMIT_FRAMES = 600;
 export const HUB_GUEST_DOC_RATE_LIMIT_BYTES = 4 * 1024 * 1024;
 export const HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS = 10_000;
+
+/** Guest comments (Milestone 1073); their doc comments are in `savesphere-comments.schema.ts`. */
+export const HUB_GUEST_COMMENT_PATHS = {
+  threads: '/api/v1/guest/items/:itemId/comment-threads',
+  replies: '/api/v1/guest/items/:itemId/comment-threads/:threadId/replies',
+  resolve: '/api/v1/guest/items/:itemId/comment-threads/:threadId/resolve',
+  reopen: '/api/v1/guest/items/:itemId/comment-threads/:threadId/reopen',
+  comment: '/api/v1/guest/items/:itemId/comments/:commentId',
+} as const;
+export const guestCommentThreadsPath = (itemId: string): string => `${guestItemPath(itemId)}/comment-threads`;
+export const guestCommentRepliesPath = (itemId: string, threadId: string): string => `${guestCommentThreadsPath(itemId)}/${encodeURIComponent(threadId)}/replies`;
+export const guestCommentResolvePath = (itemId: string, threadId: string): string => `${guestCommentThreadsPath(itemId)}/${encodeURIComponent(threadId)}/resolve`;
+export const guestCommentReopenPath = (itemId: string, threadId: string): string => `${guestCommentThreadsPath(itemId)}/${encodeURIComponent(threadId)}/reopen`;
+export const guestCommentPath = (itemId: string, commentId: string): string => `${guestItemPath(itemId)}/comments/${encodeURIComponent(commentId)}`;

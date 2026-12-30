@@ -6,3 +6,4 @@ export * from './ai-policy.js';
 export * from './lifetime.js';
 export * from './settings.js';
 export * from './access.js';
+export * from './anchors.js';

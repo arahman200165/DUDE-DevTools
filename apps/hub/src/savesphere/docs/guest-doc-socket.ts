@@ -19,6 +19,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import type { GuestStore, ResolvedGuestSession } from '../../auth/guest/guest-store.js';
 import { getAuthorityState } from '../../hub/authority.js';
 import { presenceName } from '../../realtime/item-presence.js';
+import type { ItemComments } from '../../realtime/item-comments.js';
 import type { ItemPresence } from '../../realtime/item-presence.js';
 import { audit } from '../../security/audit.js';
 import { GUEST_COOKIE, parseCookies } from '../../security/cookies.js';
@@ -72,6 +73,8 @@ export interface GuestDocSocketOptions {
   limiter: RateLimiter;
   /** Who has each item open (PD-275): a guest counts while they hold it, and a presence socket hears the others. */
   presence: ItemPresence;
+  /** Which items' comments changed (PD-276): a presence socket watching one is told to read them again. */
+  comments?: ItemComments;
   timings?: Partial<GuestDocSocketTimings>;
 }
 
@@ -343,6 +346,11 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     for (const conn of connections) if (conn.watch !== undefined && items.has(conn.watch.itemId) && allowed(conn)) tell(conn);
   }
 
+  const stopComments = options.comments?.onChange((itemId) => {
+    // `allowed` ends a connection whose watched item the guest can no longer read.
+    for (const conn of connections) if (conn.watch?.itemId === itemId && allowed(conn)) sendControl(conn, { type: 'comments', item: itemId });
+  });
+
   const stopPresence = options.presence.onChange((itemId) => {
     moved.add(itemId);
     telling ??= setImmediate(tellWatchers);
@@ -572,6 +580,7 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
   app.addHook('preClose', async () => {
     if (scheduled) clearImmediate(scheduled);
     stopPresence();
+    stopComments?.();
     if (telling) clearImmediate(telling);
     for (const conn of [...connections]) {
       close(conn, 1001, 'server shutting down');

@@ -24,6 +24,7 @@ import { createDocHost } from '../savesphere/docs/wire.js';
 import { createNotesServices } from '../savesphere/index.js';
 import type { NotesServices } from '../savesphere/index.js';
 import { jpegWithMetadata, paint, pngWithMetadata, webpWithMetadata } from '../savesphere/sharing/image-test-helpers.js';
+import { createCommentService } from '../savesphere/sharing/comment-service.js';
 import { createPublicLinkService, hashLinkPassword } from '../savesphere/sharing/link-service.js';
 import type { CreatePublicLinkInput, PublicLinkService } from '../savesphere/sharing/link-service.js';
 import { createShareService } from '../savesphere/sharing/share-service.js';
@@ -357,6 +358,15 @@ async function seed(): Promise<World> {
 
   const inviteToken = invite('newcomer@example.com').token;
 
+  // The owner's comments on a shared item, an unshared one and bob's, each with a quote-bearing marker body; then each asked for through another item too.
+  const commenting = createCommentService({ ctx: notes.ctx, docs: () => docs });
+  const comments: Array<{ itemId: string; threadId: string; commentId: string }> = [];
+  for (const [key, marker] of [['sharedNote', 'sharedComment'], ['unshared', 'unsharedComment'], ['bobOnly', 'bobComment']] as const) {
+    const made = commenting.create(ids[key]!, { kind: 'item' }, mark(marker), { kind: 'owner', id: OWNER.id, name: 'Owner' });
+    comments.push({ itemId: ids[key]!, threadId: made.id, commentId: made.comments[0]!.id });
+  }
+  comments.push({ ...comments[1]!, itemId: ids['sharedNote']! }, { ...comments[2]!, itemId: ids['sharedNote']! });
+
   const call: World['call'] = (guest, request) => h.call(request.method, request.path, {
     ...(request.body === undefined ? {} : { body: request.body }),
     ...(request.csrf === true ? { csrf: guest.csrf } : {}),
@@ -375,6 +385,7 @@ async function seed(): Promise<World> {
       queries: [...universe].filter(([key]) => !key.startsWith('id:')).map(([, value]) => value),
       attachments: files,
       versions,
+      comments,
     }),
     close: async () => { await h.close(); docs.dispose(); sdb.close(); },
   };
@@ -389,6 +400,9 @@ const ANN_ITEMS = [
 /** What a document hands ann beyond her metadata: the note's own words, the aliases and unresolved typed links its owner wrote, and the IDs (never the titles) its links and cards point at (PD-273). */
 const DOCUMENT_ALLOWED = ['canvasText', 'sharedBody', 'wikilinkLabel', 'unresolvedText', 'id:unshared', 'id:unsharedInParent'];
 
+/** A comment on an item the guest can read is answered by the comment routes, and by no other. */
+const COMMENT_ROUTES = (markers: readonly string[]): Record<string, readonly string[]> => Object.fromEntries(['/comment-threads', '/replies', '/resolve', '/reopen'].map((end) => [end, markers]));
+
 /** What the content routes hand each guest beyond the metadata, by the end of the route. Everything else stays forbidden there too: an export names no unshared id, and nothing is handed out trashed. */
 const CONTENT_ALLOWED: Record<'ann' | 'bob' | 'cat', Readonly<Record<string, readonly string[]>>> = {
   ann: {
@@ -398,6 +412,7 @@ const CONTENT_ALLOWED: Record<'ann' | 'bob' | 'cat', Readonly<Record<string, rea
     '/search': ['sharedBody', 'wikilinkLabel', 'unresolvedText'],
     '/attachments': ['sharedAttachment'],
     '/attachments/:attachmentId': ['sharedAttachment', 'sharedFileBytes'],
+    ...COMMENT_ROUTES(['sharedComment']),
     '/export': ['canvasText', 'sharedBody', 'wikilinkLabel', 'unresolvedText', 'sharedAttachment', 'sharedFileBytes'],
   },
   bob: {
@@ -405,6 +420,7 @@ const CONTENT_ALLOWED: Record<'ann' | 'bob' | 'cat', Readonly<Record<string, rea
     '/history/:versionId': ['bobBody'],
     '/attachments': ['bobAttachment'],
     '/attachments/:attachmentId': ['bobAttachment', 'bobFileBytes'],
+    ...COMMENT_ROUTES(['bobComment']),
     '/export': ['bobBody', 'bobAttachment', 'bobFileBytes'],
     '/document': ['bobBody'],
   },
@@ -474,6 +490,12 @@ async function sweep(w: World, guest: Guest, writes = false): Promise<Array<{ ro
   return answers;
 }
 
+/** What this route may hand this guest; the most specific (longest) route ending wins. */
+function contentOf(who: keyof typeof CONTENT_ALLOWED, route: string): readonly string[] {
+  const ending = Object.keys(CONTENT_ALLOWED[who]).filter((end) => route.endsWith(end)).sort((a, b) => b.length - a.length)[0];
+  return ending === undefined ? [] : CONTENT_ALLOWED[who][ending]!;
+}
+
 const titlesOf = (res: ApiResult): string[] => (res.json.items as Array<{ title: string }>).map((i) => i.title.slice(3, -'-marker'.length)).sort();
 const get = (w: World, guest: Guest, path: string): Promise<ApiResult> => w.call(guest, { method: 'GET', path });
 
@@ -495,9 +517,7 @@ describe('guest leak sweep', () => {
     const answers = await sweep(w, fresh);
     for (const { route, request, res } of answers) {
       expect(res.status, `${route} ${request.path}`).toBeLessThan(500);
-      // The most specific (longest) route ending wins.
-      const ending = Object.keys(CONTENT_ALLOWED[who]).filter((end) => route.endsWith(end)).sort((a, b) => b.length - a.length)[0];
-      const content = ending === undefined ? [] : CONTENT_ALLOWED[who][ending]!;
+      const content = contentOf(who, route);
       expectNothingForbidden(res, forbidden.filter(([key]) => !content.includes(key)), `${request.method} ${request.path}`);
       if (request.path.startsWith('/guest/') && res.status !== 429) expect(res.raw.headers['cache-control'], request.path).toBe('no-store');
     }
@@ -709,6 +729,7 @@ describe('guest write sweep', () => {
       rows('SELECT item_id, property_id, revision FROM item_properties WHERE item_id NOT IN (may) ORDER BY 1, 2'),
       rows('SELECT id, item_id FROM attachments WHERE item_id NOT IN (may) ORDER BY id'),
       w.sdb.db.prepare('SELECT id, parent_id, name, trashed_at FROM collections ORDER BY id').all(),
+      w.sdb.db.prepare('SELECT c.id, c.body, t.resolved_at FROM comments c JOIN comment_threads t ON t.id = c.thread_id WHERE t.item_id = ? ORDER BY c.id').all(w.ids['unshared']!),
     ];
   };
 
@@ -719,11 +740,13 @@ describe('guest write sweep', () => {
     for (const { route, request, res } of answers) {
       expect(res.status, `${route} ${request.path}`).toBeLessThan(500);
       expect(res.status, `${route} ${request.path}`).not.toBe(429);
-      expectNothingForbidden(res, forbiddenFor(w, who), `${request.method} ${request.path}`);
+      const content = contentOf(who, route);
+      expectNothingForbidden(res, forbiddenFor(w, who).filter(([key]) => !content.includes(key)), `${request.method} ${request.path}`);
     }
     expect(owners(who)).toEqual(before);
     const succeeded = [...new Set(answers.filter((a) => a.res.status === 200).map((a) => a.route))].sort();
-    const expected = who === 'ann' ? ['PATCH /api/v1/guest/items/:itemId', 'PATCH /api/v1/guest/items/:itemId/task', 'POST /api/v1/guest/items/:itemId/task/complete']
+    const threadRoutes = ['', '/:threadId/reopen', '/:threadId/replies', '/:threadId/resolve'].map((end) => `POST /api/v1/guest/items/:itemId/comment-threads${end}`);
+    const expected = who === 'ann' ? ['PATCH /api/v1/guest/items/:itemId', 'PATCH /api/v1/guest/items/:itemId/task', ...threadRoutes, 'POST /api/v1/guest/items/:itemId/task/complete']
       : who === 'bob' ? ['GET /api/v1/guest/shares/:shareId/trash', 'POST /api/v1/guest/items/:itemId/restore', 'POST /api/v1/guest/items/:itemId/trash'] : [];
     expect(succeeded).toEqual(expected);
   }, 300_000);
