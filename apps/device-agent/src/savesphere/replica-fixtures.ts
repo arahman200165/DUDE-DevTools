@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { HubApiError } from '@dude-devtools/api-client';
 import type {
   SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereReplicaOpEnvelope, SaveSphereReplicaItemPassages, SaveSphereReplicaOpResult,
-  SaveSphereReplicaPassage,
+  SaveSphereReplicaComment, SaveSphereReplicaCommentThread, SaveSphereReplicaMark, SaveSphereReplicaPassage,
 } from '@dude-devtools/contracts/hub';
 import { createMemoryBlobStore } from './blob-store.js';
 import { openReplicaDatabase } from './replica-db.js';
@@ -69,6 +69,10 @@ export class FakeHub implements SaveSphereHubPort {
   /** The derived passages by item id (Milestone 988): what `passages` references are answered with; a missing or empty entry is `missing`. */
   passages = new Map<string, SaveSphereReplicaPassage[]>();
   blobBytes = new Map<string, Uint8Array>();
+  /** Comment threads, comments and marks (Milestone 1080; marks by `<kind>:<id>`). */
+  commentThreads = new Map<string, SaveSphereReplicaCommentThread>();
+  comments = new Map<string, SaveSphereReplicaComment>();
+  marks = new Map<string, SaveSphereReplicaMark>();
   feed: Array<ReplicaFeedEntry & { at: string; deviceId: null }> = [];
   docs = new Map<string, { baseSeq: number; entries: Array<{ seq: number; bytes: Uint8Array }>; lastSeq: number }>();
   seenOps = new Map<string, number | null>();
@@ -165,6 +169,33 @@ export class FakeHub implements SaveSphereHubPort {
     doc.entries = [];
   }
 
+  addThread(thread: SaveSphereReplicaCommentThread, comments: readonly SaveSphereReplicaComment[] = []): void {
+    this.commentThreads.set(thread.id, thread);
+    this.push('comment-thread', thread.id, 'upsert', thread.revision);
+    for (const c of comments) this.addComment(c);
+  }
+
+  addComment(comment: SaveSphereReplicaComment): void {
+    this.comments.set(comment.id, comment);
+    this.push('comment', comment.id, 'upsert', comment.revision);
+  }
+
+  /** `null` is the delete row. */
+  setMark(ref: string, mark: SaveSphereReplicaMark | null): void {
+    if (mark === null) this.marks.delete(ref); else this.marks.set(ref, mark);
+    this.push('mark', ref, mark === null ? 'delete' : 'upsert', 1);
+  }
+
+  addCollection(collection: SaveSphereCollection): void {
+    this.collections.set(collection.id, collection);
+    this.push('collection', collection.id, 'upsert', collection.revision);
+  }
+
+  addLink(link: SaveSphereLink): void {
+    this.links.set(link.id, link);
+    this.push('link', link.id, 'upsert', 1);
+  }
+
   private push(kind: ReplicaFeedEntry['entityKind'], id: string, op: 'upsert' | 'delete', revision: number): void {
     this.feed.push({ seq: ++this.seq, entityKind: kind, entityId: id, op, revision, at: T0, deviceId: null });
   }
@@ -187,6 +218,7 @@ export class FakeHub implements SaveSphereHubPort {
       this.readEntitiesSizes.push(refs.length);
       const out: Required<ReplicaEntities> = {
         items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
+        commentThreads: [], comments: [], marks: [],
       };
       for (const ref of refs) {
         if (ref.kind === 'item') { const v = this.items.get(ref.id); if (v) (out.items as SaveSphereItem[]).push(v); }
@@ -194,6 +226,9 @@ export class FakeHub implements SaveSphereHubPort {
         if (ref.kind === 'link') { const v = this.links.get(ref.id); if (v) (out.links as SaveSphereLink[]).push(v); }
         if (ref.kind === 'bookmark') { const v = this.bookmarks.get(ref.id); if (v) (out.bookmarks as SaveSphereBookmark[]).push(v); }
         if (ref.kind === 'passages') { const v = this.passages.get(ref.id); if (v !== undefined && this.items.has(ref.id)) (out.passages as SaveSphereReplicaItemPassages[]).push({ itemId: ref.id, passages: v, truncated: false }); }
+        if (ref.kind === 'comment-thread') { const v = this.commentThreads.get(ref.id); if (v) (out.commentThreads as SaveSphereReplicaCommentThread[]).push(v); }
+        if (ref.kind === 'comment') { const v = this.comments.get(ref.id); if (v) (out.comments as SaveSphereReplicaComment[]).push(v); }
+        if (ref.kind === 'mark') { const v = this.marks.get(ref.id); if (v) (out.marks as SaveSphereReplicaMark[]).push(v); }
         if (ref.kind === 'attachment') { const v = this.attachments.get(ref.id); if (v) (out.attachments as SaveSphereAttachment[]).push(v); }
       }
       return out;

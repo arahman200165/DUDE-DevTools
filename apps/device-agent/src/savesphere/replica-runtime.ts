@@ -103,6 +103,7 @@ const BLOCK_MESSAGES: Record<string, string> = {
   'untrusted-tls': 'The Hub certificate is not trusted.',
   'authority-changed': 'The Hub changed. Reconnect this device to continue syncing.',
   consent: 'The Hub has not recorded this device\'s consent to SaveSphere yet.',
+  'replica-outdated': 'Update DUDE on this device to keep SaveSphere in sync. Everything here still works, and unsent changes are kept.',
 };
 
 const CONSENT_KINDS = new Set(['consent']);
@@ -131,6 +132,7 @@ function codeOf(error: unknown): { code: string; message: string } {
     case 'rate-limited': return { code: 'hub-rate-limited', message: 'The Hub is busy. Try again in a moment.' };
     case 'unavailable': return { code: 'hub-unreachable', message: 'The Hub could not be reached.' };
     case 'protocol': return { code: 'hub-protocol', message: 'The Hub answered with an unexpected response.' };
+    case 'outdated': return { code: 'replica-outdated', message: BLOCK_MESSAGES['replica-outdated']! };
     case 'hub': return { code: `hub-${stop.reason ?? 'error'}`.slice(0, 64), message: stop.message.slice(0, 200) };
     default: return { code: stop.reason ?? 'internal', message: stop.message.slice(0, 200) };
   }
@@ -319,6 +321,7 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     if (blocked !== null) return result('blocked', blocked, BLOCK_MESSAGES[blocked] ?? null);
     if (hubStatus.state !== 'online') return result('offline', null, 'The Hub is not reachable. Everything on this device still works; changes upload when it is back.');
     const error = lastRun?.error ?? null;
+    if (lastRun?.outcome === 'blocked' && error?.kind === 'outdated') return result('blocked', 'replica-outdated', BLOCK_MESSAGES['replica-outdated']!);
     if (lastRun?.outcome === 'blocked' && error !== null) {
       const kind = CONSENT_KINDS.has(error.kind) ? 'consent' : null;
       return result('blocked', kind, kind === null ? error.message : BLOCK_MESSAGES.consent);
@@ -654,6 +657,10 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     'savesphere.cards.queue': (p) => need().structureReads.cardQueue({ ...(p.deckId === undefined ? {} : { deckId: p.deckId }), ...(p.limit === undefined ? {} : { limit: p.limit }), ...(p.tz === undefined ? {} : { tz: p.tz }) }),
     'savesphere.cards.review': (p) => { const out = local(() => need().structureEdits.reviewCard(p.itemId, p.ordinal, p.rating, p.durationMs)); return { opId: out.opId, reviewId: out.reviewId, state: cardState(out.card) }; },
     'savesphere.cards.undoReview': (p) => { const out = local(() => need().structureEdits.undoReviewCard(p.itemId, p.ordinal)); return { opId: out.opId, state: cardState(out.card) }; },
+    'savesphere.resurface.set': (p) => {
+      const out = local(() => need().ownerEdits.setResurface(p.itemId, p.action, p.until));
+      return { itemId: p.itemId, changed: out.opId !== null, resurface: out.item.resurface ?? {} };
+    },
     'savesphere.attachments.read': readAttachment,
     'savesphere.notify.status': () => deps.notifyStatus?.() ?? { desktopToast: { supported: true, deniedCount: 0 } },
   };

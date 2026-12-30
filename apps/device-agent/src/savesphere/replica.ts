@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  SaveSphereBookmark, SaveSphereItemPatch, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereMetadataOp, SaveSpherePropertyDef, SaveSphereSavedSearch, SaveSphereView,
+  SaveSphereBookmark, SaveSphereItemPatch, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereMetadataOp, SaveSpherePropertyDef, SaveSphereReplicaMark, SaveSphereReplicaMarkKind, SaveSphereSavedSearch, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan, ReminderSettings } from '@dude-devtools/savesphere';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { ReplicaBlobStore } from './blob-store.js';
 import * as blobs from './replica-blobs.js';
+import * as comments from './replica-comments.js';
+import * as owner from './replica-owner-ops.js';
 import type { ReplicaContext } from './replica-context.js';
 import { isoNow, readItem } from './replica-context.js';
 import * as docs from './replica-docs.js';
@@ -27,7 +29,7 @@ import { createReplicaViews } from './replica-views.js';
 import type { ReplicaViews } from './replica-views.js';
 import { ReplicaError } from './replica-types.js';
 import type {
-  ApplyFeedResult, DerivedData, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaChange, ReplicaEntities, ReplicaEntityRef,
+  ApplyFeedResult, DerivedData, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaChange, ReplicaCommentThread, ReplicaEntities, ReplicaEntityRef,
   ReplicaFeedEntry, ReplicaItem, ReplicaOp, ReplicaStateView, ReplicaUsage, SearchOptions, SearchPage,
 } from './replica-types.js';
 
@@ -75,6 +77,15 @@ export interface SaveSphereReplica {
   trashItem(itemId: string): ReplicaItem;
   restoreItem(itemId: string): ReplicaItem;
   queueOp(op: SaveSphereMetadataOp): string;
+  // -- comments, marks, resurfacing, pins, review, manual links and notebooks (32-SS6, Milestone 1080): optimistic local writes with one outbox operation each (`replica-owner-ops.ts`)
+  listCommentThreads(itemId: string): ReplicaCommentThread[];
+  /** The marks of one kind: of the given ids, or every one. */
+  listMarks(kind: SaveSphereReplicaMarkKind, ids?: readonly string[]): SaveSphereReplicaMark[];
+  readonly ownerEdits: OwnerEdits;
+  /** True when the oldest unsent operation waits for document updates. */
+  hasHeldOps(): boolean;
+  /** Items whose create the Hub has not seen: their documents cannot be pushed yet. */
+  itemsAwaitingCreate(): string[];
   recoverInflight(): number;
   claimOps(maxOps?: number): ReturnType<typeof outbox.claimOps>;
   releaseOps(opIds: readonly string[]): void;
@@ -155,6 +166,29 @@ export interface SaveSphereReplica {
   close(): void;
 }
 
+/** The owner operations of `replica-owner-ops.ts`, bound to this replica. */
+function createOwnerEdits(ctx: ReplicaContext) {
+  return {
+    createCommentThread: (input: Parameters<typeof owner.createCommentThread>[1]) => owner.createCommentThread(ctx, input),
+    replyToThread: (input: Parameters<typeof owner.replyToThread>[1]) => owner.replyToThread(ctx, input),
+    editComment: (input: Parameters<typeof owner.editComment>[1]) => owner.editComment(ctx, input),
+    deleteComment: (input: Parameters<typeof owner.deleteComment>[1]) => owner.deleteComment(ctx, input),
+    setThreadResolved: (input: Parameters<typeof owner.setThreadResolved>[1]) => owner.setThreadResolved(ctx, input),
+    setResurface: (itemId: string, action: Parameters<typeof owner.setResurface>[2], until?: string) => owner.setResurface(ctx, itemId, action, until),
+    unsetPins: (itemId: string, fields: Parameters<typeof owner.unsetPins>[2]) => owner.unsetPins(ctx, itemId, fields),
+    resolveReview: (itemId: string) => owner.resolveReview(ctx, itemId),
+    createLink: (input: Parameters<typeof owner.createLink>[1]) => owner.createLink(ctx, input),
+    updateLink: (linkId: string, label: string | null) => owner.updateLink(ctx, linkId, label),
+    removeLink: (linkId: string) => owner.removeLink(ctx, linkId),
+    createCollection: (input: Parameters<typeof owner.createCollection>[1]) => owner.createCollection(ctx, input),
+    renameCollection: (id: string, name: string) => owner.renameCollection(ctx, id, name),
+    moveCollection: (id: string, parentId: string | null) => owner.moveCollection(ctx, id, parentId),
+    trashCollection: (id: string) => owner.setCollectionTrashed(ctx, id, true),
+    restoreCollection: (id: string) => owner.setCollectionTrashed(ctx, id, false),
+  };
+}
+export type OwnerEdits = ReturnType<typeof createOwnerEdits>;
+
 interface StateRow {
   enabled: number; confirmed: number; confirmed_at: string | null; budget_bytes: number; feed_seq: number; head_seq: number;
   last_synced_at: string | null; last_error: string | null; failure_count: number; owner_key: string | null;
@@ -215,12 +249,13 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
       }
       const shas = db.prepare('SELECT sha256 FROM blobs').all() as Array<{ sha256: string }>;
       transaction(db, () => {
-        for (const table of ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks', 'item_properties', 'property_defs', 'views', 'saved_searches', 'item_types', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending']) {
+        for (const table of ['passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks', 'item_properties', 'property_defs', 'views', 'saved_searches', 'item_types', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending', 'comment_threads', 'comments', 'marks', 'removed_links', 'link_text']) {
           db.exec(`DELETE FROM ${table}`);
         }
         structure.seedBuiltinItemTypes(db);
         db.exec("INSERT INTO passages_fts(passages_fts) VALUES('rebuild')");
         db.exec("INSERT INTO items_fts(items_fts) VALUES('rebuild')");
+        db.exec("INSERT INTO link_text_fts(link_text_fts) VALUES('rebuild')");
         db.exec('UPDATE replica_state SET enabled = 0, confirmed = 0, confirmed_at = NULL, feed_seq = 0, head_seq = 0, last_synced_at = NULL, last_error = NULL, failure_count = 0 WHERE id = 1');
       });
       for (const { sha256 } of shas) ctx.blobs.delete(sha256);
@@ -245,6 +280,11 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     trashItem: (itemId) => outbox.trashItem(ctx, itemId),
     restoreItem: (itemId) => outbox.restoreItem(ctx, itemId),
     queueOp: (op) => outbox.queueOp(ctx, op),
+    listCommentThreads: (itemId) => comments.listCommentThreads(db, itemId),
+    listMarks: (kind, ids) => comments.listMarks(db, kind, ids),
+    ownerEdits: createOwnerEdits(ctx),
+    hasHeldOps: () => outbox.hasHeldOps(ctx),
+    itemsAwaitingCreate: () => outbox.itemsAwaitingCreate(ctx),
     recoverInflight: () => outbox.recoverInflight(ctx),
     claimOps: (maxOps) => outbox.claimOps(ctx, maxOps),
     releaseOps: (opIds) => outbox.releaseOps(ctx, opIds),

@@ -2,7 +2,7 @@ import type { SaveSphereResurfaceActionResponse, SaveSphereResurfaceResponse, Sa
 
 /**
  * The resurfacing port (32-SS5, Milestone 1038; PD-259): the list, its settings, and dismiss, snooze or never-resurface on an item with undo. Hub web answers from the Hub (the engine and the optional re-rank run there); a
- * desktop computes the rule list on this device from its replica with the same portable engine (no re-rank, in-memory choices, no settings: see `desktop-resurface.adapter.ts`); everywhere else it is unavailable.
+ * desktop computes the rule list on this device from its replica with the same portable engine (no re-rank, no settings; choices are stored on the replica and synced: see `desktop-resurface.adapter.ts`); everywhere else it is unavailable.
  * Lives under `/savesphere`'s lazy folder so nothing here reaches the eager bundle (PD-262). Every method rejects with a `SaveSphereError`.
  */
 export interface SaveSphereResurfacePort {

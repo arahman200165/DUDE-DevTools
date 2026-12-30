@@ -126,8 +126,10 @@ describe('a canvas item in lists, search and metadata operations', () => {
     expect(replica.listItems({ type: 'canvas', trashed: true }).map((i) => i.id)).toEqual(['c1']);
     expect(replica.restoreItem('c1').trashedAt).toBeNull();
     expect(replica.listOps().length).toBeGreaterThan(0);
-    // Only a note is created on a device.
-    expect(() => replica.createItem({ type: 'canvas', title: 'x' })).toThrow(expect.objectContaining({ code: 'invalid' }));
+    // A canvas is created on a device (Milestone 1080), with an empty document; a file is not.
+    const made = replica.createItem({ type: 'canvas', title: 'x' });
+    expect(replica.db.prepare('SELECT kind FROM docs WHERE item_id = ?').get(made.id)).toEqual({ kind: 'canvas' });
+    expect(() => replica.createItem({ type: 'file' as 'note', title: 'y' })).toThrow(expect.objectContaining({ code: 'invalid' }));
   });
 });
 

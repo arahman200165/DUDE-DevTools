@@ -70,6 +70,9 @@ export interface SaveSphereLocalItem {
   inboxAt?: string | null;
   inboxReason?: 'capture' | 'duplicate' | 'needs-review' | 'import-report' | null;
   snoozedUntil?: string | null;
+  /** The owner's pinned fields and resurfacing choice (32-SS6, Milestone 1080, replica version 7); absent means empty. */
+  pins?: { title?: true; type?: true; tags?: true; destination?: true };
+  resurface?: { dismissedAt?: string; snoozedUntil?: string; never?: true };
 }
 
 export interface SaveSphereLocalCollection {
@@ -424,6 +427,8 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.cards.queue': { params: { deckId?: string; limit?: number; tz?: string }; result: SaveSphereLocalQueue };
   'savesphere.cards.review': { params: { itemId: string; ordinal: number; rating: 1 | 2 | 3 | 4; durationMs?: number }; result: { opId: string; reviewId: string; state: SaveSphereLocalCardState } };
   'savesphere.cards.undoReview': { params: { itemId: string; ordinal: number }; result: { opId: string; state: SaveSphereLocalCardState } };
+  /** Dismisses, snoozes (needs `until`), hides for good or undoes the resurfacing of an item: written here and queued for the Hub (32-SS6, Milestone 1080). */
+  'savesphere.resurface.set': { params: { itemId: string; action: 'dismiss' | 'snooze' | 'never' | 'undo'; until?: string }; result: { itemId: string; changed: boolean; resurface: NonNullable<SaveSphereLocalItem['resurface']> } };
   /** A slice of an attachment (default 4 MiB, at most 8 MiB). Served from this device when it holds the file; otherwise fetched from the Hub when it fits the budget (`blob-unavailable` offline or over budget). */
   'savesphere.attachments.read': { params: { attachmentId: string; start?: number; length?: number }; result: SaveSphereLocalAttachmentSlice };
   /** Desktop toasts (32-SS5, Milestone 1040): whether the system lets this device show them, how many it refused, when the last went out. Counts and a time only; the toast sender is the Agent's reminder sweeper. */
@@ -1059,6 +1064,19 @@ export const SAVESPHERE_METHODS = {
     parse: (v) => {
       const o = closed(v, ['itemId', 'ordinal']);
       return o !== null && cardRef(o) ? { ok: true, params: { itemId: o['itemId'] as string, ordinal: o['ordinal'] as number } } : bad('Expected { itemId, ordinal }.');
+    },
+  },
+  'savesphere.resurface.set': {
+    channel: 'dude:savesphere:resurface:set', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'action', 'until']);
+      const action = o?.['action'];
+      const until = o?.['until'];
+      if (o === null || !isId(o['itemId']) || (action !== 'dismiss' && action !== 'snooze' && action !== 'never' && action !== 'undo')
+        || (until !== undefined && (typeof until !== 'string' || until.length === 0 || until.length > 40)) || (action === 'snooze') !== (until !== undefined)) {
+        return bad('Expected { itemId, action, until (for a snooze) }.');
+      }
+      return { ok: true, params: { itemId: o['itemId'], action, ...(until === undefined ? {} : { until }) } };
     },
   },
   'savesphere.attachments.read': {

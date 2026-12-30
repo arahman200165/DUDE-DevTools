@@ -1,12 +1,13 @@
 import type { SaveSphereItemPatch, SaveSphereMetadataOp, SaveSphereReplicaOp, SaveSphereReplicaOpEnvelope } from '@dude-devtools/contracts/hub';
 import { SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SAVESPHERE_REPLICA_OPS_MAX } from '@dude-devtools/contracts/hub';
 import { allRows, getRow, transaction } from '@dude-devtools/sqlite-store';
-import { COLLECTIONS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, TITLE_MAX_LENGTH, isVaultItemType, normalizeTagName } from '@dude-devtools/savesphere';
+import { COLLECTIONS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, TITLE_MAX_LENGTH, canvasDocId, isVaultItemType, normalizeTagName } from '@dude-devtools/savesphere';
 import type { ReplicaContext } from './replica-context.js';
 import { hasLiveItemOps, isoNow, itemRow, readItem } from './replica-context.js';
 import { decodeBase, encodeBase } from './replica-base.js';
 import { checkInboxPatch, hasInboxFields, planInbox } from './replica-inbox.js';
 import { removeItem } from './replica-feed.js';
+import { isOwnerOpType, reconcileOwnerApplied, reconcileOwnerRejected, waitsForDocUpdates } from './replica-owner-ops.js';
 import { isStructureOpType, reconcileApplied, reconcileRejected } from './replica-structure-reconcile.js';
 import { ReplicaError } from './replica-types.js';
 import type { OpResultInput, OpState, OutboxSummary, ReplicaItem, ReplicaOp } from './replica-types.js';
@@ -84,7 +85,7 @@ function writeSets(ctx: ReplicaContext, itemId: string, patch: { tags?: readonly
 
 export interface CreateItemInput {
   id?: string;
-  /** Only a `note` or a `task` (the built-in task type; Milestone 1021) can be created on a device (a file needs an upload); a vault type is always refused. */
+  /** Only a `note`, a `task` (the built-in task type; Milestone 1021) or a `canvas` (Milestone 1080) can be created on a device (a file needs an upload); a vault type is always refused. */
   type: string;
   title?: string;
   pinned?: boolean;
@@ -96,7 +97,7 @@ export interface CreateItemInput {
 export function createItem(ctx: ReplicaContext, input: CreateItemInput): ReplicaItem {
   const { db } = ctx;
   if (isVaultItemType(input.type)) throw new ReplicaError('vault-type', 'Vault items are never stored on a replica.');
-  if (input.type !== 'note' && input.type !== 'task') throw invalid('Only a note or a task can be created on this device; a file item needs an upload on the Hub.');
+  if (input.type !== 'note' && input.type !== 'task' && input.type !== 'canvas') throw invalid('Only a note, a task or a canvas can be created on this device; a file item needs an upload on the Hub.');
   const title = input.title ?? '';
   checkTitle(title);
   const tags = normalizeTags(input.tags ?? []);
@@ -110,6 +111,8 @@ export function createItem(ctx: ReplicaContext, input: CreateItemInput): Replica
       `INSERT INTO items(item_id, type, title, pinned, archived, revision, created_at, updated_at, sync_state) VALUES(?, ?, ?, ?, ?, 1, ?, ?, 'pending')`,
     ).run(id, input.type, title, +(input.pinned ?? false), +(input.archived ?? false), at, at);
     writeSets(ctx, id, { tags, collectionIds });
+    // A new canvas has an empty document at once, so it opens offline; the Hub makes its own when it applies the create.
+    if (input.type === 'canvas') db.prepare("INSERT INTO docs(doc_id, item_id, kind, updated_at) VALUES(?, ?, 'canvas', ?)").run(canvasDocId(id), id, at);
     enqueue(ctx, { type: 'item.create', id, itemType: input.type, title, pinned: input.pinned ?? false, archived: input.archived ?? false, tags, collectionIds }, id);
   });
   ctx.emit({ kind: 'items', itemIds: [id] });
@@ -234,7 +237,7 @@ export function queueOp(ctx: ReplicaContext, op: SaveSphereMetadataOp): string {
   if (op.type === 'item.create' || op.type === 'item.update' || op.type === 'item.trash' || op.type === 'item.restore') {
     throw invalid('Item operations go through createItem, editItem, trashItem and restoreItem.');
   }
-  const itemId = 'itemId' in op ? op.itemId : null;
+  const itemId = 'itemId' in op ? op.itemId : op.type === 'link.create' ? op.fromItemId : null;
   const opId = transaction(ctx.db, () => enqueue(ctx, op, itemId));
   ctx.emit({ kind: 'outbox' });
   return opId;
@@ -247,7 +250,10 @@ export function recoverInflight(ctx: ReplicaContext): number {
   return Number(ops) + Number(docs);
 }
 
-/** Claims the oldest pending operations for one push: at most 100 and about 384 KiB of JSON, in order (at least one). */
+/**
+ * Claims the oldest pending operations for one push: at most 100 and about 384 KiB of JSON, in order (at least one). The claim stops before a comment that waits for its item's document updates (Milestone 1080); the
+ * driver pushes those and claims again.
+ */
 export function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_OPS_MAX): SaveSphereReplicaOpEnvelope[] {
   const { db } = ctx;
   return transaction(db, () => {
@@ -256,6 +262,7 @@ export function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_OPS_MA
     let bytes = 0;
     for (const row of rows) {
       if (taken.length > 0 && bytes + row.envelope.length > OP_LIMIT_BYTES) break;
+      if (row.op_type === 'comment.create' && waitsForDocUpdates(db, (JSON.parse(row.envelope) as SaveSphereReplicaOpEnvelope).op)) break;
       taken.push(row);
       bytes += row.envelope.length;
     }
@@ -264,6 +271,17 @@ export function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_OPS_MA
     for (const row of taken) mark.run(at, row.op_id);
     return taken.map((r) => JSON.parse(r.envelope) as SaveSphereReplicaOpEnvelope);
   });
+}
+
+/** True when the oldest unsent operation is a comment waiting for document updates. */
+export function hasHeldOps(ctx: ReplicaContext): boolean {
+  const first = getRow<OpRow>(ctx.db.prepare("SELECT * FROM outbox_ops WHERE state = 'pending' ORDER BY ord LIMIT 1"));
+  return first !== undefined && waitsForDocUpdates(ctx.db, (JSON.parse(first.envelope) as SaveSphereReplicaOpEnvelope).op);
+}
+
+/** Items the Hub has not been told about yet (an unsent create): their documents cannot be pushed. */
+export function itemsAwaitingCreate(ctx: ReplicaContext): string[] {
+  return allRows<{ item_id: string }>(ctx.db.prepare("SELECT DISTINCT item_id FROM outbox_ops WHERE op_type IN ('item.create', 'journal.open') AND state IN ('pending', 'inflight') AND item_id IS NOT NULL")).map((r) => r.item_id);
 }
 
 /** Puts claimed operations back (the push failed before the Hub answered). */
@@ -308,6 +326,7 @@ export function applyOpResults(ctx: ReplicaContext, results: readonly OpResultIn
         const outcome = result.outcome;
         // A structure operation (Milestone 1021) is reconciled first: the Hub's outcome is adopted, and a property value that lost is a conflict the owner sees, with the reason.
         const lost = isStructureOpType(row.op_type) ? reconcileApplied(ctx, row, outcome) : null;
+        if (isOwnerOpType(row.op_type)) reconcileOwnerApplied(ctx, row, outcome);
         const conflict = outcome.status === 'conflict-copied' || outcome.deletedEdit === true || lost !== null;
         db.prepare('UPDATE outbox_ops SET state = ?, status = ?, conflict_copy_id = ?, deleted_edit = ?, applied_seq = ?, reason = ?, message = ?, updated_at = ? WHERE op_id = ?')
           .run(conflict ? 'conflict' : 'acked', outcome.status ?? 'applied', outcome.conflictCopyId ?? null, outcome.deletedEdit === true ? 1 : 0, result.appliedSeq, lost?.reason ?? null, lost?.message ?? null, at, row.op_id);
@@ -315,13 +334,15 @@ export function applyOpResults(ctx: ReplicaContext, results: readonly OpResultIn
         if (outcome.conflictCopyId !== undefined) summary.conflictCopyIds.push(outcome.conflictCopyId);
       } else if (result.status === 'duplicate') {
         if (isStructureOpType(row.op_type)) reconcileApplied(ctx, row, undefined);
+        if (isOwnerOpType(row.op_type)) reconcileOwnerApplied(ctx, row, undefined);
         db.prepare("UPDATE outbox_ops SET state = 'acked', status = 'duplicate', applied_seq = ?, updated_at = ? WHERE op_id = ?").run(result.appliedSeq, at, row.op_id);
         summary.duplicates++;
       } else {
         db.prepare("UPDATE outbox_ops SET state = 'rejected', reason = ?, message = ?, updated_at = ? WHERE op_id = ?").run(result.reason, result.message.slice(0, 300), at, row.op_id);
         summary.rejected++;
         if (isStructureOpType(row.op_type)) reconcileRejected(ctx, row);
-        if (row.item_id !== null && (!isStructureOpType(row.op_type) || row.op_type === 'journal.open')) {
+        if (isOwnerOpType(row.op_type)) reconcileOwnerRejected(ctx, row, result.reason);
+        if (row.item_id !== null && !isOwnerOpType(row.op_type) && (!isStructureOpType(row.op_type) || row.op_type === 'journal.open')) {
           // The refused edit leaves the optimistic row (nothing else is queued): the record stays in the outbox until dismissed. A refused create keeps its row, flagged failed.
           if (row.op_type === 'item.create') db.prepare("UPDATE items SET sync_state = 'failed' WHERE item_id = ?").run(row.item_id);
           else if (row.op_type === 'journal.open') {

@@ -1,6 +1,7 @@
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCardReview, SaveSphereCardState, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSpherePropertyDef,
-  SaveSphereReminder, SaveSphereReplicaItemPassages, SaveSphereReplicaOpEnvelope, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereTaskCompletion, SaveSphereView,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCardReview, SaveSphereCardState, SaveSphereCollection, SaveSphereComment, SaveSphereCommentThread, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSpherePropertyDef,
+  SaveSphereReminder, SaveSphereReplicaComment, SaveSphereReplicaCommentThread, SaveSphereReplicaItemPassages, SaveSphereReplicaMark, SaveSphereReplicaOpEnvelope, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag,
+  SaveSphereTaskCompletion, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind, PassageFieldKind, QueryIssue } from '@dude-devtools/savesphere';
 
@@ -69,6 +70,9 @@ export interface ReplicaItem {
   inboxAt: string | null;
   inboxReason: ReplicaInboxReason | null;
   snoozedUntil: string | null;
+  /** The owner's pinned fields and resurfacing choice (Milestone 1080); absent means empty. */
+  pins?: SaveSphereItem['pins'];
+  resurface?: SaveSphereItem['resurface'];
 }
 
 /** What the Hub returns for the feed's entity references (`POST /replica/entities`; refs it cannot return are `missing` and simply absent here). */
@@ -77,7 +81,7 @@ export interface ReplicaItem {
  * until then the Hub writes none of these kinds to the feed, so no such ref is ever sent.
  */
 export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property'
-  | 'task-completion' | 'reminder' | 'card-review' | 'card-state';
+  | 'task-completion' | 'reminder' | 'card-review' | 'card-state' | 'comment-thread' | 'comment' | 'mark';
 export interface ReplicaEntityRef {
   kind: ReplicaEntityKind;
   id: string;
@@ -103,6 +107,16 @@ export interface ReplicaEntities {
   reminders?: readonly SaveSphereReminder[];
   cardReviews?: readonly SaveSphereCardReview[];
   cardStates?: readonly SaveSphereCardState[];
+  /** The comment threads, comments and marks (Milestone 1080) of the `comment-thread`, `comment` and `mark` references asked for. */
+  commentThreads?: readonly SaveSphereReplicaCommentThread[];
+  comments?: readonly SaveSphereReplicaComment[];
+  marks?: readonly SaveSphereReplicaMark[];
+}
+
+/** A thread as the replica reads it: the Hub's owner shape, plus `pending` while the Hub has not acknowledged a local change. */
+export interface ReplicaCommentThread extends Omit<SaveSphereCommentThread, 'comments'> {
+  pending: boolean;
+  comments: Array<SaveSphereComment & { pending: boolean }>;
 }
 
 export interface ReplicaFeedEntry {

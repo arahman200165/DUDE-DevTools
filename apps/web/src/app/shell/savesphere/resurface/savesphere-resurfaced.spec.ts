@@ -121,13 +121,18 @@ describe('the Review list page', () => {
 describe('the desktop adapter', () => {
   const host = (bridge: object) => ({ available: true, bridge: () => bridge as never });
   const item = (id: string, days: number, type = 'note') => ({ id, type, title: `Note ${id.slice(-1)}`, archived: false, trashedAt: null, createdAt: new Date(NOW.getTime() - days * 86_400_000).toISOString(), updatedAt: new Date(NOW.getTime() - days * 86_400_000).toISOString() });
+  const stored = new Map<string, object>();
   const bridge = () => ({
-    listItems: vi.fn(async () => ({ ok: true, result: [item(ID_A, 60), item(ID_B, 2)] })),
+    listItems: vi.fn(async () => ({ ok: true, result: [item(ID_A, 60), item(ID_B, 2)].map((i) => (stored.has(i.id) ? { ...i, resurface: stored.get(i.id) } : i)) })),
+    setResurface: vi.fn(async (p: { itemId: string; action: string }) => {
+      if (p.action === 'undo') stored.delete(p.itemId); else stored.set(p.itemId, { dismissedAt: NOW.toISOString() });
+      return { ok: true, result: { itemId: p.itemId, changed: true, resurface: stored.get(p.itemId) ?? {} } };
+    }),
     dueReminders: vi.fn(async () => ({ ok: true, result: { reminders: [], now: NOW.toISOString() } })),
     cardQueue: vi.fn(async () => ({ ok: true, result: { queue: [], counts: {}, limits: {}, now: NOW.toISOString(), deckId: null } })),
   });
 
-  it('computes the stale rule with the portable engine, keeps choices in memory, and refuses settings changes with the Hub sentence', async () => {
+  it('computes the stale rule with the portable engine, keeps choices on the replica, and refuses settings changes with the Hub sentence', async () => {
     const port = createDesktopResurface(host(bridge()), () => 'UTC', () => NOW);
     const list = await port.list('home');
     expect(list.candidates.map((c) => [c.itemId, c.rule])).toEqual([[ID_A, 'stale']]);

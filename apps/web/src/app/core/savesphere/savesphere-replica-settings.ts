@@ -113,6 +113,7 @@ const BLOCKED_REASONS: Readonly<Record<string, string>> = {
   consent: 'the SaveSphere category is not turned on for this device',
   'hub-outdated': 'the Hub needs an update',
   'needs-reconcile': 'the Hub needs to be reconciled with this device first',
+  'replica-outdated': 'DUDE-DevTools on this device needs an update',
 };
 
 const RUN_FAILURES: Readonly<Record<string, string>> = {

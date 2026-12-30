@@ -97,7 +97,7 @@ export function needsReview(db: Db, limit = LIST_DEFAULT_LIMIT): ReplicaItem[] {
   return listItems(db, { needsReview: true, trashed: 'any', archived: 'any', limit });
 }
 
-interface Hit { itemId: string; score: number; passageId: number | null }
+interface Hit { itemId: string; score: number; passageId: number | null; linkId: number | null }
 
 export function searchItems(db: Db, q: string, options: SearchOptions = {}): SearchPage {
   if (typeof q !== 'string' || q.length > SEARCH_QUERY_MAX) throw new ReplicaError('invalid', 'The search text is missing or too long.');
@@ -109,10 +109,10 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
   if (match === null) return { results: [], nextOffset: null };
 
   const best = new Map<string, Hit>();
-  const take = (itemId: string, score: number, passageId: number | null): void => {
+  const take = (itemId: string, score: number, passageId: number | null, linkId: number | null = null): void => {
     const known = best.get(itemId);
-    if (known === undefined || score < known.score) best.set(itemId, { itemId, score, passageId: passageId ?? known?.passageId ?? null });
-    else if (known.passageId === null && passageId !== null) known.passageId = passageId;
+    if (known === undefined || score < known.score) best.set(itemId, { itemId, score, passageId: passageId ?? known?.passageId ?? null, linkId: linkId ?? known?.linkId ?? null });
+    else { known.passageId ??= passageId; known.linkId ??= linkId; }
   };
   // `node:sqlite` binds a JS number as a REAL and FTS5 ignores `rowid = <real>` next to a MATCH, so every rowid parameter is cast (the Hub learned this at 869).
   for (const r of allRows<{ item_id: string; score: number; pid: number }>(
@@ -125,6 +125,12 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
       WHERE items_fts MATCH ? AND ${where.sql} ORDER BY score LIMIT ${SEARCH_ROW_CAP}`),
     ...where.withParams, match, ...where.params,
   )) take(r.item_id, r.score, null);
+  // A block's text and the titles it links to (Milestone 1080): a wikilink by ID stores no title, so no passage holds it.
+  for (const r of allRows<{ item_id: string; score: number; lid: number }>(
+    db.prepare(`${where.with} SELECT t.item_id AS item_id, bm25(link_text_fts) AS score, t.id AS lid FROM link_text_fts JOIN link_text t ON t.id = link_text_fts.rowid
+      JOIN items i ON i.item_id = t.item_id WHERE link_text_fts MATCH ? AND ${where.sql} ORDER BY score LIMIT ${SEARCH_ROW_CAP}`),
+    ...where.withParams, match, ...where.params,
+  )) take(r.item_id, r.score, null, r.lid);
 
   const ordered = [...best.values()].sort((a, b) => a.score - b.score || (a.itemId < b.itemId ? -1 : 1));
   const page = ordered.slice(offset, offset + limit);
@@ -137,6 +143,12 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
   );
   const titleStmt = db.prepare(`SELECT highlight(items_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}') AS h FROM items_fts WHERE items_fts MATCH ? AND rowid = CAST(? AS INTEGER)`);
   const rowid = db.prepare('SELECT rid FROM items WHERE item_id = ?');
+  // A hit only through the linked-title index shows what matched there: the block's text or the title it links to.
+  const linkedStmt = db.prepare(
+    `SELECT t.block_id AS block_id, COALESCE((SELECT p.kind FROM passages p WHERE p.item_id = t.item_id AND p.block_id = t.block_id LIMIT 1), 'paragraph') AS kind,
+       snippet(link_text_fts, -1, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
+     FROM link_text_fts JOIN link_text t ON t.id = link_text_fts.rowid WHERE link_text_fts MATCH ? AND link_text_fts.rowid = CAST(? AS INTEGER)`,
+  );
 
   const results: SearchHit[] = [];
   for (const hit of page) {
@@ -148,6 +160,12 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
       if (row !== undefined) {
         const parsed = parseHighlighted(row.s);
         snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges, ...(row.attachment_id === null ? {} : { attachmentId: row.attachment_id }) };
+      }
+    } else if (hit.linkId !== null) {
+      const row = linkedStmt.get(match, hit.linkId) as { block_id: string; kind: string; s: string } | undefined;
+      if (row !== undefined) {
+        const parsed = parseHighlighted(row.s);
+        snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges };
       }
     }
     const rid = (rowid.get(hit.itemId) as { rid: number } | undefined)?.rid;

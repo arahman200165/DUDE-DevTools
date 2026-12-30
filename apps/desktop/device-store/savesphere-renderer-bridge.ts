@@ -47,6 +47,7 @@ export function saveSphereRendererBridge(namespace = 'dude:savesphere'): Desktop
     cardQueue: (p) => ipcRenderer.invoke(`${namespace}:cards:queue`, p ?? {}),
     reviewCard: (p) => ipcRenderer.invoke(`${namespace}:cards:review`, p),
     undoCardReview: (p) => ipcRenderer.invoke(`${namespace}:cards:undoReview`, p),
+    setResurface: (p) => ipcRenderer.invoke(`${namespace}:resurface:set`, p),
     listInbox: (p) => ipcRenderer.invoke(`${namespace}:inbox:list`, p ?? {}),
     inboxCount: () => ipcRenderer.invoke(`${namespace}:inbox:count`),
     triageInbox: (p) => ipcRenderer.invoke(`${namespace}:inbox:triage`, p),

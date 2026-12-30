@@ -4,6 +4,9 @@ import { boundReplicaPassages, docKindOfId, isItemBaseKind, noteBodyDocId, norma
 import type { ReplicaContext } from './replica-context.js';
 import { hasLiveItemOps, hasNoteBody, itemRow, isoNow } from './replica-context.js';
 import { removeOrphanBlobs } from './replica-blobs.js';
+import { applyComment, applyCommentThread, applyMark, removeComment, removeCommentThread, removeItemComments, removeMark } from './replica-comments.js';
+import { dropRemovedLink, holdsFeedLink, reapplyOwnerItemOps } from './replica-owner-ops.js';
+import type { CollectionBase } from './replica-owner-ops.js';
 import { encodeBase } from './replica-base.js';
 import { applyStructure, emptyStructureChanges, noteStructureEntry, onCollectionRemoved, onItemRemoved, structureRefs } from './replica-structure.js';
 import type { StructureChanges } from './replica-structure.js';
@@ -31,6 +34,8 @@ import type { ApplyFeedResult, ReplicaEntities, ReplicaEntityRef, ReplicaFeedEnt
  * (it contains a colon) for every other kind; both are keyed here by `doc_id`. A `pdf-annotations` row for an attachment this replica does not hold yet is kept ownerless (`item_id` NULL)
  * and resolved by the document plan once the attachment arrives. Tombstones remove the entity; an item tombstone (a purge) removes
  * everything the replica holds for the item, its blobs included.
+ * The 32-SS6 kinds (Milestone 1080: `comment-thread`, `comment`, `mark` keyed `<kind>:<id>`) are collapsed the same way and applied by `replica-comments.ts`; an unsent local change (`replica-owner-ops.ts`) stands on top
+ * of whatever the page brings, for comments, links, collections and an item's pins, resurfacing choice and review flags.
  */
 
 interface Collapsed {
@@ -47,6 +52,12 @@ interface Collapsed {
   bookmarks: Set<string>;
   passages: Set<string>;
   passageDeletes: Set<string>;
+  threads: Set<string>;
+  threadDeletes: Set<string>;
+  comments: Set<string>;
+  commentDeletes: Set<string>;
+  marks: Set<string>;
+  markDeletes: Set<string>;
   docs: Map<string, number>;
   structure: StructureChanges;
   logs: LogChanges;
@@ -58,11 +69,15 @@ const leftOf = (entityId: string): string => entityId.split(':')[0] ?? entityId;
 function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collapsed {
   const out: Collapsed = {
     items: new Set(), itemDeletes: new Set(), collections: new Set(), collectionDeletes: new Set(), tags: new Set(), tagDeletes: new Set(),
-    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(), docs: new Map(), structure: emptyStructureChanges(), logs: emptyLogChanges(), fresh: 0,
+    links: new Set(), linkDeletes: new Set(), attachments: new Set(), attachmentDeletes: new Set(), bookmarks: new Set(), passages: new Set(), passageDeletes: new Set(),
+    threads: new Set(), threadDeletes: new Set(), comments: new Set(), commentDeletes: new Set(), marks: new Set(), markDeletes: new Set(), docs: new Map(), structure: emptyStructureChanges(), logs: emptyLogChanges(), fresh: 0,
   };
   const set = (kind: 'items' | 'collections' | 'tags' | 'links' | 'attachments', id: string, op: 'upsert' | 'delete'): void => {
     const live = out[kind];
     const dead = out[`${kind === 'items' ? 'item' : kind.slice(0, -1)}Deletes` as 'itemDeletes'];
+    if (op === 'delete') { live.delete(id); dead.add(id); } else { dead.delete(id); live.add(id); }
+  };
+  const either = (live: Set<string>, dead: Set<string>, id: string, op: 'upsert' | 'delete'): void => {
     if (op === 'delete') { live.delete(id); dead.add(id); } else { dead.delete(id); live.add(id); }
   };
   for (const entry of [...entries].sort((a, b) => a.seq - b.seq)) {
@@ -85,6 +100,9 @@ function collapse(entries: readonly ReplicaFeedEntry[], cursor: number): Collaps
       }
       case 'item-type': case 'property-def': case 'view': case 'saved-search': case 'item-property': noteStructureEntry(out.structure, entry.entityKind, entry.entityId, entry.op); break;
       case 'task-completion': case 'reminder': case 'card-review': case 'card-state': noteLogEntry(out.logs, entry.entityKind, entry.entityId, entry.op); break;
+      case 'comment-thread': either(out.threads, out.threadDeletes, entry.entityId, entry.op); break;
+      case 'comment': either(out.comments, out.commentDeletes, entry.entityId, entry.op); break;
+      case 'mark': either(out.marks, out.markDeletes, entry.entityId, entry.op); break;
       case 'doc': {
         if (entry.op !== 'upsert') break;
         const docId = entry.entityId.includes(':') ? entry.entityId : noteBodyDocId(entry.entityId);
@@ -109,6 +127,9 @@ export function feedRefs(entries: readonly ReplicaFeedEntry[], cursor: number): 
     ...[...c.passages].filter((id) => !c.itemDeletes.has(id)).map((id) => ({ kind: 'passages' as const, id })),
     ...structureRefs(c.structure, c.itemDeletes),
     ...logRefs(c.logs, c.itemDeletes),
+    ...[...c.threads].map((id) => ({ kind: 'comment-thread' as const, id })),
+    ...[...c.comments].map((id) => ({ kind: 'comment' as const, id })),
+    ...[...c.marks].map((id) => ({ kind: 'mark' as const, id })),
   ];
 }
 
@@ -123,6 +144,9 @@ export function removeItem(ctx: ReplicaContext, itemId: string): string[] {
     db.prepare("DELETE FROM docs WHERE item_id IS NULL AND kind = 'pdf-annotations' AND substr(doc_id, 17, length(?) + 1) = ? || ':'").run(a.attachment_id, a.attachment_id);
   }
   db.prepare('DELETE FROM passages WHERE item_id = ?').run(itemId);
+  // Before the attachment rows go: their marks are found through them.
+  removeItemComments(db, itemId);
+  db.prepare('DELETE FROM removed_links WHERE from_item_id = ?').run(itemId);
   for (const table of ['docs', 'doc_updates', 'doc_pending', 'item_collections', 'item_tags', 'attachments', 'bookmarks']) db.prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(itemId);
   onItemRemoved(db, itemId);
   onItemRemovedLogs(db, itemId);
@@ -168,6 +192,7 @@ function upsertItem(ctx: ReplicaContext, item: SaveSphereItem): boolean {
        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?, ?)`,
     ).run(item.id, item.type, typeId, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
       item.inboxAt ?? null, item.inboxAt == null ? null : item.inboxReason ?? null, item.inboxAt == null ? null : item.snoozedUntil ?? null);
+    writeOwnerAttrs(ctx, item);
     replaceSets(ctx, item);
     return true;
   }
@@ -178,6 +203,8 @@ function upsertItem(ctx: ReplicaContext, item: SaveSphereItem): boolean {
       `UPDATE items SET type_id = ?, revision = ?, base_json = ?, needs_review = ?, purge_eligible = ?, deleted_edit = ?, conflict_of = ?, created_by_device = ?, created_at = ?
        WHERE item_id = ?`,
     ).run(typeId, Math.max(item.revision, existing.revision), metaOf(item), +item.needsReview, +item.purgeEligible, +item.deletedEdit, item.conflictOf, item.createdByDevice, item.createdAt, item.id);
+    writeOwnerAttrs(ctx, item);
+    reapplyOwnerItemOps(db, item.id);
     return true;
   }
   db.prepare(
@@ -185,8 +212,16 @@ function upsertItem(ctx: ReplicaContext, item: SaveSphereItem): boolean {
        deleted_edit = ?, conflict_of = ?, created_by_device = ?, sync_state = 'synced', base_json = NULL, inbox_at = ?, inbox_reason = ?, snoozed_until = ? WHERE item_id = ?`,
   ).run(typeId, item.title, +item.pinned, +item.archived, +item.needsReview, item.trashedAt, +item.purgeEligible, item.revision, item.createdAt, item.updatedAt, +item.deletedEdit, item.conflictOf, item.createdByDevice,
     item.inboxAt ?? null, item.inboxAt == null ? null : item.inboxReason ?? null, item.inboxAt == null ? null : item.snoozedUntil ?? null, item.id);
+  writeOwnerAttrs(ctx, item);
+  reapplyOwnerItemOps(db, item.id);
   replaceSets(ctx, item);
   return true;
+}
+
+/** The item entity's optional owner attributes: absent means empty. */
+function writeOwnerAttrs(ctx: ReplicaContext, item: SaveSphereItem): void {
+  ctx.db.prepare('UPDATE items SET pins = ?, resurface = ? WHERE item_id = ?')
+    .run(item.pins === undefined ? null : JSON.stringify(item.pins), item.resurface === undefined ? null : JSON.stringify(item.resurface), item.id);
 }
 
 function upsertBookmark(ctx: ReplicaContext, b: SaveSphereBookmark): void {
@@ -210,6 +245,12 @@ function replaceFedPassages(ctx: ReplicaContext, itemId: string, fed: SaveSphere
 }
 
 function upsertCollection(ctx: ReplicaContext, c: SaveSphereCollection): void {
+  // An unsent local change keeps its name, place and trash state; the Hub's become what a refusal restores.
+  if (getRow(ctx.db.prepare('SELECT 1 AS x FROM collections WHERE collection_id = ? AND base_json IS NOT NULL'), c.id) !== undefined) {
+    const base: CollectionBase = { name: c.name, parentId: c.parentId, trashedAt: c.trashedAt };
+    ctx.db.prepare('UPDATE collections SET base_json = ?, revision = ?, is_deck = ? WHERE collection_id = ?').run(JSON.stringify(base), c.revision, c.deck === true ? 1 : 0, c.id);
+    return;
+  }
   ctx.db.prepare(
     `INSERT INTO collections(collection_id, kind, name, parent_id, sort, revision, created_at, updated_at, trashed_at, is_deck) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(collection_id) DO UPDATE SET kind = excluded.kind, name = excluded.name, parent_id = excluded.parent_id, sort = excluded.sort,
@@ -226,10 +267,11 @@ function upsertLink(ctx: ReplicaContext, l: SaveSphereLink): void {
   const { db } = ctx;
   // The Hub's derived links replace what this device derived locally for the same item.
   if (l.source === 'wikilink') db.prepare('DELETE FROM links WHERE from_item_id = ? AND local_derived = 1').run(l.fromItemId);
+  if (holdsFeedLink(db, l)) return;
   db.prepare(
     `INSERT INTO links(link_id, kind, source, from_item_id, from_block_id, to_item_id, to_block_id, target_text, label, created_at, local_derived) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
      ON CONFLICT(link_id) DO UPDATE SET kind = excluded.kind, source = excluded.source, from_item_id = excluded.from_item_id, from_block_id = excluded.from_block_id,
-       to_item_id = excluded.to_item_id, to_block_id = excluded.to_block_id, target_text = excluded.target_text, label = excluded.label, local_derived = 0`,
+       to_item_id = excluded.to_item_id, to_block_id = excluded.to_block_id, target_text = excluded.target_text, label = excluded.label, local_derived = 0, sync_state = 'synced'`,
   ).run(l.id, l.kind, l.source, l.fromItemId, l.fromBlockId, l.toItemId, l.toBlockId, l.targetText, l.label, l.createdAt);
 }
 
@@ -297,7 +339,7 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
     for (const collection of entities.collections ?? []) if (c.collections.has(collection.id)) upsertCollection(ctx, collection);
     for (const id of c.tagDeletes) { tombstones++; db.prepare('DELETE FROM tags WHERE tag_id = ?').run(id); }
     for (const tag of entities.tags ?? []) if (c.tags.has(tag.id)) upsertTag(ctx, tag);
-    for (const id of c.linkDeletes) { tombstones++; db.prepare('DELETE FROM links WHERE link_id = ?').run(id); }
+    for (const id of c.linkDeletes) { tombstones++; db.prepare('DELETE FROM links WHERE link_id = ?').run(id); dropRemovedLink(db, id); }
     for (const link of entities.links ?? []) if (c.links.has(link.id)) upsertLink(ctx, link);
 
     const touchedShas: string[] = [];
@@ -346,6 +388,16 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
          ON CONFLICT(doc_id) DO UPDATE SET remote_seq = MAX(remote_seq, excluded.remote_seq), item_id = COALESCE(docs.item_id, excluded.item_id)`,
       ).run(docId, owner, kind, revision, isoNow(ctx));
     }
+
+    // Comments and marks (Milestone 1080): after the items; a mark needs nothing to be here yet.
+    for (const id of c.threadDeletes) { tombstones++; const item = removeCommentThread(db, id); if (item !== null) itemIds.add(item); }
+    for (const id of c.commentDeletes) { tombstones++; const item = removeComment(db, id); if (item !== null) itemIds.add(item); }
+    for (const thread of entities.commentThreads ?? []) if (c.threads.has(thread.id) && applyCommentThread(db, thread)) itemIds.add(thread.itemId);
+    for (const comment of entities.comments ?? []) if (c.comments.has(comment.id) && applyComment(db, comment)) itemIds.add(comment.itemId);
+    const marked = [...c.markDeletes, ...c.marks];
+    for (const ref of c.markDeletes) { tombstones++; removeMark(db, ref); }
+    for (const mark of entities.marks ?? []) if (c.marks.has(`${mark.kind}:${mark.id}`)) applyMark(db, mark);
+    for (const ref of marked) if (ref.startsWith('item:') && itemRow(db, ref.slice(5)) !== undefined) itemIds.add(ref.slice(5));
 
     const next = Math.max(cursor, page.nextSeq);
     db.prepare('UPDATE replica_state SET feed_seq = ?, head_seq = MAX(head_seq, ?) WHERE id = 1').run(next, page.headSeq);

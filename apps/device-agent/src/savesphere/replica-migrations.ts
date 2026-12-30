@@ -31,7 +31,31 @@ import type { Migration } from '@dude-devtools/sqlite-store';
  *
  * Migration 5 (32-SS5, Milestone 1006, PD-243 to PD-246): structure, the mirror of the Hub's `savesphere.db` 0028. Rebuilds `items` to admit `task`, `journal`, `flashcard`, `person` and `event` and a nullable `type_id`, and creates
  * `item_types` (seeded with the nine `builtin:*` rows), `property_defs`, `item_properties`, `views` and `saved_searches`. No foreign keys and no UNIQUE name indexes (see the comment in the SQL); `updated_by_device` is not carried.
+ *
+ * Migration 6 (32-SS5, Milestone 1021): the task completion, reminder, card and pending-property tables. Migration 7 (32-SS6, Milestone 1080): comment threads, comments and marks; `items.pins`/`resurface`; optimistic state for
+ * collections and links; the linked-title index (`link_text`); and a feed cursor reset so the replica reads the feed again (the Hub refuses the older feed version).
  */
+
+/** The linked-title rows of the blocks `blocks` selects (`from_item_id`, `from_block_id`): one per block with at least one titled wikilink target. Used by version 7 only (a shipped migration: never edit). */
+function linkTextSelect(blocks: string): string {
+  const targets = "SELECT l.to_item_id FROM links l WHERE l.from_item_id = b.from_item_id AND l.from_block_id = b.from_block_id AND l.source = 'wikilink' AND l.to_item_id IS NOT NULL";
+  return `SELECT b.from_item_id, b.from_block_id,
+    COALESCE((SELECT group_concat(p.text, ' ') FROM passages p WHERE p.item_id = b.from_item_id AND p.block_id = b.from_block_id AND p.origin = 'doc'), ''),
+    (SELECT group_concat(t.title, ' ') FROM items t WHERE t.title <> '' AND t.item_id IN (${targets}))
+  FROM (${blocks}) AS b WHERE EXISTS (SELECT 1 FROM items t WHERE t.title <> '' AND t.item_id IN (${targets}))`;
+}
+
+function rebuildBlock(itemId: string, blockId: string): string {
+  return `DELETE FROM link_text WHERE item_id = ${itemId} AND block_id = ${blockId};
+  INSERT INTO link_text(item_id, block_id, text, titles) ${linkTextSelect(`SELECT ${itemId} AS from_item_id, ${blockId} AS from_block_id`)};`;
+}
+
+function rebuildBlocksLinkingTo(targetId: string): string {
+  const blocks = `SELECT DISTINCT from_item_id, from_block_id FROM links WHERE to_item_id = ${targetId} AND source = 'wikilink' AND from_block_id IS NOT NULL`;
+  return `DELETE FROM link_text WHERE (item_id, block_id) IN (${blocks});
+  INSERT INTO link_text(item_id, block_id, text, titles) ${linkTextSelect(blocks)};`;
+}
+
 export const REPLICA_MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -674,6 +698,121 @@ CREATE TABLE property_pending (
   base_revision INTEGER NOT NULL DEFAULT 0 CHECK (base_revision >= 0),
   PRIMARY KEY (item_id, property_id)
 ) STRICT, WITHOUT ROWID;
+`,
+  },
+  {
+    version: 7,
+    name: 'replica-comments-marks',
+    // A build that only knows version 6 would drop the comment, mark, pin and resurfacing data the Hub now feeds, could not hold the offline operations on them, and is refused by the Hub's feed: it must not open this database.
+    minReaderVersion: 7,
+    sql: `
+-- Comments, marks, pins, resurfacing and the linked-title index on the replica (32-SS6, Milestone 1080). local = 1: made or changed here and not yet acknowledged; withdrawn = 1: a local delete is pending (hidden, removed
+-- when the Hub acknowledges it); prior_json is the Hub-confirmed state a local change is based on (NULL for a row made here), which a refusal restores. No foreign keys, like the rest of the replica.
+CREATE TABLE comment_threads (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  item_id TEXT NOT NULL,
+  anchor TEXT NOT NULL CHECK (json_valid(anchor)),
+  quote TEXT NOT NULL DEFAULT '',
+  orphaned INTEGER NOT NULL DEFAULT 0 CHECK (orphaned IN (0, 1)),
+  resolved_at TEXT,
+  resolved_by_kind TEXT CHECK (resolved_by_kind IS NULL OR resolved_by_kind IN ('owner', 'guest')),
+  resolved_by_name TEXT,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1)),
+  withdrawn INTEGER NOT NULL DEFAULT 0 CHECK (withdrawn IN (0, 1)),
+  prior_json TEXT CHECK (prior_json IS NULL OR json_valid(prior_json))
+) STRICT;
+CREATE INDEX comment_threads_item ON comment_threads (item_id, created_at);
+CREATE TABLE comments (
+  id TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+  thread_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  author_kind TEXT NOT NULL CHECK (author_kind IN ('owner', 'guest')),
+  author_name TEXT NOT NULL,
+  mine INTEGER NOT NULL DEFAULT 0 CHECK (mine IN (0, 1)),
+  body TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  edited_at TEXT,
+  local INTEGER NOT NULL DEFAULT 0 CHECK (local IN (0, 1)),
+  withdrawn INTEGER NOT NULL DEFAULT 0 CHECK (withdrawn IN (0, 1)),
+  prior_json TEXT CHECK (prior_json IS NULL OR json_valid(prior_json))
+) STRICT;
+CREATE INDEX comments_thread ON comments (thread_id, created_at);
+CREATE INDEX comments_item ON comments (item_id);
+
+-- One mark per thing (shared, guest-made or guest-written, open suggestions): the feed entity as it came. It may arrive before what it marks.
+CREATE TABLE marks (
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (json_valid(body)),
+  PRIMARY KEY (kind, id)
+) STRICT, WITHOUT ROWID;
+
+-- pins and resurface are the item entity's optional attributes (NULL means empty); owner_base_json is the Hub-confirmed {pins, resurface, needsReview, deletedEdit} while an owner operation on the item is unsent.
+ALTER TABLE items ADD COLUMN pins TEXT CHECK (pins IS NULL OR json_valid(pins));
+ALTER TABLE items ADD COLUMN resurface TEXT CHECK (resurface IS NULL OR json_valid(resurface));
+ALTER TABLE items ADD COLUMN owner_base_json TEXT CHECK (owner_base_json IS NULL OR json_valid(owner_base_json));
+ALTER TABLE collections ADD COLUMN sync_state TEXT NOT NULL DEFAULT 'synced' CHECK (sync_state IN ('synced', 'pending'));
+ALTER TABLE collections ADD COLUMN base_json TEXT CHECK (base_json IS NULL OR json_valid(base_json));
+ALTER TABLE links ADD COLUMN sync_state TEXT NOT NULL DEFAULT 'synced' CHECK (sync_state IN ('synced', 'pending'));
+ALTER TABLE links ADD COLUMN base_json TEXT CHECK (base_json IS NULL OR json_valid(base_json));
+CREATE INDEX links_block ON links (from_item_id, from_block_id);
+-- A link removed here and not yet acknowledged: the row leaves links (no read has to filter it) and waits here, so a refusal can put it back.
+CREATE TABLE removed_links (
+  link_id TEXT PRIMARY KEY,
+  from_item_id TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (json_valid(body))
+) STRICT;
+
+-- The linked-title index (the replica twin of the Hub's doc_link_text, migration 0040). A wikilink by ID stores no title, so a passage no longer holds one: one row per block that links, with the block's own derived text
+-- and the current titles of the items it links to, kept by the triggers below (the text and a title of one block may split the words of a query). A later migration that rebuilds items must recreate the items triggers.
+CREATE TABLE link_text (
+  id INTEGER PRIMARY KEY,
+  item_id TEXT NOT NULL,
+  block_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  titles TEXT NOT NULL,
+  UNIQUE (item_id, block_id)
+) STRICT;
+CREATE VIRTUAL TABLE link_text_fts USING fts5(text, titles, content = 'link_text', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3');
+CREATE TRIGGER link_text_fts_ai AFTER INSERT ON link_text BEGIN
+  INSERT INTO link_text_fts(rowid, text, titles) VALUES (new.id, new.text, new.titles);
+END;
+CREATE TRIGGER link_text_fts_ad AFTER DELETE ON link_text BEGIN
+  INSERT INTO link_text_fts(link_text_fts, rowid, text, titles) VALUES ('delete', old.id, old.text, old.titles);
+END;
+CREATE TRIGGER link_text_link_added AFTER INSERT ON links WHEN new.source = 'wikilink' AND new.from_block_id IS NOT NULL BEGIN
+  ${rebuildBlock('new.from_item_id', 'new.from_block_id')}
+END;
+CREATE TRIGGER link_text_link_changed AFTER UPDATE ON links WHEN new.source = 'wikilink' OR old.source = 'wikilink' BEGIN
+  ${rebuildBlock('old.from_item_id', 'old.from_block_id')}
+  ${rebuildBlock('new.from_item_id', 'new.from_block_id')}
+END;
+CREATE TRIGGER link_text_link_removed AFTER DELETE ON links WHEN old.source = 'wikilink' BEGIN
+  ${rebuildBlock('old.from_item_id', 'old.from_block_id')}
+END;
+CREATE TRIGGER link_text_passage_added AFTER INSERT ON passages WHEN new.origin = 'doc'
+  AND EXISTS (SELECT 1 FROM links l WHERE l.from_item_id = new.item_id AND l.from_block_id = new.block_id AND l.source = 'wikilink') BEGIN
+  ${rebuildBlock('new.item_id', 'new.block_id')}
+END;
+CREATE TRIGGER link_text_passage_removed AFTER DELETE ON passages WHEN old.origin = 'doc'
+  AND EXISTS (SELECT 1 FROM link_text t WHERE t.item_id = old.item_id AND t.block_id = old.block_id) BEGIN
+  ${rebuildBlock('old.item_id', 'old.block_id')}
+END;
+CREATE TRIGGER link_text_renamed AFTER UPDATE OF title ON items WHEN old.title IS NOT new.title BEGIN
+  ${rebuildBlocksLinkingTo('new.item_id')}
+END;
+CREATE TRIGGER link_text_target_added AFTER INSERT ON items BEGIN
+  ${rebuildBlocksLinkingTo('new.item_id')}
+END;
+INSERT INTO link_text(item_id, block_id, text, titles)
+  ${linkTextSelect("SELECT DISTINCT from_item_id, from_block_id FROM links WHERE source = 'wikilink' AND from_block_id IS NOT NULL")};
+
+-- Everything is read again from the start: pins, resurfacing choices, comment rows and canvases were already passed.
+UPDATE replica_state SET feed_seq = 0 WHERE id = 1;
 `,
   },
 ];

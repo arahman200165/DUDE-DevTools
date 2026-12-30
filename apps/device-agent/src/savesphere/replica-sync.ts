@@ -16,7 +16,7 @@ import type { ReplicaEntities, ReplicaEntityRef, ReplicaUsage } from './replica-
  * `HubConnectionManager.deviceCall` (`createManagerHubPort`) and decides WHEN to call `syncOnce` (it never loops by itself).
  *
  * One `syncOnce`: pull the feed and apply it (a page and its cursor in one transaction), push the metadata outbox, push document updates, pull
- * document updates (a snapshot rebase when the Hub's log no longer covers this device), then download attachment blobs that fit the budget and evict
+ * document updates (a snapshot rebase when the Hub's log no longer covers this device; a comment anchored in a document waits for that document's push and goes in a second operation pass), then download attachment blobs that fit the budget and evict
  * what no longer does. Every phase is bounded (`SyncLimits`), so a call always ends; `moreToDo` says a limit was hit and a prompt second call is useful.
  * Stop-on-error: a transport, auth, consent or Hub failure ends the run at once, keeps every cursor and claim consistent (claimed operations are
  * released, applied pages stay applied) and returns an honest status with a back-off hint. Only item-scoped refusals (a document or blob that is gone,
@@ -78,7 +78,8 @@ export interface SyncBackoff {
 export const DEFAULT_SYNC_BACKOFF: SyncBackoff = { minMs: 2_000, maxMs: 5 * 60_000, rateLimitMinMs: 10_000 };
 
 export type SyncPhase = 'feed' | 'ops' | 'docs-push' | 'docs-pull' | 'blobs';
-export type SyncErrorKind = 'consent' | 'auth' | 'rate-limited' | 'unavailable' | 'protocol' | 'hub' | 'local' | 'entities-unavailable';
+/** `outdated`: the Hub refuses this build's feed version; the owner has to update DUDE on this device (Milestone 1080). */
+export type SyncErrorKind = 'consent' | 'auth' | 'rate-limited' | 'unavailable' | 'protocol' | 'hub' | 'local' | 'entities-unavailable' | 'outdated';
 
 export interface ReplicaSyncStatus {
   startedAt: string;
@@ -136,6 +137,7 @@ export function classifySyncError(error: unknown): SyncStop {
   if (error instanceof SyncStop) return error;
   if (error instanceof ReplicaError) return new SyncStop('local', error.message, error.code, false);
   if (error instanceof HubApiError) {
+    if (error.status === 409 && error.reason === 'replica-outdated') return new SyncStop('outdated', 'Update DUDE on this device to keep SaveSphere in sync.', error.reason, false);
     if (error.status === 403 && error.reason !== undefined && CONSENT_REASONS.has(error.reason)) return new SyncStop('consent', error.message, error.reason, false);
     if (error.status === 401 || error.status === 403) return new SyncStop('auth', error.message, error.reason);
     if (error.status === 429) return new SyncStop('rate-limited', error.message, error.reason);
@@ -193,8 +195,18 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
       phase = 'ops';
       const changed = await pushOps(status, overTime);
       if (changed && !overTime()) { phase = 'feed'; await pullFeed(status, overTime, 5); }
+      // A comment held back behind its document's updates (Milestone 1080) goes once they are pushed.
+      const held = replica.hasHeldOps();
       phase = 'docs-push';
       await pushDocs(status, overTime);
+      if (held) {
+        if (overTime()) status.moreToDo = true;
+        else {
+          phase = 'ops';
+          if (await pushOps(status, overTime)) { phase = 'feed'; await pullFeed(status, overTime, 5); }
+          if (replica.hasHeldOps()) status.moreToDo = true;
+        }
+      }
       phase = 'docs-pull';
       await pullDocs(status, overTime);
       phase = 'blobs';
@@ -235,6 +247,7 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
     }
     const merged: Required<ReplicaEntities> = {
       items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
+      commentThreads: [], comments: [], marks: [],
     };
     for (let at = 0; at < refs.length; at += REF_CHUNK) {
       const part = await hub.readEntities(refs.slice(at, at + REF_CHUNK));
@@ -297,7 +310,9 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
   // ---- documents -----------------------------------------------------------------------------------------------------------------------------
 
   async function pushDocs(status: ReplicaSyncStatus, overTime: () => boolean): Promise<void> {
-    const ids = replica.docsWithPending();
+    // A document of an item whose create has not reached the Hub waits for it (the create is still queued behind a held comment or a batch limit).
+    const awaiting = new Set(replica.itemsAwaitingCreate());
+    const ids = replica.docsWithPending().filter((d) => !awaiting.has(d.itemId));
     if (ids.length > limits.docPushItems) status.moreToDo = true;
     for (const { itemId, docId, kind } of ids.slice(0, limits.docPushItems)) {
       const hubDocId = kind === 'note-body' ? undefined : docId;

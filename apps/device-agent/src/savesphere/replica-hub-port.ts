@@ -1,3 +1,4 @@
+import { SAVESPHERE_REPLICA_FEED_VERSION } from '@dude-devtools/contracts/hub';
 import type { HubConnectionManager } from '../hub/hub-client.js';
 import type { SaveSphereHubPort } from './replica-sync.js';
 
@@ -10,7 +11,8 @@ import type { SaveSphereHubPort } from './replica-sync.js';
 export function createManagerHubPort(manager: Pick<HubConnectionManager, 'deviceCall'>): SaveSphereHubPort {
   const call = <T>(fn: Parameters<HubConnectionManager['deviceCall']>[0]): Promise<T> => manager.deviceCall(fn, { authRetryOn403: false }) as Promise<T>;
   return {
-    readFeed: (query) => call((api, token) => api.saveSphereReplicaReadFeed(token, query)),
+    // The feed version this build applies (32-SS6, Milestone 1080): an older Hub ignores it, a newer one refuses an older value with `replica-outdated`.
+    readFeed: (query) => call((api, token) => api.saveSphereReplicaReadFeed(token, { ...query, feedVersion: SAVESPHERE_REPLICA_FEED_VERSION })),
     // The structure kinds (32-SS5, Milestone 1007) are in the entities contract: types, definitions, stored values, views and saved searches arrive beside the notes entities.
     readEntities: (refs) => call((api, token) => api.saveSphereReplicaReadEntities(token, refs)),
     pushOps: (ops) => call((api, token) => api.saveSphereReplicaPushOps(token, ops)),

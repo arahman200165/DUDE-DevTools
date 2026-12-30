@@ -887,4 +887,12 @@ Part 2, desktop (replica 6 to 7, `minReaderVersion: 7`):
 - Offline linked-title search: index the target titles of wikilinks by source block, and follow renames.
 - Offline canvas create (with an empty local document), notebook and link writers, mark reviewed.
 
+Part 2 as built (2026-12-30):
+- **Migration 7** (`replica-comments-marks`) as listed, plus `items.owner_base_json` (confirmed pins, resurfacing and review flags while a change is unsent), `links.base_json`, `removed_links` (a link removed offline waits outside `links`, so no read filters it) and `link_text` with its FTS table, kept by triggers.
+- **Modules.** `replica-comments.ts` applies and reads comments and marks; `replica-owner-ops.ts` holds the offline operations and their reconcile. The service has `ownerEdits`, `listCommentThreads` and `listMarks`.
+- **Suggestion counts** need nothing extra: the `mark` entity carries `suggestionCount`.
+- **Push order.** `claimOps` stops before an anchored comment whose note or canvas has unsent updates; the driver pushes them and claims again. Documents of an item whose create is unsent wait.
+- **Desktop screens.** Only resurfacing has an RPC (`savesphere.resurface.set`), and it replaces the in-memory choices. Comments, marks, pins, review, links and notebooks are service methods; their RPC and screens are Milestone 1081. Canvas items use the existing canvas screens.
+- **Until part 3,** the specs that sync a mobile replica against a real Hub (`tests/savesphere-mobile-offline-merge.spec.ts`, `tests/savesphere-structure-replica.spec.ts`) fail with `replica-outdated`.
+
 Part 3, Android (schema 7 to 8): the same migration, cursor reset, feed version, kinds, fields, operations and linked-title index, plus storing `pins` and `resurface`.
