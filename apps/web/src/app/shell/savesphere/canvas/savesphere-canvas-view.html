@@ -60,6 +60,14 @@
     <span data-testid="savesphere-canvas-save-state">{{ saveText() }}</span>
   </div>
 
+  @if (comments(); as state) {
+    @if (surface(); as shown) {
+      @defer (on immediate) {
+        <app-canvas-comment-tools class="block" [view]="shown.view" [store]="shown.store" [comments]="state" [canComment]="!trashed()" [selectedId]="selectedId()" [focusThread]="focusThread()" />
+      }
+    }
+  }
+
   @if (notice(); as text) {
     <p class="border-b border-border bg-panel px-2 py-1 text-ui-xs text-text-muted" role="status" data-testid="savesphere-canvas-notice">{{ text }}</p>
   }

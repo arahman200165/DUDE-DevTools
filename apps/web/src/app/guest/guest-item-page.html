@@ -131,7 +131,7 @@
 
   @if (comments(); as state) {
     @defer (on immediate) {
-      <app-item-comments class="mt-4 block" [state]="state" [canComment]="canComment()" />
+      <app-item-comments class="mt-4 block" [state]="state" [canComment]="canComment()" [itemLink]="itemBase()" />
     } @error {
       <p role="alert" class="mt-4 text-sm text-error">The comments could not be loaded. Reload the page to try again.</p>
     }

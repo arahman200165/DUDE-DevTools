@@ -59,6 +59,14 @@
 
   <app-savesphere-annotation-bar [tools]="tools()" [inkTools]="inkToolState()" [availability]="availability()" [chip]="syncChip()" [layerNotice]="layerNotice()" [notice]="annotationNotice()" />
 
+  @if (comments(); as state) {
+    @if (ready() && viewer && attachmentId(); as attachment) {
+      @defer (on immediate) {
+        <app-pdf-comment-tools class="block px-2 py-1" [viewer]="viewer" [comments]="state" [attachmentId]="attachment" [page]="page()" [canComment]="canComment()" [focusThread]="focusThread()" />
+      }
+    }
+  }
+
   @if (pendingLink(); as link) {
     <div class="flex flex-wrap items-center gap-1 border-b border-border bg-panel-elevated px-2 py-1 text-ui-xs" role="alertdialog" aria-label="Open a link from the PDF" data-testid="savesphere-pdf-link">
       <span class="text-text">This PDF links to</span>

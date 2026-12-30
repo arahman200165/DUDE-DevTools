@@ -779,3 +779,15 @@ Comment UI and note text anchors (PD-276): the guest item page and the owner's H
 - **Live.** The owner through `item-comments` (read again after every realtime welcome); a guest through the presence socket's `comments` message and again after it reconnects.
 - **Limits.** The reader draws the body as it was loaded, so a thread on text added since has no highlight until a reload. Selecting in a read-only body needs a pointer or the browser's caret browsing; commenting on the item needs neither.
 - **Results.** Targeted runs only: guest and comment panel web specs 63, Hub web realtime and SaveSphere shell specs 162, comment route, guest leak and realtime parity specs 68, the highlight package specs, the guest build and budget (377.2 kB initial; note reader 695.4 kB, note editor 735.3 kB), the owner development `ng build`, Hub type check, `check:design`, `check:boundaries`, `check:inventory` (line numbers regenerated), `check:names`, lint on changed files. No browser, screen reader or theme pass, and no full suite.
+
+### Milestone 1075
+
+Comment anchors on PDF, ink and canvas (PD-276), in the guest app and the owner's Hub web app. No Hub, contract or schema change.
+
+- **PDF.** Comment on the selected text, a dragged rectangle, or the whole page (the keyboard's way). Marks are elements over the rendered page, not PDF annotations.
+- **Ink.** "Comment on a drawing area" in the panel, then a drag over an ink block or inked picture, or its "Whole drawing" button. It works in the guest reader and editor and the owner editor.
+- **Canvas.** Comment on a picked element or point, the selected element (editors), or the centre of the view, in the guest reader and editor and the owner canvas view.
+- **Jumping.** A mark focuses its thread and "Go to …" focuses the mark. From the item page a PDF or canvas thread links to that page with `?comment=`. The PDF and canvas pages show the shared panel.
+- **Limits.** Marking an exact rectangle needs a pointer. A selection made on one PDF page only is used. An exact canvas point needs a click. A pictured drawing with no block ID, or not yet loaded, cannot be marked. Marks do not follow a canvas element during a drag, and a first fit may follow a linked jump. Public links show none; the desktop owner pages have none until 1080.
+- **Theme.** Marks are styled elements with theme tokens, so nothing canvas-drawn is re-read.
+- **Results.** Targeted runs only: comment anchor, panel, guest and SaveSphere shell web specs, the guest build and budget (377.5 kB initial; PDF 737.8 kB, annotating 1,140.8 kB; canvas 203.8 kB, editing 345.4 kB), the owner development `ng build`, `check:design`, `check:boundaries`, `check:inventory` (line numbers regenerated), `check:names`, lint on changed files. No browser, screen reader or theme pass, and no full suite.

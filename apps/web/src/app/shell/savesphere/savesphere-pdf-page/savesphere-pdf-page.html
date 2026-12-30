@@ -22,7 +22,8 @@
     </div>
   </header>
 
-  <div class="min-h-0 flex-1">
+  <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
+    <div class="min-h-0 min-w-0 flex-1">
     @if (blocked(); as b) {
       <div class="p-3 text-ui" [class]="b.kind === 'loading' ? 'text-text-muted' : b.kind === 'error' ? 'text-error' : 'text-text'" [attr.role]="b.kind === 'loading' ? 'status' : 'alert'" data-testid="savesphere-pdf-blocked" [attr.data-kind]="b.kind">
         <p>{{ b.text }}</p>
@@ -36,7 +37,7 @@
           @let state = bytes();
           @if (state.status === 'ready') {
             @defer (on immediate) {
-              <app-savesphere-pdf-reader [bytes]="state.bytes" [fileName]="row()?.name ?? 'document.pdf'" [itemId]="itemId()" [attachmentId]="attachmentId()" [jump]="jump()" />
+              <app-savesphere-pdf-reader [bytes]="state.bytes" [fileName]="row()?.name ?? 'document.pdf'" [itemId]="itemId()" [attachmentId]="attachmentId()" [jump]="jump()" [comments]="comments()" [canComment]="canComment()" [focusThread]="focusThread()" />
             } @placeholder {
               <p class="p-3 text-ui text-text-muted" role="status" data-testid="savesphere-pdf-reader-loading">Loading the viewer…</p>
             } @loading {
@@ -64,6 +65,16 @@
           </div>
         }
       }
+    }
+    </div>
+    @if (!blocked() && comments(); as state) {
+      <aside class="max-h-64 shrink-0 overflow-y-auto p-2 lg:max-h-none lg:w-80" aria-label="Comments">
+        @defer (on immediate) {
+          <app-item-comments [state]="state" [canComment]="canComment()" [ownerMode]="true" />
+        } @error {
+          <p class="text-ui-xs text-error" role="alert">The comments could not be loaded. Reload the page and try again.</p>
+        }
+      </aside>
     }
   </div>
 </section>

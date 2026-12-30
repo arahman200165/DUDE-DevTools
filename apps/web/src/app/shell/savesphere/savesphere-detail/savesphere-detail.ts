@@ -12,10 +12,8 @@ import {
   TYPE_LABELS, collectionLabel, formatRelativeTime, itemFlags, toggled, UNTITLED,
 } from '../../../core/savesphere/savesphere-view-model';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
-import { HubWebItemComments } from '../../../core/hub-web/hub-web-item-comments';
 import { ItemCommentsPanel } from '../../../shared/components/item-comments/item-comments-panel';
-import { ItemCommentsState } from '../../../shared/components/item-comments/item-comments.state';
-import { SAVESPHERE_COMMENTS } from '../comments/comments.token';
+import { injectOwnerItemComments } from '../comments/owner-item-comments';
 import { SaveSphereDerivedData } from '../ai-processing/savesphere-derived-data';
 import { SaveSphereTranscriptPanel } from '../transcript/savesphere-transcript-panel';
 import { SaveSphereCloudRecognitionPanel } from '../cloud-recognition/savesphere-cloud-recognition-panel';
@@ -58,10 +56,8 @@ export class SaveSphereDetail {
   private readonly searches = inject(SaveSphereSearchesStore);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
-  private readonly commentsGateway = inject(SAVESPHERE_COMMENTS);
-  private readonly commentEvents = inject(HubWebItemComments);
   /** The open item's comments (PD-276); null where the host has no Hub. */
-  protected readonly comments = signal<ItemCommentsState | null>(null);
+  protected readonly comments = injectOwnerItemComments(() => this.itemId());
 
   protected readonly itemId = toSignal(this.route.paramMap.pipe(map((params) => params.get('itemId'))), { initialValue: this.route.snapshot.paramMap.get('itemId') });
 
@@ -97,6 +93,7 @@ export class SaveSphereDetail {
 
   protected readonly reviewReasonOf = reviewReason;
   protected readonly markReviewedNeedsHub = MARK_REVIEWED_NEEDS_HUB;
+  protected readonly itemBase = computed(() => ['/savesphere', this.itemId() ?? '']);
   protected readonly titleDraft = signal('');
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
@@ -129,21 +126,6 @@ export class SaveSphereDetail {
     effect(() => {
       const id = this.itemId();
       if (id !== null) untracked(() => void this.store.openItem(id));
-    });
-    effect((onCleanup) => {
-      const id = this.itemId();
-      const gateway = this.commentsGateway;
-      if (id === null || gateway === null) return;
-      onCleanup(untracked(() => {
-        const comments = new ItemCommentsState(id, gateway, (error) => (error instanceof Error ? error.message : 'The comments could not be reached.'));
-        this.comments.set(comments);
-        void comments.refresh();
-        const stop = this.commentEvents.subscribe(id, () => void comments.refresh());
-        return () => {
-          stop();
-          this.comments.set(null);
-        };
-      }));
     });
     effect(() => {
       const item = this.store.detailItem();

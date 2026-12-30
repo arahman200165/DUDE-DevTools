@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { SaveSphereComment, SaveSphereCommentThread } from '@dude-devtools/contracts/hub/savesphere-comments.schema';
 import type { CommentTextSelection, ItemCommentsState } from './item-comments.state';
 
@@ -11,6 +12,7 @@ const PREVIEW_MAX = 80;
  */
 @Component({
   selector: 'app-item-comments',
+  imports: [RouterLink],
   template: `
     <section aria-labelledby="item-comments-heading" class="rounded-sm border border-border bg-panel p-3 text-sm">
       <h2 id="item-comments-heading" tabindex="-1" class="text-sm font-semibold text-text">Comments</h2>
@@ -40,7 +42,9 @@ const PREVIEW_MAX = 80;
               @if (thread.orphaned) {
                 <p class="mt-1 text-xs text-text">{{ thread.anchor.kind === 'text' ? 'The text this was about is no longer in the note.' : 'What this was about is no longer in the item.' }}</p>
               } @else if (state().located().has(thread.id)) {
-                <button type="button" class="mt-1 dude-chip dude-chip-off" (click)="state().show(thread.id)">Go to text</button>
+                <button type="button" class="mt-1 dude-chip dude-chip-off" (click)="state().show(thread.id)">{{ goLabel(thread) }}</button>
+              } @else if (links().get(thread.id); as link) {
+                <a class="mt-1 inline-block dude-chip dude-chip-off" [routerLink]="link" [queryParams]="{ comment: thread.id }">{{ goLabel(thread) }}</a>
               }
               @if (thread.resolved; as resolved) {
                 <p class="mt-1 text-xs text-text-muted">Resolved by {{ resolved.by.name }}</p>
@@ -97,13 +101,16 @@ const PREVIEW_MAX = 80;
 
         @if (canComment()) {
           <div class="mt-3 border-t border-border pt-2">
-            @if (target(); as selected) {
-              <p class="text-xs text-text">Commenting on the selected text: “{{ preview(selected) }}”</p>
-              <button type="button" class="mt-1 dude-chip dude-chip-off" (click)="target.set(null)">Comment on the whole item instead</button>
+            @if (state().target(); as chosen) {
+              <p class="text-xs text-text">Commenting on {{ chosen.about }}@if (chosen.detail) {: “{{ chosen.detail }}”}</p>
+              <button type="button" class="mt-1 dude-chip dude-chip-off" (click)="state().target.set(null)">Comment on the whole item instead</button>
             } @else if (state().selection(); as selected) {
               <button type="button" class="dude-chip dude-chip-off" (mousedown)="$event.preventDefault()" (click)="useSelection(selected)">Comment on selected text “{{ preview(selected) }}”</button>
             }
-            <label class="mt-2 block text-xs text-text-muted" for="item-comments-new">{{ target() ? 'Comment on the selected text' : 'Comment on this item' }}</label>
+            @if (state().drawings() > 0) {
+              <button type="button" class="ml-1 dude-chip" [class]="state().marking() ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="state().marking()" (click)="state().marking.set(!state().marking())">Comment on a drawing area</button>
+            }
+            <label class="mt-2 block text-xs text-text-muted" for="item-comments-new">Comment on {{ state().target()?.about ?? 'this item' }}</label>
             <textarea id="item-comments-new" rows="3" [attr.maxlength]="max" class="dude-input mt-1 w-full" [value]="draft()" (input)="draft.set(value($event))" (keydown)="onKey($event, send, null)"></textarea>
             <button type="button" class="mt-1 dude-chip dude-chip-on" [disabled]="state().busy() || draft().trim() === ''" (click)="send()">Add comment</button>
           </div>
@@ -122,6 +129,8 @@ export class ItemCommentsPanel {
   readonly canComment = input(false);
   /** The owner may delete anyone's comment. */
   readonly ownerMode = input(false);
+  /** The item's own page, when its PDF and canvas pages are reached from here; null elsewhere. */
+  readonly itemLink = input<readonly string[] | null>(null);
 
   protected readonly max = BODY_MAX;
   protected readonly draft = signal('');
@@ -130,10 +139,21 @@ export class ItemCommentsPanel {
   protected readonly editDraft = signal('');
   protected readonly confirming = signal<string | null>(null);
   protected readonly showResolved = signal(false);
-  /** The text a new comment is about; null for the item. */
-  protected readonly target = signal<CommentTextSelection | null>(null);
   protected readonly resolvedCount = computed(() => (this.state().threads() ?? []).filter((thread) => thread.resolved !== null).length);
   protected readonly shown = computed(() => (this.state().threads() ?? []).filter((thread) => this.showResolved() || thread.resolved === null));
+
+  /** The page that draws a thread's anchor, when it is not this one. */
+  protected readonly links = computed(() => {
+    const base = this.itemLink();
+    const links = new Map<string, string[]>();
+    if (base === null) return links;
+    for (const thread of this.state().threads() ?? []) {
+      if (thread.orphaned) continue;
+      if (thread.anchor.kind === 'pdf') links.set(thread.id, [...base, 'pdf', thread.anchor.attachmentId]);
+      else if (thread.anchor.kind === 'canvas') links.set(thread.id, [...base, 'canvas']);
+    }
+    return links;
+  });
 
   constructor() {
     // Another item's state: nothing typed for the last one carries over.
@@ -142,11 +162,15 @@ export class ItemCommentsPanel {
       untracked(() => {
         this.draft.set('');
         this.replies.set({});
-        this.target.set(null);
         this.editing.set(null);
         this.confirming.set(null);
         this.showResolved.set(false);
       });
+    });
+    // A target chosen on a surface: on to the box.
+    effect(() => {
+      if (this.state().proposed() === null) return;
+      untracked(() => this.afterRender(() => this.find('#item-comments-new')?.focus()));
     });
     // A highlight clicked in the text brings its thread into view, with the focus.
     effect(() => {
@@ -173,6 +197,10 @@ export class ItemCommentsPanel {
     }
   }
 
+  protected goLabel(thread: SaveSphereCommentThread): string {
+    return { item: 'Go to item', text: 'Go to text', pdf: 'Go to page', ink: 'Go to drawing', canvas: 'Go to canvas' }[thread.anchor.kind];
+  }
+
   protected describe(thread: SaveSphereCommentThread): string {
     return `Thread ${this.anchorLabel(thread).toLowerCase()}, started by ${thread.comments[0]?.author.name ?? 'someone'}`;
   }
@@ -197,8 +225,7 @@ export class ItemCommentsPanel {
   }
 
   protected useSelection(selection: CommentTextSelection): void {
-    this.target.set(selection);
-    this.afterRender(() => this.find('#item-comments-new')?.focus());
+    this.state().propose({ anchor: { kind: 'text', from: selection.from, to: selection.to }, about: 'the selected text', detail: this.preview(selection) });
   }
 
   protected setReply(threadId: string, text: string): void {
@@ -208,10 +235,10 @@ export class ItemCommentsPanel {
   protected readonly send = async (): Promise<void> => {
     const body = this.draft();
     if (body.trim() === '') return;
-    const selected = this.target();
-    if (await this.state().create(selected ? { kind: 'text', from: selected.from, to: selected.to } : { kind: 'item' }, body)) {
+    const state = this.state();
+    if (await state.create(state.target()?.anchor ?? { kind: 'item' }, body)) {
       this.draft.set('');
-      this.target.set(null);
+      state.target.set(null);
     }
   };
 

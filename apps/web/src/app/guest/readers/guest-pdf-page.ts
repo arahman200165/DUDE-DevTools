@@ -16,6 +16,10 @@ import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
 import { GuestPresence } from '../guest-presence';
+import { guestItemComments, GuestComments } from '../guest-comments';
+import { ItemCommentsPanel } from '../../shared/components/item-comments/item-comments-panel';
+import type { ItemCommentsState } from '../../shared/components/item-comments/item-comments.state';
+import { PdfCommentTools } from '../../shared/components/item-comments/pdf-comment-tools';
 
 type PanelTab = 'pages' | 'outline' | 'notes';
 
@@ -59,7 +63,7 @@ const viewInk: InkSurfaceFactory = ({ container, store }) => {
  */
 @Component({
   selector: 'guest-pdf-page',
-  imports: [RouterLink, PreviewBackgroundChips, PreviewBackgroundTarget, GuestPdfAnnotator, GuestPresence],
+  imports: [RouterLink, PreviewBackgroundChips, PreviewBackgroundTarget, GuestPdfAnnotator, GuestPresence, ItemCommentsPanel, PdfCommentTools],
   templateUrl: './guest-pdf-page.html',
   // The viewer builds its page layers itself; a comment or text box of a read-only layer offers no handle.
   styles: ['guest-pdf-page { display: block; } guest-pdf-page:not([data-annotate]) .pdfa-grip, guest-pdf-page:not([data-annotate]) .pdfa-handle { display: none !important; }'],
@@ -78,6 +82,13 @@ export class GuestPdfPage {
 
   readonly itemId = input.required<string>();
   readonly attachmentId = input.required<string>();
+  /** A comment thread to go to (a link from the item page). */
+  readonly comment = input<string | undefined>(undefined);
+
+  private readonly commentsGateway = inject(GuestComments);
+  /** The item's comments; null on a public link's page. */
+  protected readonly comments = signal<ItemCommentsState | null>(null);
+  protected readonly canComment = signal(false);
 
   protected readonly tabs: readonly { id: PanelTab; label: string }[] = [{ id: 'pages', label: 'Pages' }, { id: 'outline', label: 'Contents' }, { id: 'notes', label: 'Notes' }];
   protected readonly fileName = signal<string | null>(null);
@@ -152,6 +163,8 @@ export class GuestPdfPage {
     this.canDownload.set(false);
     this.annotating.set(false);
     this.annotationDocId.set(null);
+    this.comments.set(null);
+    this.canComment.set(false);
     try {
       const [item, attachments] = await Promise.all([this.content.item(itemId), this.content.attachments(itemId)]);
       if (generation !== this.generation) return;
@@ -162,6 +175,10 @@ export class GuestPdfPage {
       }
       this.fileName.set(file.name);
       this.canDownload.set(item.capabilities.includes('download'));
+      if (!this.content.isPublic) {
+        this.canComment.set(item.capabilities.includes('comment'));
+        this.comments.set(guestItemComments(itemId, this.commentsGateway, this.content));
+      }
       const annotating = !this.content.isPublic && item.capabilities.includes('edit');
       this.annotationDocId.set(file.annotationDocId);
       this.annotating.set(annotating);

@@ -12,9 +12,9 @@ import { GuestFiles } from './readers/guest-files';
 import { GuestHistory } from './readers/guest-history';
 import { GuestNoteView } from './readers/guest-note-view';
 import { GuestPresence } from './guest-presence';
-import { GuestComments } from './guest-comments';
+import { guestItemComments, GuestComments } from './guest-comments';
 import { ItemCommentsPanel } from '../shared/components/item-comments/item-comments-panel';
-import { ItemCommentsState } from '../shared/components/item-comments/item-comments.state';
+import type { ItemCommentsState } from '../shared/components/item-comments/item-comments.state';
 
 /** The item types whose body is a note (a file has none; a canvas has its own reader). */
 const BODY_TYPES: readonly string[] = ['note', 'bookmark', 'task', 'person', 'event'];
@@ -55,6 +55,10 @@ export class GuestItemPage {
   protected readonly propertiesOpen = signal(false);
   /** The item's comments; null on a public link's page, which never shows them. */
   protected readonly comments = signal<ItemCommentsState | null>(null);
+  protected readonly itemBase = computed(() => {
+    const item = this.item();
+    return item === null ? null : this.content.itemLink(item.id);
+  });
   protected readonly canComment = computed(() => this.item()?.capabilities.includes('comment') === true);
   /** Why the page was read again under the guest's hands. */
   protected readonly notice = signal<string | null>(null);
@@ -144,9 +148,7 @@ export class GuestItemPage {
     }
     this.item.set(item);
     if (!this.content.isPublic) {
-      const comments = new ItemCommentsState(item.id, this.commentsGateway, (error) => this.content.failed(error));
-      this.comments.set(comments);
-      void comments.refresh();
+      this.comments.set(guestItemComments(item.id, this.commentsGateway, this.content));
     }
     // An editor reads the body over its own socket.
     if (BODY_TYPES.includes(item.type) && !this.canEditBody()) await this.loadBody();

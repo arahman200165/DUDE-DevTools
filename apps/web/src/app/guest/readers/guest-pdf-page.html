@@ -7,7 +7,7 @@
 </div>
 @if (!content.isPublic && fileName() !== null) {
   @defer (on immediate) {
-    <guest-presence class="block" [itemId]="itemId()" />
+    <guest-presence class="block" [itemId]="itemId()" (commentsChanged)="comments()?.refresh()" />
   }
 }
 @if (error(); as message) {
@@ -29,6 +29,14 @@
     <p class="mt-2 text-xs text-text-muted">Loading…</p>
   } @error {
     <p role="alert" class="mt-2 text-sm text-error">The annotation tools could not be loaded. Reload the page to try again.</p>
+  }
+}
+
+@if (comments(); as state) {
+  @if (ready() && viewer) {
+    @defer (on immediate) {
+      <app-pdf-comment-tools class="mt-2 block" [viewer]="viewer" [comments]="state" [attachmentId]="attachmentId()" [page]="page()" [canComment]="canComment()" [focusThread]="comment()" />
+    }
   }
 }
 
@@ -120,3 +128,11 @@
     </div>
   </div>
 </section>
+
+@if (comments(); as state) {
+  @defer (on immediate) {
+    <app-item-comments class="mt-4 block" [state]="state" [canComment]="canComment()" />
+  } @error {
+    <p role="alert" class="mt-4 text-sm text-error">The comments could not be loaded. Reload the page to try again.</p>
+  }
+}

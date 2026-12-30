@@ -13,6 +13,8 @@ import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-do
 import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
 import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { PreviewBackgroundChips, PreviewBackgroundTarget } from '../../../shared/components/preview-background/preview-background';
+import { PdfCommentTools } from '../../../shared/components/item-comments/pdf-comment-tools';
+import type { ItemCommentsState } from '../../../shared/components/item-comments/item-comments.state';
 import { createInkToolState } from '../editor/ink-tool-state.factory';
 import { SaveSphereAnnotationBar, inkToolFor } from './savesphere-pdf-annotation-bar';
 
@@ -30,7 +32,7 @@ const FIND_DEBOUNCE_MS = 200;
  */
 @Component({
   selector: 'app-savesphere-pdf-reader',
-  imports: [PreviewBackgroundChips, PreviewBackgroundTarget, SaveSphereAnnotationBar],
+  imports: [PreviewBackgroundChips, PreviewBackgroundTarget, SaveSphereAnnotationBar, PdfCommentTools],
   templateUrl: './savesphere-pdf-reader.html',
 })
 export class SaveSpherePdfReader {
@@ -41,6 +43,11 @@ export class SaveSpherePdfReader {
   readonly attachmentId = input<string | null>(null);
   /** Where a search result opened the viewer (Milestone 988, PD-232): the page to show and, for an annotation hit, the annotation to select once its layer is open. Absent: the PDF opens at its start. */
   readonly jump = input<PdfJump | null>(null);
+
+  /** The item's comments (PD-276): marks on the pages and the ways to choose a place for one. */
+  readonly comments = input<ItemCommentsState | null>(null);
+  readonly canComment = input(false);
+  readonly focusThread = input<string | null>(null);
 
   private readonly loader = inject(PDF_RUNTIME_LOADER);
   private readonly injector = inject(Injector);
@@ -90,7 +97,7 @@ export class SaveSpherePdfReader {
   protected readonly failedMessage = 'The PDF viewer could not be loaded. Check your connection, then reload the page. The file is untouched and can still be downloaded.';
 
   private runtime: PdfRuntime | null = null;
-  private viewer: PdfViewer | null = null;
+  protected viewer: PdfViewer | null = null;
   private strip: ThumbnailStrip | null = null;
   private disposeViewer: (() => void) | null = null;
   private findTimer: ReturnType<typeof setTimeout> | undefined;

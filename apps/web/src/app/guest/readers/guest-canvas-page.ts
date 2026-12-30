@@ -11,6 +11,10 @@ import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
 import { guestCardLabel, guestCardRenderer, guestCardSource } from './guest-canvas-cards';
 import { GuestPresence } from '../guest-presence';
+import { guestItemComments, GuestComments } from '../guest-comments';
+import { ItemCommentsPanel } from '../../shared/components/item-comments/item-comments-panel';
+import type { ItemCommentsState } from '../../shared/components/item-comments/item-comments.state';
+import { CanvasCommentTools } from '../../shared/components/item-comments/canvas-comment-tools';
 
 const PAN_STEP = 64;
 const ZOOM_STEP = 1.2;
@@ -39,13 +43,13 @@ async function decode(url: string): Promise<DecodedBitmap> {
  */
 @Component({
   selector: 'guest-canvas-page',
-  imports: [RouterLink, GuestCanvasEditor, GuestPresence],
+  imports: [RouterLink, GuestCanvasEditor, GuestPresence, ItemCommentsPanel, CanvasCommentTools],
   template: `
     <nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="content.itemLink(itemId())">← Back to the item</a></nav>
     <h1 class="mt-2 text-lg font-semibold break-words">{{ title() ?? 'Canvas' }}</h1>
     @if (!content.isPublic && title() !== null) {
       @defer (on immediate) {
-        <guest-presence class="block" [itemId]="itemId()" />
+        <guest-presence class="block" [itemId]="itemId()" (commentsChanged)="comments()?.refresh()" />
       }
     }
     @if (error(); as message) {
@@ -58,7 +62,7 @@ async function decode(url: string): Promise<DecodedBitmap> {
     }
     @if (editable()) {
       @defer (on immediate) {
-        <guest-canvas-editor class="mt-2 block" [itemId]="itemId()" [images]="images()" (accessChanged)="load()" />
+        <guest-canvas-editor class="mt-2 block" [itemId]="itemId()" [images]="images()" [comments]="comments()" [canComment]="canComment()" [focusThread]="comment()" (accessChanged)="load()" />
       } @placeholder {
         <p class="mt-3 text-sm text-text-muted">Loading…</p>
       } @error {
@@ -71,6 +75,13 @@ async function decode(url: string): Promise<DecodedBitmap> {
       <button type="button" class="dude-chip dude-chip-off" aria-label="Zoom in" (click)="zoom(true)">+</button>
       <button type="button" class="dude-chip dude-chip-off" (click)="fit()">Fit</button>
     </div>
+    @if (comments(); as state) {
+      @if (surface(); as shown) {
+        @defer (on immediate) {
+          <app-canvas-comment-tools class="block" [view]="shown.view" [store]="shown.store" [comments]="state" [canComment]="canComment()" [focusThread]="comment()" />
+        }
+      }
+    }
     <div #host class="mt-2 overflow-hidden rounded-sm border border-border focus-within:ring-2 focus-within:ring-accent" style="height: 70vh" [hidden]="!ready()"></div>
     @if (ready()) {
       <details class="mt-3 text-sm">
@@ -90,6 +101,13 @@ async function decode(url: string): Promise<DecodedBitmap> {
         </ul>
       </details>
     }
+    @if (comments(); as state) {
+      @defer (on immediate) {
+        <app-item-comments class="mt-4 block" [state]="state" [canComment]="canComment()" />
+      } @error {
+        <p role="alert" class="mt-4 text-sm text-error">The comments could not be loaded. Reload the page to try again.</p>
+      }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -101,6 +119,15 @@ export class GuestCanvasPage {
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
 
   readonly itemId = input.required<string>();
+  /** A comment thread to go to (a link from the item page). */
+  readonly comment = input<string | undefined>(undefined);
+
+  private readonly commentsGateway = inject(GuestComments);
+  /** The item's comments; null on a public link's page. */
+  protected readonly comments = signal<ItemCommentsState | null>(null);
+  protected readonly canComment = signal(false);
+  /** The read-only view on screen, for the comment marks. */
+  protected readonly surface = signal<{ readonly view: CanvasView; readonly store: CanvasStore } | null>(null);
 
   protected readonly title = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -138,10 +165,16 @@ export class GuestCanvasPage {
     this.ready.set(false);
     this.title.set(null);
     this.editable.set(false);
+    this.comments.set(null);
+    this.canComment.set(false);
     try {
       const [item, attachments] = await Promise.all([this.content.item(itemId), this.content.attachments(itemId)]);
       if (generation !== this.generation) return;
       this.title.set(item.title || 'Untitled');
+      if (!this.content.isPublic) {
+        this.canComment.set(item.capabilities.includes('comment'));
+        this.comments.set(guestItemComments(itemId, this.commentsGateway, this.content));
+      }
       this.images.set(new Map(attachments.flatMap((file) => (file.sha256 === undefined ? [] : [[file.sha256, file.id] as const]))));
       // The editor reads the canvas over its own socket.
       if (!this.content.isPublic && item.capabilities.includes('edit')) {
@@ -211,6 +244,7 @@ export class GuestCanvasPage {
     list();
     view.fit();
     this.ready.set(true);
+    this.surface.set({ view, store });
   }
 
   /** Dragging with a mouse or pen pans (touch already does); the keyboard pans and zooms. */
@@ -260,6 +294,7 @@ export class GuestCanvasPage {
     this.generation++;
     for (const teardown of this.teardowns.splice(0)) teardown();
     this.view = null;
+    this.surface.set(null);
     this.contents.set([]);
   }
 }

@@ -21,6 +21,8 @@ import { GUEST_CONTENT } from '../guest-content';
 import { ITEM_TYPE_LABELS } from '../guest-labels';
 import { guestCardRenderer, guestCardSource } from '../readers/guest-canvas-cards';
 import { GuestDocBinding, GuestDocStatus } from './guest-doc-binding';
+import { CanvasCommentTools } from '../../shared/components/item-comments/canvas-comment-tools';
+import type { ItemCommentsState } from '../../shared/components/item-comments/item-comments.state';
 
 let nextInstance = 0;
 
@@ -43,7 +45,7 @@ const isEditableTarget = (t: EventTarget | null): boolean => !!(t as Element | n
  */
 @Component({
   selector: 'guest-canvas-editor',
-  imports: [GuestDocStatus],
+  imports: [GuestDocStatus, CanvasCommentTools],
   template: `
     <section aria-label="Canvas editor">
       <guest-doc-status [binding]="link" reloadLabel="Reload canvas" (reload)="reload()" />
@@ -121,6 +123,13 @@ const isEditableTarget = (t: EventTarget | null): boolean => !!(t as Element | n
           }
         </div>
       }
+      @if (comments(); as state) {
+        @if (surface(); as shown) {
+          @defer (on immediate) {
+            <app-canvas-comment-tools class="block" [view]="shown.view" [store]="shown.store" [comments]="state" [canComment]="canComment()" [selectedId]="selectedId()" [focusThread]="focusThread()" />
+          }
+        }
+      }
       <div #host class="mt-2 overflow-hidden rounded-sm border border-border focus-within:ring-2 focus-within:ring-accent" style="height: 70vh" [hidden]="!started()"></div>
       <ul [id]="listId" role="listbox" aria-label="Canvas elements in stacking order" class="sr-only">
         @for (item of elements(); track item.id) {
@@ -151,6 +160,12 @@ export class GuestCanvasEditor {
   /** The item's viewable images: attachment id by SHA-256. */
   readonly images = input<ReadonlyMap<string, string>>(new Map());
   readonly accessChanged = output<void>();
+  /** The item's comments, to mark on the canvas. */
+  readonly comments = input<ItemCommentsState | null>(null);
+  readonly canComment = input(false);
+  readonly focusThread = input<string | undefined>(undefined);
+  protected readonly surface = signal<{ readonly view: CanvasView; readonly store: CanvasStore } | null>(null);
+  protected readonly selectedId = signal<string | null>(null);
 
   private readonly instance = nextInstance++;
   protected readonly listId = `guest-canvas-list-${this.instance}`;
@@ -386,6 +401,7 @@ export class GuestCanvasEditor {
       },
     ];
     this.started.set(true);
+    this.surface.set({ view, store });
   }
 
   private stopEditing(): void {
@@ -403,6 +419,8 @@ export class GuestCanvasEditor {
     this.store = null;
     this.inkState = null;
     this.started.set(false);
+    this.surface.set(null);
+    this.selectedId.set(null);
     this.pickerOpen.set(false);
     this.notice.set(null);
     this.elements.set([]);
@@ -412,6 +430,7 @@ export class GuestCanvasEditor {
     switch (event.type) {
       case 'selection':
         this.selectionCount.set(event.ids.length);
+        this.selectedId.set(event.ids.length === 1 ? event.ids[0]! : null);
         this.queueList();
         return;
       case 'tool':

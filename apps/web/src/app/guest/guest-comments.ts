@@ -3,7 +3,15 @@ import { guestCommentPath, guestCommentReopenPath, guestCommentRepliesPath, gues
 import type { SaveSphereCommentAnchorInput, SaveSphereCommentThread } from '@dude-devtools/contracts/hub/savesphere-comments.schema';
 import type { HubRequest } from '@dude-devtools/api-client/transport';
 import { GUEST_TRANSPORT, hubCall, isRecord } from './guest-api';
-import type { CommentsGateway } from '../shared/components/item-comments/item-comments.state';
+import type { GuestContent } from './guest-content';
+import { ItemCommentsState, type CommentsGateway } from '../shared/components/item-comments/item-comments.state';
+
+/** One item's comments for a guest page, being read. */
+export function guestItemComments(itemId: string, gateway: CommentsGateway, content: GuestContent): ItemCommentsState {
+  const comments = new ItemCommentsState(itemId, gateway, (error) => content.failed(error));
+  void comments.refresh();
+  return comments;
+}
 
 /** A signed-in guest's comment calls (32-SS6, Milestone 1074). Reached only from the item page, so none of it is in the initial bundle. */
 @Injectable({ providedIn: 'root' })

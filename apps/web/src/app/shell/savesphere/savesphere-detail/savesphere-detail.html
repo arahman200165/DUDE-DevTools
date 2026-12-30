@@ -174,7 +174,7 @@
             @if (comments(); as state) {
               @if (state.itemId === item.id) {
                 @defer (on immediate) {
-                  <app-item-comments [state]="state" [canComment]="item.trashedAt === null" [ownerMode]="true" />
+                  <app-item-comments [state]="state" [canComment]="item.trashedAt === null" [ownerMode]="true" [itemLink]="itemBase()" />
                 } @error {
                   <p class="text-ui-xs text-error" role="alert">The comments could not be loaded. Reload the page and try again.</p>
                 }

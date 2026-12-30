@@ -6,6 +6,8 @@ import { canvasJumpFromQuery } from '../../../core/savesphere/canvas/canvas-jump
 import { itemTitle } from '../../../core/savesphere/savesphere-view-model';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
+import { ItemCommentsPanel } from '../../../shared/components/item-comments/item-comments-panel';
+import { injectOwnerItemComments } from '../comments/owner-item-comments';
 
 /**
  * `/savesphere/:itemId/canvas` -- the canvas page (32-SS4, Milestone 991 part A, PD-233; inside shell exception #15, under the SaveSphere destination). A `canvas` item opens here: the page reads the item through `SaveSphereStore`
@@ -15,7 +17,7 @@ import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
  */
 @Component({
   selector: 'app-savesphere-canvas-page',
-  imports: [RouterLink, SaveSphereCanvasViewComponent],
+  imports: [RouterLink, SaveSphereCanvasViewComponent, ItemCommentsPanel],
   templateUrl: './savesphere-canvas-page.html',
 })
 export class SaveSphereCanvasPage {
@@ -26,6 +28,10 @@ export class SaveSphereCanvasPage {
 
   /** A search result's element (`?element=<id>`), read strictly: a plain identifier of 1 to 40 characters or nothing (Milestone 994). */
   protected readonly jumpTo = toSignal(this.route.queryParamMap.pipe(map((params) => canvasJumpFromQuery((name) => params.get(name)))), { initialValue: canvasJumpFromQuery((name) => this.route.snapshot.queryParamMap.get(name)) });
+
+  /** The item's comments (PD-276), and the thread a link from the item page asked for. */
+  protected readonly comments = injectOwnerItemComments(() => this.itemId());
+  protected readonly focusThread = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('comment'))), { initialValue: this.route.snapshot.queryParamMap.get('comment') });
 
   protected readonly title = computed(() => {
     const item = this.store.detailItem();

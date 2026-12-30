@@ -10,6 +10,8 @@ import { PdfBytesError, PDF_BYTES_MESSAGES, SaveSpherePdfBytes, type PdfBytesPro
 import { isPdfMediaType, pdfJumpFromQuery } from '../../../core/savesphere/pdf/savesphere-pdf-open';
 import { SaveSpherePdfReader } from '../savesphere-pdf-reader/savesphere-pdf-reader';
 import { SaveSpherePdfExport } from './savesphere-pdf-export';
+import { ItemCommentsPanel } from '../../../shared/components/item-comments/item-comments-panel';
+import { injectOwnerItemComments } from '../comments/owner-item-comments';
 
 type BytesState =
   | { readonly status: 'idle' }
@@ -25,7 +27,7 @@ type BytesState =
  */
 @Component({
   selector: 'app-savesphere-pdf-page',
-  imports: [RouterLink, SaveSpherePdfReader, SaveSpherePdfExport],
+  imports: [RouterLink, SaveSpherePdfReader, SaveSpherePdfExport, ItemCommentsPanel],
   templateUrl: './savesphere-pdf-page.html',
 })
 export class SaveSpherePdfPage {
@@ -39,6 +41,11 @@ export class SaveSpherePdfPage {
 
   /** Where a search result opened this page (`?page=4&annotation=<id>`, Milestone 988), read strictly: anything else opens the PDF at its start. */
   protected readonly jump = toSignal(this.route.queryParamMap.pipe(map((params) => pdfJumpFromQuery((name) => params.get(name)))), { initialValue: pdfJumpFromQuery((name) => this.route.snapshot.queryParamMap.get(name)) });
+
+  /** The item's comments (PD-276), and the thread a link from the item page asked for. */
+  protected readonly comments = injectOwnerItemComments(() => this.itemId());
+  protected readonly focusThread = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('comment'))), { initialValue: this.route.snapshot.queryParamMap.get('comment') });
+  protected readonly canComment = computed(() => this.store.detailItem()?.trashedAt == null);
 
   protected readonly attachment = computed(() => {
     const id = this.attachmentId();

@@ -22,6 +22,15 @@ export interface CommentTextSelection {
   readonly text: string;
 }
 
+/** What a surface (the text, a PDF, a drawing, a canvas) has chosen for a new comment (Milestone 1075). */
+export interface CommentTarget {
+  readonly anchor: SaveSphereCommentAnchorInput;
+  /** Finishes "Comment on …". */
+  readonly about: string;
+  /** The chosen words, when there are any. */
+  readonly detail?: string;
+}
+
 export class ItemCommentsState {
   /** Null until the first read answers. */
   readonly threads = signal<readonly SaveSphereCommentThread[] | null>(null);
@@ -30,15 +39,25 @@ export class ItemCommentsState {
   /** Said politely to a screen reader. */
   readonly announcement = signal('');
 
+  /** The anchor of the comment being written; null for the item as a whole. */
+  readonly target = signal<CommentTarget | null>(null);
+  /** A new target was chosen: the panel moves to its box. */
+  readonly proposed = signal<object | null>(null);
+  /** The body holds drawings an area can be marked on, and whether that is being done. */
+  readonly drawings = signal(0);
+  readonly marking = signal(false);
+
   /** The note side: what to highlight, and what the body says back. */
   readonly highlights = computed(() => (this.threads() ?? []).flatMap((thread) =>
     thread.anchor.kind === 'text' && !thread.orphaned ? [{ id: thread.id, from: thread.anchor.from, to: thread.anchor.to, resolved: thread.resolved !== null }] : []));
-  readonly located = signal<ReadonlySet<string>>(new Set());
+  private readonly locatedBy = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+  /** The threads whose anchor is drawn on this page. */
+  readonly located = computed<ReadonlySet<string>>(() => new Set([...this.locatedBy().values()].flatMap((ids) => [...ids])));
   readonly selection = signal<CommentTextSelection | null>(null);
   readonly active = signal<string | null>(null);
-  /** The panel asks the body to show a thread's text. */
+  /** The panel asks a surface to show a thread's anchor. */
   readonly reveal = signal<{ readonly threadId: string } | null>(null);
-  /** The body says a highlight was clicked. */
+  /** A surface says a highlight or marker was clicked. */
   readonly activated = signal<{ readonly threadId: string } | null>(null);
 
   private generation = 0;
@@ -64,6 +83,17 @@ export class ItemCommentsState {
     } catch (error) {
       if (generation === this.generation) this.error.set(this.failed(error));
     }
+  }
+
+  /** Each surface reports what it draws under its own name. */
+  setLocated(source: string, ids: ReadonlySet<string>): void {
+    this.locatedBy.update((all) => new Map(all).set(source, ids));
+  }
+
+  propose(target: CommentTarget): void {
+    this.marking.set(false);
+    this.target.set(target);
+    this.proposed.set({});
   }
 
   activate(threadId: string): void {

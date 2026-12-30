@@ -52,6 +52,8 @@ import { HubWebPresence } from '../../../core/hub-web/hub-web-presence';
 import { ItemPresenceIndicator } from '../../../shared/components/item-presence/item-presence';
 import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-doc.token';
 import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
+import { CanvasCommentTools } from '../../../shared/components/item-comments/canvas-comment-tools';
+import type { ItemCommentsState } from '../../../shared/components/item-comments/item-comments.state';
 import { createInkToolState } from '../editor/ink-tool-state.factory';
 import { CanvasBitmapCache, checkDecodedSize, imageFilesFrom, placedSizeFor, placementFor, transferHasText, type DecodedBitmap } from './canvas-image-intake';
 import { CanvasTextEditing, type TextEditorFactory } from '@dude-devtools/savesphere-editor/canvas-text-editing';
@@ -98,7 +100,7 @@ const isEditableTarget = (t: EventTarget | null): boolean => !!(t as Element | n
  */
 @Component({
   selector: 'app-savesphere-canvas-view',
-  imports: [SaveSphereItemPicker, ItemPresenceIndicator],
+  imports: [SaveSphereItemPicker, ItemPresenceIndicator, CanvasCommentTools],
   templateUrl: './savesphere-canvas-view.html',
 })
 export class SaveSphereCanvasViewComponent {
@@ -109,6 +111,11 @@ export class SaveSphereCanvasViewComponent {
   readonly title = input('');
   /** A search result's jump (Milestone 994): the element to centre and select once the canvas has its state. Already read strictly by the page (`canvasJumpFromQuery`); never text. */
   readonly jumpTo = input<string | null>(null);
+  /** The item's comments (PD-276), to mark on the canvas, and the thread a link asked for. */
+  readonly comments = input<ItemCommentsState | null>(null);
+  readonly focusThread = input<string | null>(null);
+  protected readonly surface = signal<{ readonly view: CanvasView; readonly store: SaveSphereCanvasSession['store'] } | null>(null);
+  protected readonly selectedId = signal<string | null>(null);
 
   private readonly transport = inject(SAVESPHERE_DOC_TRANSPORT);
   private readonly presence = inject(HubWebPresence);
@@ -391,6 +398,7 @@ export class SaveSphereCanvasViewComponent {
       this.listen(host, 'drop', (e) => this.onDrop(e as DragEvent)),
     );
     this.started.set(true);
+    this.surface.set({ view, store: session.store });
     this.queueA11y();
 
     // The Hub's state arrives after the socket opens: show the connection, and fit the first time the document has been applied.
@@ -524,6 +532,7 @@ export class SaveSphereCanvasViewComponent {
     switch (e.type) {
       case 'selection':
         this.selectionCount.set(e.ids.length);
+        this.selectedId.set(e.ids.length === 1 ? e.ids[0]! : null);
         this.exportTarget.set(this.session === null ? { frameId: null, frameTitle: null } : exportTargetOf(e.ids, (id) => this.session!.store.get(id), (el) => (typeof el.style?.title === 'string' && el.style.title !== '' ? el.style.title : null)));
         this.selectionInk.set(this.session ? e.ids.filter((id) => this.session!.store.get(id)?.kind === 'ink').length : 0);
         this.queueA11y();
@@ -952,6 +961,7 @@ export class SaveSphereCanvasViewComponent {
     this.history = null;
     this.view?.destroy();
     this.view = null;
+    this.surface.set(null);
     this.inkTool = null;
     this.inkState = null;
     // the bitmaps and then the object URLs (every URL this canvas made is revoked)
