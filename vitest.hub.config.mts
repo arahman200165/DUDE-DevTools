@@ -6,7 +6,8 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['apps/hub/**/*.spec.ts', 'workers/**/*.spec.ts'],
+    globalSetup: ['tests/vitest-temp.ts'],
+    include: ['apps/hub/**/*.spec.ts', 'workers/**/*.spec.ts', 'tests/vitest-temp.spec.ts'],
     // `*.perf.spec.ts` are wall-clock benchmarks that take minutes: they run through `vitest.perf.config.mts` only (`npm run test:perf`).
     exclude: [...configDefaults.exclude, 'apps/hub/**/*.perf.spec.ts'],
     globals: true,

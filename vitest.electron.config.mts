@@ -14,6 +14,7 @@ const windowsCi = process.platform === 'win32' && Boolean(process.env.CI);
 export default defineConfig({
   test: {
     environment: 'node',
+    globalSetup: ['tests/vitest-temp.ts'],
     // `tests/savesphere-*.spec.ts` drive the Agent's opaque update log with real Yjs, which the Agent itself may never import.
     include: ['apps/desktop/**/*.spec.ts', 'apps/device-agent/**/*.spec.ts', 'tests/savesphere-*.spec.ts'],
     globals: true,
