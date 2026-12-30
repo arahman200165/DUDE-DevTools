@@ -700,3 +700,16 @@ Guest writes outside documents (PD-274): Hub routes, contracts, api-client and a
 - **AI.** A guest's file starts no transcription and no recognition by itself. Text extraction runs locally; recognition sweeps, backfills and owner requests can still process it until 1076.
 - **Disclosure choices.** `organize` tells the names of the stored properties of the item's type, empty ones included, but no option list: a select takes and tells option names, and a guessed name shows whether it exists. There are no tag suggestions. Task fields are 1070.
 - **Not covered.** A query share restores only its explicitly included items (a trashed item no longer matches). For 1071: a picker for select options needs a decision. No browser, real network or full suite.
+
+### Milestone 1070
+
+Guest task work (PD-274): Hub routes, contracts, api-client, and the fields in the guest app's lists. Editing controls are not built.
+
+- **Lists.** Every guest item row and detail of a task carries `task` (status, due, priority), shared or not for work; a public link is told none. The guest share list shows them.
+- **Routes.** `PATCH /api/v1/guest/items/:itemId/task` (status `todo`, `doing` or `cancelled`, due, priority; leaving `done` reopens and clears `completed_at`) and `POST .../task/complete`. Both need `tasks`, with the guest cookie, CSRF, Origin, rate limit and write budget of 1069. They answer the task fields alone, because the change can take the task out of a view-backed share.
+- **As the owner.** Completion goes through the owner's task service: a recurring task stays one item and advances in the owner's time zone, so nothing is created. The owner's derived reminders follow status and due; no guest is told of a reminder.
+- **Actor.** `guest_activity` (`task`, `task-complete`) and the audit events name the guest. `task_completions` has no actor column (no migration).
+- **Create and edit.** A new task still needs `add`, and a title `edit`.
+- **Not done.** No skip, completion undo, completion log, start date or recurrence editing for a guest, and no guest app controls.
+- **Sweep.** Both routes are in the leak sweep. The write sweep now starts a new hour per route and refuses a 429: the hourly budget had been answering the routes swept last.
+- **Results.** Targeted runs only: Hub sharing, guest, route-gating and parity specs 213, contracts and api-client 673, guest web specs 37, the guest build and budget (368.9 kB), `check:design`, `check:boundaries`, `check:inventory`, lint on changed files. No browser or full suite.

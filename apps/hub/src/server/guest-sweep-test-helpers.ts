@@ -131,6 +131,9 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   // A tag only an unshared item has: nothing may show that it exists.
   'POST /api/v1/guest/items/:itemId/tags': perItem('POST', '/tags', () => ({ name: 'zq-tagUnshared-marker' })),
   'POST /api/v1/guest/items/:itemId/tags/remove': perItem('POST', '/tags/remove', () => ({ name: 'zq-tagUnshared-marker' })),
+  // Task work (Milestone 1070).
+  'PATCH /api/v1/guest/items/:itemId/task': perItem('PATCH', '/task', () => ({ status: 'doing', due: '2027-01-02', priority: 'high' })),
+  'POST /api/v1/guest/items/:itemId/task/complete': perItem('POST', '/task/complete'),
   'GET /api/v1/guest/items/:itemId/properties': { writes: true, requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}/properties`)) },
   'PATCH /api/v1/guest/items/:itemId/properties': perItem('PATCH', '/properties', () => ({ propertyId: 'builtin:person:email', value: 'swept', basedOnRevision: 0 })),
   'POST /api/v1/guest/items/:itemId/attachments': {

@@ -4,7 +4,7 @@ import type { SaveSphereGuestItem, SaveSphereGuestShareResponse } from '@dude-de
 import { guestUrls } from './guest-api';
 import { GUEST_CONTENT } from './guest-content';
 import { GuestItemPage } from './guest-item-page';
-import { ITEM_TYPE_LABELS, SHARE_KIND_LABELS, dayLabel } from './guest-labels';
+import { ITEM_TYPE_LABELS, SHARE_KIND_LABELS, dayLabel, taskLabel } from './guest-labels';
 import { GuestSearch } from './guest-search';
 
 /** One share and the items it reaches (32-SS6, Milestone 1063): a notebook, item, saved search, view or task list, which differ only in their names (the query behind one is never told). */
@@ -31,6 +31,7 @@ export class GuestSharePage {
   protected readonly kindLabels = SHARE_KIND_LABELS;
   protected readonly typeLabels = ITEM_TYPE_LABELS;
   protected readonly dayLabel = dayLabel;
+  protected readonly taskLabel = taskLabel;
   protected readonly urls = guestUrls;
   /** A public link to one item shows the item itself, not a list of one. */
   protected readonly only = computed(() => {

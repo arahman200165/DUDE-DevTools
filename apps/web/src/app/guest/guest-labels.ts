@@ -18,6 +18,15 @@ export const ITEM_TYPE_LABELS: Readonly<Record<SaveSphereGuestItem['type'], stri
   event: 'Event',
 };
 
+const TASK_STATUS_LABELS = { todo: 'To do', doing: 'Doing', done: 'Done', cancelled: 'Cancelled' } as const;
+const TASK_PRIORITY_LABELS = { low: 'Low priority', medium: 'Medium priority', high: 'High priority' } as const;
+
+/** A task row's work fields. A date-only due is shown as written, so no time zone moves it a day. */
+export function taskLabel(task: NonNullable<SaveSphereGuestItem['task']>): string {
+  const due = task.due === null ? '' : ` · due ${valueLabel('date', task.due)}`;
+  return `${TASK_STATUS_LABELS[task.status]}${due}${task.priority === null ? '' : ` · ${TASK_PRIORITY_LABELS[task.priority]}`}`;
+}
+
 /** A day in the reader's own locale; the raw text when it is not a date. */
 export function dayLabel(instant: string): string {
   const date = new Date(instant);

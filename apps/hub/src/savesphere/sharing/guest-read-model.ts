@@ -1,8 +1,10 @@
-import { SAVESPHERE_GUEST_PAGE_LIMITS } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_GUEST_PAGE_LIMITS, SAVESPHERE_GUEST_TASK_PRIORITIES } from '@dude-devtools/contracts/hub';
 import type {
-  SaveSphereGuestBookmark, SaveSphereGuestItem, SaveSphereGuestItemDetail, SaveSphereGuestItemsResponse, SaveSphereGuestShare, SaveSphereGuestShareResponse,
+  SaveSphereGuestBookmark, SaveSphereGuestItem, SaveSphereGuestItemDetail, SaveSphereGuestItemsResponse, SaveSphereGuestShare, SaveSphereGuestShareResponse, SaveSphereGuestTask,
 } from '@dude-devtools/contracts/hub';
+import { isTaskStatus } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
+import { readStoredValue } from '../structure/store.js';
 import { clampLimit, decodeCursor, encodeCursor } from '../context.js';
 import { createGrantResolver } from './grant-resolver.js';
 import type { GuestAccess, GuestItemAccess, GuestItemKey, GuestShareAccess } from './grant-resolver.js';
@@ -41,6 +43,19 @@ export function guestItemPage(db: Db, resolve: () => GuestAccess, shareId: strin
   };
 }
 
+/** A task's work fields, picked from its stored properties. */
+export function guestTask(db: Db, itemId: string): SaveSphereGuestTask {
+  const value = (key: string, kind: 'select' | 'date'): unknown => readStoredValue(db, itemId, `builtin:task:${key}`, kind)?.value;
+  const status = value('status', 'select');
+  const due = value('due', 'date');
+  const priority = value('priority', 'select');
+  return {
+    status: isTaskStatus(status) ? status : 'todo',
+    due: typeof due === 'string' ? due : null,
+    priority: SAVESPHERE_GUEST_TASK_PRIORITIES.find((known) => known === priority) ?? null,
+  };
+}
+
 /** The one place an item is described to a guest: null unless the resolver allows it. */
 export function describeGuestItem(db: Db, access: GuestAccess, itemId: string): { item: SaveSphereGuestItem; allowed: GuestItemAccess } | null {
   const allowed = access.item(itemId);
@@ -48,7 +63,8 @@ export function describeGuestItem(db: Db, access: GuestAccess, itemId: string): 
   const row = db.prepare('SELECT id, type, title, created_at, updated_at FROM items WHERE id = ?').get(itemId) as
     { id: string; type: SaveSphereGuestItem['type']; title: string; created_at: string; updated_at: string } | undefined;
   if (row === undefined) return null;
-  return { item: { id: row.id, type: row.type, title: row.title, createdAt: row.created_at, updatedAt: row.updated_at, capabilities: [...allowed.capabilities] }, allowed };
+  const task = row.type === 'task' ? { task: guestTask(db, row.id) } : {};
+  return { item: { id: row.id, type: row.type, title: row.title, createdAt: row.created_at, updatedAt: row.updated_at, capabilities: [...allowed.capabilities], ...task }, allowed };
 }
 
 /** A bookmark's address and page details, told to a guest and to a public link's visitor; nothing for another type. */

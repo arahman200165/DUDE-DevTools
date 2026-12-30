@@ -311,3 +311,75 @@ describe('the write budget', () => {
     expect(budget.take('a')).toBe(0);
   });
 });
+
+describe('guest task work', () => {
+  let w: World;
+  const ids: Record<string, string> = {};
+  const set = (itemId: string, key: string, value: string): void => {
+    const revision = (w.db.prepare('SELECT revision FROM item_properties WHERE item_id = ? AND property_id = ?').get(itemId, `builtin:task:${key}`) as { revision: number } | undefined)?.revision ?? 0;
+    w.notes.structure.itemProperties.write(itemId, [{ propertyId: `builtin:task:${key}`, value, basedOnRevision: revision }], OWNER);
+  };
+  beforeAll(async () => {
+    w = await start();
+    ids['chores'] = w.notebook('Chores');
+    ids['book'] = w.notebook('Book');
+    ids['once'] = w.item('Once', [ids['chores']!], 'task');
+    ids['daily'] = w.item('Daily', [ids['chores']!], 'task');
+    ids['unworked'] = w.item('Unworked', [ids['book']!], 'task');
+    ids['note'] = w.item('Note', [ids['chores']!]);
+    ids['unshared'] = w.item('Unshared', [], 'task');
+    set(ids['daily']!, 'due', '2026-01-05');
+    set(ids['daily']!, 'recurrence', 'FREQ=DAILY');
+    ids['list'] = w.share({ kind: 'task-list', source: 'notebook', id: ids['chores']! } as never, ['tasks']);
+    ids['view'] = w.share({ kind: 'notebook', id: ids['book']! }, ['edit', 'add', 'organize']);
+    w.share({ kind: 'notebook', id: ids['chores']! }, []);
+  }, 60_000);
+  afterAll(async () => { await w.close(); });
+
+  const rows = async (shareId: string): Promise<Array<{ id: string; task?: unknown }>> => (await w.call('GET', `/guest/shares/${shareId}/items`)).json.items;
+  const path = (id: string | undefined): string => `/guest/items/${id}/task`;
+
+  it('tells status, due and priority in the task list', async () => {
+    expect((await rows(ids['list']!)).find((row) => row.id === ids['daily'])!.task).toEqual({ status: 'todo', due: '2026-01-05', priority: null });
+  });
+
+  it('changes status, due and priority as the guest, and completes and reopens', async () => {
+    const changed = await w.call('PATCH', path(ids['once']), { status: 'doing', due: '2027-03-01', priority: 'high' });
+    expect([changed.status, changed.json]).toEqual([200, { task: { status: 'doing', due: '2027-03-01', priority: 'high' } }]);
+    // The owner's reminders follow the new due.
+    expect(w.column('SELECT COUNT(*) FROM reminders WHERE item_id = ?', ids['once']!)[0]).toBeGreaterThan(0);
+
+    expect((await w.call('POST', `${path(ids['once'])}/complete`)).json.task.status).toBe('done');
+    expect(w.column('SELECT COUNT(*) FROM task_completions WHERE task_id = ?', ids['once']!)).toEqual([1]);
+    expect((await w.call('POST', `${path(ids['once'])}/complete`)).status).toBe(400);
+    expect((await w.call('PATCH', path(ids['once']), { status: 'todo' })).json.task.status).toBe('todo');
+    expect(w.column("SELECT COUNT(*) FROM item_properties WHERE item_id = ? AND property_id = 'builtin:task:completed_at'", ids['once']!)).toEqual([0]);
+
+    expect(w.column('SELECT action FROM guest_activity WHERE item_id = ? ORDER BY seq', ids['once']!)).toEqual(['task', 'task-complete', 'task']);
+    const actors = w.h.hub.hub.db.prepare("SELECT DISTINCT actor_kind, actor_id FROM audit_events WHERE event IN ('savesphere.task-completed', 'guest.item-updated')").all();
+    expect(actors).toEqual([{ actor_kind: 'guest', actor_id: w.guestId }]);
+  });
+
+  it('advances a recurring task and creates nothing', async () => {
+    const count = (): unknown => w.column('SELECT COUNT(*) FROM items')[0];
+    const before = count();
+    const done = await w.call('POST', `${path(ids['daily'])}/complete`);
+    expect(done.json.task).toMatchObject({ status: 'todo' });
+    expect(done.json.task.due > '2026-01-05').toBe(true);
+    expect(count()).toBe(before);
+  });
+
+  it('refuses without the capability, outside the share and for what is not a task', async () => {
+    for (const id of [ids['unworked'], ids['unshared']]) {
+      expect((await w.call('PATCH', path(id), { status: 'doing' })).status).toBe(404);
+      expect((await w.call('POST', `${path(id)}/complete`)).status).toBe(404);
+    }
+    // Task fields stay out of the property editor.
+    expect((await w.call('PATCH', `/guest/items/${ids['unworked']}/properties`, { propertyId: 'builtin:task:status', value: 'done', basedOnRevision: 0 })).status).toBe(404);
+    expect((await w.call('PATCH', path(ids['note']), { status: 'doing' })).status).toBe(404);
+    expect((await w.call('PATCH', path(ids['once']), { status: 'done' })).status).toBe(400);
+    expect((await w.call('PATCH', path(ids['once']), { due: 'soon' })).status).toBe(400);
+    expect((await w.call('PATCH', path(ids['once']), {})).status).toBe(400);
+    expect((await w.h.call('POST', `${path(ids['once'])}/complete`, { headers: w.headers })).status).toBe(403);
+  });
+});

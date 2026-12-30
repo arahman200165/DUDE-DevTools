@@ -459,6 +459,8 @@ async function sweep(w: World, guest: Guest, writes = false): Promise<Array<{ ro
   const answers: Array<{ route: string; request: SweepRequest; res: ApiResult }> = [];
   const entries = Object.entries(GUEST_ROUTE_SWEEP).filter(([, entry]) => (entry.writes === true) === writes).sort(([, a], [, b]) => Number(a.endsSession === true) - Number(b.endsSession === true));
   for (const [route, entry] of entries) {
+    // A new hour for each write route, so the guest's hourly write budget does not answer 429 for the routes swept last (Milestone 1070).
+    if (writes) w.h.clock.t += 60 * 60 * 1000;
     for (const request of entry.requests(world)) {
       let next: SweepRequest | undefined = request;
       for (let page = 0; next !== undefined && page < 100; page += 1) {
@@ -692,31 +694,36 @@ describe('guest write sweep', () => {
   beforeAll(async () => { w = await seed(); }, 60_000);
   afterAll(async () => { await w.close(); });
 
-  /** Everything the owner keeps, apart from the items a guest here may change (ann may edit `single` and the canvas included in that share, bob may delete `bobOnly`). */
-  const owners = (): unknown[] => {
-    const may = [w.ids['single'], w.ids['sharedCanvas'], w.ids['bobOnly']];
-    const rows = (sql: string): unknown => w.sdb.db.prepare(sql).all(...may as string[]);
+  /**
+   * Everything the owner keeps, apart from the items a guest here may change (ann may edit `single` and the canvas included in that share and work the tasks of the two task lists, bob may delete
+   * `bobOnly`).
+   */
+  const owners = (who: 'ann' | 'bob' | 'cat'): unknown[] => {
+    const tasks = who === 'ann' ? ['choreTask', 'choreSubTask', 'viewTask'] : [];
+    const may = JSON.stringify(['single', 'sharedCanvas', 'bobOnly', ...tasks].map((key) => w.ids[key]));
+    const rows = (sql: string): unknown => w.sdb.db.prepare(sql.replace('(may)', '(SELECT value FROM json_each(?))')).all(may);
     return [
-      rows('SELECT id, type, title, trashed_at FROM items WHERE id NOT IN (?, ?, ?) ORDER BY id'),
-      rows('SELECT item_id, collection_id FROM collection_members WHERE item_id NOT IN (?, ?, ?) ORDER BY 1, 2'),
-      rows('SELECT item_id, tag_id FROM item_tags WHERE item_id NOT IN (?, ?, ?) ORDER BY 1, 2'),
-      rows('SELECT item_id, property_id, revision FROM item_properties WHERE item_id NOT IN (?, ?, ?) ORDER BY 1, 2'),
-      rows('SELECT id, item_id FROM attachments WHERE item_id NOT IN (?, ?, ?) ORDER BY id'),
+      rows('SELECT id, type, title, trashed_at FROM items WHERE id NOT IN (may) ORDER BY id'),
+      rows('SELECT item_id, collection_id FROM collection_members WHERE item_id NOT IN (may) ORDER BY 1, 2'),
+      rows('SELECT item_id, tag_id FROM item_tags WHERE item_id NOT IN (may) ORDER BY 1, 2'),
+      rows('SELECT item_id, property_id, revision FROM item_properties WHERE item_id NOT IN (may) ORDER BY 1, 2'),
+      rows('SELECT id, item_id FROM attachments WHERE item_id NOT IN (may) ORDER BY id'),
       w.sdb.db.prepare('SELECT id, parent_id, name, trashed_at FROM collections ORDER BY id').all(),
     ];
   };
 
   it.each(['ann', 'bob', 'cat'] as const)('tells %s nothing they were not given and changes nothing they may not', async (who) => {
     const session = w.store.createSession(w[who].id);
-    const before = owners();
+    const before = owners(who);
     const answers = await sweep(w, { id: w[who].id, cookie: session.token, csrf: session.csrfToken }, true);
     for (const { route, request, res } of answers) {
       expect(res.status, `${route} ${request.path}`).toBeLessThan(500);
+      expect(res.status, `${route} ${request.path}`).not.toBe(429);
       expectNothingForbidden(res, forbiddenFor(w, who), `${request.method} ${request.path}`);
     }
-    expect(owners()).toEqual(before);
+    expect(owners(who)).toEqual(before);
     const succeeded = [...new Set(answers.filter((a) => a.res.status === 200).map((a) => a.route))].sort();
-    const expected = who === 'ann' ? ['PATCH /api/v1/guest/items/:itemId']
+    const expected = who === 'ann' ? ['PATCH /api/v1/guest/items/:itemId', 'PATCH /api/v1/guest/items/:itemId/task', 'POST /api/v1/guest/items/:itemId/task/complete']
       : who === 'bob' ? ['GET /api/v1/guest/shares/:shareId/trash', 'POST /api/v1/guest/items/:itemId/restore', 'POST /api/v1/guest/items/:itemId/trash'] : [];
     expect(succeeded).toEqual(expected);
   }, 300_000);

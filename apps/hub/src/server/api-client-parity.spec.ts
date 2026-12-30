@@ -100,6 +100,9 @@ const ARGS: Record<string, readonly unknown[]> = {
   guestAddTag: [ID, 'a'],
   guestRemoveTag: [ID, 'a'],
   guestItemProperties: [ID],
+  // 32-SS6 (Milestone 1070): guest task work.
+  guestUpdateTask: [ID, { status: 'doing', due: null }],
+  guestCompleteTask: [ID],
   guestSetItemProperty: [ID, { propertyId: 'builtin:person:email', value: 'a', basedOnRevision: 0 }],
   guestAddAttachment: [ID, ID],
   guestCreateUpload: [{ size: 1 }],

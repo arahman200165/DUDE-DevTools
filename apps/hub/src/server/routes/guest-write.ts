@@ -4,7 +4,7 @@ import {
   ErrorEnvelope, HUB_GUEST_WRITE_PATHS, OkResponse, SaveSphereGuestAttachRequest, SaveSphereGuestAttachResponse, SaveSphereGuestEditablePropertiesResponse, SaveSphereGuestItemCreateRequest,
   SaveSphereGuestItemParams, SaveSphereGuestItemRenameRequest, SaveSphereGuestItemsResponse, SaveSphereGuestItemWriteResponse, SaveSphereGuestMoveRequest, SaveSphereGuestNotebookNameRequest,
   SaveSphereGuestNotebookParams, SaveSphereGuestNotebookWriteResponse, SaveSphereGuestPropertyResponse, SaveSphereGuestPropertyUpdateRequest, SaveSphereGuestShareParams, SaveSphereGuestTagRequest,
-  SaveSphereGuestTagsResponse, SaveSphereGuestTrashQuery,
+  SaveSphereGuestTagsResponse, SaveSphereGuestTaskUpdateRequest, SaveSphereGuestTaskWriteResponse, SaveSphereGuestTrashQuery,
 } from '@dude-devtools/contracts/hub';
 import { SHARING_OFF_MESSAGE, createRequireGuest } from '../../auth/guest/guest-auth.js';
 import type { RequireGuestOptions } from '../../auth/guest/guest-auth.js';
@@ -129,6 +129,17 @@ export function registerGuestWriteRoutes(app: FastifyInstance, options: GuestWri
     HUB_GUEST_WRITE_PATHS.attachments,
     { preHandler: requireGuest, schema: { params: SaveSphereGuestItemParams, body: SaveSphereGuestAttachRequest, response: { 200: SaveSphereGuestAttachResponse, ...errors } } },
     async (request, reply) => answer(request, reply, (guest, id) => ({ attachment: guest.attach(id, request.params.itemId, request.body.uploadId) })),
+  );
+
+  typed.patch(
+    HUB_GUEST_WRITE_PATHS.task,
+    { preHandler: requireGuest, schema: { params: SaveSphereGuestItemParams, body: SaveSphereGuestTaskUpdateRequest, response: { 200: SaveSphereGuestTaskWriteResponse, ...errors } } },
+    async (request, reply) => answer(request, reply, (guest, id) => ({ task: guest.updateTask(id, request.params.itemId, request.body) })),
+  );
+  typed.post(
+    HUB_GUEST_WRITE_PATHS.taskComplete,
+    { preHandler: requireGuest, schema: { params: SaveSphereGuestItemParams, response: { 200: SaveSphereGuestTaskWriteResponse, ...errors } } },
+    async (request, reply) => answer(request, reply, (guest, id) => ({ task: guest.completeTask(id, request.params.itemId) })),
   );
 
   const uploadRefusal = (guestId: string, size: number): UploadFailure | undefined => {

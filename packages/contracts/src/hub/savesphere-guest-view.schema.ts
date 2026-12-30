@@ -72,6 +72,18 @@ export type SaveSphereGuestNotebook = Static<typeof SaveSphereGuestNotebook>;
 export const SaveSphereGuestShareResponse = Type.Object({ share: SaveSphereGuestShare, notebooks: Type.Array(SaveSphereGuestNotebook) }, closed);
 export type SaveSphereGuestShareResponse = Static<typeof SaveSphereGuestShareResponse>;
 
+export const SAVESPHERE_GUEST_TASK_STATUSES = ['todo', 'doing', 'done', 'cancelled'] as const;
+export const SAVESPHERE_GUEST_TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
+
+/** A task's work fields (Milestone 1070), the same values its properties tell. A task with no stored status reads as `todo`. */
+export const SaveSphereGuestTask = Type.Object({
+  status: Type.Unsafe<(typeof SAVESPHERE_GUEST_TASK_STATUSES)[number]>(Type.String({ enum: [...SAVESPHERE_GUEST_TASK_STATUSES] })),
+  /** A date (`YYYY-MM-DD`) or a UTC instant. */
+  due: Type.Union([Type.String({ maxLength: 40 }), Type.Null()]),
+  priority: Type.Union([Type.Unsafe<(typeof SAVESPHERE_GUEST_TASK_PRIORITIES)[number]>(Type.String({ enum: [...SAVESPHERE_GUEST_TASK_PRIORITIES] })), Type.Null()]),
+}, closed);
+export type SaveSphereGuestTask = Static<typeof SaveSphereGuestTask>;
+
 const itemFields = {
   id: Id,
   type: Type.Unsafe<(typeof SAVESPHERE_GUEST_ITEM_TYPES)[number]>(Type.String({ enum: [...SAVESPHERE_GUEST_ITEM_TYPES] })),
@@ -80,6 +92,8 @@ const itemFields = {
   updatedAt: Instant,
   /** What this guest may do with this item: the union over every share that reaches it (reading is implicit). */
   capabilities: SaveSphereShareCapabilities,
+  /** Present for a task only. */
+  task: Type.Optional(SaveSphereGuestTask),
 };
 
 export const SaveSphereGuestItem = Type.Object(itemFields, closed);

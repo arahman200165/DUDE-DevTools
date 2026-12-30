@@ -1,5 +1,5 @@
 import Type, { type Static } from 'typebox';
-import { SaveSphereGuestItem, SaveSphereGuestItemRef, SaveSphereGuestNotebook } from './savesphere-guest-view.schema.js';
+import { SAVESPHERE_GUEST_TASK_PRIORITIES, SaveSphereGuestItem, SaveSphereGuestItemRef, SaveSphereGuestNotebook, SaveSphereGuestTask } from './savesphere-guest-view.schema.js';
 import { SaveSphereGuestAttachment } from './savesphere-guest-content.schema.js';
 import { SAVESPHERE_ID_PATTERN } from './savesphere-notes.schema.js';
 import { SAVESPHERE_PROPERTY_KINDS, SAVESPHERE_STRUCTURE_LIMITS } from './savesphere-structure.schema.js';
@@ -18,9 +18,11 @@ import { SAVESPHERE_PROPERTY_KINDS, SAVESPHERE_STRUCTURE_LIMITS } from './savesp
  * - POST  `/items/:itemId/tags` and `/tags/remove` (`organize`): the answer is this item's tags alone; there is no tag list or suggestion.
  * - GET and PATCH `/items/:itemId/properties` (`organize`): the stored properties of the item's type, without option lists (a select takes and tells option NAMES) and without task fields.
  * - POST  `/items/:itemId/attachments`        adopt one of the guest's own completed uploads (`add`; `/api/v1/guest/uploads`, the five resumable routes).
+ * - PATCH `/items/:itemId/task`               a task's status (not `done`), due and priority (`tasks`); leaving `done` reopens it (Milestone 1070).
+ * - POST  `/items/:itemId/task/complete`      (`tasks`) as the owner completes it: a recurring task moves its due, in the owner's time zone, and creates nothing.
  */
 export {
-  guestItemMovePath, guestItemPropertiesPath, guestItemRestorePath, guestItemTagRemovePath, guestItemTagsPath, guestItemTrashPath, guestNestedNotebooksPath, guestNotebookItemsPath, guestNotebookPath,
+  guestItemTaskCompletePath, guestItemTaskPath, guestItemMovePath, guestItemPropertiesPath, guestItemRestorePath, guestItemTagRemovePath, guestItemTagsPath, guestItemTrashPath, guestNestedNotebooksPath, guestNotebookItemsPath, guestNotebookPath,
   guestShareTrashPath, guestUploadChunkPath, guestUploadCompletePath, guestUploadPath, HUB_GUEST_UPLOADS_PATH, HUB_GUEST_WRITE_PATHS,
 } from './guest-paths.js';
 
@@ -101,3 +103,18 @@ export const SaveSphereGuestTrashQuery = Type.Object(
   closed,
 );
 export type SaveSphereGuestTrashQuery = Static<typeof SaveSphereGuestTrashQuery>;
+
+/** The statuses a guest sets directly; `done` is only reached by completing, so the completion log and recurrence apply. */
+export const SAVESPHERE_GUEST_TASK_SETTABLE_STATUSES = ['todo', 'doing', 'cancelled'] as const;
+
+/** Only what is named changes; `due` and `priority` null clear. */
+export const SaveSphereGuestTaskUpdateRequest = Type.Object({
+  status: Type.Optional(Type.Unsafe<(typeof SAVESPHERE_GUEST_TASK_SETTABLE_STATUSES)[number]>(Type.String({ enum: [...SAVESPHERE_GUEST_TASK_SETTABLE_STATUSES] }))),
+  due: Type.Optional(Type.Union([Type.String({ maxLength: 40 }), Type.Null()])),
+  priority: Type.Optional(Type.Union([Type.Unsafe<(typeof SAVESPHERE_GUEST_TASK_PRIORITIES)[number]>(Type.String({ enum: [...SAVESPHERE_GUEST_TASK_PRIORITIES] })), Type.Null()])),
+}, { ...closed, minProperties: 1 });
+export type SaveSphereGuestTaskUpdateRequest = Static<typeof SaveSphereGuestTaskUpdateRequest>;
+
+/** The task's fields after the change. The item itself may have left a query share with it. */
+export const SaveSphereGuestTaskWriteResponse = Type.Object({ task: SaveSphereGuestTask }, closed);
+export type SaveSphereGuestTaskWriteResponse = Static<typeof SaveSphereGuestTaskWriteResponse>;

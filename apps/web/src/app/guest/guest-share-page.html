@@ -52,6 +52,9 @@
             <a [routerLink]="content.itemLink(item.id)" [queryParams]="content.isPublic ? {} : { share: shareId() }" class="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 hover:bg-panel-elevated">
               <span class="text-sm">{{ item.title || 'Untitled' }}</span>
               <span class="text-xs text-text-muted">{{ typeLabels[item.type] }} · {{ dayLabel(item.updatedAt) }}</span>
+              @if (item.task; as task) {
+                <span class="w-full text-xs text-text-muted">{{ taskLabel(task) }}</span>
+              }
             </a>
           </li>
         }

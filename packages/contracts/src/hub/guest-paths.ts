@@ -61,7 +61,11 @@ export const HUB_GUEST_WRITE_PATHS = {
   tagRemove: '/api/v1/guest/items/:itemId/tags/remove',
   properties: '/api/v1/guest/items/:itemId/properties',
   attachments: '/api/v1/guest/items/:itemId/attachments',
+  task: '/api/v1/guest/items/:itemId/task',
+  taskComplete: '/api/v1/guest/items/:itemId/task/complete',
 } as const;
+export const guestItemTaskPath = (itemId: string): string => `${guestItemPath(itemId)}/task`;
+export const guestItemTaskCompletePath = (itemId: string): string => `${guestItemTaskPath(itemId)}/complete`;
 export const guestNotebookPath = (notebookId: string): string => `/api/v1/guest/notebooks/${encodeURIComponent(notebookId)}`;
 export const guestNotebookItemsPath = (notebookId: string): string => `${guestNotebookPath(notebookId)}/items`;
 export const guestNestedNotebooksPath = (notebookId: string): string => `${guestNotebookPath(notebookId)}/notebooks`;

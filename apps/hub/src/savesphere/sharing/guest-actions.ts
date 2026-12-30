@@ -2,7 +2,7 @@ import { SHARING_LIMITS, itemTypeRowId } from '@dude-devtools/savesphere';
 import type { PropertyKind, SelectOption, ShareAction } from '@dude-devtools/savesphere';
 import type {
   SaveSphereGuestAttachment, SaveSphereGuestEditableProperty, SaveSphereGuestItem, SaveSphereGuestItemsResponse, SaveSphereGuestNotebook,
-  SaveSphereGuestPropertyUpdateRequest,
+  SaveSphereGuestPropertyUpdateRequest, SaveSphereGuestTask, SaveSphereGuestTaskUpdateRequest,
 } from '@dude-devtools/contracts/hub';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor } from '../context.js';
@@ -11,12 +11,14 @@ import { clearedRevision, loadLiveDefs, readStoredValue } from '../structure/sto
 import { createGrantResolver } from './grant-resolver.js';
 import type { GuestAccess } from './grant-resolver.js';
 import { guestAttachmentList } from './guest-files.js';
-import { describeGuestItem, guestItemPage } from './guest-read-model.js';
+import { describeGuestItem, guestItemPage, guestTask } from './guest-read-model.js';
 
 /**
  * What a guest changes outside documents (32-SS6, Milestone 1069, PD-274): the owner's own services, called as the guest after the ONE grant resolver has allowed it. A refusal is `not-found` whether the
  * thing does not exist, is not shared or the capability is missing. A guest never purges, never creates a top-level notebook, never changes sharing and never files anything outside their share; their
  * changes never triage the inbox, pin a field or make an unresolved link resolve (`context.ts`).
+ *
+ * Task work (Milestone 1070) is the owner's task service and property write path: a recurring task stays one item and advances in the owner's time zone, and the owner's derived reminders follow the task.
  */
 export const GUEST_WRITES_PER_HOUR = 300;
 export const GUEST_ACTIVITY_MAX = 10_000;
@@ -134,7 +136,49 @@ export function createGuestActions(options: { services: NotesServices; now: () =
     return value;
   }
 
+  // ---- task work ---------------------------------------------------------------------------------------------------------------------------
+
+  /** A task the guest may work: a missing capability answers like a missing item. */
+  function requireTaskWork(guestId: string, itemId: string): void {
+    require(access(guestId), itemId, 'tasks');
+    if (typeOf(itemId).type !== 'task') invalid();
+  }
+
   return {
+    updateTask(guestId: string, itemId: string, change: SaveSphereGuestTaskUpdateRequest): SaveSphereGuestTask {
+      return commit(ctx, () => {
+        requireTaskWork(guestId, itemId);
+        const current = guestTask(db, itemId);
+        const changes: Array<{ propertyId: string; value: string | null; basedOnRevision: number }> = [];
+        const set = (key: string, kind: 'select' | 'date', value: string | null): void => {
+          const propertyId = `builtin:task:${key}`;
+          const stored = readStoredValue(db, itemId, propertyId, kind);
+          if ((stored?.value ?? null) !== value) changes.push({ propertyId, value, basedOnRevision: stored?.revision ?? clearedRevision(db, itemId, propertyId) });
+        };
+        if (change.status !== undefined && change.status !== current.status) {
+          set('status', 'select', change.status);
+          // Reopening: the completion stays in the log, the task is no longer completed.
+          if (current.status === 'done') set('completed_at', 'date', null);
+        }
+        if (change.due !== undefined) set('due', 'date', change.due);
+        if (change.priority !== undefined) set('priority', 'select', change.priority);
+        if (changes.length > 0) {
+          const { results } = attributed(guestId, itemId, () => structure.itemProperties.write(itemId, changes, actorOf(guestId)));
+          if (results.some((result) => result.status !== 'unchanged')) record(guestId, 'guest.item-updated', 'task', { itemId });
+        }
+        return guestTask(db, itemId);
+      });
+    },
+
+    completeTask(guestId: string, itemId: string): SaveSphereGuestTask {
+      return commit(ctx, () => {
+        requireTaskWork(guestId, itemId);
+        const { completion } = attributed(guestId, itemId, () => structure.tasks.complete(itemId, {}, actorOf(guestId)));
+        record(guestId, 'guest.item-updated', 'task-complete', { itemId }, { completionId: completion.id });
+        return guestTask(db, itemId);
+      });
+    },
+
     createItem(guestId: string, notebookId: string, input: { type: string; title?: string }): SaveSphereGuestItem {
       const id = commit(ctx, () => {
         if (!access(guestId).canInNotebook(notebookId, 'add', input.type)) notFound();

@@ -161,11 +161,12 @@ describe('guest item page', () => {
     const share = { shareId: 's1', kind: 'task-list', title: 'Chores', capabilities: ['search', 'download'], expiresAt: null };
     const page = await open('/shared/shares/s1', {
       '/shares/s1': ok({ share, notebooks: [] }),
-      '/shares/s1/items': ok({ items: [{ id: 't1', type: 'task', title: 'Sweep', createdAt: share.shareId, updatedAt: '2026-12-02T00:00:00.000Z', capabilities: [] }], nextCursor: null }),
+      '/shares/s1/items': ok({ items: [{ id: 't1', type: 'task', title: 'Sweep', createdAt: share.shareId, updatedAt: '2026-12-02T00:00:00.000Z', capabilities: [], task: { status: 'todo', due: '2027-01-02', priority: 'high' } }], nextCursor: null }),
       '/search?q=swe&shareId=s1': ok({ results: [{ item: { id: 't1', type: 'task', title: 'Sweep', capabilities: [] }, titleRanges: [{ start: 0, end: 3 }], snippet: null }], nextCursor: null }),
     });
     expect(page.element.querySelector('a[href="/shared/items/t1?share=s1"]')).not.toBeNull();
     expect(page.element.querySelector('a[href="/api/v1/guest/shares/s1/export"]')).not.toBeNull();
+    expect(page.element.textContent).toContain('To do · due 2027-01-02 · High priority');
     const box = page.element.querySelector<HTMLInputElement>('input[type="search"]')!;
     box.value = 'swe';
     page.element.querySelector('form')!.dispatchEvent(new Event('submit'));
