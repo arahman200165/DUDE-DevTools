@@ -1,6 +1,6 @@
 import Type, { type Static } from 'typebox';
 import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.schema.js';
-import { SaveSphereShareTarget } from './savesphere-sharing.schema.js';
+import { SAVESPHERE_SHARING_LIMITS, SaveSphereShareTarget } from './savesphere-sharing.schema.js';
 
 /**
  * Public links, the OWNER side (32-SS6, Milestone 1061; PD-277, PD-279, PD-281, PD-282). What an anonymous visitor calls and is answered is `public-link.schema.ts`; nothing here is ever answered to one.
@@ -8,6 +8,7 @@ import { SaveSphereShareTarget } from './savesphere-sharing.schema.js';
  * Credential type, every route: OWNER (owner cookie plus CSRF in the browser, owner bearer on the desktop). `POST /savesphere/public-links` also needs the password ENTERED within the last 5 minutes on every session
  * kind (`POST /auth/step-up`, 403 `step-up-required`); changing and revoking a link do not, since neither hands anyone the token.
  *
+ * - `POST /savesphere/public-links/candidates` (Milestone 1062): the items one step away from a proposed target, request and answer as for a share
  * - `GET|POST /savesphere/public-links`, `GET|PATCH /savesphere/public-links/:linkId`, `POST /savesphere/public-links/:linkId/revoke`, `GET /savesphere/public-links/:linkId/access`
  *
  * No shape carries the token, its hash or anything of the password. The token is answered once, inside `path` and `url`, when the link is made: it is in the URL FRAGMENT, so it never reaches a request line.
@@ -34,9 +35,13 @@ const ExpiresInDays = Type.Union([Type.Integer({ minimum: 1, maximum: SAVESPHERE
 /** Null is no limit. */
 const ViewLimit = Type.Union([Type.Integer({ minimum: 1, maximum: SAVESPHERE_PUBLIC_LINK_LIMITS.publicViewLimitMax }), Type.Null()]);
 
+/** The linked items the owner ticked (PD-273): published with the link, like a share's included items. */
+const IncludedItemIds = Type.Array(Id, { maxItems: SAVESPHERE_SHARING_LIMITS.includedItemsPerShare, uniqueItems: true });
+
 export const SaveSpherePublicLink = Type.Object({
   id: Id,
   target: SaveSphereShareTarget,
+  includedItemIds: IncludedItemIds,
   hasPassword: Type.Boolean(),
   /** Null is never: the owner surfaces flag it. */
   expiresAt: NullableInstant,
@@ -64,6 +69,7 @@ export type SaveSpherePublicLinkListQuery = Static<typeof SaveSpherePublicLinkLi
 /** Omitted: expires in 30 days, no view limit, no password, photo metadata stripped, downloads shown. */
 export const SaveSpherePublicLinkCreateRequest = Type.Object({
   target: SaveSphereShareTarget,
+  includedItemIds: Type.Optional(IncludedItemIds),
   password: Type.Optional(Password),
   expiresInDays: Type.Optional(ExpiresInDays),
   viewLimit: Type.Optional(ViewLimit),
@@ -85,6 +91,8 @@ export type SaveSpherePublicLinkCreateResponse = Static<typeof SaveSpherePublicL
 export const SaveSpherePublicLinkUpdateRequest = Type.Object({
   basedOnRevision: Type.Integer({ minimum: 1 }),
   password: Type.Optional(Type.Union([Password, Type.Null()])),
+  /** The whole list, replacing the last one. */
+  includedItemIds: Type.Optional(IncludedItemIds),
   expiresInDays: Type.Optional(ExpiresInDays),
   viewLimit: Type.Optional(ViewLimit),
   stripMetadata: Type.Optional(Type.Boolean()),
@@ -101,6 +109,7 @@ export type SaveSpherePublicLinkAccessResponse = Static<typeof SaveSpherePublicL
 export const SaveSpherePublicLinkParams = Type.Object({ linkId: Id }, closed);
 
 export const HUB_SAVESPHERE_PUBLIC_LINKS_PATH = `${HUB_SAVESPHERE_PATH}/public-links`;
+export const HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH = `${HUB_SAVESPHERE_PUBLIC_LINKS_PATH}/candidates`;
 export const saveSpherePublicLinkPath = (id: string): string => `${HUB_SAVESPHERE_PUBLIC_LINKS_PATH}/${encodeURIComponent(id)}`;
 export const saveSpherePublicLinkRevokePath = (id: string): string => `${saveSpherePublicLinkPath(id)}/revoke`;
 export const saveSpherePublicLinkAccessPath = (id: string): string => `${saveSpherePublicLinkPath(id)}/access`;

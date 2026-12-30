@@ -109,7 +109,7 @@ export const SAVESPHERE_KEPT_TABLES = [
   'import_runs', 'import_sources', 'import_graph_versions',
   'pdf_annotation_layers', 'recognition_pages', 'recognition_item_flags',
   'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'structure_revisions', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'ai_organize_prior',
-  'shares', 'share_included_items', 'share_members', 'share_presets', 'public_links', 'public_link_days',
+  'shares', 'share_included_items', 'share_members', 'share_presets', 'public_links', 'public_link_days', 'public_link_included_items',
   'doc_link_text',
   'item_former_titles',
 ] as const;

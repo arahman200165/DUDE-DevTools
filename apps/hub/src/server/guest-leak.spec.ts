@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
+import https from 'node:https';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import type { PropertyConfig, PropertyDefKind, ViewQuery } from '@dude-devtools/savesphere';
 import { CanvasStore } from '@dude-devtools/savesphere-canvas';
-import { canvasDocId } from '@dude-devtools/savesphere/doc-kinds';
+import { canvasDocId, noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
 import { captureUpdates, contentFragment, createNoteDoc, currentStrokeHash, writeRecord } from '@dude-devtools/savesphere-doc';
 import { InkStore } from '@dude-devtools/savesphere-ink';
 import { transaction } from '@dude-devtools/sqlite-store';
 import { createGuestStore } from '../auth/guest/guest-store.js';
 import type { GuestStore } from '../auth/guest/guest-store.js';
 import type { FakeAccount } from '../auth/oidc/fake-idp.js';
+import type { BlobStore } from '../blobs/blob-store.js';
 import { createLocalBlobStore } from '../blobs/local-blob-store.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
@@ -20,13 +22,17 @@ import { addParagraph, addTextWikilink, addWikilink } from '../savesphere/docs/d
 import { createDocHost } from '../savesphere/docs/wire.js';
 import { createNotesServices } from '../savesphere/index.js';
 import type { NotesServices } from '../savesphere/index.js';
+import { jpegWithMetadata, paint, pngWithMetadata, webpWithMetadata } from '../savesphere/sharing/image-test-helpers.js';
+import { createPublicLinkService, hashLinkPassword } from '../savesphere/sharing/link-service.js';
+import type { CreatePublicLinkInput, PublicLinkService } from '../savesphere/sharing/link-service.js';
 import { createShareService } from '../savesphere/sharing/share-service.js';
 import type { CreateShareInput, ShareService } from '../savesphere/sharing/share-service.js';
 import { writeSharingSettings } from '../savesphere/sharing/sharing-settings.js';
 import { memoryMachineKeys } from '../savesphere/vault/vault-fixture.js';
 import { createVaultService } from '../savesphere/vault/vault-service.js';
+import { CHEAP } from './auth-test-helpers.js';
 import type { ApiResult } from './auth-test-helpers.js';
-import { GUEST_ROUTE_SWEEP, untarred } from './guest-sweep-test-helpers.js';
+import { GUEST_ROUTE_SWEEP, PUBLIC_ROUTE_SWEEP, untarred } from './guest-sweep-test-helpers.js';
 import type { SweepRequest, SweepWorld } from './guest-sweep-test-helpers.js';
 import { CROSS_SITE_NAVIGATION, startOidcHub } from './oidc-test-helpers.js';
 import type { OidcHub } from './oidc-test-helpers.js';
@@ -66,6 +72,7 @@ interface World {
   cat: Guest;
   inviteToken: string;
   docs: DocStore;
+  blobs: BlobStore;
   sweepWorld(): SweepWorld;
   call(guest: Guest, request: SweepRequest): Promise<ApiResult>;
   share(input: CreateShareInput): string;
@@ -99,8 +106,8 @@ async function seed(): Promise<World> {
       saveSphereDocs: { store: docs },
       saveSphereSharing: { db },
       saveSphereNotes: { services: notes, blobs },
-      rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN },
-      configure: (app) => { app.addHook('onRoute', (route) => { for (const method of [route.method].flat()) if (route.url.startsWith('/api/v1/guest/')) routes.push(`${method === 'HEAD' ? 'GET' : method} ${route.url}`); }); },
+      rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN, publicAddress: OPEN, publicOpen: OPEN },
+      configure: (app) => { app.addHook('onRoute', (route) => { for (const method of [route.method].flat()) if (route.url.startsWith('/api/v1/guest/') || route.url.startsWith('/api/v1/public/')) routes.push(`${method === 'HEAD' ? 'GET' : method} ${route.url}`); }); },
     },
   });
   clock = () => h.clock.t;
@@ -357,7 +364,7 @@ async function seed(): Promise<World> {
 
   const shareKeys = ['notebookShare', 'itemShare', 'taskShare', 'searchShare', 'viewShare', 'viewListShare', 'smartShare', 'expiredShare', 'revokedShare', 'bobShare'];
   return {
-    h, sdb, store, notes, shares, routes, ids, universe, ann, bob, cat, inviteToken, call, share, docs,
+    h, sdb, store, notes, shares, routes, ids, universe, ann, bob, cat, inviteToken, call, share, docs, blobs,
     sweepWorld: () => ({
       shareIds: shareKeys.map((key) => ids[key]!),
       notebookIds: Object.keys(ids).filter((key) => key.endsWith('Nb')).map((key) => ids[key]!),
@@ -433,8 +440,10 @@ function decoded(stateBase64: string): string {
 function seen(res: ApiResult): string {
   const cursor = typeof res.json?.nextCursor === 'string' ? Buffer.from(res.json.nextCursor, 'base64url').toString('utf8') : '';
   const state = typeof res.json?.stateBase64 === 'string' ? decoded(res.json.stateBase64) : '';
+  // A file as bytes too, so nothing hides behind a text decoding.
+  const binary = res.json === undefined || res.json === null ? res.raw.bytes?.toString('latin1') ?? '' : '';
   const archive = res.raw.headers['content-type'] === 'application/gzip' ? [...untarred(res.raw.bytes!)].map(([path, bytes]) => `${path}\n${bytes.toString('utf8')}`).join('\n') : '';
-  return `${JSON.stringify(res.raw.headers)}\n${res.raw.body}\n${state}\n${archive}\n${cursor}`.toLowerCase();
+  return `${JSON.stringify(res.raw.headers)}\n${res.raw.body}\n${state}\n${archive}\n${cursor}\n${binary}`.toLowerCase();
 }
 
 function expectNothingForbidden(res: ApiResult, forbidden: Array<[string, string]>, where: string): void {
@@ -470,8 +479,8 @@ describe('guest leak sweep', () => {
   beforeAll(async () => { w = await seed(); }, 60_000);
   afterAll(async () => { await w.close(); });
 
-  it('covers every registered guest route, and lists no route that is not registered', () => {
-    expect([...new Set(w.routes)].sort()).toEqual(Object.keys(GUEST_ROUTE_SWEEP).sort());
+  it('covers every registered guest and public route, and lists no route that is not registered', () => {
+    expect([...new Set(w.routes)].sort()).toEqual([...Object.keys(GUEST_ROUTE_SWEEP), ...Object.keys(PUBLIC_ROUTE_SWEEP), 'POST /api/v1/public/open'].sort());
   });
 
   it.each(['ann', 'bob', 'cat'] as const)('answers nothing %s was not given, on any route', async (who) => {
@@ -985,4 +994,330 @@ describe('a renamed link target keeps its old title from guests', () => {
       expectNothingForbidden(res, forbidden.filter(([key]) => !content.includes(key)), `${request.method} ${request.path}`);
     }
   }, 300_000);
+});
+
+// ── Public links (Milestone 1062) ─────────────────────────────────────────────────────────────────────────
+
+const LINK_PASSWORD = 'a password for this link';
+
+interface Visit {
+  linkId: string;
+  token: string;
+  cookie: string;
+}
+
+/** What each link may tell, by universe key. Everything else seeded is forbidden on it. */
+const NOTEBOOK_ITEMS = ['sharedNote', 'sharedSecond', 'childNote', 'childEvent', 'included', 'relShared', 'typedMixed', 'typedClean'];
+const reached = (items: string[], others: string[] = []): string[] => [...others, ...items, ...items.map((key) => `id:${key}`), ...others.filter((key) => key.endsWith('Nb')).map((key) => `id:${key}`)];
+/** By route ending: what the content of the notebook's items adds (the shared note's words, its aliases, the IDs its links point at, its files). */
+const NOTE_CONTENT: Readonly<Record<string, readonly string[]>> = {
+  '/document': ['canvasText', 'sharedBody', 'wikilinkLabel', 'unresolvedText', 'id:unshared', 'id:unsharedInParent'],
+  '/attachments': ['sharedAttachment'],
+  '/attachments/:attachmentId': ['sharedAttachment', 'sharedFileBytes'],
+};
+const LINKS: Readonly<Record<string, { allowed: string[]; content: Readonly<Record<string, readonly string[]>> }>> = {
+  notebook: { allowed: reached(NOTEBOOK_ITEMS, ['rootNb', 'childNb']), content: NOTE_CONTENT },
+  hidden: { allowed: reached(NOTEBOOK_ITEMS, ['rootNb', 'childNb']), content: { ...NOTE_CONTENT, '/attachments/:attachmentId': [] } },
+  unstripped: { allowed: reached(NOTEBOOK_ITEMS, ['rootNb', 'childNb']), content: NOTE_CONTENT },
+  password: { allowed: reached(NOTEBOOK_ITEMS, ['rootNb', 'childNb']), content: NOTE_CONTENT },
+  item: { allowed: reached(['single', 'sharedCanvas']), content: { '/document': ['canvasText', 'id:unshared'] } },
+  tasks: { allowed: reached(['choreTask', 'choreSubTask'], ['choresNb']), content: {} },
+  search: { allowed: reached(['queryHit', 'queryTask', 'querySubject'], ['searchName']), content: {} },
+  view: { allowed: reached(['viewNote', 'viewTask'], ['viewName']), content: {} },
+  viewList: { allowed: reached(['viewTask'], ['viewName']), content: {} },
+  smart: { allowed: reached(['smartHit'], ['smartSharedNb']), content: {} },
+};
+
+interface PublicWorld extends World {
+  links: PublicLinkService;
+  visits: Record<string, Visit>;
+  open(token: string, password?: string): Promise<ApiResult>;
+  visit(name: string, request: SweepRequest, extra?: Record<string, string>): Promise<ApiResult>;
+  get(name: string, path: string, extra?: Record<string, string>): Promise<ApiResult>;
+}
+
+/** The seeded library plus photos full of metadata, live handwriting recognition and one visit on each kind of link. */
+async function seedPublic(): Promise<PublicWorld> {
+  const w = await seed();
+  const db = w.sdb.db;
+  const now = (): number => w.h.clock.t;
+
+  const painted = paint();
+  const at = new Date(now()).toISOString();
+  const photos: Array<[string, Buffer, string]> = [
+    ['photo-jpeg', jpegWithMetadata(painted.jpeg, 'zq-photo-marker'), 'image/jpeg'],
+    ['photo-png', pngWithMetadata(painted.png, 'zq-photo-marker'), 'image/png'],
+    ['photo-webp', webpWithMetadata(painted.webp, 'zq-photo-marker'), 'image/webp'],
+    // Called a text file; its bytes say what it is.
+    ['photo-hidden', jpegWithMetadata(painted.jpeg, 'zq-photo-marker', 1), 'text/plain'],
+    ['photo-gif', Buffer.from('GIF89a zq-photo-marker-gif'), 'image/gif'],
+    ['photo-broken', Buffer.from('\xff\xd8\xff\xe1\xff\xffzq-photo-marker-broken', 'latin1'), 'image/jpeg'],
+  ];
+  const world = w.sweepWorld();
+  for (const [id, bytes, mediaType] of photos) {
+    const stored = await w.blobs.put(bytes);
+    db.prepare('INSERT OR IGNORE INTO blobs(sha256, size, created_at) VALUES(?, ?, ?)').run(stored.sha256, stored.size, at);
+    db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, ?, ?, ?, 'attachment', ?)")
+      .run(id, w.ids['sharedNote']!, stored.sha256, `${id}.bin`, mediaType, stored.size, at);
+    (world.attachments as Array<{ itemId: string; attachmentId: string }>).push({ itemId: w.ids['sharedNote']!, attachmentId: id });
+  }
+  w.universe.set('photo', 'zq-photo-marker');
+  w.sweepWorld = () => world;
+
+  // Recognition that still covers ink the documents hold: a guest is given it, a public visitor is not.
+  const noteDoc = createNoteDoc();
+  Y.applyUpdate(noteDoc, w.docs.hubEdit({ itemId: w.ids['sharedNote']!, docId: noteBodyDocId(w.ids['sharedNote']!) }, (doc) => Y.encodeStateAsUpdate(doc)).result);
+  for (const update of captureUpdates(noteDoc, () => writeRecord(noteDoc, 'ink1', { lines: [{ text: 'zq-liveInk-marker', strokeIds: ['s2'] }], engine: 'test', engineVersion: '1', language: 'en', strokeHash: currentStrokeHash(noteDoc, 'ink1'), recognizedAt: 1, source: 'device' }))) {
+    w.docs.applyUpdate(w.ids['sharedNote']!, update, null);
+  }
+  w.docs.hubEdit({ itemId: w.ids['sharedCanvas']!, docId: canvasDocId(w.ids['sharedCanvas']!) }, (doc) => {
+    doc.getMap('inktext:canvas').set('t1', { engine: 'e', version: '1', language: 'en', source: 'device', at: 1, lines: [{ text: 'zq-liveCanvasInk-marker', strokeIds: ['t1'] }] });
+  });
+  w.universe.set('liveInk', 'zq-liveInk-marker');
+  w.universe.set('liveCanvasInk', 'zq-liveCanvasInk-marker');
+
+  const links = createPublicLinkService(w.notes.ctx);
+  const open: PublicWorld['open'] = (token, password) => w.h.call('POST', '/public/open', { body: { token, ...(password === undefined ? {} : { password }) } });
+  const visits: Record<string, Visit> = {};
+  const make = async (name: string, input: CreatePublicLinkInput, password?: string): Promise<void> => {
+    const made = links.create({ ...input, ...(password === undefined ? {} : { password: await hashLinkPassword(password, CHEAP) }) }, OWNER);
+    const res = await open(made.token, password);
+    const cookie = /__Host-dude_visit_[^;]+/.exec([res.raw.headers['set-cookie'] ?? []].flat().join('\n'))?.[0];
+    expect(cookie, `${name}: ${res.status} ${res.raw.body}`).toBeDefined();
+    visits[name] = { linkId: made.link.id, token: made.token, cookie: cookie! };
+  };
+  const ids = w.ids;
+  const notebook = { target: { kind: 'notebook' as const, id: ids['rootNb']! }, includedItemIds: [ids['included']!] };
+  await make('notebook', notebook);
+  await make('hidden', { ...notebook, hideDownloads: true });
+  await make('unstripped', { ...notebook, stripMetadata: false });
+  await make('password', notebook, LINK_PASSWORD);
+  await make('item', { target: { kind: 'item', id: ids['single']! }, includedItemIds: [ids['sharedCanvas']!] });
+  await make('tasks', { target: { kind: 'task-list', source: 'notebook', id: ids['choresNb']! } });
+  await make('search', { target: { kind: 'saved-search', id: ids['search']! }, includedItemIds: [ids['querySubject']!] });
+  await make('view', { target: { kind: 'view', id: ids['view']! } });
+  await make('viewList', { target: { kind: 'task-list', source: 'view', id: ids['view']! } });
+  await make('smart', { target: { kind: 'saved-search', id: ids['smartShared']! } });
+
+  const visit: PublicWorld['visit'] = (name, request, extra = {}) => w.h.call(request.method, request.path, { headers: { cookie: visits[name]!.cookie, ...extra } });
+  return { ...w, links, visits, open, visit, get: (name, path, extra) => visit(name, { method: 'GET', path }, extra) };
+}
+
+/** Starts reading a file, holds back, makes the change, then reads on: how much arrived, and whether it ended whole. */
+function readSlowly(h: OidcHub, path: string, cookie: string, change: () => void): Promise<{ received: number; complete: boolean }> {
+  return new Promise((resolve, reject) => {
+    let received = 0;
+    const req = https.request({ host: '127.0.0.1', port: h.hub.port, path, ca: h.hub.tls.certPem, servername: 'localhost', headers: { cookie, host: `localhost:${h.hub.port}` } }, (res) => {
+      if (res.statusCode !== 200) return reject(new Error(`status ${res.statusCode}`));
+      res.once('data', () => {
+        res.pause();
+        setTimeout(() => {
+          change();
+          res.resume();
+        }, 100);
+      });
+      res.on('data', (chunk: Buffer) => { received += chunk.length; });
+      res.on('error', () => undefined);
+      res.on('close', () => resolve({ received, complete: res.complete }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function publicSweep(w: PublicWorld, name: string): Promise<Array<{ route: string; request: SweepRequest; res: ApiResult }>> {
+  const world = w.sweepWorld();
+  const answers: Array<{ route: string; request: SweepRequest; res: ApiResult }> = [];
+  for (const [route, requests] of Object.entries(PUBLIC_ROUTE_SWEEP)) {
+    for (const request of requests(w.visits[name]!.linkId, world)) {
+      let next: SweepRequest | undefined = request;
+      for (let page = 0; next !== undefined && page < 100; page += 1) {
+        const res: ApiResult = await w.visit(name, next);
+        answers.push({ route, request: next, res });
+        const cursor: unknown = res.json?.nextCursor;
+        next = typeof cursor === 'string' ? { ...request, path: `${request.path}${request.path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` } : undefined;
+      }
+    }
+  }
+  return answers;
+}
+
+const publicHeaders = (res: ApiResult): unknown => [res.raw.headers['x-robots-tag'], res.raw.headers['referrer-policy'], res.raw.headers['cache-control'], String(res.raw.headers['content-security-policy']).startsWith("default-src 'none'; frame-ancestors 'none'")];
+const PUBLIC_HEADERS = ['noindex, nofollow, noarchive', 'no-referrer', 'no-store', true];
+
+describe('public link leak sweep', () => {
+  let w: PublicWorld;
+  beforeAll(async () => { w = await seedPublic(); }, 60_000);
+  afterAll(async () => { await w.close(); });
+
+  it.each(Object.keys(LINKS))('answers a visitor of the %s link nothing the link does not publish, on any route', async (name) => {
+    const link = LINKS[name]!;
+    const forbidden = [...w.universe].filter(([key]) => !link.allowed.includes(key));
+    const answers = await publicSweep(w, name);
+    for (const { route, request, res } of answers) {
+      expect(res.status, `${route} ${request.path}`).toBeLessThan(500);
+      expect(publicHeaders(res), request.path).toEqual(PUBLIC_HEADERS);
+      const ending = Object.keys(link.content).filter((end) => route.endsWith(end)).sort((a, b) => b.length - a.length)[0];
+      const content = ending === undefined ? [] : link.content[ending]!;
+      // The unstripped link sends the stored file: its metadata is the point of that option.
+      const extra = name === 'unstripped' && route.endsWith('/attachments/:attachmentId') ? ['photo'] : [];
+      expectNothingForbidden(res, forbidden.filter(([key]) => !content.includes(key) && !extra.includes(key)), `${name}: ${request.path}`);
+    }
+    // Not vacuous: every route answered successfully. A file is served only where the link reaches one.
+    const succeeded = new Set(answers.filter((a) => a.res.status === 200).map((a) => a.route));
+    const expected = Object.keys(PUBLIC_ROUTE_SWEEP).filter((route) => !route.endsWith(':attachmentId') || LINKS[name]!.content['/attachments'] !== undefined);
+    expect([...succeeded].sort()).toEqual(expected.sort());
+  }, 300_000);
+
+  it('takes a visit for its own link only, and no other credential', async () => {
+    const world = w.sweepWorld();
+    const owner = await w.h.signIn();
+    const session = w.store.createSession(w.ann.id);
+    const other = w.visits['item']!;
+    const own = w.visits['notebook']!;
+    for (const [route, requests] of Object.entries(PUBLIC_ROUTE_SWEEP)) {
+      const request = requests(own.linkId, world)[0]!;
+      const statuses = async (headers: Record<string, string>): Promise<number> => (await w.h.call('GET', request.path, { headers })).status;
+      expect(await statuses({}), `anonymous ${route}`).toBe(401);
+      expect(await statuses({ cookie: owner.cookie }), `owner ${route}`).toBe(401);
+      expect(await statuses({ cookie: `__Host-dude_guest=${session.token}` }), `guest ${route}`).toBe(401);
+      expect(await statuses({ cookie: other.cookie }), `another link ${route}`).toBe(401);
+      // The other visit's value under this link's cookie name.
+      expect(await statuses({ cookie: `__Host-dude_visit_${own.linkId}=${other.cookie.split('=')[1]}` }), `renamed ${route}`).toBe(401);
+      expect(await statuses({ cookie: own.cookie, authorization: 'Bearer dob_x' }), `bearer ${route}`).toBe(401);
+    }
+    // And a visit opens nothing else.
+    for (const path of [`/guest/items/${w.ids['sharedNote']}`, '/guest/shares', '/savesphere/public-links', `/savesphere/items/${w.ids['sharedNote']}`]) {
+      expect((await w.get('notebook', path)).status, path).toBe(401);
+    }
+  });
+
+  it('lists each link’s items live, with private placeholders and no tags or properties', async () => {
+    const list = async (name: string): Promise<string[]> => titlesOf(await w.get(name, `/public/links/${w.visits[name]!.linkId}/items`));
+    expect(await list('notebook')).toEqual(['childEvent', 'childNote', 'included', 'relShared', 'sharedNote', 'sharedSecond', 'typedClean', 'typedMixed']);
+    expect(await list('item')).toEqual(['sharedCanvas', 'single']);
+    expect(await list('tasks')).toEqual(['choreSubTask', 'choreTask']);
+    expect(await list('search')).toEqual(['queryHit', 'querySubject', 'queryTask']);
+    expect(await list('view')).toEqual(['viewNote', 'viewTask']);
+    expect(await list('viewList')).toEqual(['viewTask']);
+    expect(await list('smart')).toEqual(['smartHit']);
+    const id = w.visits['notebook']!.linkId;
+    expect((await w.get('notebook', `/public/links/${id}/share`)).json).toEqual({
+      share: { kind: 'notebook', title: 'zq-rootNb-marker' },
+      notebooks: [{ id: w.ids['rootNb'], name: 'zq-rootNb-marker', parentId: null }, { id: w.ids['childNb'], name: 'zq-childNb-marker', parentId: w.ids['rootNb'] }],
+    });
+    const note = (await w.get('notebook', `/public/links/${id}/items/${w.ids['sharedNote']}`)).json.item;
+    expect(Object.keys(note).sort()).toEqual(['backlinks', 'createdAt', 'id', 'links', 'notebooks', 'title', 'type', 'updatedAt']);
+    expect(note.links).toEqual(expect.arrayContaining([{ kind: 'related', target: { private: true } }, { kind: 'wikilink', target: { private: true } }]));
+    // A query share follows the library.
+    w.notes.items.create({ type: 'note', title: 'zq-laterMatch-marker', tags: ['zq-tagQuery-marker', 'zq-searchFilterValue-marker'] }, OWNER);
+    expect(await list('search')).toContain('laterMatch');
+  });
+
+  it('answers the same 404 for unticked, never-shareable, trashed, vault and unknown items', async () => {
+    const id = w.visits['notebook']!.linkId;
+    const bodies = new Set<string>();
+    for (const item of [...['unshared', 'journal', 'flashcard', 'trashed', 'inTrashedNb', 'single', 'choreTask', 'vaultNote'].map((key) => w.ids[key]!), MISSING_ITEM]) {
+      for (const tail of ['', '/document', '/attachments', '/attachments/att-1']) {
+        const res = await w.get('notebook', `/public/links/${id}/items/${item}${tail}`);
+        expect(res.status, `${item}${tail}`).toBe(404);
+        bodies.add(res.raw.body);
+      }
+    }
+    expect(bodies.size).toBe(1);
+  });
+
+  it('gives the note without any recognition, which a guest is still given, and changes nothing of the owner’s', async () => {
+    const state = async (key: string): Promise<string> => decoded((await w.get('notebook', `/public/links/${w.visits['notebook']!.linkId}/items/${w.ids[key]}/document`)).json.stateBase64);
+    const note = await state('sharedNote');
+    expect(note).toContain('zq-sharedBody-marker');
+    expect(note).not.toContain('zq-liveInk-marker');
+    const canvas = decoded((await w.get('item', `/public/links/${w.visits['item']!.linkId}/items/${w.ids['sharedCanvas']}/document`)).json.stateBase64);
+    expect(canvas).toContain('zq-canvasText-marker');
+    expect(canvas).not.toContain('zq-liveCanvasInk-marker');
+    expect(decoded((await get(w, w.ann, `/guest/items/${w.ids['sharedNote']}/document`)).json.stateBase64)).toContain('zq-liveInk-marker');
+    expect(await state('sharedNote')).toBe(note);
+  });
+
+  it('serves images without their metadata, under their real type, whole and in ranges', async () => {
+    const path = (name: string, file: string): string => `/public/links/${w.visits[name]!.linkId}/items/${w.ids['sharedNote']}/attachments/${file}`;
+    for (const [file, type] of [['photo-jpeg', 'image/jpeg'], ['photo-png', 'image/png'], ['photo-webp', 'image/webp']] as const) {
+      for (const disposition of ['inline', 'attachment']) {
+        const res = await w.get('notebook', `${path('notebook', file)}?disposition=${disposition}`);
+        expect(res.status, file).toBe(200);
+        expect(res.raw.bytes!.toString('latin1')).not.toContain('zq-photo');
+        expect(Number(res.raw.headers['content-length'])).toBe(res.raw.bytes!.length);
+        expect(res.raw.headers['content-type']).toBe(type);
+        expect(res.raw.headers['content-security-policy']).toContain('sandbox');
+        expect(res.raw.headers['etag']).toBeUndefined();
+      }
+      const whole = (await w.get('notebook', `${path('notebook', file)}?disposition=inline`)).raw.bytes!;
+      const size = whole.length;
+      for (const [range, start, end] of [['bytes=0-9', 0, 9], ['bytes=12-70', 12, 70], ['bytes=-20', size - 20, size - 1], [`bytes=${size - 30}-`, size - 30, size - 1]] as const) {
+        const part = await w.get('notebook', `${path('notebook', file)}?disposition=inline`, { range });
+        expect(part.status, range).toBe(206);
+        expect(part.raw.headers['content-range']).toBe(`bytes ${start}-${end}/${size}`);
+        expect(part.raw.bytes!.equals(whole.subarray(start, end + 1))).toBe(true);
+      }
+      // Past the end of what is served, though inside the stored file.
+      expect((await w.get('notebook', `${path('notebook', file)}?disposition=inline`, { range: `bytes=${size}-` })).status).toBe(416);
+    }
+    // A photo called a text file is cleaned all the same.
+    const hidden = await w.get('notebook', path('notebook', 'photo-hidden'));
+    expect([hidden.status, hidden.raw.bytes!.toString('latin1').includes('zq-photo')]).toEqual([200, false]);
+    for (const file of ['photo-gif', 'photo-broken']) {
+      const res = await w.get('notebook', path('notebook', file));
+      expect([res.status, res.raw.body.includes('zq-photo')], file).toEqual([403, false]);
+    }
+    expect((await w.get('unstripped', path('unstripped', 'photo-jpeg'))).raw.bytes!.toString('latin1')).toContain('zq-photo-marker-exif');
+    expect((await w.get('unstripped', path('unstripped', 'photo-gif'))).status).toBe(200);
+
+    const listed = async (name: string): Promise<Record<string, any>> =>
+      Object.fromEntries((await w.get(name, `/public/links/${w.visits[name]!.linkId}/items/${w.ids['sharedNote']}/attachments`)).json.attachments.map((a: { id: string }) => [a.id, a]));
+    const stripped = await listed('notebook');
+    expect(stripped['photo-jpeg']).toMatchObject({ available: true, sha256: expect.any(String) });
+    expect(stripped['photo-jpeg']).not.toHaveProperty('size');
+    expect(stripped['photo-gif']).toMatchObject({ available: false });
+    expect(stripped['photo-gif']).not.toHaveProperty('sha256');
+    expect((await listed('unstripped'))['photo-gif']).toMatchObject({ available: true, size: expect.any(Number), sha256: expect.any(String) });
+  });
+
+  it('keeps downloads to viewing when the link hides them', async () => {
+    const path = (file: string, query = ''): string => `/public/links/${w.visits['hidden']!.linkId}/items/${w.ids['sharedNote']}/attachments/${file}${query}`;
+    const view = await w.get('hidden', path('photo-png'));
+    expect([view.status, String(view.raw.headers['content-disposition']).startsWith('inline')]).toEqual([200, true]);
+    expect((await w.get('hidden', path('photo-png', '?disposition=attachment'))).status).toBe(404);
+    expect((await w.get('hidden', path('att-1'))).status).toBe(404);
+    expect((await w.get('notebook', `/public/links/${w.visits['notebook']!.linkId}/items/${w.ids['sharedNote']}/attachments/att-1`)).status).toBe(200);
+  });
+
+  it('cuts a file that is still being sent when the link stops allowing it', async () => {
+    const big = Buffer.alloc(24 * 1024 * 1024, 7);
+    const stored = await w.blobs.put(big);
+    const db = w.sdb.db;
+    db.prepare('INSERT INTO blobs(sha256, size, created_at) VALUES(?, ?, ?)').run(stored.sha256, stored.size, new Date(w.h.clock.t).toISOString());
+    db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES('big', ?, ?, 'big.bin', 'application/zip', ?, 'attachment', ?)")
+      .run(w.ids['sharedSecond']!, stored.sha256, stored.size, new Date(w.h.clock.t).toISOString());
+    const changes: Array<[string, (linkId: string) => void]> = [
+      ['revoke', (linkId) => void w.links.revoke(linkId, OWNER)],
+      ['hide downloads', (linkId) => void w.links.update(linkId, { basedOnRevision: w.links.get(linkId)!.revision, hideDownloads: true }, OWNER)],
+    ];
+    for (const [label, change] of changes) {
+      const made = w.links.create({ target: { kind: 'item', id: w.ids['sharedSecond']! } }, OWNER);
+      const cookie = /__Host-dude_visit_[^;]+/.exec([(await w.open(made.token)).raw.headers['set-cookie'] ?? []].flat().join('\n'))![0];
+      const { received, complete } = await readSlowly(w.h, `/api/v1/public/links/${made.link.id}/items/${w.ids['sharedSecond']}/attachments/big`, cookie, () => change(made.link.id));
+      expect([received < big.length, complete], label).toEqual([true, false]);
+    }
+  }, 60_000);
+
+  it('ends with sharing paused, the link revoked or the target trashed', async () => {
+    const path = (name: string): string => `/public/links/${w.visits[name]!.linkId}/items`;
+    w.notes.collections.trash(w.ids['choresNb']!, OWNER);
+    expect((await w.get('tasks', path('tasks'))).status).toBe(404);
+    w.links.revoke(w.visits['view']!.linkId, OWNER);
+    expect((await w.get('view', path('view'))).status).toBe(401);
+    writeSharingSettings(w.sdb.db, { enabled: true, paused: true, aiGuestDefault: 'read' }, w.h.clock.t);
+    const paused = await w.get('notebook', path('notebook'));
+    expect([paused.status, publicHeaders(paused)]).toEqual([403, PUBLIC_HEADERS]);
+  });
 });

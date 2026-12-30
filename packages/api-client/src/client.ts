@@ -105,11 +105,11 @@ import type {
 import {
   SaveSphereSharingState, SaveSphereSharingPauseResponse, SaveSphereSharesResponse, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePresetsResponse, SaveSphereSharePreset, SaveSphereGuestsResponse, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, saveSphereSharePath, saveSphereShareRevokePath, saveSphereShareMembersPath, saveSphereShareMemberPath, saveSphereShareItemsPath, saveSphereShareItemPath, saveSphereSharePresetPath, saveSphereGuestInviteRevokePath, saveSphereGuestRevokePath, saveSphereGuestSessionsPath, saveSphereGuestSessionsRevokePath, saveSphereGuestSessionPath,
   SaveSpherePublicLink, SaveSpherePublicLinksResponse, SaveSpherePublicLinkCreateResponse, SaveSpherePublicLinkAccessResponse, HUB_SAVESPHERE_PUBLIC_LINKS_PATH, saveSpherePublicLinkPath, saveSpherePublicLinkRevokePath,
-  saveSpherePublicLinkAccessPath, PublicLinkOpenResponse, PublicLinkVisit, HUB_PUBLIC_PATHS, publicLinkVisitPath,
+  saveSpherePublicLinkAccessPath, PublicLinkOpenResponse, PublicLinkVisit, HUB_PUBLIC_PATHS, publicLinkVisitPath, PublicLinkShareResponse, PublicLinkItemsResponse, PublicLinkItemResponse, PublicLinkAttachmentsResponse, publicLinkSharePath, publicLinkItemsPath, publicLinkItemPath, publicLinkDocumentPath, publicLinkAttachmentsPath, publicLinkAttachmentPath, HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH,
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSpherePublicLinkListQuery, SaveSpherePublicLinkCreateRequest, SaveSpherePublicLinkUpdateRequest,
-  SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest,
+  SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereGuestItemsQuery, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
 import { HubApiError, HubProtocolError } from './errors.js';
@@ -292,6 +292,8 @@ export interface HubClient {
    * The OWNER's public links (Milestone 1061, PD-277). Only `saveSphereCreatePublicLink` needs step-up (as for an invite); its `path` and `url` carry the token in the fragment and are answered only there.
    * Revoking takes effect on a visitor's next request.
    */
+  /** The linked items one step away from a proposed link target, for the owner to tick. */
+  saveSpherePublicLinkCandidates(auth: Bearer, body: SaveSphereShareCandidatesRequest): Promise<SaveSphereShareCandidatesResponse>;
   saveSphereListPublicLinks(auth: Bearer, query?: SaveSpherePublicLinkListQuery): Promise<SaveSpherePublicLinksResponse>;
   saveSphereGetPublicLink(auth: Bearer, linkId: string): Promise<SaveSpherePublicLink>;
   saveSphereCreatePublicLink(auth: Bearer, body: SaveSpherePublicLinkCreateRequest): Promise<SaveSpherePublicLinkCreateResponse>;
@@ -301,6 +303,13 @@ export interface HubClient {
   /** A visitor's calls (no credential): the token from the link's fragment, in the body; the visit is a cookie the browser holds. */
   publicLinkOpen(token: string, password?: string): Promise<PublicLinkOpenResponse>;
   publicLinkVisit(linkId: string): Promise<PublicLinkVisit>;
+  /** What the visit cookie reads of that link (Milestone 1062). Anything the link does not reach is 404. */
+  publicLinkShare(linkId: string): Promise<PublicLinkShareResponse>;
+  publicLinkItems(linkId: string, query?: SaveSphereGuestItemsQuery): Promise<PublicLinkItemsResponse>;
+  publicLinkItem(linkId: string, itemId: string): Promise<PublicLinkItemResponse>;
+  publicLinkDocument(linkId: string, itemId: string, docId?: string): Promise<SaveSphereGuestDocumentResponse>;
+  publicLinkAttachments(linkId: string, itemId: string): Promise<PublicLinkAttachmentsResponse>;
+  publicLinkAttachment(linkId: string, itemId: string, attachmentId: string, options?: { range?: { start: number; end?: number }; disposition?: SaveSphereBlobDisposition }): Promise<SaveSphereBlobPiece>;
   saveSphereUpdateSharingSettings(auth: Bearer, body: SaveSphereSharingSettingsUpdate): Promise<SaveSphereSharingState>;
   saveSphereSetSharingPaused(auth: Bearer, paused: boolean): Promise<SaveSphereSharingPauseResponse>;
   saveSphereListShares(auth: Bearer, query?: SaveSphereShareListQuery): Promise<SaveSphereSharesResponse>;
@@ -1177,6 +1186,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereSharingState: (auth) => call(SaveSphereSharingState, { method: 'GET', path: HUB_SAVESPHERE_SHARING_PATH }, auth),
     saveSphereUpdateSharingSettings: (auth, body) => call(SaveSphereSharingState, { method: 'PATCH', path: HUB_SAVESPHERE_SHARING_PATH, body }, auth),
     saveSphereSetSharingPaused: (auth, paused) => call(SaveSphereSharingPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARING_PAUSE_PATH, body: { paused } }, auth),
+    saveSpherePublicLinkCandidates: (auth, body) => call(SaveSphereShareCandidatesResponse, { method: 'POST', path: HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH, body }, auth),
     saveSphereListPublicLinks: (auth, query) => call(SaveSpherePublicLinksResponse, { method: 'GET', path: `${HUB_SAVESPHERE_PUBLIC_LINKS_PATH}${queryOf({ includeRevoked: query?.includeRevoked })}` }, auth),
     saveSphereGetPublicLink: (auth, linkId) => call(SaveSpherePublicLink, { method: 'GET', path: saveSpherePublicLinkPath(linkId) }, auth),
     saveSphereCreatePublicLink: (auth, body) => call(SaveSpherePublicLinkCreateResponse, { method: 'POST', path: HUB_SAVESPHERE_PUBLIC_LINKS_PATH, body }, auth),
@@ -1185,6 +1195,12 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSpherePublicLinkAccess: (auth, linkId) => call(SaveSpherePublicLinkAccessResponse, { method: 'GET', path: saveSpherePublicLinkAccessPath(linkId) }, auth),
     publicLinkOpen: (token, password) => call(PublicLinkOpenResponse, { method: 'POST', path: HUB_PUBLIC_PATHS.open, body: { token, ...(password === undefined ? {} : { password }) } }),
     publicLinkVisit: (linkId) => call(PublicLinkVisit, { method: 'GET', path: publicLinkVisitPath(linkId) }),
+    publicLinkShare: (linkId) => call(PublicLinkShareResponse, { method: 'GET', path: publicLinkSharePath(linkId) }),
+    publicLinkItems: (linkId, query) => call(PublicLinkItemsResponse, { method: 'GET', path: `${publicLinkItemsPath(linkId)}${queryOf({ notebookId: query?.notebookId, cursor: query?.cursor, limit: query?.limit })}` }),
+    publicLinkItem: (linkId, itemId) => call(PublicLinkItemResponse, { method: 'GET', path: publicLinkItemPath(linkId, itemId) }),
+    publicLinkDocument: (linkId, itemId, docId) => call(SaveSphereGuestDocumentResponse, { method: 'GET', path: `${publicLinkDocumentPath(linkId, itemId)}${queryOf({ docId })}` }),
+    publicLinkAttachments: (linkId, itemId) => call(PublicLinkAttachmentsResponse, { method: 'GET', path: publicLinkAttachmentsPath(linkId, itemId) }),
+    publicLinkAttachment: (linkId, itemId, attachmentId, options) => getBlob((id) => publicLinkAttachmentPath(linkId, itemId, id), undefined, attachmentId, options),
     saveSphereListShares: (auth, query) => call(SaveSphereSharesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SHARES_PATH}${queryOf({ targetKind: query?.targetKind, targetId: query?.targetId, guestId: query?.guestId, includeRevoked: query?.includeRevoked })}` }, auth),
     saveSphereGetShare: (auth, shareId) => call(SaveSphereShare, { method: 'GET', path: saveSphereSharePath(shareId) }, auth),
     saveSphereCreateShare: (auth, body) => call(SaveSphereShare, { method: 'POST', path: HUB_SAVESPHERE_SHARES_PATH, body }, auth),

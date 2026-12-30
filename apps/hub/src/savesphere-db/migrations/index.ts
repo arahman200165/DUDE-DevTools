@@ -41,6 +41,7 @@ import { saveSphereMigration0039 } from './0039-sharing.js';
 import { saveSphereMigration0040 } from './0040-linked-titles.js';
 import { saveSphereMigration0041 } from './0041-former-titles.js';
 import { saveSphereMigration0042 } from './0042-public-links.js';
+import { saveSphereMigration0043 } from './0043-public-link-items.js';
 
 /** The `savesphere.db` sequence. Append only; never edit a shipped migration. Independent of `HUB_MIGRATIONS`. */
 export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
@@ -86,4 +87,5 @@ export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
   saveSphereMigration0040,
   saveSphereMigration0041,
   saveSphereMigration0042,
+  saveSphereMigration0043,
 ];

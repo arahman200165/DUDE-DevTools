@@ -95,7 +95,8 @@ export function targetOf(row: Pick<ShareRow, 'target_kind' | 'item_id' | 'collec
 const invalid = (message: string): SaveSphereError => new SaveSphereError('invalid', message);
 const present = (db: Db, sql: string, id: string): boolean => db.prepare(sql).get(id) !== undefined;
 
-function requireItem(db: Db, itemId: string): void {
+/** An item that may be shared or published now, else 404 or 400: a share's and a link's included items. */
+export function requireShareableItem(db: Db, itemId: string): void {
   const row = db.prepare('SELECT type, trashed_at FROM items WHERE id = ?').get(itemId) as { type: string; trashed_at: string | null } | undefined;
   if (row === undefined || row.trashed_at !== null) throw new SaveSphereError('not-found', 'That item does not exist.');
   if (!isShareableItemType(row.type)) throw invalid('That kind of item cannot be shared.');
@@ -109,7 +110,7 @@ function requireNotebook(db: Db, collectionId: string): void {
 /** A target that may be shared or published now, else 404 or 400 (PD-271): used by shares and public links. */
 export function checkShareTarget(db: Db, target: ShareTarget): void {
   switch (target.kind) {
-    case 'item': requireItem(db, target.id); return;
+    case 'item': requireShareableItem(db, target.id); return;
     case 'notebook': requireNotebook(db, target.id); return;
     case 'saved-search':
       if (!present(db, 'SELECT 1 FROM saved_searches WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That saved search does not exist.');
@@ -147,8 +148,6 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     includedItemIds: includedOf(row.id), memberGuestIds: membersOf(row.id), revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at, revokedAt: row.revoked_at,
   });
 
-  const requireShareableItem = (itemId: string): void => requireItem(db, itemId);
-
   function capabilitiesOf(values: readonly ShareCapability[]): string {
     const set = validateShareCapabilities(values);
     if (set === null) throw invalid('The capabilities are not valid.');
@@ -179,7 +178,7 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     const insert = db.prepare('INSERT INTO share_included_items(share_id, item_id, added_at) VALUES(?, ?, ?) ON CONFLICT DO NOTHING');
     let added = 0;
     for (const itemId of distinct(itemIds)) {
-      requireShareableItem(itemId);
+      requireShareableItem(db, itemId);
       added += Number(insert.run(shareId, itemId, iso(at)).changes);
     }
     const n = Number((db.prepare('SELECT COUNT(*) AS n FROM share_included_items WHERE share_id = ?').get(shareId) as { n: number | bigint }).n);

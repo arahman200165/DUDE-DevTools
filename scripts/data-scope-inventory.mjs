@@ -263,6 +263,7 @@ const hubTables = {
   guests: ['local-only', 'the people the owner invited to shares (invited address, display name, the Google subject bound at redemption, times; no credential); kept in backups, never synced (32-SS6, PD-269, PD-282)', 'sensitive'],
   guest_invites: ['local-only', 'one-time invite links (SHA-256 of the token only, the invited address, the share, expiry and use); removed from backups and on restore', 'sensitive'],
   guest_sessions: ['local-only', 'guest cookie sessions (SHA-256 of the token and CSRF value, rolling expiry, IP and user agent); removed from backups and on restore', 'sensitive'],
+  public_link_included_items: ['local-only', 'the linked items the owner ticked for a public link (link and item ids); kept in backups, never synced or exported (32-SS6, PD-273)', 'sensitive'],
   public_links: ['local-only', 'public links the owner made (the target, the SHA-256 of the token, an Argon2id password hash, expiry, view limit and count, options); no token or password is stored; kept in backups, never synced or exported (32-SS6, PD-277, PD-282)', 'sensitive'],
   public_link_days: ['local-only', 'visits and wrong passwords per public link per day (counts only, nothing about a visitor); kept in backups (32-SS6, PD-281)'],
   public_visits: ['local-only', 'live public-link visit cookies (SHA-256 of the token, a hash of the address group, expiry); removed from backups and on restore (32-SS6, PD-282)', 'sensitive'],

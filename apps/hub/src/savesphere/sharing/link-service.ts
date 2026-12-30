@@ -5,7 +5,7 @@ import { hashPassword } from '../../auth/password.js';
 import type { PasswordParams, StoredPassword } from '../../auth/password.js';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
-import { checkShareTarget, shareTargetColumn, targetOf } from './share-service.js';
+import { checkShareTarget, requireShareableItem, shareTargetColumn, targetOf } from './share-service.js';
 import type { ShareRow } from './share-service.js';
 
 /**
@@ -42,6 +42,7 @@ export const PUBLIC_LINK_COLUMNS = 'id, target_kind, item_id, collection_id, sav
 export interface PublicLinkRecord {
   id: string;
   target: ShareTarget;
+  includedItemIds: string[];
   hasPassword: boolean;
   expiresAt: string | null;
   viewLimit: number | null;
@@ -70,6 +71,8 @@ export async function hashLinkPassword(password: string, params?: PasswordParams
 
 export interface CreatePublicLinkInput {
   target: ShareTarget;
+  /** Linked items the owner ticked (PD-273). */
+  includedItemIds?: readonly string[] | undefined;
   password?: StoredPassword | undefined;
   /** Omitted: 30 days. Null: never. */
   expiresInDays?: number | null | undefined;
@@ -82,6 +85,8 @@ export interface UpdatePublicLinkInput {
   basedOnRevision: number;
   /** Null removes it. */
   password?: StoredPassword | null | undefined;
+  /** Replaces the whole list. */
+  includedItemIds?: readonly string[] | undefined;
   expiresInDays?: number | null | undefined;
   viewLimit?: number | null | undefined;
   stripMetadata?: boolean | undefined;
@@ -110,8 +115,25 @@ export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkServi
     if (row === undefined) throw new SaveSphereError('not-found', 'That link does not exist.');
     return row;
   };
+  const includedOf = (id: string): string[] => (db.prepare('SELECT item_id FROM public_link_included_items WHERE link_id = ? ORDER BY added_at, item_id').all(id) as unknown as Array<{ item_id: string }>).map((r) => r.item_id);
+
+  /** Makes the included list the one given. Items already on it are kept unchecked (one may be in the trash). */
+  function setIncluded(linkId: string, itemIds: readonly string[], at: number): void {
+    const wanted = new Set(itemIds);
+    if (wanted.size > SHARING_LIMITS.includedItemsPerShare) throw new SaveSphereError('limit-exceeded', `A link includes at most ${SHARING_LIMITS.includedItemsPerShare} items.`);
+    const have = new Set(includedOf(linkId));
+    const remove = db.prepare('DELETE FROM public_link_included_items WHERE link_id = ? AND item_id = ?');
+    for (const itemId of have) if (!wanted.has(itemId)) remove.run(linkId, itemId);
+    const insert = db.prepare('INSERT INTO public_link_included_items(link_id, item_id, added_at) VALUES(?, ?, ?)');
+    for (const itemId of wanted) {
+      if (have.has(itemId)) continue;
+      requireShareableItem(db, itemId);
+      insert.run(linkId, itemId, iso(at));
+    }
+  }
+
   const recordOf = (row: PublicLinkRow): PublicLinkRecord => ({
-    id: row.id, target: targetOf(row), hasPassword: row.password_hash !== null, expiresAt: row.expires_at, viewLimit: row.view_limit, viewCount: row.view_count, lastViewedAt: row.last_viewed_at,
+    id: row.id, target: targetOf(row), includedItemIds: includedOf(row.id), hasPassword: row.password_hash !== null, expiresAt: row.expires_at, viewLimit: row.view_limit, viewCount: row.view_count, lastViewedAt: row.last_viewed_at,
     stripMetadata: row.strip_metadata === 1, hideDownloads: row.hide_downloads === 1, state: publicLinkState(publicLinkLifetime(row), ctx.now()), revision: row.revision,
     createdAt: row.created_at, updatedAt: row.updated_at, revokedAt: row.revoked_at,
   });
@@ -139,7 +161,7 @@ export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkServi
     auditEvent(ctx, {
       event, actor, at, dedupeKey: `${event}:${row.id}:${row.revision}`,
       // No key may read as a credential (the audit sanitizer refuses "password" and "token").
-      detail: { linkId: row.id, targetKind: row.target_kind, revision: row.revision, protected: row.password_hash !== null, neverExpires: row.expires_at === null, visitsEnded },
+      detail: { linkId: row.id, targetKind: row.target_kind, revision: row.revision, protected: row.password_hash !== null, neverExpires: row.expires_at === null, includedItems: includedOf(row.id).length, visitsEnded },
     });
   }
 
@@ -170,6 +192,7 @@ export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkServi
           id, hashLinkSecret(token), target.kind, target.id, input.password?.paramsJson ?? null, input.password?.salt ?? null, input.password?.hash ?? null, expiryOf(input.expiresInDays, at),
           viewLimitOf(input.viewLimit), input.stripMetadata === false ? 0 : 1, input.hideDownloads === true ? 1 : 0, iso(at), iso(at),
         );
+        setIncluded(id, input.includedItemIds ?? [], at);
         const row = requireRow(id);
         audited(row, 'public-link.created', actor, at, 0);
         return recordOf(row);
@@ -190,6 +213,7 @@ export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkServi
           // Whoever got in under the old rule gets in again under the new one.
           visitsEnded = dropVisits(id);
         }
+        if (input.includedItemIds !== undefined) setIncluded(id, input.includedItemIds, at);
         if (input.expiresInDays !== undefined) set('expires_at = ?', expiryOf(input.expiresInDays, at));
         if (input.viewLimit !== undefined) set('view_limit = ?', viewLimitOf(input.viewLimit));
         if (input.stripMetadata !== undefined) set('strip_metadata = ?', input.stripMetadata ? 1 : 0);

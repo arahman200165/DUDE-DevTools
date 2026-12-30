@@ -186,6 +186,7 @@ const TABLE: Record<Posture, string[]> = {
     DELETE /shares/:shareId/members/:guestId
     POST /shares/:shareId/items
     DELETE /shares/:shareId/items/:itemId
+    POST /public-links/candidates
     GET /public-links
     POST /public-links
     GET /public-links/:linkId

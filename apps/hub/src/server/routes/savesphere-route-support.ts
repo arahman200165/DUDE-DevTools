@@ -142,6 +142,10 @@ export interface BlobStreamInput extends Pick<BlobServeInput, 'reply' | 'princip
   serving?: SaveSphereBlobServing | undefined;
   /** A caller that may have to stop the bytes part way (a guest's access can end while they are sent). */
   guard?: ((stream: Readable) => Readable) | undefined;
+  /** Bytes to serve in place of the stored ones, made from them (a public link's image without its metadata): their length, and a reader of them. */
+  source?: { size: number; open(range?: { start: number; end: number }): Promise<Readable> } | undefined;
+  /** No ETag: the validator is the hash of the stored file, which a public visitor is not given this way. */
+  noValidator?: boolean | undefined;
 }
 
 /**
@@ -150,19 +154,20 @@ export interface BlobStreamInput extends Pick<BlobServeInput, 'reply' | 'princip
  */
 export function createBlobStreamer(): (input: BlobStreamInput) => Promise<FastifyReply> {
   const openStreams = new Map<string, number>();
-  return async ({ reply, db, blobs, principal, sha, name, mediaType, disposition, headers, cacheControl, serving: chosen, guard }) => {
+  return async ({ reply, db, blobs, principal, sha, name, mediaType, disposition, headers, cacheControl, serving: chosen, guard, source, noValidator }) => {
     const blob = getBlobRow(db, sha);
     if (blob === undefined) return saveSphereFail(reply, 404, 'not-found', 'No attached file has that hash.', 'not-found');
     if (blob.state !== 'ok') return saveSphereFail(reply, 409, 'conflict', 'That file is not available right now.', 'blob-unavailable');
 
     const etag = `"${sha}"`;
-    void reply.header('ETag', etag).header('Cache-Control', cacheControl);
-    const given = headers['if-none-match'];
+    if (noValidator !== true) void reply.header('ETag', etag);
+    void reply.header('Cache-Control', cacheControl);
+    const given = noValidator === true ? undefined : headers['if-none-match'];
     const tags = (Array.isArray(given) ? given.join(',') : given ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''));
     // A 304 has no body and no schema; the validators match is exact because the hash IS the content, so a match can never be stale.
     if (tags.includes(etag) || tags.includes('*')) return reply.code(304).send();
 
-    const size = blob.size;
+    const size = source?.size ?? blob.size;
     const header = headers.range;
     const range = parseStandbyRange(Array.isArray(header) ? header.join(',') : header, size);
     if (range === 'unsatisfiable') {
@@ -178,7 +183,8 @@ export function createBlobStreamer(): (input: BlobStreamInput) => Promise<Fastif
     // Open the bytes BEFORE any status line: a blob the catalogue knows but the disk lost must be an honest 409, not a truncated 200.
     let stream;
     try {
-      stream = size === 0 ? undefined : await blobs.open(sha, range === null ? undefined : { start, end });
+      const wanted = range === null ? undefined : { start, end };
+      stream = size === 0 ? undefined : source !== undefined ? await source.open(wanted) : await blobs.open(sha, wanted);
     } catch {
       return saveSphereFail(reply, 409, 'conflict', 'That file is not available right now.', 'blob-unavailable');
     }

@@ -26,7 +26,11 @@ const WALK_BUDGET = 5_000;
 
 export type GuestItemRelations = { properties: SaveSphereGuestProperty[]; links: SaveSphereGuestLink[]; backlinks: SaveSphereGuestBacklink[] };
 
-export function createGuestItemRelations(options: { db: Db; now?: () => number; engine?: () => ReachEngine | undefined }): (access: GuestAccess, itemId: string) => GuestItemRelations {
+export function createGuestItemRelations(options: { db: Db; now?: () => number; engine?: () => ReachEngine | undefined }): {
+  (access: GuestAccess, itemId: string): GuestItemRelations;
+  /** The links and backlinks alone, for a public link, which is told no property (Milestone 1062). */
+  links(access: GuestAccess, itemId: string): Pick<GuestItemRelations, 'links' | 'backlinks'>;
+} {
   const { db } = options;
   const now = options.now ?? Date.now;
 
@@ -143,5 +147,6 @@ export function createGuestItemRelations(options: { db: Db; now?: () => number; 
     return out;
   }
 
-  return (access, itemId) => ({ properties: propertiesOf(access, itemId), links: linksOf(access, itemId), backlinks: backlinksOf(access, itemId) });
+  const links = (access: GuestAccess, itemId: string) => ({ links: linksOf(access, itemId), backlinks: backlinksOf(access, itemId) });
+  return Object.assign((access: GuestAccess, itemId: string) => ({ properties: propertiesOf(access, itemId), ...links(access, itemId) }), { links });
 }

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
-  HUB_PUBLIC_LINK_PAGE, HUB_SAVESPHERE_PUBLIC_LINKS_PATH, SaveSphereErrorEnvelope, SaveSpherePublicLink, SaveSpherePublicLinkAccessResponse, SaveSpherePublicLinkCreateRequest,
+  HUB_PUBLIC_LINK_PAGE, HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH, HUB_SAVESPHERE_PUBLIC_LINKS_PATH, SaveSphereErrorEnvelope, SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse, SaveSpherePublicLink, SaveSpherePublicLinkAccessResponse, SaveSpherePublicLinkCreateRequest,
   SaveSpherePublicLinkCreateResponse, SaveSpherePublicLinkListQuery, SaveSpherePublicLinkParams, SaveSpherePublicLinksResponse, SaveSpherePublicLinkUpdateRequest,
 } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
@@ -13,6 +13,7 @@ import type { NotesServices } from '../../savesphere/index.js';
 import { createPublicLinkService, hashLinkPassword } from '../../savesphere/sharing/link-service.js';
 import type { PublicLinkService } from '../../savesphere/sharing/link-service.js';
 import { clearPublicPasswordAttempts } from '../../savesphere/sharing/link-visits.js';
+import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
 import { SAVESPHERE_UNAVAILABLE_MESSAGE, failureOf, saveSphereFail } from './savesphere-route-support.js';
 
 type Preparer = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
@@ -58,6 +59,16 @@ export function registerSaveSphereLinkRoutes(app: FastifyInstance, options: Save
 
   typed.get(HUB_SAVESPHERE_PUBLIC_LINKS_PATH, { preHandler, schema: { querystring: SaveSpherePublicLinkListQuery, response: { 200: SaveSpherePublicLinksResponse, ...ERRORS } } },
     async (request, reply) => run(reply, (links) => reply.code(200).send({ links: links.list({ includeRevoked: request.query.includeRevoked === 'true' }) })));
+
+  // The linked items one step away, for the owner to tick (PD-273): the same service the share dialog asks.
+  typed.post(HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH, { preHandler, schema: { body: SaveSphereShareCandidatesRequest, response: { 200: SaveSphereShareCandidatesResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, () => {
+      const notes = options.notes()!;
+      const { target, includedItemIds } = request.body;
+      const list = createShareCandidates({ db: notes.ctx.db, engine: () => notes.structure }).list({ target, ...(includedItemIds === undefined ? {} : { includedItemIds }) });
+      if (list === null) throw new SaveSphereError('not-found', 'That cannot be shared.');
+      return reply.code(200).send(list);
+    }));
 
   typed.get(`${HUB_SAVESPHERE_PUBLIC_LINKS_PATH}/:linkId`, { preHandler, schema: { params: SaveSpherePublicLinkParams, response: { 200: SaveSpherePublicLink, ...ERRORS } } },
     async (request, reply) => run(reply, (links) => {

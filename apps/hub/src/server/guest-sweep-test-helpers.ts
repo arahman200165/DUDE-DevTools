@@ -103,3 +103,25 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   'GET /api/v1/guest/items/:itemId/history': { requests: (w) => w.itemIds.flatMap((id) => [get(`/guest/items/${id}/history`), get(`/guest/items/${id}/history?limit=1`)]) },
   'GET /api/v1/guest/items/:itemId/history/:versionId': { requests: (w) => w.versions.map((v) => get(`/guest/items/${v.itemId}/history/${v.versionId}`)) },
 };
+
+/** Every content route of one public link's visit, the refused requests included (Milestone 1062). `:linkId` is the link asked, whosever visit is presented. */
+export const PUBLIC_ROUTE_SWEEP: Readonly<Record<string, (linkId: string, world: SweepWorld) => SweepRequest[]>> = {
+  'GET /api/v1/public/links/:linkId/visit': (id) => [get(`/public/links/${id}/visit`)],
+  'GET /api/v1/public/links/:linkId/share': (id) => [get(`/public/links/${id}/share`), get(`/public/links/${id}/share?unknown=1`)],
+  'GET /api/v1/public/links/:linkId/items': (id, w) => [
+    get(`/public/links/${id}/items`),
+    get(`/public/links/${id}/items?limit=1`),
+    get(`/public/links/${id}/items?cursor=not-a-cursor`),
+    ...w.notebookIds.map((notebookId) => get(`/public/links/${id}/items?notebookId=${notebookId}`)),
+  ],
+  'GET /api/v1/public/links/:linkId/items/:itemId': (id, w) => w.itemIds.map((item) => get(`/public/links/${id}/items/${item}`)),
+  'GET /api/v1/public/links/:linkId/items/:itemId/document': (id, w) => [
+    ...w.itemIds.map((item) => get(`/public/links/${id}/items/${item}/document`)),
+    ...w.layers.map((layer) => get(`/public/links/${id}/items/${layer.itemId}/document?docId=${encodeURIComponent(layer.docId)}`)),
+  ],
+  'GET /api/v1/public/links/:linkId/items/:itemId/attachments': (id, w) => w.itemIds.map((item) => get(`/public/links/${id}/items/${item}/attachments`)),
+  'GET /api/v1/public/links/:linkId/items/:itemId/attachments/:attachmentId': (id, w) => w.attachments.flatMap((a) => {
+    const path = `/public/links/${id}/items/${a.itemId}/attachments/${a.attachmentId}`;
+    return [get(path), get(`${path}?disposition=inline`), get(`${path}?disposition=attachment`)];
+  }),
+};

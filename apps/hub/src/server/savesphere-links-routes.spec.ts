@@ -119,6 +119,38 @@ describe('owner public-link routes', () => {
     expect((await h.ok('GET', '/public-links?includeRevoked=true')).links).toHaveLength(1);
   });
 
+  it('lists the items one step away and publishes only the ones ticked', async () => {
+    const h = await start();
+    await h.enable();
+    const [shared, linked, other] = [h.item('shared'), h.item('linked'), h.item('other')];
+    const secret = h.item('secret', 'journal');
+    for (const to of [linked, other, secret]) {
+      h.sdb.db.prepare("INSERT INTO links(id, from_item_id, to_item_id, kind, source, created_at) VALUES(?, ?, ?, 'related', 'manual', '2026-03-01T00:00:00.000Z')").run(`l-${to}`, shared, to);
+    }
+    const target = { kind: 'item', id: shared };
+    const candidates = await h.ok('POST', '/public-links/candidates', { target });
+    expect(candidates.items.map((i: { itemId: string }) => i.itemId).sort()).toEqual([linked, other]);
+    for (const bad of [[secret], ['no-such-item']]) expect([400, 404]).toContain((await h.api('POST', '/public-links', { target, includedItemIds: bad })).status);
+    expect((await h.ok('GET', '/public-links')).links).toEqual([]);
+
+    const made = await h.ok('POST', '/public-links', { target, includedItemIds: [linked] }, 201);
+    expect(made.link.includedItemIds).toEqual([linked]);
+    const opened = await h.visitorOpen({ token: made.path.slice(made.path.indexOf('#') + 1) });
+    const cookie = h.cookieOf(opened);
+    const status = async (id: string): Promise<number> => (await h.call('GET', `/public/links/${made.link.id}/items/${id}`, { headers: { cookie } })).status;
+    expect([await status(shared), await status(linked), await status(other), await status(secret)]).toEqual([200, 200, 404, 404]);
+
+    const changed = await h.ok('PATCH', `/public-links/${made.link.id}`, { basedOnRevision: 1, includedItemIds: [other] });
+    expect(changed).toMatchObject({ includedItemIds: [other], revision: 2 });
+    expect([await status(linked), await status(other)]).toEqual([404, 200]);
+    h.sdb.db.prepare("UPDATE items SET trashed_at = '2026-03-02T00:00:00.000Z' WHERE id = ?").run(other);
+    expect(await status(other)).toBe(404);
+    // A change that says nothing about the list keeps it, a trashed item on it included.
+    expect((await h.ok('PATCH', `/public-links/${made.link.id}`, { basedOnRevision: 2, includedItemIds: [other], viewLimit: 9 })).includedItemIds).toEqual([other]);
+    h.sdb.db.prepare('DELETE FROM items WHERE id = ?').run(other);
+    expect((await h.ok('GET', `/public-links/${made.link.id}`)).includedItemIds).toEqual([]);
+  });
+
   it('keeps at most 200 links live', async () => {
     const h = await start();
     const made = await h.make();

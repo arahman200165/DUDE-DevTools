@@ -28,6 +28,19 @@ const shareOf = (share: GuestShareAccess): SaveSphereGuestShare => ({
   shareId: share.id, kind: share.kind, title: share.title, capabilities: [...share.capabilities], expiresAt: share.expiresAt,
 });
 
+/** One page of a share's (or a public link's) items, each described by `describeGuestItem`. Null without access; throws `SaveSphereError('invalid')` for an unreadable cursor. */
+export function guestItemPage(db: Db, resolve: () => GuestAccess, shareId: string, query: { notebookId?: string | undefined; cursor?: string | undefined; limit?: number | undefined }): SaveSphereGuestItemsResponse | null {
+  const key = decodeCursor(query.cursor, isKey);
+  const after: GuestItemKey | undefined = key === undefined ? undefined : { updatedAt: key[0], id: key[1] };
+  const access = resolve();
+  const page = access.itemIds({ shareId, notebookId: query.notebookId, after, limit: clampLimit(query.limit, SAVESPHERE_GUEST_PAGE_LIMITS.default, SAVESPHERE_GUEST_PAGE_LIMITS.max) });
+  if (page === null) return null;
+  return {
+    items: page.ids.flatMap((id) => describeGuestItem(db, access, id)?.item ?? []),
+    nextCursor: page.next === null ? null : encodeCursor([page.next.updatedAt, page.next.id]),
+  };
+}
+
 /** The one place an item is described to a guest: null unless the resolver allows it. */
 export function describeGuestItem(db: Db, access: GuestAccess, itemId: string): { item: SaveSphereGuestItem; allowed: GuestItemAccess } | null {
   const allowed = access.item(itemId);
@@ -52,17 +65,7 @@ export function createGuestReadModel(options: { db: Db; now?: () => number; engi
       return { share: shareOf(share), notebooks: share.notebooks.map((n) => ({ id: n.id, name: n.name, parentId: n.parentId })) };
     },
 
-    items(guestId, shareId, query) {
-      const key = decodeCursor(query.cursor, isKey);
-      const after: GuestItemKey | undefined = key === undefined ? undefined : { updatedAt: key[0], id: key[1] };
-      const access = resolver.access(guestId);
-      const page = access.itemIds({ shareId, notebookId: query.notebookId, after, limit: clampLimit(query.limit, SAVESPHERE_GUEST_PAGE_LIMITS.default, SAVESPHERE_GUEST_PAGE_LIMITS.max) });
-      if (page === null) return null;
-      return {
-        items: page.ids.flatMap((id) => describeGuestItem(db, access, id)?.item ?? []),
-        nextCursor: page.next === null ? null : encodeCursor([page.next.updatedAt, page.next.id]),
-      };
-    },
+    items: (guestId, shareId, query) => guestItemPage(db, () => resolver.access(guestId), shareId, query),
 
     item(guestId, itemId) {
       const access = resolver.access(guestId);

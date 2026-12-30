@@ -5,7 +5,7 @@ import { SHARE_COLUMNS } from './share-service.js';
 import type { ShareRow } from './share-service.js';
 import { readSharingSettings } from './sharing-settings.js';
 import { createTargetReach, reachPredicate } from './target-reach.js';
-import type { GuestNotebook, Reach, ReachEngine } from './target-reach.js';
+import type { GuestNotebook, Reach, ReachEngine, TargetColumns } from './target-reach.js';
 
 export type { GuestNotebook } from './target-reach.js';
 
@@ -60,10 +60,23 @@ export interface GuestAccess {
 
 export interface GrantResolver {
   access(guestId: string): GuestAccess;
+  /**
+   * What a public link reaches (Milestone 1062), decided exactly as a share is: its target and the items the owner ticked, with read and, unless the link hides downloads, download. The one "share" has the
+   * link's id. Whether the VISITOR may be here (token, password, view limit) is `link-visits.ts`.
+   */
+  linkAccess(linkId: string): GuestAccess;
 }
 
+/** Where a principal's included items are stored. */
+interface Included { table: 'share_included_items' | 'public_link_included_items'; column: 'share_id' | 'link_id' }
+const SHARE_INCLUDED: Included = { table: 'share_included_items', column: 'share_id' };
+const LINK_INCLUDED: Included = { table: 'public_link_included_items', column: 'link_id' };
+
+/** A share, or a public link standing in for one. */
+type GrantRow = TargetColumns & { id: string; capabilities: readonly ShareCapability[]; expires_at: string | null; revoked_at: string | null };
+
 interface LiveShare {
-  row: ShareRow;
+  row: GrantRow;
   view: GuestShareAccess;
   grant: ShareGrant;
   reach: Reach;
@@ -74,16 +87,12 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
   const now = options.now ?? Date.now;
   const reachOf = createTargetReach({ db, ...(options.engine === undefined ? {} : { engine: options.engine }) });
 
-  return {
-    access(guestId) {
+  const accessOf = (rows: readonly GrantRow[], stored: Included): GuestAccess => {
       const context: ShareAccessContext = { now: now(), sharing: readSharingSettings(db) };
-      const rows = db.prepare(
-        `SELECT ${SHARE_COLUMNS.split(', ').map((c) => `s.${c}`).join(', ')} FROM share_members m JOIN shares s ON s.id = m.share_id WHERE m.guest_id = ? AND s.revoked_at IS NULL ORDER BY s.created_at, s.id`,
-      ).all(guestId) as unknown as ShareRow[];
 
       const live = new Map<string, LiveShare>();
       for (const row of rows) {
-        const grant: ShareGrant = { shareId: row.id, capabilities: parseStoredCapabilities(row.capabilities), expiresAt: row.expires_at, revokedAt: row.revoked_at };
+        const grant: ShareGrant = { shareId: row.id, capabilities: row.capabilities, expiresAt: row.expires_at, revokedAt: row.revoked_at };
         // Expired, or sharing off or paused: the portable rule refuses even `read` on an ordinary item, so the share is not there.
         if (!can([grant], 'read', { type: 'note', trashed: false, vault: false }, context)) continue;
         const target = reachOf(row);
@@ -104,7 +113,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
         // Trashed items are out of the read model whatever the capabilities; restoring arrives with guest editing (Milestone 1069).
         if (item === undefined || item.trashed_at !== null || !isShareableItemType(item.type) || live.size === 0) return null;
         const filed = (db.prepare('SELECT collection_id FROM collection_members WHERE item_id = ?').all(itemId) as unknown as Array<{ collection_id: string }>).map((r) => r.collection_id);
-        const included = new Set((db.prepare('SELECT share_id FROM share_included_items WHERE item_id = ?').all(itemId) as unknown as Array<{ share_id: string }>).map((r) => r.share_id));
+        const included = new Set((db.prepare(`SELECT ${stored.column} AS id FROM ${stored.table} WHERE item_id = ?`).all(itemId) as unknown as Array<{ id: string }>).map((r) => r.id));
         const grants: ShareGrant[] = [];
         const held = new Set<ShareCapability>();
         const notebooks = new Map<string, GuestNotebook>();
@@ -164,7 +173,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
             if (reach.kind === 'notebook' && reach.tasksOnly) where.push("i.type = 'task'");
           } else {
             const target = reachPredicate(reach);
-            where.push(`(i.id IN (SELECT item_id FROM share_included_items WHERE share_id = ?) OR ${target.sql})`);
+            where.push(`(i.id IN (SELECT item_id FROM ${stored.table} WHERE ${stored.column} = ?) OR ${target.sql})`);
             params.push(shareId, ...target.params);
           }
           if (after !== undefined) {
@@ -179,6 +188,20 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
           return { ids: page.map((r) => r.id), next: rows.length > limit && last !== undefined ? { updatedAt: last.updated_at, id: last.id } : null };
         },
       };
+  };
+
+  return {
+    access(guestId) {
+      const rows = db.prepare(
+        `SELECT ${SHARE_COLUMNS.split(', ').map((c) => `s.${c}`).join(', ')} FROM share_members m JOIN shares s ON s.id = m.share_id WHERE m.guest_id = ? AND s.revoked_at IS NULL ORDER BY s.created_at, s.id`,
+      ).all(guestId) as unknown as ShareRow[];
+      return accessOf(rows.map((row) => ({ ...row, capabilities: parseStoredCapabilities(row.capabilities) })), SHARE_INCLUDED);
+    },
+
+    linkAccess(linkId) {
+      const row = db.prepare('SELECT id, target_kind, item_id, collection_id, saved_search_id, view_id, hide_downloads, expires_at, revoked_at FROM public_links WHERE id = ? AND revoked_at IS NULL')
+        .get(linkId) as (Omit<GrantRow, 'capabilities'> & { hide_downloads: number }) | undefined;
+      return accessOf(row === undefined ? [] : [{ ...row, capabilities: row.hide_downloads === 1 ? [] : ['download'] }], LINK_INCLUDED);
     },
   };
 }

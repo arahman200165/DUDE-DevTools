@@ -1,3 +1,4 @@
+import { HUB_PUBLIC_PATH_PREFIX } from '@dude-devtools/contracts/hub';
 import type { FastifyInstance } from 'fastify';
 
 // `connect-src blob:`: tools re-read their own object URLs with fetch() (Image Compressor's Download, others that save
@@ -99,6 +100,11 @@ export function registerSecurityHeaders(app: FastifyInstance, options: { hsts?: 
       return payload;
     }
     for (const [name, value] of baseHeaders()) void reply.header(name, value);
+    // Public links (PD-277): nothing on that surface, a refusal included, is indexed or kept. `Referrer-Policy: no-referrer` and the strict API CSP are the base.
+    if ((request.routeOptions?.url ?? request.url).startsWith(HUB_PUBLIC_PATH_PREFIX)) {
+      void reply.header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      void reply.header('Cache-Control', 'no-store');
+    }
     if ((request.method === 'GET' || request.method === 'HEAD') && isCrossOriginReadableAsset(request.url)) {
       void reply.header('Access-Control-Allow-Origin', '*');
       void reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
