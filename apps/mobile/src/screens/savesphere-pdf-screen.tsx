@@ -13,7 +13,7 @@ import { SaveSpherePdfViewer } from '../ui/savesphere-pdf-viewer';
  * The PDF viewer route of the Android SaveSphere (32-SS4, Milestone 979): reachable from a PDF `file` item and from the PDF attachments of a note (the item screen's "Open in viewer"). It resolves the
  * attachment's private blob file first (fetching it within the budget when it is not on the phone, like "Open"), then mounts the locked-down viewer; every refusal is a calm sentence with a way back.
  */
-export function SaveSpherePdfScreen({ itemId, attachmentId }: { readonly itemId: string; readonly attachmentId: string }) {
+export function SaveSpherePdfScreen({ itemId, attachmentId, initialPage }: { readonly itemId: string; readonly attachmentId: string; readonly initialPage?: number }) {
   const { theme } = useWorkbench();
   const router = useRouter();
   const { runtime } = useSaveSphere();
@@ -36,5 +36,5 @@ export function SaveSpherePdfScreen({ itemId, attachmentId }: { readonly itemId:
   if ('message' in result || runtime === null) {
     return <Screen><Section title="PDF"><Label accessibilityRole="alert">{'message' in result ? result.message : PDF_HOST_SENTENCES['not-on-device']}</Label><Button title="Back" onPress={back} /></Section></Screen>;
   }
-  return <SaveSpherePdfViewer key={result.source.docId} source={result.source} replica={runtime.replica} hub={hub} onBack={back} />;
+  return <SaveSpherePdfViewer key={result.source.docId} source={result.source} replica={runtime.replica} hub={hub} onBack={back} initialPage={initialPage} />;
 }

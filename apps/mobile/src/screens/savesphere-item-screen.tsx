@@ -26,9 +26,12 @@ import { useWorkbench } from '../state/workbench-provider';
 import { ActionButton, Button, Label, Screen, Section } from '../ui/primitives';
 import { SaveSphereEditorWebView } from '../ui/savesphere-editor-webview';
 import { SaveStateChip, toneColor } from '../ui/savesphere-parts';
+import { SaveSphereItemSharing } from '../ui/savesphere-item-sharing';
 
 /** The properties and reminders panel (Milestone 1021) is its own lazy module: nothing of it is in the startup path or this screen's first render. */
 const StructurePanel = lazy(() => import('../ui/savesphere-structure-panel').then(module => ({ default: module.SaveSphereStructurePanel })));
+/** Comments (Milestone 1083): lazy for the same reason. */
+const CommentsPanel = lazy(() => import('../ui/savesphere-comments-panel').then(module => ({ default: module.SaveSphereCommentsPanel })));
 
 interface Loaded {
   readonly item: ReplicaItem;
@@ -134,6 +137,7 @@ export function SaveSphereItemScreen() {
       <SaveStateChip chip={loaded.chip} />
       {item.tags.length > 0 && <Label accessibilityLabel={`Tags: ${item.tags.join(', ')}`}>{item.tags.map(tag => `#${tag}`).join('  ')}</Label>}
       {loaded.notebooks.length > 0 && <Label accessibilityLabel={`Notebooks: ${loaded.notebooks.join(', ')}`}>Notebooks: {loaded.notebooks.join(', ')}</Label>}
+      <SaveSphereItemSharing item={item} />
     </View>
     {reason !== null && <Section title="Needs review">
       <Label style={{ color: toneColor(theme, 'warn') }}>{reason.text}</Label>
@@ -167,6 +171,7 @@ export function SaveSphereItemScreen() {
       {removed > 0 && <Button title={showRemoved ? 'Hide removed attachments' : `Show ${removed} removed`} onPress={() => setShowRemoved(value => !value)} />}
     </Section>}
     {runtime !== null && <Suspense fallback={<Label muted accessibilityLiveRegion="polite">Loading properties…</Label>}><StructurePanel itemId={item.id} /></Suspense>}
+    {runtime !== null && <Suspense fallback={<Label muted accessibilityLiveRegion="polite">Loading comments…</Label>}><CommentsPanel key={item.id} itemId={item.id} itemType={item.type} passages={body.blocks} viewablePdfs={viewable} onOpenBlock={blockId => router.setParams({ block: blockId })} /></Suspense>}
     {canAskAboutItem(item) && <Button testID="ask-item-entry" title="Ask, summarize, related (your Hub)" hint="The Copilot runs on your Hub" onPress={() => router.push(askRoute(item.id))} />}
     {loaded.backlinks.length > 0 && <Section title="Linked from">
       {loaded.backlinks.map(link => <Button key={link.itemId} title={link.note === null ? link.title : `${link.title} (${link.note})`} accessibilityLabel={link.accessibilityLabel} hint="Open item" onPress={() => router.push(`/savesphere/${link.itemId}`)} />)}

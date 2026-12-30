@@ -59,6 +59,8 @@ export const PHONE_OWNER_MESSAGES = {
 export interface PhoneOwnerController {
   view(): PhoneOwnerView;
   subscribe(listener: () => void): () => void;
+  /** The enrolled Hub's address (for a public link the Hub gave only a path for), or null. */
+  origin(): string | null;
   refresh(): Promise<void>;
   signIn(password: string): Promise<boolean>;
   /** Biometric, then a new token. */
@@ -182,6 +184,7 @@ export function createPhoneOwnerController(options: { readonly port: PhoneOwnerP
   const controller: PhoneOwnerController = {
     view: () => snapshot,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    origin: () => session()?.getEnrollment?.().hubUrl ?? null,
     async refresh() {
       if (port === undefined) return;
       try {

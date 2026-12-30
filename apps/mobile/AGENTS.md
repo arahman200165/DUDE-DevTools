@@ -84,8 +84,16 @@ Everywhere: consume compiled `@dude-devtools/*` package exports, never Angular, 
 
 - **What the phone holds.** The password, typed once on Settings > Owner sign-in, mints a 30-day `dpc_` credential bound to this enrollment and a 15-minute `dpt_` owner token. `PhoneOwner.kt` (module `dude-devtools-hub`) makes the sign-in and exchange calls itself and keeps the credential under a Keystore key that needs a STRONG biometric for every use (no PIN fallback, destroyed by re-enrolment): it never crosses the bridge. No strong biometric means nothing is stored and the password is asked each time.
 - **The token.** `src/savesphere/owner/phone-owner.ts` keeps it in memory only and drops it in the background. Call owner routes through `saveSphere.owner.withOwnerToken(...)`; the Hub allows only sharing, comments, Copilot, summaries and related items (`apps/hub/src/security/phone-route-allowlist.ts`). A password entry steps the token up for 5 minutes (invites, public links); a biometric never does, and the Hub cannot verify that one was used.
-- **The screen** is wrapped in `SecureScreenGate` and reached from Settings only: never add a deep link, a notification target or a second password field for it.
+- **The screen** is wrapped in `SecureScreenGate` and reached from Settings only: never add a deep link or a notification target for it. The one other owner-password field is the step-up prompt of the Share and Sharing screens (Milestone 1083, `ui/savesphere-sharing-parts.tsx`), inside the same screenshot gate; add no more.
 - **Owed:** no device run of the biometric prompt, re-enrolment or the Android 10 path.
+
+## Sharing and comments (32-SS6, Milestone 1083)
+
+- **Online sharing, offline comments.** `savesphere/share` (`?kind=item|notebook|view|saved-search&id=`) and `savesphere/sharing` call the Hub only through `sharing-ui/sharing-port.ts` (`owner.withOwnerToken`, phone-allowlisted routes only; previews and titles come from the replica, never a new Hub route). Nothing is queued offline or stored; one-time links live in the controller's memory. Both routes are wrapped in `SecureScreenGate`, open no `Modal` or `Alert` (a change that ends access is the inline two-press `Confirm`) and are not deep-linkable.
+- **Logic is in controllers** (`share-controller.ts`, `sharing-controller.ts`, `owner-actions.ts`: a refusal that only a password passes keeps the action, asks, then runs it again); the screens only render. Refusals are fixed sentences (`sharing-errors.ts`), never Hub text.
+- **Comments** (`ui/savesphere-comments-panel.tsx`, lazy on the item screen) read and write the replica (`ownerEdits`), so they work offline and signed out. A text anchor is found by its quote in the derived passages (no Yjs); the phone creates only whole-item threads.
+- **Marks and filing warnings** come from the replica's `mark` rows (`marks-model.ts`). The inbox asks before File into, or To task from, a shared notebook. A new path that files something into a notebook must ask the same way.
+- **Owed:** device passes (TalkBack, font scale 1.5, biometric then share sheet then return, a PDF comment jump) and Maestro flows.
 
 ## Vault screens: FLAG_SECURE (32-SS5, Milestone 1042, PD-261)
 

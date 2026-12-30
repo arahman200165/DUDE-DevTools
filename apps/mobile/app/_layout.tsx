@@ -45,6 +45,8 @@ function WorkbenchNavigator() {
       <Stack.Screen name="settings/recovery" options={{ title: 'Recovery' }} />
       <Stack.Screen name="settings/savesphere" options={{ title: 'SaveSphere' }} />
       <Stack.Screen name="savesphere/capture" options={{ title: 'Capture' }} />
+      <Stack.Screen name="savesphere/share" options={{ title: 'Share' }} />
+      <Stack.Screen name="savesphere/sharing" options={{ title: 'Sharing' }} />
       <Stack.Screen name="savesphere/[id]" options={{ title: 'SaveSphere item' }} />
       <Stack.Screen name="savesphere/pdf" options={{ title: 'PDF' }} />
       <Stack.Screen name="savesphere/canvas" options={{ title: 'Canvas' }} />

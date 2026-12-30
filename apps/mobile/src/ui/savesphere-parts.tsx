@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import type { MarkChip } from '../savesphere/sharing-ui/marks-model';
 import type { NativeTheme } from '@dude-devtools/domain/core/appearance/native-theme';
 import type { ItemRowModel, SaveChip } from '../savesphere/item-model';
 import type { ReplicaTone } from '../savesphere/replica-settings';
@@ -44,24 +45,31 @@ export function RowCard({ accessibilityLabel, onPress, children, testID }: { rea
   })}>{children}</Pressable>;
 }
 
-export function ItemRow({ row, reason, onPress }: { readonly row: ItemRowModel; readonly reason?: string; readonly onPress: () => void }) {
+/** The share and guest marks of a row in words (Milestone 1083), for its text and its spoken label. */
+const markWords = (marks: readonly MarkChip[] | undefined): string => (marks ?? []).map(mark => mark.label).join(' · ');
+
+export function ItemRow({ row, reason, marks, onPress }: { readonly row: ItemRowModel; readonly reason?: string; readonly marks?: readonly MarkChip[]; readonly onPress: () => void }) {
   const { theme } = useWorkbench();
-  return <RowCard accessibilityLabel={reason === undefined ? row.accessibilityLabel : `${row.accessibilityLabel}. ${reason}`} onPress={onPress}>
+  const shared = markWords(marks);
+  return <RowCard accessibilityLabel={[row.accessibilityLabel, reason, shared].filter(Boolean).join('. ')} onPress={onPress}>
     <Label style={{ fontWeight: '600' }} numberOfLines={2}>{row.title}</Label>
     <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{[row.typeLabel, ...row.flags, `updated ${row.updated}`].join(' · ')}</Label>
     {row.tags.length > 0 && <Label muted style={{ fontSize: theme.metrics.textUiSm }} numberOfLines={1}>{row.tags.map(tag => `#${tag}`).join(' ')}</Label>}
     {reason !== undefined && <Label style={{ fontSize: theme.metrics.textUiSm }}>{reason}</Label>}
+    {shared !== '' && <Label style={{ fontSize: theme.metrics.textUiSm }}>{shared}</Label>}
     {row.chip !== null && <SaveStateChip chip={row.chip} />}
   </RowCard>;
 }
 
-export function SearchRow({ row, onPress }: { readonly row: SearchRowModel; readonly onPress: () => void }) {
+export function SearchRow({ row, marks, onPress }: { readonly row: SearchRowModel; readonly marks?: readonly MarkChip[]; readonly onPress: () => void }) {
   const { theme } = useWorkbench();
-  return <RowCard accessibilityLabel={row.accessibilityLabel} onPress={onPress}>
+  const shared = markWords(marks);
+  return <RowCard accessibilityLabel={[row.accessibilityLabel, shared].filter(Boolean).join('. ')} onPress={onPress}>
     <Highlighted segments={row.title} style={{ fontWeight: '600' }} />
     {row.where !== null && <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{row.where}</Label>}
     {row.snippet !== null && <Highlighted segments={row.snippet} style={{ color: theme.colors.textMuted, fontSize: theme.metrics.textUiSm }} />}
     <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{[row.typeLabel, ...row.flags].join(' · ')}</Label>
+    {shared !== '' && <Label style={{ fontSize: theme.metrics.textUiSm }}>{shared}</Label>}
   </RowCard>;
 }
 

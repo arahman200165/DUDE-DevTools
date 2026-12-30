@@ -16,6 +16,10 @@ import { errorText } from '../savesphere/structure-ui/errors';
 import { useWorkbench } from '../state/workbench-provider';
 import { Button, Field, Label } from '../ui/primitives';
 import { Row, StatusLine, useAction } from '../ui/structure-parts';
+import { useItemMarks } from '../ui/savesphere-item-sharing';
+import { UNCHECKED_WARNING, filingLines, type FilingRequest, type MarkChip } from '../savesphere/sharing-ui/marks-model';
+import { useSaveSphere } from '../savesphere/use-savesphere';
+import { useBoxStyle } from '../ui/savesphere-sharing-parts';
 
 type Panel = { readonly kind: 'file' | 'snooze' | 'tag'; readonly ids: readonly string[] };
 interface UndoOffer { readonly snapshots: readonly TrashedSnapshot[] }
@@ -47,6 +51,11 @@ export function SaveSphereInboxScreen() {
   const [paging, setPaging] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const action = useAction();
+  const { runtime } = useSaveSphere();
+  const box = useBoxStyle();
+  const marks = useItemMarks(entries.map(entry => entry.item.id));
+  /** A change that would make something visible to someone else waits here for an answer (PD-271). */
+  const [warning, setWarning] = useState<{ readonly lines: readonly string[]; readonly go: () => void } | null>(null);
   const slot = useMemo(() => suggestionsSlotView(snapshot.connection), [snapshot.connection]);
   const [slotMessage, setSlotMessage] = useState<string | null>(null);
   const openSlot = async (url: string) => { setSlotMessage((await handOff(slot.plan, url, target => Linking.openURL(target))).message); };
@@ -97,7 +106,27 @@ export function SaveSphereInboxScreen() {
     void actions.syncNow().catch(() => undefined).finally(() => { setTick(value => value + 1); setRefreshing(false); });
   };
 
-  const triage = (ids: readonly string[], request: InboxTriageRequest): void => { void action.run(async () => {
+  /** The sentences to ask about before filing into a shared notebook, or turning an item of a task-list-shared notebook into a task. */
+  const filingWarnings = async (ids: readonly string[], request: InboxTriageRequest): Promise<readonly string[]> => {
+    if (runtime === null || (request.action !== 'file' && request.action !== 'convert-to-task')) return [];
+    const chosen = ids.map(id => byId.get(id)).filter((entry): entry is InboxEntryRow => entry !== undefined);
+    const one = chosen.length === 1;
+    const filing: FilingRequest = request.action === 'file'
+      ? { notebookIds: request.collectionId === undefined ? [] : [request.collectionId], itemTypes: chosen.map(entry => entry.item.type), what: one ? 'this item' : 'these items' }
+      : { notebookIds: chosen.flatMap(entry => entry.item.collectionIds), itemTypes: ['task'], taskListsOnly: true, what: one ? 'this task' : 'these tasks' };
+    if (filing.notebookIds.length === 0) return [];
+    try {
+      const [found, collections] = await Promise.all([runtime.replica.listMarks('collection', filing.notebookIds), runtime.replica.listCollections()]);
+      return filingLines(found, new Map(collections.map(entry => [entry.id, entry.name])), filing);
+    } catch { return [UNCHECKED_WARNING]; }
+  };
+
+  const triage = (ids: readonly string[], request: InboxTriageRequest, confirmed = false): void => { void action.run(async () => {
+    if (!confirmed) {
+      const lines = await filingWarnings(ids, request);
+      if (lines.length > 0) { setWarning({ lines, go: () => triage(ids, request, true) }); return; }
+    }
+    setWarning(null);
     const titles = ids.map(id => byId.get(id)).filter((entry): entry is InboxEntryRow => entry !== undefined);
     const outcome = await port.triage(ids, request);
     if (request.action === 'trash' && outcome.failed === 0) setMessage(trashMessage(titles.map(entry => snapshotOf(entry).title), outcome.applied)); else setMessage(describeOutcome(outcome));
@@ -141,14 +170,22 @@ export function SaveSphereInboxScreen() {
       </Row>
     </View>}
     {panel !== null && <PanelView port={port} panel={panel} tz={tz} busy={action.busy} onCancel={() => setPanel(null)} onFile={(id) => triage(panel.ids, { action: 'file', collectionId: id })} onTag={(tags) => triage(panel.ids, { action: 'tag', tags })} onSnooze={(until) => triage(panel.ids, { action: 'snooze', until })} />}
+    {warning !== null && <View testID="inbox-filing-warning" accessibilityLiveRegion="assertive" style={box}>
+      <Label accessibilityRole="header" style={{ fontWeight: '700' }}>This will be visible to others</Label>
+      {warning.lines.map(line => <Label key={line} accessibilityRole="alert">{line}</Label>)}
+      <Row>
+        <Button testID="inbox-filing-cancel" title="Cancel" onPress={() => setWarning(null)} />
+        <Button testID="inbox-filing-continue" title="Continue" disabled={action.busy} onPress={warning.go} />
+      </Row>
+    </View>}
     <StatusLine error={action.error ?? loadError} message={message} />
     {undo !== null && <Row><Button testID="inbox-undo" title="Undo" accessibilityLabel={undo.snapshots.length === 1 ? `Undo moving ${undo.snapshots[0].title} to the trash` : `Undo moving ${undo.snapshots.length} items to the trash`} disabled={action.busy} onPress={undoTrash} /></Row>}
   </View>;
 
   if (!ready) return <View style={{ padding: theme.metrics.spacePanel }}><Label muted>SaveSphere is not available on this device.</Label></View>;
-  return <FlatList data={rows} keyExtractor={entry => entry.row.id} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }} extraData={`${selected.size}|${expanded}|${action.busy}`}
+  return <FlatList data={rows} keyExtractor={entry => entry.row.id} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }} extraData={`${selected.size}|${expanded}|${action.busy}|${marks.size}`}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[theme.colors.accent]} progressBackgroundColor={theme.colors.panel} />}
-    renderItem={({ item }) => <InboxRow row={item.row} selected={selected.has(item.row.id)} selecting={selecting} expanded={expanded === item.row.id} busy={action.busy} snoozedView={showSnoozed}
+    renderItem={({ item }) => <InboxRow row={item.row} marks={marks.get(item.row.id)} selected={selected.has(item.row.id)} selecting={selecting} expanded={expanded === item.row.id} busy={action.busy} snoozedView={showSnoozed}
       onOpen={() => router.push(itemRoute(item.row.type, item.row.id))} onToggle={() => setSelected(current => toggleSelected(current, item.row.id))} onMore={() => setExpanded(current => (current === item.row.id ? null : item.row.id))}
       onAct={(request) => triage([item.row.id], request)} onPanel={(kind) => setPanel({ kind, ids: [item.row.id] })} />}
     onEndReached={moreRows} onEndReachedThreshold={0.5}
@@ -156,14 +193,15 @@ export function SaveSphereInboxScreen() {
     ListEmptyComponent={!loaded ? <ActivityIndicator accessibilityLabel="Loading" color={theme.colors.accent} style={{ padding: theme.metrics.spacePanel }} /> : <View style={{ padding: theme.metrics.spacePanel }}><Label muted>{showSnoozed ? 'No item is snoozed.' : info.empty}</Label></View>} />;
 }
 
-function InboxRow({ row, selected, selecting, expanded, busy, snoozedView, onOpen, onToggle, onMore, onAct, onPanel }: {
-  readonly row: InboxRowModel; readonly selected: boolean; readonly selecting: boolean; readonly expanded: boolean; readonly busy: boolean; readonly snoozedView: boolean;
+function InboxRow({ row, marks, selected, selecting, expanded, busy, snoozedView, onOpen, onToggle, onMore, onAct, onPanel }: {
+  readonly row: InboxRowModel; readonly marks?: readonly MarkChip[]; readonly selected: boolean; readonly selecting: boolean; readonly expanded: boolean; readonly busy: boolean; readonly snoozedView: boolean;
   readonly onOpen: () => void; readonly onToggle: () => void; readonly onMore: () => void; readonly onAct: (request: InboxTriageRequest) => void; readonly onPanel: (kind: 'file' | 'snooze' | 'tag') => void;
 }) {
   const { theme } = useWorkbench();
   const [focused, setFocused] = useState(false);
+  const shared = (marks ?? []).map(mark => mark.label).join(' · ');
   return <View style={{ borderBottomWidth: 1, borderBottomColor: theme.colors.border, backgroundColor: selected ? theme.colors.panelElevated : theme.colors.bg }}>
-    <Pressable testID={`inbox-row-${row.id}`} accessibilityRole="button" accessibilityLabel={selecting ? `${row.accessibilityLabel}. ${selected ? 'Selected' : 'Not selected'}` : row.accessibilityLabel}
+    <Pressable testID={`inbox-row-${row.id}`} accessibilityRole="button" accessibilityLabel={[row.accessibilityLabel, shared, selecting ? (selected ? 'Selected' : 'Not selected') : ''].filter(Boolean).join('. ')}
       accessibilityHint={selecting ? 'Double tap to select or deselect' : 'Double tap to open. Long press to select'} accessibilityState={{ selected }} onPress={selecting ? onToggle : onOpen} onLongPress={onToggle}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       style={{ minHeight: theme.metrics.touchMin, gap: theme.metrics.spaceMicro, padding: theme.metrics.spaceNormal, borderWidth: focused ? theme.metrics.focusWidth : 0, borderColor: theme.colors.accent }}>
@@ -172,6 +210,7 @@ function InboxRow({ row, selected, selecting, expanded, busy, snoozedView, onOpe
       {row.snoozed !== null && <Label style={{ fontSize: theme.metrics.textUiSm }}>{row.snoozed}</Label>}
       {row.tags.length > 0 && <Label muted style={{ fontSize: theme.metrics.textUiSm }} numberOfLines={1}>{row.tags.map(tag => `#${tag}`).join(' ')}</Label>}
       {row.flags.length > 0 && <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{row.flags.join(' · ')}</Label>}
+      {shared !== '' && <Label style={{ fontSize: theme.metrics.textUiSm }}>{shared}</Label>}
     </Pressable>
     {!selecting && <View style={{ paddingHorizontal: theme.metrics.spaceNormal, paddingBottom: theme.metrics.spaceNormal, gap: theme.metrics.spaceNormal }}>
       <Row>

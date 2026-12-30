@@ -29,13 +29,15 @@ export interface SaveSpherePdfViewerProps {
   readonly replica: Pick<MobileReplica, 'materializeDoc' | 'appendLocalUpdate' | 'applyDocSnapshot' | 'onChange'>;
   readonly hub: () => PdfLayerHub | null;
   readonly onBack: () => void;
+  /** The page (0-based) to show once the document is open. */
+  readonly initialPage?: number;
 }
 
 const TEXT_TOOLS = [
   { tool: 'highlight', label: 'Highlight' }, { tool: 'underline', label: 'Underline' }, { tool: 'strikeout', label: 'Strikethrough' }, { tool: 'note', label: 'Comment' }, { tool: 'textbox', label: 'Text box' },
 ] as const;
 
-export function SaveSpherePdfViewer({ source, replica, hub, onBack }: SaveSpherePdfViewerProps) {
+export function SaveSpherePdfViewer({ source, replica, hub, onBack, initialPage }: SaveSpherePdfViewerProps) {
   const { theme } = useWorkbench();
   const navigation = useNavigation();
   const webView = useRef<WebView>(null);
@@ -83,6 +85,13 @@ export function SaveSpherePdfViewer({ source, replica, hub, onBack }: SaveSphere
 
   useEffect(() => { controller?.setPalette(palette); }, [controller, palette]);
   useEffect(() => { controller?.setFingerOrMouse(finger); }, [controller, finger]);
+  // Once, when the pages are known: a comment's jump (Milestone 1083).
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jumped.current || controller === null || initialPage === undefined || state?.phase !== 'open' || state.numPages === 0) return;
+    jumped.current = true;
+    controller.goToPage(Math.min(initialPage, state.numPages - 1));
+  }, [controller, initialPage, state?.phase, state?.numPages]);
 
   // Whatever the page still holds in memory (at most the last 120 ms of annotating) is flushed before the screen is left.
   useEffect(() => {

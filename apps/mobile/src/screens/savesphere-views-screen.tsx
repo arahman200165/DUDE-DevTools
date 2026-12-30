@@ -12,6 +12,7 @@ import type { ReplicaQueryResult } from '../savesphere/types';
 import { useWorkbench } from '../state/workbench-provider';
 import { Button, Label, Screen, Section } from '../ui/primitives';
 import { PropertyEditor } from '../ui/savesphere-property-editor';
+import { ShareActions } from '../ui/savesphere-item-sharing';
 import { Row, StatusLine } from '../ui/structure-parts';
 
 /**
@@ -85,6 +86,7 @@ export function SaveSphereViewsScreen() {
     <Section title="Choose">
       {views !== null && choices.length === 0 && <Label muted>No saved views or searches on this phone yet. Make them on the desktop app or the Hub, then sync.</Label>}
       {choices.map(choice => <Button key={`${choice.kind}:${choice.id}`} testID={`view-choice-${choice.id}`} title={choice.name} accessibilityLabel={choice.accessibilityLabel} selected={chosen?.id === choice.id && chosen.kind === choice.kind} onPress={() => { setChosen({ id: choice.id, kind: choice.kind }); setMessage(null); }} />)}
+      {chosen !== null && choices.filter(choice => choice.id === chosen.id && choice.kind === chosen.kind).map(choice => <ShareActions key={`${choice.kind}:${choice.id}`} kind={choice.kind === 'view' ? 'view' : 'saved-search'} markKind={choice.kind === 'view' ? 'view' : 'saved-search'} id={choice.id} name={choice.name} />)}
     </Section>
     {model !== null && <Section title={`Results (${model.total}${model.hasMore ? '+' : ''})`}>
       {model.notes.map(note => <Label key={note} muted>{note}</Label>)}

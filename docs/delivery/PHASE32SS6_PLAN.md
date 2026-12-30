@@ -937,3 +937,15 @@ Android owner sign-in (PD-283, spike 1052). No sharing screens yet (1083).
 - **Limits.** The Hub cannot verify a biometric was used. With no strong biometric nothing is stored.
 - **Results.** Targeted Hub, contracts, api-client and web specs, `test:mobile`, `check:mobile`, the module's JVM tests, type checks, lint on changed files, `check:boundaries`, `check:inventory`.
 - **Owed:** no device or emulator run (biometric prompt, re-enrolment, Android 10, pinned and public-CA sign-in); the merged release manifest test was not re-run after a new prebuild.
+
+### Milestone 1083
+
+Android sharing and comments (PD-276, PD-279, PD-283). No Hub, contract, allowlist, native or schema change.
+
+- **Share screen** (item, notebook or its task list, view or its task list, saved search): presets and capabilities, expiry, AI policy, linked items, invite by email with the link shared or copied, members and pending invites, stop sharing; public links with password, expiry, view limit, metadata removal, hide downloads, share or copy, revoke. It needs the Hub and the owner sign-in; offline and signed out are fixed sentences.
+- **Sharing screen:** switch, pause and resume, guest activity, shares, links with daily visits, guests and sessions, invites, names guests added.
+- **Password.** Both screens ask for the password when the Hub wants a step-up or no token can be had. This is a second owner-password field, inside the screenshot gate, and changes the 1082 rule in `apps/mobile/AGENTS.md`.
+- **Comments** come from the replica and are written offline: whole-item threads, reply, resolve, reopen, edit own, delete. Anchored threads show their quote; drawing, canvas element and PDF page anchors jump, and a text anchor jumps when its quote is found in a passage.
+- **Marks** (chips in words) on the item, list, search, inbox, notebook and view; the inbox asks before filing into, or making a task in, a shared notebook. Query previews are counted on the phone.
+- **Not on the phone:** allowing an invite-mail account, editing presets or an existing link, anchored new comments, comments or marks on the canvas and PDF screens, marks on agenda rows.
+- **Results.** Targeted mobile specs, `test:mobile`, `check:mobile`, lint on changed files, `check:boundaries`, `check:inventory`, `check:design`. No full suite, device, emulator or real Hub run.

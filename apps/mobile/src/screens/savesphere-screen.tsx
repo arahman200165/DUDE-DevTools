@@ -18,6 +18,8 @@ import { useVault } from '../savesphere/vault/use-vault';
 import { useWorkbench } from '../state/workbench-provider';
 import { Button, Field, Label } from '../ui/primitives';
 import { ItemRow, SearchRow, toneColor } from '../ui/savesphere-parts';
+import { ShareActions, useItemMarks } from '../ui/savesphere-item-sharing';
+import { SHARING_ENTRY } from '../savesphere/sharing-ui/share-model';
 
 /** The due-reminders list (Milestone 1023) is its own lazy module: nothing of it is in the startup path or this screen's first render, and it renders nothing while no reminder is due. */
 const DueReminders = lazy(() => import('../ui/savesphere-due-reminders').then(module => ({ default: module.SaveSphereDueReminders })));
@@ -92,6 +94,8 @@ export function SaveSphereScreen() {
     setSearch(current => appendSearch(current, result));
   };
 
+  // Share marks of the rows shown (Milestone 1083), from this phone's copy.
+  const marks = useItemMarks(query !== null ? search.rows.map(row => row.id) : page.items.map(item => item.id));
   const open = (type: ItemRowModel['type'], id: string, blockId?: string | null) => router.push(itemRoute(type, id, blockId));
   const now = Date.now();
   const rows: readonly { readonly row: ItemRowModel; readonly reason?: string }[] = page.items.map(item => ({
@@ -105,6 +109,7 @@ export function SaveSphereScreen() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
       <Button testID={INBOX_ENTRY.testID} title={entryTitle(inboxCount)} accessibilityLabel={inboxCount > 0 ? `Inbox, ${badgeLabel(inboxCount)}` : 'Inbox'} hint={INBOX_ENTRY.hint} onPress={() => router.push(INBOX_ENTRY.route)} />
       <Button testID={ASK_ENTRY.testID} title={ASK_ENTRY.title} hint={ASK_ENTRY.hint} onPress={() => router.push(ASK_ENTRY.route)} />
+      <Button testID={SHARING_ENTRY.testID} title={SHARING_ENTRY.title} hint={SHARING_ENTRY.hint} onPress={() => router.push(SHARING_ENTRY.route)} />
       {STRUCTURE_ENTRIES.map(entry => <Button key={entry.route} testID={entry.testID} title={entry.title} hint={entry.hint} onPress={() => router.push(entry.route)} />)}
     </ScrollView>
     {runtime !== null && <Suspense fallback={null}><DueReminders /></Suspense>}
@@ -122,15 +127,17 @@ export function SaveSphereScreen() {
       {notebooks.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
         {notebooks.map(notebook => <Button key={notebook.id} title={notebook.depth > 0 ? `${notebook.name} (sub)` : notebook.name} accessibilityLabel={`Notebook ${notebook.name}`} hint="Filter by notebook" selected={filter.collectionId === notebook.id} onPress={() => setFilter(current => toggleFilter(current, { collectionId: notebook.id }))} />)}
       </ScrollView>}
+      {notebooks.filter(notebook => notebook.id === filter.collectionId).map(notebook => <ShareActions key={notebook.id} kind="notebook" markKind="collection" id={notebook.id} name={notebook.name} />)}
       {tags.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
         {tags.map(tag => <Button key={tag.name} title={`#${tag.label}`} accessibilityLabel={`Tag ${tag.name}`} hint="Filter by tag" selected={filter.tag === tag.name} onPress={() => setFilter(current => toggleFilter(current, { tag: tag.name }))} />)}
       </ScrollView>}
     </>}
   </View>;
   if (searching) return <FlatList data={search.rows} keyExtractor={row => row.id} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }}
-    renderItem={({ item }) => <SearchRow row={item} onPress={() => open(item.type, item.id, item.blockId)} />} onEndReached={() => { void moreSearch(); }} onEndReachedThreshold={0.5} />;
+    extraData={marks} renderItem={({ item }) => <SearchRow row={item} marks={marks.get(item.id)} onPress={() => open(item.type, item.id, item.blockId)} />} onEndReached={() => { void moreSearch(); }} onEndReachedThreshold={0.5} />;
   return <FlatList data={rows} keyExtractor={entry => entry.row.id} ListHeaderComponent={header} keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.colors.bg }}
-    renderItem={({ item }) => <ItemRow row={item.row} reason={item.reason} onPress={() => open(item.row.type, item.row.id)} />}
+    extraData={marks}
+    renderItem={({ item }) => <ItemRow row={item.row} reason={item.reason} marks={marks.get(item.row.id)} onPress={() => open(item.row.type, item.row.id)} />}
     onEndReached={() => { if (!loading && !page.done && page.items.length >= LIST_PAGE_SIZE) void loadPage(page, false); }} onEndReachedThreshold={0.5}
     ListFooterComponent={loading ? <ActivityIndicator accessibilityLabel="Loading" color={theme.colors.accent} style={{ padding: theme.metrics.spacePanel }} /> : null}
     ListEmptyComponent={loading ? null : <View style={{ padding: theme.metrics.spacePanel }}><Label muted accessibilityRole={error ? 'alert' : undefined}>{error ?? emptyMessage(filter, total > 0)}</Label></View>} />;
