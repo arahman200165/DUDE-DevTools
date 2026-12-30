@@ -1,0 +1,85 @@
+@let s = state();
+@let form = s.form();
+<div class="flex flex-col gap-3">
+  <p class="text-ui-xs text-text-muted">Anyone who has a link can read without signing in. History, comments, tags and search are never shown. Content is live: later edits show too.</p>
+
+  @switch (s.status()) {
+    @case ('loading') {
+      <p class="text-ui text-text-muted" role="status">Loading links…</p>
+    }
+    @case ('error') {
+      <p class="text-ui text-error" role="alert">{{ s.loadError() }}</p>
+      <button type="button" class="dude-chip dude-chip-off self-start" (click)="s.load()">Retry</button>
+    }
+    @default {
+      <ul class="flex flex-col gap-1" aria-label="Public links">
+        @for (link of s.links(); track link.id; let i = $index) {
+          <li class="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border p-1.5 text-ui-sm text-text" data-testid="share-link">
+            <span class="min-w-0">
+              Link {{ i + 1 }}: {{ link.state }}, {{ views(link) }}, {{ link.hasPassword ? 'password' : 'no password' }},
+              {{ link.stripMetadata ? 'photo metadata removed' : 'photo metadata kept' }}{{ link.hideDownloads ? ', downloads hidden' : '' }}.
+              @if (link.expiresAt === null) {
+                <span class="rounded-sm border border-warning px-1" data-testid="share-link-never"><app-status-glyph kind="warning" /> Never expires</span>
+              } @else {
+                {{ expiry(link.expiresAt) }}
+              }
+            </span>
+            <app-savesphere-share-confirm label="Revoke" [describe]="'Revoke link ' + (i + 1)" question="Stop this link working?" [disabled]="s.busy()" (confirmed)="s.revoke(link.id)" />
+          </li>
+        } @empty {
+          <li class="text-ui-xs text-text-muted">No public link for this.</li>
+        }
+      </ul>
+      <p class="text-ui-xs text-text-muted">A link’s address is shown only when it is made. If you lost it, revoke that link and make another.</p>
+
+      @if (s.created(); as url) {
+        <div class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel-elevated p-2" data-testid="share-link-created">
+          <label class="flex min-w-0 flex-1 flex-col text-ui-xs text-text">New public link (shown only now)
+            <input type="text" class="dude-input" readonly [value]="url" />
+          </label>
+          <app-copy-button [text]="url" label="Copy link" />
+        </div>
+      }
+
+      <form class="flex flex-col gap-2 border-t border-border pt-2" data-testid="share-link-form" (submit)="$event.preventDefault(); s.create()">
+        <h3 class="text-ui-sm font-semibold text-text">New public link</h3>
+        <label class="flex flex-col text-ui-xs text-text-muted">Password (optional, 8 characters or more)
+          <input type="password" class="dude-input" maxlength="256" autocomplete="new-password" [value]="form.password" (input)="s.patch({ password: $any($event.target).value })" />
+        </label>
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="share-link-expiry" class="text-ui-sm text-text-muted">Expires</label>
+          <select id="share-link-expiry" class="dude-input" data-testid="share-link-expiry" (change)="s.patch({ expiry: $any($event.target).value })">
+            <option value="1" [selected]="form.expiry === '1'">In 1 day</option>
+            <option value="7" [selected]="form.expiry === '7'">In 7 days</option>
+            <option value="30" [selected]="form.expiry === '30'">In 30 days</option>
+            <option value="90" [selected]="form.expiry === '90'">In 90 days</option>
+            <option value="365" [selected]="form.expiry === '365'">In 1 year</option>
+            <option value="never" [selected]="form.expiry === 'never'">Never</option>
+          </select>
+          @if (form.expiry === 'never') {
+            <span class="rounded-sm border border-warning px-1 text-ui-xs text-text" data-testid="share-never-warning"><app-status-glyph kind="warning" /> Works until you revoke it</span>
+          }
+        </div>
+        <label class="flex flex-col text-ui-xs text-text-muted">View limit (optional, one per visit)
+          <input type="number" class="dude-input w-32" min="1" max="1000000" [value]="form.viewLimit" (input)="s.patch({ viewLimit: $any($event.target).value })" />
+        </label>
+        <label class="flex items-start gap-2 text-ui-sm text-text">
+          <input type="checkbox" class="mt-0.5" data-testid="share-strip" [checked]="form.stripMetadata" (change)="s.patch({ stripMetadata: $any($event.target).checked })" />
+          <span>Remove photo metadata (location, camera details) from JPEG, PNG and WebP. Other image types are not served; PDF, audio and video are served as stored.</span>
+        </label>
+        <label class="flex items-start gap-2 text-ui-sm text-text">
+          <input type="checkbox" class="mt-0.5" data-testid="share-hide" [checked]="form.hideDownloads" (change)="s.patch({ hideDownloads: $any($event.target).checked })" />
+          <span>Hide downloads (a deterrent only: what can be seen can be copied)</span>
+        </label>
+        <app-savesphere-share-includes [rows]="s.candidates()?.items ?? []" [list]="s.candidates()" [included]="form.included" (toggled)="s.toggleIncluded($event.itemId, $event.on)" />
+        <button type="submit" class="dude-chip dude-chip-on self-start" data-testid="share-link-create" [disabled]="s.busy()">Create public link</button>
+      </form>
+    }
+  }
+
+  <div role="status" aria-live="polite">
+    @if (s.message(); as message) {
+      <p class="text-ui-sm" [class]="message.kind === 'error' ? 'text-error' : 'text-text'">{{ message.text }}</p>
+    }
+  </div>
+</div>

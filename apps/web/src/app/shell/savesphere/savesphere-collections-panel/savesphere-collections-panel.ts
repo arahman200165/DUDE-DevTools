@@ -6,6 +6,9 @@ import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { Disclosure } from '../../../shared/components/disclosure/disclosure';
 import { SaveSphereSearchIcon } from '../searches/savesphere-search-icon/savesphere-search-icon';
 import { SaveSphereSearchesStore } from '../searches/searches.store';
+import { searchOfCollection } from '../searches/searches-model';
+import { SaveSphereShareButton } from '../sharing/savesphere-share-button';
+import type { ShareSubject } from '../sharing/share-model';
 
 /** What the open inline form is doing: create under a parent (null: a new notebook), or rename, move or trash one collection. */
 type PanelMode = { readonly kind: 'create'; readonly parentId: string | null } | { readonly kind: 'rename' | 'move' | 'trash'; readonly id: string };
@@ -20,7 +23,7 @@ const ROOT = '@root';
  */
 @Component({
   selector: 'app-savesphere-collections-panel',
-  imports: [Disclosure, SaveSphereSearchIcon],
+  imports: [SaveSphereShareButton, Disclosure, SaveSphereSearchIcon],
   templateUrl: './savesphere-collections-panel.html',
 })
 export class SaveSphereCollectionsPanel {
@@ -96,6 +99,18 @@ export class SaveSphereCollectionsPanel {
     }
     this.searches.close();
     this.store.selectCollection(id === this.selectedId() ? null : id);
+  }
+
+  /** A smart collection is shared through its saved search; any other one as a notebook or as its task list (PD-271). */
+  protected shareSubject(id: string, name: string): ShareSubject | null {
+    if (this.isSmart(id)) {
+      const search = searchOfCollection(this.searches.searches(), id);
+      return search === undefined ? null : { name, options: [{ label: 'This smart collection', target: { kind: 'saved-search', id: search.id } }] };
+    }
+    return { name, options: [
+      { label: 'The notebook and everything in it', target: { kind: 'notebook', id } },
+      { label: 'Only its tasks (task list)', target: { kind: 'task-list', source: 'notebook', id } },
+    ] };
   }
 
   protected isSmart(id: string): boolean {

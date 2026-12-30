@@ -46,6 +46,7 @@
           <div class="mt-1 flex flex-wrap items-center gap-2">
             <button type="button" class="dude-chip" [class]="builderOpen() ? 'dude-chip-on' : 'dude-chip-off'" aria-controls="savesphere-view-builder" [attr.aria-expanded]="builderOpen()" data-testid="savesphere-builder-toggle" (click)="builderOpen.set(!builderOpen())">Query builder</button>
             @if (store.activeView(); as view) {
+              <app-savesphere-share-button [subject]="shareSubject(view.id, view.name)" />
               @if (store.canEdit) {
               <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-view-save" [disabled]="!store.dirty() || !store.valid() || store.isBusy('view:' + view.id)" (click)="save()">Save</button>
               }

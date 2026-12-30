@@ -19,6 +19,7 @@ import { SaveSphereRecognitionPanel } from './hub/savesphere-recognition-panel';
 import { SaveSphereReminderSettingsPanel } from './hub/savesphere-reminder-settings-panel';
 import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
 import { SaveSphereNotificationSettings } from '../../savesphere/notify/savesphere-notification-settings';
+import { SaveSphereSharingSwitch } from '../../savesphere/sharing/savesphere-sharing-switch';
 
 /**
  * Settings > SaveSphere (32-SS3; PD-189, PD-193; Reminders from 32-SS5 Milestone 1016 and Notifications from Milestone 1039, each a lazy `@defer` panel beside Text recognition; the Notifications panel is also on a desktop). Hub web: the capture tokens and the extension-origin allowlist (Milestone 900 part B), Mail (907 part B: counters, sender allowlist and the Cloudflare setup) and,
@@ -28,7 +29,7 @@ import { SaveSphereNotificationSettings } from '../../savesphere/notify/savesphe
  */
 @Component({
   selector: 'app-savesphere-settings',
-  imports: [RouterLink, OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereReminderSettingsPanel, SaveSphereNotificationSettings, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
+  imports: [RouterLink, SaveSphereSharingSwitch, OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereReminderSettingsPanel, SaveSphereNotificationSettings, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
   template: `
     <div class="flex flex-col gap-4">
       <app-savesphere-work-device-panel />
@@ -36,6 +37,7 @@ import { SaveSphereNotificationSettings } from '../../savesphere/notify/savesphe
       @if (hubWeb) {
         <app-owner-gate />
         @if (session.signedIn()) {
+          <app-savesphere-sharing-switch />
           <app-savesphere-capture-tokens-panel />
           <app-savesphere-extension-origins-panel />
           <app-savesphere-recognition-panel />

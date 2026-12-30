@@ -1,0 +1,140 @@
+@let s = state();
+@let draft = s.draft();
+<div class="flex flex-col gap-3">
+  @if (s.shares().length > 0) {
+    <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Shares of this">
+      @for (share of s.shares(); track share.id; let i = $index) {
+        <button type="button" class="dude-chip" [class]="s.selectedId() === share.id ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="s.selectedId() === share.id" (click)="s.select(share.id)">
+          Share {{ i + 1 }} ({{ share.memberGuestIds.length }} {{ share.memberGuestIds.length === 1 ? 'person' : 'people' }})
+        </button>
+      }
+      <button type="button" class="dude-chip" [class]="s.selectedId() === null ? 'dude-chip-on' : 'dude-chip-off'" [attr.aria-pressed]="s.selectedId() === null" (click)="s.select(null)">New share</button>
+    </div>
+  }
+
+  <div class="flex flex-wrap items-center gap-2">
+    <label for="share-preset" class="text-ui-sm text-text-muted">Preset</label>
+    <select id="share-preset" class="dude-input" data-testid="share-preset" (change)="s.applyPreset($any($event.target).value)">
+      <option value="" [selected]="preset() === ''">Custom</option>
+      @for (option of s.presets(); track option.id) {
+        <option [value]="option.id" [selected]="preset() === option.id">{{ option.name }}</option>
+      }
+    </select>
+  </div>
+
+  <fieldset>
+    <legend class="text-ui-sm font-semibold text-text">What they can do (reading is always allowed)</legend>
+    <div class="mt-1 grid gap-x-3 sm:grid-cols-2">
+      @for (capability of capabilities; track capability) {
+        <label class="flex items-center gap-2 text-ui-sm text-text">
+          <input type="checkbox" [attr.data-capability]="capability" [checked]="draft.capabilities.includes(capability)" (change)="s.toggleCapability(capability, $any($event.target).checked)" />
+          <span>{{ labels[capability] }}</span>
+        </label>
+      }
+    </div>
+    <p class="mt-1 text-ui-xs text-text-muted" data-testid="share-history-note">Version history, if you allow it, includes text you deleted before sharing.</p>
+    <p class="text-ui-xs text-text-muted" data-testid="share-download-note">Original files an invited guest views or downloads keep their photo location and other metadata.</p>
+  </fieldset>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <label for="share-expiry" class="text-ui-sm text-text-muted">Access ends</label>
+    <select id="share-expiry" class="dude-input" data-testid="share-expiry" (change)="setExpiry($any($event.target).value)">
+      <option value="never" [selected]="draft.expiry === 'never'">Never</option>
+      @if (s.share()?.expiresAt; as at) {
+        <option value="keep" [selected]="draft.expiry === 'keep'">{{ expiry(at) }}</option>
+      }
+      <option value="1" [selected]="draft.expiry === '1'">In 1 day</option>
+      <option value="7" [selected]="draft.expiry === '7'">In 7 days</option>
+      <option value="30" [selected]="draft.expiry === '30'">In 30 days</option>
+      <option value="90" [selected]="draft.expiry === '90'">In 90 days</option>
+      <option value="date" [selected]="draft.expiry === 'date'">On a date…</option>
+    </select>
+    @if (draft.expiry === 'date') {
+      <label for="share-expiry-date" class="sr-only">Expiry date</label>
+      <input id="share-expiry-date" type="date" class="dude-input" [value]="draft.date" (change)="s.patch({ date: $any($event.target).value })" />
+    }
+  </div>
+
+  <div class="flex flex-col gap-1">
+    <label for="share-ai" class="text-ui-sm text-text-muted">AI and guest writing</label>
+    <select id="share-ai" class="dude-input" data-testid="share-ai" (change)="setPolicy($any($event.target).value)">
+      @for (policy of policies; track policy.value) {
+        <option [value]="policy.value" [selected]="draft.aiPolicy === policy.value">{{ policy.label }}</option>
+      }
+    </select>
+  </div>
+
+  @if (s.candidatesError(); as error) {
+    <p class="text-ui-xs text-error" role="alert">The linked items could not be listed. {{ error }}</p>
+  } @else {
+    <app-savesphere-share-includes [rows]="s.includeRows()" [list]="s.candidates()" [included]="draft.included" (toggled)="s.toggleIncluded($event.itemId, $event.on)" />
+  }
+
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="button" class="dude-chip dude-chip-on" data-testid="share-save" [disabled]="s.busy() || !s.dirty()" (click)="s.save()">{{ s.share() ? 'Save changes' : 'Create share' }}</button>
+    @if (s.share()) {
+      <app-savesphere-share-confirm label="Stop sharing" question="End this share for everyone in it?" [disabled]="s.busy()" (confirmed)="s.stopSharing()" />
+    }
+  </div>
+
+  <section aria-labelledby="share-people-heading" class="flex flex-col gap-2 border-t border-border pt-2">
+    <h3 id="share-people-heading" class="text-ui-sm font-semibold text-text">People</h3>
+
+    <form class="flex flex-wrap items-end gap-2" data-testid="share-invite-form" (submit)="invite($event)">
+      <label class="flex min-w-48 flex-1 flex-col text-ui-xs text-text-muted">Email
+        <input type="email" class="dude-input" maxlength="254" autocomplete="off" required data-testid="share-email" [value]="email()" (input)="email.set($any($event.target).value)" />
+      </label>
+      <label class="flex min-w-32 flex-col text-ui-xs text-text-muted">Name (optional)
+        <input type="text" class="dude-input" maxlength="80" autocomplete="off" [value]="name()" (input)="name.set($any($event.target).value)" />
+      </label>
+      <button type="submit" class="dude-chip dude-chip-on" data-testid="share-invite" [disabled]="s.busy() || email().trim() === ''">Create invite link</button>
+    </form>
+    <p class="text-ui-xs text-text-muted">The Hub does not email the invite: copy the link and send it yourself. They sign in with that Google account. It works once and for 7 days.</p>
+
+    @if (s.inviteLink(); as invite) {
+      <div class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel-elevated p-2" data-testid="share-invite-link">
+        <label class="flex min-w-0 flex-1 flex-col text-ui-xs text-text">Invite link for {{ invite.email }} (shown only now)
+          <input type="text" class="dude-input" readonly [value]="invite.link" />
+        </label>
+        <app-copy-button [text]="invite.link" label="Copy link" />
+      </div>
+    }
+
+    @if (addable().length > 0) {
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="share-add-guest" class="text-ui-xs text-text-muted">Add someone who has signed in before</label>
+        <select #guest id="share-add-guest" class="dude-input" [disabled]="s.busy()">
+          <option value="">Choose…</option>
+          @for (option of addable(); track option.guestId) {
+            <option [value]="option.guestId">{{ option.displayName || option.email }} ({{ option.email }})</option>
+          }
+        </select>
+        <button type="button" class="dude-chip dude-chip-off" [disabled]="s.busy()" (click)="add(guest)">Add</button>
+      </div>
+    }
+
+    <ul class="flex flex-col gap-1" aria-label="Members and pending invites">
+      @for (member of members(); track member.guestId) {
+        <li class="flex flex-wrap items-center justify-between gap-2 text-ui-sm text-text" data-testid="share-member">
+          <span class="min-w-0 break-all">{{ member.displayName || member.email }} <span class="text-ui-xs text-text-muted">{{ member.email }}</span></span>
+          <app-savesphere-share-confirm label="Remove" [describe]="'Remove ' + member.email" question="Remove their access?" [disabled]="s.busy()" (confirmed)="s.removeMember(member.guestId)" />
+        </li>
+      }
+      @for (invite of pending(); track invite.inviteId) {
+        <li class="flex flex-wrap items-center justify-between gap-2 text-ui-sm text-text" data-testid="share-pending">
+          <span class="min-w-0 break-all">{{ invite.email }} <span class="text-ui-xs text-text-muted">invited, not signed in yet</span></span>
+          <app-savesphere-share-confirm label="Cancel invite" [describe]="'Cancel the invite for ' + invite.email" question="Cancel this invite?" [disabled]="s.busy()" (confirmed)="s.revokeInvite(invite.inviteId)" />
+        </li>
+      }
+      @if (members().length === 0 && pending().length === 0) {
+        <li class="text-ui-xs text-text-muted">Nobody yet.</li>
+      }
+    </ul>
+  </section>
+
+  <div role="status" aria-live="polite" data-testid="share-message">
+    @if (s.message(); as message) {
+      <p class="text-ui-sm" [class]="message.kind === 'error' ? 'text-error' : 'text-text'">{{ message.text }}</p>
+    }
+  </div>
+</div>

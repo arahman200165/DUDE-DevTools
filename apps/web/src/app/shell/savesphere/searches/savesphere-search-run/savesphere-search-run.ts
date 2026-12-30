@@ -5,6 +5,8 @@ import { SaveSphereStore } from '../../../../core/savesphere/savesphere.store';
 import { TYPE_LABELS, formatRelativeTime, itemTitle } from '../../../../core/savesphere/savesphere-view-model';
 import { StatusGlyph } from '../../../../shared/components/status-glyph/status-glyph';
 import { SaveSphereNotice } from '../../savesphere-notice/savesphere-notice';
+import { SaveSphereShareButton } from '../../sharing/savesphere-share-button';
+import type { ShareSubject } from '../../sharing/share-model';
 import { SaveSphereFreezePanel } from '../savesphere-freeze-panel/savesphere-freeze-panel';
 import { SaveSphereSearchEditor } from '../savesphere-search-editor/savesphere-search-editor';
 import { SaveSphereSearchIcon } from '../savesphere-search-icon/savesphere-search-icon';
@@ -19,7 +21,7 @@ import { SaveSphereSearchesStore } from '../searches.store';
  */
 @Component({
   selector: 'app-savesphere-search-run',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereSearchIcon, SaveSphereSearchEditor, SaveSphereFreezePanel],
+  imports: [SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereSearchIcon, SaveSphereSearchEditor, SaveSphereFreezePanel],
   templateUrl: './savesphere-search-run.html',
   host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col' },
 })
@@ -54,6 +56,11 @@ export class SaveSphereSearchRun {
       const target = this.target();
       if (target !== null) untracked(() => afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector }));
     });
+  }
+
+  /** A smart collection is shared through its saved search (PD-271). */
+  protected shareSubject(searchId: string): ShareSubject {
+    return { name: this.store.activeTitle(), options: [{ label: this.isSmartTarget() ? 'This smart collection' : 'This saved search', target: { kind: 'saved-search', id: searchId } }] };
   }
 
   protected title(item: SaveSphereItem): string {

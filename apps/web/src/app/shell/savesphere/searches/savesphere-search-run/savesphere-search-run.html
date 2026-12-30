@@ -8,6 +8,9 @@
       @if (store.activeSearch()) {
         <button type="button" class="dude-chip" [class]="store.panel() === 'edit' ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-run-edit" [attr.aria-pressed]="store.panel() === 'edit'" [disabled]="offline()" (click)="togglePanel('edit')">Edit query</button>
       }
+      @if (store.activeSearch(); as search) {
+        <app-savesphere-share-button [subject]="shareSubject(search.id)" />
+      }
       @if (store.activeIsSmart()) {
         <button type="button" class="dude-chip" [class]="store.panel() === 'freeze' ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-run-freeze" [attr.aria-pressed]="store.panel() === 'freeze'" [disabled]="offline()" (click)="togglePanel('freeze')">Freeze…</button>
       }

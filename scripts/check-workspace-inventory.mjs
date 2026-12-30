@@ -88,6 +88,9 @@ const trackBHostModules = new Set([
   // 32-SS6 (Milestone 1063): the guest app's own view code (its appearance media queries and labels for guest contract kinds); nothing else consumes it.
   'apps/web/src/app/guest/guest-appearance.ts',
   'apps/web/src/app/guest/guest-labels.ts',
+  // 32-SS6 (Milestone 1078): the Share dialog's view model and gateway shape; web-shell only.
+  'apps/web/src/app/shell/savesphere/sharing/share-model.ts',
+  'apps/web/src/app/shell/savesphere/sharing/sharing.port.ts',
 ]);
 const portableRemainders=[...classify().values()].filter(item=>!item.reasons.length&&!trackBHostModules.has(posix(path.relative(process.cwd(), item.file)))&&!/[\\/]testing[\\/]|\.d\.ts$|tool-definition\.model\.ts$|markdown-body\.styles\.ts$|[\\/]core[\\/]hub[\\/]|[\\/]core[\\/]savesphere[\\/]|[\\/]shell[\\/]savesphere[\\/]editor[\\/]ink-toolbar[\\/]ink-toolbar-model\.ts$|[\\/]shell[\\/]savesphere[\\/]canvas[\\/]savesphere-canvas-toolbar\.ts$|[\\/]shell[\\/]savesphere[\\/](ask[\\/]ask-view|resurface[\\/](resurface-view|resurface\.port)|notify[\\/](digest-view|notify-view|notify\.port)|summaries[\\/]summary-view|properties[\\/](computed-values|item-properties\.port|map-limit|property-values|relation-picker-model)|searches[\\/]searches\.port|types[\\/](confirm-flow|formula-diagnostics|kind-change-model|move-model|new-item-model|property-model|structure\.port|type-model)|views[\\/](board-model|card-cells|cell-format|column-state|grid-nav|paging-model|query-builder-model|view-defs|view-kinds|views\.port))\.ts$|[\\/]core[\\/]seo[\\/]|[\\/]core[\\/]sample-data[\\/]|[\\/]core[\\/]platform[\\/](host-flag(\.hub)?|host-kind|guest-tools-flag)\.ts$/.test(item.file));
 if(portableRemainders.length)throw Error('Unresolved portable application modules: '+portableRemainders.map(item=>item.file).join(', '));

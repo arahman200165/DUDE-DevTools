@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { COLLECTIONS_PER_ITEM_MAX } from '@dude-devtools/savesphere/limits';
+import { isShareableItemType } from '@dude-devtools/savesphere/sharing/targets';
 import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { MARK_REVIEWED_NEEDS_HUB, reviewReason } from '../../../core/savesphere/savesphere-conflicts';
@@ -37,6 +38,8 @@ import { SaveSphereOrganizePanel } from '../inbox-suggestions/savesphere-organiz
 import { SaveSphereAskItemPanel } from '../ask/savesphere-ask-item-panel';
 import { SaveSphereRelatedPanel } from '../summaries/savesphere-related-panel';
 import { SaveSphereSummaryPanel } from '../summaries/savesphere-summary-panel';
+import { SaveSphereShareButton } from '../sharing/savesphere-share-button';
+import type { ShareSubject } from '../sharing/share-model';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -48,7 +51,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel, ItemCommentsPanel],
+  imports: [SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel, ItemCommentsPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -215,6 +218,13 @@ export class SaveSphereDetail {
   protected readonly originalFile = computed(() => {
     const original = originalOf(this.store.attachments().data);
     return original === null ? null : toAttachmentRow(original, this.store.attachmentContext());
+  });
+
+  /** Null where the item can never be shared (PD-271), or is in the trash. */
+  protected readonly shareSubject = computed<ShareSubject | null>(() => {
+    const item = this.store.detailItem();
+    if (item === null || item.trashedAt !== null || !isShareableItemType(item.type)) return null;
+    return { name: item.title || UNTITLED, options: [{ label: 'This item', target: { kind: 'item', id: item.id } }] };
   });
 
   protected readonly untitled = UNTITLED;

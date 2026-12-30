@@ -832,3 +832,13 @@ Gate results for Track C (1068 to 1077), after the fixes:
 
 - `test:packages`: 8,614 passed. Web: 11,634 passed. `test:hub`, run in three shards: 7,234 passed, 15 skipped, and one failure in `queue-run.spec`, which runs the compiled Hub and had a stale build in the sharded run; rebuilt, it passed. `test:electron`: 3,246 passed, 5 skipped, 1 failed, the elevated-terminal test recorded at 1060. Lint, `check:generated`, `check:dockerfiles`, `check:inventory`, `test:mobile`, `check:mobile`, `test:high-consequence`, `hub:compile` and the production build passed.
 - No browser pass against a real Hub.
+
+### Milestone 1078
+
+First half: the Share dialog, in the owner's Hub web app only (desktop is 1081). The Sharing screen, badges and filing warnings are the second half.
+
+- **Where.** "Share" on an item (not journal, flashcard or trashed; the vault has its own pages), in a notebook's Manage actions, on an open saved view and on an open saved search or smart collection. A notebook or view can be shared whole or as its task list. Code: `shell/savesphere/sharing/`, lazy, over its own gateway and adapter.
+- **Dialog.** Preset or capabilities, expiry, AI policy, linked items one step away with unresolved typed links, invite by email address (the link is shown once to copy; the Hub has no invite mail route), add a signed-in guest, members and pending invites, stop sharing, and public links (password, expiry with never flagged, view limit, metadata removal on by default, hide downloads, linked items, revoke). Inviting and creating a link use the shared password prompt. It states the history and download disclosures of PD-272 and PD-277.
+- **Choices.** Removing, cancelling, revoking and stopping are two presses; they delete no content. A link's address cannot be shown again. The count for a query target is made in the browser from the view or search evaluation, without never-shareable and trashed items, up to 1,000 ("or more").
+- **The switch.** Sharing off or paused is said in the dialog, with a link to Settings, SaveSphere, which gains the on switch and "Resume sharing". "Pause all sharing" itself waits for the Sharing screen.
+- **Results.** Targeted runs only: the web specs under `shell/savesphere` and the SaveSphere settings spec, the Hub web production build, lint on changed files, `check:design`, `check:boundaries`, `check:inventory`, `check:names`. No browser, screen reader or theme pass, and no full suite.

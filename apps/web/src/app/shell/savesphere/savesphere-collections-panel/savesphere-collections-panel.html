@@ -75,6 +75,9 @@
               <button type="button" class="dude-chip dude-chip-off" [disabled]="row.position === 1" [attr.aria-label]="'Move ' + row.node.name + ' up'" (click)="reorder(row.node.id, 'up')">Up</button>
               <button type="button" class="dude-chip dude-chip-off" [disabled]="row.position === row.setSize" [attr.aria-label]="'Move ' + row.node.name + ' down'" (click)="reorder(row.node.id, 'down')">Down</button>
               <button type="button" class="dude-chip dude-chip-off" (click)="open({ kind: 'trash', id: row.node.id })">Trash</button>
+              @if (shareSubject(row.node.id, row.node.name); as subject) {
+                <app-savesphere-share-button [subject]="subject" />
+              }
             </div>
 
             @if (mode(); as current) {
