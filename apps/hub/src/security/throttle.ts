@@ -8,7 +8,7 @@ export const THROTTLE_FREE_FAILURES = 5;
 export const THROTTLE_WINDOW_MS = 15 * 60_000;
 export const THROTTLE_MAX_DELAY_MS = 15 * 60_000;
 
-export const THROTTLE_KINDS = ['password', 'recovery-code', 'pairing', 'setup-token', 'device-challenge', 'oidc', 'guest'] as const;
+export const THROTTLE_KINDS = ['password', 'recovery-code', 'pairing', 'setup-token', 'device-challenge', 'oidc', 'guest', 'public-link'] as const;
 export type ThrottleKind = (typeof THROTTLE_KINDS)[number];
 
 export interface ThrottleKeys {
@@ -23,9 +23,11 @@ export interface ThrottleKeys {
  * already dies after five wrong attempts, so a shared counter would only let a failure flood from anywhere lock
  * every device out of token refresh or enrollment. Failed Google callbacks (32-SS1, Milestone 842) are per address for the same reason: a global
  * lock would let anyone stop the owner using Google sign-in, and the password path must never depend on this counter. Guest failures (32-SS6, PD-281) have their own per-address kind, so they never
- * lock the owner's password or Google sign-in.
+ * lock the owner's password or Google sign-in. Unknown public-link tokens (32-SS6, Milestone 1061) are the same.
  */
-const PER_IP_ONLY: ReadonlySet<ThrottleKind> = new Set(['device-challenge', 'pairing', 'oidc', 'guest']);
+const PER_IP_ONLY: ReadonlySet<ThrottleKind> = new Set(['device-challenge', 'pairing', 'oidc', 'guest', 'public-link']);
+/** No `throttle.locked` row: these callers are anonymous and unlimited in number, so their route keeps its own bounded audit record (PD-281). */
+const UNAUDITED_LOCKOUTS: ReadonlySet<ThrottleKind> = new Set(['public-link']);
 
 export const throttleKeys: Record<ThrottleKind, (ip: string) => ThrottleKeys> = Object.fromEntries(
   THROTTLE_KINDS.map((kind) => [kind, (ip: string): ThrottleKeys => ({ ip: `${kind}:ip:${ip}`, global: PER_IP_ONLY.has(kind) ? null : `${kind}:global`, address: ip })]),
@@ -72,7 +74,7 @@ export function recordFailure(db: Db, key: string, now: number): void {
 /** One `throttle.locked` event when a key newly enters a lockout; the key names the kind and scope, never a credential. */
 function auditLockout(db: Db, key: string, now: number): void {
   const kind = THROTTLE_KINDS.find((k) => key.startsWith(`${k}:`));
-  if (kind === undefined) return;
+  if (kind === undefined || UNAUDITED_LOCKOUTS.has(kind)) return;
   const rest = key.slice(kind.length + 1);
   const address = rest.startsWith('ip:') ? rest.slice(3) : undefined;
   if (address === undefined && rest !== 'global') return;

@@ -14,6 +14,9 @@ import { createGuestCallback, registerGuestRoutes } from './routes/guest.js';
 import { registerGuestContentRoutes } from './routes/guest-content.js';
 import { registerGuestViewRoutes } from './routes/guest-view.js';
 import { registerSaveSphereSharingRoutes } from './routes/savesphere-sharing.js';
+import { registerSaveSphereLinkRoutes } from './routes/savesphere-links.js';
+import { registerPublicLinkRoutes } from './routes/public-links.js';
+import { createPublicVisits } from '../savesphere/sharing/link-visits.js';
 import { createGuestStore, verifyGuestCsrf } from '../auth/guest/guest-store.js';
 import { sharingIsActive } from '../savesphere/sharing/sharing-settings.js';
 import { createShareService } from '../savesphere/sharing/share-service.js';
@@ -512,6 +515,9 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerGuestContentRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, blobs: () => options.saveSphereNotes?.blobs, auditDb: options.hub.db, now });
   // The owner's sharing routes (Milestone 1059): switch and pause, shares, presets, guests, invites and guest sessions.
   registerSaveSphereSharingRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, guests: guests.store, inviteOrigin: () => options.config.oidc?.redirectOrigin, now });
+  // Public links (Milestone 1061, PD-277): the owner's routes, and the anonymous open and visit routes under `/api/v1/public/`.
+  registerSaveSphereLinkRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, hubDb: options.hub.db, publicOrigin: () => options.config.exposure?.proxy?.publicOrigin ?? options.config.oidc?.redirectOrigin, now, ...(options.passwordParams ? { passwordParams: options.passwordParams } : {}) });
+  registerPublicLinkRoutes(app, { sharingActive: guests.sharingActive, visits: createPublicVisits({ hubDb: options.hub.db, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, sharingActive: guests.sharingActive, now }) });
   // The Google Drive backup consent's redirect target (Milestone 856): session-less, in-memory only, exempt from the cross-site refusal only while a connect waits.
   registerDriveCallbackRoute(app, { db: options.hub.db, now, drive: driveAuthorizations });
   // The OneDrive backup consent's redirect target (Milestone 857): the same rules for Microsoft's redirect.

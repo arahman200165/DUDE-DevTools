@@ -17,7 +17,7 @@ describe('anonymous-session allowlist fixture', () => {
     expect(ANONYMOUS_SESSION_ALLOWLIST.map((e) => `${e.method} ${e.path}`)).toEqual([
       'GET /api/v1/hello', 'GET /api/v1/tls/certificates', 'POST /api/v1/bootstrap', 'POST /api/v1/auth/sign-in', 'POST /api/v1/auth/recover', 'POST /api/v1/owner/reset',
       'GET /api/v1/auth/oidc/status', 'POST /api/v1/auth/oidc/start', 'GET /api/v1/auth/oidc/callback', 'GET /api/v1/backup/drive/callback', 'GET /api/v1/backup/onedrive/callback',
-      'GET /api/v1/savesphere/mail/google/callback', 'GET /api/v1/savesphere/mail/microsoft/callback', 'POST /api/v1/devices/enroll', 'POST /api/v1/auth/device/challenge', 'POST /api/v1/auth/device/token', 'POST /api/v1/guest/invite/start', 'POST /api/v1/guest/sign-in/start', '* /api/v1/ingest/',
+      'GET /api/v1/savesphere/mail/google/callback', 'GET /api/v1/savesphere/mail/microsoft/callback', 'POST /api/v1/devices/enroll', 'POST /api/v1/auth/device/challenge', 'POST /api/v1/auth/device/token', 'POST /api/v1/guest/invite/start', 'POST /api/v1/guest/sign-in/start', 'POST /api/v1/public/open', '* /api/v1/ingest/',
     ]);
     for (const entry of ANONYMOUS_SESSION_ALLOWLIST) {
       expect(entry.reason.length).toBeGreaterThan(20);

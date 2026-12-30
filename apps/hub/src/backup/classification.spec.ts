@@ -78,11 +78,17 @@ describe('backup scrub classification covers every table of both databases', () 
     }
     expect(HUB_KEPT_TABLES).toContain('guests');
     expect(SCRUBBED_TABLES).not.toContain('guests');
-    for (const table of ['shares', 'share_included_items', 'share_members', 'share_presets']) {
+    for (const table of ['shares', 'share_included_items', 'share_members', 'share_presets', 'public_links', 'public_link_days']) {
       expect(saveSphereTables).toContain(table);
       expect(SAVESPHERE_KEPT_TABLES).toContain(table);
       expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain(table);
     }
+  });
+
+  it('scrubs public-link visit sessions and keeps the links (32-SS6, Milestone 1061, PD-282)', () => {
+    expect(saveSphereTables).toContain('public_visits');
+    expect(SAVESPHERE_SCRUBBED_TABLES).toContain('public_visits');
+    expect(SAVESPHERE_KEPT_TABLES).not.toContain('public_visits');
   });
 
   it('treats the job queue as transient (scrubbed)', () => {

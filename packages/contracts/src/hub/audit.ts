@@ -83,6 +83,8 @@ export const HUB_AUDIT_EVENTS = [
   'guest.audit-limited',
   'share.created', 'share.updated', 'share.revoked', 'share.preset-created', 'share.preset-updated', 'share.preset-deleted',
   'sharing.enabled', 'sharing.disabled', 'sharing.paused', 'sharing.resumed',
+  // Public links (32-SS6, Milestone 1061). Visits are not audited (they are counted per link per day); refusals are bounded per hour, then one `public-link.audit-limited` row (PD-281).
+  'public-link.created', 'public-link.updated', 'public-link.revoked', 'public-link.refused', 'public-link.audit-limited',
 ] as const;
 export type HubAuditEvent = (typeof HUB_AUDIT_EVENTS)[number];
 

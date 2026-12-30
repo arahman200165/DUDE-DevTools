@@ -414,6 +414,7 @@ The whole-domain sign-in rule ([PD-122, PD-144](../delivery/PHASE32SS1_PLAN.md))
 | `POST /api/v1/auth/device/token` | none | A device exchanges a signed challenge for a device token. |
 | `POST /api/v1/guest/invite/start` | none | An invited person begins redeeming their one-time invite (the token travels in the body); only while sharing is on (32-SS6, Milestone 1055). |
 | `POST /api/v1/guest/sign-in/start` | none | A returning guest begins a Google sign-in; reveals nothing about who is a guest, only while sharing is on (32-SS6, Milestone 1055). |
+| `POST /api/v1/public/open` | none | A visitor exchanges a public link the owner made (token and any password in the body) for a short visit cookie; only while sharing is on (32-SS6, Milestone 1061). |
 | `* /api/v1/ingest/` | ingest-token | The token-only capture namespace (PD-119); a missing or wrong token is 401. |
 
 Static assets are public by rule (GET and HEAD outside `/api`, including the SPA shell for any extension-less path), every other method outside `/api` is a 404, and an unknown API path is a JSON 404, never the shell. Not in the table, so gated: the device-recovery routes (device token) and the `/api/v1/realtime` and `/api/v1/collab` upgrades, whose authenticators run before the upgrade, so a missing credential is a plain 401 and never a socket. Adding a row is a security decision that needs a stated reason and a dated decision; widening the table to make the spec pass is not allowed.

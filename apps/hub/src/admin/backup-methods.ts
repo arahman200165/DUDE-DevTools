@@ -29,6 +29,7 @@ import { getAuthorityEpoch, getAuthorityState, setAuthority } from '../hub/autho
 import { clearDestinationState, readDestinationState, updateDestinationState } from '../hub/backup-destination-state.js';
 import { evaluateBackupHealth } from '../hub/backup-health.js';
 import { setSecretExpected } from '../provisioning/index.js';
+import { closeAllPublicVisits } from '../savesphere/sharing/link-visits.js';
 import { pauseSharing } from '../savesphere/sharing/sharing-settings.js';
 
 /** The secret-store purposes a destination kind can store credentials under (the closed list lives with the store; request handlers never import it). */
@@ -562,6 +563,7 @@ export function buildBackupMethods(context: AdminMethodContext, shared: { now: (
       // Back in service with sharing paused (32-SS6, PD-282), before anything answers a guest again.
       const sharing = saveSphere();
       const sharingPaused = sharing !== undefined && pauseSharing(sharing, now());
+      if (sharing !== undefined) closeAllPublicVisits(sharing);
       transaction(context.db, () => {
         const at = new Date(now()).toISOString();
         context.db.prepare('UPDATE guest_sessions SET revoked_at = ? WHERE revoked_at IS NULL').run(at);

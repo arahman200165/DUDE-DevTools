@@ -1,5 +1,6 @@
 import { SHARING_LIMITS, isGuestAiPolicy, isShareableItemType, parseShareTarget, parseStoredCapabilities, shareState, validateShareCapabilities } from '@dude-devtools/savesphere';
 import type { GuestAiPolicy, ShareCapability, ShareTarget, ShareTargetKind } from '@dude-devtools/savesphere';
+import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { readSharingSettings } from './sharing-settings.js';
@@ -84,11 +85,50 @@ export interface ShareService {
   removeGuest(guestId: string, actor: SaveSphereActor): void;
 }
 
-export function targetOf(row: ShareRow): ShareTarget {
+export function targetOf(row: Pick<ShareRow, 'target_kind' | 'item_id' | 'collection_id' | 'saved_search_id' | 'view_id'>): ShareTarget {
   if (row.target_kind === 'task-list') {
     return row.collection_id !== null ? { kind: 'task-list', source: 'notebook', id: row.collection_id } : { kind: 'task-list', source: 'view', id: row.view_id! };
   }
   return { kind: row.target_kind, id: (row.item_id ?? row.collection_id ?? row.saved_search_id ?? row.view_id)! };
+}
+
+const invalid = (message: string): SaveSphereError => new SaveSphereError('invalid', message);
+const present = (db: Db, sql: string, id: string): boolean => db.prepare(sql).get(id) !== undefined;
+
+function requireItem(db: Db, itemId: string): void {
+  const row = db.prepare('SELECT type, trashed_at FROM items WHERE id = ?').get(itemId) as { type: string; trashed_at: string | null } | undefined;
+  if (row === undefined || row.trashed_at !== null) throw new SaveSphereError('not-found', 'That item does not exist.');
+  if (!isShareableItemType(row.type)) throw invalid('That kind of item cannot be shared.');
+}
+
+function requireNotebook(db: Db, collectionId: string): void {
+  if (!present(db, 'SELECT 1 FROM collections WHERE id = ? AND trashed_at IS NULL', collectionId)) throw new SaveSphereError('not-found', 'That notebook does not exist.');
+  if (present(db, 'SELECT 1 FROM saved_searches WHERE smart_collection_of = ? AND deleted_at IS NULL AND conflict_of IS NULL', collectionId)) throw invalid('A smart collection is shared through its saved search.');
+}
+
+/** A target that may be shared or published now, else 404 or 400 (PD-271): used by shares and public links. */
+export function checkShareTarget(db: Db, target: ShareTarget): void {
+  switch (target.kind) {
+    case 'item': requireItem(db, target.id); return;
+    case 'notebook': requireNotebook(db, target.id); return;
+    case 'saved-search':
+      if (!present(db, 'SELECT 1 FROM saved_searches WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That saved search does not exist.');
+      return;
+    case 'view':
+      if (!present(db, 'SELECT 1 FROM views WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That view does not exist.');
+      return;
+    case 'task-list':
+      if (target.source === 'notebook') requireNotebook(db, target.id);
+      else if (!present(db, 'SELECT 1 FROM views WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That view does not exist.');
+      return;
+  }
+}
+
+/** Which of the four typed target columns holds the id. */
+export function shareTargetColumn(target: ShareTarget): 'item_id' | 'collection_id' | 'saved_search_id' | 'view_id' {
+  return target.kind === 'item' ? 'item_id'
+    : target.kind === 'saved-search' ? 'saved_search_id'
+      : target.kind === 'view' || (target.kind === 'task-list' && target.source === 'view') ? 'view_id' : 'collection_id';
 }
 
 export function createShareService(ctx: SaveSphereContext, options: ShareServiceOptions): ShareService {
@@ -107,36 +147,7 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     includedItemIds: includedOf(row.id), memberGuestIds: membersOf(row.id), revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at, revokedAt: row.revoked_at,
   });
 
-  const invalid = (message: string): SaveSphereError => new SaveSphereError('invalid', message);
-  const present = (sql: string, id: string): boolean => db.prepare(sql).get(id) !== undefined;
-
-  function requireShareableItem(itemId: string): void {
-    const row = db.prepare('SELECT type, trashed_at FROM items WHERE id = ?').get(itemId) as { type: string; trashed_at: string | null } | undefined;
-    if (row === undefined || row.trashed_at !== null) throw new SaveSphereError('not-found', 'That item does not exist.');
-    if (!isShareableItemType(row.type)) throw invalid('That kind of item cannot be shared.');
-  }
-
-  function requireNotebook(collectionId: string): void {
-    if (!present('SELECT 1 FROM collections WHERE id = ? AND trashed_at IS NULL', collectionId)) throw new SaveSphereError('not-found', 'That notebook does not exist.');
-    if (present('SELECT 1 FROM saved_searches WHERE smart_collection_of = ? AND deleted_at IS NULL AND conflict_of IS NULL', collectionId)) throw invalid('A smart collection is shared through its saved search.');
-  }
-
-  function checkTarget(target: ShareTarget): void {
-    switch (target.kind) {
-      case 'item': requireShareableItem(target.id); return;
-      case 'notebook': requireNotebook(target.id); return;
-      case 'saved-search':
-        if (!present('SELECT 1 FROM saved_searches WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That saved search does not exist.');
-        return;
-      case 'view':
-        if (!present('SELECT 1 FROM views WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That view does not exist.');
-        return;
-      case 'task-list':
-        if (target.source === 'notebook') requireNotebook(target.id);
-        else if (!present('SELECT 1 FROM views WHERE id = ? AND deleted_at IS NULL', target.id)) throw new SaveSphereError('not-found', 'That view does not exist.');
-        return;
-    }
-  }
+  const requireShareableItem = (itemId: string): void => requireItem(db, itemId);
 
   function capabilitiesOf(values: readonly ShareCapability[]): string {
     const set = validateShareCapabilities(values);
@@ -231,12 +242,10 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
       if (target === null) throw invalid('The share target is not valid.');
       return commit(ctx, () => {
         const at = ctx.now();
-        checkTarget(target);
+        checkShareTarget(db, target);
         checkLiveLimit(at);
         const id = ctx.newId();
-        const column = target.kind === 'item' ? 'item_id'
-          : target.kind === 'saved-search' ? 'saved_search_id'
-            : target.kind === 'view' || (target.kind === 'task-list' && target.source === 'view') ? 'view_id' : 'collection_id';
+        const column = shareTargetColumn(target);
         const aiPolicy = policyOf(input.aiPolicy ?? readSharingSettings(db).aiGuestDefault);
         db.prepare(`INSERT INTO shares(id, target_kind, ${column}, capabilities, ai_policy, expires_at, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(id, target.kind, target.id, capabilitiesOf(input.capabilities), aiPolicy, expiryOf(input.expiresAt, at), iso(at), iso(at));

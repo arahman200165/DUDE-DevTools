@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { strictestAiPolicy } from './ai-policy.js';
 import { SHARE_CAPABILITIES, parseStoredCapabilities, unionCapabilities, validateShareCapabilities } from './capabilities.js';
-import { guestSessionExpiresAt, guestSessionState, inviteExpiresAt, inviteState, shareState } from './lifetime.js';
+import { guestSessionExpiresAt, guestSessionState, inviteExpiresAt, inviteState, publicLinkExpiresAt, publicLinkState, publicVisitAllowed, shareState } from './lifetime.js';
 import { SHARING_LIMITS } from './limits.js';
 import { BUILTIN_SHARE_PRESETS, builtinSharePreset, isValidSharePresetName } from './presets.js';
 import { DEFAULT_SHARING_SETTINGS, isSharingActive, parseSharingSettings } from './settings.js';
@@ -123,5 +123,32 @@ describe('sharing settings', () => {
     expect(parseSharingSettings({ enabled: true, paused: false, aiGuestDefault: 'full' })).toEqual({ enabled: true, paused: false, aiGuestDefault: 'full' });
     expect(isSharingActive({ enabled: true, paused: false })).toBe(true);
     expect(isSharingActive({ enabled: true, paused: true })).toBe(false);
+  });
+});
+
+describe('public links (PD-277)', () => {
+  const link = { expiresAt: at(NOW + DAY), revokedAt: null, viewLimit: 2, viewCount: 1 };
+  const visit = { viewNo: 2, expiresAt: at(NOW + 1000) };
+
+  it('expires after 30 days by default, or never only when asked', () => {
+    expect(publicLinkExpiresAt(undefined, NOW)).toBe(at(NOW + 30 * DAY));
+    expect(publicLinkExpiresAt(1, NOW)).toBe(at(NOW + DAY));
+    expect(publicLinkExpiresAt(null, NOW)).toBeNull();
+  });
+
+  it('is exhausted at its view limit, after revocation and expiry', () => {
+    expect(publicLinkState(link, NOW)).toBe('live');
+    expect(publicLinkState({ ...link, viewCount: 2 }, NOW)).toBe('exhausted');
+    expect(publicLinkState({ ...link, viewCount: 2, expiresAt: at(NOW) }, NOW)).toBe('expired');
+    expect(publicLinkState({ ...link, revokedAt: at(NOW) }, NOW)).toBe('revoked');
+    expect(publicLinkState({ ...link, viewLimit: null, viewCount: 9, expiresAt: null }, NOW)).toBe('live');
+  });
+
+  it('keeps an admitted visit while its place is within the limit', () => {
+    expect(publicVisitAllowed({ ...link, viewCount: 2 }, visit, NOW)).toBe(true);
+    expect(publicVisitAllowed({ ...link, viewLimit: 1 }, visit, NOW)).toBe(false);
+    expect(publicVisitAllowed({ ...link, revokedAt: at(NOW) }, visit, NOW)).toBe(false);
+    expect(publicVisitAllowed({ ...link, expiresAt: at(NOW) }, visit, NOW)).toBe(false);
+    expect(publicVisitAllowed(link, { ...visit, expiresAt: at(NOW) }, NOW)).toBe(false);
   });
 });

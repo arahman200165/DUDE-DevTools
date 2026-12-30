@@ -588,3 +588,17 @@ Gate results, on the tree with the four fixes:
 - `test:electron`: 3,247 passed, 4 skipped, 1 failed. The failure is the device agent's Hub integration test at its proxy pin step, which needs an Administrator terminal; SS6 changes neither. **OWED:** that one test from an elevated terminal.
 - Guest route enumeration is checked both ways by the leak suite. There is no public route or guest page yet, so no hard-navigation check applies.
 - An independent review of the guest surface found the four defects above and no way for a live request to read unshared data. It did not cover real Google sign-in, timing side channels or search cost under load.
+
+### Milestone 1061 — public link tokens, passwords, expiry, view limits and visit sessions
+
+As built. The public read projection, metadata stripping and response headers are 1062; no public page or owner screen yet.
+
+- **Storage.** `savesphere.db` 0042 (`minReaderVersion` 42): `public_links` (token SHA-256, Argon2id password, expiry, view limit and count, the two options), `public_link_days` (visits and wrong passwords per day; 365 days, 50,000 rows) and `public_visits` (hashes; scrubbed from backups). All cascade from the target, so purge and vault moves remove them.
+- **Owner routes.** `/api/v1/savesphere/public-links` (`/links` is already item linking): list, get, create, change, revoke, access counts. Create needs a password entry within 5 minutes; change and revoke do not. The token is answered once, as `/s/#<token>`. Same targets and refusals as shares. At most 200 live.
+- **Visitor routes.** `POST /api/v1/public/open` (token and password in the body; allowlisted) and `GET /api/v1/public/links/:linkId/visit`. A visit is `__Host-dude_visit_<linkId>`, 1 hour, not extended.
+- **Choices made.** One view per admitted visit; lowering the limit ends visits above it, and the visit that took the last view carries on. Revoke, expiry, pause, sharing off and a trashed target act on the next request. Setting or removing a password ends the link's visits. Pause and reactivation delete all visits. `isLive` is there for 1062 streams.
+- **Limits.** 5 password attempts in 15 minutes per link and address group (IPv6 /64), 50 per link over all addresses, 2 checks at once. Unknown tokens count in a `public-link` throttle and the IP block; dead links are not counted. 30 opens and 300 requests a minute per address group. 20 live visits per link and address group, 1,000 per link.
+- **Audit.** `public-link.created/updated/revoked`; refusals 30 an hour, then one `public-link.audit-limited`; no `throttle.locked` rows; visits are counted, not audited. Stale throttle rows, the IP block's `any-fail` counters included, are pruned.
+- **Residual.** Someone holding the token and using ten or more address groups can use up the per-link password attempts for 15 minutes.
+- **Results.** `test:hub`: 7,087 passed, 15 skipped (560 files, 3 skipped). `test:packages`: 8,607 passed. Lint, `check:inventory` and the settings audit-label spec (17) passed. An earlier full Hub run had two failures: the backup pack bound (raised to 1,700 KiB; 1,614 measured) and the derived-passages replica spec, which passed three times alone.
+- **Not done here.** Included linked items for links (the owner cannot add any yet), the public projection and headers (1062), the public page (1065), the owner screen (1078); no browser pass.

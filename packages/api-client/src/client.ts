@@ -104,8 +104,11 @@ import type {
 } from '@dude-devtools/contracts/hub';
 import {
   SaveSphereSharingState, SaveSphereSharingPauseResponse, SaveSphereSharesResponse, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePresetsResponse, SaveSphereSharePreset, SaveSphereGuestsResponse, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, saveSphereSharePath, saveSphereShareRevokePath, saveSphereShareMembersPath, saveSphereShareMemberPath, saveSphereShareItemsPath, saveSphereShareItemPath, saveSphereSharePresetPath, saveSphereGuestInviteRevokePath, saveSphereGuestRevokePath, saveSphereGuestSessionsPath, saveSphereGuestSessionsRevokePath, saveSphereGuestSessionPath,
+  SaveSpherePublicLink, SaveSpherePublicLinksResponse, SaveSpherePublicLinkCreateResponse, SaveSpherePublicLinkAccessResponse, HUB_SAVESPHERE_PUBLIC_LINKS_PATH, saveSpherePublicLinkPath, saveSpherePublicLinkRevokePath,
+  saveSpherePublicLinkAccessPath, PublicLinkOpenResponse, PublicLinkVisit, HUB_PUBLIC_PATHS, publicLinkVisitPath,
 } from '@dude-devtools/contracts/hub';
 import type {
+  SaveSpherePublicLinkListQuery, SaveSpherePublicLinkCreateRequest, SaveSpherePublicLinkUpdateRequest,
   SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
@@ -285,6 +288,19 @@ export interface HubClient {
    * session kind (`stepUp`, else 403 `step-up-required`). Its `link` carries the one-time token and is answered only there. Revocations take effect on the guest's next request.
    */
   saveSphereSharingState(auth: Bearer): Promise<SaveSphereSharingState>;
+  /**
+   * The OWNER's public links (Milestone 1061, PD-277). Only `saveSphereCreatePublicLink` needs step-up (as for an invite); its `path` and `url` carry the token in the fragment and are answered only there.
+   * Revoking takes effect on a visitor's next request.
+   */
+  saveSphereListPublicLinks(auth: Bearer, query?: SaveSpherePublicLinkListQuery): Promise<SaveSpherePublicLinksResponse>;
+  saveSphereGetPublicLink(auth: Bearer, linkId: string): Promise<SaveSpherePublicLink>;
+  saveSphereCreatePublicLink(auth: Bearer, body: SaveSpherePublicLinkCreateRequest): Promise<SaveSpherePublicLinkCreateResponse>;
+  saveSphereUpdatePublicLink(auth: Bearer, linkId: string, body: SaveSpherePublicLinkUpdateRequest): Promise<SaveSpherePublicLink>;
+  saveSphereRevokePublicLink(auth: Bearer, linkId: string): Promise<SaveSpherePublicLink>;
+  saveSpherePublicLinkAccess(auth: Bearer, linkId: string): Promise<SaveSpherePublicLinkAccessResponse>;
+  /** A visitor's calls (no credential): the token from the link's fragment, in the body; the visit is a cookie the browser holds. */
+  publicLinkOpen(token: string, password?: string): Promise<PublicLinkOpenResponse>;
+  publicLinkVisit(linkId: string): Promise<PublicLinkVisit>;
   saveSphereUpdateSharingSettings(auth: Bearer, body: SaveSphereSharingSettingsUpdate): Promise<SaveSphereSharingState>;
   saveSphereSetSharingPaused(auth: Bearer, paused: boolean): Promise<SaveSphereSharingPauseResponse>;
   saveSphereListShares(auth: Bearer, query?: SaveSphereShareListQuery): Promise<SaveSphereSharesResponse>;
@@ -1161,6 +1177,14 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereSharingState: (auth) => call(SaveSphereSharingState, { method: 'GET', path: HUB_SAVESPHERE_SHARING_PATH }, auth),
     saveSphereUpdateSharingSettings: (auth, body) => call(SaveSphereSharingState, { method: 'PATCH', path: HUB_SAVESPHERE_SHARING_PATH, body }, auth),
     saveSphereSetSharingPaused: (auth, paused) => call(SaveSphereSharingPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARING_PAUSE_PATH, body: { paused } }, auth),
+    saveSphereListPublicLinks: (auth, query) => call(SaveSpherePublicLinksResponse, { method: 'GET', path: `${HUB_SAVESPHERE_PUBLIC_LINKS_PATH}${queryOf({ includeRevoked: query?.includeRevoked })}` }, auth),
+    saveSphereGetPublicLink: (auth, linkId) => call(SaveSpherePublicLink, { method: 'GET', path: saveSpherePublicLinkPath(linkId) }, auth),
+    saveSphereCreatePublicLink: (auth, body) => call(SaveSpherePublicLinkCreateResponse, { method: 'POST', path: HUB_SAVESPHERE_PUBLIC_LINKS_PATH, body }, auth),
+    saveSphereUpdatePublicLink: (auth, linkId, body) => call(SaveSpherePublicLink, { method: 'PATCH', path: saveSpherePublicLinkPath(linkId), body }, auth),
+    saveSphereRevokePublicLink: (auth, linkId) => call(SaveSpherePublicLink, { method: 'POST', path: saveSpherePublicLinkRevokePath(linkId) }, auth),
+    saveSpherePublicLinkAccess: (auth, linkId) => call(SaveSpherePublicLinkAccessResponse, { method: 'GET', path: saveSpherePublicLinkAccessPath(linkId) }, auth),
+    publicLinkOpen: (token, password) => call(PublicLinkOpenResponse, { method: 'POST', path: HUB_PUBLIC_PATHS.open, body: { token, ...(password === undefined ? {} : { password }) } }),
+    publicLinkVisit: (linkId) => call(PublicLinkVisit, { method: 'GET', path: publicLinkVisitPath(linkId) }),
     saveSphereListShares: (auth, query) => call(SaveSphereSharesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SHARES_PATH}${queryOf({ targetKind: query?.targetKind, targetId: query?.targetId, guestId: query?.guestId, includeRevoked: query?.includeRevoked })}` }, auth),
     saveSphereGetShare: (auth, shareId) => call(SaveSphereShare, { method: 'GET', path: saveSphereSharePath(shareId) }, auth),
     saveSphereCreateShare: (auth, body) => call(SaveSphereShare, { method: 'POST', path: HUB_SAVESPHERE_SHARES_PATH, body }, auth),

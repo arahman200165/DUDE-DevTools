@@ -45,6 +45,11 @@ export const clearedGuestFlowCookie = (name: string): string => `${name}=; ${FLO
 
 const COOKIE_ATTRIBUTES = 'Path=/; Secure; HttpOnly; SameSite=Strict';
 
+/** A public-link visit (32-SS6, PD-277): one cookie per link, so two links open in one browser do not overwrite each other. The link id is not a secret; the value is. */
+export const publicVisitCookieName = (linkId: string): string => `__Host-dude_visit_${linkId}`;
+export const publicVisitCookie = (linkId: string, value: string, maxAgeSeconds: number): string =>
+  `${publicVisitCookieName(linkId)}=${value}; ${COOKIE_ATTRIBUTES}; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`;
+
 /** `Set-Cookie` value for a new session; Max-Age is the absolute lifetime. */
 export const sessionCookie = (token: string, maxAgeSeconds: number): string =>
   `${SESSION_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`;

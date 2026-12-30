@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { HUB_API_PREFIX, HUB_GUEST_PATH_PREFIX } from '@dude-devtools/contracts/hub';
+import { HUB_API_PREFIX, HUB_GUEST_PATH_PREFIX, HUB_PUBLIC_PATH_PREFIX } from '@dude-devtools/contracts/hub';
 import type { HubErrorCode } from '@dude-devtools/contracts/hub';
 import { envelope } from '../server/errors.js';
 import { GUEST_COOKIE, GUEST_FLOW_COOKIE_PREFIX, SESSION_COOKIE, parseCookies } from './cookies.js';
@@ -45,6 +45,11 @@ export function classifyCredential(request: Pick<FastifyRequest, 'headers'>): Cr
  */
 export function isGuestRequest(request: Pick<FastifyRequest, 'url'> & { routeOptions?: { url?: string | undefined } }): boolean {
   return (request.routeOptions?.url ?? request.url.split('?')[0] ?? '').startsWith(HUB_GUEST_PATH_PREFIX);
+}
+
+/** Whether a request is on the public-link surface (PD-270): decided like `isGuestRequest`. */
+export function isPublicLinkRequest(request: Pick<FastifyRequest, 'url'> & { routeOptions?: { url?: string | undefined } }): boolean {
+  return (request.routeOptions?.url ?? request.url.split('?')[0] ?? '').startsWith(HUB_PUBLIC_PATH_PREFIX);
 }
 
 /** The guest surface's own classification: ONLY the guest cookie counts (an owner cookie in the same browser is ignored, never an authority here). */

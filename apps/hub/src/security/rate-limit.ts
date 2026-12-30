@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { envelope } from '../server/errors.js';
 import { isApiPath } from './headers.js';
-import { classifyCredential, isGuestRequest } from './request-guard.js';
+import { addressGroup } from './address-group.js';
+import { classifyCredential, isGuestRequest, isPublicLinkRequest } from './request-guard.js';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -9,6 +10,8 @@ declare module 'fastify' {
     authLimited?: boolean;
     /** A guest sign-in start (32-SS6): the stricter guest bucket, beside the guest per-address one. */
     guestSignIn?: boolean;
+    /** Opening a public link (32-SS6): the stricter public bucket, beside the public per-address one. */
+    publicOpen?: boolean;
   }
 }
 
@@ -51,6 +54,13 @@ export const GUEST_ADDRESS_POLICY: BucketPolicy = { perMinute: 300, burst: 60 };
 export const GUEST_SIGNIN_POLICY: BucketPolicy = { perMinute: 10, burst: 10 };
 export const GUEST_PRINCIPAL_POLICY: BucketPolicy = { perMinute: 120, burst: 40 };
 
+/**
+ * The public surface `/api/v1/public/*` (32-SS6, Milestone 1061, PD-277, PD-281): anonymous, with its own buckets, keyed by address group (an IPv6 /64). One for every request and a stricter one for opening a
+ * link (30 visits a minute per address).
+ */
+export const PUBLIC_ADDRESS_POLICY: BucketPolicy = { perMinute: 300, burst: 60 };
+export const PUBLIC_OPEN_POLICY: BucketPolicy = { perMinute: 30, burst: 30 };
+
 interface Bucket { tokens: number; at: number }
 
 class TokenBuckets {
@@ -91,7 +101,7 @@ class TokenBuckets {
 
 export interface RateLimiter {
   /** Early, per client address. `anonymous` = the request presents no credential. Seconds to wait, or 0. */
-  checkAddress(ip: string, kind: { authLimited: boolean; anonymous: boolean; guest?: boolean; guestSignIn?: boolean }): number;
+  checkAddress(ip: string, kind: { authLimited: boolean; anonymous: boolean; guest?: boolean; guestSignIn?: boolean; public?: boolean; publicOpen?: boolean }): number;
   /** After a guest session resolved: that guest's own bucket. Seconds to wait, or 0. */
   checkGuest(guestId: string): number;
   /** After authentication, per principal key (`owner:<session>` or `device:<id>`). Seconds to wait, or 0. */
@@ -122,6 +132,8 @@ export interface RateLimiterOptions {
   guestAddress?: BucketPolicy;
   guestSignIn?: BucketPolicy;
   guest?: BucketPolicy;
+  publicAddress?: BucketPolicy;
+  publicOpen?: BucketPolicy;
 }
 
 export function createRateLimiter(options: RateLimiterOptions = {}): RateLimiter {
@@ -138,6 +150,8 @@ export function createRateLimiter(options: RateLimiterOptions = {}): RateLimiter
   const guestAddress = new TokenBuckets(options.guestAddress ?? GUEST_ADDRESS_POLICY);
   const guestSignIn = new TokenBuckets(options.guestSignIn ?? GUEST_SIGNIN_POLICY);
   const guest = new TokenBuckets(options.guest ?? GUEST_PRINCIPAL_POLICY);
+  const publicAddress = new TokenBuckets(options.publicAddress ?? PUBLIC_ADDRESS_POLICY);
+  const publicOpen = new TokenBuckets(options.publicOpen ?? PUBLIC_OPEN_POLICY);
   let lastFlood = false;
   return {
     checkGuest: (guestId) => guest.take(guestId, now()),
@@ -152,6 +166,12 @@ export function createRateLimiter(options: RateLimiterOptions = {}): RateLimiter
         if (own > 0) return own;
         return kind.guestSignIn === true ? guestSignIn.take(ip, t) : 0;
       }
+      if (kind.public === true) {
+        const group = addressGroup(ip);
+        const own = publicAddress.take(group, t);
+        if (own > 0) return own;
+        return kind.publicOpen === true ? publicOpen.take(group, t) : 0;
+      }
       if (!kind.anonymous && !kind.authLimited) return 0; // an authenticated request is metered per principal later
       const global = anonymous.take(ip, t);
       if (global > 0) return global;
@@ -165,9 +185,9 @@ export function createRateLimiter(options: RateLimiterOptions = {}): RateLimiter
     },
     sweep() {
       const t = now();
-      for (const buckets of [flood, anonymous, auth, principal, read, ingestToken, ingestUpload, ingestMail, ingestFailure, guestAddress, guestSignIn, guest]) buckets.sweep(t);
+      for (const buckets of [flood, anonymous, auth, principal, read, ingestToken, ingestUpload, ingestMail, ingestFailure, guestAddress, guestSignIn, guest, publicAddress, publicOpen]) buckets.sweep(t);
     },
-    get size() { return flood.size + anonymous.size + auth.size + principal.size + read.size + ingestToken.size + ingestUpload.size + ingestMail.size + ingestFailure.size + guestAddress.size + guestSignIn.size + guest.size; },
+    get size() { return flood.size + anonymous.size + auth.size + principal.size + read.size + ingestToken.size + ingestUpload.size + ingestMail.size + ingestFailure.size + guestAddress.size + guestSignIn.size + guest.size + publicAddress.size + publicOpen.size; },
   };
 }
 
@@ -195,6 +215,8 @@ export function registerRateLimit(app: FastifyInstance, limiter: RateLimiter, sw
       anonymous: classifyCredential(request).kind === 'none',
       guest: isGuestRequest(request),
       guestSignIn: request.routeOptions.config?.guestSignIn === true,
+      public: isPublicLinkRequest(request),
+      publicOpen: request.routeOptions.config?.publicOpen === true,
     });
     if (wait === 0) return;
     if (limiter.lastRejectionWasFlood) options.onFlood?.(ip);

@@ -314,6 +314,11 @@ describe.each(['full', 'tunnel'] as const)('route gating, %s Hub', (variant) => 
       expect(res.body, p).not.toContain('authorizationUrl');
     }
 
+    // Public links (32-SS6, Milestone 1061): opening answers nothing while sharing is off, and sets no cookie.
+    const opened = await post('/api/v1/public/open', { token: 'x'.repeat(43) });
+    expect(opened.status).toBe(403);
+    expect(opened.headers['set-cookie']).toBeUndefined();
+
     // Ingest: no token is 401 on every method and path of the namespace, including one that does not exist.
     for (const [method, p] of [['GET', '/api/v1/ingest/ping'], ['POST', '/api/v1/ingest/ping'], ['GET', '/api/v1/ingest/anything'], ['POST', '/api/v1/ingest/anything']] as const) {
       const res = await send(t, method, p, method === 'POST' ? { body: {} } : {});

@@ -15,6 +15,7 @@ import type { OwnerContext } from '../../auth/owner-auth.js';
 import { createRequireRecentPassword } from '../../auth/step-up.js';
 import { SaveSphereError, auditEvent, commit } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
+import { closeAllPublicVisits } from '../../savesphere/sharing/link-visits.js';
 import { createSharePresetService } from '../../savesphere/sharing/preset-service.js';
 import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
 import { createShareService } from '../../savesphere/sharing/share-service.js';
@@ -108,6 +109,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         if (state.paused !== before.paused) writeSharingSettings(ctx.db, state, at);
         // Pausing closes every guest session, not only refuses it: none comes back when sharing is resumed.
         const closedSessions = state.paused ? store.closeAllSessions() : 0;
+        if (state.paused) closeAllPublicVisits(ctx.db);
         if (state.paused !== before.paused || closedSessions > 0) {
           auditEvent(ctx, { event: state.paused ? 'sharing.paused' : 'sharing.resumed', actor: actorOf(request), at, dedupeKey: `sharing.pause:${ctx.newId()}`, detail: { closedSessions } });
         }

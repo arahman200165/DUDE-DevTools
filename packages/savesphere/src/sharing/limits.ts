@@ -29,6 +29,20 @@ export const SHARING_LIMITS = {
   publicVisitsPerMinutePerAddress: 30,
   publicPasswordAttempts: 5,
   publicPasswordWindowMs: 15 * MINUTE_MS,
+  /** The ceiling over all addresses for one link in the same window: it bounds guessing from many addresses, and only people holding the link's token can reach it. */
+  publicPasswordAttemptsPerLink: 50,
+  publicPasswordMinLength: 8,
+  publicPasswordMaxLength: 256,
+  publicLinkMaxExpiryDays: 3650,
+  publicViewLimitMax: 1_000_000,
+  /** A visit is not extended by use; after it the link is opened again, which counts another view. */
+  publicVisitTtlMs: 60 * MINUTE_MS,
+  /** Live visits kept for one link from one address and in all; the oldest beyond either ends. */
+  publicVisitsPerLinkAndAddress: 20,
+  publicVisitsPerLink: 1000,
+  /** The per-link, per-day access table: rows older than this, or beyond the row cap, are dropped. */
+  publicAccessDays: 365,
+  publicAccessRows: 50_000,
   /** The shortest verbatim copy of guest text the "excluded" AI policy still attributes. */
   guestPrintMinChars: 16,
 } as const;

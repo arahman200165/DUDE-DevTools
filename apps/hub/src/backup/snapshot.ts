@@ -49,10 +49,13 @@ export const HUB_KEPT_TABLES = [
  * (`reconcile` at start) and backfills it again; a view evaluates by candidate scan until then.
  */
 /**
+ * `public_visits` (32-SS6, Milestone 1061, migration 0042, PD-282) are the live visit cookies of public links, hashed: scrubbed like the guest sessions. The links themselves and their per-day counts are kept.
+ */
+/**
  * `ai_disclosures` and `ai_ledger` (32-SS5, Milestone 1025, migration 0034, PD-252, PD-263) are the Hub-only AI usage records (counts, closed names and micro-USD estimates; no content, prompt or key): classified local-only like the
  * derived artifacts, so a backup and a support copy carry none of them. A restored Hub starts a new month-to-date (its spend cap is the owner's setting, kept in the `settings` row `ai`; the provider keys are only in the machine-bound secret store).
  */
-export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty', 'ai_disclosures', 'ai_ledger', 'ai_proposals', 'copilot_threads', 'summaries'] as const;
+export const SAVESPHERE_SCRUBBED_TABLES = ['audit_outbox', 'jobs', 'ingest_tokens', 'uploads', 'upload_chunks', 'replicas', 'vault_primary_wrap', 'export_jobs', 'import_jobs', 'import_staged_items', 'import_graph_runs', 'import_graph_items', 'import_graph_requests', 'recognition_backfill', 'computed_columns', 'computed_values', 'computed_dirty', 'ai_disclosures', 'ai_ledger', 'ai_proposals', 'copilot_threads', 'summaries', 'public_visits'] as const;
 
 /**
  * PD-264 (Milestone 1034): the same scrub removes the AI's DERIVED CONTENT from every `VACUUM INTO` copy, and the Hub has one copy mechanism (the backup snapshot is also the support copy). `ai_proposals` (the decision state of a stored
@@ -106,7 +109,7 @@ export const SAVESPHERE_KEPT_TABLES = [
   'import_runs', 'import_sources', 'import_graph_versions',
   'pdf_annotation_layers', 'recognition_pages', 'recognition_item_flags',
   'item_types', 'property_defs', 'item_properties', 'views', 'saved_searches', 'structure_revisions', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'ai_organize_prior',
-  'shares', 'share_included_items', 'share_members', 'share_presets',
+  'shares', 'share_included_items', 'share_members', 'share_presets', 'public_links', 'public_link_days',
   'doc_link_text',
   'item_former_titles',
 ] as const;
