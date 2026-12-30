@@ -395,6 +395,19 @@ describe('HubRealtimeClient', () => {
       expect(presence.peopleOn('i1')).toEqual([]);
     });
 
+    it('hands item-comments events on by item, and says all may have changed after each welcome (PD-276)', async () => {
+      const told: (string | null)[] = [];
+      client = new HubRealtimeClient({
+        engine: rig.engine, access: ALL_ON, cursor: 0, apply: () => undefined, snapshot: async () => ({ records: [], cursor: 0 }),
+        openSocket: () => { const s = new FakeSocket(); sockets.push(s); return s; }, socketUrl: () => 'wss://hub.test/api/v1/realtime',
+        goToSignIn: signIn, reload, isVisible: () => visible, onItemComments: (itemId) => told.push(itemId),
+      });
+      const socket = await connect(HUB_REALTIME_DEPTH_PROTOCOL);
+      socket.event('item-comments', { itemId: 'i1' });
+      socket.event('item-comments', { itemId: 5 });
+      expect(told).toEqual([null, 'i1']);
+    });
+
     it('hands owner-view-changed topics to the listener and ignores unknown or malformed ones (PD-113)', async () => {
       const seen: string[] = [];
       client = new HubRealtimeClient({

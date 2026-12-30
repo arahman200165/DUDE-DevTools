@@ -12,6 +12,9 @@ import { GuestFiles } from './readers/guest-files';
 import { GuestHistory } from './readers/guest-history';
 import { GuestNoteView } from './readers/guest-note-view';
 import { GuestPresence } from './guest-presence';
+import { GuestComments } from './guest-comments';
+import { ItemCommentsPanel } from '../shared/components/item-comments/item-comments-panel';
+import { ItemCommentsState } from '../shared/components/item-comments/item-comments.state';
 
 /** The item types whose body is a note (a file has none; a canvas has its own reader). */
 const BODY_TYPES: readonly string[] = ['note', 'bookmark', 'task', 'person', 'event'];
@@ -23,13 +26,14 @@ const TITLE_LOOKUPS = 20;
 /** One shared item (32-SS6, Milestone 1064, PD-278): its details, links, files and, by type, its reader, or its editor and controls where the guest may change it (1071). Each is its own lazy chunk. */
 @Component({
   selector: 'guest-item-page',
-  imports: [RouterLink, GuestFiles, GuestHistory, GuestItemActions, GuestNoteEditor, GuestNoteView, GuestPresence, GuestProperties],
+  imports: [RouterLink, GuestFiles, GuestHistory, GuestItemActions, GuestNoteEditor, GuestNoteView, GuestPresence, GuestProperties, ItemCommentsPanel],
   templateUrl: './guest-item-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuestItemPage {
   protected readonly content = inject(GUEST_CONTENT);
   private readonly router = inject(Router);
+  private readonly commentsGateway = inject(GuestComments);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private generation = 0;
 
@@ -49,6 +53,9 @@ export class GuestItemPage {
   protected readonly error = signal<string | null>(null);
   protected readonly historyOpen = signal(false);
   protected readonly propertiesOpen = signal(false);
+  /** The item's comments; null on a public link's page, which never shows them. */
+  protected readonly comments = signal<ItemCommentsState | null>(null);
+  protected readonly canComment = computed(() => this.item()?.capabilities.includes('comment') === true);
   /** Why the page was read again under the guest's hands. */
   protected readonly notice = signal<string | null>(null);
   protected readonly typeLabels = ITEM_TYPE_LABELS;
@@ -117,6 +124,7 @@ export class GuestItemPage {
     this.error.set(null);
     this.historyOpen.set(false);
     this.propertiesOpen.set(false);
+    this.comments.set(null);
     let item: SaveSphereGuestItemDetail;
     try {
       item = await this.content.item(itemId);
@@ -135,6 +143,11 @@ export class GuestItemPage {
       this.filesError.set(this.content.failed(error));
     }
     this.item.set(item);
+    if (!this.content.isPublic) {
+      const comments = new ItemCommentsState(item.id, this.commentsGateway, (error) => this.content.failed(error));
+      this.comments.set(comments);
+      void comments.refresh();
+    }
     // An editor reads the body over its own socket.
     if (BODY_TYPES.includes(item.type) && !this.canEditBody()) await this.loadBody();
   }
@@ -149,6 +162,8 @@ export class GuestItemPage {
       if (generation !== this.generation) return;
       this.files.set(files);
       this.item.set(item);
+      // What may be read of the comments follows the capabilities.
+      void this.comments()?.refresh();
       // No longer editable: the reader takes the editor's place.
       if (this.hasBody() && !this.canEditBody() && this.body() === null) await this.loadBody();
     } catch (error) {

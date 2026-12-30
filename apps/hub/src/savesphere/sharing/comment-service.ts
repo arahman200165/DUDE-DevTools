@@ -21,7 +21,11 @@ export interface CommentAuthor {
   id: string;
   /** The name the Hub holds for them: stored with what they write. */
   name: string;
+  /** A guest with `history` on the item: they are answered quotes of text that is no longer there. */
+  history?: boolean;
 }
+
+type CommentViewer = Pick<CommentAuthor, 'kind' | 'id' | 'history'>;
 
 /** A burst of edits re-checks an item's anchors once. */
 export const COMMENT_ANCHOR_QUIET_MS = 500;
@@ -93,13 +97,19 @@ export function createCommentService(options: { ctx: SaveSphereContext; docs: ()
     return row !== undefined && (mine || (ownerMayActOnAny && author.kind === 'owner')) ? row : fail('not-found', 'That comment does not exist.');
   }
 
-  function view(row: ThreadRow, viewer: Pick<CommentAuthor, 'kind' | 'id'>): SaveSphereCommentThread {
+  /** A guest without `history` is answered a quote only while its words are still in the item: it would otherwise hand them deleted content. */
+  function quoteFor(row: ThreadRow, viewer: CommentViewer, memo: AnchorMemo): string {
+    if (row.quote === '' || viewer.kind === 'owner' || viewer.history === true) return row.quote;
+    return row.orphaned === 0 && targets.holds(row.item_id, JSON.parse(row.anchor) as CommentAnchor, row.quote, memo) ? row.quote : '';
+  }
+
+  function view(row: ThreadRow, viewer: CommentViewer, memo: AnchorMemo = new WeakMap()): SaveSphereCommentThread {
     const comments = db.prepare('SELECT * FROM comments WHERE thread_id = ? ORDER BY created_at, id').all(row.id) as unknown as CommentRow[];
     return {
       id: row.id,
       itemId: row.item_id,
       anchor: JSON.parse(row.anchor) as CommentAnchor,
-      quote: row.quote,
+      quote: quoteFor(row, viewer, memo),
       orphaned: row.orphaned === 1,
       resolved: row.resolved_at === null ? null : { at: row.resolved_at, by: { kind: row.resolved_by_kind!, name: row.resolved_by_name! } },
       createdAt: row.created_at,
@@ -172,11 +182,12 @@ export function createCommentService(options: { ctx: SaveSphereContext; docs: ()
     refresh,
 
     /** The item's threads, oldest first. */
-    list(itemId: string, viewer: Pick<CommentAuthor, 'kind' | 'id'>): SaveSphereCommentThread[] {
+    list(itemId: string, viewer: CommentViewer): SaveSphereCommentThread[] {
       requireItem(itemId);
       refresh(itemId);
       const rows = db.prepare('SELECT * FROM comment_threads WHERE item_id = ? ORDER BY created_at, id').all(itemId) as unknown as ThreadRow[];
-      return rows.map((row) => view(row, viewer));
+      const memo: AnchorMemo = new WeakMap();
+      return rows.map((row) => view(row, viewer, memo));
     },
 
     create(itemId: string, input: SaveSphereCommentAnchorInput, body: string, author: CommentAuthor): SaveSphereCommentThread {

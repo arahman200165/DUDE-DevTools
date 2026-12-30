@@ -90,6 +90,35 @@ describe('comment threads', () => {
   beforeAll(async () => { w = await start(); });
   afterAll(async () => { await w.close(); });
 
+  it('tells a guest without history no quote of words that are gone, orphaned or not', async () => {
+    const edited = w.item('Edited under a thread');
+    const emptied = w.item('Emptied');
+    const kept = w.item('With history');
+    w.share(edited, ['comment']);
+    w.share(emptied, ['comment']);
+    w.share(kept, ['comment', 'history']);
+    for (const id of [edited, emptied, kept]) {
+      const at = write(w, id, 'before keep these words');
+      expect((await w.theirs('POST', threads(id), { anchor: { kind: 'text', ...at }, body: 'On it' })).json.thread.quote).toBe('keep these words');
+    }
+    // Still anchored, but no longer the same words.
+    w.docs.hubEdit(edited, (doc) => {
+      const leaf = (contentFragment(doc).get(0) as Y.XmlElement).get(0) as Y.XmlText;
+      leaf.delete(leaf.toString().indexOf('these'), 'these '.length);
+    });
+    for (const id of [emptied, kept]) w.docs.hubEdit(id, (doc) => { contentFragment(doc).delete(0, contentFragment(doc).length); });
+
+    expect((await w.theirs('GET', threads(edited))).json.threads[0]).toMatchObject({ orphaned: false, quote: '' });
+    const gone = await w.theirs('GET', threads(emptied));
+    expect(gone.json.threads[0]).toMatchObject({ orphaned: true, quote: '' });
+    // Every other answer that carries the thread too.
+    const reply = await w.theirs('POST', `${threads(emptied)}/${gone.json.threads[0].id}/replies`, { body: 'Where did it go?' });
+    expect(reply.json.thread.quote).toBe('');
+    expect(reply.raw.body).not.toContain('keep these');
+    expect((await w.theirs('GET', threads(kept))).json.threads[0]).toMatchObject({ orphaned: true, quote: 'keep these words' });
+    for (const id of [edited, emptied]) expect((await w.mine('GET', threads(id))).json.threads[0].quote).toBe('keep these words');
+  });
+
   it('lets the owner start, answer, resolve, reopen, edit and delete, and keeps rows, feed and audit', async () => {
     const id = w.item('Mine');
     const changed: string[] = [];

@@ -16,6 +16,7 @@ import { HubRealtimeClient } from './hub-realtime.client';
 import { HubWebConnectionService } from './hub-web-connection.service';
 import { HubEventsFeed } from '../hub-events/hub-events.port';
 import { HubWebPresence } from './hub-web-presence';
+import { HubWebItemComments } from './hub-web-item-comments';
 import { HubWebNotificationEvents } from './hub-web-notification-events';
 import { HubWebFeedback } from './hub-web-feedback';
 import { startOfflineRetry } from './hub-web-retry';
@@ -132,6 +133,7 @@ export function startHubWebRuntime(appRef: ApplicationRef, result: HubWebBootRes
   const router = injector.get(Router);
   const presence = injector.get(HubWebPresence);
   const hubEvents = injector.get(HubEventsFeed);
+  const itemComments = injector.get(HubWebItemComments);
   const notificationEvents = injector.get(HubWebNotificationEvents);
 
   result.kv?.setAdopter((namespace, key, value) => persistence.adoptRemote(namespace, key, value));
@@ -161,6 +163,7 @@ export function startHubWebRuntime(appRef: ApplicationRef, result: HubWebBootRes
     onProgress: ({ cursor, head }) => result.sync.notePull(cursor, head),
     onPresenceChanged: (entry) => presence.notify(entry),
     onItemPresence: (data) => presence.noteItem(data),
+    onItemComments: (itemId) => itemComments.notify(itemId),
     onOwnerViewChanged: (topic) => hubEvents.notify(topic),
     onNotification: (data) => notificationEvents.notify(data),
   });

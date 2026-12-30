@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Editor } from '@tiptap/core';
 import type * as Y from 'yjs';
@@ -16,6 +16,8 @@ import { GUEST_CONTENT } from '../guest-content';
 import { GuestNoteImages } from '../readers/guest-note-images';
 import { GuestDocBinding, GuestDocStatus } from './guest-doc-binding';
 import { GuestInkToolbar } from './guest-ink-toolbar';
+import { bindNoteComments } from '../../shared/components/item-comments/bind-note-comments';
+import type { ItemCommentsState } from '../../shared/components/item-comments/item-comments.state';
 
 const IDLE_TOOLBAR: EditorToolbarState = {
   bold: false, italic: false, strike: false, code: false, link: false, heading: null, bulletList: false, orderedList: false, taskList: false, blockquote: false, codeBlock: false, mathBlock: false, table: false,
@@ -98,6 +100,9 @@ export class GuestNoteEditor {
   readonly resolveTitle = input<(targetItemId: string) => string | null | Promise<string | null>>(() => null);
   /** A block to scroll to and outline. */
   readonly blockId = input<string | undefined>(undefined);
+  /** The item's comments, to highlight their text and offer the selection. */
+  readonly comments = input<ItemCommentsState | null>(null);
+  private readonly injector = inject(Injector);
   /** What the guest may do here ended or changed: the page reads the item again. */
   readonly accessChanged = output<void>();
 
@@ -146,6 +151,11 @@ export class GuestNoteEditor {
       const blockId = this.blockId();
       const editor = this.editor();
       if (blockId && editor) untracked(() => revealBlock(editor, blockId));
+    });
+    effect((onCleanup) => {
+      const editor = this.editor();
+      const comments = this.comments();
+      if (editor && comments) onCleanup(untracked(() => bindNoteComments(editor, comments, this.injector)));
     });
     inject(DestroyRef).onDestroy(() => this.stop());
   }

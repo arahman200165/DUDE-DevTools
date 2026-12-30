@@ -98,14 +98,19 @@ function offsetOf(doc: Y.Doc, flat: Flattened, encoded: string): number | null {
 }
 
 /** Kept for one pass over an item's anchors, so a body is walked once however many threads it has. */
-export type AnchorMemo = WeakMap<Y.Doc, Flattened & { links: ReturnType<typeof parseWikilinks> }>;
+export type AnchorMemo = WeakMap<Y.Doc, Flattened & { links: ReturnType<typeof parseWikilinks>; redacted?: string }>;
 
-function textTarget(doc: Y.Doc, from: string, to: string, memo: AnchorMemo): AnchorTarget {
+function flatOf(doc: Y.Doc, memo: AnchorMemo): NonNullable<ReturnType<AnchorMemo['get']>> {
   let flat = memo.get(doc);
   if (flat === undefined) {
     const walked = flatten(contentFragment(doc));
     memo.set(doc, (flat = { ...walked, links: parseWikilinks(walked.text) }));
   }
+  return flat;
+}
+
+function textTarget(doc: Y.Doc, from: string, to: string, memo: AnchorMemo): AnchorTarget {
+  const flat = flatOf(doc, memo);
   const a = offsetOf(doc, flat, from);
   const b = offsetOf(doc, flat, to);
   if (a === null || b === null || a === b) return GONE;
@@ -139,6 +144,21 @@ export function createAnchorTargets(options: { db: Db; docs: () => DocStore | un
   }
 
   return {
+    /**
+     * Whether a stored quote is still to be read in the item: the anchor's target is there and, for note text or a canvas element, the words are still in it. False when that cannot be told.
+     */
+    holds(itemId: string, anchor: CommentAnchor, quote: string, memo: AnchorMemo = new WeakMap()): boolean {
+      const target = this.find(itemId, anchor, memo);
+      if (target === null || !target.present) return false;
+      if (anchor.kind === 'canvas') return target.quote.includes(quote);
+      if (anchor.kind !== 'text') return true;
+      const all = read(itemId, noteBodyDocId(itemId), itemId, (doc) => {
+        const flat = flatOf(doc, memo);
+        return (flat.redacted ??= redacted(flat.text, 0, flat.text.length, flat.links));
+      });
+      return typeof all === 'string' && all !== 'unavailable' && all.includes(quote);
+    },
+
     /** Null when it cannot be told (no document store): a stored flag then stands. */
     find(itemId: string, anchor: CommentAnchor, memo: AnchorMemo = new WeakMap()): AnchorTarget | null {
       if (anchor.kind === 'item') return there();

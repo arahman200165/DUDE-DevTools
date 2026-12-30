@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, ViewEncapsulation, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, Injector, ViewEncapsulation, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Editor } from '@tiptap/core';
 import * as Y from 'yjs';
@@ -11,6 +11,8 @@ import { ensureKatexStylesheet } from '../../shell/savesphere/editor/katex-style
 import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
 import { GuestNoteImages } from './guest-note-images';
+import { bindNoteComments } from '../../shared/components/item-comments/bind-note-comments';
+import type { ItemCommentsState } from '../../shared/components/item-comments/item-comments.state';
 
 /**
  * A note body, read only (32-SS6, Milestone 1064, PD-278): the editor package's own extensions over a local document built from what the Hub answered. There is no document session, so nothing this
@@ -46,8 +48,12 @@ export class GuestNoteView {
   readonly resolveTitle = input<(targetItemId: string) => string | null | Promise<string | null>>(() => null);
   /** A block to scroll to and outline. */
   readonly blockId = input<string | undefined>(undefined);
+  /** The item's comments, to highlight their text and offer the selection. */
+  readonly comments = input<ItemCommentsState | null>(null);
 
   protected readonly unreadable = signal(false);
+  private readonly opened = signal<Editor | null>(null);
+  private readonly injector = inject(Injector);
   private editor: Editor | null = null;
   private doc: Y.Doc | null = null;
   private noteImages: GuestNoteImages | null = null;
@@ -64,6 +70,11 @@ export class GuestNoteView {
       untracked(() => {
         if (blockId && this.editor) revealBlock(this.editor, blockId);
       });
+    });
+    effect((onCleanup) => {
+      const editor = this.opened();
+      const comments = this.comments();
+      if (editor && comments) onCleanup(untracked(() => bindNoteComments(editor, comments, this.injector)));
     });
     inject(DestroyRef).onDestroy(() => this.close());
   }
@@ -92,6 +103,8 @@ export class GuestNoteView {
       editable: false,
       extensions: createSaveSphereExtensions({
         document: doc,
+        // No paragraph of this copy's own: a comment's position must be one the Hub's document has.
+        trailingNode: false,
         wikilinks: { resolveTitle, placeholder: PRIVATE_ITEM_PLACEHOLDER },
         resolveImageSrc: noteImages.resolve,
       }),
@@ -103,6 +116,7 @@ export class GuestNoteView {
       return !math;
     });
     if (math) ensureKatexStylesheet(this.document);
+    this.opened.set(this.editor);
   }
 
   /** A link to a shared item opens it here; a private or unresolved one does nothing. External links keep the browser's own behavior. */
@@ -119,6 +133,7 @@ export class GuestNoteView {
   }
 
   private close(): void {
+    untracked(() => this.opened.set(null));
     this.editor?.destroy();
     this.editor = null;
     this.doc?.destroy();

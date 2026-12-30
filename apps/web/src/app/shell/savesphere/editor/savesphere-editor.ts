@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsulation, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Editor } from '@tiptap/core';
 import type * as Y from 'yjs';
@@ -24,6 +24,8 @@ import { SaveSphereStateChip } from '../savesphere-state-chip/savesphere-state-c
 import { SaveSphereConvertTask } from '../tasks/convert/savesphere-convert-task';
 import { SaveSphereInkToolbar } from './ink-toolbar/ink-toolbar';
 import { createInkToolState } from './ink-tool-state.factory';
+import { bindNoteComments } from '../../../shared/components/item-comments/bind-note-comments';
+import type { ItemCommentsState } from '../../../shared/components/item-comments/item-comments.state';
 import { ensureKatexStylesheet } from './katex-styles';
 
 const IDLE_TOOLBAR: EditorToolbarState = {
@@ -108,6 +110,9 @@ export class SaveSphereEditor {
   readonly itemId = input.required<string>();
   /** A trashed note: the body is shown but never edited, never repaired and never uploaded. */
   readonly readOnly = input(false);
+  /** The note's comments (PD-276), to highlight their text and offer the selection; null where the host has none. */
+  readonly comments = input<ItemCommentsState | null>(null);
+  private readonly injector = inject(Injector);
 
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
   private readonly toolbarEl = viewChild<ElementRef<HTMLElement>>('toolbar');
@@ -220,6 +225,12 @@ export class SaveSphereEditor {
         // A note that just became editable (the socket went live) gets its stale ink recognized.
         if (editable) this.inkRecognition?.rescan();
       });
+    });
+    effect((onCleanup) => {
+      const editor = this.editor();
+      const comments = this.comments();
+      // A note of a newer schema is not bound to its document, so nothing in it can be pointed at.
+      if (editor && comments && !this.updateRequired()) onCleanup(untracked(() => bindNoteComments(editor, comments, this.injector)));
     });
     // The editing surface is the combobox: it names the popup and the highlighted option while the popup is open.
     effect(() => {

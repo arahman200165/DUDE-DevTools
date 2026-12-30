@@ -112,7 +112,7 @@ export function registerCommentRoutes(app: FastifyInstance, options: CommentRout
     const access = createGrantResolver({ db: services.ctx.db, now: options.now, engine: () => services.structure }).access(guestId);
     if (access.item(request.params.itemId) === null || (writes && !access.can(request.params.itemId, 'comment'))) return absent(reply);
     try {
-      return reply.code(200).send(work(service, { kind: 'guest', id: guestId, name: presenceName(displayName, 'Guest') }));
+      return reply.code(200).send(work(service, { kind: 'guest', id: guestId, name: presenceName(displayName, 'Guest'), history: access.can(request.params.itemId, 'history') }));
     } catch (error) {
       if (!(error instanceof SaveSphereError)) throw error;
       if (error.code === 'not-found') return absent(reply);

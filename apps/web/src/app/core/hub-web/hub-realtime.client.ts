@@ -41,6 +41,8 @@ export interface HubRealtimeDeps {
   readonly onPresenceChanged?: (entry: PresenceEntry) => void;
   /** Who else has an item open changed (an `item-presence` event, PD-275); null when the link dropped. */
   readonly onItemPresence?: (data: SaveSphereItemPresence | null) => void;
+  /** An item's comments changed (an `item-comments` event, PD-276); null after every welcome, when a change may have been missed. */
+  readonly onItemComments?: (itemId: string | null) => void;
   /** The Hub said an owner admin view changed (an `owner-view-changed` event on a protocol 3 hello; PD-113). Only a known topic is passed on. */
   readonly onOwnerViewChanged?: (topic: OwnerViewTopic) => void;
   /** The Hub created a notification (a `notification` event on a protocol 3 hello; PD-109). The raw payload: the receiver validates it. */
@@ -182,6 +184,7 @@ export class HubRealtimeClient {
         if (!this.deps.engine.connection.live()) void this.pull(true);
       }, every);
       void this.pull();
+      this.deps.onItemComments?.(null);
       return;
     }
     if (message.type === 'error') {
@@ -211,6 +214,11 @@ export class HubRealtimeClient {
       case 'item-presence': {
         const { itemId, people } = message.data ?? {};
         if (typeof itemId === 'string' && Array.isArray(people)) this.deps.onItemPresence?.(message.data as unknown as SaveSphereItemPresence);
+        return;
+      }
+      case 'item-comments': {
+        const itemId = message.data?.['itemId'];
+        if (typeof itemId === 'string') this.deps.onItemComments?.(itemId);
         return;
       }
       case 'notification':

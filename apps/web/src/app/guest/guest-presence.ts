@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, InjectionToken, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, InjectionToken, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTOCOL } from '@dude-devtools/contracts/hub/protocol';
 import { HUB_GUEST_PRESENCE_PATH } from '@dude-devtools/contracts/hub/guest-paths';
 import type { SaveSpherePresencePerson } from '@dude-devtools/contracts/hub/savesphere-presence.schema';
@@ -26,14 +26,17 @@ const FINAL_REASONS: readonly string[] = ['session-ended', 'sharing-off', 'acces
 
 /**
  * Tells the Hub this item is open and hears who else has it (PD-275), over a presence socket of the guest document path: no document, nothing stored. A dropped link empties the list and is retried.
- * Returns the stop.
+ * The same socket says when the item's comments changed (PD-276), and again after a reconnect, when a change may have been missed. Returns the stop.
  */
-export function watchGuestPresence(openSocket: () => GuestSocket, itemId: string, people: (list: readonly SaveSpherePresencePerson[]) => void): () => void {
+export function watchGuestPresence(
+  openSocket: () => GuestSocket, itemId: string, people: (list: readonly SaveSpherePresencePerson[]) => void, comments: () => void = () => undefined,
+): () => void {
   let socket: GuestSocket | null = null;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let backoff = BACKOFF_MIN_MS;
   let stopped = false;
+  let watched = false;
 
   const retry = (): void => {
     if (stopped) return;
@@ -60,10 +63,14 @@ export function watchGuestPresence(openSocket: () => GuestSocket, itemId: string
       if (message.type === 'welcome') {
         backoff = BACKOFF_MIN_MS;
         next.send(JSON.stringify({ type: 'watch', item: itemId }));
+        if (watched) comments();
+        watched = true;
         const every = typeof message.heartbeatIntervalMs === 'number' ? message.heartbeatIntervalMs : 25_000;
         heartbeat = setInterval(() => next.send(JSON.stringify({ type: 'heartbeat' })), every);
       } else if (message.type === 'presence' && message.item === itemId && Array.isArray(message.people)) {
         people(message.people as SaveSpherePresencePerson[]);
+      } else if (message.type === 'comments' && message.item === itemId) {
+        comments();
       }
     };
     next.onclose = (event) => {
@@ -98,6 +105,7 @@ export function watchGuestPresence(openSocket: () => GuestSocket, itemId: string
 export class GuestPresence {
   private readonly openSocket = inject(GUEST_PRESENCE_SOCKET);
   readonly itemId = input.required<string>();
+  readonly commentsChanged = output<void>();
   protected readonly people = signal<readonly SaveSpherePresencePerson[]>([]);
 
   constructor() {
@@ -105,7 +113,7 @@ export class GuestPresence {
       const itemId = this.itemId();
       const stop = untracked(() => {
         this.people.set([]);
-        return watchGuestPresence(this.openSocket, itemId, (list) => this.people.set(list));
+        return watchGuestPresence(this.openSocket, itemId, (list) => this.people.set(list), () => this.commentsChanged.emit());
       });
       onCleanup(stop);
     });

@@ -11,6 +11,7 @@ import { createNoteDoc } from '@dude-devtools/savesphere-doc';
 import { CLIPBOARD_MIME, CanvasStore, serializeSelection, stringifyClipboard, cardData } from '@dude-devtools/savesphere-canvas';
 import { PDF_RUNTIME_LOADER, type PdfRuntime } from '../../core/savesphere/pdf/savesphere-pdf-runtime';
 import { GUEST_BYTES, GUEST_TRANSPORT } from '../guest-api';
+import { GUEST_PRESENCE_SOCKET } from '../guest-presence';
 import { GuestApp } from '../guest-app';
 import { GUEST_LAUNCH } from '../guest-launch';
 import { guestRoutes } from '../guest.routes';
@@ -429,5 +430,65 @@ describe('guest PDF annotating', () => {
     page.button('Annotate this PDF').click();
     await page.settle();
     expect(page.sockets[0]!.controls.find((c) => c['type'] === 'open')).toMatchObject({ doc: 'pdf:new' });
+  });
+});
+
+describe('guest note comments', () => {
+  /** A thread on "Shared" in the heading of `doc`. */
+  const thread = (doc: Y.Doc) => {
+    const text = (doc.getXmlFragment('content').get(0) as Y.XmlElement).get(0) as Y.XmlText;
+    const at = (index: number): string => btoa(String.fromCharCode(...Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, index))));
+    return {
+      id: 't1', itemId: 'note-1', anchor: { kind: 'text', from: at(0), to: at(6) }, quote: 'Shared', orphaned: false, resolved: null,
+      createdAt: '2026-12-02T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z',
+      comments: [{ id: 'c1', author: { kind: 'owner', name: 'Ana' }, mine: false, body: 'Look here', createdAt: '2026-12-02T00:00:00.000Z', editedAt: null }],
+    };
+  };
+  const highlighted = (element: HTMLElement) => [...element.querySelectorAll('[data-comment-thread]')].map((node) => node.textContent).join('');
+
+  it('highlights a thread in the reader of a guest who may only comment, reads again when told, and opens no document socket', async () => {
+    const doc = new FakeSocket().doc;
+    const presence: FakeSocket[] = [];
+    const given = {
+      ...answers({ capabilities: ['comment'] }),
+      'GET /items/note-1/document': ok({ docId: 'note-1', kind: 'note-body', stateBase64: btoa(String.fromCharCode(...Y.encodeStateAsUpdate(doc))) }),
+      'GET /items/note-1/comment-threads': ok({ threads: [thread(doc)] }),
+    };
+    const page = await open('/shared/items/note-1', given, undefined, [{ provide: GUEST_PRESENCE_SOCKET, useValue: () => {
+      const socket = new FakeSocket();
+      presence.push(socket);
+      return socket;
+    } }]);
+    await later();
+    await page.settle();
+    expect(page.sockets).toHaveLength(0);
+    expect(page.element.textContent).toContain('Look here');
+    expect(highlighted(page.element)).toBe('Shared');
+    expect(page.button('Go to text')).toBeDefined();
+    expect(page.button('Add comment')).toBeDefined();
+    // Not their comment, and not the owner: nothing to change it with.
+    expect(page.button('Delete')).toBeUndefined();
+
+    given['GET /items/note-1/comment-threads'] = ok({ threads: [{ ...thread(doc), orphaned: true, quote: '' }] });
+    presence[0]!.say({ type: 'comments', item: 'note-1' });
+    await page.settle();
+    expect(highlighted(page.element)).toBe('');
+    expect(page.element.textContent).toContain('no longer in the note');
+    expect(page.sent('POST').filter((r) => r.path.includes('comment'))).toHaveLength(0);
+  });
+
+  it('highlights in the editor and still writes nothing on open', async () => {
+    const doc = new FakeSocket().doc;
+    const page = await open(
+      '/shared/items/note-1',
+      { ...answers({ capabilities: ['edit', 'comment'] }), 'GET /items/note-1/comment-threads': ok({ threads: [thread(doc)] }) },
+      (socket) => (socket.doc = doc),
+    );
+    await later();
+    await page.settle();
+    expect(highlighted(page.element)).toBe('Shared');
+    const syncs = page.sockets[0]!.syncs;
+    expect(syncs.map((s) => s.type)).toEqual([syncProtocol.messageYjsSyncStep1, syncProtocol.messageYjsSyncStep2]);
+    expect(Y.decodeUpdate(syncs[1]!.body).structs).toHaveLength(0);
   });
 });
