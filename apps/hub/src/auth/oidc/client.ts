@@ -28,7 +28,7 @@ export type ClientSecretResult = { status: 'ok'; secret: string } | { status: 'm
 export type OidcState = 'off' | 'ready' | 'unreachable' | 'needs-attention';
 export interface OidcStatus { state: OidcState; /** A fixed sentence, never a secret, URL or provider text. */ detail: string }
 
-export interface BeginInput { purpose: OidcFlowPurpose; ownerId?: string; sessionHash?: string; inviteId?: string; browserHash?: string; returnTo?: unknown }
+export interface BeginInput { purpose: OidcFlowPurpose; ownerId?: string; sessionHash?: string; inviteId?: string; browserHash?: string; address?: string; returnTo?: unknown }
 export type BeginResult =
   | { status: 'ok'; authorizationUrl: string; expiresAt: string }
   | { status: 'off' | 'needs-attention' | 'unreachable' | 'busy' };
@@ -74,14 +74,14 @@ function flowStartInput(input: BeginInput): FlowStartInput {
   switch (purpose) {
     case 'signin': return { purpose, returnTo };
     case 'guest':
-      if (!input.browserHash) throw new Error('A guest flow needs the browser binding.');
-      return { purpose, browserHash: input.browserHash, returnTo };
+      if (!input.browserHash || !input.address) throw new Error('A guest flow needs the browser binding and the client address.');
+      return { purpose, browserHash: input.browserHash, address: input.address, returnTo };
     case 'link':
       if (!input.ownerId || !input.sessionHash) throw new Error('A link flow needs the owner and the session.');
       return { purpose, ownerId: input.ownerId, sessionHash: input.sessionHash, returnTo };
     case 'invite':
-      if (!input.inviteId || !input.browserHash) throw new Error('An invite flow needs the invite and the browser binding.');
-      return { purpose, inviteId: input.inviteId, browserHash: input.browserHash, returnTo };
+      if (!input.inviteId || !input.browserHash || !input.address) throw new Error('An invite flow needs the invite, the browser binding and the client address.');
+      return { purpose, inviteId: input.inviteId, browserHash: input.browserHash, address: input.address, returnTo };
     default: {
       const unknown: never = purpose;
       throw new Error(`Unknown flow purpose "${String(unknown)}".`);

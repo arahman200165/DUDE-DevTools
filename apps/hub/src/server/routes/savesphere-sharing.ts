@@ -199,11 +199,14 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
       if (created.status !== 'ok') {
         throw created.status === 'invalid-email' ? new SaveSphereError('invalid', 'That email address is not valid.') : new SaveSphereError('limit-exceeded', 'The guest limit is reached; remove a guest first.');
       }
-      try {
-        services.shares.addMembers(shareId, [created.guest.guestId], actorOf(request));
-      } catch (error) {
-        store.revokeInvite(created.invite.inviteId, by(request));
-        throw error;
+      // Only a guest who has already signed in is added now. Anyone else joins when they redeem, so an invite that expires or is revoked leaves nothing behind for a later one to grant.
+      if (created.guest.state === 'bound') {
+        try {
+          services.shares.addMembers(shareId, [created.guest.guestId], actorOf(request));
+        } catch (error) {
+          store.revokeInvite(created.invite.inviteId, by(request));
+          throw error;
+        }
       }
       return reply.code(201).send({ guest: guestView(services, created.guest.guestId), invite: created.invite, link: `${origin}${HUB_GUEST_APP_PAGE}#${HUB_GUEST_INVITE_FRAGMENT}=${created.token}` });
     }),
@@ -216,7 +219,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         if (result.status === 'not-found') throw new SaveSphereError('not-found', 'That invite does not exist.');
         return saveSphereFail(reply, 409, 'conflict', 'That invite was already used; remove the guest from the share instead.');
       }
-      // Someone who never signed in would otherwise receive this share through another invite later.
+      // Someone who never signed in may still have been added to the share by hand; taking the invite back takes that back too.
       if (result.changed && !result.bound && shares.get(result.invite.shareId)?.revokedAt === null) shares.removeMembers(result.invite.shareId, [result.invite.guestId], actorOf(request));
       return reply.code(200).send({ invite: result.invite });
     }));

@@ -49,6 +49,8 @@ export interface GuestCallbackOptions {
   now: () => number;
   store: GuestStore;
   sharingActive: () => boolean;
+  /** Adds a guest who has just redeemed to the shares their invites named (`savesphere.db`; a share that is gone or revoked is skipped). */
+  joinShares: (guestId: string, shareIds: readonly string[]) => void;
 }
 
 /** What the callback does with a guest flow. Every answer is a redirect to the guest app's page. */
@@ -118,6 +120,8 @@ export function createGuestCallback(options: GuestCallbackOptions): GuestCallbac
           if (redeemed.status !== 'ok') { refuse(redeemed.reason, true); return redirectTo(reply, failedRedirect('failed')); }
           guestId = redeemed.guestId;
           inviteId = redeemed.inviteId;
+          // After the invite is spent: a failure here leaves the guest with less, never more (the owner can add them to the share).
+          options.joinShares(guestId, redeemed.shareIds);
           break;
         }
         case 'guest': {
@@ -144,7 +148,7 @@ export function createGuestCallback(options: GuestCallbackOptions): GuestCallbac
   };
 }
 
-export interface GuestRouteOptions extends GuestCallbackOptions {
+export interface GuestRouteOptions extends Omit<GuestCallbackOptions, 'joinShares'> {
   oidc: OidcClient;
   limiter: RateLimiter;
 }
@@ -184,7 +188,7 @@ export function registerGuestRoutes(app: FastifyInstance, options: GuestRouteOpt
         audit(db, { event: 'guest.refused', outcome: 'denied', actorKind: 'anonymous', ip, detail: { purpose: 'invite', reason: 'invite-invalid' }, now: now() });
         return reply.code(403).send(envelope('forbidden', INVITE_REFUSED_MESSAGE));
       }
-      return begin(reply, { purpose: 'invite', inviteId: invite.inviteId });
+      return begin(reply, { purpose: 'invite', inviteId: invite.inviteId, address: ip });
     },
   );
 
@@ -196,7 +200,7 @@ export function registerGuestRoutes(app: FastifyInstance, options: GuestRouteOpt
       if (!sharingActive()) return off(reply);
       const decision = checkThrottleKeys(db, throttleKeys.guest(ipOf(request)), now());
       if (!decision.allowed) return lockedReply(reply, decision.retryAfterMs);
-      return begin(reply, { purpose: 'guest' });
+      return begin(reply, { purpose: 'guest', address: ipOf(request) });
     },
   );
 

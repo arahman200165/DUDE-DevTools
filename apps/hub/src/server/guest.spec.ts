@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGuestStore } from '../auth/guest/guest-store.js';
 import type { GuestStore } from '../auth/guest/guest-store.js';
 import type { FakeAccount } from '../auth/oidc/fake-idp.js';
-import { OIDC_MAX_ACTIVE_FLOWS } from '../auth/oidc/constants.js';
+import { OIDC_MAX_ACTIVE_FLOWS, OIDC_MAX_GUEST_FLOWS_PER_ADDRESS } from '../auth/oidc/constants.js';
 import { createOidcFlows } from '../auth/oidc/flows.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
@@ -423,8 +423,18 @@ describe('guest abuse bounds', () => {
   it('a flood of guest starts cannot fill the owner\'s flow slots', async () => {
     const h = await start();
     const flows = createOidcFlows({ db: h.hub.hub.db, now: () => h.clock.t });
-    for (let i = 0; i < OIDC_MAX_ACTIVE_FLOWS; i += 1) expect(flows.start({ purpose: 'guest', browserHash: 'a'.repeat(64) }).status).toBe('ok');
+    const { inviteId } = h.invite();
+    for (let i = 0; i < OIDC_MAX_ACTIVE_FLOWS; i += 1) expect(flows.start({ purpose: 'invite', inviteId, browserHash: 'a'.repeat(64), address: `10.0.${i}.1` }).status).toBe('ok');
     expect((await h.call('POST', '/guest/sign-in/start', { body: {} })).status).toBe(503);
+    expect((await h.call('POST', '/auth/oidc/start', { body: {} })).status).toBe(200);
+  });
+
+  it('one address holds only a few sign-in flows, and can still redeem an invite', async () => {
+    const h = await start();
+    const statuses: number[] = [];
+    for (let i = 0; i < OIDC_MAX_GUEST_FLOWS_PER_ADDRESS + 2; i += 1) statuses.push((await h.call('POST', '/guest/sign-in/start', { body: {} })).status);
+    expect(statuses).toEqual([...Array<number>(OIDC_MAX_GUEST_FLOWS_PER_ADDRESS).fill(200), 503, 503]);
+    expect((await h.redeem(h.invite().token, FRIEND)).status).toBe(302);
     expect((await h.call('POST', '/auth/oidc/start', { body: {} })).status).toBe(200);
   });
 });

@@ -70,7 +70,8 @@ export interface GuestIdentity {
 }
 
 export type RedeemRefusal = 'invite-unknown' | 'invite-consumed' | 'invite-expired' | 'invite-revoked' | 'guest-revoked' | 'email-unverified' | 'email-mismatch' | 'subject-mismatch' | 'subject-in-use';
-export type RedeemResult = { status: 'ok'; guestId: string; inviteId: string; shareId: string } | { status: 'refused'; reason: RedeemRefusal };
+/** `shareIds`: every share this redemption gives the guest, from the redeemed invite and the guest's other invites that were still live. */
+export type RedeemResult = { status: 'ok'; guestId: string; inviteId: string; shareId: string; shareIds: string[] } | { status: 'refused'; reason: RedeemRefusal };
 
 export type CreateInviteResult =
   | { status: 'ok'; token: string; guest: GuestRecord; invite: GuestInviteRecord }
@@ -181,7 +182,10 @@ export function createGuestStore(options: { db: Db; now?: () => number }) {
       return view.state === 'live' ? view : null;
     },
 
-    /** Spends the invite and binds the Google subject. A refusal spends nothing. */
+    /**
+     * Spends the invite and binds the Google subject. A refusal spends nothing. The guest's other live invites are honoured, and so spent, with it; an expired or revoked one gives nothing. The caller adds the
+     * guest to `shareIds`: a guest who has not signed in is a member of no share by invitation.
+     */
     redeemInvite(inviteId: string, identity: GuestIdentity): RedeemResult {
       const at = now();
       return transaction(db, (): RedeemResult => {
@@ -201,8 +205,15 @@ export function createGuestStore(options: { db: Db; now?: () => number }) {
         if (Number(spent.changes) !== 1) return refused('invite-consumed');
         db.prepare("UPDATE guests SET provider = 'google', sub = ?, bound_at = COALESCE(bound_at, ?), hd = ?, last_seen_at = ? WHERE guest_id = ?")
           .run(identity.sub, iso(at), identity.hd ?? null, iso(at), guest.guest_id);
-        return { status: 'ok', guestId: guest.guest_id, inviteId, shareId: row.share_id };
+        const others = db.prepare('SELECT share_id FROM guest_invites WHERE guest_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?').all(guest.guest_id, iso(at)) as unknown as Array<{ share_id: string }>;
+        db.prepare('UPDATE guest_invites SET consumed_at = ? WHERE guest_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?').run(iso(at), guest.guest_id, iso(at));
+        return { status: 'ok', guestId: guest.guest_id, inviteId, shareId: row.share_id, shareIds: [...new Set([row.share_id, ...others.map((other) => other.share_id)])] };
       });
+    },
+
+    /** Whether a session resolved earlier is still live (not revoked or expired, its guest not removed). Moves no expiry: for an answer that is still being sent. */
+    isSessionLive(sessionHash: string): boolean {
+      return liveSessionRow(db, sessionHash, now()) !== undefined;
     },
 
     /** A returning guest is matched on `sub` only; the address is not consulted. */

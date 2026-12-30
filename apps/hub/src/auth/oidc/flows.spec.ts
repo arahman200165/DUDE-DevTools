@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { OIDC_FLOW_RETAIN_MS, OIDC_FLOW_TTL_MS, OIDC_LINK_TTL_MS, OIDC_MAX_ACTIVE_FLOWS } from './constants.js';
+import { createGuestStore } from '../guest/guest-store.js';
+import { OIDC_FLOW_RETAIN_MS, OIDC_FLOW_TTL_MS, OIDC_GUEST_INVITE_RESERVE, OIDC_LINK_TTL_MS, OIDC_MAX_ACTIVE_FLOWS, OIDC_MAX_GUEST_FLOWS_PER_ADDRESS } from './constants.js';
 import { createOidcFlows, sanitizeReturnTo } from './flows.js';
 import { OWNER_ID, T0, cleanOidcFixtures, openTestHubDb } from './oidc-fixture.js';
 import { codeChallengeS256, sha256Hex } from './pkce.js';
@@ -243,5 +244,50 @@ describe('the verified link (Milestone 842)', () => {
     clock.now += OIDC_LINK_TTL_MS - 1000;
     flows.sweep();
     expect(flows.claimVerified(linkToken, anySession).status).toBe('ok');
+  });
+});
+
+describe('guest flow slots', () => {
+  const signIn = (address: string) => ({ purpose: 'guest' as const, browserHash: 'a'.repeat(64), address });
+  /** A flow setup with one live invite: an `invite` flow must name a real one. */
+  const guestSetup = () => {
+    const made = setup();
+    const created = createGuestStore({ db: made.db, now: () => made.clock.now }).createInvite({ email: 'friend@example.com', shareId: 'share-1', ownerId: OWNER_ID });
+    if (created.status !== 'ok') throw new Error(created.status);
+    const invite = (address: string) => ({ purpose: 'invite' as const, inviteId: created.invite.inviteId, browserHash: 'a'.repeat(64), address });
+    return { ...made, invite };
+  };
+
+  it('are few per address and purpose, and free again when a flow is spent or expires', () => {
+    const { clock, flows, invite } = guestSetup();
+    const started = Array.from({ length: OIDC_MAX_GUEST_FLOWS_PER_ADDRESS }, () => flows.start(signIn('203.0.113.5')));
+    expect(started.every((s) => s.status === 'ok')).toBe(true);
+    expect(flows.start(signIn('203.0.113.5'))).toEqual({ status: 'busy' });
+    expect(flows.start(signIn('::ffff:203.0.113.5'))).toEqual({ status: 'busy' });
+    expect(flows.start(signIn('203.0.113.6')).status).toBe('ok');
+    expect(flows.start(invite('203.0.113.5')).status).toBe('ok');
+    const first = started[0]!;
+    if (first.status !== 'ok') throw new Error('expected ok');
+    flows.consume(first.flow.state);
+    expect(flows.start(signIn('203.0.113.5')).status).toBe('ok');
+    clock.now += OIDC_FLOW_TTL_MS + 1;
+    expect(flows.start(signIn('203.0.113.5')).status).toBe('ok');
+  });
+
+  it('count an IPv6 /64 as one address', () => {
+    const { flows } = setup();
+    for (let i = 0; i < OIDC_MAX_GUEST_FLOWS_PER_ADDRESS; i += 1) expect(flows.start(signIn(`2001:db8:1:2::${i + 1}`)).status).toBe('ok');
+    expect(flows.start(signIn('2001:0db8:0001:0002:ffff:1:2:3'))).toEqual({ status: 'busy' });
+    expect(flows.start(signIn('2001:db8:1:3::1')).status).toBe('ok');
+  });
+
+  it('keep a reserve for invite redemption that sign-in starts from many addresses cannot take, and leave the owner alone', () => {
+    const { flows, invite } = guestSetup();
+    const open = OIDC_MAX_ACTIVE_FLOWS - OIDC_GUEST_INVITE_RESERVE;
+    for (let i = 0; i < open; i += 1) expect(flows.start(signIn(`10.1.${i}.1`)).status).toBe('ok');
+    expect(flows.start(signIn('10.9.9.9'))).toEqual({ status: 'busy' });
+    for (let i = 0; i < OIDC_GUEST_INVITE_RESERVE; i += 1) expect(flows.start(invite(`10.2.${i}.1`)).status).toBe('ok');
+    expect(flows.start(invite('10.9.9.9'))).toEqual({ status: 'busy' });
+    expect(flows.start({ purpose: 'signin' }).status).toBe('ok');
   });
 });

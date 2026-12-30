@@ -13,6 +13,7 @@ import type { BlobStore } from '../../blobs/blob-store.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import { createGrantResolver } from '../../savesphere/sharing/grant-resolver.js';
 import { createGuestExport } from '../../savesphere/sharing/guest-export.js';
+import { currentAccess, guardGuestStream } from '../../savesphere/sharing/guest-stream.js';
 import type { GuestArchive } from '../../savesphere/sharing/guest-export.js';
 import { guestAttachmentList, guestFile, isGuestViewable } from '../../savesphere/sharing/guest-files.js';
 import { guestVersion, guestVersions } from '../../savesphere/sharing/guest-history.js';
@@ -28,7 +29,8 @@ import { createBlobStreamer } from './savesphere-route-support.js';
  * The guest content routes (32-SS6, Milestone 1058, PD-270, PD-272, PD-273): search, attachments, download, export and history. GET only, guest cookie only, `no-store`. Each one asks the ONE grant resolver
  * for its capability (`search`, `download`, `history`; the attachment list needs only read); without it the answer is the same 404 as for something that does not exist. Viewing is not downloading (PD-277 calls
  * hiding downloads a deterrent): read alone shows an image, PDF, audio or video inline, sandboxed; `attachment` disposition and every other type need `download`. Reads, viewing included, are not audited
- * (PD-281); a download and an export are, at most once an hour per guest and thing, so a guest cannot push security events out of the log.
+ * (PD-281); a download and an export are, at most once an hour per guest and thing and `GUEST_AUDIT_ROWS_PER_HOUR` rows per guest an hour, so a guest cannot push security events out of the log.
+ * A file or archive is checked again while it is being sent and cut off when the answer changes, stalls or runs too long (`guest-stream.ts`, Milestone 1060).
  * A new route here also needs an entry in the leak sweep (`server/guest-sweep-test-helpers.ts`), or `server/guest-leak.spec.ts` fails.
  */
 export interface GuestContentRouteOptions extends Pick<RequireGuestOptions, 'store' | 'sharingActive' | 'limiter'> {
@@ -44,6 +46,8 @@ export interface GuestContentRouteOptions extends Pick<RequireGuestOptions, 'sto
 const MAX_CONCURRENT_EXPORTS = 2;
 const AUDIT_QUIET_MS = 60 * 60 * 1000;
 const AUDIT_MEMORY = 2000;
+/** At most this many download and export rows per guest in an hour, then one `guest.audit-limited` row: whatever a guest asks for, they cannot push security events out of the log (PD-281). */
+export const GUEST_AUDIT_ROWS_PER_HOUR = 60;
 
 export function registerGuestContentRoutes(app: FastifyInstance, options: GuestContentRouteOptions): void {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
@@ -51,6 +55,7 @@ export function registerGuestContentRoutes(app: FastifyInstance, options: GuestC
   const streamBlob = createBlobStreamer();
   const exporting = new Map<string, number>();
   const audited = new Map<string, number>();
+  const budgets = new Map<string, { since: number; rows: number; marked: boolean }>();
   let search: GuestSearch | undefined;
 
   const errors = { 400: ErrorEnvelope, 401: ErrorEnvelope, 403: ErrorEnvelope, 404: ErrorEnvelope, 429: ErrorEnvelope };
@@ -64,6 +69,11 @@ export function registerGuestContentRoutes(app: FastifyInstance, options: GuestC
   const numberOf = (limit: string | undefined): number | undefined => (limit === undefined ? undefined : Number(limit));
   /** The resolver as of now, for one request. */
   const access = (db: Db, guestId: string) => createGrantResolver({ db, now: options.now, engine: options.engine }).access(guestId);
+  /** Whether the session and sharing this answer was started under still stand: asked while its bytes are going out. */
+  const stillHere = (request: FastifyRequest) => {
+    const { sessionHash } = request.guest!;
+    return (): boolean => options.sharingActive() && options.store.isSessionLive(sessionHash);
+  };
 
   function record(request: FastifyRequest, event: HubAuditEvent, thing: string, detail: Record<string, string | number>): void {
     const guestId = request.guest!.guestId;
@@ -71,6 +81,14 @@ export function registerGuestContentRoutes(app: FastifyInstance, options: GuestC
     const at = options.now();
     const last = audited.get(key);
     if (last !== undefined && at - last < AUDIT_QUIET_MS) return;
+    let budget = budgets.get(guestId);
+    if (budget === undefined || at - budget.since >= AUDIT_QUIET_MS) budgets.set(guestId, budget = { since: at, rows: 0, marked: false });
+    if (budget.rows >= GUEST_AUDIT_ROWS_PER_HOUR) {
+      if (!budget.marked) audit(options.auditDb, { event: 'guest.audit-limited', outcome: 'success', actorKind: 'guest', actorId: guestId, ip: request.ip, detail: { limit: GUEST_AUDIT_ROWS_PER_HOUR }, now: at });
+      budget.marked = true;
+      return;
+    }
+    budget.rows += 1;
     if (audited.size >= AUDIT_MEMORY) audited.delete(audited.keys().next().value!);
     audited.delete(key);
     audited.set(key, at);
@@ -130,8 +148,13 @@ export function registerGuestContentRoutes(app: FastifyInstance, options: GuestC
       if (!view && !download) return missing(reply);
       if (view) void reply.header('Content-Security-Policy', HUB_API_SANDBOX_CSP);
       else record(request, 'guest.downloaded', attachmentId, { itemId, attachmentId });
+      const live = stillHere(request);
+      const { guestId } = request.guest!;
+      const current = currentAccess({ db, resolve: () => access(db, guestId), now: options.now });
+      const allowed = (): boolean => live() && (view ? current().item(itemId) !== null : current().can(itemId, 'download')) && guestFile(db, itemId, attachmentId) !== undefined;
       return streamBlob({
-        reply, db, blobs, principal: `guest:${request.guest!.guestId}`, sha: file.sha256, name: file.name, mediaType: file.mediaType,
+        guard: (stream) => guardGuestStream(stream, { allowed }),
+        reply, db, blobs, principal: `guest:${guestId}`, sha: file.sha256, name: file.name, mediaType: file.mediaType,
         disposition: undefined, headers: request.headers, cacheControl: 'no-store',
         serving: view ? { contentType: file.mediaType.toLowerCase(), disposition: 'inline' } : saveSphereBlobServing(file.mediaType, 'attachment'),
       });
@@ -166,7 +189,7 @@ export function registerGuestContentRoutes(app: FastifyInstance, options: GuestC
       const { guestId } = request.guest!;
       if ((exporting.get(guestId) ?? 0) >= MAX_CONCURRENT_EXPORTS) return busy(reply);
       const { itemId } = request.params;
-      const archive = builder.item(guestId, itemId);
+      const archive = builder.item(guestId, itemId, stillHere(request));
       if (archive === null) return missing(reply);
       record(request, 'guest.exported', itemId, { itemId, items: archive.items });
       return sendArchive(reply, guestId, archive);
@@ -183,7 +206,7 @@ export function registerGuestContentRoutes(app: FastifyInstance, options: GuestC
       const { guestId } = request.guest!;
       if ((exporting.get(guestId) ?? 0) >= MAX_CONCURRENT_EXPORTS) return busy(reply);
       const { shareId } = request.params;
-      const archive = builder.share(guestId, shareId);
+      const archive = builder.share(guestId, shareId, stillHere(request));
       if (archive === null) return missing(reply);
       if (archive === 'too-large') return reply.code(409).send(envelope('conflict', `This share holds more than ${SAVESPHERE_GUEST_EXPORT_MAX_ITEMS} items. Export its items one at a time.`));
       record(request, 'guest.exported', shareId, { shareId, items: archive.items });

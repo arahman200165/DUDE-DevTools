@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import type { FastifyReply } from 'fastify';
 import { SAVESPHERE_BLOB_MAX_CONCURRENT_STREAMS, parseStandbyRange, saveSphereBlobServing, saveSphereContentDisposition } from '@dude-devtools/contracts/hub';
 import type { HubErrorCode, SaveSphereBlobDisposition, SaveSphereBlobServing, SaveSphereErrorReason } from '@dude-devtools/contracts/hub';
@@ -139,6 +140,8 @@ export interface BlobStreamInput extends Pick<BlobServeInput, 'reply' | 'princip
   cacheControl: string;
   /** A caller with its own content-type policy (a guest viewing a file); the shared one applies otherwise. */
   serving?: SaveSphereBlobServing | undefined;
+  /** A caller that may have to stop the bytes part way (a guest's access can end while they are sent). */
+  guard?: ((stream: Readable) => Readable) | undefined;
 }
 
 /**
@@ -147,7 +150,7 @@ export interface BlobStreamInput extends Pick<BlobServeInput, 'reply' | 'princip
  */
 export function createBlobStreamer(): (input: BlobStreamInput) => Promise<FastifyReply> {
   const openStreams = new Map<string, number>();
-  return async ({ reply, db, blobs, principal, sha, name, mediaType, disposition, headers, cacheControl, serving: chosen }) => {
+  return async ({ reply, db, blobs, principal, sha, name, mediaType, disposition, headers, cacheControl, serving: chosen, guard }) => {
     const blob = getBlobRow(db, sha);
     if (blob === undefined) return saveSphereFail(reply, 404, 'not-found', 'No attached file has that hash.', 'not-found');
     if (blob.state !== 'ok') return saveSphereFail(reply, 409, 'conflict', 'That file is not available right now.', 'blob-unavailable');
@@ -193,7 +196,7 @@ export function createBlobStreamer(): (input: BlobStreamInput) => Promise<Fastif
       .header('Content-Length', String(length));
     if (range !== null) void reply.header('Content-Range', `bytes ${start}-${end}/${size}`);
     // A stream bypasses the response serializer; the schema documents the bytes.
-    return reply.send(stream ?? Buffer.alloc(0));
+    return reply.send(stream === undefined ? Buffer.alloc(0) : guard?.(stream) ?? stream);
   };
 }
 

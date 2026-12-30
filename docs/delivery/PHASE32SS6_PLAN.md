@@ -571,3 +571,20 @@ As built.
 - **Choices made.** Pause is global only: no per-share pause is stored or planned. No "view as". Share and invite revocations are single-step with no confirmation token: they only take access away and delete no content, so the Tests section's "revoke-all" boundary spec has no route here. A preset is copied into a share, never linked to it.
 - **Results.** `test:packages` 1004 files, 8604 tests passed. `test:hub` 555 files passed and 3 skipped, 7025 tests passed and 15 skipped. `lint` passed. The new routes are filed in the vault-leak route table and the data-scope inventory is regenerated.
 - **Not done here.** The owner screen (1078), invite email, public links and comments; no browser or real Google pass.
+
+### Milestone 1060 — ⟂ isolation gate
+
+As built. A security review of the guest surface found four defects; all four are fixed, each with a spec that fails without the fix.
+
+- **Answers still being sent.** Exports ask again for the session, sharing and `download` access before each item, file and file chunk; file views and downloads are checked before each chunk. Both are cut when the answer changes, after 60 seconds without movement, or after 30 minutes.
+- **Audit rows (PD-281).** Download and export rows are bounded to 60 per guest per hour, then one `guest.audit-limited` row.
+- **Sign-in flows.** One address (IPv6 /64) holds at most 10 active guest flows per purpose, and 50 of the 200 guest slots are only for invite redemption. Owner sign-in is unchanged.
+- **Membership.** An invite to a guest who has not signed in adds no membership until redemption. Redemption gives the shares of that invite and of the guest's other live invites, and spends them all; an expired or revoked invite gives nothing. A signed-in guest is added at once. This replaces the 1059 note that inviting adds the guest to the share's members.
+- **Residual.** Many addresses together can still fill the 150 sign-in slots, which delays returning guests but not invite redemption.
+
+Gate results, on the tree with the four fixes:
+
+- `test:hub`: 7,063 passed, 15 skipped. `test:packages`: 8,604 passed. Web (`ng test`): 11,558 passed. Lint, `check:inventory`, `check:generated`, `check:dockerfiles`, `test:mobile`, `check:mobile`, `test:high-consequence`, `hub:compile` and the production build passed.
+- `test:electron`: 3,247 passed, 4 skipped, 1 failed. The failure is the device agent's Hub integration test at its proxy pin step, which needs an Administrator terminal; SS6 changes neither. **OWED:** that one test from an elevated terminal.
+- Guest route enumeration is checked both ways by the leak suite. There is no public route or guest page yet, so no hard-navigation check applies.
+- An independent review of the guest surface found the four defects above and no way for a live request to read unshared data. It did not cover real Google sign-in, timing side channels or search cost under load.

@@ -177,6 +177,8 @@ export function request(
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
         res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8'), bytes: Buffer.concat(chunks) }));
+        // An answer the server cut off ends with neither: fail instead of waiting.
+        res.on('close', () => { if (!res.complete) reject(new Error('response-cut-off')); });
       },
     );
     req.on('error', reject);

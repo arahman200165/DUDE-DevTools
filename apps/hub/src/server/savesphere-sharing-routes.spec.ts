@@ -156,9 +156,10 @@ describe('inviting a guest', () => {
   it('adds the guest to the share and answers a fragment link that redeems, with no token in any log or audit row', async () => {
     const { h, share, invited } = await shared();
     expect(invited.link.startsWith(`${REDIRECT_ORIGIN}${HUB_GUEST_APP_PAGE}#${HUB_GUEST_INVITE_FRAGMENT}=`)).toBe(true);
-    expect(invited.guest).toMatchObject({ email: FRIEND.email, state: 'invited', shareIds: [share.id], liveSessions: 0 });
-    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([invited.guest.guestId]);
+    expect(invited.guest).toMatchObject({ email: FRIEND.email, state: 'invited', shareIds: [], liveSessions: 0 });
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([]);
     expect((await h.redeem(invited.link)).status).toBe(302);
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([invited.guest.guestId]);
     const listed = await h.ok('GET', '/guests');
     expect(listed.guests).toMatchObject([{ state: 'bound', liveSessions: 1, shareIds: [share.id] }]);
     expect(listed.invites).toMatchObject([{ state: 'consumed' }]);
@@ -192,6 +193,71 @@ describe('inviting a guest', () => {
     const again = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
     await h.redeem(again.link);
     expect((await h.api('POST', `/guests/invites/${again.invite.inviteId}/revoke`)).status).toBe(409);
+  });
+});
+
+describe('what an invitation gives', () => {
+  const invite = (h: Awaited<ReturnType<typeof start>>, shareId: string): Promise<any> => h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId }, 201);
+  const reads = async (h: Awaited<ReturnType<typeof start>>, cookie: string, ...ids: string[]): Promise<number[]> =>
+    Promise.all(ids.map(async (id) => (await h.guestGet(`/guest/items/${id}`, cookie)).status));
+  async function two() {
+    const made = await shared();
+    const other = await made.h.share(made.h.item('n2'));
+    return { ...made, other };
+  }
+
+  it('nothing from an invite that expired before the guest signed in, unless they are invited again', async () => {
+    const { h, share, other } = await two();
+    h.clock.t += 7 * 24 * 60 * 60_000;
+    await h.signInAgain();
+    const later = await h.redeem((await invite(h, other.id)).link);
+    expect(await reads(h, later.cookie, 'n1', 'n2')).toEqual([404, 200]);
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([]);
+    // Signed in now, so a new invite to the first share gives it at once.
+    await invite(h, share.id);
+    expect(await reads(h, later.cookie, 'n1', 'n2')).toEqual([200, 200]);
+  });
+
+  it('nothing from a revoked invite', async () => {
+    const { h, invited, other } = await two();
+    await h.ok('POST', `/guests/invites/${invited.invite.inviteId}/revoke`);
+    const later = await h.redeem((await invite(h, other.id)).link);
+    expect(await reads(h, later.cookie, 'n1', 'n2')).toEqual([404, 200]);
+  });
+
+  it('a second invite to the same share replaces an expired one', async () => {
+    const { h, share } = await two();
+    h.clock.t += 7 * 24 * 60 * 60_000;
+    await h.signInAgain();
+    const again = await h.redeem((await invite(h, share.id)).link);
+    expect(await reads(h, again.cookie, 'n1', 'n2')).toEqual([200, 404]);
+  });
+
+  it('every invite still live when the guest signs in, each then used', async () => {
+    const { h, invited, other } = await two();
+    const second = await invite(h, other.id);
+    const guest = await h.redeem(second.link);
+    expect(await reads(h, guest.cookie, 'n1', 'n2')).toEqual([200, 200]);
+    expect((await h.ok('GET', '/guests')).invites.map((i: { state: string }) => i.state)).toEqual(['consumed', 'consumed']);
+    expect((await h.api('POST', `/guests/invites/${invited.invite.inviteId}/revoke`)).status).toBe(409);
+  });
+
+  it('skips a share revoked between the invite and the sign-in', async () => {
+    const { h, share, invited, other } = await two();
+    await invite(h, other.id);
+    await h.ok('POST', `/shares/${share.id}/revoke`);
+    const guest = await h.redeem(invited.link);
+    expect(guest.status).toBe(302);
+    expect(await reads(h, guest.cookie, 'n1', 'n2')).toEqual([404, 200]);
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([]);
+  });
+
+  it('a guest who has signed in gets another share as soon as they are invited to it', async () => {
+    const { h, invited, other } = await two();
+    const guest = await h.redeem(invited.link);
+    expect(await reads(h, guest.cookie, 'n1', 'n2')).toEqual([200, 404]);
+    expect((await invite(h, other.id)).guest.shareIds).toHaveLength(2);
+    expect(await reads(h, guest.cookie, 'n1', 'n2')).toEqual([200, 200]);
   });
 });
 

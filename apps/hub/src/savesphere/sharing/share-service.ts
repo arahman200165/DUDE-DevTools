@@ -73,6 +73,8 @@ export interface ShareService {
   /** Ends a share. Already revoked is a no-op. */
   revoke(id: string, actor: SaveSphereActor): ShareRecord;
   addMembers(id: string, guestIds: readonly string[], actor: SaveSphereActor): ShareRecord;
+  /** A redeemed invite takes effect: adds the guest to each of these shares that still exists and is not revoked. */
+  joinInvited(guestId: string, shareIds: readonly string[], actor: SaveSphereActor): void;
   removeMembers(id: string, guestIds: readonly string[], actor: SaveSphereActor): ShareRecord;
   addIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor): ShareRecord;
   removeIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor): ShareRecord;
@@ -289,6 +291,11 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     },
 
     addMembers: (id, guestIds, actor) => change(id, actor, (_row, at) => insertMembers(id, guestIds, at) > 0),
+    joinInvited(guestId, shareIds, actor) {
+      for (const id of shareIds) {
+        if (rowOf(id)?.revoked_at === null) change(id, actor, (_row, at) => insertMembers(id, [guestId], at) > 0);
+      }
+    },
     removeMembers,
     shareIdsOf: (guestId) => sharesOfGuest(guestId).filter((s) => shareState({ expiresAt: s.expires_at, revokedAt: null }, ctx.now()) === 'live').map((s) => s.id),
     removeGuest(guestId, actor) {

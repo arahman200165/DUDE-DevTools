@@ -129,6 +129,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'guest.signed-in': 'Guest signed in',
   'guest.downloaded': 'Guest downloaded a file',
   'guest.exported': 'Guest exported shared content',
+  'guest.audit-limited': 'Guest download records capped for an hour',
   'guest.refused': 'Guest sign-in refused',
   'guest.session-revoked': 'Guest session ended',
   'guest.revoked': 'Guest removed',

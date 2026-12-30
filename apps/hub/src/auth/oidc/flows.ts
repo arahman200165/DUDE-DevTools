@@ -1,6 +1,9 @@
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
-import { OIDC_DEFAULT_RETURN_TO, OIDC_FLOW_RETAIN_MS, OIDC_FLOW_TTL_MS, OIDC_LINK_TTL_MS, OIDC_MAX_ACTIVE_FLOWS, OIDC_RETURN_TO_MAX } from './constants.js';
+import { addressGroup } from '../../security/address-group.js';
+import {
+  OIDC_DEFAULT_RETURN_TO, OIDC_FLOW_RETAIN_MS, OIDC_FLOW_TTL_MS, OIDC_GUEST_INVITE_RESERVE, OIDC_LINK_TTL_MS, OIDC_MAX_ACTIVE_FLOWS, OIDC_MAX_GUEST_FLOWS_PER_ADDRESS, OIDC_RETURN_TO_MAX,
+} from './constants.js';
 import { codeChallengeS256, generateCodeVerifier, generateNonce, generateState, isWellFormedToken, sha256Hex } from './pkce.js';
 
 /**
@@ -16,6 +19,8 @@ import { codeChallengeS256, generateCodeVerifier, generateNonce, generateState, 
  * - `invite` and `guest` flows (32-SS6, PD-269) belong to guests: bound to nobody, and an `invite` flow names the invite it redeems. No purpose is ever inferred: each has its own branch.
  *   They are also bound to the browser that started them (`browser_hash`); the owner's flows are not.
  * - Unauthenticated starts are bounded by `OIDC_MAX_ACTIVE_FLOWS`, counted separately for the owner's purposes and the guests', so guest starts can never crowd out the owner.
+ * - Within the guests' slots, one address holds at most `OIDC_MAX_GUEST_FLOWS_PER_ADDRESS` per purpose, and `OIDC_GUEST_INVITE_RESERVE` slots are only for `invite`, so anonymous `guest` sign-in
+ *   starts cannot block redeeming an invite. Who holds a slot is kept in memory only (never stored): after a restart the two global bounds still hold.
  */
 
 export type OidcFlowPurpose = 'signin' | 'link' | 'invite' | 'guest';
@@ -26,8 +31,8 @@ export const isGuestFlowPurpose = (purpose: OidcFlowPurpose | undefined): purpos
 export type FlowStartInput =
   | { purpose: 'signin'; returnTo?: unknown }
   | { purpose: 'link'; ownerId: string; sessionHash: string; returnTo?: unknown }
-  | { purpose: 'invite'; inviteId: string; browserHash: string; returnTo?: unknown }
-  | { purpose: 'guest'; browserHash: string; returnTo?: unknown };
+  | { purpose: 'invite'; inviteId: string; browserHash: string; address: string; returnTo?: unknown }
+  | { purpose: 'guest'; browserHash: string; address: string; returnTo?: unknown };
 
 export interface StartedFlow {
   /** The raw values for the authorization request; the only place they exist outside the browser. */
@@ -123,6 +128,21 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
   const activeInFamily = (guest: boolean): number =>
     Number((db.prepare(`SELECT COUNT(*) AS n FROM oidc_flows WHERE consumed_at IS NULL AND expires_at > ? AND purpose IN (${guest ? "'invite', 'guest'" : "'signin', 'link'"})`).get(iso(now())) as { n: number | bigint }).n);
 
+  /** The guests' active flows by `state_hash`: who holds each slot. Bounded by the guests' global limit. */
+  const holders = new Map<string, { purpose: GuestFlowPurpose; address: string; expiresAt: number }>();
+  const guestSlotFree = (purpose: GuestFlowPurpose, address: string): boolean => {
+    const at = now();
+    let held = 0;
+    for (const [key, holder] of holders) {
+      if (holder.expiresAt <= at) holders.delete(key);
+      else if (holder.purpose === purpose && holder.address === address) held += 1;
+    }
+    if (held >= OIDC_MAX_GUEST_FLOWS_PER_ADDRESS) return false;
+    if (purpose === 'invite') return true;
+    const signIns = Number((db.prepare("SELECT COUNT(*) AS n FROM oidc_flows WHERE consumed_at IS NULL AND expires_at > ? AND purpose = 'guest'").get(iso(at)) as { n: number | bigint }).n);
+    return signIns < OIDC_MAX_ACTIVE_FLOWS - OIDC_GUEST_INVITE_RESERVE;
+  };
+
   return {
     sweep,
     activeCount,
@@ -162,6 +182,8 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
     start(input) {
       sweep();
       if (activeInFamily(isGuestFlowPurpose(input.purpose)) >= OIDC_MAX_ACTIVE_FLOWS) return { status: 'busy' };
+      const holder = input.purpose === 'invite' || input.purpose === 'guest' ? { purpose: input.purpose, address: addressGroup(input.address) } : undefined;
+      if (holder !== undefined && !guestSlotFree(holder.purpose, holder.address)) return { status: 'busy' };
       const state = generateState();
       const nonce = generateNonce();
       const verifier = generateCodeVerifier();
@@ -174,6 +196,7 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
         input.purpose === 'invite' ? input.inviteId : null,
         input.purpose === 'invite' || input.purpose === 'guest' ? input.browserHash : null, sanitizeReturnTo(input.returnTo), iso(createdAt), expiresAt,
       );
+      if (holder !== undefined) holders.set(sha256Hex(state), { ...holder, expiresAt: createdAt + ttl });
       return { status: 'ok', flow: { state, nonce, codeChallenge: codeChallengeS256(verifier), expiresAt } };
     },
     consume(state) {
@@ -187,6 +210,7 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
         if (row.expires_at <= iso(at)) return { status: 'refused', reason: 'expired' };
         const spent = db.prepare("UPDATE oidc_flows SET consumed_at = ?, code_verifier = '' WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > ?").run(iso(at), stateHash, iso(at));
         if (Number(spent.changes) !== 1) return { status: 'refused', reason: 'consumed' };
+        holders.delete(stateHash);
         return {
           status: 'ok',
           flow: { purpose: row.purpose, ownerId: row.owner_id, sessionHash: row.session_hash, inviteId: row.invite_id, returnTo: row.return_to, nonceHash: row.nonce_hash, codeVerifier: row.code_verifier },

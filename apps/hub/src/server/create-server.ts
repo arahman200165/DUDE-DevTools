@@ -16,6 +16,8 @@ import { registerGuestViewRoutes } from './routes/guest-view.js';
 import { registerSaveSphereSharingRoutes } from './routes/savesphere-sharing.js';
 import { createGuestStore, verifyGuestCsrf } from '../auth/guest/guest-store.js';
 import { sharingIsActive } from '../savesphere/sharing/sharing-settings.js';
+import { createShareService } from '../savesphere/sharing/share-service.js';
+import { SYSTEM_ACTOR } from '../savesphere/context.js';
 import { registerDriveCallbackRoute } from './routes/drive-callback.js';
 import { registerOneDriveCallbackRoute } from './routes/onedrive-callback.js';
 import { createOneDriveAuthorizations } from '../hub/onedrive-authorization.js';
@@ -498,7 +500,12 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   app.addHook('onClose', async () => { stopOidcSweep(); });
   // Guests (32-SS6, Milestone 1055): their own store, resolver and `/api/v1/guest/*` routes; the shared Google callback hands them their flows.
   const guests = { db: options.hub.db, now, store: createGuestStore({ db: options.hub.db, now }), sharingActive: () => sharingIsActive(options.saveSphereSharing?.db) };
-  registerOidcRoutes(app, { ...authOptions, oidc, guest: createGuestCallback(guests) });
+  const joinShares = (guestId: string, shareIds: readonly string[]): void => {
+    const ctx = options.saveSphereNotes?.services.ctx;
+    if (ctx === undefined) return;
+    createShareService(ctx, { isLiveGuest: (id) => { const guest = guests.store.getGuest(id); return guest !== null && guest.state !== 'revoked'; } }).joinInvited(guestId, shareIds, SYSTEM_ACTOR);
+  };
+  registerOidcRoutes(app, { ...authOptions, oidc, guest: createGuestCallback({ ...guests, joinShares }) });
   registerGuestRoutes(app, { ...guests, oidc, limiter });
   // The guest read routes (Milestone 1056, PD-270): metadata of what is shared with the signed-in guest, decided by the one grant resolver.
   registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, docs: () => options.saveSphereDocs?.store, auditDb: options.hub.db, now });

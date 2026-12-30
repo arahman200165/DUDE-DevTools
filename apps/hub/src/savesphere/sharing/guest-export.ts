@@ -11,6 +11,8 @@ import type { BlobStore } from '../../blobs/blob-store.js';
 import { getBlobRow } from '../../blobs/registry.js';
 import { liveLayers, ownDocOf, storedGuestCopy } from './guest-copy.js';
 import { guestFiles } from './guest-files.js';
+import { GuestStreamStopped, currentAccess, guardGuestStream, stillAllowed } from './guest-stream.js';
+import type { GuestStreamLimits } from './guest-stream.js';
 import { createGrantResolver } from './grant-resolver.js';
 import type { GuestAccess } from './grant-resolver.js';
 import { createGuestItemRelations } from './guest-item-relations.js';
@@ -21,6 +23,9 @@ import type { ReachEngine } from './target-reach.js';
  * A guest's export (32-SS6, Milestone 1058, PD-272, PD-273): a `.tar.gz` of readable copies, for the items the guest may download. It is built ONLY from what a guest is answered elsewhere: the item as the
  * read model describes it, prepared throwaway copies of its documents (`guest-copy.ts`), and its live attachments. A link or card to anything the guest was not given reads "Private item"; a stored card title
  * is never used. No Yjs state, ids of other people's things, shares, guests or owner fields are written.
+ *
+ * The archive is read lazily, so access is asked again as it goes (Milestone 1060): the caller's `live` (session and sharing) and `download` on the item (and, for a share, on the share) before each item,
+ * each file and each chunk of a file. When the answer is no, or the stream stalls or runs too long, it is cut.
  *
  * ```
  * items/<title>.md            front matter, the text, the annotations, the file list
@@ -37,10 +42,10 @@ export interface GuestArchive {
 }
 
 export interface GuestExport {
-  /** Null when the guest may not download this item (or it does not exist). */
-  item(guestId: string, itemId: string): GuestArchive | null;
+  /** Null when the guest may not download this item (or it does not exist). `live` answers whether the requesting session and sharing still stand. */
+  item(guestId: string, itemId: string, live: () => boolean): GuestArchive | null;
   /** Null when the share is not this guest's or may not be downloaded; `too-large` past `SAVESPHERE_GUEST_EXPORT_MAX_ITEMS`. */
-  share(guestId: string, shareId: string): GuestArchive | null | 'too-large';
+  share(guestId: string, shareId: string, live: () => boolean): GuestArchive | null | 'too-large';
 }
 
 const PRIVATE = 'Private item';
@@ -54,7 +59,7 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const propertyValue = (property: SaveSphereGuestProperty): unknown =>
   property.private ? 'Private' : property.related === undefined ? property.value : property.related.map((ref) => ('private' in ref ? PRIVATE : ref.title));
 
-export function createGuestExport(options: { db: Db; blobs: () => BlobStore | undefined; now?: () => number; engine?: () => ReachEngine | undefined }): GuestExport {
+export function createGuestExport(options: { db: Db; blobs: () => BlobStore | undefined; now?: () => number; engine?: () => ReachEngine | undefined; limits?: Partial<GuestStreamLimits> | undefined }): GuestExport {
   const { db } = options;
   const now = options.now ?? Date.now;
   const resolver = createGrantResolver(options);
@@ -134,17 +139,33 @@ export function createGuestExport(options: { db: Db; blobs: () => BlobStore | un
     return entries;
   }
 
-  async function* tar(access: GuestAccess, ids: readonly string[]): AsyncGenerator<Uint8Array> {
+  interface Request { guestId: string; shareId?: string; live: () => boolean }
+
+  async function* tar(request: Request, ids: readonly string[]): AsyncGenerator<Uint8Array> {
     const paths = createExportPathAllocator();
     const mtime = Math.floor(now() / 1000);
+    const current = currentAccess({ db, resolve: () => resolver.access(request.guestId), now, accessMs: options.limits?.accessMs });
+    /** The access as of now, or the end of the archive. */
+    const permitted = (itemId: string): GuestAccess => {
+      let access: GuestAccess | undefined;
+      const yes = stillAllowed(() => {
+        if (!request.live()) return false;
+        access = current();
+        return access.can(itemId, 'download') && (request.shareId === undefined || access.share(request.shareId)?.capabilities.includes('download') === true);
+      });
+      if (!yes) throw new GuestStreamStopped('access');
+      return access!;
+    };
     for (const id of ids) {
-      for (const entry of entriesOf(access, id, paths)) {
+      for (const entry of entriesOf(permitted(id), id, paths)) {
+        permitted(id);
         const size = 'bytes' in entry ? entry.bytes.length : entry.size;
         yield tarHeader(entry.path, size, mtime);
         if ('bytes' in entry) yield entry.bytes;
         else {
           let seen = 0;
           for await (const chunk of await options.blobs()!.open(entry.sha)) {
+            permitted(id);
             seen += (chunk as Uint8Array).length;
             yield chunk as Uint8Array;
           }
@@ -158,27 +179,27 @@ export function createGuestExport(options: { db: Db; blobs: () => BlobStore | un
     yield tarEnd();
   }
 
-  const archive = (access: GuestAccess, ids: readonly string[], name: string): GuestArchive => ({
+  const archive = (request: Request, ids: readonly string[], name: string): GuestArchive => ({
     fileName: `${markdownStemOf(name)}.tar.gz`,
     items: ids.length,
-    // A failure part way (a file lost on disk) destroys the stream: the download is cut short, never completed with something else.
-    stream: pipeline(Readable.from(tar(access, ids), { objectMode: false }), createGzip({ level: 6 }), () => undefined),
+    // A failure part way (access gone, a file lost on disk) destroys the stream: the download is cut short, never completed with something else.
+    stream: guardGuestStream(pipeline(Readable.from(tar(request, ids), { objectMode: false }), createGzip({ level: 6 }), () => undefined), { allowed: request.live, limits: options.limits }),
   });
 
   return {
-    item(guestId, itemId) {
+    item(guestId, itemId, live) {
       const access = resolver.access(guestId);
       const described = access.can(itemId, 'download') ? describeGuestItem(db, access, itemId) : null;
-      return described === null ? null : archive(access, [itemId], described.item.title);
+      return described === null ? null : archive({ guestId, live }, [itemId], described.item.title);
     },
-    share(guestId, shareId) {
+    share(guestId, shareId, live) {
       const access = resolver.access(guestId);
       const share = access.share(shareId);
       if (share === undefined || !share.capabilities.includes('download')) return null;
       const page = access.itemIds({ shareId, limit: SAVESPHERE_GUEST_EXPORT_MAX_ITEMS });
       if (page === null) return null;
       if (page.next !== null) return 'too-large';
-      return archive(access, page.ids.filter((id) => access.can(id, 'download')), share.title);
+      return archive({ guestId, shareId, live }, page.ids.filter((id) => access.can(id, 'download')), share.title);
     },
   };
 }

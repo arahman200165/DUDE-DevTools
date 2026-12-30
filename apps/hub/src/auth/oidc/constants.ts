@@ -20,6 +20,10 @@ export const OIDC_LINK_TTL_MS = 10 * 60_000;
 export const OIDC_FLOW_RETAIN_MS = 20 * 60_000;
 /** At most this many unexpired, unconsumed flows exist at once; `signin` starts are unauthenticated, so the table is bounded. */
 export const OIDC_MAX_ACTIVE_FLOWS = 200;
+/** Of the guests' `OIDC_MAX_ACTIVE_FLOWS`, this many are only for invite redemption (which needs a live invite token): anonymous guest sign-in starts cannot take them. */
+export const OIDC_GUEST_INVITE_RESERVE = 50;
+/** At most this many active flows per guest purpose for one client address (an IPv6 /64), so a few addresses cannot fill the guests' slots. */
+export const OIDC_MAX_GUEST_FLOWS_PER_ADDRESS = 10;
 
 /** Allowed clock skew when checking `exp`, `nbf` and `iat` of an ID token. */
 export const OIDC_CLOCK_SKEW_SECONDS = 60;
