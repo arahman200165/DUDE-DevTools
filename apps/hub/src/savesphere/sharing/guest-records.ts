@@ -17,12 +17,34 @@ export interface GuestWrite {
 }
 
 export function recordGuestWrite(db: Db, itemId: string, docId: string, write: GuestWrite, at: string, bytes = 0): void {
+  // One `edit` activity row per guest, item and hour (Milestone 1079): a typing guest must not fill the bounded activity table.
+  const edited = db.prepare("INSERT INTO guest_activity(guest_id, item_id, collection_id, action, at) SELECT ?1, ?2, NULL, 'edit', ?3 WHERE NOT EXISTS (SELECT 1 FROM guest_activity WHERE item_id = ?2 AND guest_id = ?1 AND action = 'edit' AND substr(at, 1, 13) = substr(?3, 1, 13))")
+    .run(write.guestId, itemId, at);
+  if (Number(edited.changes) > 0) trimGuestActivity(db);
   db.prepare('INSERT INTO guest_doc_usage(guest_id, day, bytes, chars) VALUES(?, ?, ?, ?) ON CONFLICT(guest_id, day) DO UPDATE SET bytes = bytes + excluded.bytes, chars = chars + excluded.chars')
     .run(write.guestId, at.slice(0, 10), bytes, write.chars ?? 0);
   const client = db.prepare('INSERT OR IGNORE INTO guest_doc_clients(doc_id, client, item_id, guest_id, added_at) VALUES(?, ?, ?, ?, ?)');
   for (const id of write.clients) client.run(docId, id, itemId, write.guestId, at);
   const title = db.prepare('INSERT OR IGNORE INTO guest_typed_links(item_id, title, guest_id, added_at) VALUES(?, ?, ?, ?)');
   for (const typed of write.typedTitles) title.run(itemId, typed, write.guestId, at);
+}
+
+/** The most activity rows kept. */
+export const GUEST_ACTIVITY_MAX = 10_000;
+
+/** Activity since `since` (ISO, exclusive; null is all of it), grouped per guest and item or notebook per hour (PD-279). A count only. */
+export const countGuestActivity = (db: Db, since: string | null): number =>
+  Number((db.prepare('SELECT COUNT(*) AS n FROM (SELECT 1 FROM guest_activity WHERE at > ? GROUP BY guest_id, item_id, collection_id, substr(at, 1, 13))').get(since ?? '') as { n: number }).n);
+
+/** Keeps the newest `GUEST_ACTIVITY_MAX` activity rows. */
+export function trimGuestActivity(db: Db): void {
+  db.prepare('DELETE FROM guest_activity WHERE seq <= (SELECT MAX(seq) FROM guest_activity) - ?').run(GUEST_ACTIVITY_MAX);
+}
+
+/** One activity row (Milestone 1079 gathers the writers here). Call inside the change's transaction. */
+export function recordGuestActivity(db: Db, guestId: string, target: { itemId?: string | undefined; collectionId?: string | undefined }, action: string, at: string): void {
+  db.prepare('INSERT INTO guest_activity(guest_id, item_id, collection_id, action, at) VALUES(?, ?, ?, ?, ?)').run(guestId, target.itemId ?? null, target.collectionId ?? null, action, at);
+  trimGuestActivity(db);
 }
 
 export interface GuestDocUsage { dayBytes: number; dayChars: number; totalBytes: number; totalChars: number }

@@ -46,6 +46,22 @@ function previousBackupFailed(db: Db, seq: number): boolean {
   return row?.event === 'backup.failed';
 }
 
+/** The guest audit events that are activity (32-SS6, Milestone 1079, PD-279): invite redeemed, comment, create, edit and trash. A document edit has no audit row and arrives through `guestWrite`. */
+const GUEST_ACTIVITY_EVENTS: ReadonlySet<string> = new Set([
+  'guest.redeemed', 'savesphere.comment-created', 'guest.item-created', 'guest.item-updated', 'guest.item-trashed', 'guest.item-moved', 'guest.item-restored',
+]);
+
+/**
+ * The bell entry for guest activity: one per guest and item (or notebook) per UTC hour, by source key. The sentences are fixed, because the title is pushed to devices:
+ * no guest name, item title or comment text. The Sharing screen says who and what.
+ */
+export function notificationForGuest(guestId: string, targetId: string | null, at: string): NewNotification {
+  return {
+    sourceKey: `guest:${guestId}:${targetId ?? 'invite'}:${at.slice(0, 13)}`, kind: 'guest-activity', severity: 'info', title: 'Guest activity',
+    body: targetId === null ? 'A guest accepted your invite. See SaveSphere, Sharing.' : 'A guest was active in something you share. See SaveSphere, Sharing.',
+  };
+}
+
 /**
  * The notification one audit row produces, or null (PD-109). One audit row maps to at most one notification and its source key is the
  * row's sequence number, so an address change (both a job outcome and a security alert) is a single `address-changed` notification and a
@@ -54,6 +70,10 @@ function previousBackupFailed(db: Db, seq: number): boolean {
 export function notificationForAudit(db: Db, notice: AuditNotice, destinationLabel: (id: string) => string | null = () => null): NewNotification | null {
   const sourceKey = `audit:${notice.seq}`;
   const { event, detail } = notice;
+  if (notice.actorKind === 'guest' && notice.actorId !== null && GUEST_ACTIVITY_EVENTS.has(event)) {
+    const target = event === 'guest.redeemed' ? null : detail?.['itemId'] ?? detail?.['collectionId'];
+    return target === null || typeof target === 'string' ? notificationForGuest(notice.actorId, target, notice.at) : null;
+  }
   switch (event) {
     case 'backup.v2-failed': {
       // Milestone 850. A schedule with no destination is the overdue notification's case, not a failed run (the scheduler records it on every check).
@@ -146,6 +166,8 @@ export interface NotificationProducerOptions {
   emit: (notification: HubNotification) => void;
   /** The owner's label for a destination id (from `hub.json`), echoed in a body; null when unknown. */
   destinationLabel?: (id: string) => string | null;
+  /** Whether the owner wants guest activity in the bell (their notification preferences); absent means yes. */
+  guestActivity?: () => boolean;
 }
 
 export interface NotificationProducers {
@@ -156,6 +178,8 @@ export interface NotificationProducers {
    * day while its last success (or, never having succeeded, its schedule) is twice the interval old, and one for a schedule with no destination.
    */
   checkBackupHealth(input: BackupHealthInput): void;
+  /** A guest's document update (Milestone 1079); the same one bell entry per guest, item and hour. */
+  guestWrite(guestId: string, itemId: string): void;
   stop(): void;
 }
 
@@ -163,6 +187,7 @@ export interface NotificationProducers {
 export function startNotificationProducers(options: NotificationProducerOptions): NotificationProducers {
   const { db, now } = options;
   const notify = (input: NewNotification): HubNotification | null => {
+    if (input.kind === 'guest-activity' && options.guestActivity?.() === false) return null;
     const stored = insertNotification(db, now(), input);
     if (stored !== null) {
       try { options.emit(stored); } catch { /* a delivery failure never fails the producer */ }
@@ -180,6 +205,9 @@ export function startNotificationProducers(options: NotificationProducerOptions)
 
   return {
     notify,
+    guestWrite(guestId, itemId) {
+      try { notify(notificationForGuest(guestId, itemId, new Date(now()).toISOString())); } catch { /* the bell never fails a document update */ }
+    },
     checkBackupHealth(input) {
       try {
         const at = now();

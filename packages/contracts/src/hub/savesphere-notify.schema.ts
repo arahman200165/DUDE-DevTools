@@ -39,6 +39,8 @@ export const SaveSphereNotifyPreferences = Type.Object({
   snoozeDefaultMinutes: Type.Integer({ minimum: 1, maximum: 1440 }),
   /** The digest schedule: data only until Milestone 1041 builds the sender. */
   digest: Type.Object({ enabled: Flag, cadence: strEnum(['daily', 'weekly'] as const), time: Time, weekday: Type.Integer({ minimum: 1, maximum: 7 }) }, { additionalProperties: false }),
+  /** What guests do in what is shared (Milestone 1079, PD-279). */
+  guestActivity: Type.Object({ bell: Flag, digest: Flag }, { additionalProperties: false }),
 }, { additionalProperties: false });
 export type SaveSphereNotifyPreferences = Static<typeof SaveSphereNotifyPreferences>;
 

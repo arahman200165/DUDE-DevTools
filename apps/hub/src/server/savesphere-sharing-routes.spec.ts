@@ -4,6 +4,8 @@ import type { FakeAccount } from '../auth/oidc/fake-idp.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import { createNotesServices } from '../savesphere/index.js';
+import { createInviteMailer } from '../savesphere/sharing/invite-mail.js';
+import { FAKE_SEND_ACCESS_TOKEN, FakeGoogle } from '../savesphere/mail/gmail/fake-google.js';
 import { PASSWORD } from './auth-test-helpers.js';
 import type { ApiResult, CallOptions, Signed } from './auth-test-helpers.js';
 import { enrolled } from './device-test-helpers.js';
@@ -27,10 +29,25 @@ async function start(options: Pick<StartOidcHubOptions, 'unconfigured'> = {}) {
   const logs: string[] = [];
   let h!: OidcHub;
   const services = createNotesServices({ db: sdb.db, now: () => h.clock.t });
+  // A connected Gmail account with the send grant, against the provider's fake.
+  const google = new FakeGoogle();
+  const mailer = createInviteMailer({
+    ctx: services.ctx,
+    gmail: {
+      list: () => ({ connections: [{ id: 'g1', accountHint: 'o***@example.test' }] }),
+      send: {
+        hasSendGrant: () => true,
+        startConsent: () => { throw new Error('unused'); },
+        revoke: () => Promise.resolve({ providerRevoked: true }),
+        open: () => Promise.resolve({ provider: 'gmail' as const, address: 'owner@example.test', getToken: () => Promise.resolve(FAKE_SEND_ACCESS_TOKEN), apiBase: 'https://gmail.googleapis.com/gmail/v1/users/me', fetch: google.fetch }),
+      },
+    },
+  });
   h = await startOidcHub({
     ...options,
     hub: {
       saveSphereSharing: { db: sdb.db },
+      saveSphereInviteMail: { service: mailer },
       saveSphereNotes: { services },
       logger: hubLoggerOptions({ write: (chunk: string) => { logs.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }),
       rateLimit: { guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN },
@@ -63,7 +80,7 @@ async function start(options: Pick<StartOidcHubOptions, 'unconfigured'> = {}) {
   };
   const guestGet = (path: string, cookie: string): Promise<ApiResult> => h.call('GET', path, { headers: { cookie: `__Host-dude_guest=${cookie}` } });
   return {
-    ...h, sdb, logs, api, ok, item, share, tokenOf, redeem, guestGet, sdbRows,
+    ...h, sdb, logs, google, api, ok, item, share, tokenOf, redeem, guestGet, sdbRows,
     owner: () => owner,
     signInAgain: async () => { owner = await h.signIn(); },
     /** Every audit row of both databases (the SaveSphere outbox is not drained here). */
@@ -429,5 +446,43 @@ describe('owner sharing routes: what is shared (Milestone 1078)', () => {
     expect((await h.call('POST', '/savesphere/sharing/marks', { cookie: h.owner().cookie, body: { itemIds: ['a'] } })).status).toBe(403);
     const device = await enrolled(h, h.owner());
     expect((await h.call('GET', '/savesphere/sharing/overview', { bearer: device.token })).status).toBe(403);
+  });
+});
+
+describe('guest activity and the invite email (Milestone 1079)', () => {
+  it('records a redeemed invite in the overview and as one content-free bell entry', async () => {
+    const { h, invited } = await shared();
+    expect((await h.redeem(invited.link)).status).toBe(302);
+    expect((await h.ok('GET', '/sharing/overview')).activity).toEqual([expect.objectContaining({ guestId: invited.guest.guestId, itemId: null, collectionId: null, actions: ['join'] })]);
+    const bell = await h.call('GET', '/notifications', { cookie: h.owner().cookie });
+    const entries = bell.json.notifications.filter((n: { kind: string }) => n.kind === 'guest-activity');
+    expect(entries).toEqual([expect.objectContaining({ title: 'Guest activity', body: 'A guest accepted your invite. See SaveSphere, Sharing.' })]);
+  });
+
+  it('emails an invite only after the owner allows an account, and keeps the link out of the database, audit and log', async () => {
+    const h = await start();
+    await h.ok('PATCH', '/sharing', { enabled: true });
+    const share = await h.share();
+    const first = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    expect(first.email).toEqual({ status: 'not-configured', code: null });
+    expect(h.google.sent).toHaveLength(0);
+
+    expect(await h.ok('PUT', '/sharing/invite-mail', { accountId: 'g1' })).toMatchObject({ accountId: 'g1' });
+    const second = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    expect(second.email).toEqual({ status: 'sent', code: null });
+    const [head, body] = Buffer.from(h.google.sent[0]!.raw, 'base64url').toString('utf8').split('\r\n\r\n');
+    expect(head).toContain(`To: <${FRIEND.email}>`);
+    expect(head).not.toContain(h.tokenOf(second.link));
+    expect(Buffer.from(body!.replace(/\r\n/g, ''), 'base64').toString('utf8')).toContain(second.link);
+    const kept = JSON.stringify([h.audits(), h.logs, h.sdbRows('SELECT * FROM settings'), h.sdbRows('SELECT * FROM audit_outbox')]);
+    expect(kept).not.toContain(h.tokenOf(second.link));
+    expect(kept).not.toContain('friend@');
+
+    // The limit is per hour; the link still comes back.
+    for (let i = 0; i < 9; i++) await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    const limited = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    expect(limited.email).toEqual({ status: 'rate-limited', code: null });
+    expect(limited.link).toContain('#invite=');
+    expect(h.google.sent).toHaveLength(10);
   });
 });

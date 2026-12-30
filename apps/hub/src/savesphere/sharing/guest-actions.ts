@@ -24,7 +24,9 @@ import { describeGuestItem, guestItemPage, guestTask } from './guest-read-model.
  * Task work (Milestone 1070) is the owner's task service and property write path: a recurring task stays one item and advances in the owner's time zone, and the owner's derived reminders follow the task.
  */
 export const GUEST_WRITES_PER_HOUR = 300;
-export const GUEST_ACTIVITY_MAX = 10_000;
+import { GUEST_ACTIVITY_MAX, recordGuestActivity } from './guest-records.js';
+
+export { GUEST_ACTIVITY_MAX };
 /** Stored values read per select property to find the option names a guest can already see (Milestone 1071). */
 export const GUEST_OPTION_SCAN_MAX = 2_000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -93,8 +95,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
     target: { itemId?: string; collectionId?: string }, detail: Record<string, string | number> = {},
   ): void {
     const at = ctx.now();
-    db.prepare('INSERT INTO guest_activity(guest_id, item_id, collection_id, action, at) VALUES(?, ?, ?, ?, ?)').run(guestId, target.itemId ?? null, target.collectionId ?? null, action, iso(at));
-    db.prepare('DELETE FROM guest_activity WHERE seq <= (SELECT MAX(seq) FROM guest_activity) - ?').run(GUEST_ACTIVITY_MAX);
+    recordGuestActivity(db, guestId, target, action, iso(at));
     auditEvent(ctx, { event, actor: actorOf(guestId), at, dedupeKey: `${event}:${ctx.newId()}`, detail: { ...target, action, ...detail } });
   }
 

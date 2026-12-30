@@ -37,12 +37,15 @@ export function fakeSharing(overrides: Partial<SharingGateway> = {}) {
     itemTitle: async () => 'Elsewhere',
     presets: async () => [],
     guests: async () => ({ guests: [], invites: [] }),
+    inviteMail: async () => ({ accountId: null, accounts: [] }),
+    setInviteMail: async (accountId) => (calls.push(['setInviteMail', accountId]), { accountId, accounts: [] }),
     invite: async (body) => {
       calls.push(['invite', body]);
       return {
         guest: { guestId: 'g1', email: body.email, displayName: '', state: 'invited', createdAt: '2029-01-01T00:00:00.000Z', boundAt: null, lastSeenAt: null, revokedAt: null, liveSessions: 0, shareIds: [] },
         invite: { inviteId: 'v1', guestId: 'g1', email: body.email, shareId: body.shareId, state: 'live', createdAt: '2029-01-01T00:00:00.000Z', expiresAt: '2029-01-08T00:00:00.000Z', consumedAt: null },
         link: 'https://hub.example/shared#invite=token',
+        email: { status: 'not-configured', code: null },
       };
     },
     revokeInvite: async (id) => void calls.push(['revokeInvite', id]),
@@ -63,7 +66,7 @@ export function fakeSharing(overrides: Partial<SharingGateway> = {}) {
     revokeSession: async (_guestId, sessionId) => void calls.push(['revokeSession', sessionId]),
     revokeSessions: async (guestId) => void calls.push(['revokeSessions', guestId]),
     removeGuest: async (guestId) => void calls.push(['removeGuest', guestId]),
-    overview: async () => ({ targets: [], notebooks: [], guestNotebooks: [], guestTags: [] }),
+    overview: async () => ({ targets: [], notebooks: [], guestNotebooks: [], guestTags: [], activity: [] }),
     marks: async () => ({ items: [] }),
     treatAsMine: async (body) => void calls.push(['treatAsMine', body]),
     ...overrides,

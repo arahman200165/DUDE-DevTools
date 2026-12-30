@@ -1,5 +1,6 @@
 import { shareState } from '@dude-devtools/savesphere';
 import type { SaveSphereShareMarksResponse, SaveSphereShareOverviewResponse, SaveSphereShareTarget } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_GUEST_ACTIVITY_ACTIONS, SAVESPHERE_GUEST_ACTIVITY_ROWS_MAX } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { PUBLIC_LINK_COLUMNS } from './link-service.js';
 import type { PublicLinkRow } from './link-service.js';
@@ -59,6 +60,14 @@ export function createShareMarks(options: { db: Db; engine?: () => ReachEngine |
     return (db.prepare(sql).get(id) as { name: string } | undefined)?.name ?? '';
   };
 
+  /** What guests did, newest first, grouped per guest and item or notebook per hour (PD-279). Owner only, so it names the item. */
+  const activity = (): SaveSphereShareOverviewResponse['activity'] => (db.prepare(
+    `SELECT a.guest_id AS guestId, a.item_id AS itemId, a.collection_id AS collectionId, COALESCE(i.title, c.name, '') AS name, MAX(a.at) AS at, json_group_array(a.action) AS actions
+       FROM guest_activity a LEFT JOIN items i ON i.id = a.item_id LEFT JOIN collections c ON c.id = a.collection_id
+      GROUP BY a.guest_id, a.item_id, a.collection_id, substr(a.at, 1, 13) ORDER BY at DESC, MAX(a.seq) DESC LIMIT ?`,
+  ).all(SAVESPHERE_GUEST_ACTIVITY_ROWS_MAX) as unknown as Array<{ guestId: string; itemId: string | null; collectionId: string | null; name: string; at: string; actions: string }>)
+    .map((row) => ({ ...row, actions: SAVESPHERE_GUEST_ACTIVITY_ACTIONS.filter((action) => (JSON.parse(row.actions) as string[]).includes(action)) }));
+
   return {
     overview(): SaveSphereShareOverviewResponse {
       const targets = new Map<string, SaveSphereShareOverviewResponse['targets'][number]>();
@@ -84,6 +93,7 @@ export function createShareMarks(options: { db: Db; engine?: () => ReachEngine |
         notebooks: [...notebooks.values()],
         guestNotebooks: named('collections').map((r) => ({ notebookId: r.id, name: r.name })),
         guestTags: named('tags').map((r) => ({ tagId: r.id, name: r.name })),
+        activity: activity(),
       };
     },
 

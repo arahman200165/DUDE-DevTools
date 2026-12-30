@@ -34,6 +34,25 @@
             </div>
           }
 
+          <section aria-labelledby="sharing-activity-h">
+            <h2 id="sharing-activity-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Recent guest activity</h2>
+            <ul class="mt-1 flex max-h-64 flex-col gap-1 overflow-y-auto" tabindex="0" aria-labelledby="sharing-activity-h">
+              @for (entry of s.overview()?.activity ?? []; track $index) {
+                <li class="break-words text-ui text-text" data-testid="sharing-activity">
+                  {{ s.guestLabel(entry.guestId) }} {{ did(entry.actions) }}
+                  @if (entry.itemId) {
+                    <a class="text-accent hover:underline" [routerLink]="['/savesphere', entry.itemId]">{{ entry.name || 'Untitled' }}</a>
+                  } @else if (entry.collectionId) {
+                    <span>notebook “{{ entry.name }}”</span>
+                  }
+                  <span class="text-ui-xs text-text-muted">{{ when(entry.at) }}</span>
+                </li>
+              } @empty {
+                <li class="text-ui-xs text-text-muted">No guest activity yet.</li>
+              }
+            </ul>
+          </section>
+
           <section aria-labelledby="sharing-shares-h">
             <h2 id="sharing-shares-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Shares with people</h2>
             <ul class="mt-1 flex flex-col gap-1">

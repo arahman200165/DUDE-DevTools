@@ -108,6 +108,8 @@ export function createHubWebSharing(options: HubWebSharingOptions): SharingGatew
     guests: () => run((c) => c.saveSphereListGuests(undefined)),
     invite: (body) => stepped((c) => c.saveSphereInviteGuest(undefined, body)),
     revokeInvite: (inviteId) => run(async (c) => void (await c.saveSphereRevokeGuestInvite(undefined, inviteId))),
+    inviteMail: () => run((c) => c.saveSphereInviteMail(undefined)),
+    setInviteMail: (accountId) => stepped((c) => c.saveSphereSetInviteMail(undefined, { accountId })),
     addMember: (shareId, guestId) => run((c) => c.saveSphereAddShareMembers(undefined, shareId, [guestId])),
     removeMember: (shareId, guestId) => run((c) => c.saveSphereRemoveShareMember(undefined, shareId, guestId)),
     links: (target) => run(async (c) => (await c.saveSphereListPublicLinks(undefined)).links.filter((l) => l.revokedAt === null && sameTarget(l.target, target))),

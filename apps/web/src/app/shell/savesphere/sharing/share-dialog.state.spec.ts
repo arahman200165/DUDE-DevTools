@@ -33,8 +33,19 @@ describe('ShareDialogState', () => {
     expect(fake.calls[0]![1]).toMatchObject({ includedItemIds: ['i2'], expiresAt: null });
     expect(fake.calls[1]![1]).toEqual({ email: 'a@example.com', shareId: 's1' });
     expect(state.inviteLink()?.link).toContain('#invite=');
+    expect(state.inviteLink()?.delivery).toContain('Copy the link');
     state.select(null);
     expect(state.inviteLink()).toBeNull();
+  });
+
+  it('records and withdraws the consent to email invites', async () => {
+    const fake = fakeSharing();
+    const state = new ShareDialogState(fake.gateway, subject);
+    await state.load();
+    await state.setInviteMail('g1');
+    expect(state.inviteMail()?.accountId).toBe('g1');
+    await state.setInviteMail(null);
+    expect(fake.calls).toEqual([['setInviteMail', 'g1'], ['setInviteMail', null]]);
   });
 
   it('does not invite into a share with unsaved changes', async () => {

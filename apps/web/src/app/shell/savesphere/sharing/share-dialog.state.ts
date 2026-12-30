@@ -1,9 +1,9 @@
 import { computed, signal } from '@angular/core';
-import type { SaveSphereGuest, SaveSphereGuestInvite, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePreset, SaveSphereSharingState } from '@dude-devtools/contracts/hub';
+import type { SaveSphereInviteMailState, SaveSphereGuest, SaveSphereGuestInvite, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePreset, SaveSphereSharingState } from '@dude-devtools/contracts/hub';
 import { BUILTIN_SHARE_PRESETS } from '@dude-devtools/savesphere/sharing/presets';
 import type { ShareCapability } from '@dude-devtools/savesphere/sharing/capabilities';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
-import { draftOf, inCapabilityOrder, isDirty, shareExpiry, type Candidate, type ShareDraft, type ShareSubject } from './share-model';
+import { inviteEmailText, draftOf, inCapabilityOrder, isDirty, shareExpiry, type Candidate, type ShareDraft, type ShareSubject } from './share-model';
 import type { SharePreview, SharingGateway } from './sharing.port';
 import { mapSharingError } from './sharing-errors';
 
@@ -47,7 +47,8 @@ export class ShareDialogState {
   });
   readonly preview = signal<SharePreview | null>(null);
   readonly previewStatus = signal<'none' | 'loading' | 'ready' | 'error'>('none');
-  readonly inviteLink = signal<{ readonly email: string; readonly link: string } | null>(null);
+  readonly inviteLink = signal<{ readonly email: string; readonly link: string; readonly delivery: string } | null>(null);
+  readonly inviteMail = signal<SaveSphereInviteMailState | null>(null);
   readonly busy = signal(false);
   readonly message = signal<ShareMessage | null>(null);
 
@@ -74,9 +75,12 @@ export class ShareDialogState {
     this.inviteLink.set(null);
     this.candidates.set(null);
     try {
-      const [sharing, shares, presets, people] = await Promise.all([this.gateway.state(), this.gateway.shares(target), this.gateway.presets(), this.gateway.guests()]);
+      const [sharing, shares, presets, people, inviteMail] = await Promise.all([
+        this.gateway.state(), this.gateway.shares(target), this.gateway.presets(), this.gateway.guests(), this.gateway.inviteMail().catch(() => null),
+      ]);
       if (at !== this.generation) return;
       this.sharing.set(sharing);
+      this.inviteMail.set(inviteMail);
       this.shares.set(shares);
       this.presets.set(presets);
       this.guests.set(people.guests);
@@ -170,11 +174,19 @@ export class ShareDialogState {
       if (share === null) return;
       const name = displayName.trim();
       const result = await this.gateway.invite({ email: email.trim(), shareId: share.id, ...(name === '' ? {} : { displayName: name }) });
-      this.inviteLink.set({ email: result.invite.email, link: result.link });
+      this.inviteLink.set({ email: result.invite.email, link: result.link, delivery: inviteEmailText(result.email.status) });
       made = true;
       await this.reload();
     });
     return made;
+  }
+
+  /** Allows one account to email invites, or stops it (`null`). */
+  async setInviteMail(accountId: string | null): Promise<void> {
+    await this.run(async () => {
+      this.inviteMail.set(await this.gateway.setInviteMail(accountId));
+      this.message.set({ kind: 'info', text: accountId === null ? 'Invites are no longer emailed.' : 'New invites are emailed from that account.' });
+    });
   }
 
   async addGuest(guestId: string): Promise<void> {

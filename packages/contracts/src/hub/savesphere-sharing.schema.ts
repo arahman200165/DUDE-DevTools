@@ -1,5 +1,6 @@
 import Type, { type Static } from 'typebox';
 import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.schema.js';
+import { DIGEST_FAILURE_CODES, DIGEST_SEND_PROVIDERS } from './savesphere-notify-digest.schema.js';
 
 /**
  * Sharing, the OWNER side (32-SS6, Milestones 1054 and 1059; PD-269, PD-271 to PD-273, PD-279, PD-280): guests, invites, shares, presets and the sharing switch. Nothing here is ever answered to a guest or a
@@ -105,11 +106,31 @@ export type SaveSphereGuestSessionsResponse = Static<typeof SaveSphereGuestSessi
 export const SaveSphereGuestInviteCreateRequest = Type.Object({ email: Email, shareId: Id, displayName: Type.Optional(DisplayName) }, closed);
 export type SaveSphereGuestInviteCreateRequest = Static<typeof SaveSphereGuestInviteCreateRequest>;
 
+/** What happened to the invite email (Milestone 1079). Whatever it says, `link` can be copied and sent by hand. */
+export const SAVESPHERE_INVITE_EMAIL_STATUSES = ['sent', 'not-configured', 'rate-limited', 'failed'] as const;
+export const SaveSphereInviteEmailResult = Type.Object({
+  status: strEnum(SAVESPHERE_INVITE_EMAIL_STATUSES),
+  code: Type.Union([strEnum(DIGEST_FAILURE_CODES), Type.Null()]),
+}, closed);
+export type SaveSphereInviteEmailResult = Static<typeof SaveSphereInviteEmailResult>;
+
+/** Which account the owner allowed to email invites (null: none), and the accounts that could; `sendScopeGranted` is the provider send grant. */
+export const SaveSphereInviteMailState = Type.Object({
+  accountId: Type.Union([Id, Type.Null()]),
+  accounts: Type.Array(Type.Object({ id: Id, provider: strEnum(DIGEST_SEND_PROVIDERS), accountHint: Type.String({ maxLength: 320 }), sendScopeGranted: Type.Boolean() }, closed), { maxItems: 32 }),
+}, closed);
+export type SaveSphereInviteMailState = Static<typeof SaveSphereInviteMailState>;
+
+/** An account id records the consent (step-up); null withdraws it. */
+export const SaveSphereInviteMailUpdate = Type.Object({ accountId: Type.Union([Id, Type.Null()]) }, closed);
+export type SaveSphereInviteMailUpdate = Static<typeof SaveSphereInviteMailUpdate>;
+
 /** `link` carries the one-time token and is answered only here; the Hub keeps its hash. */
 export const SaveSphereGuestInviteCreateResponse = Type.Object({
   guest: SaveSphereGuest,
   invite: SaveSphereGuestInvite,
   link: Type.String({ minLength: 1, maxLength: 2048 }),
+  email: SaveSphereInviteEmailResult,
 }, closed);
 export type SaveSphereGuestInviteCreateResponse = Static<typeof SaveSphereGuestInviteCreateResponse>;
 
@@ -295,9 +316,14 @@ export type SaveSphereGuestSessionsRevokeResponse = Static<typeof SaveSphereGues
 
 export const HUB_SAVESPHERE_SHARING_OVERVIEW_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/overview`;
 export const HUB_SAVESPHERE_SHARE_MARKS_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/marks`;
+export const HUB_SAVESPHERE_INVITE_MAIL_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/invite-mail`;
 export const SAVESPHERE_SHARE_MARKS_ITEMS_MAX = 200;
 /** How a live share or link reaches an item. */
 export const SAVESPHERE_SHARE_MARK_VIA = ['item', 'notebook', 'query', 'included'] as const;
+
+/** What a guest can have done (Milestone 1079); `join` is redeeming an invite. */
+export const SAVESPHERE_GUEST_ACTIVITY_ACTIONS = ['join', 'comment', 'edit', 'create', 'task', 'task-complete', 'rename', 'tag', 'property', 'annotation-layer', 'upload', 'move', 'remove', 'trash', 'restore'] as const;
+export const SAVESPHERE_GUEST_ACTIVITY_ROWS_MAX = 100;
 
 /**
  * What is shared now, for the owner's marks and the Sharing screen. `targets` names every target of a share or link that is not revoked (`name` is empty when the thing is gone); `notebooks` is every
@@ -308,6 +334,11 @@ export const SaveSphereShareOverviewResponse = Type.Object({
   notebooks: Type.Array(Type.Object({ notebookId: Id, people: Type.Boolean(), link: Type.Boolean(), tasksOnly: Type.Boolean() }, closed)),
   guestNotebooks: Type.Array(Type.Object({ notebookId: Id, name: Type.String() }, closed)),
   guestTags: Type.Array(Type.Object({ tagId: Id, name: Type.String() }, closed)),
+  /** Newest first, one row per guest and item or notebook per hour; `itemId` and `collectionId` are both null for `join`. */
+  activity: Type.Array(Type.Object({
+    guestId: Id, itemId: Type.Union([Id, Type.Null()]), collectionId: Type.Union([Id, Type.Null()]), name: Type.String(), at: Instant,
+    actions: Type.Array(strEnum(SAVESPHERE_GUEST_ACTIVITY_ACTIONS)),
+  }, closed), { maxItems: SAVESPHERE_GUEST_ACTIVITY_ROWS_MAX }),
 }, closed);
 export type SaveSphereShareOverviewResponse = Static<typeof SaveSphereShareOverviewResponse>;
 

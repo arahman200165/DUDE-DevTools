@@ -47,6 +47,12 @@ export interface NotifyDigestSchedule {
   weekday: number;
 }
 
+/** What guests do in what the owner shares (32-SS6, Milestone 1079, PD-279): whether it reaches the bell and the email digest. It has no toast or Android channel. */
+export interface NotifyGuestActivity {
+  bell: boolean;
+  digest: boolean;
+}
+
 export interface NotifyPreferences {
   /** The global switch: nothing is delivered on any channel while it is on, and the bell says "Notifications are paused". */
   pauseAll: boolean;
@@ -54,6 +60,7 @@ export interface NotifyPreferences {
   quietHours: NotifyQuietHours;
   snoozeDefaultMinutes: number;
   digest: NotifyDigestSchedule;
+  guestActivity: NotifyGuestActivity;
 }
 
 const kindsOf = (value: boolean | Readonly<Record<NotifyKind, boolean>>): Record<NotifyKind, boolean> =>
@@ -71,6 +78,7 @@ export function defaultNotifyPreferences(): NotifyPreferences {
     quietHours: { enabled: false, start: '22:00', end: '07:00' },
     snoozeDefaultMinutes: NOTIFY_SNOOZE_MINUTES.default,
     digest: { enabled: false, cadence: 'daily', time: '08:00', weekday: 1 },
+    guestActivity: { bell: true, digest: true },
   };
 }
 
@@ -111,6 +119,8 @@ export function parseNotifyPreferences(raw: unknown): NotifyPreferences {
     out.quietHours = { enabled: bool(own(quiet, 'enabled'), out.quietHours.enabled), start: time(own(quiet, 'start'), out.quietHours.start), end: time(own(quiet, 'end'), out.quietHours.end) };
   }
   out.snoozeDefaultMinutes = clampSnooze(own(raw, 'snoozeDefaultMinutes'), out.snoozeDefaultMinutes);
+  const guests = own(raw, 'guestActivity');
+  if (isRecord(guests)) out.guestActivity = { bell: bool(own(guests, 'bell'), out.guestActivity.bell), digest: bool(own(guests, 'digest'), out.guestActivity.digest) };
   const digest = own(raw, 'digest');
   if (isRecord(digest)) {
     const cadence = own(digest, 'cadence');

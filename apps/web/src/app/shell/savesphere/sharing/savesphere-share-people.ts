@@ -31,6 +31,11 @@ export class SaveSphereSharePeople {
   });
   protected readonly addable = computed(() => addableGuests(this.state().share(), this.state().guests()));
   protected readonly expiry = expiryText;
+  protected readonly mailAccounts = computed(() => this.state().inviteMail()?.accounts.filter((a) => a.sendScopeGranted) ?? []);
+  protected readonly mailFrom = computed(() => {
+    const mail = this.state().inviteMail();
+    return mail?.accounts.find((a) => a.id === mail.accountId) ?? null;
+  });
 
   protected setExpiry(value: string): void {
     this.state().patch({ expiry: value as ExpiryChoice });

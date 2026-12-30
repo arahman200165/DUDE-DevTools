@@ -1,5 +1,5 @@
-import { NOTIFY_KINDS, digestDue, hostTimeZone, nextDigestAt } from '@dude-devtools/savesphere';
-import type { NotifyAllCounts } from '@dude-devtools/savesphere';
+import { NOTIFY_KINDS, digestDue, hostTimeZone, isInQuietHours, nextDigestAt } from '@dude-devtools/savesphere';
+import type { NotifyAllCounts, NotifyPreferences } from '@dude-devtools/savesphere';
 import type {
   DigestFailureCode, DigestSendProvider, SaveSphereDigestAccount, SaveSphereDigestConsentStart, SaveSphereDigestRevokeResponse, SaveSphereDigestState, SaveSphereDigestTestResponse, SaveSphereDigestUpdate,
 } from '@dude-devtools/contracts/hub';
@@ -9,10 +9,12 @@ import type { SaveSphereActor, SaveSphereContext } from '../../context.js';
 import { DigestSendError } from '../../mail/mail-send-access.js';
 import type { MailSendAccess } from '../../mail/mail-send-access.js';
 import type { ResurfaceService } from '../../resurface/resurface-service.js';
+import { countGuestActivity } from '../../sharing/guest-records.js';
+import { readSharingSettings } from '../../sharing/sharing-settings.js';
 import { readReminderSettings } from '../../structure/reminder-settings.js';
 import { readNotifyPreferences } from '../notify-service.js';
 import type { NotifyService } from '../notify-service.js';
-import { DIGEST_EXAMPLE_COUNTS, buildDigestMessage, validateDigestHubUrl } from './digest-template.js';
+import { DIGEST_EXAMPLE_COUNTS, DIGEST_EXAMPLE_GUEST_ACTIVITY, buildDigestMessage, validateDigestHubUrl } from './digest-template.js';
 import type { DigestMessage } from './digest-template.js';
 import { sendDigestViaGmail } from './gmail-sender.js';
 import { sendDigestViaGraph } from './graph-sender.js';
@@ -115,6 +117,12 @@ export function createDigestService(deps: DigestServiceDeps): DigestService {
     reason: account.provider === 'imap' ? 'imap-cannot-send' : null,
   });
 
+  /** Guest updates the digest would report since its baseline; 0 when the owner does not want them there or has paused. */
+  const guestCount = (prefs: NotifyPreferences, since: string | null): number =>
+    prefs.pauseAll || !prefs.channels['email-digest'].enabled || !prefs.guestActivity.digest ? 0 : countGuestActivity(db, since);
+  /** The sample count of the preview and the test send: shown only when the digest can have a guest line. */
+  const exampleGuests = (): number => (readSharingSettings(db).enabled && readNotifyPreferences(db).guestActivity.digest ? DIGEST_EXAMPLE_GUEST_ACTIVITY : 0);
+
   const urlOf = (): string | null => validateDigestHubUrl(deps.hubUrl());
 
   /** The set-up problem that stops a send right now, in the order the owner fixes them, or null. */
@@ -130,11 +138,12 @@ export function createDigestService(deps: DigestServiceDeps): DigestService {
 
   const save = (state: DigestStateRow): void => { writeDigestState(db, state, iso(ctx.now())); };
 
-  function auditSent(actor: SaveSphereActor, input: { provider: DigestSendProvider | 'unknown'; accountId: string; counts: NotifyAllCounts; total: number; test: boolean; code: DigestFailureCode | null }): void {
+  function auditSent(actor: SaveSphereActor, input: { provider: DigestSendProvider | 'unknown'; accountId: string; counts: NotifyAllCounts; guestActivity: number; total: number; test: boolean; code: DigestFailureCode | null }): void {
     auditEvent(ctx, {
       event: 'savesphere.email-digest-sent', actor, at: ctx.now(), outcome: input.code === null ? 'success' : 'failure', dedupeKey: `email-digest:${ctx.newId()}`,
       detail: {
         total: input.total, reminder: input.counts.reminder, task: input.counts.task, cards: input.counts.cards, review: input.counts.review, provider: input.provider, account: input.accountId, test: input.test,
+        ...(input.guestActivity === 0 ? {} : { guest: input.guestActivity }),
         ...(input.code === null ? {} : { failure: input.code }),
       },
     });
@@ -199,14 +208,17 @@ export function createDigestService(deps: DigestServiceDeps): DigestService {
       return { outcome: 'failed', code: problem };
     }
     const counted = deps.resurface.dueCounts({ prefs, channel: 'email-digest', tz });
-    const total = NOTIFY_KINDS.reduce((sum, kind) => sum + counted.counts[kind], 0);
+    const guestActivity = guestCount(prefs, state.since ?? state.lastSentAt);
+    // The due counts are already zero inside quiet hours; the guest line waits for the window's end with them.
+    if (guestActivity > 0 && isInQuietHours(prefs, at, tz)) return { outcome: 'quiet-hours' };
+    const total = NOTIFY_KINDS.reduce((sum, kind) => sum + counted.counts[kind], guestActivity);
     if (total === 0) {
       if (prefs.pauseAll) return { outcome: 'paused' };
       if (counted.deferUntil !== undefined) return { outcome: 'quiet-hours' };
       save({ ...state, since: iso(at), lastOutcome: { at: iso(at), outcome: 'nothing-to-send', code: null } });
       return { outcome: 'nothing-to-send' };
     }
-    const message = buildDigestMessage({ counts: counted.counts, hubUrl: deps.hubUrl() });
+    const message = buildDigestMessage({ counts: counted.counts, guestActivity, hubUrl: deps.hubUrl() });
     if (typeof message === 'string') {
       if (message === 'no-hub-url') { recordFailure(state, 'no-hub-url'); return { outcome: 'failed', code: 'no-hub-url' }; }
       save({ ...state, since: iso(at), lastOutcome: { at: iso(at), outcome: 'nothing-to-send', code: null } });
@@ -216,24 +228,24 @@ export function createDigestService(deps: DigestServiceDeps): DigestService {
     const sent = await transmit(account, message);
     const provider: DigestSendProvider | 'unknown' = sent.provider ?? 'unknown';
     if ('code' in sent) {
-      commit(ctx, () => { auditSent(SYSTEM_ACTOR, { provider, accountId: account.id, counts: message.counts, total: message.total, test: false, code: sent.code }); recordFailure(state, sent.code); });
+      commit(ctx, () => { auditSent(SYSTEM_ACTOR, { provider, accountId: account.id, counts: message.counts, guestActivity: message.guestActivity, total: message.total, test: false, code: sent.code }); recordFailure(state, sent.code); });
       return { outcome: 'failed', code: sent.code };
     }
     if (sent.result.status === 'failed') {
       const code = sent.result.code;
-      commit(ctx, () => { auditSent(SYSTEM_ACTOR, { provider, accountId: account.id, counts: message.counts, total: message.total, test: false, code }); recordFailure(state, code); });
+      commit(ctx, () => { auditSent(SYSTEM_ACTOR, { provider, accountId: account.id, counts: message.counts, guestActivity: message.guestActivity, total: message.total, test: false, code }); recordFailure(state, code); });
       return { outcome: 'failed', code };
     }
     const sentAt = iso(ctx.now());
     commit(ctx, () => {
       save({ ...state, since: sentAt, lastSentAt: sentAt, lastOutcome: { at: sentAt, outcome: 'sent', code: null }, failures: 0, nextAttemptAt: null });
-      auditSent(SYSTEM_ACTOR, { provider, accountId: account.id, counts: message.counts, total: message.total, test: false, code: null });
+      auditSent(SYSTEM_ACTOR, { provider, accountId: account.id, counts: message.counts, guestActivity: message.guestActivity, total: message.total, test: false, code: null });
     });
     return { outcome: 'sent' };
   }
 
   const exampleState = (): SaveSphereDigestState['preview'] => {
-    const message = buildDigestMessage({ counts: DIGEST_EXAMPLE_COUNTS, hubUrl: urlOf() ?? 'https://your-hub.example' });
+    const message = buildDigestMessage({ counts: DIGEST_EXAMPLE_COUNTS, guestActivity: exampleGuests(), hubUrl: urlOf() ?? 'https://your-hub.example' });
     return typeof message === 'string' ? { subject: '', text: '' } : { subject: message.subject, text: message.text.replace(/\r\n/g, '\n') };
   };
 
@@ -303,14 +315,14 @@ export function createDigestService(deps: DigestServiceDeps): DigestService {
         const state = readDigestState(db);
         const problem = setupProblem(state);
         if (problem !== null) return { sent: false, code: problem, provider: null };
-        const message = buildDigestMessage({ counts: DIGEST_EXAMPLE_COUNTS, hubUrl: deps.hubUrl(), test: true });
+        const message = buildDigestMessage({ counts: DIGEST_EXAMPLE_COUNTS, guestActivity: exampleGuests(), hubUrl: deps.hubUrl(), test: true });
         if (typeof message === 'string') return { sent: false, code: message === 'no-hub-url' ? 'no-hub-url' : 'internal', provider: null };
         const account = accounts().find((a) => a.id === state.accountId)!;
         const sent = await transmit(account, message);
         const code: DigestFailureCode | null = 'code' in sent ? sent.code : sent.result.status === 'failed' ? sent.result.code : null;
         const provider = sent.provider === null || sent.provider === undefined ? 'unknown' as const : sent.provider;
         commit(ctx, () => {
-          auditSent(actor, { provider, accountId: account.id, counts: message.counts, total: message.total, test: true, code });
+          auditSent(actor, { provider, accountId: account.id, counts: message.counts, guestActivity: message.guestActivity, total: message.total, test: true, code });
           // A working test proves the account sends: it clears a stop (but never moves the schedule's baseline: a test is not a digest).
           if (code === null && (state.disabled !== null || state.failures > 0 || state.nextAttemptAt !== null)) save({ ...state, disabled: null, failures: 0, nextAttemptAt: null });
         });

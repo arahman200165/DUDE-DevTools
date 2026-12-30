@@ -8,7 +8,7 @@ import type { DigestFailureCode, DigestProvider, DigestSendProvider, SaveSphereD
 export const DIGEST_NEEDS_HUB = 'The email digest needs your Hub: open DUDE-DevTools from your Hub in a browser.';
 export const DIGEST_ABOUT = 'Once a day or once a week your Hub emails you a short digest from your own Gmail or Microsoft 365 account, to that same account. It holds four counts and one link to your Hub; no titles and no text.';
 /** The explicit consent text, shown before the sign-in at the provider is started. Must not change without a decision. */
-export const DIGEST_CONSENT_TEXT = 'DUDE-DevTools will be able to send email from your account, only to yourself, only this digest. No titles or text are included.';
+export const DIGEST_CONSENT_TEXT = 'DUDE-DevTools will be able to send email from your account. This digest goes only to yourself and includes no titles or text. The same permission sends share invites only if you also allow invite email.';
 export const DIGEST_NO_HUB_URL_NOTE = 'Set up your Hub address first: the digest needs one link to your Hub.';
 export const DIGEST_IMAP_NOTE = 'IMAP connections cannot send email';
 export const DIGEST_PREVIEW_LABEL = 'Example with sample numbers';

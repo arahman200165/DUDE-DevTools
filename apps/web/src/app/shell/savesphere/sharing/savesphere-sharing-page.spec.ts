@@ -12,7 +12,7 @@ async function page() {
   const fake = fakeSharing({
     setPaused,
     guests: async () => ({ guests: [guest], invites: [] }),
-    overview: async () => ({ targets: [{ target: { kind: 'item', id: 'i1' }, name: 'Trip plan' }], notebooks: [], guestNotebooks: [], guestTags: [{ tagId: 't1', name: 'beach' }] }),
+    overview: async () => ({ targets: [{ target: { kind: 'item', id: 'i1' }, name: 'Trip plan' }], notebooks: [], guestNotebooks: [], guestTags: [{ tagId: 't1', name: 'beach' }], activity: [{ guestId: 'g1', itemId: 'i1', collectionId: null, name: 'Trip plan', at: '2029-01-02T00:00:00.000Z', actions: ['comment', 'edit'] }] }),
     sessions: async () => [{ sessionId: 'abc', createdAt: '2029-01-01T00:00:00.000Z', lastActiveAt: '2029-01-02T00:00:00.000Z', expiresAt: '2029-02-01T00:00:00.000Z', userAgent: 'Firefox', ip: null }],
   });
   fake.setShares([fakeShare({ memberGuestIds: ['g1'] })]);
@@ -40,6 +40,7 @@ describe('the Sharing screen', () => {
     expect(el.querySelector('[data-testid="sharing-share"]')!.textContent).toContain('Friend');
     expect(el.querySelector('[data-testid="sharing-guest"]')!.textContent).toContain('1 share, 1 session');
     expect(el.querySelector('[data-testid="sharing-guest-name"]')!.textContent).toContain('#beach');
+    expect(el.querySelector('[data-testid="sharing-activity"]')!.textContent!.replace(/\s+/g, ' ')).toContain('Friend commented, edited Trip plan');
   });
 
   it('takes access away only on the second press (the confirmation boundary)', async () => {

@@ -38,7 +38,7 @@ describe('the email digest view model (Milestone 1041)', () => {
   });
 
   it('keeps the consent text exactly', () => {
-    expect(DIGEST_CONSENT_TEXT).toBe('DUDE-DevTools will be able to send email from your account, only to yourself, only this digest. No titles or text are included.');
+    expect(DIGEST_CONSENT_TEXT).toBe('DUDE-DevTools will be able to send email from your account. This digest goes only to yourself and includes no titles or text. The same permission sends share invites only if you also allow invite email.');
   });
 
   it('formats times in the Hub-reported zone and says nothing for a missing or unreadable one', () => {

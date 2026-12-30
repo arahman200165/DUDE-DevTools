@@ -31,6 +31,7 @@ import { createHubSummaries } from '../savesphere/summaries/index.js';
 import { createResurfaceService } from '../savesphere/resurface/index.js';
 import { createNotifyService } from '../savesphere/notify/index.js';
 import { createDigestService } from '../savesphere/notify/digest/digest-service.js';
+import { createInviteMailer } from '../savesphere/sharing/invite-mail.js';
 import { createInkEngineRegistry } from '../savesphere/recognition/engine.js';
 import { createOcrEngineRegistry } from '../savesphere/recognition/ocr-engine.js';
 import { createOcrRunner } from '../savesphere/recognition/ocr-runner.js';
@@ -508,6 +509,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   // grant of an explicit re-consent. Its link is the Hub's public address (the sign-in client's redirect origin, else the proxy or tunnel origin); without one the digest cannot be turned on. Its tick is the `notify.email-digest` kind.
   const digest = saveSphere && notify && resurface ? createDigestService({ ctx: saveSphere.notes.ctx, resurface, notify, gmail: saveSphere.gmail, graph: saveSphere.graph, imap: saveSphere.imap, hubUrl: graphOrigin }) : undefined;
   if (digest) queueRuntime?.bindDigest(digest);
+  // 32-SS6 (Milestone 1079): guest invites by email, from the Gmail or Microsoft 365 account the owner allowed for it. Sent inside the invite request; the link is never stored or queued.
+  const inviteMail = saveSphere ? createInviteMailer({ ctx: saveSphere.notes.ctx, gmail: saveSphere.gmail, graph: saveSphere.graph }) : undefined;
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
@@ -581,6 +584,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ...(resurface ? { saveSphereResurface: { service: resurface } } : {}),
     ...(notify ? { saveSphereNotify: { service: notify } } : {}),
     ...(digest ? { saveSphereNotifyDigest: { service: digest } } : {}),
+    ...(inviteMail ? { saveSphereInviteMail: { service: inviteMail } } : {}),
     ...(embeddings ? { saveSphereEmbeddings: { service: embeddings, ...(embedEngine ? { engine: embedEngine } : {}) } } : {}),
     ...(saveSphere ? { saveSphereDecksExport: { dir: path.join(paths.storageDir, 'exports', 'decks') }, saveSphereDocs: { store: saveSphere.docs }, saveSphereHistory: { service: saveSphere.history }, saveSpherePurge: { service: saveSphere.purge }, ...(saveSphere.vault ? { saveSphereVault: { service: saveSphere.vault } } : {}), ...(saveSphere.exports ? { saveSphereExport: { service: saveSphere.exports } } : {}), ...(saveSphere.imports ? { saveSphereImport: { service: saveSphere.imports } } : {}), ...(saveSphere.importRuns ? { saveSphereImportRuns: { service: saveSphere.importRuns } } : {}), ...(saveSphere.recognitionSweep ? { saveSphereRecognition: { service: saveSphere.recognitionSweep } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionBackfill: { service: saveSphere.recognitionFramework.coverage } } : {}), ...(saveSphere.recognitionFramework ? { saveSphereRecognitionFramework: { service: saveSphere.recognitionFramework } } : {}), saveSphereCapture: { service: saveSphere.capture }, ...(saveSphere.mailIngest ? { saveSphereMail: { service: saveSphere.mailIngest } } : {}), ...(saveSphere.gmail ? { saveSphereGmail: { service: saveSphere.gmail } } : {}), ...(saveSphere.graph ? { saveSphereGraph: { service: saveSphere.graph } } : {}), ...(saveSphere.imap ? { saveSphereImap: { service: saveSphere.imap } } : {}), saveSphereLinkFetch: { service: saveSphere.linkFetch }, ...(saveSphere.archive ? { saveSphereArchive: { service: saveSphere.archive } } : {}), ...(saveSphere.pdfExport ? { saveSpherePdfExport: { service: saveSphere.pdfExport } } : {}), saveSphereNotes: { services: saveSphere.notes, ...(queueRuntime ? { blobs: queueRuntime.blobs } : {}) } } : {}),
     provisioning: { status: () => provisioning.status() },

@@ -16,7 +16,7 @@ describe('Hub notifications contract', () => {
   it('names the path and closes the kind and severity lists', () => {
     expect(HUB_NOTIFICATIONS_PATH).toBe('/api/v1/notifications');
     expect([...HUB_NOTIFICATION_KINDS]).toEqual([
-      'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert', 'ai-backlog',
+      'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert', 'ai-backlog', 'guest-activity',
     ]);
     expect([...HUB_NOTIFICATION_SEVERITIES]).toEqual(['info', 'warning', 'error']);
   });

@@ -143,6 +143,28 @@ describe('notification producers (audit observer)', () => {
   });
 });
 
+describe('guest activity (Milestone 1079)', () => {
+  it('keeps one content-free bell entry per guest and item per hour, and none when the owner turned it off', () => {
+    const f = setup();
+    const guest = (event: Parameters<typeof audit>[1]['event'], detail: Record<string, unknown>): void =>
+      audit(f.hub.db, { event, outcome: 'success', actorKind: 'guest', actorId: 'guest-1', detail, now: f.clock.t });
+    guest('savesphere.comment-created', { itemId: 'item-1', threadId: 't', commentId: 'c' });
+    guest('guest.item-trashed', { itemId: 'item-1', action: 'trash' });
+    f.producers.guestWrite('guest-1', 'item-1');
+    guest('guest.downloaded', { itemId: 'item-2' });
+    expect(rows(f)).toEqual([{ kind: 'guest-activity', severity: 'info', title: 'Guest activity', body: 'A guest was active in something you share. See SaveSphere, Sharing.' }]);
+    f.clock.t += HOUR;
+    f.producers.guestWrite('guest-1', 'item-1');
+    expect(rows(f)).toHaveLength(2);
+
+    f.producers.stop();
+    const off = startNotificationProducers({ db: f.hub.db, now: () => f.clock.t, jobs: f.jobs, emit: () => undefined, guestActivity: () => false });
+    stops.push(() => off.stop());
+    off.guestWrite('guest-2', 'item-1');
+    expect(rows(f)).toHaveLength(2);
+  });
+});
+
 describe('notification producers (jobs)', () => {
   it('turns a failed leaf renewal or sync compaction into a notification, and nothing else', () => {
     const f = setup();

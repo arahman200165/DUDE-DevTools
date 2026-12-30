@@ -99,3 +99,22 @@ export const viewsText = (link: Pick<SaveSpherePublicLink, 'viewCount' | 'viewLi
   link.viewLimit === null ? `${link.viewCount} ${link.viewCount === 1 ? 'view' : 'views'}` : `${link.viewCount} of ${link.viewLimit} views`;
 
 export const previewText = (count: number, more: boolean): string => `${count.toLocaleString('en-US')}${more ? ' or more' : ''} ${count === 1 && !more ? 'item matches' : 'items match'} now`;
+
+/** What happened to the invite email, in words (Milestone 1079). The link can be copied in every case. */
+export function inviteEmailText(status: 'sent' | 'not-configured' | 'rate-limited' | 'failed'): string {
+  switch (status) {
+    case 'sent': return 'The invite was emailed. You can also copy the link.';
+    case 'not-configured': return 'No email was sent. Copy the link and send it yourself.';
+    case 'rate-limited': return 'No email was sent: too many invite emails recently. Copy the link and send it yourself.';
+    case 'failed': return 'The email could not be sent. Copy the link and send it yourself.';
+  }
+}
+
+const ACTIVITY_LABELS: Readonly<Record<string, string>> = {
+  join: 'accepted your invite', comment: 'commented', edit: 'edited', create: 'created', task: 'changed the task', 'task-complete': 'completed the task', rename: 'renamed',
+  tag: 'changed tags', property: 'changed properties', 'annotation-layer': 'started annotating', upload: 'added a file', move: 'moved', remove: 'removed from a notebook',
+  trash: 'moved to the trash', restore: 'restored',
+};
+
+/** What a guest did in one hour, as one phrase. */
+export const activityText = (actions: readonly string[]): string => actions.map((action) => ACTIVITY_LABELS[action] ?? action).join(', ');

@@ -2,7 +2,7 @@ import type {
   SaveSphereGuestInviteCreateRequest, SaveSphereGuestInviteCreateResponse, SaveSphereGuestsResponse, SaveSpherePublicLink, SaveSpherePublicLinkCreateRequest,
   SaveSpherePublicLinkCreateResponse, SaveSphereShare, SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse, SaveSphereShareCreateRequest, SaveSphereSharePreset,
   SaveSphereShareTarget, SaveSphereShareUpdateRequest, SaveSphereSharingState, SaveSphereGuestSession, SaveSpherePublicLinkAccessResponse, SaveSphereShareMarksResponse,
-  SaveSphereShareOverviewResponse, SaveSphereTreatAsMineRequest,
+  SaveSphereShareOverviewResponse, SaveSphereTreatAsMineRequest, SaveSphereInviteMailState,
 } from '@dude-devtools/contracts/hub';
 
 /** What a query target exposes right now: a count (`more` when the Hub holds further pages) and the first titles. */
@@ -31,6 +31,10 @@ export interface SharingGateway {
   guests(): Promise<SaveSphereGuestsResponse>;
   invite(body: SaveSphereGuestInviteCreateRequest): Promise<SaveSphereGuestInviteCreateResponse>;
   revokeInvite(inviteId: string): Promise<void>;
+  /** Which account may email invites, and which could (Milestone 1079). */
+  inviteMail(): Promise<SaveSphereInviteMailState>;
+  /** An account id allows it (asks for the password when the Hub wants it); null stops it. */
+  setInviteMail(accountId: string | null): Promise<SaveSphereInviteMailState>;
   addMember(shareId: string, guestId: string): Promise<SaveSphereShare>;
   removeMember(shareId: string, guestId: string): Promise<SaveSphereShare>;
   /** Links of exactly this target that are not revoked. */

@@ -2,7 +2,7 @@ import { Component, inject, type OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 import { SaveSphereShareConfirm } from './savesphere-share-confirm';
-import { AI_POLICY_OPTIONS, CAPABILITY_LABELS, expiryText, viewsText } from './share-model';
+import { AI_POLICY_OPTIONS, CAPABILITY_LABELS, activityText, expiryText, viewsText } from './share-model';
 import { SharingMarksStore } from './sharing-marks.store';
 import { SharingPageState, targetKindLabel } from './sharing-page.state';
 import { SAVESPHERE_SHARING } from './sharing.token';
@@ -20,6 +20,7 @@ export class SaveSphereSharingPage implements OnInit {
   protected readonly kindLabel = targetKindLabel;
   protected readonly expiry = expiryText;
   protected readonly views = viewsText;
+  protected readonly did = activityText;
 
   ngOnInit(): void {
     void this.state?.load();

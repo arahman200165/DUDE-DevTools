@@ -18,6 +18,7 @@ export const HUB_NOTIFICATION_KIND_LABELS: Readonly<Record<HubNotificationKind, 
   'address-changed': "The Hub's address changed",
   'security-alert': 'A security alert was raised',
   'ai-backlog': 'AI work is piling up',
+  'guest-activity': 'A guest was active in something you share',
 };
 
 type GrantState = 'granted' | 'not-granted' | 'unknown';

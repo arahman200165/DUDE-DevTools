@@ -65,6 +65,19 @@ import { SaveSphereNotifyStore } from './notify.store';
             </fieldset>
           }
 
+          <fieldset class="flex flex-col gap-1 rounded border border-border px-3 py-2" data-testid="notify-guests">
+            <legend class="px-1 text-ui text-text">Guest activity</legend>
+            <p class="text-ui-xs text-text-muted">Invites accepted, comments and changes by guests in what you share. No names, titles or comment text are sent; the Sharing screen shows who and what.</p>
+            <label class="flex items-center gap-2 text-ui text-text">
+              <input type="checkbox" class="accent-accent" data-testid="notify-guest-bell" [checked]="form().guestActivity.bell" [disabled]="form().pauseAll" (change)="setGuest({ bell: $any($event.target).checked })" />
+              Show in the notification bell
+            </label>
+            <label class="flex items-center gap-2 text-ui text-text">
+              <input type="checkbox" class="accent-accent" data-testid="notify-guest-digest" [checked]="form().guestActivity.digest" [disabled]="form().pauseAll" (change)="setGuest({ digest: $any($event.target).checked })" />
+              Count it in the email digest
+            </label>
+          </fieldset>
+
           <fieldset class="flex flex-col gap-1">
             <label class="flex items-center gap-2 text-ui text-text">
               <input type="checkbox" class="accent-accent" data-testid="notify-quiet-toggle" [checked]="form().quietHours.enabled" (change)="setQuiet({ enabled: $any($event.target).checked })" />
@@ -167,6 +180,7 @@ export class SaveSphereNotificationSettings {
   }
   protected setKind(channel: NotifyChannel, kind: NotifyKind, on: boolean): void { this.change((d) => { d.channels[channel].kinds[kind] = on; }); }
   protected setQuiet(patch: Partial<NotifyPreferences['quietHours']>): void { this.change((d) => { d.quietHours = { ...d.quietHours, ...patch }; }); }
+  protected setGuest(patch: Partial<NotifyPreferences['guestActivity']>): void { this.change((d) => { d.guestActivity = { ...d.guestActivity, ...patch }; }); }
   protected setSnooze(text: string): void { this.change((d) => { d.snoozeDefaultMinutes = snoozeFromInput(text, d.snoozeDefaultMinutes); }); }
 
   protected async save(): Promise<void> {

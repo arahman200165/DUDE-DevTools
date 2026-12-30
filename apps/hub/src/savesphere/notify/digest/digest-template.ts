@@ -1,4 +1,4 @@
-import { NOTIFICATION_TITLE, NOTIFY_KINDS, normalizeNotifyCounts, notifyTextFor } from '@dude-devtools/savesphere';
+import { NOTIFICATION_TITLE, NOTIFY_KINDS, clampNotifyCount, normalizeNotifyCounts, notifyTextFor } from '@dude-devtools/savesphere';
 import type { NotifyAllCounts } from '@dude-devtools/savesphere';
 
 /**
@@ -23,6 +23,8 @@ export interface DigestMessage {
   /** The total across the kinds (for the audit record and the subject). */
   total: number;
   counts: NotifyAllCounts;
+  /** Guest updates since the last digest (32-SS6, Milestone 1079), in the total. */
+  guestActivity: number;
   /** The ONE link, `<validated Hub base>/app`. */
   link: string;
 }
@@ -55,18 +57,21 @@ const TEST_LINE = 'This is a test of the email digest. The numbers above are exa
 const subjectFor = (total: number, test: boolean): string => (test ? DIGEST_TEST_SUBJECT : `${DIGEST_SUBJECT}: ${total} ${total === 1 ? 'thing needs' : 'things need'} your attention`);
 
 /**
+ * The guest section (PD-279) is one more whole number, `guestActivity`: never a guest's name, a title or a comment.
  * Builds the digest, or says why it cannot: `no-hub-url` (no usable link) or `nothing-to-send` (every count is zero; a real digest is never sent empty). `test` marks an owner-requested test, whose counts the caller
  * supplies as examples.
  */
-export function buildDigestMessage(input: { counts: unknown; hubUrl: unknown; test?: boolean }): DigestMessage | DigestBuildFailure {
+export function buildDigestMessage(input: { counts: unknown; hubUrl: unknown; test?: boolean; guestActivity?: unknown }): DigestMessage | DigestBuildFailure {
   const base = validateDigestHubUrl(input?.hubUrl);
   if (base === null) return 'no-hub-url';
   const counts = normalizeNotifyCounts(input.counts);
-  const total = NOTIFY_KINDS.reduce((sum, kind) => sum + counts[kind], 0);
+  const guestActivity = clampNotifyCount(input.guestActivity);
+  const total = NOTIFY_KINDS.reduce((sum, kind) => sum + counts[kind], guestActivity);
   if (total === 0) return 'nothing-to-send';
   const test = input.test === true;
   const link = `${base}${DIGEST_LINK_PATH}`;
   const lines = NOTIFY_KINDS.filter((kind) => counts[kind] > 0).map((kind) => notifyTextFor(kind, counts[kind]));
+  if (guestActivity > 0) lines.push(`${guestActivity} guest ${guestActivity === 1 ? 'update' : 'updates'} in what you share`);
   const text = [
     HEADING, '',
     ...lines.map((line) => `- ${line}`), '',
@@ -83,10 +88,12 @@ export function buildDigestMessage(input: { counts: unknown; hubUrl: unknown; te
     `<p>${FOOTER}</p>`,
     '</body></html>',
   ].join('');
-  return { subject: subjectFor(total, test), text, html, total, counts, link };
+  return { subject: subjectFor(total, test), text, html, total, counts, guestActivity, link };
 }
 
 /** The example counts of the settings preview and the test send (never real data). */
 export const DIGEST_EXAMPLE_COUNTS: Readonly<NotifyAllCounts> = { reminder: 2, task: 3, cards: 5, review: 4 };
+
+export const DIGEST_EXAMPLE_GUEST_ACTIVITY = 2;
 
 export const DIGEST_APP_NAME = NOTIFICATION_TITLE;

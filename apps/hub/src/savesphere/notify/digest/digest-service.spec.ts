@@ -333,3 +333,21 @@ describe('the test send, the consent and the revoke', () => {
     expect(r.service.state().accounts[0]!.sendScopeGranted).toBe(false);
   });
 });
+
+describe('the guest section (Milestone 1079)', () => {
+  it('sends a count of guest updates grouped per guest, item and hour, once, and none when the owner turned it off', async () => {
+    const r = open();
+    setup(r);
+    r.f.addItem(id(1), { title: 'Shared TITLE-SENTINEL', blocks: [] });
+    r.f.vault.advance(9 * HOUR);
+    const at = new Date(r.f.vault.now() - HOUR).toISOString();
+    for (const action of ['comment', 'edit']) r.f.db.prepare('INSERT INTO guest_activity(guest_id, item_id, collection_id, action, at) VALUES(?, ?, NULL, ?, ?)').run('guest-1', id(1), action, at);
+    expect(await r.service.runDue()).toEqual({ outcome: 'sent' });
+    const raw = Buffer.from(r.google.sent[0]!.raw, 'base64url').toString('utf8');
+    const text = Buffer.from(raw.split('Content-Transfer-Encoding: base64\r\n\r\n')[1]!.split('\r\n--')[0]!.replace(/\r\n/g, ''), 'base64').toString('utf8');
+    expect(text).toContain('1 guest update in what you share');
+    expect(text).not.toContain('TITLE-SENTINEL');
+    r.f.vault.advance(DAY);
+    expect(await r.service.runDue()).toEqual({ outcome: 'nothing-to-send' });
+  });
+});

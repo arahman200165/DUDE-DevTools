@@ -77,6 +77,8 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.comment-created', 'savesphere.comment-updated', 'savesphere.comment-deleted', 'savesphere.comment-thread-resolved', 'savesphere.comment-thread-reopened',
   'savesphere.notification-sent', 'savesphere.notification-permission-denied',
   'savesphere.email-digest-sent', 'savesphere.mail-send-scope-granted', 'savesphere.mail-send-scope-revoked',
+  // The invite email (Milestone 1079): sent or failed, by invite and connection id; never an address or the link.
+  'guest.invite-emailed',
   'guest.invited', 'guest.invite-revoked', 'guest.redeemed', 'guest.signed-in', 'guest.refused', 'guest.session-revoked', 'guest.revoked',
   'guest.item-created', 'guest.item-trashed', 'guest.item-moved', 'guest.item-restored',
   // A guest renamed something, changed tags or a property, or added a file (Milestone 1069).

@@ -29,7 +29,7 @@ export function readNotifyPreferences(db: Db): NotifyPreferences {
 
 export const notifyPreferencesView = (prefs: NotifyPreferences): SaveSphereNotifyPreferences => prefs as SaveSphereNotifyPreferences;
 
-/** The groups of the document that differ, by name (`pauseAll`, `channel:desktop-toast`, `quietHours`, `snoozeDefaultMinutes`, `digest`). */
+/** The groups of the document that differ, by name (`pauseAll`, `channel:desktop-toast`, `quietHours`, `snoozeDefaultMinutes`, `digest`, `guestActivity`). */
 export function changedNotifyGroups(before: NotifyPreferences, after: NotifyPreferences): string[] {
   const out: string[] = [];
   if (before.pauseAll !== after.pauseAll) out.push('pauseAll');
@@ -37,6 +37,7 @@ export function changedNotifyGroups(before: NotifyPreferences, after: NotifyPref
   if (JSON.stringify(before.quietHours) !== JSON.stringify(after.quietHours)) out.push('quietHours');
   if (before.snoozeDefaultMinutes !== after.snoozeDefaultMinutes) out.push('snoozeDefaultMinutes');
   if (JSON.stringify(before.digest) !== JSON.stringify(after.digest)) out.push('digest');
+  if (JSON.stringify(before.guestActivity) !== JSON.stringify(after.guestActivity)) out.push('guestActivity');
   return out;
 }
 

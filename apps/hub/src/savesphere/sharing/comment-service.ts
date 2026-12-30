@@ -8,7 +8,7 @@ import type { SaveSphereContext } from '../context.js';
 import type { DocStore } from '../docs/doc-store.js';
 import { createAnchorTargets } from './comment-anchors.js';
 import type { AnchorMemo } from './comment-anchors.js';
-import { GUEST_ACTIVITY_MAX } from './guest-actions.js';
+import { recordGuestActivity } from './guest-records.js';
 
 /**
  * Comments (32-SS6, Milestone 1073, PD-276): threads and replies as rows. The CALLER has decided access (the owner routes, or the grant resolver for a guest); this service only holds that a thread or comment
@@ -132,8 +132,7 @@ export function createCommentService(options: { ctx: SaveSphereContext; docs: ()
   ): void {
     const at = ctx.now();
     if (author.kind === 'guest' && event === 'savesphere.comment-created') {
-      db.prepare("INSERT INTO guest_activity(guest_id, item_id, collection_id, action, at) VALUES(?, ?, NULL, 'comment', ?)").run(author.id, detail.itemId, iso(at));
-      db.prepare('DELETE FROM guest_activity WHERE seq <= (SELECT MAX(seq) FROM guest_activity) - ?').run(GUEST_ACTIVITY_MAX);
+      recordGuestActivity(db, author.id, { itemId: detail.itemId }, 'comment', iso(at));
     }
     auditEvent(ctx, { event, actor: { kind: author.kind, id: author.id }, at, dedupeKey: `${event}:${ctx.newId()}`, detail: { ...detail } });
   }

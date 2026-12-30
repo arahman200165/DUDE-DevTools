@@ -115,6 +115,9 @@ import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerStandbyRoutes } from './routes/standby.js';
 import { defaultOpenStandbyDestination } from '../standby/repositories.js';
 import { startNotificationProducers } from '../notifications/producers.js';
+import { recordGuestActivity } from '../savesphere/sharing/guest-records.js';
+import { readNotifyPreferences } from '../savesphere/notify/notify-service.js';
+import type { InviteMailer } from '../savesphere/sharing/invite-mail.js';
 import { startNotificationRetention } from '../notifications/retention.js';
 import { createJobRegistry } from '../jobs/job-status.js';
 import { registerDiagnosticsRoute } from './routes/diagnostics.js';
@@ -359,6 +362,8 @@ export interface CreateHubServerOptions {
   saveSphereResurface?: { service: ResurfaceService };
   /** Notification preferences, the content-free test preview and the permission-denied report (Milestone 1039); absent means the routes answer 409 `unavailable`. */
   saveSphereNotify?: { service: NotifyService };
+  /** Emailing guest invites (Milestone 1079); absent means an invite link is only copied. */
+  saveSphereInviteMail?: { service: InviteMailer };
   /** The email digest (Milestone 1041): the schedule, the account and the send consent; absent means its routes answer 409 `unavailable`. */
   saveSphereNotifyDigest?: { service: DigestService };
   /** The hybrid search (32-SS5, Milestone 1029): `GET /api/v1/savesphere/search` with `mode` and a result header; absent means the keyword search alone. */
@@ -521,6 +526,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     const ctx = options.saveSphereNotes?.services.ctx;
     if (ctx === undefined) return;
     createShareService(ctx, { isLiveGuest: (id) => { const guest = guests.store.getGuest(id); return guest !== null && guest.state !== 'revoked'; } }).joinInvited(guestId, shareIds, SYSTEM_ACTOR);
+    recordGuestActivity(ctx.db, guestId, {}, 'join', new Date(ctx.now()).toISOString());
   };
   registerOidcRoutes(app, { ...authOptions, oidc, guest: createGuestCallback({ ...guests, joinShares }) });
   registerGuestRoutes(app, { ...guests, oidc, limiter });
@@ -533,7 +539,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // Comments (Milestone 1073, PD-276): the owner's and a guest's routes over one service; no public route.
   registerCommentRoutes(app, { requireOwner: authOptions.requireOwner, store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, hubDb: options.hub.db, budget: guestBudget, changed: (itemId) => itemComments.emit(itemId), now });
   // The owner's sharing routes (Milestone 1059): switch and pause, shares, presets, guests, invites and guest sessions.
-  registerSaveSphereSharingRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, guests: guests.store, inviteOrigin: () => options.config.oidc?.redirectOrigin, purgeVectors: (itemIds) => { options.saveSphereEmbeddings?.service.purgeIneligible(itemIds); }, now });
+  registerSaveSphereSharingRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, guests: guests.store, inviteOrigin: () => options.config.oidc?.redirectOrigin, inviteMail: () => options.saveSphereInviteMail?.service, purgeVectors: (itemIds) => { options.saveSphereEmbeddings?.service.purgeIneligible(itemIds); }, now });
   // Public links (Milestone 1061, PD-277): the owner's routes, and the anonymous open and visit routes under `/api/v1/public/`.
   registerSaveSphereLinkRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, hubDb: options.hub.db, publicOrigin: () => options.config.exposure?.proxy?.publicOrigin ?? options.config.oidc?.redirectOrigin, now, ...(options.passwordParams ? { passwordParams: options.passwordParams } : {}) });
   const publicVisits = createPublicVisits({ hubDb: options.hub.db, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, sharingActive: guests.sharingActive, now });
@@ -646,6 +652,12 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // Notifications (PD-109, PD-110): the closed producer list feeds the table; a new row reaches owner sockets and reader-granted device sockets.
   const producers = startNotificationProducers({
     db: options.hub.db, now, jobs,
+    guestActivity: () => {
+      const db = options.saveSphereNotes?.services.ctx.db;
+      if (db === undefined) return true;
+      const prefs = readNotifyPreferences(db);
+      return !prefs.pauseAll && prefs.channels['in-app'].enabled && prefs.guestActivity.bell;
+    },
     destinationLabel: (id) => currentConfig(options.paths.configFile, { port: 0 }).backup?.destinations?.find((d) => d.id === id)?.label ?? null,
     emit: (n) => {
       app.hubEvents.emit('notification-created', { id: n.id, kind: n.kind, severity: n.severity, title: n.title });
@@ -653,6 +665,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     },
   });
   app.decorate('hubNotifications', producers);
+  const stopGuestWrites = options.saveSphereDocs?.store.onApplied((event) => { if (event.guestId !== null) producers.guestWrite(event.guestId, event.itemId); });
+  if (stopGuestWrites) app.addHook('onClose', async () => { stopGuestWrites(); });
   if (options.saveSphereAiPipeline !== undefined) {
     const { pipeline } = options.saveSphereAiPipeline;
     pipeline.bindNotifier((input) => { producers.notify(input); });

@@ -89,7 +89,20 @@
       </label>
       <button type="submit" class="dude-chip dude-chip-on" data-testid="share-invite" [disabled]="s.busy() || email().trim() === ''">Create invite link</button>
     </form>
-    <p class="text-ui-xs text-text-muted">The Hub does not email the invite: copy the link and send it yourself. They sign in with that Google account. It works once and for 7 days.</p>
+    <div class="flex flex-wrap items-center gap-2" data-testid="share-invite-mail">
+      @if (mailFrom(); as from) {
+        <p class="text-ui-xs text-text-muted">New invites are emailed from {{ from.accountHint }}.</p>
+        <button type="button" class="dude-chip dude-chip-off" [disabled]="s.busy()" (click)="s.setInviteMail(null)">Stop emailing invites</button>
+      } @else {
+        @for (account of mailAccounts(); track account.id) {
+          <app-savesphere-share-confirm [label]="'Email invites from ' + account.accountHint" question="Send invite links from this account to the addresses you type here? Gmail keeps a copy in Sent."
+            [disabled]="s.busy()" (confirmed)="s.setInviteMail(account.id)" />
+        } @empty {
+          <p class="text-ui-xs text-text-muted">To email invites, allow sending from Gmail or Microsoft 365 under Settings, SaveSphere, Email digest. Otherwise copy the link and send it yourself.</p>
+        }
+      }
+    </div>
+    <p class="text-ui-xs text-text-muted">They sign in with that Google account. The link works once and for 7 days.</p>
 
     @if (s.inviteLink(); as invite) {
       <div class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel-elevated p-2" data-testid="share-invite-link">
@@ -97,6 +110,7 @@
           <input type="text" class="dude-input" readonly [value]="invite.link" />
         </label>
         <app-copy-button [text]="invite.link" label="Copy link" />
+        <p class="w-full text-ui-xs text-text" role="status" data-testid="share-invite-delivery">{{ invite.delivery }}</p>
       </div>
     }
 

@@ -11,6 +11,7 @@ const prefs = {
   channels: { 'in-app': { enabled: true, kinds }, 'desktop-toast': { enabled: true, kinds }, 'android-notification': { enabled: true, kinds }, 'email-digest': { enabled: false, kinds } },
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
   snoozeDefaultMinutes: 10,
+  guestActivity: { bell: true, digest: true },
   digest: { enabled: false, cadence: 'daily', time: '08:00', weekday: 1 },
 };
 

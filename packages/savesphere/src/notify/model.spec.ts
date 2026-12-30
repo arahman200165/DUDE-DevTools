@@ -63,7 +63,7 @@ describe('notification preferences (Milestone 1039, PD-260)', () => {
     for (let i = 0; i < 400; i += 1) {
       const doc = make(4);
       const parsed = parseNotifyPreferences(doc);
-      expect(Object.keys(parsed)).toEqual(['pauseAll', 'channels', 'quietHours', 'snoozeDefaultMinutes', 'digest']);
+      expect(Object.keys(parsed)).toEqual(['pauseAll', 'channels', 'quietHours', 'snoozeDefaultMinutes', 'digest', 'guestActivity']);
       expect(parseNotifyPreferences(parsed)).toEqual(parsed);
       expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'zzz')).toBe(false);
     }

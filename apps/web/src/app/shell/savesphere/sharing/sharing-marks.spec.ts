@@ -13,6 +13,7 @@ const overview: SaveSphereShareOverviewResponse = {
   notebooks: [{ notebookId: 'open', people: true, link: true, tasksOnly: false }, { notebookId: 'jobs', people: true, link: false, tasksOnly: true }],
   guestNotebooks: [],
   guestTags: [],
+  activity: [],
 };
 
 describe('filing warnings', () => {

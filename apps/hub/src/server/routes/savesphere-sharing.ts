@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_GUEST_APP_PAGE, HUB_GUEST_INVITE_FRAGMENT, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH,
-  HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, HUB_SAVESPHERE_SHARING_OVERVIEW_PATH, HUB_SAVESPHERE_SHARE_MARKS_PATH, SaveSphereShareOverviewResponse, SaveSphereShareMarksRequest, SaveSphereShareMarksResponse, OkResponse, SaveSphereErrorEnvelope, SaveSphereGuestInviteCreateRequest,
+  HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, HUB_SAVESPHERE_SHARING_OVERVIEW_PATH, HUB_SAVESPHERE_SHARE_MARKS_PATH, SaveSphereShareOverviewResponse, SaveSphereShareMarksRequest, SaveSphereShareMarksResponse, OkResponse,
+  HUB_SAVESPHERE_INVITE_MAIL_PATH, SaveSphereInviteMailState, SaveSphereInviteMailUpdate, SaveSphereErrorEnvelope, SaveSphereGuestInviteCreateRequest,
   SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteParams, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestParams, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionParams,
   SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, SaveSphereGuestsResponse, SaveSphereShare, SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse,
   SaveSphereShareCreateRequest, SaveSphereShareItemParams, SaveSphereShareItemsAddRequest, SaveSphereShareListQuery, SaveSphereShareMemberParams, SaveSphereShareMembersAddRequest,
@@ -17,6 +18,7 @@ import { SaveSphereError, auditEvent, commit } from '../../savesphere/context.js
 import type { NotesServices } from '../../savesphere/index.js';
 import { closeAllPublicVisits } from '../../savesphere/sharing/link-visits.js';
 import { treatAsMineAndPurge } from '../../savesphere/sharing/ai-purge.js';
+import type { InviteMailer } from '../../savesphere/sharing/invite-mail.js';
 import { createSharePresetService } from '../../savesphere/sharing/preset-service.js';
 import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
 import { createShareMarks } from '../../savesphere/sharing/share-marks.js';
@@ -33,6 +35,8 @@ export interface SaveSphereSharingRouteOptions {
   guests: GuestStore;
   /** The origin Google returns a guest to (`oidc.redirectOrigin`), where an invite link must point; undefined while Google sign-in is not set up. */
   inviteOrigin: () => string | undefined;
+  /** Emails invites (Milestone 1079); without it a link is only copied. */
+  inviteMail?: () => InviteMailer | undefined;
   /** Drops the vectors a guest policy change or "Treat as mine" left ineligible (PD-280). */
   purgeVectors?: (itemIds: readonly string[]) => void;
   now: () => number;
@@ -63,7 +67,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
   });
   type Services = ReturnType<typeof servicesOf>;
 
-  const run = (reply: FastifyReply, work: (services: Services) => FastifyReply): FastifyReply => {
+  const run = <T extends FastifyReply | Promise<FastifyReply>>(reply: FastifyReply, work: (services: Services) => T): T | FastifyReply => {
     void reply.header('Cache-Control', 'no-store');
     const notes = options.notes();
     if (notes === undefined) return saveSphereFail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
@@ -147,6 +151,25 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
       return reply.code(200).send({ ok: true });
     }));
 
+  // ---- Emailing invites (Milestone 1079, PD-269): the owner's own consent, on top of the provider's send grant ------------------------------------------
+
+  typed.get(HUB_SAVESPHERE_INVITE_MAIL_PATH, { preHandler, schema: { response: { 200: SaveSphereInviteMailState, ...ERRORS } } },
+    async (_request, reply) => run(reply, () => reply.code(200).send(options.inviteMail?.()?.state() ?? { accountId: null, accounts: [] })));
+
+  typed.put(
+    HUB_SAVESPHERE_INVITE_MAIL_PATH,
+    {
+      // Allowing needs the password again; withdrawing never does.
+      preHandler: [preHandler, async (request: FastifyRequest, reply: FastifyReply) => ((request.body as SaveSphereInviteMailUpdate).accountId === null ? undefined : requireRecentPassword(request, reply))],
+      schema: { body: SaveSphereInviteMailUpdate, response: { 200: SaveSphereInviteMailState, ...ERRORS } },
+    },
+    async (request, reply) => run(reply, () => {
+      const mail = options.inviteMail?.();
+      if (mail === undefined) return saveSphereFail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
+      return reply.code(200).send(mail.allow(request.body.accountId, actorOf(request)));
+    }),
+  );
+
   // ---- Shares -------------------------------------------------------------------------------------------------------------------------------------------
 
   typed.get(HUB_SAVESPHERE_SHARES_PATH, { preHandler, schema: { querystring: SaveSphereShareListQuery, response: { 200: SaveSphereSharesResponse, ...ERRORS } } },
@@ -219,7 +242,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
   typed.post(
     HUB_SAVESPHERE_GUEST_INVITES_PATH,
     { preHandler: [preHandler, requireRecentPassword], schema: { body: SaveSphereGuestInviteCreateRequest, response: { 201: SaveSphereGuestInviteCreateResponse, ...ERRORS, 503: SaveSphereErrorEnvelope } } },
-    async (request, reply) => run(reply, (services) => {
+    async (request, reply) => run(reply, (services): FastifyReply | Promise<FastifyReply> => {
       const origin = options.inviteOrigin();
       if (origin === undefined) return saveSphereFail(reply, 503, 'oidc-unavailable', 'Set up Google sign-in on this Hub before inviting guests.');
       const { email, shareId, displayName } = request.body;
@@ -239,7 +262,12 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
           throw error;
         }
       }
-      return reply.code(201).send({ guest: guestView(services, created.guest.guestId), invite: created.invite, link: `${origin}${HUB_GUEST_APP_PAGE}#${HUB_GUEST_INVITE_FRAGMENT}=${created.token}` });
+      const link = `${origin}${HUB_GUEST_APP_PAGE}#${HUB_GUEST_INVITE_FRAGMENT}=${created.token}`;
+      const guest = guestView(services, created.guest.guestId);
+      // Sent now, from memory: the token is never written to a queue, a log or the database. A failed send changes nothing about the invite.
+      const send = options.inviteMail?.()?.send({ inviteId: created.invite.inviteId, to: created.invite.email, link }, actorOf(request));
+      return (send ?? Promise.resolve({ status: 'not-configured' as const, code: null }))
+        .then((mail) => reply.code(201).send({ guest, invite: created.invite, link, email: mail }));
     }),
   );
 
