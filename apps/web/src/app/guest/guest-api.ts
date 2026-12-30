@@ -38,7 +38,7 @@ export const GUEST_BYTES = new InjectionToken<(url: string) => Promise<Blob>>('d
   },
 });
 
-const withQuery = (path: string, query: Record<string, string | undefined>): string => {
+export const withQuery = (path: string, query: Record<string, string | undefined>): string => {
   const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined)).toString();
   return search === '' ? path : `${path}?${search}`;
 };
@@ -59,7 +59,7 @@ export class GuestOfflineError extends Error {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 /**
  * The guest app's own calls (32-SS6, Milestone 1063, PD-270). It is not `createHubClient`: that one carries every route's TypeBox schema, which this bundle must not. Paths come from the schema-free
@@ -125,20 +125,25 @@ export class GuestApi {
     return this.call({ method: 'GET', path: guestVersionPath(itemId, versionId) }, (body) => typeof body['stateBase64'] === 'string');
   }
 
-  private async call<T>(request: HubRequest, valid: (body: Record<string, unknown>) => boolean): Promise<T> {
-    let response;
-    try {
-      response = await this.transport.request(request);
-    } catch {
-      throw new GuestOfflineError();
-    }
-    const body = response.body;
-    if (response.status < 200 || response.status >= 300) {
-      const error = isRecord(body) ? body['error'] : undefined;
-      if (isRecord(error) && typeof error['code'] === 'string' && typeof error['message'] === 'string') throw new HubApiError(response.status, error['code'], error['message']);
-      throw new HubProtocolError(`The Hub answered HTTP ${response.status}.`, response.status);
-    }
-    if (!isRecord(body) || !valid(body)) throw new HubProtocolError('The Hub sent an answer this page does not understand.', response.status);
-    return body as T;
+  private call<T>(request: HubRequest, valid: (body: Record<string, unknown>) => boolean): Promise<T> {
+    return hubCall<T>(this.transport, request, valid);
   }
+}
+
+/** One call: an error envelope becomes `HubApiError`, no answer `GuestOfflineError`, and an answer without the fields the app reads `HubProtocolError`. */
+export async function hubCall<T>(transport: HubTransport, request: HubRequest, valid: (body: Record<string, unknown>) => boolean): Promise<T> {
+  let response;
+  try {
+    response = await transport.request(request);
+  } catch {
+    throw new GuestOfflineError();
+  }
+  const body = response.body;
+  if (response.status < 200 || response.status >= 300) {
+    const error = isRecord(body) ? body['error'] : undefined;
+    if (isRecord(error) && typeof error['code'] === 'string' && typeof error['message'] === 'string') throw new HubApiError(response.status, error['code'], error['message']);
+    throw new HubProtocolError(`The Hub answered HTTP ${response.status}.`, response.status);
+  }
+  if (!isRecord(body) || !valid(body)) throw new HubProtocolError('The Hub sent an answer this page does not understand.', response.status);
+  return body as T;
 }

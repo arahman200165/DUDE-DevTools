@@ -5,9 +5,9 @@ import { CanvasStore, CardPreviewCache, cardItemId, fragmentRuns } from '@dude-d
 import { CanvasView, DEFAULT_RENDERERS, bindCardCache, createTextRenderer, type ViewInteraction } from '@dude-devtools/savesphere-canvas/engine';
 import { CanvasBitmapCache, checkDecodedSize, type DecodedBitmap } from '@dude-devtools/savesphere-editor/canvas-bitmap-cache';
 import { readCanvasColors } from '../../core/savesphere/canvas/canvas-colors';
-import { GUEST_BYTES, GuestApi, guestUrls } from '../guest-api';
+import { GUEST_BYTES } from '../guest-api';
+import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
-import { GuestSession } from '../guest-session.service';
 import { guestCardLabel, guestCardRenderer, guestCardSource } from './guest-canvas-cards';
 
 const PAN_STEP = 64;
@@ -38,7 +38,7 @@ async function decode(url: string): Promise<DecodedBitmap> {
   selector: 'guest-canvas-page',
   imports: [RouterLink],
   template: `
-    <nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="['/shared/items', itemId()]">← Back to the item</a></nav>
+    <nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="content.itemLink(itemId())">← Back to the item</a></nav>
     <h1 class="mt-2 text-lg font-semibold break-words">{{ title() ?? 'Canvas' }}</h1>
     @if (error(); as message) {
       <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
@@ -62,7 +62,7 @@ async function decode(url: string): Promise<DecodedBitmap> {
           @for (row of contents(); track row.id) {
             <li class="whitespace-pre-wrap break-words">
               @if (row.itemId) {
-                <a class="text-accent underline" [routerLink]="['/shared/items', row.itemId]">{{ row.text }}</a>
+                <a class="text-accent underline" [routerLink]="content.itemLink(row.itemId)">{{ row.text }}</a>
               } @else {
                 {{ row.text }}
               }
@@ -77,8 +77,7 @@ async function decode(url: string): Promise<DecodedBitmap> {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuestCanvasPage {
-  private readonly api = inject(GuestApi);
-  private readonly session = inject(GuestSession);
+  protected readonly content = inject(GUEST_CONTENT);
   private readonly bytes = inject(GUEST_BYTES);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
@@ -120,13 +119,13 @@ export class GuestCanvasPage {
     this.ready.set(false);
     this.title.set(null);
     try {
-      const [{ item }, document, { attachments }] = await Promise.all([this.api.item(itemId), this.api.document(itemId), this.api.attachments(itemId)]);
+      const [item, document, attachments] = await Promise.all([this.content.item(itemId), this.content.document(itemId), this.content.attachments(itemId)]);
       if (generation !== this.generation) return;
       this.title.set(item.title || 'Untitled');
       const images = new Map(attachments.flatMap((file) => (file.sha256 === undefined ? [] : [[file.sha256, file.id] as const])));
       this.open(itemId, fromBase64(document.stateBase64), images);
     } catch (error) {
-      if (generation === this.generation) this.error.set(this.session.failed(error));
+      if (generation === this.generation) this.error.set(this.content.failed(error));
     }
   }
 
@@ -140,7 +139,7 @@ export class GuestCanvasPage {
       resolveUrl: async (sha) => {
         const attachmentId = images.get(sha);
         if (attachmentId === undefined) throw new Error('not shared');
-        const url = URL.createObjectURL(await this.bytes(guestUrls.view(itemId, attachmentId)));
+        const url = URL.createObjectURL(await this.bytes(this.content.viewUrl(itemId, attachmentId)));
         if (closed) URL.revokeObjectURL(url);
         else urls.push(url);
         return url;
@@ -148,7 +147,7 @@ export class GuestCanvasPage {
       decode,
       onChange: (sha) => this.view?.invalidateImages(sha),
     });
-    const cards = new CardPreviewCache(guestCardSource(this.api, (error) => void this.session.failed(error)));
+    const cards = new CardPreviewCache(guestCardSource(this.content, (error) => void this.content.failed(error)));
     const element = this.host().nativeElement;
     // Shown before the view measures it.
     element.hidden = false;
@@ -157,7 +156,7 @@ export class GuestCanvasPage {
       colors: () => readCanvasColors(this.document.documentElement),
       images: (sha) => bitmaps.resolve(sha),
       oneFingerPan: true,
-      domRenderers: { ...DEFAULT_RENDERERS, text: createTextRenderer(), card: guestCardRenderer(cards, (id) => void this.router.navigate(['/shared/items', id])) },
+      domRenderers: { ...DEFAULT_RENDERERS, text: createTextRenderer(), card: guestCardRenderer(cards, (id) => void this.router.navigate(this.content.itemLink(id))) },
       ports: { prefersReducedMotion: () => this.document.documentElement.getAttribute('data-motion') === 'reduce' },
     });
     this.view = view;

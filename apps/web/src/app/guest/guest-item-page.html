@@ -1,10 +1,8 @@
-<nav aria-label="Back" class="text-xs">
-  @if (share(); as shareId) {
-    <a [routerLink]="['/shared/shares', shareId]" class="text-accent">← Shared items</a>
-  } @else {
-    <a routerLink="/shared" class="text-accent">← Shared with me</a>
-  }
-</nav>
+@if (!embedded()) {
+  <nav aria-label="Back" class="text-xs">
+    <a [routerLink]="content.listLink(share())" class="text-accent">← {{ content.isPublic || share() ? 'Shared items' : 'Shared with me' }}</a>
+  </nav>
+}
 
 @if (error(); as message) {
   <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
@@ -17,9 +15,9 @@
     {{ typeLabels[shown.type] }} · changed {{ dayLabel(shown.updatedAt) }}@for (notebook of shown.notebooks; track notebook.id) { · {{ notebook.name }} }
   </p>
 
-  @if (canDownload() || canHistory()) {
+  @if ((canDownload() && !content.isPublic) || canHistory()) {
     <div class="mt-3 flex flex-wrap gap-2">
-      @if (canDownload()) {
+      @if (canDownload() && !content.isPublic) {
         <a class="dude-chip dude-chip-off" [href]="urls.itemExport(shown.id)" download>Export</a>
       }
       @if (canHistory()) {
@@ -63,7 +61,7 @@
             @for (ref of property.related; track $index) {
               @if ($index > 0) {<span>, </span>}
               @if ('itemId' in ref) {
-                <a class="text-accent underline" [routerLink]="['/shared/items', ref.itemId]">{{ ref.title || 'Untitled' }}</a>
+                <a class="text-accent underline" [routerLink]="content.itemLink(ref.itemId)">{{ ref.title || 'Untitled' }}</a>
               } @else {
                 <span>Private item</span>
               }
@@ -78,7 +76,7 @@
 
   <div class="mt-3">
     @if (shown.type === 'canvas') {
-      <a class="dude-chip dude-chip-off" [routerLink]="['/shared/items', shown.id, 'canvas']">Open canvas</a>
+      <a class="dude-chip dude-chip-off" [routerLink]="content.itemLink(shown.id, 'canvas')">Open canvas</a>
     } @else if (hasBody()) {
       @if (bodyError(); as message) {
         <div role="alert" class="rounded-sm border border-border bg-panel p-3 text-sm">
@@ -120,7 +118,7 @@
         @for (link of shown.links; track $index) {
           <li>
             @if ('itemId' in link.target) {
-              <a class="text-accent underline" [routerLink]="['/shared/items', link.target.itemId]">{{ link.target.title || 'Untitled' }}</a>
+              <a class="text-accent underline" [routerLink]="content.itemLink(link.target.itemId)">{{ link.target.title || 'Untitled' }}</a>
             } @else {
               <span class="text-text-muted">Private item</span>
             }
@@ -134,7 +132,7 @@
       <h2 class="text-sm font-semibold">Linked from</h2>
       <ul class="mt-1 text-sm">
         @for (link of shown.backlinks; track $index) {
-          <li><a class="text-accent underline" [routerLink]="['/shared/items', link.itemId]">{{ link.title || 'Untitled' }}</a></li>
+          <li><a class="text-accent underline" [routerLink]="content.itemLink(link.itemId)">{{ link.title || 'Untitled' }}</a></li>
         }
       </ul>
     </section>

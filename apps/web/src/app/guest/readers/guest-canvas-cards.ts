@@ -1,17 +1,17 @@
 import { HubApiError } from '@dude-devtools/api-client/errors';
 import { CARD_TYPE_LABELS, emptyPreview, type CardPreview, type CardPreviewCache, type CardPreviewSource } from '@dude-devtools/savesphere-canvas';
 import type { DomLayerRenderer } from '@dude-devtools/savesphere-canvas/engine';
-import type { GuestApi } from '../guest-api';
+import type { GuestContent } from '../guest-content';
 
 /**
  * Item cards of a shared canvas (32-SS6, Milestone 1064). The canvas holds only the item's id: a title is asked of the guest item route, never read from the document. An item this guest cannot
  * reach (or a vault item) reads "Private item".
  */
-export function guestCardSource(api: GuestApi, failed: (error: unknown) => void): CardPreviewSource {
+export function guestCardSource(content: Pick<GuestContent, 'item'>, failed: (error: unknown) => void): CardPreviewSource {
   return {
     async get(itemId: string): Promise<CardPreview> {
       try {
-        const { item } = await api.item(itemId);
+        const item = await content.item(itemId);
         return { itemId, state: 'ready', title: item.title, type: item.type, tags: [] };
       } catch (error) {
         if (error instanceof HubApiError && error.status === 404) return emptyPreview(itemId, 'tombstone');

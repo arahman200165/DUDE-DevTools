@@ -8,7 +8,8 @@ import { createSaveSphereExtensions } from '@dude-devtools/savesphere-editor/ext
 import { revealBlock } from '@dude-devtools/savesphere-editor/reveal-block';
 import { PRIVATE_ITEM_PLACEHOLDER } from '@dude-devtools/savesphere-editor/wikilink';
 import { ensureKatexStylesheet } from '../../shell/savesphere/editor/katex-styles';
-import { GUEST_BYTES, guestUrls } from '../guest-api';
+import { GUEST_BYTES } from '../guest-api';
+import { GUEST_CONTENT } from '../guest-content';
 
 /**
  * A note body, read only (32-SS6, Milestone 1064, PD-278): the editor package's own extensions over a local document built from what the Hub answered. There is no document session, so nothing this
@@ -31,6 +32,7 @@ import { GUEST_BYTES, guestUrls } from '../guest-api';
 export class GuestNoteView {
   private readonly router = inject(Router);
   private readonly bytes = inject(GUEST_BYTES);
+  private readonly content = inject(GUEST_CONTENT);
   private readonly document = inject(DOCUMENT);
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
 
@@ -91,7 +93,7 @@ export class GuestNoteView {
         resolveImageSrc: (sha256) => {
           const attachmentId = images.get(sha256);
           if (attachmentId === undefined) return undefined;
-          return this.bytes(guestUrls.view(itemId, attachmentId)).then((blob) => {
+          return this.bytes(this.content.viewUrl(itemId, attachmentId)).then((blob) => {
             const url = URL.createObjectURL(blob);
             if (generation === this.generation) this.urls.push(url);
             else URL.revokeObjectURL(url);
@@ -118,7 +120,7 @@ export class GuestNoteView {
     if (!target) return;
     const block = anchor.getAttribute('data-target-block-id') || undefined;
     void Promise.resolve(this.resolveTitle()(target)).then((title) => {
-      if (title !== null) void this.router.navigate(['/shared/items', target], { queryParams: { block } });
+      if (title !== null) void this.router.navigate(this.content.itemLink(target), { queryParams: { block } });
     });
   }
 

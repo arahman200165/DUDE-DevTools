@@ -1,8 +1,8 @@
-<nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="['/shared/items', itemId()]">← Back to the item</a></nav>
+<nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="content.itemLink(itemId())">← Back to the item</a></nav>
 <div class="mt-2 flex flex-wrap items-baseline justify-between gap-2">
   <h1 class="text-lg font-semibold break-words">{{ fileName() ?? 'PDF' }}</h1>
   @if (canDownload() && fileName(); as name) {
-    <a class="dude-chip dude-chip-off" [href]="urls.download(itemId(), attachmentId())" [attr.download]="name">Download</a>
+    <a class="dude-chip dude-chip-off" [href]="content.downloadUrl(itemId(), attachmentId())" [attr.download]="name">Download</a>
   }
 </div>
 @if (error(); as message) {

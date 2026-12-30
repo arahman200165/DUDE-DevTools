@@ -1,7 +1,6 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { SaveSphereGuestAttachment } from '@dude-devtools/contracts/hub/savesphere-guest-content.schema';
-import { guestUrls } from '../guest-api';
+import { GUEST_CONTENT, type GuestFile } from '../guest-content';
 
 type Preview = 'image' | 'audio' | 'video' | 'pdf' | 'none';
 
@@ -20,24 +19,29 @@ type Preview = 'image' | 'audio' | 'video' | 'pdf' | 'none';
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <span class="text-sm">{{ file.name }}</span>
             <span class="flex flex-wrap items-baseline gap-3 text-xs">
-              <span class="text-text-muted">{{ size(file.size) }}</span>
-              @if (preview(file) === 'pdf') {
-                <a class="text-accent" [routerLink]="['/shared/items', itemId(), 'pdf', file.id]">Open<span class="sr-only"> {{ file.name }}</span></a>
+              @if (file.size !== undefined) {
+                <span class="text-text-muted">{{ size(file.size) }}</span>
               }
-              @if (canDownload()) {
-                <a class="text-accent" [href]="urls.download(itemId(), file.id)" [attr.download]="file.name">Download<span class="sr-only"> {{ file.name }}</span></a>
+              @if (preview(file) === 'pdf') {
+                <a class="text-accent" [routerLink]="content.itemLink(itemId(), 'pdf', file.id)">Open<span class="sr-only"> {{ file.name }}</span></a>
+              }
+              @if (canDownload() && file.available !== false) {
+                <a class="text-accent" [href]="content.downloadUrl(itemId(), file.id)" [attr.download]="file.name">Download<span class="sr-only"> {{ file.name }}</span></a>
               }
             </span>
           </div>
+          @if (file.available === false) {
+            <p class="mt-1 text-xs text-text-muted">This kind of image is not shown while photo details are removed.</p>
+          }
           @switch (preview(file)) {
             @case ('image') {
-              <img class="mt-2 max-h-96 max-w-full" [src]="urls.view(itemId(), file.id)" [alt]="file.name" loading="lazy" />
+              <img class="mt-2 max-h-96 max-w-full" [src]="content.viewUrl(itemId(), file.id)" [alt]="file.name" loading="lazy" />
             }
             @case ('audio') {
-              <audio class="mt-2 w-full" controls preload="none" [attr.controlslist]="canDownload() ? null : 'nodownload'" [src]="urls.view(itemId(), file.id)" [attr.aria-label]="file.name"></audio>
+              <audio class="mt-2 w-full" controls preload="none" [attr.controlslist]="canDownload() ? null : 'nodownload'" [src]="content.viewUrl(itemId(), file.id)" [attr.aria-label]="file.name"></audio>
             }
             @case ('video') {
-              <video class="mt-2 max-h-96 max-w-full" controls preload="metadata" [attr.controlslist]="canDownload() ? null : 'nodownload'" [src]="urls.view(itemId(), file.id)" [attr.aria-label]="file.name"></video>
+              <video class="mt-2 max-h-96 max-w-full" controls preload="metadata" [attr.controlslist]="canDownload() ? null : 'nodownload'" [src]="content.viewUrl(itemId(), file.id)" [attr.aria-label]="file.name"></video>
             }
           }
         </li>
@@ -48,12 +52,13 @@ type Preview = 'image' | 'audio' | 'video' | 'pdf' | 'none';
 })
 export class GuestFiles {
   readonly itemId = input.required<string>();
-  readonly files = input.required<readonly SaveSphereGuestAttachment[]>();
+  readonly files = input.required<readonly GuestFile[]>();
   readonly canDownload = input(false);
-  protected readonly urls = guestUrls;
+  protected readonly content = inject(GUEST_CONTENT);
 
   /** The Hub shows these types in a page and no other (an image is the only one it names a hash for). */
-  protected preview(file: SaveSphereGuestAttachment): Preview {
+  protected preview(file: GuestFile): Preview {
+    if (file.available === false) return 'none';
     const type = file.mediaType.toLowerCase();
     if (file.sha256 !== undefined) return 'image';
     if (type.startsWith('audio/')) return 'audio';

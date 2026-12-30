@@ -1,62 +1,69 @@
-<header class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-panel px-4 py-2">
-  <a routerLink="/shared" class="text-sm font-semibold">Shared with me</a>
-  @if (session.guest(); as guest) {
-    <div class="flex flex-wrap items-center gap-3 text-xs">
-      <span class="text-text-muted">{{ guest.displayName }} · {{ guest.email }}</span>
-      <button type="button" class="dude-chip dude-chip-off" [disabled]="session.busy()" (click)="session.signOut()">Sign out</button>
-    </div>
-  }
-</header>
-
-<main class="mx-auto w-full max-w-3xl flex-1 p-4">
-  <!-- Always present, so that a new sentence is announced. -->
-  <p role="status" class="text-sm text-text-muted" [class.mb-3]="session.notice()">{{ session.notice() }}</p>
-
-  @switch (session.state()) {
-    @case ('loading') {
-      <p class="text-sm text-text-muted">Loading…</p>
+@if (session; as session) {
+  <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-panel px-4 py-2">
+    <a routerLink="/shared" class="text-sm font-semibold">Shared with me</a>
+    @if (session.guest(); as guest) {
+      <div class="flex flex-wrap items-center gap-3 text-xs">
+        <span class="text-text-muted">{{ guest.displayName }} · {{ guest.email }}</span>
+        <button type="button" class="dude-chip dude-chip-off" [disabled]="session.busy()" (click)="session.signOut()">Sign out</button>
+      </div>
     }
-    @case ('invite') {
-      <section class="rounded-sm border border-border bg-panel p-4">
-        <h1 class="text-lg font-semibold">You have been invited</h1>
-        <p class="mt-2 text-sm text-text-muted">Sign in with the Google account that was invited to see what was shared with you. The link works once.</p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <button type="button" class="rounded-sm bg-accent px-3 py-2 text-sm text-on-accent" [disabled]="session.busy()" (click)="session.redeemInvite()">
-            {{ session.busy() ? 'Opening Google…' : 'Continue with Google' }}
+  </header>
+
+  <main class="mx-auto w-full max-w-3xl flex-1 p-4">
+    <!-- Always present, so that a new sentence is announced. -->
+    <p role="status" class="text-sm text-text-muted" [class.mb-3]="session.notice()">{{ session.notice() }}</p>
+
+    @switch (session.state()) {
+      @case ('loading') {
+        <p class="text-sm text-text-muted">Loading…</p>
+      }
+      @case ('invite') {
+        <section class="rounded-sm border border-border bg-panel p-4">
+          <h1 class="text-lg font-semibold">You have been invited</h1>
+          <p class="mt-2 text-sm text-text-muted">Sign in with the Google account that was invited to see what was shared with you. The link works once.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button type="button" class="rounded-sm bg-accent px-3 py-2 text-sm text-on-accent" [disabled]="session.busy()" (click)="session.redeemInvite()">
+              {{ session.busy() ? 'Opening Google…' : 'Continue with Google' }}
+            </button>
+            <button type="button" class="dude-chip dude-chip-off" [disabled]="session.busy()" (click)="session.dismissInvite()">Not now</button>
+          </div>
+        </section>
+      }
+      @case ('signed-out') {
+        <section class="rounded-sm border border-border bg-panel p-4">
+          <h1 class="text-lg font-semibold">Sign in</h1>
+          <p class="mt-2 text-sm text-text-muted">For people who have accepted an invitation. New here? Open the invitation link you were sent.</p>
+          <button type="button" class="mt-4 rounded-sm bg-accent px-3 py-2 text-sm text-on-accent" [disabled]="session.busy()" (click)="session.signIn()">
+            {{ session.busy() ? 'Opening Google…' : 'Sign in with Google' }}
           </button>
-          <button type="button" class="dude-chip dude-chip-off" [disabled]="session.busy()" (click)="session.dismissInvite()">Not now</button>
-        </div>
-      </section>
+        </section>
+      }
+      @case ('signed-in') {
+        <router-outlet />
+      }
+      @case ('sharing-off') {
+        <section class="rounded-sm border border-border bg-panel p-4">
+          <h1 class="text-lg font-semibold">Sharing is off</h1>
+          <p class="mt-2 text-sm text-text-muted">The owner has turned sharing off or paused it. Nothing can be opened until it is on again.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button type="button" class="dude-chip dude-chip-off" (click)="session.check()">Try again</button>
+            @if (session.guest()) {
+              <button type="button" class="dude-chip dude-chip-off" [disabled]="session.busy()" (click)="session.signOut()">Sign out</button>
+            }
+          </div>
+        </section>
+      }
+      @case ('error') {
+        <section class="rounded-sm border border-border bg-panel p-4">
+          <h1 class="text-lg font-semibold">This page could not be loaded</h1>
+          <button type="button" class="mt-4 dude-chip dude-chip-off" (click)="session.check()">Try again</button>
+        </section>
+      }
     }
-    @case ('signed-out') {
-      <section class="rounded-sm border border-border bg-panel p-4">
-        <h1 class="text-lg font-semibold">Sign in</h1>
-        <p class="mt-2 text-sm text-text-muted">For people who have accepted an invitation. New here? Open the invitation link you were sent.</p>
-        <button type="button" class="mt-4 rounded-sm bg-accent px-3 py-2 text-sm text-on-accent" [disabled]="session.busy()" (click)="session.signIn()">
-          {{ session.busy() ? 'Opening Google…' : 'Sign in with Google' }}
-        </button>
-      </section>
-    }
-    @case ('signed-in') {
-      <router-outlet />
-    }
-    @case ('sharing-off') {
-      <section class="rounded-sm border border-border bg-panel p-4">
-        <h1 class="text-lg font-semibold">Sharing is off</h1>
-        <p class="mt-2 text-sm text-text-muted">The owner has turned sharing off or paused it. Nothing can be opened until it is on again.</p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <button type="button" class="dude-chip dude-chip-off" (click)="session.check()">Try again</button>
-          @if (session.guest()) {
-            <button type="button" class="dude-chip dude-chip-off" [disabled]="session.busy()" (click)="session.signOut()">Sign out</button>
-          }
-        </div>
-      </section>
-    }
-    @case ('error') {
-      <section class="rounded-sm border border-border bg-panel p-4">
-        <h1 class="text-lg font-semibold">This page could not be loaded</h1>
-        <button type="button" class="mt-4 dude-chip dude-chip-off" (click)="session.check()">Try again</button>
-      </section>
-    }
-  }
-</main>
+  </main>
+} @else {
+  <header class="border-b border-border bg-panel px-4 py-2 text-sm font-semibold">Shared link</header>
+  <main class="mx-auto w-full max-w-3xl flex-1 p-4">
+    <router-outlet />
+  </main>
+}

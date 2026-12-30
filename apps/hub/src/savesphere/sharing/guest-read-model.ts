@@ -1,6 +1,6 @@
 import { SAVESPHERE_GUEST_PAGE_LIMITS } from '@dude-devtools/contracts/hub';
 import type {
-  SaveSphereGuestItem, SaveSphereGuestItemDetail, SaveSphereGuestItemsResponse, SaveSphereGuestShare, SaveSphereGuestShareResponse,
+  SaveSphereGuestBookmark, SaveSphereGuestItem, SaveSphereGuestItemDetail, SaveSphereGuestItemsResponse, SaveSphereGuestShare, SaveSphereGuestShareResponse,
 } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { clampLimit, decodeCursor, encodeCursor } from '../context.js';
@@ -51,6 +51,13 @@ export function describeGuestItem(db: Db, access: GuestAccess, itemId: string): 
   return { item: { id: row.id, type: row.type, title: row.title, createdAt: row.created_at, updatedAt: row.updated_at, capabilities: [...allowed.capabilities] }, allowed };
 }
 
+/** A bookmark's address and page details, told to a guest and to a public link's visitor; nothing for another type. */
+export function guestBookmark(db: Db, item: { id: string; type: string }): { bookmark?: SaveSphereGuestBookmark } {
+  if (item.type !== 'bookmark') return {};
+  const row = db.prepare('SELECT url, site_name, description FROM bookmarks WHERE item_id = ?').get(item.id) as { url: string; site_name: string | null; description: string | null } | undefined;
+  return row === undefined ? {} : { bookmark: { url: row.url, siteName: row.site_name, description: row.description } };
+}
+
 export function createGuestReadModel(options: { db: Db; now?: () => number; engine?: () => ReachEngine | undefined }): GuestReadModel {
   const { db } = options;
   const resolver = createGrantResolver(options);
@@ -72,11 +79,9 @@ export function createGuestReadModel(options: { db: Db; now?: () => number; engi
       const found = describeGuestItem(db, access, itemId);
       if (found === null) return null;
       const tags = db.prepare('SELECT t.name AS name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ? ORDER BY t.name COLLATE NOCASE').all(itemId) as unknown as Array<{ name: string }>;
-      const bookmark = found.item.type !== 'bookmark' ? undefined
-        : db.prepare('SELECT url, site_name, description FROM bookmarks WHERE item_id = ?').get(itemId) as { url: string; site_name: string | null; description: string | null } | undefined;
       return {
         ...found.item, tags: tags.map((t) => t.name), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations(access, itemId),
-        ...(bookmark === undefined ? {} : { bookmark: { url: bookmark.url, siteName: bookmark.site_name, description: bookmark.description } }),
+        ...guestBookmark(db, found.item),
       };
     },
   };

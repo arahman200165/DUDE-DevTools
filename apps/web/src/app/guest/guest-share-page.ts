@@ -1,21 +1,21 @@
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereGuestItem, SaveSphereGuestShareResponse } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
-import { GuestApi, guestUrls } from './guest-api';
+import { guestUrls } from './guest-api';
+import { GUEST_CONTENT } from './guest-content';
+import { GuestItemPage } from './guest-item-page';
 import { ITEM_TYPE_LABELS, SHARE_KIND_LABELS, dayLabel } from './guest-labels';
 import { GuestSearch } from './guest-search';
-import { GuestSession } from './guest-session.service';
 
 /** One share and the items it reaches (32-SS6, Milestone 1063): a notebook, item, saved search, view or task list, which differ only in their names (the query behind one is never told). */
 @Component({
   selector: 'guest-share-page',
-  imports: [RouterLink, GuestSearch],
+  imports: [RouterLink, GuestItemPage, GuestSearch],
   templateUrl: './guest-share-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuestSharePage {
-  private readonly api = inject(GuestApi);
-  private readonly session = inject(GuestSession);
+  protected readonly content = inject(GUEST_CONTENT);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   /** Raised by each load, so an answer that arrives late is dropped. */
   private generation = 0;
@@ -32,6 +32,11 @@ export class GuestSharePage {
   protected readonly typeLabels = ITEM_TYPE_LABELS;
   protected readonly dayLabel = dayLabel;
   protected readonly urls = guestUrls;
+  /** A public link to one item shows the item itself, not a list of one. */
+  protected readonly only = computed(() => {
+    const items = this.items();
+    return this.content.isPublic && this.detail()?.share.kind === 'item' && items?.length === 1 && this.nextCursor() === null ? items[0].id : null;
+  });
 
   constructor() {
     effect(() => {
@@ -53,13 +58,13 @@ export class GuestSharePage {
     this.nextCursor.set(null);
     this.loadingMore.set(false);
     try {
-      const [detail, page] = await Promise.all([this.api.share(shareId), this.api.shareItems(shareId, { notebookId: this.notebookId() || undefined })]);
+      const [detail, page] = await Promise.all([this.content.share(shareId), this.content.shareItems(shareId, { notebookId: this.notebookId() || undefined })]);
       if (generation !== this.generation) return;
       this.detail.set(detail);
       this.items.set(page.items);
       this.nextCursor.set(page.nextCursor);
     } catch (error) {
-      if (generation === this.generation) this.error.set(this.session.failed(error));
+      if (generation === this.generation) this.error.set(this.content.failed(error));
     }
   }
 
@@ -69,12 +74,12 @@ export class GuestSharePage {
     const generation = this.generation;
     this.loadingMore.set(true);
     try {
-      const page = await this.api.shareItems(this.shareId(), { notebookId: this.notebookId() || undefined, cursor });
+      const page = await this.content.shareItems(this.shareId(), { notebookId: this.notebookId() || undefined, cursor });
       if (generation !== this.generation) return;
       this.items.update((items) => [...(items ?? []), ...page.items]);
       this.nextCursor.set(page.nextCursor);
     } catch (error) {
-      if (generation === this.generation) this.error.set(this.session.failed(error));
+      if (generation === this.generation) this.error.set(this.content.failed(error));
     } finally {
       if (generation === this.generation) this.loadingMore.set(false);
     }

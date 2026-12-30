@@ -1,54 +1,66 @@
-<nav aria-label="Back" class="text-xs">
-  <a routerLink="/shared" class="text-accent">← Shared with me</a>
-</nav>
-
-<h1 #heading tabindex="-1" class="mt-2 text-lg font-semibold">{{ detail()?.share?.title || 'Shared items' }}</h1>
-@if (detail(); as shared) {
-  <p class="text-xs text-text-muted">{{ kindLabels[shared.share.kind] }}@if (shared.share.expiresAt; as expires) { · shared until {{ dayLabel(expires) }} }</p>
-  @if (shared.share.capabilities.includes('download')) {
-    <a class="mt-3 inline-block dude-chip dude-chip-off" [href]="urls.shareExport(shared.share.shareId)" download>Export all</a>
+@if (only(); as itemId) {
+  @defer (on immediate) {
+    <guest-item-page [itemId]="itemId" embedded />
+  } @placeholder {
+    <p class="text-sm text-text-muted">Loading…</p>
+  } @error {
+    <p role="alert" class="text-sm text-error">The page could not be loaded. Reload it to try again.</p>
   }
-  @if (shared.share.capabilities.includes('search')) {
-    <guest-search class="mt-3 block" [shareId]="shared.share.shareId" />
+} @else {
+  @if (!content.isPublic) {
+    <nav aria-label="Back" class="text-xs">
+      <a routerLink="/shared" class="text-accent">← Shared with me</a>
+    </nav>
   }
-  @if (shared.notebooks.length > 1) {
-    <label class="mt-3 flex items-center gap-2 text-xs">
-      Notebook
-      <select class="dude-input" (change)="chooseNotebook($event)">
-        <option value="" [selected]="notebookId() === ''">All notebooks</option>
-        @for (notebook of shared.notebooks; track notebook.id) {
-          <option [value]="notebook.id" [selected]="notebookId() === notebook.id">{{ notebook.name }}</option>
-        }
-      </select>
-    </label>
-  }
-}
 
-@if (error(); as message) {
-  <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
-    <p class="text-error">{{ message }}</p>
-    <button type="button" class="mt-2 dude-chip dude-chip-off" (click)="load()">Try again</button>
-  </div>
-}
-
-@if (items(); as list) {
-  @if (list.length === 0) {
-    <p class="mt-3 text-sm text-text-muted">There is nothing here yet.</p>
-  } @else {
-    <ul class="mt-3 divide-y divide-border rounded-sm border border-border bg-panel" aria-label="Shared items">
-      @for (item of list; track item.id) {
-        <li>
-          <a [routerLink]="['/shared/items', item.id]" [queryParams]="{ share: shareId() }" class="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 hover:bg-panel-elevated">
-            <span class="text-sm">{{ item.title || 'Untitled' }}</span>
-            <span class="text-xs text-text-muted">{{ typeLabels[item.type] }} · {{ dayLabel(item.updatedAt) }}</span>
-          </a>
-        </li>
-      }
-    </ul>
-    @if (nextCursor()) {
-      <button type="button" class="mt-3 dude-chip dude-chip-off" [disabled]="loadingMore()" (click)="loadMore()">{{ loadingMore() ? 'Loading…' : 'Show more' }}</button>
+  <h1 #heading tabindex="-1" class="mt-2 text-lg font-semibold">{{ detail()?.share?.title || 'Shared items' }}</h1>
+  @if (detail(); as shared) {
+    <p class="text-xs text-text-muted">{{ kindLabels[shared.share.kind] }}@if (shared.share.expiresAt; as expires) { · shared until {{ dayLabel(expires) }} }</p>
+    @if (shared.share.capabilities.includes('download')) {
+      <a class="mt-3 inline-block dude-chip dude-chip-off" [href]="urls.shareExport(shared.share.shareId)" download>Export all</a>
+    }
+    @if (shared.share.capabilities.includes('search')) {
+      <guest-search class="mt-3 block" [shareId]="shared.share.shareId" />
+    }
+    @if (shared.notebooks.length > 1) {
+      <label class="mt-3 flex items-center gap-2 text-xs">
+        Notebook
+        <select class="dude-input" (change)="chooseNotebook($event)">
+          <option value="" [selected]="notebookId() === ''">All notebooks</option>
+          @for (notebook of shared.notebooks; track notebook.id) {
+            <option [value]="notebook.id" [selected]="notebookId() === notebook.id">{{ notebook.name }}</option>
+          }
+        </select>
+      </label>
     }
   }
-} @else if (!error()) {
-  <p class="mt-3 text-sm text-text-muted">Loading…</p>
+
+  @if (error(); as message) {
+    <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
+      <p class="text-error">{{ message }}</p>
+      <button type="button" class="mt-2 dude-chip dude-chip-off" (click)="load()">Try again</button>
+    </div>
+  }
+
+  @if (items(); as list) {
+    @if (list.length === 0) {
+      <p class="mt-3 text-sm text-text-muted">There is nothing here yet.</p>
+    } @else {
+      <ul class="mt-3 divide-y divide-border rounded-sm border border-border bg-panel" aria-label="Shared items">
+        @for (item of list; track item.id) {
+          <li>
+            <a [routerLink]="content.itemLink(item.id)" [queryParams]="content.isPublic ? {} : { share: shareId() }" class="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 hover:bg-panel-elevated">
+              <span class="text-sm">{{ item.title || 'Untitled' }}</span>
+              <span class="text-xs text-text-muted">{{ typeLabels[item.type] }} · {{ dayLabel(item.updatedAt) }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+      @if (nextCursor()) {
+        <button type="button" class="mt-3 dude-chip dude-chip-off" [disabled]="loadingMore()" (click)="loadMore()">{{ loadingMore() ? 'Loading…' : 'Show more' }}</button>
+      }
+    }
+  } @else if (!error()) {
+    <p class="mt-3 text-sm text-text-muted">Loading…</p>
+  }
 }

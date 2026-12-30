@@ -1,0 +1,64 @@
+<!-- Always present, so that a new sentence is announced. -->
+<p role="status" class="text-sm text-text-muted" [class.mb-3]="link.notice()">{{ link.notice() }}</p>
+
+@switch (link.state()) {
+  @case ('loading') {
+    <p class="text-sm text-text-muted">Loading…</p>
+  }
+  @case ('password') {
+    <form class="rounded-sm border border-border bg-panel p-4" (submit)="submit($event)">
+      <h1 class="text-lg font-semibold">This link needs a password</h1>
+      <label class="mt-3 flex flex-col gap-1 text-sm">
+        Password
+        <input type="password" class="dude-input" autocomplete="off" maxlength="1024" required [value]="password()" (input)="typed($event)" />
+      </label>
+      <button type="submit" class="mt-4 rounded-sm bg-accent px-3 py-2 text-sm text-on-accent" [disabled]="link.busy()">{{ link.busy() ? 'Checking…' : 'Open' }}</button>
+    </form>
+  }
+  @case ('open') {
+    <router-outlet />
+  }
+  @case ('no-link') {
+    <section class="rounded-sm border border-border bg-panel p-4">
+      <h1 class="text-lg font-semibold">Open the link you were sent</h1>
+      <p class="mt-2 text-sm text-text-muted">This page does not keep a link, so it cannot be opened again from here.</p>
+    </section>
+  }
+  @case ('unavailable') {
+    <section class="rounded-sm border border-border bg-panel p-4">
+      <h1 class="text-lg font-semibold">This link is not available</h1>
+      <p class="mt-2 text-sm text-text-muted">It may have expired, been revoked or reached its view limit, or what it shared is gone.</p>
+    </section>
+  }
+  @case ('ended') {
+    <section class="rounded-sm border border-border bg-panel p-4">
+      <h1 class="text-lg font-semibold">This visit has ended</h1>
+      <p class="mt-2 text-sm text-text-muted">A visit lasts an hour, and ends sooner if the link is changed or revoked.</p>
+      @if (link.canOpen(shareId())) {
+        <button type="button" class="mt-4 dude-chip dude-chip-off" (click)="open()">Open again</button>
+      } @else {
+        <p class="mt-2 text-sm text-text-muted">Open the link you were sent again.</p>
+      }
+    </section>
+  }
+  @case ('off') {
+    <section class="rounded-sm border border-border bg-panel p-4">
+      <h1 class="text-lg font-semibold">Sharing is off</h1>
+      <p class="mt-2 text-sm text-text-muted">The owner has turned sharing off or paused it. Nothing can be opened until it is on again.</p>
+      <button type="button" class="mt-4 dude-chip dude-chip-off" (click)="retry()">Try again</button>
+    </section>
+  }
+  @case ('limited') {
+    <section class="rounded-sm border border-border bg-panel p-4">
+      <h1 class="text-lg font-semibold">Too many attempts</h1>
+      <p class="mt-2 text-sm text-text-muted">This page was asked too often, or too many passwords were tried. Wait a few minutes, then try again.</p>
+      <button type="button" class="mt-4 dude-chip dude-chip-off" (click)="retry()">Try again</button>
+    </section>
+  }
+  @case ('error') {
+    <section class="rounded-sm border border-border bg-panel p-4">
+      <h1 class="text-lg font-semibold">This page could not be loaded</h1>
+      <button type="button" class="mt-4 dude-chip dude-chip-off" (click)="retry()">Try again</button>
+    </section>
+  }
+}

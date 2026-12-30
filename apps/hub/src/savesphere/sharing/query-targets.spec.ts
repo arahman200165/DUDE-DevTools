@@ -4,6 +4,7 @@ import { transaction } from '@dude-devtools/sqlite-store';
 import { OWNER, openNotesFixture } from '../notes-fixture.js';
 import { createGrantResolver } from './grant-resolver.js';
 import { createGuestReadModel } from './guest-read-model.js';
+import { createPublicReadModel } from './public-read-model.js';
 import { createShareCandidates } from './share-candidates.js';
 import { createShareService } from './share-service.js';
 import type { CreateShareInput } from './share-service.js';
@@ -246,5 +247,11 @@ describe('bookmark details', () => {
     const read = createGuestReadModel({ db: f.db, now: f.now });
     expect(read.item('g1', id)!.bookmark).toEqual({ url: 'https://example.com/a', siteName: 'Example', description: 'About' });
     expect(read.item('g1', f.item('unshared'))).toBeNull();
+
+    // A public link's visitor is told the same three (32-SS6, Milestone 1065).
+    f.db.prepare(
+      "INSERT INTO public_links(id, target_kind, item_id, token_hash, created_at, updated_at) VALUES('pl1', 'item', ?, ?, '2026-12-30T00:00:00.000Z', '2026-12-30T00:00:00.000Z')",
+    ).run(id, 'a'.repeat(64));
+    expect(createPublicReadModel({ db: f.db, now: f.now }).item('pl1', id)!.bookmark).toEqual({ url: 'https://example.com/a', siteName: 'Example', description: 'About' });
   });
 });

@@ -391,7 +391,7 @@ describe('guest app (32-SS6, PD-278)', () => {
   it('answers /shared and /s/ with the guest index: guest CSP, no-store, noindex', async () => {
     const hub = await startTestHub({ webRoot: withGuestApp() });
     hubs.push(hub);
-    for (const path of ['/shared', '/shared/', '/shared?signIn=failed', '/shared/shares/abc', '/s', '/s/', '/guest/index.html']) {
+    for (const path of ['/shared', '/shared/', '/shared?signIn=failed', '/shared/shares/abc', '/s', '/s/', '/s/abc/items/def', '/guest/index.html']) {
       const res = await request(hub.port, hub.tls.certPem, path);
       expect(res.status, path).toBe(200);
       expect(res.body, path).toBe(GUEST_HTML);

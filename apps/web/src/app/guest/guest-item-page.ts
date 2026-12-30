@@ -1,11 +1,10 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, booleanAttribute, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HubApiError } from '@dude-devtools/api-client/errors';
 import type { SaveSphereGuestItemDetail } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
-import type { SaveSphereGuestAttachment } from '@dude-devtools/contracts/hub/savesphere-guest-content.schema';
-import { GuestApi, guestUrls } from './guest-api';
+import { guestUrls } from './guest-api';
+import { GUEST_CONTENT, type GuestFile } from './guest-content';
 import { ITEM_TYPE_LABELS, dayLabel, fromBase64, valueLabel } from './guest-labels';
-import { GuestSession } from './guest-session.service';
 import { GuestFiles } from './readers/guest-files';
 import { GuestHistory } from './readers/guest-history';
 import { GuestNoteView } from './readers/guest-note-view';
@@ -25,8 +24,7 @@ const TITLE_LOOKUPS = 20;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuestItemPage {
-  private readonly api = inject(GuestApi);
-  private readonly session = inject(GuestSession);
+  protected readonly content = inject(GUEST_CONTENT);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private generation = 0;
 
@@ -35,11 +33,13 @@ export class GuestItemPage {
   readonly share = input<string | undefined>(undefined);
   /** A block to show (a search result or a link to a block). */
   readonly block = input<string | undefined>(undefined);
+  /** Drawn inside another page (a public link to one item), which has the way back itself. */
+  readonly embedded = input(false, { transform: booleanAttribute });
 
   protected readonly item = signal<SaveSphereGuestItemDetail | null>(null);
   protected readonly body = signal<Uint8Array | null>(null);
   protected readonly bodyError = signal<string | null>(null);
-  protected readonly files = signal<readonly SaveSphereGuestAttachment[]>([]);
+  protected readonly files = signal<readonly GuestFile[]>([]);
   protected readonly filesError = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly historyOpen = signal(false);
@@ -75,7 +75,7 @@ export class GuestItemPage {
       let answer = asked.get(targetItemId);
       if (answer === undefined) {
         if (asked.size >= TITLE_LOOKUPS) return null;
-        answer = this.api.item(targetItemId).then((found) => found.item.title, () => null);
+        answer = this.content.item(targetItemId).then((found) => found.title, () => null);
         asked.set(targetItemId, answer);
       }
       return answer;
@@ -103,20 +103,20 @@ export class GuestItemPage {
     this.historyOpen.set(false);
     let item: SaveSphereGuestItemDetail;
     try {
-      item = (await this.api.item(itemId)).item;
+      item = await this.content.item(itemId);
     } catch (error) {
-      if (generation === this.generation) this.error.set(this.session.failed(error));
+      if (generation === this.generation) this.error.set(this.content.failed(error));
       return;
     }
     if (generation !== this.generation) return;
     // The files come first: the note's images are found among them.
     try {
-      const { attachments } = await this.api.attachments(itemId);
+      const attachments = await this.content.attachments(itemId);
       if (generation !== this.generation) return;
       this.files.set(attachments);
     } catch (error) {
       if (generation !== this.generation) return;
-      this.filesError.set(this.session.failed(error));
+      this.filesError.set(this.content.failed(error));
     }
     this.item.set(item);
     if (BODY_TYPES.includes(item.type)) await this.loadBody();
@@ -126,13 +126,13 @@ export class GuestItemPage {
     const generation = this.generation;
     this.bodyError.set(null);
     try {
-      const document = await this.api.document(this.itemId());
+      const document = await this.content.document(this.itemId());
       if (generation === this.generation) this.body.set(fromBase64(document.stateBase64));
     } catch (error) {
       if (generation !== this.generation) return;
       // An item that never had a body answers as missing.
       if (error instanceof HubApiError && error.status === 404) return;
-      this.bodyError.set(error instanceof HubApiError && error.status === 409 ? error.message : this.session.failed(error));
+      this.bodyError.set(error instanceof HubApiError && error.status === 409 ? error.message : this.content.failed(error));
     }
   }
 }

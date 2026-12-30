@@ -11,9 +11,9 @@ import {
 import type { PreviewBackground } from '@dude-devtools/tool-engine/shared/components/preview-background/preview-background-style';
 import { PDF_RUNTIME_LOADER, type PdfRuntime } from '../../core/savesphere/pdf/savesphere-pdf-runtime';
 import { PreviewBackgroundChips, PreviewBackgroundTarget } from '../../shared/components/preview-background/preview-background';
-import { GUEST_BYTES, GuestApi, guestUrls } from '../guest-api';
+import { GUEST_BYTES } from '../guest-api';
+import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
-import { GuestSession } from '../guest-session.service';
 
 type PanelTab = 'pages' | 'outline' | 'notes';
 
@@ -64,8 +64,7 @@ const viewInk: InkSurfaceFactory = ({ container, store }) => {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuestPdfPage {
-  private readonly api = inject(GuestApi);
-  private readonly session = inject(GuestSession);
+  protected readonly content = inject(GUEST_CONTENT);
   private readonly bytes = inject(GUEST_BYTES);
   private readonly loader = inject(PDF_RUNTIME_LOADER);
   private readonly document = inject(DOCUMENT);
@@ -76,7 +75,6 @@ export class GuestPdfPage {
   readonly itemId = input.required<string>();
   readonly attachmentId = input.required<string>();
 
-  protected readonly urls = guestUrls;
   protected readonly tabs: readonly { id: PanelTab; label: string }[] = [{ id: 'pages', label: 'Pages' }, { id: 'outline', label: 'Contents' }, { id: 'notes', label: 'Notes' }];
   protected readonly fileName = signal<string | null>(null);
   protected readonly canDownload = signal(false);
@@ -144,7 +142,7 @@ export class GuestPdfPage {
     this.fileName.set(null);
     this.canDownload.set(false);
     try {
-      const [{ item }, { attachments }] = await Promise.all([this.api.item(itemId), this.api.attachments(itemId)]);
+      const [item, attachments] = await Promise.all([this.content.item(itemId), this.content.attachments(itemId)]);
       if (generation !== this.generation) return;
       const file = attachments.find((entry) => entry.id === attachmentId && entry.mediaType.toLowerCase() === 'application/pdf');
       if (!file) {
@@ -153,7 +151,7 @@ export class GuestPdfPage {
       }
       this.fileName.set(file.name);
       this.canDownload.set(item.capabilities.includes('download'));
-      const [runtime, blob, notes] = await Promise.all([this.loader(), this.bytes(guestUrls.view(itemId, attachmentId)), this.loadNotes(itemId, file.annotationDocId)]);
+      const [runtime, blob, notes] = await Promise.all([this.loader(), this.bytes(this.content.viewUrl(itemId, attachmentId)), this.loadNotes(itemId, file.annotationDocId)]);
       const data = new Uint8Array(await blob.arrayBuffer());
       if (generation !== this.generation) {
         notes?.destroy();
@@ -162,7 +160,7 @@ export class GuestPdfPage {
       await this.open(runtime, data, file.name, notes);
     } catch (error) {
       if (generation !== this.generation) return;
-      this.error.set(error instanceof HubApiError ? this.session.failed(error) : 'The PDF could not be opened. Check your connection, then try again.');
+      this.error.set(error instanceof HubApiError ? this.content.failed(error) : 'The PDF could not be opened. Check your connection, then try again.');
     }
   }
 
@@ -170,13 +168,13 @@ export class GuestPdfPage {
   private async loadNotes(itemId: string, docId: string | null): Promise<Y.Doc | null> {
     if (docId === null) return null;
     try {
-      const { stateBase64 } = await this.api.document(itemId, docId);
+      const { stateBase64 } = await this.content.document(itemId, docId);
       const doc = new Y.Doc();
       Y.applyUpdate(doc, fromBase64(stateBase64));
       return doc;
     } catch (error) {
       if (!(error instanceof HubApiError && error.status === 404)) {
-        this.session.failed(error);
+        this.content.failed(error);
         this.notesError.set(true);
       }
       return null;

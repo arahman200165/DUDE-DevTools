@@ -641,3 +641,15 @@ As built in two halves: note, bookmark, file, list, saved-search, view and task-
 - **Measured.** 366.1 kB initial with CSS (450 / 550); the note route adds 680.6 kB (950 kB / 1.1 MB), the PDF route 731.1 kB including pdf.js and the canvas route 195.2 kB (1.2 / 1.4 MB each), and the PDF worker is 1.26 MB (1.7 MB), all in `check:guest-bundle`, which also fails a PDF or canvas route that drags in Tiptap or the other reader's package. KaTeX stays a further lazy chunk. The token reader of the owner canvas moved to `core/savesphere/canvas/canvas-colors.ts`, and the guest target gained `webWorkerTsConfig`.
 - **Results.** Targeted runs only: guest web specs 24, contracts and api-client 673, then for the second half the guest and owner canvas web specs 73, Hub sharing, guest, static and security specs 196, the budget script's tests, the guest build, `check:design`, `check:boundaries`, `check:inventory`, lint on changed files.
 - **Not done here.** Canvas cards show type and title only (no note preview or thumbnail); a browser pass (real Hub, CSP, media playback, downloads), theme and screen reader passes.
+
+### Milestone 1065 — the public link page
+
+As built. `/s/#<token>` in the guest build; no owner screen yet (1078).
+
+- **Addresses.** The token leaves the address bar before Angular starts and is kept in memory only. Once open, the page is `/s/<linkId>` (items and readers under it). A reload asks `.../visit` with the cookie and counts nothing. One view is counted by `POST /public/open`, which only the page's script sends, so fetching the HTML counts nothing. A new tab on `/s/<linkId>` in the same browser shares the cookie.
+- **States.** Password (a wrong one shows the Hub's sentence), no token, not available, visit ended ("Open again" while the token is held, which counts a new view), sharing off or paused, too many attempts, error. Expired, revoked, view limit and a removed target are one state, because the Hub answers them with one 404.
+- **Readers.** The guest pages and readers ask a `GuestContent` seam; the public routes provide the link's version. No sign-in, search, history, comments or export; downloads are hidden when the link says so. A link to one item with nothing included shows the item itself.
+- **Hub.** `/s/` already had the guest index and PD-277 headers (1063), so only the guest app's redirect to `/shared` was replaced. **Choice:** a public item now tells a bookmark's `url`, `siteName` and `description`, as a guest is told them; without it a shared bookmark showed nothing. Public paths moved to the TypeBox-free `contracts/hub/public-paths`.
+- **Measured.** 368.2 kB initial with CSS (450 / 550); the public routes are a lazy chunk of 9.4 kB. Route ceilings unchanged and passing.
+- **Results.** Targeted runs only: guest web specs 37, Hub guest, static, security and sharing specs 183, contracts 550, the guest build and budget, `check:design`, `check:boundaries`, `check:inventory`, lint on changed files.
+- **Not done here.** No browser pass against a real Hub (cookie, CSP, media, reload), and no theme or screen reader pass.

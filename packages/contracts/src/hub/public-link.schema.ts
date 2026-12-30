@@ -1,7 +1,7 @@
 import Type, { type Static } from 'typebox';
 import { SAVESPHERE_ID_PATTERN } from './savesphere-notes.schema.js';
 import {
-  SAVESPHERE_GUEST_ITEM_TYPES, SAVESPHERE_GUEST_LINK_LIMITS, SAVESPHERE_GUEST_PAGE_LIMITS, SaveSphereGuestBacklink, SaveSphereGuestLink, SaveSphereGuestNotebook,
+  SAVESPHERE_GUEST_ITEM_TYPES, SAVESPHERE_GUEST_LINK_LIMITS, SAVESPHERE_GUEST_PAGE_LIMITS, SaveSphereGuestBacklink, SaveSphereGuestBookmark, SaveSphereGuestLink, SaveSphereGuestNotebook,
 } from './savesphere-guest-view.schema.js';
 import { SAVESPHERE_SHARE_TARGET_KINDS } from './savesphere-sharing.schema.js';
 
@@ -19,28 +19,10 @@ import { SAVESPHERE_SHARE_TARGET_KINDS } from './savesphere-sharing.schema.js';
  *
  * A link that is unknown, expired, revoked, out of views or whose target is gone answers one 404. While sharing is off or paused every route answers 403. Too many password attempts answer 423.
  */
-export const HUB_PUBLIC_PATH_PREFIX = '/api/v1/public/';
-export const HUB_PUBLIC_PATHS = {
-  open: '/api/v1/public/open',
-  visit: '/api/v1/public/links/:linkId/visit',
-  share: '/api/v1/public/links/:linkId/share',
-  items: '/api/v1/public/links/:linkId/items',
-  item: '/api/v1/public/links/:linkId/items/:itemId',
-  document: '/api/v1/public/links/:linkId/items/:itemId/document',
-  attachments: '/api/v1/public/links/:linkId/items/:itemId/attachments',
-  attachment: '/api/v1/public/links/:linkId/items/:itemId/attachments/:attachmentId',
-} as const;
-export const publicLinkVisitPath = (linkId: string): string => HUB_PUBLIC_PATHS.visit.replace(':linkId', encodeURIComponent(linkId));
-const under = (linkId: string): string => `/api/v1/public/links/${encodeURIComponent(linkId)}`;
-export const publicLinkSharePath = (linkId: string): string => `${under(linkId)}/share`;
-export const publicLinkItemsPath = (linkId: string): string => `${under(linkId)}/items`;
-export const publicLinkItemPath = (linkId: string, itemId: string): string => `${publicLinkItemsPath(linkId)}/${encodeURIComponent(itemId)}`;
-export const publicLinkDocumentPath = (linkId: string, itemId: string): string => `${publicLinkItemPath(linkId, itemId)}/document`;
-export const publicLinkAttachmentsPath = (linkId: string, itemId: string): string => `${publicLinkItemPath(linkId, itemId)}/attachments`;
-export const publicLinkAttachmentPath = (linkId: string, itemId: string, attachmentId: string): string => `${publicLinkAttachmentsPath(linkId, itemId)}/${encodeURIComponent(attachmentId)}`;
-
-/** The public page (it arrives with Milestone 1065): a link is `<origin>/s/#<token>`. */
-export const HUB_PUBLIC_LINK_PAGE = '/s/';
+export {
+  HUB_PUBLIC_LINK_PAGE, HUB_PUBLIC_PATHS, HUB_PUBLIC_PATH_PREFIX, publicLinkAttachmentPath, publicLinkAttachmentsPath, publicLinkDocumentPath, publicLinkItemPath, publicLinkItemsPath,
+  publicLinkSharePath, publicLinkVisitPath,
+} from './public-paths.js';
 
 const closed = { additionalProperties: false } as const;
 const Id = Type.String({ pattern: SAVESPHERE_ID_PATTERN, maxLength: 64 });
@@ -98,6 +80,8 @@ export const PublicLinkItemResponse = Type.Object({
   item: Type.Object({
     ...itemFields,
     notebooks: Type.Array(Type.Object({ id: Id, name: Type.String({ maxLength: 120 }) }, closed)),
+    /** Present for a bookmark only: its address and page details, as a guest is told them. */
+    bookmark: Type.Optional(SaveSphereGuestBookmark),
     /** An item the link does not reach is `{ private: true }`. */
     links: Type.Array(SaveSphereGuestLink, { maxItems: SAVESPHERE_GUEST_LINK_LIMITS.links }),
     backlinks: Type.Array(SaveSphereGuestBacklink, { maxItems: SAVESPHERE_GUEST_LINK_LIMITS.backlinks }),

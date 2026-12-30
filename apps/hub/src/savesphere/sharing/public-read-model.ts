@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { recognitionMapName } from '@dude-devtools/savesphere-doc';
 import { createGrantResolver } from './grant-resolver.js';
 import { createGuestItemRelations } from './guest-item-relations.js';
-import { describeGuestItem, guestItemPage } from './guest-read-model.js';
+import { describeGuestItem, guestBookmark, guestItemPage } from './guest-read-model.js';
 import type { ReachEngine } from './target-reach.js';
 
 /**
@@ -41,7 +41,7 @@ export function createPublicReadModel(options: { db: Db; now?: () => number; eng
       const access = resolver.linkAccess(linkId);
       const found = describeGuestItem(db, access, itemId);
       if (found === null) return null;
-      return { ...publicItem(found.item), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations.links(access, itemId) };
+      return { ...publicItem(found.item), ...guestBookmark(db, found.item), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations.links(access, itemId) };
     },
   };
 }
