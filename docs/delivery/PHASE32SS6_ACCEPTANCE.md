@@ -161,7 +161,7 @@ Recorded in the as-built notes; none is a gate failure by itself.
 **What sharing discloses**
 - A guest who views or downloads a file gets the original, metadata and location included. Public links strip only JPEG, PNG and WebP; PDF, audio and video are served as stored.
 - Version history includes text deleted before sharing. Target IDs are disclosed, and they reveal when an item was created.
-- With a tunnel, Cloudflare can read the traffic. The Android share screen does not say so.
+- With a tunnel, Cloudflare can read the traffic. The share screens say so.
 - A comment quote keeps text later deleted; only the owner and history-capable guests still see it.
 
 **Guests**

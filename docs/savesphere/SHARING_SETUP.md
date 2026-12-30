@@ -21,7 +21,7 @@ The desktop wizard does steps 4, 6a and 9 for you: in DUDE-DevTools Desktop on t
 
 Choose one. The tunnel and direct public mode do not run at the same time.
 
-6. **a. Managed Cloudflare Tunnel** (no inbound port). **Cloudflare can read the traffic between visitors and your Hub.** The share dialog on the web and desktop says so. In Cloudflare create a tunnel with a public hostname for your domain, then use the wizard's **Cloudflare Tunnel** step (hostname, **Preview**, connector token, typed phrase, **Turn on the tunnel**) or follow [Through a Cloudflare Tunnel](../WINDOWS_SETUP.md#through-a-cloudflare-tunnel-windows-service-only).
+6. **a. Managed Cloudflare Tunnel** (no inbound port). **Cloudflare can read the traffic between visitors and your Hub.** The share screens say so. In Cloudflare create a tunnel with a public hostname for your domain, then use the wizard's **Cloudflare Tunnel** step (hostname, **Preview**, connector token, typed phrase, **Turn on the tunnel**) or follow [Through a Cloudflare Tunnel](../WINDOWS_SETUP.md#through-a-cloudflare-tunnel-windows-service-only).
 
    **b. Direct public mode** (your own certificate and a forwarded port). Follow [Exposing the Hub to the Internet](../WINDOWS_SETUP.md#exposing-the-hub-to-the-internet) from step 1 to step 7.
 7. Restart the Hub (`dude-devtools-hub service restart`).
