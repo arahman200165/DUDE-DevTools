@@ -318,6 +318,24 @@ describe('the local API', () => {
     expect(await rig.runtime.call('savesphere.doc.setDerived', { itemId: note.id, derived: { passages: [], links: [] } })).toEqual({ ok: true });
   });
 
+  it('reads and writes comments offline, answering the thread as it now is, and lists the share marks', async () => {
+    const rig = makeRuntimeRig();
+    rig.hub.addItem(hubItem('n1', { title: 'Commented' }));
+    await confirmed(rig);
+    rig.manager.set('offline');
+    const made = await rig.runtime.call('savesphere.comments.create', { itemId: 'n1', anchor: { kind: 'item' }, body: 'First' });
+    const threadId = made.thread!.id;
+    expect(made.thread).toMatchObject({ itemId: 'n1', pending: true, comments: [{ body: 'First', mine: true }] });
+    await rig.runtime.call('savesphere.comments.reply', { itemId: 'n1', threadId, body: 'Second' });
+    expect((await rig.runtime.call('savesphere.comments.setResolved', { itemId: 'n1', threadId, resolved: true })).thread?.resolved).not.toBeNull();
+    const [first, second] = (await rig.runtime.call('savesphere.comments.list', { itemId: 'n1' })).threads[0]!.comments;
+    expect((await rig.runtime.call('savesphere.comments.edit', { itemId: 'n1', commentId: first!.id, body: 'Edited' })).thread?.comments[0]?.body).toBe('Edited');
+    expect((await rig.runtime.call('savesphere.comments.delete', { itemId: 'n1', commentId: second!.id })).thread?.comments).toHaveLength(1);
+    expect(await rig.runtime.call('savesphere.comments.delete', { itemId: 'n1', commentId: first!.id })).toEqual({ thread: null });
+    expect(await rig.runtime.call('savesphere.marks.list', { kind: 'item', ids: ['n1'] })).toEqual({ marks: [] });
+    expect(await refusal(rig.runtime.call('savesphere.comments.reply', { itemId: 'n1', threadId: 'gone', body: 'x' }))).toBe('not-found');
+  });
+
   it('a file item cannot be created on a device, and nothing names a vault item', async () => {
     const rig = makeRuntimeRig();
     await confirmed(rig);

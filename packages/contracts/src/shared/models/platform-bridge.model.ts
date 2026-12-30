@@ -503,6 +503,14 @@ export interface DesktopSaveSphereBridge {
   undoCardReview?(params: SaveSphereParams<'savesphere.cards.undoReview'>): SaveSphereCall<'savesphere.cards.undoReview'>;
   /** The owner's resurfacing choice for an item (32-SS6, Milestone 1080): written on this device and queued for the Hub. */
   setResurface?(params: SaveSphereParams<'savesphere.resurface.set'>): SaveSphereCall<'savesphere.resurface.set'>;
+  /** Comments and share marks from this device's copy (32-SS6, Milestone 1081): writes work offline and are queued for the Hub. Optional only for renderer fakes built before it. */
+  listComments?(params: SaveSphereParams<'savesphere.comments.list'>): SaveSphereCall<'savesphere.comments.list'>;
+  createComment?(params: SaveSphereParams<'savesphere.comments.create'>): SaveSphereCall<'savesphere.comments.create'>;
+  replyToComment?(params: SaveSphereParams<'savesphere.comments.reply'>): SaveSphereCall<'savesphere.comments.reply'>;
+  resolveComment?(params: SaveSphereParams<'savesphere.comments.setResolved'>): SaveSphereCall<'savesphere.comments.setResolved'>;
+  editComment?(params: SaveSphereParams<'savesphere.comments.edit'>): SaveSphereCall<'savesphere.comments.edit'>;
+  deleteComment?(params: SaveSphereParams<'savesphere.comments.delete'>): SaveSphereCall<'savesphere.comments.delete'>;
+  listShareMarks?(params: SaveSphereParams<'savesphere.marks.list'>): SaveSphereCall<'savesphere.marks.list'>;
   /**
    * The inbox on this device (32-SS5, Milestone 1022, PD-261): the list, the counts and the per-item triage (file, tag, archive, trash, done, snooze, unsnooze, return, convert to a new task) over the replica, with the
    * existing outbox operations queued for the Hub. Optional ONLY so a renderer fake built before Milestone 1022 still compiles; the real preload always provides every one.

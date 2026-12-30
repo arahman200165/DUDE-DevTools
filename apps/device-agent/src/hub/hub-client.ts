@@ -227,12 +227,13 @@ export function createHubConnectionManager(deps: HubManagerDeps): HubConnectionM
     return enrollment;
   };
 
-  async function call<T>(fn: (api: HubClient) => Promise<T>): Promise<T> {
+  async function call<T>(fn: (api: HubClient) => Promise<T>, options: { timeoutMs?: number } = {}): Promise<T> {
     // No Hub traffic while the Hub is not the one this device enrolled with; `start()` re-checks it.
     if (state === 'authority-changed' && !running) throw new HubManagerError('authority-changed', lastError ?? AUTHORITY_MESSAGES['instance-changed']);
     const enrollment = requireEnrollment();
     let peer: string | null = null;
-    const api = createHubClient(makeTransport(targetOf(enrollment, (spki) => { peer = spki; })), { clientProtocol: HUB_PROTOCOL_VERSION, minHubProtocol: HUB_MIN_CLIENT_PROTOCOL });
+    const target = targetOf(enrollment, (spki) => { peer = spki; });
+    const api = createHubClient(makeTransport(options.timeoutMs === undefined ? target : { ...target, timeoutMs: options.timeoutMs }), { clientProtocol: HUB_PROTOCOL_VERSION, minHubProtocol: HUB_MIN_CLIENT_PROTOCOL });
     try {
       const result = await fn(api);
       maybePromote(peer);

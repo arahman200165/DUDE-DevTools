@@ -18,6 +18,7 @@ import {
   SaveSphereSharePreset, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetParams, SaveSphereSharePresetsResponse, SaveSphereSharePresetUpdateRequest, SaveSphereSharesResponse,
   SaveSphereShareUpdateRequest, SaveSphereSharingPauseRequest, SaveSphereSharingPauseResponse, SaveSphereSharingSettingsUpdate, SaveSphereSharingState, SaveSphereTreatAsMineRequest,
 } from '../hub/savesphere-sharing.schema.js';
+import { SaveSphereQueryResult, SaveSphereViewEvaluateRequest } from '../hub/savesphere-views-routes.schema.js';
 
 /**
  * The desktop owner bridge (32-SS6, Milestone 1081, PD-279; spike 1053): the closed table of Hub OWNER calls the desktop may make. The renderer names an entry and gives its parameters; Electron main checks
@@ -39,10 +40,13 @@ export interface OwnerOpDef<P extends TSchema = TSchema, R extends TSchema = TSc
   readonly result: R;
   /** How long main waits for the Agent; the default is `OWNER_CALL_TIMEOUT_MS`. */
   readonly timeoutMs?: number;
+  /** How long the Agent waits for the Hub, when its ordinary 15 s is too short. Below `timeoutMs`, so the answer reaches main. */
+  readonly hubTimeoutMs?: number;
 }
-const op = <P extends TSchema, R extends TSchema>(params: P, result: R, timeoutMs?: number): OwnerOpDef<P, R> => (timeoutMs === undefined ? { params, result } : { params, result, timeoutMs });
+const op = <P extends TSchema, R extends TSchema>(params: P, result: R, limits?: { readonly timeoutMs: number; readonly hubTimeoutMs: number }): OwnerOpDef<P, R> => ({ params, result, ...limits });
 
 const itemId = SaveSphereCommentItemParams.properties.itemId;
+const queryId = Type.String({ pattern: '^[A-Za-z0-9_:-]{1,64}$' });
 const commentText = SaveSphereCommentBodyRequest.properties.body;
 const threadParams = SaveSphereCommentThreadParams.properties;
 const commentParams = SaveSphereCommentParams.properties;
@@ -76,14 +80,17 @@ export const OWNER_BRIDGE_OPS = {
   'presets.create': op(object({ body: SaveSphereSharePresetCreateRequest }), SaveSphereSharePreset),
   'presets.update': op(object({ presetId: SaveSphereSharePresetParams.properties.presetId, body: SaveSphereSharePresetUpdateRequest }), SaveSphereSharePreset),
   'presets.delete': op(SaveSphereSharePresetParams, OkResponse),
-  // Guests, invites and their sessions. An invite may send mail inside the request.
+  // Guests, invites and their sessions. An invite may send mail inside the request (a token refresh and up to two sends of 30 s each), and its link is answered once.
   'guests.list': op(none, SaveSphereGuestsResponse),
-  'guests.invite': op(object({ body: SaveSphereGuestInviteCreateRequest }), SaveSphereGuestInviteCreateResponse, 60_000),
+  'guests.invite': op(object({ body: SaveSphereGuestInviteCreateRequest }), SaveSphereGuestInviteCreateResponse, { timeoutMs: 100_000, hubTimeoutMs: 90_000 }),
   'guests.revokeInvite': op(SaveSphereGuestInviteParams, SaveSphereGuestInviteRevokeResponse),
   'guests.revoke': op(SaveSphereGuestParams, SaveSphereGuestRevokeResponse),
   'guests.sessions': op(SaveSphereGuestParams, SaveSphereGuestSessionsResponse),
   'guests.revokeSessions': op(object(guestParams), SaveSphereGuestSessionsRevokeResponse),
   'guests.revokeSession': op(SaveSphereGuestSessionParams, SaveSphereGuestSessionsRevokeResponse),
+  // What a view or saved search matches now, for the preview in the Share dialog.
+  'views.evaluate': op(object({ viewId: queryId, body: SaveSphereViewEvaluateRequest }), SaveSphereQueryResult),
+  'savedSearches.evaluate': op(object({ savedSearchId: queryId, body: SaveSphereViewEvaluateRequest }), SaveSphereQueryResult),
   // Public links.
   'links.candidates': op(SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse),
   'links.list': op(SaveSpherePublicLinkListQuery, SaveSpherePublicLinksResponse),

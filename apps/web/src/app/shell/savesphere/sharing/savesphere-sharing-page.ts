@@ -7,7 +7,7 @@ import { SharingMarksStore } from './sharing-marks.store';
 import { SharingPageState, targetKindLabel } from './sharing-page.state';
 import { SAVESPHERE_SHARING } from './sharing.token';
 
-/** `/savesphere/sharing` (32-SS6, Milestone 1078; PD-279): who and what is shared, with every way to take it back. Hub web only, lazy. */
+/** `/savesphere/sharing` (32-SS6, Milestone 1078; PD-279): who and what is shared, with every way to take it back. Hub web and a desktop (over the owner bridge), lazy. */
 @Component({
   selector: 'app-savesphere-sharing-page',
   imports: [RouterLink, StatusGlyph, SaveSphereShareConfirm],

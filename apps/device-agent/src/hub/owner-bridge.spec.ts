@@ -37,6 +37,14 @@ describe('owner bridge on the Agent', () => {
     expect(saveSphereSharingState).toHaveBeenCalledExactlyOnceWith('owner-token');
   });
 
+  it('gives only a slow op (an invite that is emailed) a longer Hub timeout, below the one main waits', async () => {
+    const { call, withOwner } = server({ saveSphereSharingState: async () => STATE });
+    await call('hub.owner.call', { op: 'sharing.state', params: {} });
+    await call('hub.owner.call', { op: 'guests.invite', params: { body: { email: 'a@b.co', shareId: ID } } });
+    expect(withOwner.mock.calls.map((c) => (c as unknown[])[1])).toEqual([{}, { timeoutMs: 90_000 }]);
+    expect(OWNER_BRIDGE_OPS['guests.invite'].timeoutMs).toBeGreaterThan(OWNER_BRIDGE_OPS['guests.invite'].hubTimeoutMs!);
+  });
+
   it('refuses an unknown op or bad params before the owner session is touched', async () => {
     const { call, withOwner } = server({});
     for (const params of [{ op: 'devices.revoke', params: {} }, { op: 'shares.get', params: { shareId: '../x' } }, { op: 'sharing.state' }]) {

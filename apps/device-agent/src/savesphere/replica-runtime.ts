@@ -180,6 +180,10 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     try { return fn(); } finally { localDepth -= 1; }
   };
 
+  /** The thread a comment write touched, as the owner now sees it (null once its last comment is gone). */
+  const threadOf = (itemId: string, threadId: string | undefined) => need().listCommentThreads(itemId).find((t) => t.id === threadId) ?? null;
+  const threadIdOfComment = (itemId: string, commentId: string): string | undefined => need().listCommentThreads(itemId).find((t) => t.comments.some((c) => c.id === commentId))?.id;
+
   // --- Files ------------------------------------------------------------------------------------------------------------
 
   const fileExists = (): boolean => existsSync(dbFile);
@@ -661,6 +665,24 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
       const out = local(() => need().ownerEdits.setResurface(p.itemId, p.action, p.until));
       return { itemId: p.itemId, changed: out.opId !== null, resurface: out.item.resurface ?? {} };
     },
+    'savesphere.comments.list': (p) => ({ threads: need().listCommentThreads(p.itemId) }),
+    'savesphere.comments.create': (p) => {
+      const { threadId } = local(() => need().ownerEdits.createCommentThread(p));
+      return { thread: threadOf(p.itemId, threadId) };
+    },
+    'savesphere.comments.reply': (p) => { local(() => need().ownerEdits.replyToThread(p)); return { thread: threadOf(p.itemId, p.threadId) }; },
+    'savesphere.comments.setResolved': (p) => { local(() => need().ownerEdits.setThreadResolved(p)); return { thread: threadOf(p.itemId, p.threadId) }; },
+    'savesphere.comments.edit': (p) => {
+      const threadId = threadIdOfComment(p.itemId, p.commentId);
+      local(() => need().ownerEdits.editComment(p));
+      return { thread: threadOf(p.itemId, threadId) };
+    },
+    'savesphere.comments.delete': (p) => {
+      const threadId = threadIdOfComment(p.itemId, p.commentId);
+      local(() => need().ownerEdits.deleteComment(p));
+      return { thread: threadOf(p.itemId, threadId) };
+    },
+    'savesphere.marks.list': (p) => ({ marks: need().listMarks(p.kind, p.ids) }),
     'savesphere.attachments.read': readAttachment,
     'savesphere.notify.status': () => deps.notifyStatus?.() ?? { desktopToast: { supported: true, deniedCount: 0 } },
   };

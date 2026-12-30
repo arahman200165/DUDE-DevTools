@@ -20,6 +20,7 @@ import { SaveSphereReminderSettingsPanel } from './hub/savesphere-reminder-setti
 import { SaveSphereWorkDevicePanel } from './hub/savesphere-work-device-panel';
 import { SaveSphereNotificationSettings } from '../../savesphere/notify/savesphere-notification-settings';
 import { SaveSphereSharingSwitch } from '../../savesphere/sharing/savesphere-sharing-switch';
+import { SAVESPHERE_SHARING } from '../../savesphere/sharing/sharing.token';
 
 /**
  * Settings > SaveSphere (32-SS3; PD-189, PD-193; Reminders from 32-SS5 Milestone 1016 and Notifications from Milestone 1039, each a lazy `@defer` panel beside Text recognition; the Notifications panel is also on a desktop). Hub web: the capture tokens and the extension-origin allowlist (Milestone 900 part B), Mail (907 part B: counters, sender allowlist and the Cloudflare setup) and,
@@ -63,6 +64,9 @@ import { SaveSphereSharingSwitch } from '../../savesphere/sharing/savesphere-sha
         }
       } @else {
         @defer (on immediate) {
+          @if (canShare) {
+            <app-savesphere-sharing-switch />
+          }
           <app-savesphere-notification-settings />
           <app-savesphere-folder-import-panel />
           <app-savesphere-mirror-panel />
@@ -74,4 +78,6 @@ import { SaveSphereSharingSwitch } from '../../savesphere/sharing/savesphere-sha
 export class SaveSphereSettings {
   protected readonly session = inject(HubOwnerSession);
   protected readonly hubWeb = inject(PlatformService).hostKind === 'hub-web';
+  /** A desktop with the owner bridge (Milestone 1081); the switch says when the owner must sign in first. */
+  protected readonly canShare = inject(SAVESPHERE_SHARING) !== null;
 }

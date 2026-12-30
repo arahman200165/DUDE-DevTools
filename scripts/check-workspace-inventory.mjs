@@ -92,6 +92,8 @@ const trackBHostModules = new Set([
   'apps/web/src/app/shell/savesphere/sharing/share-model.ts',
   'apps/web/src/app/shell/savesphere/sharing/sharing.port.ts',
   'apps/web/src/app/shell/savesphere/sharing/filing-warning-model.ts',
+  // 32-SS6 (Milestone 1081): the query preview shared by the Hub web and desktop sharing adapters.
+  'apps/web/src/app/shell/savesphere/sharing/sharing-preview.ts',
 ]);
 const portableRemainders=[...classify().values()].filter(item=>!item.reasons.length&&!trackBHostModules.has(posix(path.relative(process.cwd(), item.file)))&&!/[\\/]testing[\\/]|\.d\.ts$|tool-definition\.model\.ts$|markdown-body\.styles\.ts$|[\\/]core[\\/]hub[\\/]|[\\/]core[\\/]savesphere[\\/]|[\\/]shell[\\/]savesphere[\\/]editor[\\/]ink-toolbar[\\/]ink-toolbar-model\.ts$|[\\/]shell[\\/]savesphere[\\/]canvas[\\/]savesphere-canvas-toolbar\.ts$|[\\/]shell[\\/]savesphere[\\/](ask[\\/]ask-view|resurface[\\/](resurface-view|resurface\.port)|notify[\\/](digest-view|notify-view|notify\.port)|summaries[\\/]summary-view|properties[\\/](computed-values|item-properties\.port|map-limit|property-values|relation-picker-model)|searches[\\/]searches\.port|types[\\/](confirm-flow|formula-diagnostics|kind-change-model|move-model|new-item-model|property-model|structure\.port|type-model)|views[\\/](board-model|card-cells|cell-format|column-state|grid-nav|paging-model|query-builder-model|view-defs|view-kinds|views\.port))\.ts$|[\\/]core[\\/]seo[\\/]|[\\/]core[\\/]sample-data[\\/]|[\\/]core[\\/]platform[\\/](host-flag(\.hub)?|host-kind|guest-tools-flag)\.ts$/.test(item.file));
 if(portableRemainders.length)throw Error('Unresolved portable application modules: '+portableRemainders.map(item=>item.file).join(', '));

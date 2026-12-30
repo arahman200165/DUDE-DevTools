@@ -20,7 +20,7 @@ export type {
   SaveSphereLocalUsage, SaveSphereLocalOutbox, SaveSphereLocalRun, SaveSphereLocalPhase, SaveSphereLocalStatus, SaveSphereLocalChange, SaveSphereLocalItemFilter, SaveSphereLocalSearchOptions,
   SaveSphereLocalItemPatch, SaveSphereLocalDerived, SaveSphereLocalAttachmentSlice, SaveSphereLocalPropertyValue, SaveSphereLocalComputedScalar, SaveSphereLocalComputedCell, SaveSphereLocalQueryRow,
   SaveSphereLocalQueryGroup, SaveSphereLocalQueryResult, SaveSphereLocalCollectionMembers, SaveSphereLocalCollectionCount, SaveSphereLocalSearchMode, SaveSphereLocalEvaluateRequest,
-  SaveSphereLocalCardState, SaveSphereLocalQueue, SaveSphereLocalQueueCard,
+  SaveSphereLocalCardState, SaveSphereLocalQueue, SaveSphereLocalQueueCard, SaveSphereLocalCommentThread, SaveSphereLocalCommentWrite,
   SaveSphereLocalInboxTab, SaveSphereLocalInboxSnoozeFilter, SaveSphereLocalInboxAction, SaveSphereLocalInboxEntry, SaveSphereLocalInboxPage, SaveSphereLocalInboxCount, SaveSphereLocalInboxResult, SaveSphereLocalInboxOutcome,
 } from "./device-store/savesphere-agent.js";
 export {

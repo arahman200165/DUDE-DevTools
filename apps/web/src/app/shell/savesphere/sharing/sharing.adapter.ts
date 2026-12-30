@@ -1,12 +1,11 @@
 import type { HubClient } from '@dude-devtools/api-client';
-import type { SaveSphereQueryResult, SaveSphereShareTarget } from '@dude-devtools/contracts/hub';
-import { isShareableItemType } from '@dude-devtools/savesphere/sharing/targets';
 import { createFetchHubTransport } from '../../../core/hub/fetch-hub-transport';
 import { hubCsrf } from '../../../core/hub/hub-csrf';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { itemTitle } from '../../../core/savesphere/savesphere-view-model';
 import { sameTarget } from './share-model';
-import type { SharePreview, SharingGateway } from './sharing.port';
+import { sharePreview } from './sharing-preview';
+import type { SharingGateway } from './sharing.port';
 import { NOT_CONFIRMED, mapSharingError } from './sharing-errors';
 
 type ApiClientModule = typeof import('@dude-devtools/api-client');
@@ -19,9 +18,6 @@ export interface HubWebSharingOptions {
   readonly fetch?: typeof fetch;
 }
 
-const PREVIEW_PAGE = 100;
-const PREVIEW_PAGES = 10;
-const PREVIEW_TITLES = 10;
 const MAX_PASSWORD_ATTEMPTS = 3;
 
 const isHubCode = (error: unknown, code: string): boolean =>
@@ -71,29 +67,6 @@ export function createHubWebSharing(options: HubWebSharingOptions): SharingGatew
       throw new SaveSphereError('rejected', NOT_CONFIRMED, 'step-up-required');
     });
 
-  async function preview(client: HubClient, target: SaveSphereShareTarget): Promise<SharePreview | null> {
-    const viewId = target.kind === 'view' || (target.kind === 'task-list' && target.source === 'view') ? target.id : null;
-    if (viewId === null && target.kind !== 'saved-search') return null;
-    let cursor: string | null = null;
-    let count = 0;
-    let truncated = false;
-    const titles: string[] = [];
-    for (let page = 0; page < PREVIEW_PAGES; page++) {
-      const body: { cursor: string | null; pageSize: number } = { cursor, pageSize: PREVIEW_PAGE };
-      const result: SaveSphereQueryResult = viewId !== null ? await client.saveSphereEvaluateView(undefined, viewId, body) : await client.saveSphereEvaluateSavedSearch(undefined, target.id, body);
-      // What a share never reaches (PD-271) is left out of the count.
-      for (const { item } of result.rows) {
-        if (item.trashedAt !== null || !isShareableItemType(item.type)) continue;
-        count++;
-        if (titles.length < PREVIEW_TITLES) titles.push(itemTitle(item));
-      }
-      truncated ||= result.truncated;
-      cursor = result.nextCursor;
-      if (cursor === null) break;
-    }
-    return { count, more: cursor !== null || truncated, titles };
-  }
-
   return {
     state: () => run((c) => c.saveSphereSharingState(undefined)),
     setEnabled: (enabled) => run((c) => c.saveSphereUpdateSharingSettings(undefined, { enabled })),
@@ -116,7 +89,7 @@ export function createHubWebSharing(options: HubWebSharingOptions): SharingGatew
     linkCandidates: (body) => run((c) => c.saveSpherePublicLinkCandidates(undefined, body)),
     createLink: (body) => stepped((c) => c.saveSphereCreatePublicLink(undefined, body)),
     revokeLink: (linkId) => run(async (c) => void (await c.saveSphereRevokePublicLink(undefined, linkId))),
-    preview: (target) => run((c) => preview(c, target)),
+    preview: (target) => run((c) => sharePreview(target, (kind, id, page) => (kind === 'view' ? c.saveSphereEvaluateView(undefined, id, page) : c.saveSphereEvaluateSavedSearch(undefined, id, page)))),
     allShares: () => run(async (c) => (await c.saveSphereListShares(undefined)).shares),
     allLinks: () => run(async (c) => (await c.saveSphereListPublicLinks(undefined)).links.filter((l) => l.revokedAt === null)),
     linkAccess: (linkId) => run((c) => c.saveSpherePublicLinkAccess(undefined, linkId)),

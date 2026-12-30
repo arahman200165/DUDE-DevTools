@@ -13,7 +13,7 @@ export interface SharePreview {
 }
 
 /**
- * The owner's sharing calls (32-SS6, Milestone 1078; PD-271 to PD-273, PD-277, PD-279), Hub web only, with the credential taken out. `invite` and `createLink` ask for the password when the Hub wants it again.
+ * The owner's sharing calls (32-SS6, Milestone 1078; PD-271 to PD-273, PD-277, PD-279), on Hub web and a desktop, with the credential taken out. `invite` and `createLink` ask for the password when the Hub wants it again.
  * Every method rejects with a `SaveSphereError`.
  */
 export interface SharingGateway {

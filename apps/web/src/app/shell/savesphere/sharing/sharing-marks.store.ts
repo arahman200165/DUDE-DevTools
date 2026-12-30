@@ -1,6 +1,6 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import type { SaveSphereShareMarksResponse, SaveSphereShareOverviewResponse } from '@dude-devtools/contracts/hub';
-import { SAVESPHERE_SHARING } from './sharing.token';
+import { SAVESPHERE_SHARE_MARKS } from './share-marks.source';
 
 export type ItemShareMark = SaveSphereShareMarksResponse['items'][number];
 
@@ -15,8 +15,8 @@ export const MARKS_FRESH_MS = 30_000;
  */
 @Injectable({ providedIn: 'root' })
 export class SharingMarksStore {
-  private readonly gateway = inject(SAVESPHERE_SHARING);
-  readonly available = this.gateway !== null;
+  private readonly source = inject(SAVESPHERE_SHARE_MARKS);
+  readonly available = this.source !== null;
 
   private readonly overviewState = signal<SaveSphereShareOverviewResponse | null>(null);
   readonly overview = this.overviewState.asReadonly();
@@ -28,12 +28,20 @@ export class SharingMarksStore {
   private readonly asked = new Map<string, number>();
   private queued = new Set<string>();
   private generation = 0;
+  private wantsOverview = false;
+
+  constructor() {
+    const stop = this.source?.subscribe?.(() => this.refresh());
+    if (stop !== undefined) inject(DestroyRef).onDestroy(stop);
+  }
 
   requestOverview(force = false): void {
-    if (this.gateway === null || (!force && Date.now() - this.overviewAt < MARKS_FRESH_MS)) return;
+    if (this.source === null) return;
+    this.wantsOverview = true;
+    if (!force && Date.now() - this.overviewAt < MARKS_FRESH_MS) return;
     this.overviewAt = Date.now();
     const at = this.generation;
-    this.gateway.overview().then(
+    this.source.overview().then(
       (overview) => {
         if (at === this.generation) this.overviewState.set(overview);
       },
@@ -42,7 +50,7 @@ export class SharingMarksStore {
   }
 
   request(itemId: string, force = false): void {
-    if (this.gateway === null || (!force && Date.now() - (this.asked.get(itemId) ?? 0) < MARKS_FRESH_MS)) return;
+    if (this.source === null || (!force && Date.now() - (this.asked.get(itemId) ?? 0) < MARKS_FRESH_MS)) return;
     this.asked.set(itemId, Date.now());
     if (this.queued.size === 0) queueMicrotask(() => void this.flush());
     this.queued.add(itemId);
@@ -51,7 +59,7 @@ export class SharingMarksStore {
   /** After a share, a link, a filing or "Treat as mine" changed: read again what is on screen. */
   refresh(): void {
     this.generation++;
-    this.requestOverview(true);
+    if (this.wantsOverview) this.requestOverview(true);
     for (const id of this.asked.keys()) this.request(id, true);
   }
 
@@ -61,7 +69,7 @@ export class SharingMarksStore {
     for (let from = 0; from < ids.length; from += BATCH) {
       const batch = ids.slice(from, from + BATCH);
       try {
-        const { items } = await this.gateway!.marks(batch);
+        const { items } = await this.source!.marks(batch);
         const next = new Map(this.itemState());
         for (const id of batch) next.delete(id);
         for (const mark of items) next.set(mark.itemId, mark);

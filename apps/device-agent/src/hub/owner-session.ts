@@ -8,8 +8,8 @@ export interface OwnerSessionHost {
   now(): Date;
   /** Runs `fn` with a valid device token (refreshing on 401). `authRetryOn403: false` is for calls where 403 means "wrong password". */
   deviceCall<T>(fn: (api: HubClient, deviceToken: string) => Promise<T>, options?: { authRetryOn403?: boolean }): Promise<T>;
-  /** Runs `fn` over the pinned channel with no device credential. */
-  call<T>(fn: (api: HubClient) => Promise<T>): Promise<T>;
+  /** Runs `fn` over the pinned channel with no device credential; `timeoutMs` replaces the transport's ordinary one. */
+  call<T>(fn: (api: HubClient) => Promise<T>, options?: { timeoutMs?: number }): Promise<T>;
 }
 
 export interface OwnerSession {
@@ -17,7 +17,7 @@ export interface OwnerSession {
   signOut(): Promise<void>;
   status(): AgentHubOwnerStatus;
   /** Runs an owner operation with the held bearer; a 401 clears the session and fails with `owner-session-expired`. */
-  withOwner<T>(fn: (api: HubClient, ownerToken: string) => Promise<T>): Promise<T>;
+  withOwner<T>(fn: (api: HubClient, ownerToken: string) => Promise<T>, options?: { timeoutMs?: number }): Promise<T>;
   /** Drops the bearer (revocation, unenroll, agent exit). Never contacts the Hub. */
   clear(): void;
 }
@@ -45,7 +45,7 @@ export function createOwnerSession(host: OwnerSessionHost): OwnerSession {
       held = null;
       if (current) await host.call((api) => api.signOut(current.token)).catch(() => undefined);
     },
-    async withOwner(fn) {
+    async withOwner(fn, options = {}) {
       const current = held;
       if (!current) throw new HubManagerError('owner-not-signed-in', 'Sign in as the Hub owner first.');
       if (Number.isFinite(current.expiresAt) && host.now().getTime() >= current.expiresAt) {
@@ -53,7 +53,7 @@ export function createOwnerSession(host: OwnerSessionHost): OwnerSession {
         throw new HubManagerError('owner-session-expired', 'The owner session expired. Sign in again.');
       }
       try {
-        return await host.call((api) => fn(api, current.token));
+        return await host.call((api) => fn(api, current.token), options);
       } catch (error) {
         if (error instanceof HubApiError && error.status === 401) {
           if (held === current) held = null;

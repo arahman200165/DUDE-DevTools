@@ -282,6 +282,14 @@ const replicaTrackBTables = {
   card_reviews: ['device', 'Replica of the append-only card review log, including pending reviews and compensating undos (PD-250).', 'sensitive'],
   property_pending: ['device', 'Prior item property values retained to reconcile or roll back pending structure operations (PD-244).', 'sensitive'],
 };
+// Comments, share marks and offline linked titles (32-SS6, Milestone 1080): Hub-canonical copies with optimistic rows, written back only through the SaveSphere outbox.
+const replicaCommentTables = {
+  comment_threads: ['device', 'Replica of comment threads on the owner\'s items, with anchor and quote, including unsent local changes (PD-276).', 'sensitive'],
+  comments: ['device', 'Replica of the comments of those threads, by the owner and guests, including unsent local changes (PD-276).', 'sensitive'],
+  marks: ['device', 'Replica of the Hub share marks: what is shared or guest-written, with the guest\'s display name (PD-279, PD-280).', 'sensitive'],
+  removed_links: ['device', 'A link removed offline, kept until the Hub answers so a refusal can restore it.', 'sensitive'],
+  link_text: ['device', 'Offline linked-title search text: the target titles of wikilinks by source block.', 'sensitive'],
+};
 const replicaTables = {
   meta: ['device', 'replica schema bookkeeping'],
   schema_migrations: ['device', 'migration bookkeeping of savesphere-replica.db'],
@@ -313,6 +321,7 @@ const replicaTables = {
   views: ['device', 'replica of the Hub saved view definitions (PD-246)'],
   saved_searches: ['device', 'replica of the Hub saved searches and smart-collection queries (PD-246)'],
   ...replicaTrackBTables,
+  ...replicaCommentTables,
 };
 const mobileTables = {
   metadata: ['device', 'Installation identity and opaque enrollment/pending receipt; no tokens, pairing codes, signing seeds or proof bodies.', 'sensitive'],
@@ -350,6 +359,7 @@ const mobileTables = {
   views: ['device', 'Replica of the Hub saved view definitions (PD-246).', 'sensitive'],
   saved_searches: ['device', 'Replica of the Hub saved searches and smart-collection queries (PD-246).', 'sensitive'],
   ...replicaTrackBTables,
+  ...replicaCommentTables,
 };
 const migrationSources = [
   { dir: 'apps/device-agent/src/store/migrations', tables: agentTables, label: 'device-agent', basis: 'agent-table', storage: 'Device Store (node:sqlite)', location: name => `userData/device-store/dude-devtools-device.db table ${name}` },

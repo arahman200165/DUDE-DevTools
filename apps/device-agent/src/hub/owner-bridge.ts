@@ -1,7 +1,7 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
-import { OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, ownerResultProblem, ownerRpcCode, parseOwnerCall } from '@dude-devtools/contracts';
-import type { OwnerFailureCode, OwnerOp, OwnerOpParams, OwnerOpResult } from '@dude-devtools/contracts';
+import { OWNER_BRIDGE_OPS, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, ownerResultProblem, ownerRpcCode, parseOwnerCall } from '@dude-devtools/contracts';
+import type { OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult } from '@dude-devtools/contracts';
 import { HubManagerError } from './errors.js';
 import type { OwnerSession } from './owner-session.js';
 import { HubTransportError } from './pinned-transport.js';
@@ -42,6 +42,8 @@ export const OWNER_OP_RUNNERS: Runners = {
   'guests.sessions': (api, t, p) => api.saveSphereListGuestSessions(t, p.guestId),
   'guests.revokeSessions': (api, t, p) => api.saveSphereRevokeGuestSessions(t, p.guestId),
   'guests.revokeSession': (api, t, p) => api.saveSphereRevokeGuestSession(t, p.guestId, p.sessionId),
+  'views.evaluate': (api, t, p) => api.saveSphereEvaluateView(t, p.viewId, p.body),
+  'savedSearches.evaluate': (api, t, p) => api.saveSphereEvaluateSavedSearch(t, p.savedSearchId, p.body),
   'links.candidates': (api, t, p) => api.saveSpherePublicLinkCandidates(t, p),
   'links.list': (api, t, p) => api.saveSphereListPublicLinks(t, p),
   'links.get': (api, t, p) => api.saveSphereGetPublicLink(t, p.linkId),
@@ -84,6 +86,7 @@ export function ownerFailureOf(error: unknown, stepUp = false): OwnerFailureCode
   if (status === 404) return 'not-found';
   if (status === 409) {
     if (reason === 'revision-conflict' || reason === 'limit-exceeded' || reason === 'unavailable') return reason;
+    if (reason === 'stale-revision') return 'revision-conflict';
     return 'conflict';
   }
   if (status === 413) return 'too-large';
@@ -112,7 +115,7 @@ export interface OwnerBridge {
 
 /** `session` is read per call, so nothing outlives it; a throw from it (no Hub runtime) is `unavailable`. */
 export function createOwnerBridge(session: () => Pick<OwnerSession, 'withOwner'>): OwnerBridge {
-  const withOwner = async <T>(work: (api: HubClient, token: string) => Promise<T>, stepUp = false): Promise<T> => {
+  const withOwner = async <T>(work: (api: HubClient, token: string) => Promise<T>, stepUp = false, timeoutMs?: number): Promise<T> => {
     // The connection layer reports every transport failure as unreachable; an oversize answer is noted before it gets there.
     let oversize = false;
     try {
@@ -123,7 +126,7 @@ export function createOwnerBridge(session: () => Pick<OwnerSession, 'withOwner'>
           oversize = error instanceof HubTransportError && error.code === 'too-large';
           throw error;
         }
-      });
+      }, timeoutMs === undefined ? {} : { timeoutMs });
     } catch (error) {
       if (oversize) throw refuse('too-large');
       throw refuse(ownerFailureOf(error, stepUp));
@@ -136,7 +139,7 @@ export function createOwnerBridge(session: () => Pick<OwnerSession, 'withOwner'>
       const parsed = parseOwnerCall(request.op, request.params);
       if (!parsed.ok) throw refuse(parsed.code);
       const run = OWNER_OP_RUNNERS[parsed.op] as (api: HubClient, token: string, params: unknown) => Promise<unknown>;
-      const result = await withOwner((api, token) => run(api, token, parsed.params));
+      const result = await withOwner((api, token) => run(api, token, parsed.params), false, (OWNER_BRIDGE_OPS[parsed.op] as OwnerOpDef).hubTimeoutMs);
       const problem = ownerResultProblem(parsed.op, result);
       if (problem !== null) throw refuse(problem);
       return result;

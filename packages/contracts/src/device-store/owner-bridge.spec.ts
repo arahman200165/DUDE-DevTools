@@ -13,6 +13,7 @@ const ALLOWED = [
   'shares.list', 'shares.get', 'shares.create', 'shares.update', 'shares.revoke', 'shares.candidates', 'shares.addMembers', 'shares.removeMember', 'shares.addItems', 'shares.removeItem',
   'presets.list', 'presets.create', 'presets.update', 'presets.delete',
   'guests.list', 'guests.invite', 'guests.revokeInvite', 'guests.revoke', 'guests.sessions', 'guests.revokeSessions', 'guests.revokeSession',
+  'views.evaluate', 'savedSearches.evaluate',
   'links.candidates', 'links.list', 'links.get', 'links.create', 'links.update', 'links.revoke', 'links.access',
   'comments.threads', 'comments.create', 'comments.reply', 'comments.setResolved', 'comments.edit', 'comments.delete',
 ];

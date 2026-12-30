@@ -1,4 +1,9 @@
+import { Value } from 'typebox/value';
 import type { SaveSphereBookmark } from '../hub/savesphere-capture.schema.js';
+import { SAVESPHERE_COMMENT_LIMITS, SaveSphereCommentAnchorInput } from '../hub/savesphere-comments.schema.js';
+import type { SaveSphereComment, SaveSphereCommentThread } from '../hub/savesphere-comments.schema.js';
+import { SAVESPHERE_REPLICA_MARK_KINDS } from '../hub/savesphere-replica.schema.js';
+import type { SaveSphereReplicaMark, SaveSphereReplicaMarkKind } from '../hub/savesphere-replica.schema.js';
 import type { SaveSphereReplicaPreview } from '../hub/savesphere-replica.schema.js';
 import type { SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereSavedSearch, SaveSpherePropertyDef, SaveSphereView } from '../hub/savesphere-structure.schema.js';
 import type { SaveSphereReminder } from '../hub/savesphere-reminders-routes.schema.js';
@@ -429,6 +434,15 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.cards.undoReview': { params: { itemId: string; ordinal: number }; result: { opId: string; state: SaveSphereLocalCardState } };
   /** Dismisses, snoozes (needs `until`), hides for good or undoes the resurfacing of an item: written here and queued for the Hub (32-SS6, Milestone 1080). */
   'savesphere.resurface.set': { params: { itemId: string; action: 'dismiss' | 'snooze' | 'never' | 'undo'; until?: string }; result: { itemId: string; changed: boolean; resurface: NonNullable<SaveSphereLocalItem['resurface']> } };
+  /** An item's comment threads as this device holds them (32-SS6, Milestone 1081): read and written here, offline too; each write queues one operation for the Hub. */
+  'savesphere.comments.list': { params: { itemId: string }; result: { threads: SaveSphereLocalCommentThread[] } };
+  'savesphere.comments.create': { params: { itemId: string; anchor: SaveSphereCommentAnchorInput; body: string }; result: SaveSphereLocalCommentWrite };
+  'savesphere.comments.reply': { params: { itemId: string; threadId: string; body: string }; result: SaveSphereLocalCommentWrite };
+  'savesphere.comments.setResolved': { params: { itemId: string; threadId: string; resolved: boolean }; result: SaveSphereLocalCommentWrite };
+  'savesphere.comments.edit': { params: { itemId: string; commentId: string; body: string }; result: SaveSphereLocalCommentWrite };
+  'savesphere.comments.delete': { params: { itemId: string; commentId: string }; result: SaveSphereLocalCommentWrite };
+  /** What is shared or guest-written (the Hub's `mark` entities, replica version 7): of the given ids, or every one of the kind. */
+  'savesphere.marks.list': { params: { kind: SaveSphereReplicaMarkKind; ids?: string[] }; result: { marks: SaveSphereReplicaMark[] } };
   /** A slice of an attachment (default 4 MiB, at most 8 MiB). Served from this device when it holds the file; otherwise fetched from the Hub when it fits the budget (`blob-unavailable` offline or over budget). */
   'savesphere.attachments.read': { params: { attachmentId: string; start?: number; length?: number }; result: SaveSphereLocalAttachmentSlice };
   /** Desktop toasts (32-SS5, Milestone 1040): whether the system lets this device show them, how many it refused, when the last went out. Counts and a time only; the toast sender is the Agent's reminder sweeper. */
@@ -436,6 +450,13 @@ export interface SaveSphereAgentMethodMap {
 }
 
 export type SaveSphereAgentMethod = keyof SaveSphereAgentMethodMap;
+
+/** A thread as the replica reads it: the Hub's owner shape, plus `pending` while the Hub has not acknowledged a local change. */
+export type SaveSphereLocalCommentThread = Omit<SaveSphereCommentThread, 'comments'> & { pending: boolean; comments: Array<SaveSphereComment & { pending: boolean }> };
+/** The written thread as it now is; null when its last comment went and the thread with it. */
+export interface SaveSphereLocalCommentWrite {
+  thread: SaveSphereLocalCommentThread | null;
+}
 
 // ---- Strict parsers --------------------------------------------------------------------------------------------------------------------------
 
@@ -698,6 +719,15 @@ const optTz: SaveSphereParser<{ tz?: string }> = (v) => {
   const o = closed(v, ['tz']);
   if (o === null || (o['tz'] !== undefined && !isTz(o['tz']))) return bad('Expected { tz? }.');
   return { ok: true, params: o['tz'] === undefined ? {} : { tz: o['tz'] } };
+};
+
+const isCommentBody = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '' && v.length <= SAVESPHERE_COMMENT_LIMITS.bodyMax;
+const isAnchor = (v: unknown): boolean => Value.Check(SaveSphereCommentAnchorInput, v) && JSON.stringify(v).length <= 64 * 1024;
+/** A closed object where every key is required and passes its check. */
+const commentParams = <P>(checks: Readonly<Record<keyof P & string, (value: unknown) => boolean>>): SaveSphereParser<P> => (v) => {
+  const keys = Object.keys(checks) as Array<keyof P & string>;
+  const o = closed(v, keys);
+  return o === null || !keys.every((key) => checks[key](o[key])) ? bad(`Expected { ${keys.join(', ')} }.`) : { ok: true, params: { ...o } as P };
 };
 
 interface MethodDefinition<M extends SaveSphereAgentMethod> {
@@ -1077,6 +1107,23 @@ export const SAVESPHERE_METHODS = {
         return bad('Expected { itemId, action, until (for a snooze) }.');
       }
       return { ok: true, params: { itemId: o['itemId'], action, ...(until === undefined ? {} : { until }) } };
+    },
+  },
+  'savesphere.comments.list': { channel: 'dude:savesphere:comments:list', arity: 1, parse: commentParams<{ itemId: string }>({ itemId: isId }) },
+  'savesphere.comments.create': { channel: 'dude:savesphere:comments:create', arity: 1, parse: commentParams<{ itemId: string; anchor: SaveSphereCommentAnchorInput; body: string }>({ itemId: isId, anchor: isAnchor, body: isCommentBody }) },
+  'savesphere.comments.reply': { channel: 'dude:savesphere:comments:reply', arity: 1, parse: commentParams<{ itemId: string; threadId: string; body: string }>({ itemId: isId, threadId: isId, body: isCommentBody }) },
+  'savesphere.comments.setResolved': { channel: 'dude:savesphere:comments:setResolved', arity: 1, parse: commentParams<{ itemId: string; threadId: string; resolved: boolean }>({ itemId: isId, threadId: isId, resolved: isBool }) },
+  'savesphere.comments.edit': { channel: 'dude:savesphere:comments:edit', arity: 1, parse: commentParams<{ itemId: string; commentId: string; body: string }>({ itemId: isId, commentId: isId, body: isCommentBody }) },
+  'savesphere.comments.delete': { channel: 'dude:savesphere:comments:delete', arity: 1, parse: commentParams<{ itemId: string; commentId: string }>({ itemId: isId, commentId: isId }) },
+  'savesphere.marks.list': {
+    channel: 'dude:savesphere:marks:list', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['kind', 'ids']);
+      if (o === null || !(SAVESPHERE_REPLICA_MARK_KINDS as readonly unknown[]).includes(o['kind'])) return bad('Expected { kind, ids? }.');
+      const kind = o['kind'] as SaveSphereReplicaMarkKind;
+      if (o['ids'] === undefined) return { ok: true, params: { kind } };
+      const ids = stringList(o['ids'], 64, 500, true);
+      return ids === null || ids.length === 0 ? bad('ids is 1 to 500 ids.') : { ok: true, params: { kind, ids } };
     },
   },
   'savesphere.attachments.read': {
