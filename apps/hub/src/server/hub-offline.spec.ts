@@ -30,7 +30,7 @@ describe('hub-offline-logic: isFallbackNavigation', () => {
     for (const url of [`${ORIGIN}/`, `${ORIGIN}/tools/base64`, `${ORIGIN}/hub/sign-in?returnUrl=%2Fx`, `${ORIGIN}/settings/sync`]) expect(logic.isFallbackNavigation(navigation(url), ORIGIN), url).toBe(true);
   });
   it('leaves everything else to the stock worker: assets, the API, the sandbox pages, other origins, non-navigations', () => {
-    for (const url of [`${ORIGIN}/main-ABC12345.js`, `${ORIGIN}/offline.html`, `${ORIGIN}/api/v1/auth/oidc/callback?code=x`, `${ORIGIN}/api`, `${ORIGIN}/sandbox/code.html`, `${ORIGIN}/a__b`, 'https://other.test/x']) expect(logic.isFallbackNavigation(navigation(url), ORIGIN), url).toBe(false);
+    for (const url of [`${ORIGIN}/main-ABC12345.js`, `${ORIGIN}/offline.html`, `${ORIGIN}/api/v1/auth/oidc/callback?code=x`, `${ORIGIN}/api`, `${ORIGIN}/sandbox/code.html`, `${ORIGIN}/a__b`, 'https://other.test/x', `${ORIGIN}/shared`, `${ORIGIN}/shared?signIn=failed`, `${ORIGIN}/shared/shares/x`, `${ORIGIN}/s/`, `${ORIGIN}/guest/x`]) expect(logic.isFallbackNavigation(navigation(url), ORIGIN), url).toBe(false);
     for (const over of [{ mode: 'cors' }, { mode: 'no-cors' }, { method: 'POST' }, { destination: 'iframe' }, { destination: 'script' }]) expect(logic.isFallbackNavigation(navigation(undefined, over), ORIGIN), JSON.stringify(over)).toBe(false);
     expect(logic.isFallbackNavigation(undefined, ORIGIN)).toBe(false);
     expect(logic.isFallbackNavigation({ ...navigation(), url: 'not a url' }, ORIGIN)).toBe(false);

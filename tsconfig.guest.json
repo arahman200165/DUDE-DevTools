@@ -1,0 +1,6 @@
+/* The guest build target (32-SS6, PD-278): only what `main.guest.ts` reaches. */
+{
+  "extends": "./tsconfig.app.json",
+  "files": ["apps/web/src/main.guest.ts"],
+  "include": ["apps/web/src/**/*.d.ts"]
+}

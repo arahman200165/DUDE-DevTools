@@ -94,7 +94,7 @@ RUN ORT=/out/ort-native/node_modules && mkdir -p $ORT/onnxruntime-node/bin/napi-
  && cp node_modules/onnxruntime-common/package.json $ORT/onnxruntime-common/ \
  && cp -r node_modules/onnxruntime-common/dist/cjs $ORT/onnxruntime-common/dist/cjs \
  && test -f $ORT/onnxruntime-node/bin/napi-v6/linux/x64/onnxruntime_binding.node && test -f $ORT/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1
-RUN test -f dist/hub-web/browser/index.html  && mkdir -p /out/service  && cp dist/hub/dude-devtools-hub.cjs /out/  && cp /opt/sqlite-vec/package/vec0.so /out/vec0.so  && cp -r dist/hub-web/browser /out/service/web
+RUN test -f dist/hub-web/browser/index.html  && test -f dist/hub-web/browser/guest/index.html  && mkdir -p /out/service  && cp dist/hub/dude-devtools-hub.cjs /out/  && cp /opt/sqlite-vec/package/vec0.so /out/vec0.so  && cp -r dist/hub-web/browser /out/service/web
 
 FROM node:24-slim
 RUN groupadd -g 10001 dude && useradd -u 10001 -g dude -m dude  && mkdir -p /data /opt/dude-devtools-hub && chown dude:dude /data

@@ -615,3 +615,15 @@ As built, Hub side only: no public page (1065) or owner screen (1078).
 - **Headers and streams.** Every `/api/v1/public/` answer, refusals included, has `noindex`, `no-store`, `no-referrer` and the strict API CSP; files are also sandboxed. A file being sent is cut when the visit, the item, hiding downloads or metadata removal no longer allows it. The `/s/` page's headers come with the page.
 - **Limits and audit.** The 1061 buckets apply (30 opens and 300 requests a minute per address group). Reads and downloads by visitors are not audited; `savesphere.doc-prepared` from visitors is capped at 30 an hour. A visitor's document read makes the same Hub edit to the owner's document as a guest's.
 - **Not done here.** No browser pass, so orientation and rendering in real browsers are unchecked; no progressive or CMYK JPEG and no phone photo was tried.
+
+### Milestone 1063 — guest app entry and sign-in
+
+As built. The first guest page; readers are 1064.
+
+- **Build.** A `guest` architect target (`main.guest.ts`, `tsconfig.guest.json`, `deployUrl` `/guest/`, no service worker, owner `styles.css`). `check:guest-bundle` builds it and checks it in both `postbuild` chains; `postbuild:hub-web` then copies it to `hub-web/browser/guest/` after `ngsw.json` is made. Hub packaging and the Docker image refuse a web build without it.
+- **Serving.** `/shared` and `/s/` (and paths under them) answer the guest index; those pages and `/guest/*` get the guest CSP and `noindex`, the pages `no-store`. The owner service worker and the Hub-offline fallback leave `/shared`, `/s/` and `/guest/**` alone. A browser with the old worker shows the owner shell there until it updates.
+- **App** (`apps/web/src/app/guest/`): invite redemption (the token leaves the address bar before Angular starts and is kept in memory only), Google sign-in, sign-out, session expiry, sharing off, error states, "Shared with me" and a share's item list. It stores nothing and follows the system theme, contrast and motion settings, not the owner's saved appearance.
+- **Choice.** Its own small client over the existing fetch transport, not `createHubClient`; paths moved to the TypeBox-free `contracts/hub/guest-paths`.
+- **Measured.** 252.3 kB initial JavaScript and 93.2 kB CSS, 345.5 kB in all (warning 450, error 550).
+- **Results.** Targeted runs only: guest specs 16, Hub static, offline, security and guest specs 174, contracts and api-client 503, both builds, lint on changed files, `check:design`, `check:boundaries`, `check:inventory`, `check:dockerfiles`. A headless Chromium run of the built guest app under its CSP, with a faked API, showed no console errors and empty storage.
+- **Not done here.** Opening an item (1064) and its lazy budgets; the public page (`/s/` answers the guest app, which sends it to `/shared`; 1065); a browser pass against a real Hub and Google; a screen reader pass; Docker and installer builds were not run.

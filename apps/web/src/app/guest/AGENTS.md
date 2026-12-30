@@ -1,0 +1,9 @@
+# AGENTS.md — apps/web/src/app/guest/
+
+The guest app (32-SS6, PD-278): a second Angular entry (`main.guest.ts`, build target `guest`, `deployUrl` `/guest/`) the Hub serves at `/shared` to people who are not the owner. It is not part of the owner shell: no tool, route or shell file of the owner app knows it.
+
+- No owner stores, tool registry, persistence, service worker or owner transports, and no storage of any kind. `scripts/check-guest-bundle-budgets.mjs` fails on a forbidden module and over 550 kB of initial JavaScript plus CSS.
+- Call the Hub only through `GuestApi`. Import from `@dude-devtools/contracts/hub/guest-paths` and `@dude-devtools/api-client/<file>`; contract schema files are `import type` only (never the `contracts/hub` barrel: it carries TypeBox).
+- Theme tokens only; `check:design` scans this directory in full.
+
+Serving, CSP and headers: `apps/hub/src/server/static.ts`. Spike: `docs/delivery/spikes/ss6/guest-app/RESULTS.md`.

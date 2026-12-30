@@ -1,0 +1,60 @@
+// The guest app's bundle budget (32-SS6, Milestone 1063, PD-278): the `guest` build target's initial JavaScript plus its stylesheet, warning over 450 kB and failing over 550 kB (raw bytes), and the
+// modules the guest graph must never hold (owner stores, the tool registry, the owner transports, the IndexedDB cache and capture queue). The lazy reader ceilings arrive with the readers (1064).
+//
+// Usage: node scripts/check-guest-bundle-budgets.mjs [distDir]   (run by `npm run check:guest-bundle`, part of both postbuild chains; also imported by check-guest-bundle-budgets.spec.mjs)
+
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { initialClosure } from './check-savesphere-bundle-budgets.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+export const GUEST_INITIAL_WARNING = 450_000;
+export const GUEST_INITIAL_ERROR = 550_000;
+
+/** Never in ANY guest chunk, lazy ones included. */
+export const GUEST_FORBIDDEN = /packages\/tool-registry\/|app\/core\/(registry|hub-web)\/|app\/tools\/|savesphere\.store|hub-web-savesphere|desktop-savesphere|savesphere-cache|savesphere-capture/;
+/** Never in the initial closure: the readers' libraries load lazily, and no schema library or contracts barrel at all. */
+export const GUEST_FORBIDDEN_INITIAL = /node_modules\/(pdfjs-dist|yjs|lib0|rbush|typebox|@tiptap|tiptap-markdown|y-protocols)\/|packages\/savesphere-(canvas|pdf|ink|editor|doc|formula)\/dist\/|packages\/contracts\/dist\/hub\/index\.js/;
+
+const posix = (value) => value.replaceAll('\\', '/');
+
+/** @returns {{ problems: string[], warnings: string[], initialJsBytes: number, initialCssBytes: number, initialTotalBytes: number }} */
+export function evaluateGuestBuild(stats) {
+  const outputs = stats.outputs;
+  const problems = [];
+  const warnings = [];
+  const { files } = initialClosure(outputs);
+  let initialJsBytes = 0;
+  let initialCssBytes = 0;
+  for (const [key, out] of Object.entries(outputs)) {
+    if (/^styles-[A-Za-z0-9_-]+\.css$/.test(key.split('/').pop())) initialCssBytes += out.bytes;
+    for (const input of Object.keys(out.inputs ?? {}).map(posix)) {
+      if (GUEST_FORBIDDEN.test(input)) problems.push(`${key} holds ${input}: the guest app takes no owner store, registry or transport`);
+      else if (files.has(key) && GUEST_FORBIDDEN_INITIAL.test(input)) problems.push(`the initial closure (${key}) holds ${input}`);
+    }
+  }
+  for (const key of files) initialJsBytes += outputs[key].bytes;
+  if (initialCssBytes === 0) problems.push('no styles-*.css output in the build stats');
+  const initialTotalBytes = initialJsBytes + initialCssBytes;
+  if (initialTotalBytes > GUEST_INITIAL_ERROR) problems.push(`the initial total is ${initialTotalBytes} bytes, over ${GUEST_INITIAL_ERROR}`);
+  else if (initialTotalBytes > GUEST_INITIAL_WARNING) warnings.push(`the initial total is ${initialTotalBytes} bytes, over the ${GUEST_INITIAL_WARNING} warning`);
+  return { problems, warnings, initialJsBytes, initialCssBytes, initialTotalBytes };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const statsFile = path.join(path.resolve(ROOT, process.argv[2] ?? 'dist/guest'), 'browser-stats.json');
+  if (!existsSync(statsFile)) {
+    console.error(`ERROR: ${path.relative(ROOT, statsFile)} is missing. Run "npm run build:guest" first.`);
+    process.exit(1);
+  }
+  const result = evaluateGuestBuild(JSON.parse(readFileSync(statsFile, 'utf8')));
+  const kb = (n) => `${(n / 1000).toFixed(1)} kB`;
+  console.log(`Guest app: ${kb(result.initialJsBytes)} of initial JavaScript and ${kb(result.initialCssBytes)} of CSS, ${kb(result.initialTotalBytes)} in all (warning ${kb(GUEST_INITIAL_WARNING)}, error ${kb(GUEST_INITIAL_ERROR)}).`);
+  for (const warning of result.warnings) console.warn(`WARNING: ${warning}`);
+  if (result.problems.length) {
+    console.error(`\nERROR: ${result.problems.length} guest bundle problem(s):\n${result.problems.map((p) => `  ${p}`).join('\n')}`);
+    process.exit(1);
+  }
+}

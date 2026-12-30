@@ -23,6 +23,16 @@ export function buildWebCsp(scriptExtras: readonly string[] = []): string {
 }
 
 /**
+ * The CSP of the guest app and public pages (32-SS6, Milestone 1063, PD-278; spike 1051): their HTML and every file under `/guest/`, the pdf.js worker included. Narrower than the owner app's: the Hub's
+ * own origin only (no remote image can learn a reader's address), no frames and no `wasm-unsafe-eval`. `scriptExtras` are the inline-script hashes of one HTML response.
+ */
+export function buildGuestCsp(scriptExtras: readonly string[] = []): string {
+  const script = ["'self'", ...scriptExtras].join(' ');
+  return `default-src 'none'; script-src ${script}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; manifest-src 'self'; ` +
+    "frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+}
+
+/**
  * CSP for the Hub-served web app (static/HTML responses). Kept in one place so a later milestone can test
  * it across every tool.
  */

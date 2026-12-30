@@ -1,0 +1,85 @@
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { SaveSphereGuestItem, SaveSphereGuestShareResponse } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
+import { GuestApi } from './guest-api';
+import { ITEM_TYPE_LABELS, SHARE_KIND_LABELS, dayLabel } from './guest-labels';
+import { GuestSession } from './guest-session.service';
+
+/** One share and the items it reaches (32-SS6, Milestone 1063). Opening an item arrives with the readers (Milestone 1064). */
+@Component({
+  selector: 'guest-share-page',
+  imports: [RouterLink],
+  templateUrl: './guest-share-page.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class GuestSharePage {
+  private readonly api = inject(GuestApi);
+  private readonly session = inject(GuestSession);
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  /** Raised by each load, so an answer that arrives late is dropped. */
+  private generation = 0;
+
+  readonly shareId = input.required<string>();
+
+  protected readonly detail = signal<SaveSphereGuestShareResponse | null>(null);
+  protected readonly items = signal<readonly SaveSphereGuestItem[] | null>(null);
+  protected readonly nextCursor = signal<string | null>(null);
+  protected readonly notebookId = signal('');
+  protected readonly error = signal<string | null>(null);
+  protected readonly loadingMore = signal(false);
+  protected readonly kindLabels = SHARE_KIND_LABELS;
+  protected readonly typeLabels = ITEM_TYPE_LABELS;
+  protected readonly dayLabel = dayLabel;
+
+  constructor() {
+    effect(() => {
+      this.shareId();
+      untracked(() => {
+        this.notebookId.set('');
+        this.detail.set(null);
+        void this.load();
+      });
+    });
+    afterNextRender(() => this.heading()?.nativeElement.focus());
+  }
+
+  protected async load(): Promise<void> {
+    const generation = ++this.generation;
+    const shareId = this.shareId();
+    this.error.set(null);
+    this.items.set(null);
+    this.nextCursor.set(null);
+    this.loadingMore.set(false);
+    try {
+      const [detail, page] = await Promise.all([this.api.share(shareId), this.api.shareItems(shareId, { notebookId: this.notebookId() || undefined })]);
+      if (generation !== this.generation) return;
+      this.detail.set(detail);
+      this.items.set(page.items);
+      this.nextCursor.set(page.nextCursor);
+    } catch (error) {
+      if (generation === this.generation) this.error.set(this.session.failed(error));
+    }
+  }
+
+  protected async loadMore(): Promise<void> {
+    const cursor = this.nextCursor();
+    if (cursor === null || this.loadingMore()) return;
+    const generation = this.generation;
+    this.loadingMore.set(true);
+    try {
+      const page = await this.api.shareItems(this.shareId(), { notebookId: this.notebookId() || undefined, cursor });
+      if (generation !== this.generation) return;
+      this.items.update((items) => [...(items ?? []), ...page.items]);
+      this.nextCursor.set(page.nextCursor);
+    } catch (error) {
+      if (generation === this.generation) this.error.set(this.session.failed(error));
+    } finally {
+      if (generation === this.generation) this.loadingMore.set(false);
+    }
+  }
+
+  protected chooseNotebook(event: Event): void {
+    this.notebookId.set((event.target as HTMLSelectElement).value);
+    void this.load();
+  }
+}

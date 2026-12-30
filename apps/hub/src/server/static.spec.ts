@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { makeWebRoot, request, startTestHub } from './test-helpers.js';
 import type { TestHub } from './test-helpers.js';
 import { acceptedEncodings, safeRequestPath } from './static.js';
-import { HUB_API_CSP, HUB_WEB_CSP } from '../security/headers.js';
+import { HUB_API_CSP, HUB_WEB_CSP, buildGuestCsp } from '../security/headers.js';
 
 const hubs: TestHub[] = [];
 afterAll(async () => { await Promise.all(hubs.map((h) => h.close())); });
@@ -373,5 +373,60 @@ describe('precompressed variants, ETag and streaming', () => {
     execFileSync(process.execPath, [script, root]);
     expect(statSync(join(root, 'app.js.br')).mtimeMs).toBe(before);
     expect(existsSync(join(root, 'app.js.br.gz'))).toBe(false);
+  });
+});
+
+describe('guest app (32-SS6, PD-278)', () => {
+  const GUEST_HTML = '<!doctype html><title>Shared with me</title><script src="/guest/main-GUEST123.js" type="module"></script>';
+  const NOINDEX = 'noindex, nofollow, noarchive';
+
+  function withGuestApp(): string {
+    const root = makeWebRoot();
+    mkdirSync(join(root, 'guest'));
+    writeFileSync(join(root, 'guest', 'index.html'), GUEST_HTML);
+    writeFileSync(join(root, 'guest', 'main-GUEST123.js'), 'console.log(3);');
+    return root;
+  }
+
+  it('answers /shared and /s/ with the guest index: guest CSP, no-store, noindex', async () => {
+    const hub = await startTestHub({ webRoot: withGuestApp() });
+    hubs.push(hub);
+    for (const path of ['/shared', '/shared/', '/shared?signIn=failed', '/shared/shares/abc', '/s', '/s/', '/guest/index.html']) {
+      const res = await request(hub.port, hub.tls.certPem, path);
+      expect(res.status, path).toBe(200);
+      expect(res.body, path).toBe(GUEST_HTML);
+      expect(res.headers['content-security-policy'], path).toBe(buildGuestCsp());
+      expect(res.headers['cache-control'], path).toBe('no-store');
+      expect(res.headers['x-robots-tag'], path).toBe(NOINDEX);
+      expect(res.headers['referrer-policy'], path).toBe('no-referrer');
+    }
+    expect(buildGuestCsp()).not.toContain('wasm-unsafe-eval');
+    expect(buildGuestCsp()).not.toContain('https:');
+  });
+
+  it('serves guest files under the guest CSP, never the owner index, and leaves the owner app as it was', async () => {
+    const hub = await startTestHub({ webRoot: withGuestApp() });
+    hubs.push(hub);
+    const get = (path: string) => request(hub.port, hub.tls.certPem, path);
+    const asset = await get('/guest/main-GUEST123.js');
+    expect(asset.status).toBe(200);
+    expect(asset.headers['content-security-policy']).toBe(buildGuestCsp());
+    expect(asset.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(asset.headers['x-robots-tag']).toBe(NOINDEX);
+    for (const path of ['/guest', '/guest/', '/guest/anything', '/guest/missing.js']) expect((await get(path)).status, path).toBe(404);
+    for (const path of ['/', '/sharedx', '/settings']) {
+      const res = await get(path);
+      expect(res.body, path).toContain('<title>DUDE-DevTools</title>');
+      expect(res.headers['content-security-policy'], path).toBe(HUB_WEB_CSP);
+      expect(res.headers['x-robots-tag'], path).toBeUndefined();
+    }
+  });
+
+  it('answers 503, not the owner app, when the guest app is not installed', async () => {
+    const hub = await startTestHub({ webRoot: makeWebRoot() });
+    hubs.push(hub);
+    const res = await request(hub.port, hub.tls.certPem, '/shared');
+    expect(res.status).toBe(503);
+    expect(res.body).not.toContain('<title>');
   });
 });

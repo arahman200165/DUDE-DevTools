@@ -14,21 +14,8 @@ import { SaveSphereGuestSelf } from './savesphere-guest-view.schema.js';
  * `/shared`, on a refusal with `?signIn=failed|unavailable|locked|retry` (`retry`: finish in the browser that started, or start again).
  * Every route refuses (403) unless the owner has sharing turned on and not paused.
  */
-export const HUB_GUEST_PATH_PREFIX = '/api/v1/guest/';
-export const HUB_GUEST_PATHS = {
-  inviteStart: '/api/v1/guest/invite/start',
-  signInStart: '/api/v1/guest/sign-in/start',
-  session: '/api/v1/guest/session',
-  signOut: '/api/v1/guest/sign-out',
-} as const;
-
-/** The guest app's page (it arrives with Milestone 1063): the only place the guest side of the callback ever redirects to. */
-export const HUB_GUEST_APP_PAGE = '/shared';
-/** An invite link is `<origin>/shared#invite=<token>` (Milestone 1059): in the fragment, so the token never reaches a request line. */
-export const HUB_GUEST_INVITE_FRAGMENT = 'invite';
-export const HUB_GUEST_SIGN_IN_QUERY = 'signIn';
-export const HUB_GUEST_SIGN_IN_RESULTS = ['failed', 'unavailable', 'locked', 'retry'] as const;
-export type HubGuestSignInResult = (typeof HUB_GUEST_SIGN_IN_RESULTS)[number];
+export { HUB_GUEST_APP_PAGE, HUB_GUEST_INVITE_FRAGMENT, HUB_GUEST_PATH_PREFIX, HUB_GUEST_PATHS, HUB_GUEST_SIGN_IN_QUERY, HUB_GUEST_SIGN_IN_RESULTS } from './guest-paths.js';
+export type { HubGuestSignInResult } from './guest-paths.js';
 
 /** A wrong or malformed token is refused by the handler (and counted), not by the schema. */
 export const GuestInviteStartRequest = Type.Object({ inviteToken: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false });

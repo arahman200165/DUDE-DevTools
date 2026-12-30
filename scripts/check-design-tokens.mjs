@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Phase 30J/30K design-token guard. Scans apps/web/src/app/shell, apps/web/src/app/shared and
- * apps/web/src/app/tools (templates, inline templates, component CSS; specs excluded).
+ * Phase 30J/30K design-token guard. Scans apps/web/src/app/shell, apps/web/src/app/shared,
+ * apps/web/src/app/guest and apps/web/src/app/tools (templates, inline templates, component CSS; specs excluded).
  *
  * shell/ and shared/ are checked against every rule below. tools/ is checked
  * ONLY against the color rules (palette, text-bg, hex in .html/.css) because the
@@ -40,6 +40,7 @@ const SCAN_DIRS = [
   { dir: 'apps/web/src/app/shell', full: true },
   { dir: 'apps/web/src/app/shared', full: true },
   { dir: 'apps/web/src/app/tools', full: false },
+  { dir: 'apps/web/src/app/guest', full: true },
 ];
 const EXTENSIONS = new Set(['.html', '.ts', '.css']);
 const enforce = process.argv.includes('--enforce');

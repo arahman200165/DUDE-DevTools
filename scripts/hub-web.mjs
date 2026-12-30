@@ -12,15 +12,17 @@ const root = path.resolve(import.meta.dirname, '..');
 export const HUB_WEB_DIR = path.join(root, 'dist', 'hub-web', 'browser');
 
 export function ensureHubWeb() {
-  if (existsSync(path.join(HUB_WEB_DIR, 'index.html'))) return HUB_WEB_DIR;
+  // A Hub is never packaged without its guest app either (32-SS6, PD-278): `build:hub-web` puts it in `guest/`.
+  const built = () => existsSync(path.join(HUB_WEB_DIR, 'index.html')) && existsSync(path.join(HUB_WEB_DIR, 'guest', 'index.html'));
+  if (built()) return HUB_WEB_DIR;
   if (process.env.DUDE_SKIP_HUB_WEB === '1') {
     throw new Error(
-      `dist/hub-web/browser is missing and DUDE_SKIP_HUB_WEB=1 forbids building it. Run "npm run build:hub-web" first, or unset DUDE_SKIP_HUB_WEB.`,
+      `dist/hub-web/browser (with its guest/ app) is missing and DUDE_SKIP_HUB_WEB=1 forbids building it. Run "npm run build:hub-web" first, or unset DUDE_SKIP_HUB_WEB.`,
     );
   }
-  console.log('dist/hub-web/browser not found; running "npm run build:hub-web"...');
+  console.log('dist/hub-web/browser or its guest app not found; running "npm run build:hub-web"...');
   const result = spawnSync('npm run build:hub-web', { cwd: root, stdio: 'inherit', shell: true });
-  if (result.status !== 0 || !existsSync(path.join(HUB_WEB_DIR, 'index.html'))) {
+  if (result.status !== 0 || !built()) {
     throw new Error('"npm run build:hub-web" failed; refusing to package a Hub without its web UI.');
   }
   return HUB_WEB_DIR;

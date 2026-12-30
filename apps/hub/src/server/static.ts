@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { buildWebCsp } from '../security/headers.js';
+import { buildGuestCsp, buildWebCsp } from '../security/headers.js';
 
 // Adapted from apps/desktop/app-protocol.ts (boundary rules forbid importing it).
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
@@ -162,6 +162,18 @@ export function inlineScriptCspTokens(html: string): string[] {
   return [...(handlers.size > 0 ? ["'unsafe-hashes'"] : []), ...hashes, ...handlers];
 }
 
+/**
+ * The guest app (32-SS6, Milestone 1063, PD-278): built into `guest/` of the web root and served at `/shared` and `/s/` (public links, Milestone 1065). Those pages and every file under `guest/` get
+ * the guest CSP and `noindex`; the pages are never stored. The owner service worker leaves all of these paths alone.
+ */
+export const GUEST_APP_DIR = 'guest';
+const GUEST_PAGE_PATH = /^\/(?:shared|s)(?:\/|$)/;
+
+/** Whether a resolved file is the guest app's. Case-insensitive, as the Windows file system is: `/Guest/main.js` is the same file as `/guest/main.js`. */
+function isGuestFile(root: string, file: string): boolean {
+  return (file + sep).toLowerCase().startsWith((join(root, GUEST_APP_DIR) + sep).toLowerCase());
+}
+
 export interface StaticHandlerOptions {
   /** Absolute web root directory. */
   root: string;
@@ -182,14 +194,19 @@ export function createStaticHandler(options: StaticHandlerOptions): (request: Fa
     const resolved = resolveWithinRoot(root, requestPath);
     if (resolved === null) return plain(reply, 404, 'Not found');
 
-    const indexFile = join(root, 'index.html');
+    const guestPage = extname(resolved) === '' && GUEST_PAGE_PATH.test(requestPath);
+    // Nothing extension-less under `guest/` is a page: it must not fall back to the owner app.
+    if (extname(resolved) === '' && isGuestFile(root, resolved)) return plain(reply, 404, 'Not found');
+    const indexFile = guestPage ? join(root, GUEST_APP_DIR, 'index.html') : join(root, 'index.html');
     const spaRoute = extname(resolved) === '';
+    if (guestPage) void reply.header('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
     try {
       let file = spaRoute ? indexFile : resolved;
       const info = await stat(file);
       if (info.isDirectory()) file = join(file, 'index.html');
       const ext = extname(file);
+      const guest = isGuestFile(root, file);
       // Re-stat when a directory index replaced the requested path.
       const fileInfo = file === resolved && !info.isDirectory() ? info : await stat(file);
 
@@ -203,7 +220,7 @@ export function createStaticHandler(options: StaticHandlerOptions): (request: Fa
           entry = {
             mtimeMs: fileInfo.mtimeMs,
             size: htmlBody.length,
-            csp: buildWebCsp(inlineScriptCspTokens(htmlBody.toString('utf8'))),
+            csp: (guest ? buildGuestCsp : buildWebCsp)(inlineScriptCspTokens(htmlBody.toString('utf8'))),
             hash: createHash('sha256').update(htmlBody).digest('base64url'),
           };
           htmlCsp.set(file, entry);
@@ -211,6 +228,8 @@ export function createStaticHandler(options: StaticHandlerOptions): (request: Fa
         void reply.header('Content-Security-Policy', entry.csp);
         rawHash = entry.hash;
       } else {
+        // The pdf.js worker takes its CSP from its own response.
+        if (guest) void reply.header('Content-Security-Policy', buildGuestCsp());
         let entry = fileHashes.get(file);
         if (entry?.mtimeMs !== fileInfo.mtimeMs || entry.size !== fileInfo.size) {
           entry = { mtimeMs: fileInfo.mtimeMs, size: fileInfo.size, hash: await hashFile(file) };
@@ -246,9 +265,11 @@ export function createStaticHandler(options: StaticHandlerOptions): (request: Fa
 
       const baseName = file.slice(file.lastIndexOf(sep) + 1);
       const hashed = file !== indexFile && !NO_CACHE_NAMES.has(baseName) && HASHED_NAME.test(baseName);
+      const guestHtml = guest && ext === '.html';
+      if (guest) void reply.header('X-Robots-Tag', 'noindex, nofollow, noarchive');
       void reply
         .header('X-Content-Type-Options', 'nosniff')
-        .header('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache')
+        .header('Cache-Control', guestHtml ? 'no-store' : hashed ? 'public, max-age=31536000, immutable' : 'no-cache')
         .header('ETag', etag)
         .type(CONTENT_TYPES[ext] ?? 'application/octet-stream');
       if (encoding !== undefined) void reply.header('Content-Encoding', encoding);

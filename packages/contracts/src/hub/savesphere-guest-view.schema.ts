@@ -41,17 +41,7 @@ export type SaveSphereGuestShare = Static<typeof SaveSphereGuestShare>;
 export const SaveSphereGuestSharesResponse = Type.Object({ shares: Type.Array(SaveSphereGuestShare, { maxItems: SAVESPHERE_SHARING_LIMITS.shares }) }, closed);
 export type SaveSphereGuestSharesResponse = Static<typeof SaveSphereGuestSharesResponse>;
 
-export const HUB_GUEST_VIEW_PATHS = {
-  shares: '/api/v1/guest/shares',
-  share: '/api/v1/guest/shares/:shareId',
-  shareItems: '/api/v1/guest/shares/:shareId/items',
-  item: '/api/v1/guest/items/:itemId',
-  document: '/api/v1/guest/items/:itemId/document',
-} as const;
-export const guestSharePath = (shareId: string): string => `/api/v1/guest/shares/${encodeURIComponent(shareId)}`;
-export const guestShareItemsPath = (shareId: string): string => `${guestSharePath(shareId)}/items`;
-export const guestItemPath = (itemId: string): string => `/api/v1/guest/items/${encodeURIComponent(itemId)}`;
-export const guestItemDocumentPath = (itemId: string): string => `${guestItemPath(itemId)}/document`;
+export { guestItemDocumentPath, guestItemPath, guestShareItemsPath, guestSharePath, HUB_GUEST_VIEW_PATHS } from './guest-paths.js';
 
 /** The item types a share can reach: never journal entries, flashcards or the vault's types (PD-271). */
 export const SAVESPHERE_GUEST_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'task', 'person', 'event'] as const;

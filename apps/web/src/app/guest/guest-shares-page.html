@@ -1,0 +1,25 @@
+<h1 #heading tabindex="-1" class="text-lg font-semibold">Shared with me</h1>
+
+@if (error(); as message) {
+  <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
+    <p class="text-error">{{ message }}</p>
+    <button type="button" class="mt-2 dude-chip dude-chip-off" (click)="load()">Try again</button>
+  </div>
+} @else if (shares() === null) {
+  <p class="mt-3 text-sm text-text-muted">Loading…</p>
+} @else if (shares()!.length === 0) {
+  <p class="mt-3 text-sm text-text-muted">Nothing is shared with you right now.</p>
+} @else {
+  <ul class="mt-3 divide-y divide-border rounded-sm border border-border bg-panel">
+    @for (share of shares(); track share.shareId) {
+      <li>
+        <a [routerLink]="['/shared/shares', share.shareId]" class="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 hover:bg-panel-elevated">
+          <span class="text-sm">{{ share.title || 'Untitled' }}</span>
+          <span class="text-xs text-text-muted">
+            {{ kindLabels[share.kind] }}@if (share.expiresAt; as expires) { · until {{ dayLabel(expires) }} }
+          </span>
+        </a>
+      </li>
+    }
+  </ul>
+}

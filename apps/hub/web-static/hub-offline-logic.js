@@ -10,7 +10,10 @@
   var PROBE_PATH = '/api/v1/hello';
   var PROBE_TIMEOUT_MS = 4000;
 
-  /** Mirrors the `navigationUrls` of ngsw-config.hub.json: a document navigation to an extension-less path outside /api and /sandbox. */
+  /** The guest app and public links (32-SS6, PD-278): never answered from the owner's caches. */
+  var GUEST_PATH = /^\/(shared|s|guest)(\/|$)/;
+
+  /** Mirrors the `navigationUrls` of ngsw-config.hub.json: a document navigation to an extension-less path outside /api, /sandbox and the guest routes. */
   function isFallbackNavigation(request, origin) {
     if (!request || request.mode !== 'navigate' || request.method !== 'GET' || request.destination !== 'document') return false;
     var url;
@@ -18,6 +21,7 @@
     if (url.origin !== origin) return false;
     var path = url.pathname;
     if (path === '/api' || path.indexOf('/api/') === 0 || path === '/sandbox' || path.indexOf('/sandbox/') === 0) return false;
+    if (GUEST_PATH.test(path)) return false;
     var last = path.slice(path.lastIndexOf('/') + 1);
     return last.indexOf('.') === -1 && path.indexOf('__') === -1;
   }

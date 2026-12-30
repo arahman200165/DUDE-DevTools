@@ -108,7 +108,12 @@
     "!/**/*__*",
     "!/**/*__*/**",
     "!/api/**",
-    "!/sandbox/**"
+    "!/sandbox/**",
+    "!/shared",
+    "!/shared/**",
+    "!/s",
+    "!/s/**",
+    "!/guest/**"
   ],
   "navigationRequestStrategy": "performance"
 }
