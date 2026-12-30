@@ -85,8 +85,9 @@ describe('wikilink picker extension (milestone 872)', () => {
     expect(h.views.at(-1)).toMatchObject({ query: 'Ro', entries: [{ kind: 'item', id: 'item-7' }, { kind: 'create', title: 'Ro' }] });
     expect(press(h.editor, 'Enter')).toBe(true);
     await tick();
-    expect(h.editor.getText()).toBe('see ');
-    expect(wikilinks(h.editor)).toEqual([{ targetItemId: 'item-7', targetText: 'Roadmap', blockId: null, label: 'Roadmap' }]);
+    expect(h.editor.getText()).toBe('see Roadmap');
+    expect(wikilinks(h.editor)).toEqual([{ targetItemId: 'item-7', targetText: null, blockId: null, label: '' }]);
+    expect(h.editor.getHTML()).not.toContain('data-alias');
     expect(h.views.at(-1)).toBeNull();
   }, 15_000);
 
@@ -100,7 +101,7 @@ describe('wikilink picker extension (milestone 872)', () => {
     expect(h.views.at(-1)?.selected).toBe(1);
     controls!.choose(1);
     await tick();
-    expect(wikilinks(h.editor)).toMatchObject([{ targetItemId: 'item-2', label: 'Two' }]);
+    expect(wikilinks(h.editor)).toMatchObject([{ targetItemId: 'item-2', label: '' }]);
     expect(wikilinkPickerControls(new Editor({ extensions: createSaveSphereExtensions() }))).toBeNull();
   }, 15_000);
 
@@ -112,7 +113,7 @@ describe('wikilink picker extension (milestone 872)', () => {
     expect(press(h.editor, 'Enter')).toBe(true);
     await tick();
     expect(h.created).toEqual(['Fresh idea']);
-    expect(wikilinks(h.editor)).toEqual([{ targetItemId: 'new-note', targetText: 'Fresh idea', blockId: null, label: 'Fresh idea' }]);
+    expect(wikilinks(h.editor)).toEqual([{ targetItemId: 'new-note', targetText: null, blockId: null, label: '' }]);
   }, 15_000);
 
   it('Escape closes it and leaves the text; it stays closed for that [[ and a new [[ opens it again', async () => {

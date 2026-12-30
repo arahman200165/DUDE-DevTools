@@ -22,12 +22,14 @@ export function replicaIncomingDocs(io: () => ReplicaDocIo | undefined): Incomin
   return {
     async readBody(itemId) {
       const { applier, noteToMarkdown } = await open(itemId);
-      try { return noteToMarkdown(applier.doc); } finally { applier.dispose(); }
+      try { return noteToMarkdown(applier.doc, { titleOf: await applier.linkTitles() }); } finally { applier.dispose(); }
     },
     async applyBody(itemId, body, options) {
       const { applier, failed, noteToMarkdown, applyMarkdownEdit } = await open(itemId);
       try {
-        applyMarkdownEdit(applier.doc, noteToMarkdown(applier.doc), body, { trustBlockIds: options.trustBlockIds, origin: MIRROR_EDIT_ORIGIN });
+        // The same titles on both sides, so a link by ID that was not edited stays a link by ID.
+        const titleOf = await applier.linkTitles();
+        applyMarkdownEdit(applier.doc, noteToMarkdown(applier.doc, { titleOf }), body, { trustBlockIds: options.trustBlockIds, origin: MIRROR_EDIT_ORIGIN, titleOf });
         await applier.idle();
         if (failed()) throw new Error('append-failed');
       } finally { applier.dispose(); }

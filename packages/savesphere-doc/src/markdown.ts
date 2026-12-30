@@ -108,6 +108,19 @@ function renderRun(text: string, attrs: Attrs, inTable: boolean): string {
   return `${lead}${out}${trail}`;
 }
 
+/**
+ * The title and alias a `wikilink` node is written with (`[[title#^block|alias]]`). The exporter and `applyMarkdownEdit` share it, so a line that was not edited reads back as the link it was. A link by ID stores no
+ * title (PD-273): it comes from `titleOf`, else the typed alias stands in, else "Untitled".
+ */
+export function wikilinkMarkdownParts(
+  attrs: { targetItemId?: unknown; targetText?: unknown; label?: unknown }, titleOf?: (targetItemId: string) => string | undefined,
+): { title: string; label?: string } {
+  const targetItemId = str(attrs.targetItemId);
+  const label = str(attrs.label);
+  const title = str(targetItemId === undefined ? undefined : titleOf?.(targetItemId)) ?? str(attrs.targetText) ?? label ?? 'Untitled';
+  return { title, ...(label !== undefined && label !== title ? { label } : {}) };
+}
+
 function renderInline(block: Y.XmlElement, options: MarkdownOptions, inTable: boolean): string {
   let out = '';
   block.forEach((child: YNodeChild) => {
@@ -117,12 +130,8 @@ function renderInline(block: Y.XmlElement, options: MarkdownOptions, inTable: bo
       }
     } else if (isElement(child)) {
       if (child.nodeName === WIKILINK_NODE_NAME) {
-        const targetItemId = str(child.getAttribute('targetItemId'));
-        const label = str(child.getAttribute('label'));
-        const targetBlockId = str(child.getAttribute('blockId'));
-        const targetText = str(child.getAttribute('targetText'));
-        const title = (targetItemId === undefined ? undefined : options.titleOf?.(targetItemId)) ?? targetText ?? label ?? 'Untitled';
-        const text = formatWikilinkText(title, targetBlockId, label !== undefined && label !== title ? label : undefined);
+        const parts = wikilinkMarkdownParts({ targetItemId: child.getAttribute('targetItemId'), targetText: child.getAttribute('targetText'), label: child.getAttribute('label') }, options.titleOf);
+        const text = formatWikilinkText(parts.title, str(child.getAttribute('blockId')), parts.label);
         out += inTable ? text.replace(/[\\|]/g, '\\$&') : text;
       } else if (child.nodeName === 'hardBreak') out += inTable ? '<br>' : '\\\n';
     }

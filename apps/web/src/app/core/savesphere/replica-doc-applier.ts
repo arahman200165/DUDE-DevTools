@@ -147,6 +147,22 @@ export class ReplicaDocApplier {
     return Y.encodeStateAsUpdate(this.doc, stateVector);
   }
 
+  /**
+   * The titles of the items this note links to by ID, from the replica (a link stores no title, PD-273): what Markdown is written with, and read back against. An item the replica does not hold has none.
+   */
+  async linkTitles(): Promise<(targetItemId: string) => string | undefined> {
+    const titles = new Map<string, string>();
+    for (const id of new Set(extractFromDoc(this.doc).links.map((link) => link.targetItemId))) {
+      try {
+        const item = unwrap(await this.io.getItem({ itemId: id }));
+        if (item !== null) titles.set(id, item.title);
+      } catch {
+        // not readable: the link is written by its alias, or as untitled, and reads back as the same link
+      }
+    }
+    return (id) => titles.get(id);
+  }
+
   /** Resolves when every append queued so far has been answered. */
   idle(): Promise<void> {
     return this.queue.then(() => undefined);

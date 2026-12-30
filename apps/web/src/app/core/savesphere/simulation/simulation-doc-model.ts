@@ -38,7 +38,11 @@ export function openDocument(state: SimulationState, itemId: string, key: string
           if (child.nodeName === WIKILINK_NODE_NAME) {
             const title = child.getAttribute('targetText');
             const id = title === undefined ? undefined : byTitle.get(title);
-            if (id !== undefined) child.setAttribute('targetItemId', id);
+            if (id !== undefined) {
+              // A link by ID stores no title (PD-273).
+              child.setAttribute('targetItemId', id);
+              child.removeAttribute('targetText');
+            }
           }
           visit(child.toArray());
         }
@@ -76,7 +80,7 @@ export function documentState(state: SimulationState, doc: Y.Doc, itemId: string
     }))].map((link, index) => ({
       id: 'wiki-' + itemId + '-' + index, kind: 'wikilink', source: 'wikilink', fromItemId: itemId, fromBlockId: link.blockId,
       toItemId: link.targetItemId, toBlockId: link.targetBlockId ?? null, label: link.label ?? null,
-      targetText: 'targetText' in link ? link.targetText : null, createdAt: state.items.get(itemId)?.updatedAt ?? now(),
+      targetText: 'targetText' in link ? link.targetText : state.items.get(link.targetItemId ?? '')?.title ?? null, createdAt: state.items.get(itemId)?.updatedAt ?? now(),
     })),
   };
 }

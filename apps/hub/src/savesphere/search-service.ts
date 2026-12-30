@@ -25,6 +25,9 @@ const SEARCHABLE_TYPE_LIST = ITEM_BASE_KINDS.map((type) => `'${type}'`).join(', 
  * Bookmarks (32-SS3, Milestone 896): a bookmark is searched by its title and by its own note passages like a note, and by the readable text of its page, which the `capture.readable-text`
  * job writes as derived passages into `doc_blocks` (`processing/derived-passages.ts`, kind `snapshot`), so a hit on the snapshot ranks and highlights like any other passage.
  *
+ * Linked titles (32-SS6, Milestone 1058, PD-273): a wikilink by ID stores no title, so a passage holds none. A note is still found by what it links to through `doc_link_text_fts` (migration 0040: a block's text
+ * beside the linked titles, so terms may be split between them). The index is OWNER-ONLY: a search a guest may run must not read it, or an unshared title could be probed for.
+ *
  * Canvases (32-SS4, Milestone 994, PD-232): a canvas is searched by its title and by its passages, the text elements (kind `paragraph`) and the recognized handwriting (kind `ink`) that the canvas indexer
  * (`docs/canvas-cards.ts`) writes into `doc_blocks`; the snippet's `blockId` is the element ID the result jumps to. The route schemas of `@dude-devtools/contracts/hub` still list only `note`, `file` and `bookmark` for the `type` filter.
  *
@@ -111,7 +114,7 @@ export interface SearchService {
 interface CandidateRow {
   item_id: string;
   score: number;
-  /** 1 for a passage hit, 0 for a title hit. */
+  /** 1 for a passage hit, 0 for a title hit, 2 for a hit in a block's text and linked titles. */
   src: number;
   /** The rowid of the passage in `doc_blocks_fts` (for a passage hit). */
   ref: number;
@@ -229,10 +232,23 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
      FROM doc_blocks_fts JOIN doc_blocks b ON b.rowid = doc_blocks_fts.rowid WHERE doc_blocks_fts MATCH ? AND doc_blocks_fts.rowid = CAST(? AS INTEGER)`,
   );
   const itemRowid = db.prepare('SELECT rowid FROM items WHERE id = ?');
+  // A block found only through the title of something it links to: the snippet is of whichever column matched (`-1`).
+  const linkedStmt = db.prepare(
+    `SELECT d.block_id AS block_id, COALESCE((SELECT b.kind FROM doc_blocks b WHERE b.item_id = d.item_id AND b.block_id = d.block_id ORDER BY b.ordinal LIMIT 1), 'paragraph') AS kind,
+            snippet(doc_link_text_fts, -1, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
+     FROM doc_link_text_fts JOIN doc_link_text d ON d.rowid = doc_link_text_fts.rowid WHERE doc_link_text_fts MATCH ? AND d.item_id = ? ORDER BY bm25(doc_link_text_fts) LIMIT 1`,
+  );
   const titleStmt = db.prepare(`SELECT highlight(items_fts, 0, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}') AS h FROM items_fts WHERE items_fts MATCH ? AND rowid = CAST(? AS INTEGER)`);
 
+  const linkedExcerpt = (match: string, itemId: string): SearchSnippet | null => {
+    const found = linkedStmt.get(match, itemId) as { block_id: string; kind: string; s: string } | undefined;
+    if (found === undefined) return null;
+    const parsed = parseHighlighted(found.s);
+    return { blockId: found.block_id, kind: found.kind, text: parsed.text, ranges: parsed.ranges };
+  };
+
   const excerpt = (match: string, passageRowid: number | null, itemId: string): SearchSnippet | null => {
-    if (passageRowid === null) return null;
+    if (passageRowid === null) return linkedExcerpt(match, itemId);
     const passage = snippetStmt.get(match, passageRowid) as { block_id: string; kind: string; s: string } | undefined;
     if (passage === undefined) return null;
     const parsed = parseHighlighted(passage.s);
@@ -271,20 +287,24 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
         UNION ALL
         SELECT i.id, bm25(items_fts) * ${SEARCH_TITLE_BOOST}, 0, items_fts.rowid FROM items_fts JOIN items i ON i.rowid = items_fts.rowid
           WHERE items_fts MATCH ? AND ${filters}
+        UNION ALL
+        SELECT d.item_id, bm25(doc_link_text_fts), 2, doc_link_text_fts.rowid FROM doc_link_text_fts JOIN doc_link_text d ON d.rowid = doc_link_text_fts.rowid JOIN items i ON i.id = d.item_id
+          WHERE doc_link_text_fts MATCH ? AND ${filters}
       ), per(item_id, score, src, ref) AS (SELECT item_id, MIN(score), src, ref FROM cand GROUP BY item_id, src)
       SELECT item_id, score, src, ref FROM per WHERE item_id IN (SELECT item_id FROM per GROUP BY item_id ORDER BY MIN(score), item_id LIMIT ${needed})`)
-      .all(...cteParams, match, ...filterParams, match, ...filterParams) as unknown as CandidateRow[];
+      .all(...cteParams, match, ...filterParams, match, ...filterParams, match, ...filterParams) as unknown as CandidateRow[];
     let ranked: Candidate[] | undefined;
     for (const base of steps) {
       const cap = Math.max(base, needed * factor);
       const topPassages = db.prepare(`SELECT rowid AS ref, bm25(doc_blocks_fts) AS score FROM doc_blocks_fts WHERE doc_blocks_fts MATCH ? ORDER BY score LIMIT ${cap}`).all(match) as unknown as TopRow[];
       const topTitles = db.prepare(`SELECT rowid AS ref, bm25(items_fts) * ${SEARCH_TITLE_BOOST} AS score FROM items_fts WHERE items_fts MATCH ? ORDER BY score LIMIT ${cap}`).all(match) as unknown as TopRow[];
-      const cutoff = Math.min(topPassages.length >= cap ? topPassages[topPassages.length - 1]!.score : Number.POSITIVE_INFINITY, topTitles.length >= cap ? topTitles[topTitles.length - 1]!.score : Number.POSITIVE_INFINITY);
-      const allowed = (table: 'doc_blocks' | 'items', top: readonly TopRow[]): Map<number, string> => {
+      const topLinked = db.prepare(`SELECT rowid AS ref, bm25(doc_link_text_fts) AS score FROM doc_link_text_fts WHERE doc_link_text_fts MATCH ? ORDER BY score LIMIT ${cap}`).all(match) as unknown as TopRow[];
+      const cutoff = Math.min(...[topPassages, topTitles, topLinked].map((top) => (top.length >= cap ? top[top.length - 1]!.score : Number.POSITIVE_INFINITY)));
+      const allowed = (table: 'doc_blocks' | 'items' | 'doc_link_text', top: readonly TopRow[]): Map<number, string> => {
         const map = new Map<number, string>();
         if (top.length === 0) return map;
         const itemId = table === 'items' ? 'i.id' : 'b.item_id';
-        const from = table === 'items' ? 'items i' : 'doc_blocks b JOIN items i ON i.id = b.item_id';
+        const from = table === 'items' ? 'items i' : `${table} b JOIN items i ON i.id = b.item_id`;
         const key = table === 'items' ? 'i.rowid' : 'b.rowid';
         const found = db.prepare(`${cte.length === 0 ? '' : `WITH RECURSIVE ${cte.replace(/, $/, '')} `}SELECT ${key} AS ref, ${itemId} AS item_id FROM ${from} WHERE ${key} IN (SELECT value FROM json_each(?)) AND ${filters}`)
           .all(...cteParams, JSON.stringify(top.map((row) => row.ref)), ...filterParams) as unknown as Array<{ ref: number; item_id: string }>;
@@ -293,9 +313,11 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
       };
       const passageItems = allowed('doc_blocks', topPassages);
       const titleItems = allowed('items', topTitles);
+      const linkedItems = allowed('doc_link_text', topLinked);
       const rows: CandidateRow[] = [
         ...topPassages.flatMap((row) => { const id = passageItems.get(row.ref); return id === undefined ? [] : [{ item_id: id, score: row.score, src: 1, ref: row.ref }]; }),
         ...topTitles.flatMap((row) => { const id = titleItems.get(row.ref); return id === undefined ? [] : [{ item_id: id, score: row.score, src: 0, ref: row.ref }]; }),
+        ...topLinked.flatMap((row) => { const id = linkedItems.get(row.ref); return id === undefined ? [] : [{ item_id: id, score: row.score, src: 2, ref: row.ref }]; }),
       ];
       const certain = rankItems(rows, cutoff);
       if (cutoff === Number.POSITIVE_INFINITY || certain.length >= needed) { ranked = certain; break; }

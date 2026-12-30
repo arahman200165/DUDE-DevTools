@@ -20,6 +20,8 @@ export interface SweepWorld {
   notebookIds: readonly string[];
   /** Items of every kind, vault records included, and one id that does not exist. */
   itemIds: readonly string[];
+  /** Every PDF annotation layer, with the item that owns it, and one item that does not. */
+  layers: readonly { itemId: string; docId: string }[];
   /** A live, unredeemed invite token. */
   inviteToken: string;
 }
@@ -54,4 +56,10 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
     ]),
   },
   'GET /api/v1/guest/items/:itemId': { requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}`)) },
+  'GET /api/v1/guest/items/:itemId/document': {
+    requests: (w) => [
+      ...w.itemIds.map((id) => get(`/guest/items/${id}/document`)),
+      ...w.layers.map((layer) => get(`/guest/items/${layer.itemId}/document?docId=${encodeURIComponent(layer.docId)}`)),
+    ],
+  },
 };

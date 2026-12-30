@@ -91,11 +91,13 @@ export const WikilinkPicker = Extension.create<WikilinkPickerOptions>({
     const choose = (choice: PickerChoice): void => {
       const trigger = currentView === null ? null : wikilinkSuggestKey.getState(currentView.state)?.trigger ?? null;
       if (trigger === null) return;
+      // The link stores the ID alone (PD-273); the title the picker showed is only remembered for drawing.
+      editor.storage.wikilink.titles.set(choice.targetItemId, choice.title || 'Untitled');
       editor
         .chain()
         .focus()
         .deleteRange({ from: trigger.from, to: trigger.to })
-        .insertWikilink({ targetItemId: choice.targetItemId, targetText: choice.title, label: choice.title })
+        .insertWikilink({ targetItemId: choice.targetItemId })
         .run();
     };
 

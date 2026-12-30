@@ -33,6 +33,14 @@ export interface UnresolvedWikilinkRef {
   label?: string;
 }
 
+export interface ExtractOptions {
+  /**
+   * The current title of a linked item, for an OWNER-only text view (history compare, flashcards). A link by ID stores no title (PD-273), so without this it contributes only its typed alias. Never pass it for
+   * passages that are stored or that a guest can read.
+   */
+  titleOf?: (targetItemId: string) => string | undefined;
+}
+
 export interface Extracted {
   passages: Passage[];
   links: WikilinkRef[];
@@ -61,7 +69,7 @@ function str(value: unknown): string | undefined {
  *
  * The `inkBlock` and `image` atoms (editor schema 2, PD-223) have no children, so this yields no text and no link for them; their handwriting is a separate `ink` passage (see `walk`). The alt text of an image is NOT indexed: the passage field kinds are a closed set shared with the Hub schema.
  */
-function blockText(block: Y.XmlElement, hostId: string, links: WikilinkRef[], unresolved: UnresolvedWikilinkRef[]): string {
+function blockText(block: Y.XmlElement, hostId: string, links: WikilinkRef[], unresolved: UnresolvedWikilinkRef[], options: ExtractOptions): string {
   let out = '';
   block.forEach((child: YNodeChild) => {
     if (isText(child)) out += plainTextOf(child);
@@ -76,14 +84,15 @@ function blockText(block: Y.XmlElement, hostId: string, links: WikilinkRef[], un
         } else if (targetText) {
           unresolved.push({ blockId: hostId, targetText, ...(targetBlockId ? { targetBlockId } : {}), ...(label ? { label } : {}) });
         }
-        if (label) out += label;
+        // The typed alias; for a link typed as text also the title as typed; for a link by ID a title only when the caller may see it.
+        out += label ?? (targetItemId ? options.titleOf?.(targetItemId) : targetText) ?? '';
       } else if (child.nodeName === 'hardBreak') out += '\n';
     }
   });
   return out;
 }
 
-function walk(fragment: Y.XmlFragment): Extracted & { unresolved: UnresolvedWikilinkRef[] } {
+function walk(fragment: Y.XmlFragment, options: ExtractOptions = {}): Extracted & { unresolved: UnresolvedWikilinkRef[] } {
   const passages: Passage[] = [];
   const links: WikilinkRef[] = [];
   const unresolved: UnresolvedWikilinkRef[] = [];
@@ -99,7 +108,7 @@ function walk(fragment: Y.XmlFragment): Extracted & { unresolved: UnresolvedWiki
           const text = record ? recordText(record) : '';
           if (text.trim().length > 0) passages.push({ blockId, fieldKind: 'ink', text });
         } else if (blockId) {
-          const text = blockText(child, blockId, links, unresolved);
+          const text = blockText(child, blockId, links, unresolved, options);
           if (text.trim().length > 0) passages.push({ blockId, fieldKind: kindFor(child.nodeName, ancestors), text });
         }
         return;
@@ -114,8 +123,8 @@ function walk(fragment: Y.XmlFragment): Extracted & { unresolved: UnresolvedWiki
 }
 
 /** Walk the note once and return its passages (one per non-empty text block) and wikilinks, in document order. */
-export function extractFromFragment(fragment: Y.XmlFragment): Extracted {
-  const { passages, links } = walk(fragment);
+export function extractFromFragment(fragment: Y.XmlFragment, options: ExtractOptions = {}): Extracted {
+  const { passages, links } = walk(fragment, options);
   return { passages, links };
 }
 
@@ -124,12 +133,12 @@ export function extractUnresolvedLinks(doc: Y.Doc): UnresolvedWikilinkRef[] {
   return walk(contentFragment(doc)).unresolved;
 }
 
-export function extractFromDoc(doc: Y.Doc): Extracted {
-  return extractFromFragment(contentFragment(doc));
+export function extractFromDoc(doc: Y.Doc, options: ExtractOptions = {}): Extracted {
+  return extractFromFragment(contentFragment(doc), options);
 }
 
-export function extractPassages(doc: Y.Doc): Passage[] {
-  return extractFromDoc(doc).passages;
+export function extractPassages(doc: Y.Doc, options: ExtractOptions = {}): Passage[] {
+  return extractFromDoc(doc, options).passages;
 }
 
 export function extractLinks(doc: Y.Doc): WikilinkRef[] {

@@ -1,6 +1,7 @@
+import * as Y from 'yjs';
 import { cardReviewCodec } from '@dude-devtools/persistence';
 import { dueInstantOf } from '@dude-devtools/savesphere';
-import { noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
+import { createNoteDoc, extractPassages, noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
 import {
   createScheduler, filterNewCards, hash128, parseCards, planDigest, planFlashcards, replayCardState, selectDueCards, undoLastReview,
 } from '@dude-devtools/savesphere-srs';
@@ -18,6 +19,7 @@ import { SaveSphereError, auditEvent, commit, deviceIdOf, iso } from '../context
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import type { DocStore } from '../docs/doc-store.js';
 import type { ItemsService } from '../items-service.js';
+import { ownerTitleOf } from '../links-service.js';
 import type { LinksService } from '../links-service.js';
 import { DERIVED_ORDINAL_BASE } from '../processing/derived-passages.js';
 import { readReminderSettings } from '../structure/reminder-settings.js';
@@ -314,11 +316,25 @@ export function createCardsService(ctx: SaveSphereContext, deps: CardsServiceDep
     return { isDeck: row.is_deck === 1 };
   }
 
+  function textBlocksWithTitles(noteId: string): Array<{ blockId: string; text: string }> {
+    const doc = createNoteDoc();
+    try {
+      Y.applyUpdate(doc, deps.docs.getState(noteId).state);
+      return extractPassages(doc, { titleOf: ownerTitleOf(db) }).map((passage) => ({ blockId: passage.blockId, text: passage.text }));
+    } finally {
+      doc.destroy();
+    }
+  }
+
   function noteBlocks(noteId: string): { title: string; blocks: Array<{ blockId: string; text: string }> } {
     const item = db.prepare('SELECT type, title, trashed_at FROM items WHERE id = ?').get(noteId) as { type: string; title: string; trashed_at: string | null } | undefined;
     if (item === undefined || item.trashed_at !== null) throw new SaveSphereError('not-found', 'That note does not exist.');
     if (item.type === 'file' || item.type === 'flashcard') throw new SaveSphereError('invalid', 'Cards are made from the text of a note.');
     const rows = db.prepare('SELECT block_id, text FROM doc_blocks WHERE item_id = ? AND ordinal < ? ORDER BY ordinal').all(noteId, DERIVED_ORDINAL_BASE) as unknown as Array<{ block_id: string; text: string }>;
+    // The stored passages hold no linked titles (PD-273), and a card is made of what the owner reads: a note that links by ID is read from its document with the titles in place.
+    if (db.prepare("SELECT 1 AS x FROM links WHERE from_item_id = ? AND source = 'wikilink' AND to_item_id IS NOT NULL LIMIT 1").get(noteId) !== undefined) {
+      return { title: item.title, blocks: textBlocksWithTitles(noteId) };
+    }
     return { title: item.title, blocks: rows.map((row) => ({ blockId: row.block_id, text: row.text })) };
   }
 
@@ -442,7 +458,7 @@ export function createCardsService(ctx: SaveSphereContext, deps: CardsServiceDep
   function sidesOf(itemId: string, ordinal: number, kind: CardKind, title: string): { front: string; back: string } {
     try {
       // The Markdown copy marks every block with ` ^<block id>`; the card sections are the text without those marks.
-      const body = noteStateToMarkdown(deps.docs.getState(itemId).state).replace(/ \^[A-Za-z0-9_-]+$/gm, '');
+      const body = noteStateToMarkdown(deps.docs.getState(itemId).state, { titleOf: ownerTitleOf(db) }).replace(/ \^[A-Za-z0-9_-]+$/gm, '');
       const parsed = parseCards(body, kind);
       if (parsed.ok) {
         const card = parsed.value.find((entry) => entry.ordinal === ordinal);

@@ -142,7 +142,7 @@ describe('Tiptap + Yjs headless proof (spike 861)', () => {
   it('wikilinks and math survive the Yjs mapping and are extracted', async () => {
     const doc = createNoteDoc();
     const editor = makeEditor(doc);
-    editor.commands.setContent('<p>See <a data-wikilink data-target-item-id="item-7" data-target-block-id="blk-2">Seven</a> now</p><pre data-math-block><code>E = mc^2</code></pre>');
+    editor.commands.setContent('<p>See <a data-wikilink data-target-item-id="item-7" data-target-block-id="blk-2" data-alias="Seven">Seven</a> now</p><pre data-math-block><code>E = mc^2</code></pre>');
     await tick();
     const { passages, links } = extractFromDoc(doc);
     expect(links).toEqual([{ blockId: idList(doc)[0], targetItemId: 'item-7', targetBlockId: 'blk-2', label: 'Seven' }]);

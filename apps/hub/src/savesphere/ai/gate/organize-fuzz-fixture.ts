@@ -26,6 +26,7 @@ export const APPLY_MAY_WRITE: ReadonlySet<string> = new Set([
   'items', 'item_revisions', 'item_tags', 'tags', 'collections', 'collection_members', 'links', 'item_properties', 'item_types',
   'structure_revisions', 'ai_proposals', 'ai_organize_prior', 'audit_outbox', 'change_feed', 'sqlite_sequence', 'jobs',
   'computed_columns', 'computed_dirty', 'computed_values', 'doc_blocks', 'doc_blocks_fts', 'doc_blocks_fts_data', 'doc_blocks_fts_idx', 'doc_blocks_fts_docsize', 'doc_blocks_fts_config', 'tombstones', 'items_fts', 'items_fts_data', 'items_fts_idx', 'items_fts_docsize', 'items_fts_config',
+  'doc_link_text', 'doc_link_text_fts', 'doc_link_text_fts_data', 'doc_link_text_fts_idx', 'doc_link_text_fts_docsize', 'doc_link_text_fts_config',
 ]);
 /** The columns of `items` an applied proposal may change (title, the owner type, the revision counter, the update time, and the pins and owner-edited flag that the owner's own edit sets). */
 export const ITEM_COLUMNS_MAY_CHANGE: ReadonlySet<string> = new Set(['title', 'type_id', 'revision', 'updated_at', 'pins', 'owner_edited']);

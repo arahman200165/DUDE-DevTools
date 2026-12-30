@@ -32,3 +32,21 @@ describe('card note text (Milestone 993)', () => {
     await expect(textFromNoteState(new Uint8Array([255, 255, 255, 1, 2, 3]))).rejects.toBeDefined();
   });
 });
+
+describe('card note text with links by ID (PD-273)', () => {
+  it('writes the title the owner sees for a link that stores none, and nothing without one', async () => {
+    const doc = createNoteDoc();
+    const paragraph = new Y.XmlElement('paragraph');
+    contentFragment(doc).insert(0, [paragraph]);
+    paragraph.setAttribute(BLOCK_ID_ATTR, 'b1');
+    const run = new Y.XmlText();
+    paragraph.insert(0, [run]);
+    run.insert(0, 'See ');
+    const link = new Y.XmlElement('wikilink');
+    paragraph.insert(1, [link]);
+    link.setAttribute('targetItemId', 'item-1');
+    const state = Y.encodeStateAsUpdate(doc);
+    expect(await textFromNoteState(state, async () => 'Roadmap')).toBe('See Roadmap');
+    expect(await textFromNoteState(state)).toBe('See');
+  });
+});

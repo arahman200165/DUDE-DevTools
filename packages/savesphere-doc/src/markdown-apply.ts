@@ -3,8 +3,9 @@ import { textHunks } from '@dude-devtools/sync';
 import { CONTENT_FIELD } from './doc.js';
 import { randomBlockId } from './block-ids.js';
 import { OPAQUE_TYPES, TEXT_LEAF, TRANSACTION_BUDGET, docToIR, ensureIds, estimate, insertBlocksChunked, inlineNodes, isInvisible, keyOf, knownAtomsOf, markdownToIR } from './markdown-to-doc.js';
-import type { Block, IdFactory, Inline, Marks, OpaqueNote } from './markdown-to-doc.js';
+import type { Block, IdFactory, Inline, Marks, OpaqueNote, WikilinkAttrs } from './markdown-to-doc.js';
 import { collectOrphanedInk } from './ink.js';
+import { wikilinkMarkdownParts } from './markdown.js';
 
 /**
  * A minimal-diff forward apply of Markdown onto a live Y.Doc (32-SS3, Milestone 919, PD-195; ported from the Milestone 891 spike `docs/delivery/spikes/ss3/hub/md-apply.ts`).
@@ -42,6 +43,8 @@ export interface ApplyOptions {
   trustBlockIds?: boolean;
   /** `split` (default) ignores a leading `---` front matter block of both texts; `keep` treats the whole text as body. */
   frontMatter?: 'split' | 'keep';
+  /** The titles `oldMarkdown` was written with (`noteToMarkdown`'s `titleOf`), so a link by ID stays one. Pass the same function to both. */
+  titleOf?: (targetItemId: string) => string | undefined;
 }
 export type ApplyNote = OpaqueNote | { kind: 'opaque-edit-ignored'; blockId: string };
 export interface ApplyReport {
@@ -58,7 +61,60 @@ export interface ApplyReport {
   notes: ApplyNote[];
 }
 
-interface Ctx { ydoc: Y.Doc; makeId: IdFactory; budget: number; origin: unknown; report: ApplyReport; used: Set<string> }
+interface Ctx { ydoc: Y.Doc; makeId: IdFactory; budget: number; origin: unknown; report: ApplyReport; used: Set<string>; links: LinkMemory }
+
+// ---- links by ID ------------------------------------------------------------------------------------------------------------------------------------------------
+// Markdown carries a title, the document an item ID (PD-273). The live document is compared as it is WRITTEN, and a parsed link that names one of its links becomes that link again.
+
+interface LinkMemory {
+  /** A block as its Markdown reads back: every link by ID as the text link it is written as. */
+  written(b: Block): Block;
+  /** The same parsed inline content with links by ID restored, from `own` (the block being edited) first, then from anywhere in the document. */
+  restore(inline: Inline[], own?: Inline[]): Inline[];
+}
+
+const linksOf = (inline: Inline[]): WikilinkAttrs[] => inline.flatMap((r) => (r.t === 'wikilink' && r.a.targetItemId !== undefined ? [r.a] : []));
+
+function linkMemory(live: readonly Block[], titleOf: ApplyOptions['titleOf']): LinkMemory {
+  const writtenAttrs = (a: WikilinkAttrs): WikilinkAttrs => {
+    const parts = wikilinkMarkdownParts(a, titleOf);
+    return { targetText: parts.title, ...(a.blockId === undefined ? {} : { blockId: a.blockId }), ...(parts.label === undefined ? {} : { label: parts.label }) };
+  };
+  const written = (b: Block): Block => ({
+    ...b,
+    ...(b.inline === undefined ? {} : { inline: b.inline.map((r): Inline => (r.t === 'wikilink' && r.a.targetItemId !== undefined ? { t: 'wikilink', a: writtenAttrs(r.a) } : r)) }),
+    ...(b.children === undefined ? {} : { children: b.children.map(written) }),
+  });
+  const all: WikilinkAttrs[] = [];
+  const gather = (b: Block): void => { if (b.inline !== undefined) all.push(...linksOf(b.inline)); b.children?.forEach(gather); };
+  live.forEach(gather);
+  const same = (link: WikilinkAttrs, parsed: WikilinkAttrs): boolean => {
+    const w = writtenAttrs(link);
+    return w.targetText?.trim() === parsed.targetText?.trim() && w.blockId === parsed.blockId && w.label === parsed.label;
+  };
+  const sameTitle = (link: WikilinkAttrs, parsed: WikilinkAttrs): boolean => writtenAttrs(link).targetText?.trim() === parsed.targetText?.trim();
+  return {
+    written,
+    restore(inline, own = []) {
+      const pool = linksOf(own);
+      return inline.map((r): Inline => {
+        if (r.t !== 'wikilink' || r.a.targetItemId !== undefined) return r;
+        const at = pool.findIndex((link) => same(link, r.a));
+        const exact = at >= 0 ? pool.splice(at, 1)[0] : all.find((link) => same(link, r.a));
+        if (exact !== undefined) return { t: 'wikilink', a: exact };
+        // The alias or the block was edited: the same item, with what the line now says.
+        const titled = pool.find((link) => sameTitle(link, r.a)) ?? all.find((link) => sameTitle(link, r.a));
+        if (titled === undefined) return r;
+        return { t: 'wikilink', a: { targetItemId: titled.targetItemId as string, ...(r.a.blockId === undefined ? {} : { blockId: r.a.blockId }), ...(r.a.label === undefined ? {} : { label: r.a.label }) } };
+      });
+    },
+  };
+}
+
+function restoreBlock(b: Block, links: LinkMemory): void {
+  if (b.inline !== undefined) b.inline = links.restore(b.inline);
+  b.children?.forEach((c) => restoreBlock(c, links));
+}
 
 // ---- alignment ------------------------------------------------------------------------------------------------------------------------------------------------
 type Op = { k: 'keep'; a: number; b: number } | { k: 'del'; a: number } | { k: 'ins'; b: number };
@@ -170,7 +226,7 @@ function modifyBlock(el: Y.XmlElement, oldB: Block, newB: Block, ctx: Ctx): void
     if (next === undefined) el.removeAttribute(k);
     else if (oldB.attrs[k] !== next) el.setAttribute(k, next as string);
   }
-  if (TEXT_LEAF.has(oldB.type)) applyInlineDiff(el, oldB.inline ?? [], newB.inline ?? []);
+  if (TEXT_LEAF.has(oldB.type)) applyInlineDiff(el, oldB.inline ?? [], ctx.links.restore(newB.inline ?? [], oldB.inline ?? []));
   else if (oldB.children !== undefined && newB.children !== undefined) syncChildren(el, oldB.children, newB.children, ctx);
 }
 
@@ -187,7 +243,8 @@ function collectIds(b: Block, into: Set<string>): void {
 
 function syncChildren(parent: Y.XmlFragment | Y.XmlElement, oldB: Block[], newB: Block[], ctx: Ctx): void {
   const visible = oldB.map((_, i) => i).filter((i) => !isInvisible(oldB[i] as Block));
-  const A = visible.map((i) => keyOf(oldB[i] as Block));
+  const writtenKey = (b: Block): string => keyOf(ctx.links.written(b));
+  const A = visible.map((i) => writtenKey(oldB[i] as Block));
   const B = newB.map(keyOf);
   const ops = align(A, B);
   const oldEls = parent.toArray();
@@ -203,7 +260,7 @@ function syncChildren(parent: Y.XmlFragment | Y.XmlElement, oldB: Block[], newB:
     let i = 0, j = 0;
     const compat = (d: number, n: number): boolean => {
       const o = oldB[d] as Block, nw = newB[n] as Block;
-      return o.type === nw.type && !OPAQUE_TYPES.has(o.type) && ((gapD.length === 1 && gapN.length === 1) || similarity(o, nw) >= SIMILAR);
+      return o.type === nw.type && !OPAQUE_TYPES.has(o.type) && ((gapD.length === 1 && gapN.length === 1) || similarity(ctx.links.written(o), nw) >= SIMILAR);
     };
     let anchor = gapD.length > 0 ? (gapD[0] as number) - 1 : lastOld;
     anchor = lastOld; // inserts go right after the last old block seen before the gap
@@ -227,7 +284,7 @@ function syncChildren(parent: Y.XmlFragment | Y.XmlElement, oldB: Block[], newB:
 
   // moves: an inserted block whose content equals a deleted block's keeps that block's ID
   const deletedByKey = new Map<string, number[]>();
-  for (const d of dels) { const k = keyOf(oldB[d] as Block); deletedByKey.set(k, [...(deletedByKey.get(k) ?? []), d]); }
+  for (const d of dels) { const k = writtenKey(oldB[d] as Block); deletedByKey.set(k, [...(deletedByKey.get(k) ?? []), d]); }
   const idOf = new Map<number, Block>(); // new index -> block (with ids inherited) to insert
   for (const ins of inss) {
     const nb = newB[ins.newIdx] as Block;
@@ -236,6 +293,7 @@ function syncChildren(parent: Y.XmlFragment | Y.XmlElement, oldB: Block[], newB:
     else if (ins.inheritFrom !== undefined) copyIds(oldB[ins.inheritFrom] as Block, nb);
     idOf.set(ins.newIdx, nb);
   }
+  for (const ins of inss) restoreBlock(newB[ins.newIdx] as Block, ctx.links);
   const deletedIds = new Set<string>();
   for (const d of dels) collectIds(oldB[d] as Block, deletedIds);
   const free = new Set<string>([...ctx.used].filter((id) => !deletedIds.has(id)));
@@ -281,12 +339,13 @@ export function applyMarkdownEdit(ydoc: Y.Doc, oldMarkdown: string, newMarkdown:
   };
   const baseRaw = rawOf(base, new Map());
   for (const [id, raw] of rawOf(target, new Map())) if (baseRaw.has(id) && baseRaw.get(id) !== raw) notes.push({ kind: 'opaque-edit-ignored', blockId: id });
-  const sig = (bs: Block[]): string => JSON.stringify(bs.filter((b) => !isInvisible(b)).map(keyOf));
+  const links = linkMemory(live, options.titleOf);
+  const sig = (bs: Block[]): string => JSON.stringify(bs.filter((b) => !isInvisible(b)).map((b) => keyOf(links.written(b))));
   const report: ApplyReport = { unchanged: 0, modified: 0, inserted: 0, deleted: 0, moved: 0, replaced: 0, baseMatches: sig(live) === sig(base), transactions: 0, notes };
   const used = new Set<string>();
   const collect = (b: Block): void => { if (b.id !== undefined) used.add(b.id); b.children?.forEach(collect); };
   live.forEach(collect);
-  const ctx: Ctx = { ydoc, makeId: options.makeId ?? randomBlockId, budget: options.budget ?? TRANSACTION_BUDGET, origin: options.origin ?? APPLY_ORIGIN, report, used };
+  const ctx: Ctx = { ydoc, makeId: options.makeId ?? randomBlockId, budget: options.budget ?? TRANSACTION_BUDGET, origin: options.origin ?? APPLY_ORIGIN, report, used, links };
   syncChildren(ydoc.getXmlFragment(CONTENT_FIELD), live, target, ctx);
   // a deleted ink block or image takes its strokes with it; a moved one is back in the content by now, so its map is not an orphan
   if (report.deleted > 0 || report.replaced > 0) collectOrphanedInk(ydoc, ctx.origin);

@@ -12,7 +12,7 @@ import type { ReachEngine } from './target-reach.js';
 /**
  * The guest read model (32-SS6, Milestones 1056 and 1057, PD-270): the ONLY source of what a guest is answered about shared content. Every field is picked by name into a guest shape; no owner DTO is built and no row
  * is spread. What a guest may see is decided by the grant resolver alone; this module reads columns only for the ids the resolver allowed. No document content, attachments or derived text; an item's
- * properties and links come from `guest-item-relations.ts`. Document state is deliberately not served (the spike 1049 rules are not yet met by the Hub or the editor).
+ * properties and links come from `guest-item-relations.ts`. Document state is served by `guest-document.ts` alone (Milestone 1058), after the same resolver.
  */
 export interface GuestReadModel {
   shares(guestId: string): SaveSphereGuestShare[];

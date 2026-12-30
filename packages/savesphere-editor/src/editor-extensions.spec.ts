@@ -69,7 +69,7 @@ const RICH =
   '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>done task</p></li><li data-type="taskItem" data-checked="false"><p>open task</p><ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>nested task</p></li></ul></li></ul>' +
   '<ul><li><p>bullet one</p></li></ul>' +
   '<pre><code class="language-ts">const x = 1;</code></pre>' +
-  '<p>See <a data-wikilink data-target-item-id="item-7" data-target-block-id="blk-2">Seven</a> and <a data-wikilink data-target-text="Future note">Future note</a></p>';
+  '<p>See <a data-wikilink data-target-item-id="item-7" data-target-block-id="blk-2" data-alias="Seven">Seven</a> and <a data-wikilink data-target-text="Future note">Future note</a></p>';
 
 beforeAll(() => {
   // jsdom has no layout; `focus()` scrolls the selection into view and asks the DOM for rectangles.
@@ -189,7 +189,7 @@ describe('editor extension set (milestone 871)', () => {
     ]);
     const hostId = idList(doc)[10];
     expect(links).toEqual([{ blockId: hostId, targetItemId: 'item-7', targetBlockId: 'blk-2', label: 'Seven' }]);
-    expect(extractUnresolvedLinks(doc)).toEqual([{ blockId: hostId, targetText: 'Future note', label: 'Future note' }]);
+    expect(extractUnresolvedLinks(doc)).toEqual([{ blockId: hostId, targetText: 'Future note' }]);
   });
 
   it('the [[ ]] input rule turns typed text into a wikilink node and leaves malformed links as text', async () => {
@@ -208,7 +208,7 @@ describe('editor extension set (milestone 871)', () => {
     for (const ch of ' [[Other]]') type(editor, ch);
     const last = editor.getJSON().content?.[0].content?.at(-1);
     expect(last?.type).toBe('wikilink');
-    expect(last?.attrs).toMatchObject({ targetText: 'Other', label: 'Other', blockId: null });
+    expect(last?.attrs).toMatchObject({ targetText: 'Other', label: '', blockId: null });
     // A bad block ID is not a link.
     editor.commands.setContent('<p></p>');
     editor.commands.focus('end');
@@ -228,7 +228,7 @@ describe('editor extension set (milestone 871)', () => {
     await tick();
     const blockId = idList(doc)[0];
     expect(extractFromDoc(doc).links).toEqual([{ blockId, targetItemId: 'item-9', label: 'the nine' }]);
-    expect(extractUnresolvedLinks(doc)).toEqual([{ blockId, targetText: 'Roadmap', label: 'Roadmap' }]);
+    expect(extractUnresolvedLinks(doc)).toEqual([{ blockId, targetText: 'Roadmap' }]);
     expect(createEditorCommands(editor).insertWikilink({})).toBe(false);
   });
 

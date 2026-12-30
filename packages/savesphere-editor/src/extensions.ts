@@ -6,7 +6,7 @@ import { TableKit } from '@tiptap/extension-table';
 import type * as Y from 'yjs';
 import { CONTENT_FIELD } from '@dude-devtools/savesphere-doc';
 import { BlockId, type BlockIdOptions } from './block-id.js';
-import { Wikilink } from './wikilink.js';
+import { Wikilink, type WikilinkOptions } from './wikilink.js';
 import { MathBlock } from './math.js';
 import { InkBlock, type InkBlockAuthoringOptions } from './ink-block.js';
 import { ImageNode, type ImageNodeOptions } from './image.js';
@@ -18,6 +18,8 @@ export interface SaveSphereExtensionsOptions {
   /** Bind the editor to this document's `content` fragment. Omit for an unbound (read-only preview or test) editor. */
   document?: Y.Doc;
   blockId?: Partial<BlockIdOptions>;
+  /** How a link by ID gets its title (PD-273), and what it says without one. Omitted, it shows the placeholder. */
+  wikilinks?: Partial<WikilinkOptions>;
   /** The `[[` picker. Omitted, typing `[[` is plain text (the Android WebView and read-only previews have no item search). */
   wikilinkPicker?: WikilinkPickerOptions;
   /** How the `image` node gets its bytes (PD-223). Omitted, an image shows its alt text. */
@@ -51,7 +53,7 @@ export function createSaveSphereExtensions(options: SaveSphereExtensionsOptions 
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
     BlockId.configure(options.blockId ?? {}),
-    Wikilink,
+    Wikilink.configure(options.wikilinks ?? {}),
     MathBlock,
     InkBlock.configure({ document: options.document, inkAuthoring: options.inkAuthoring }),
     ImageNode.configure({ document: options.document, resolveImageSrc: options.resolveImageSrc, inkAuthoring: options.inkAuthoring }),

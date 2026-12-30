@@ -292,6 +292,8 @@ export class SaveSphereEditor {
       extensions: createSaveSphereExtensions({
         resolveImageSrc: (sha256) => cache.resolve(sha256),
         imageFiles: { onFiles: (files, at) => this.onImageFiles(files, at) },
+        // A link by ID stores no title (PD-273): the owner's title is asked for when the link is drawn.
+        wikilinks: { resolveTitle: (id) => this.store.itemTitle(id) },
         // A note of a newer schema may hold nodes this editor cannot build, and a bound editor would delete them: it gets an unbound, empty editor and the document is left as it was.
         ...(compatibility.writable ? { document: doc } : {}),
         // Ink blocks are writable from Pointer Events on the web and in Electron (the same code); a read-only, locked or incompatible note never starts a stroke because the blocks ask the editor whether it is editable.

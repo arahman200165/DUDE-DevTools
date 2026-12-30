@@ -277,3 +277,31 @@ describe('search over the materializer', () => {
     checkSearchIndex(f.db);
   });
 });
+
+describe('search by linked titles (PD-273, owner only)', () => {
+  it('finds a note by the title of what it links to, with that block as the snippet, through a rename and until the link goes', () => {
+    const f = make();
+    const target = f.items.create({ type: 'note', title: 'Zeppelin' }, OWNER);
+    const source = f.items.create({ type: 'note', title: 'Meeting notes' }, OWNER);
+    const insert = f.db.prepare('INSERT INTO doc_link_text(item_id, block_id, text, titles) VALUES(?, ?, ?, ?)');
+    f.db.prepare("INSERT INTO links(id, from_item_id, from_block_id, to_item_id, target_text, kind, source, created_at) VALUES('l1', ?, 'b0', ?, 'Zeppelin', 'wikilink', 'wikilink', ?)")
+      .run(source.id, target.id, new Date(0).toISOString());
+    passages(f.db, source.id, ['we discussed']);
+    insert.run(source.id, 'b0', 'we discussed', 'Zeppelin');
+
+    const found = (q: string): string[] => ids(f.search.search({ q }).results);
+    expect(found('zeppelin').sort()).toEqual([source.id, target.id].sort());
+    expect(found('discussed zeppelin')).toEqual([source.id]);
+    const snippet = f.search.search({ q: 'discussed zeppelin' }).results[0]!.snippet!;
+    expect(snippet).toMatchObject({ blockId: 'b0', kind: 'paragraph' });
+    // The passages hold no title: only the owner's index finds it.
+    expect(f.db.prepare('SELECT text FROM doc_blocks WHERE item_id = ?').all(source.id)).toEqual([{ text: 'we discussed' }]);
+
+    f.items.update(target.id, { basedOnRevision: target.revision, patch: { title: 'Dirigible' } }, OWNER);
+    expect(found('discussed zeppelin')).toEqual([]);
+    expect(found('discussed dirigible')).toEqual([source.id]);
+    checkSearchIndex(f.db);
+    f.db.prepare("DELETE FROM links WHERE id = 'l1'").run();
+    expect(found('discussed dirigible')).toEqual([]);
+  });
+});

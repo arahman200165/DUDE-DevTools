@@ -37,7 +37,7 @@ export class SaveSphereCanvasCards {
     const noteText = (): ((id: string) => Promise<string>) | undefined => {
       if (port.readNoteState !== undefined) {
         const read = port.readNoteState.bind(port);
-        return async (id) => textFromNoteState(await read(id));
+        return async (id) => textFromNoteState(await read(id), (target) => port.getItem(target).then((item) => item.title, () => null));
       }
       if (port.replica !== undefined) {
         return async (id) => {

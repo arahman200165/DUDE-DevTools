@@ -1,5 +1,5 @@
 import {
-  BRIDGE_INK_MAX_POINTER_SAMPLES, BRIDGE_INK_MAX_POINTS, BRIDGE_MAX_BATCH_UPDATES, BRIDGE_PROTOCOL_VERSION, BRIDGE_STATE_CEILING_BYTES, BRIDGE_UPDATE_CEILING_BYTES, base64ToBytes, bytesToBase64, encodeToEditor, parseToNative,
+  BRIDGE_INK_MAX_POINTER_SAMPLES, BRIDGE_INK_MAX_POINTS, BRIDGE_LINK_TITLE_MAX_CHARS, BRIDGE_MAX_BATCH_UPDATES, BRIDGE_PROTOCOL_VERSION, BRIDGE_STATE_CEILING_BYTES, BRIDGE_UPDATE_CEILING_BYTES, base64ToBytes, bytesToBase64, encodeToEditor, parseToNative,
   type BridgeCanvasCommand, type BridgeCanvasTool, type BridgeErrorCode, type BridgeInkBrush, type BridgeInkCommand, type BridgeInkPaper, type BridgeInkPointerPhase, type BridgeSaveState, type ToEditorMessage, type ToNativeMessage,
 } from '@dude-devtools/savesphere/bridge/index';
 import { canvasDocId, noteBodyDocId } from '@dude-devtools/savesphere/doc-kinds';
@@ -593,6 +593,15 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     send(result.ok ? { type: 'attachment-result', requestId: message.requestId, ok: true, url: result.url.slice(0, 2048) } : { type: 'attachment-result', requestId: message.requestId, ok: false, reason: result.reason.slice(0, 512) });
   };
 
+  /** `title-request`: the owner's title of a linked item, from the replica (a link stores only the ID, PD-273). An item this phone does not hold is answered without a title. */
+  const serveTitle = async (message: Extract<ToNativeMessage, { type: 'title-request' }>): Promise<void> => {
+    const { requestId, itemId: target } = message;
+    let title: string | undefined;
+    try { title = (await replica.getItem(target))?.title.slice(0, BRIDGE_LINK_TITLE_MAX_CHARS); } catch { title = undefined; }
+    if (disposed || current.phase !== 'open') return;
+    send({ type: 'title-response', requestId, itemId: target, ...(title === undefined ? {} : { title }) });
+  };
+
   /** `image-request`: answers from this item's own attachments only. Runs beside the queue (a download can take minutes, and an update behind it must still be stored). */
   const serveImage = async (message: Extract<ToNativeMessage, { type: 'image-request' }>): Promise<void> => {
     const { requestId, sha256 } = message;
@@ -733,6 +742,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
         case 'recognizer-status-request': return serveRecognizerStatus();
         case 'recognize-request': return serveRecognize(message);
         case 'card-preview-request': return serveCardPreview(message);
+        case 'title-request': return serveTitle(message);
       }
     },
     status: () => current,

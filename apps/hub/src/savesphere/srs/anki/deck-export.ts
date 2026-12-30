@@ -16,6 +16,7 @@ import { SaveSphereError, auditEvent, commit, iso } from '../../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../../context.js';
 import type { DocStore } from '../../docs/doc-store.js';
 import { ZipOutError, createZipOut } from './apkg-zip-out.js';
+import { ownerTitleOf } from '../../links-service.js';
 
 /**
  * The deck exporter (32-SS5, Milestone 1019, PD-250 "Anki export"). A deck, its sub-collections (the recursive scope of `cards-service.ts`) or every deck exports to:
@@ -270,7 +271,7 @@ export function createDeckExporter(deps: DeckExporterDeps): DeckExporter {
   function sidesOf(itemId: string, title: string, kind: CardKind): { front: string; back: string } {
     try {
       // The Markdown copy marks every block with ` ^<block id>`; the card sections are the text without those marks.
-      const body = noteStateToMarkdown(docs.getState(itemId).state).replace(/ \^[A-Za-z0-9_-]+$/gm, '');
+      const body = noteStateToMarkdown(docs.getState(itemId).state, { titleOf: ownerTitleOf(db) }).replace(/ \^[A-Za-z0-9_-]+$/gm, '');
       const sections = splitSections(body);
       if (kind === 'cloze') {
         const front = sections.front ?? (sections.back === undefined ? body.trim() : '');

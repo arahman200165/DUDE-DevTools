@@ -55,7 +55,7 @@ import {
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
   type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse,
-  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
+  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
   BootstrapResponse, TlsCertificatesResponse, AuditListResponse, SecurityAlertsResponse, PresenceResponse, HUB_PRESENCE_PATH, HubJobsResponse, HUB_JOBS_PATH, HubQueueStatusResponse, HUB_QUEUE_PATH, HubProvisioningResponse, HUB_PROVISIONING_PATH, HubTunnelStatusResponse, HUB_TUNNEL_PATH, HubNotificationsResponse, HUB_NOTIFICATIONS_PATH, CollabRoom, CollabRoomsResponse, HUB_COLLAB_ROOMS_PATH, KeepCollabRoomResponse, CollabDocumentsResponse, HUB_COLLAB_DOCUMENTS_PATH, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, HUB_COLLAB_HISTORY_PATH, HubDiagnosticsReport, ReachabilityEchoResponse, BackupStatusResponse,
   EnrollResponse, DeviceChallengeResponse, DeviceRecoveryChallengeResponse, DeviceTokenResponse, DeviceInfo, DeviceListResponse, OwnerBearerResponse, PairingCodeResponse,
   OkResponse, ConfirmPreview, SessionListResponse, RecoveryCodesResponse,
@@ -261,6 +261,8 @@ export interface HubClient {
   guestShare(shareId: string): Promise<SaveSphereGuestShareResponse>;
   guestShareItems(shareId: string, query?: { notebookId?: string; cursor?: string; limit?: number }): Promise<SaveSphereGuestItemsResponse>;
   guestItem(itemId: string): Promise<SaveSphereGuestItemResponse>;
+  /** The state of a shared item's document: its body or canvas, or with `docId` one PDF annotation layer. */
+  guestItemDocument(itemId: string, docId?: string): Promise<SaveSphereGuestDocumentResponse>;
 
   /**
    * Ingest tokens (32-SS1, Milestone 843, PD-119, PD-149). The management methods are the OWNER (cookie: omit `auth`; or an owner bearer) and the
@@ -1092,6 +1094,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
       return call(SaveSphereGuestItemsResponse, { method: 'GET', path: `${guestShareItemsPath(shareId)}${search === '' ? '' : `?${search}`}` });
     },
     guestItem: (itemId) => call(SaveSphereGuestItemResponse, { method: 'GET', path: guestItemPath(itemId) }),
+    guestItemDocument: (itemId, docId) => call(SaveSphereGuestDocumentResponse, { method: 'GET', path: `${guestItemDocumentPath(itemId)}${docId === undefined ? '' : `?${new URLSearchParams({ docId }).toString()}`}` }),
 
     listIngestTokens: (auth) => call(IngestTokenListResponse, { method: 'GET', path: HUB_INGEST_PATHS.tokens }, auth),
     createIngestToken: (auth, body) => call(IngestTokenCreateResponse, { method: 'POST', path: HUB_INGEST_PATHS.tokens, body }, auth),

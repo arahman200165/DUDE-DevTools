@@ -1068,3 +1068,14 @@ describe('handwriting recognition (Milestone 973, PD-224)', () => {
     expect(hw.listeners.size).toBe(0);
   });
 });
+
+describe('title-request (a link stores no title, PD-273)', () => {
+  it('answers the replica title of the linked item, and no title for one this phone does not hold', async () => {
+    const h = harness();
+    await h.ready();
+    await h.toNative({ type: 'title-request', requestId: 't1', itemId: 'note-2' });
+    h.state.item = null;
+    await h.toNative({ type: 'title-request', requestId: 't2', itemId: 'note-3' });
+    expect(h.ofType('title-response')).toEqual([{ type: 'title-response', requestId: 't1', itemId: 'note-2', title: 'Note' }, { type: 'title-response', requestId: 't2', itemId: 'note-3' }]);
+  });
+});

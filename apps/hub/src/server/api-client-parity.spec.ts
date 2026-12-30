@@ -80,6 +80,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   guestShare: [ID],
   guestShareItems: [ID, { notebookId: ID, limit: 2 }],
   guestItem: [ID],
+  guestItemDocument: [ID, 'a-layer'],
   listIngestTokens: ['t'],
   createIngestToken: ['t', { label: 'x', scopes: ['ingest:ping'] }],
   revokeIngestTokenPreview: ['t', ID],

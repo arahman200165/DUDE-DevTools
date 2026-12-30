@@ -118,6 +118,28 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
     else if (message.type !== 'error') fail('malformed-frame', `could not encode ${message.type}: ${encoded.detail}`);
   };
   /** The pictures of `image` nodes come from native (the WebView has no network): one request per SHA-256, two at a time, and every URL is revoked when a note closes. */
+  /** Link titles come from native (a link stores only the item ID, PD-273): one request per item while unanswered. */
+  const titleWaits = new Map<string, { itemId: string; answer: (title: string | null) => void }>();
+  const titlesAsked = new Map<string, Promise<string | null>>();
+  let titleRequests = 0;
+  const resolveTitle = (itemId: string): Promise<string | null> => {
+    let asked = titlesAsked.get(itemId);
+    if (asked === undefined) {
+      const requestId = `title-${++titleRequests}`;
+      asked = new Promise<string | null>(answer => titleWaits.set(requestId, { itemId, answer }));
+      titlesAsked.set(itemId, asked);
+      send({ type: 'title-request', requestId, itemId });
+    }
+    return asked;
+  };
+  const answerTitle = (message: Extract<ToEditorMessage, { type: 'title-response' }>): void => {
+    const waiting = titleWaits.get(message.requestId);
+    if (waiting === undefined || waiting.itemId !== message.itemId) return;
+    titleWaits.delete(message.requestId);
+    // Asked again the next time a link is drawn, so a rename that arrived by sync shows.
+    titlesAsked.delete(message.itemId);
+    waiting.answer(message.title ?? null);
+  };
   const imageLoader: ImageLoader | null = options.nativeImages && options.resolveImageSrc === undefined ? createImageLoader({ request: message => send(message), ...(typeof options.nativeImages === 'object' ? options.nativeImages : {}) }) : null;
   const resolveImageSrc = options.resolveImageSrc ?? (imageLoader ? (sha256: string): Promise<string> => imageLoader.resolve(sha256) : undefined);
   const fail = (code: BridgeErrorCode, message: string): void => {
@@ -180,6 +202,8 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
     editor?.destroy();
     // The pictures belong to the note that was open: another note must ask for its own.
     imageLoader?.reset();
+    titleWaits.clear();
+    titlesAsked.clear();
     doc?.destroy();
     editor = null;
     doc = null;
@@ -244,7 +268,7 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
     // editor instead and the document stays exactly as it was. Native shows its own read-only text and the "Update DUDE" notice.
     editor = new Editor({
       element: options.element,
-      extensions: createSaveSphereExtensions(compat.writable ? { document: next, resolveImageSrc, inkAuthoring: { authoring: 'off', toolState: inkToolState, registry: inkRegistry, isActive: () => inkActive }, ...recognitionOptions() } : {}),
+      extensions: createSaveSphereExtensions(compat.writable ? { document: next, resolveImageSrc, wikilinks: { resolveTitle }, inkAuthoring: { authoring: 'off', toolState: inkToolState, registry: inkRegistry, isActive: () => inkActive }, ...recognitionOptions() } : {}),
       editable: !readOnly && compat.writable,
     });
     if (compat.writable) {
@@ -448,6 +472,8 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
           return;
         case 'ink-command':
           return runInkCommand(message);
+        case 'title-response':
+          return answerTitle(message);
         case 'image-data':
         case 'image-error':
           imageLoader?.receive(message);

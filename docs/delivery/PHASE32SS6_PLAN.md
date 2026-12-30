@@ -532,3 +532,15 @@ As built.
 - **Share dialog support.** A service lists the items one step away from a proposed target and the unresolved typed links; it gets a route at 1059.
 - **Observations.** A count rollup with no target property does not compile today, so guests see it as private. Properties filled from a capture's source metadata are part of the item and are visible to named guests.
 - **Results.** `test:hub`: 6,986 passed, 15 skipped. `test:packages`: 8,597 passed. Lint passed.
+
+### Milestone 1058, part 1 — document state that is safe to give a guest
+
+As built. 1058 is two commits: these prerequisites first, then guest search, attachments, download, export and history.
+
+- **Links.** A wikilink with a target ID stores the ID, block ID and typed alias only. Web and Android show the target's current title, or "Linked item" when unknown. The Markdown mirror maps titles back to IDs, which fixes the defect where editing a line turned ID links into text links. Savesphere migration 0040 adds the owner-only linked-title index that keeps owner search matching them.
+- **Guest document route.** `GET /api/v1/guest/items/:itemId/document` answers with a diff of the loaded document, never stored bytes, writer bytes or the update log, and 409 while updates are pending. Before encoding, a Hub edit pins typed links to IDs, drops stale recognition records and reduces canvas cards to the ID and vault marker. That edit is audited as `savesphere.doc-prepared`.
+- **Owner-visible changes.** Copilot, embeddings, summaries and auto-organize see a link's typed alias, not the linked title. A paragraph that is only a link produces no search passage.
+- **For 1070 (guest document socket).** Nothing yet stops a guest-typed `[[Title]]` from resolving: pinning and the materializer resolve any typed link. No guest can write today; the write path must exclude guest-written links before it opens.
+- **For 1080 (replica bump).** Desktop and Android offline search no longer match linked titles; the replicas need the linked-title index.
+- **Disclosed.** A vault card on a shared canvas discloses the vault item's ID, within the PD-273 amendment that target IDs are disclosed.
+- **Results.** `test:hub`: 6,996 passed, 15 skipped. `test:packages`: 8,603 passed. `test:mobile`: 1,415 vitest and 57 node passed, 1 skipped. Lint and `check:mobile` passed. Filtered web specs: 3,009 of 3,010; the failure was missing audit event labels from earlier milestones, added, and that file then passed 17 of 17. No browser or device pass.

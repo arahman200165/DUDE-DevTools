@@ -12,6 +12,7 @@ import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, encodeCu
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import type { DocStore } from './docs/doc-store.js';
 import type { ItemsService } from './items-service.js';
+import { ownerTitleOf } from './links-service.js';
 
 /**
  * Version history (32-SS2, Milestone 873, PD-165, PD-166, PD-170): the owner's view of an item's past, its restore, the tier setting and the daily thinning.
@@ -68,11 +69,12 @@ function clipUtf8(text: string, maxBytes: number): { text: string; truncated: bo
   return { text: /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut, truncated: true };
 }
 
-const textOfState = (state: Uint8Array): string => {
+const textOfState = (state: Uint8Array, titleOf: (itemId: string) => string | undefined): string => {
   const doc = createNoteDoc();
   try {
     Y.applyUpdate(doc, state);
-    return extractPassages(doc).map((passage) => passage.text).join('\n');
+    // The history is the owner's: a link by ID reads as the linked item's title now.
+    return extractPassages(doc, { titleOf }).map((passage) => passage.text).join('\n');
   } finally {
     doc.destroy();
   }
@@ -141,7 +143,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
   function resolve(itemId: string, ref: string, source: SaveSphereHistorySource): SaveSphereHistoryContent {
     if (ref === 'current') {
       if (source === 'document') {
-        const clipped = clipUtf8(textOfState(docs.getState(itemId).state), SAVESPHERE_HISTORY_TEXT_MAX_BYTES);
+        const clipped = clipUtf8(textOfState(docs.getState(itemId).state, ownerTitleOf(db)), SAVESPHERE_HISTORY_TEXT_MAX_BYTES);
         return { id: 'current', source, kind: 'current', createdAt: null, label: null, text: clipped.text, truncated: clipped.truncated };
       }
       const now = requireItem(itemId);
@@ -151,7 +153,7 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     if (parsed.source === 'document') {
       const row = snapshotRow(itemId, parsed.key);
       if (row === undefined) throw new SaveSphereError('not-found', 'That version does not exist.');
-      const clipped = clipUtf8(textOfState(row.state), SAVESPHERE_HISTORY_TEXT_MAX_BYTES);
+      const clipped = clipUtf8(textOfState(row.state, ownerTitleOf(db)), SAVESPHERE_HISTORY_TEXT_MAX_BYTES);
       return { id: ref, source, kind: row.kind as SaveSphereHistoryKind, createdAt: row.created_at, label: row.label, text: clipped.text, truncated: clipped.truncated };
     }
     const row = /^[0-9]{1,9}$/.test(parsed.key) ? revisionRow(itemId, Number(parsed.key)) : undefined;

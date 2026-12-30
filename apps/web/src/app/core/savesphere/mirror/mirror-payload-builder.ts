@@ -172,7 +172,7 @@ export function replicaDocToBody(io: () => ReplicaDocIo | undefined, loaders: Re
     const [{ ReplicaDocApplier }, { noteToMarkdown }] = await Promise.all([loaders.applier(), loaders.markdown()]);
     const applier = await ReplicaDocApplier.open(bridge, itemId, { repair: false });
     try {
-      return noteToMarkdown(applier.doc);
+      return noteToMarkdown(applier.doc, { titleOf: await applier.linkTitles() });
     } finally {
       applier.dispose();
     }

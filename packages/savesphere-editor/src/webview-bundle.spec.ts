@@ -194,7 +194,7 @@ describe('single-file WebView bundle (spike 862)', () => {
     expect(c.posted.at(-1)?.type).toBe('derived');
   });
 
-  it('turns a tap on a wikilink into open-link and swallows every other link', () => {
+  it('turns a tap on a wikilink into open-link and swallows every other link', async () => {
     const a = loadPage();
     a.send({ type: 'init', itemId: 'item-1', readOnly: true, stateBase64: '' });
     const host = (a.dom.window as unknown as { saveSphereHost: { editor(): { commands: { setContent(html: string): boolean } } } }).saveSphereHost;
@@ -209,7 +209,12 @@ describe('single-file WebView bundle (spike 862)', () => {
       return event.defaultPrevented;
     });
     expect(taps).toEqual([true, true, true]);
-    expect(a.posted.filter(message => message.type !== 'ready')).toEqual([{ type: 'open-link', targetItemId: 'item-2', targetBlockId: 'b9' }]);
+    expect(a.posted.filter(message => message.type !== 'ready')).toEqual([{ type: 'title-request', requestId: 'title-1', itemId: 'item-2' }, { type: 'open-link', targetItemId: 'item-2', targetBlockId: 'b9' }]);
+    // The link stores no title (PD-273): the one native answers is what it shows.
+    expect(anchors[0]!.textContent).toBe('Linked item');
+    a.send({ type: 'title-response', requestId: 'title-1', itemId: 'item-2', title: 'Two' });
+    await tick();
+    expect(anchors[0]!.textContent).toBe('Two');
   });
 });
 

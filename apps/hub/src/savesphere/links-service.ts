@@ -117,12 +117,17 @@ const toView = (row: LinkRow): LinkView => ({
 });
 
 /** The item a title names: case-insensitive, never a trashed item, the original before a conflict copy, then the oldest. */
-export function resolveTitleRow(ctx: SaveSphereContext, title: string): string | null {
+export function resolveTitleRow(ctx: Pick<SaveSphereContext, 'db'>, title: string): string | null {
   if (title.trim().length === 0) return null;
   const row = ctx.db.prepare(
     'SELECT id FROM items WHERE title = ? COLLATE NOCASE AND trashed_at IS NULL ORDER BY (conflict_of IS NOT NULL), created_at, id LIMIT 1',
   ).get(title) as { id: string } | undefined;
   return row?.id ?? null;
+}
+
+/** The current title of an item, for the OWNER's own text views and copies: a wikilink by ID stores none (PD-273). Never for anything a guest reads. */
+export function ownerTitleOf(db: SaveSphereContext['db']): (itemId: string) => string | undefined {
+  return (itemId) => (db.prepare('SELECT title FROM items WHERE id = ?').get(itemId) as { title: string } | undefined)?.title;
 }
 
 /**

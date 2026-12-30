@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import type { PropertyConfig, PropertyDefKind, ViewQuery } from '@dude-devtools/savesphere';
+import { canvasDocId } from '@dude-devtools/savesphere/doc-kinds';
+import { captureUpdates, contentFragment, createNoteDoc, currentStrokeHash, writeRecord } from '@dude-devtools/savesphere-doc';
+import { InkStore } from '@dude-devtools/savesphere-ink';
 import { transaction } from '@dude-devtools/sqlite-store';
 import { createGuestStore } from '../auth/guest/guest-store.js';
 import type { GuestStore } from '../auth/guest/guest-store.js';
@@ -7,6 +11,10 @@ import type { FakeAccount } from '../auth/oidc/fake-idp.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import type { SaveSphereDb } from '../savesphere-db/open.js';
+import { createDocStore } from '../savesphere/docs/doc-store.js';
+import type { DocStore } from '../savesphere/docs/doc-store.js';
+import { addParagraph, addTextWikilink, addWikilink } from '../savesphere/docs/doc-test-helpers.js';
+import { createDocHost } from '../savesphere/docs/wire.js';
 import { createNotesServices } from '../savesphere/index.js';
 import type { NotesServices } from '../savesphere/index.js';
 import { createShareService } from '../savesphere/sharing/share-service.js';
@@ -53,6 +61,7 @@ interface World {
   bob: Guest;
   cat: Guest;
   inviteToken: string;
+  docs: DocStore;
   sweepWorld(): SweepWorld;
   call(guest: Guest, request: SweepRequest): Promise<ApiResult>;
   share(input: CreateShareInput): string;
@@ -78,8 +87,10 @@ async function seed(): Promise<World> {
   let clock: () => number = Date.now;
   const now = (): number => clock();
   const notes = createNotesServices({ db, now });
+  const docs = createDocStore({ db, now, host: createDocHost(notes.ctx, notes.links) });
   const h = await startOidcHub({
     hub: {
+      saveSphereDocs: { store: docs },
       saveSphereSharing: { db },
       saveSphereNotes: { services: notes },
       rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN },
@@ -148,6 +159,7 @@ async function seed(): Promise<World> {
   item('expired');
   item('revoked');
   item('querySubject', { type: 'task' });
+  keep('sharedCanvas', notes.items.createCanvas({ title: mark('sharedCanvas') }, OWNER).id);
 
   // A type whose items are shared, with every kind of property a guest can meet, and a type no guest meets.
   keep('jobType', notes.structure.types.create({ name: mark('jobType') }, OWNER).id);
@@ -206,12 +218,7 @@ async function seed(): Promise<World> {
   notes.links.create({ fromItemId: ids['sharedNote']!, toItemId: ids['unshared']!, kind: 'related', label: mark('linkLabel') });
   notes.links.create({ fromItemId: ids['sharedNote']!, toItemId: ids['sharedSecond']!, kind: 'related', label: mark('sharedLinkLabel') });
   notes.links.create({ fromItemId: ids['unshared']!, toItemId: ids['sharedSecond']!, kind: 'related' });
-  db.prepare("INSERT INTO links(id, from_item_id, to_item_id, target_text, kind, source, created_at) VALUES('wl-2', ?, NULL, ?, 'wikilink', 'wikilink', ?)")
-    .run(ids['sharedNote']!, mark('unresolvedText'), new Date(now()).toISOString());
-  db.prepare("INSERT INTO links(id, from_item_id, to_item_id, target_text, kind, label, source, created_at) VALUES('wl-1', ?, ?, ?, 'wikilink', ?, 'wikilink', ?)")
-    .run(ids['sharedNote']!, ids['unshared']!, mark('wikilinkTarget'), mark('wikilinkLabel'), new Date(now()).toISOString());
   const passage = db.prepare("INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, 0, 'b1', 'paragraph', ?, 'h')");
-  passage.run(ids['sharedNote']!, mark('sharedBody'));
   passage.run(ids['unshared']!, mark('unsharedBody'));
   passage.run(ids['journal']!, mark('journalBody'));
   db.prepare('UPDATE items SET source_meta = ? WHERE id = ?').run(JSON.stringify({ from: mark('sourceMeta') }), ids['sharedNote']!);
@@ -219,6 +226,51 @@ async function seed(): Promise<World> {
   const attach = db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, ?, 'text/plain', 1, 'attachment', ?)");
   attach.run('att-1', ids['sharedNote']!, 'a'.repeat(64), mark('sharedAttachment'), new Date(now()).toISOString());
   attach.run('att-2', ids['unshared']!, 'a'.repeat(64), mark('unsharedAttachment'), new Date(now()).toISOString());
+
+  // Documents (Milestone 1058): each shared one holds something its guest must not be handed. Sharing a note hands out its text, its aliases, its unresolved typed links and the IDs its links point at.
+  const write = (ref: Parameters<DocStore['applyUpdate']>[0], doc: Y.Doc, change: () => void): void => {
+    for (const update of captureUpdates(doc, change)) docs.applyUpdate(ref, update, null);
+  };
+  const noteDoc = createNoteDoc();
+  const noteId = ids['sharedNote']!;
+  write(noteId, noteDoc, () => noteDoc.transact(() => {
+    const paragraph = addParagraph(contentFragment(noteDoc), 'b1', mark('sharedBody'));
+    addWikilink(paragraph, ids['unshared']!, mark('wikilinkLabel'));
+    addTextWikilink(paragraph, mark('unresolvedText'));
+    addParagraph(contentFragment(noteDoc), 'b2', mark('deletedText'));
+    const ink = new Y.XmlElement('inkBlock');
+    contentFragment(noteDoc).push([ink]);
+    ink.setAttribute('blockId', 'ink1');
+  }));
+  write(noteId, noteDoc, () => contentFragment(noteDoc).delete(1, 1));
+  const stroke = (strokeId: string) => ({ id: strokeId, tool: 'pen' as const, brush: 'pressure-pen' as const, size: 2.4, color: 'auto', startTime: 1, points: [0, 1, 2].map((i) => ({ x: i * 5, y: i * 3, t: i * 8, pressure: 0.5, tilt: 0.7, orientation: 3.9 })) });
+  write(noteId, noteDoc, () => { const strokes = new InkStore(noteDoc, { container: 'ink:ink1' }); strokes.add(stroke('s1')); strokes.add(stroke('s2')); });
+  write(noteId, noteDoc, () => { writeRecord(noteDoc, 'ink1', { lines: [{ text: mark('erasedInk'), strokeIds: ['s1'] }], engine: 'test', engineVersion: '1', language: 'en', strokeHash: currentStrokeHash(noteDoc, 'ink1'), recognizedAt: 1, source: 'device' }); });
+  write(noteId, noteDoc, () => noteDoc.getMap('ink:ink1').delete('s1'));
+  docs.materializer.run(noteId);
+  // A typed link that names an unshared item: pinned to its ID before the note leaves.
+  const secondDoc = createNoteDoc();
+  write(ids['sharedSecond']!, secondDoc, () => secondDoc.transact(() => addTextWikilink(addParagraph(contentFragment(secondDoc), 'b1', 'see '), 'zq-unsharedInParent-marker')));
+  docs.materializer.run(ids['sharedSecond']!);
+  // A canvas with an older card that stored a title, and recognition of a stroke that was erased.
+  const canvas = new Y.Doc();
+  write({ itemId: ids['sharedCanvas']!, docId: canvasDocId(ids['sharedCanvas']!) }, canvas, () => canvas.transact(() => {
+    canvas.getMap<Y.Map<unknown>>('elements').set('card1', new Y.Map<unknown>([['k', 'card'], ['d', { item: ids['unshared']!, title: mark('cardTitle') }]]));
+    canvas.getMap('inktext:canvas').set('gone', { engine: 'e', version: '1', language: 'en', source: 'device', at: 1, lines: [{ text: mark('canvasErased'), strokeIds: ['gone-stroke'] }] });
+  }));
+
+  // PDF annotation layers: a shared one holding the recognition of erased handwriting, and an unshared one.
+  const pdf = db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, 'a.pdf', 'application/pdf', 1, 'attachment', ?)");
+  const layers: Array<{ itemId: string; docId: string }> = [];
+  for (const [attachmentId, key, marker] of [['pdf-1', 'sharedSecond', 'pdfErased'], ['pdf-2', 'unshared', 'unsharedPdf']] as const) {
+    pdf.run(attachmentId, ids[key]!, 'a'.repeat(64), new Date(now()).toISOString());
+    const { docId } = docs.ensurePdfAnnotationLayer(ids[key]!, attachmentId);
+    const layer = new Y.Doc();
+    write({ itemId: ids[key]!, docId }, layer, () => layer.getMap('inktext:pg1').set('lines', [{ text: mark(marker), strokeIds: [] }]));
+    layers.push({ itemId: ids[key]!, docId });
+  }
+  // A layer asked for through an item that does not own it.
+  layers.push({ itemId: ids['sharedNote']!, docId: layers[1]!.docId });
 
   // The vault: its own tables, encrypted; neither its ids nor its titles may ever be answered.
   const vault = createVaultService(notes.ctx, { machineKeys: memoryMachineKeys() });
@@ -244,7 +296,7 @@ async function seed(): Promise<World> {
   const share = (input: CreateShareInput): string => shares.create(input, OWNER).id;
   const members = [ann.id];
   keep('notebookShare', share({ target: { kind: 'notebook', id: ids['rootNb']! }, capabilities: ['comment', 'download'], includedItemIds: [ids['included']!], memberGuestIds: members }));
-  keep('itemShare', share({ target: { kind: 'item', id: ids['single']! }, capabilities: ['edit'], memberGuestIds: members }));
+  keep('itemShare', share({ target: { kind: 'item', id: ids['single']! }, capabilities: ['edit'], includedItemIds: [ids['sharedCanvas']!], memberGuestIds: members }));
   keep('taskShare', share({ target: { kind: 'task-list', source: 'notebook', id: ids['choresNb']! }, capabilities: ['tasks'], memberGuestIds: members }));
   keep('searchShare', share({ target: { kind: 'saved-search', id: ids['search']! }, capabilities: ['comment'], includedItemIds: [ids['querySubject']!], memberGuestIds: members }));
   keep('viewShare', share({ target: { kind: 'view', id: ids['view']! }, capabilities: ['comment'], memberGuestIds: members }));
@@ -266,22 +318,26 @@ async function seed(): Promise<World> {
 
   const shareKeys = ['notebookShare', 'itemShare', 'taskShare', 'searchShare', 'viewShare', 'viewListShare', 'smartShare', 'expiredShare', 'revokedShare', 'bobShare'];
   return {
-    h, sdb, store, notes, shares, routes, ids, universe, ann, bob, cat, inviteToken, call, share,
+    h, sdb, store, notes, shares, routes, ids, universe, ann, bob, cat, inviteToken, call, share, docs,
     sweepWorld: () => ({
       shareIds: shareKeys.map((key) => ids[key]!),
       notebookIds: Object.keys(ids).filter((key) => key.endsWith('Nb')).map((key) => ids[key]!),
       itemIds: [...(db.prepare('SELECT id FROM items').all() as unknown as Array<{ id: string }>).map((r) => r.id), ids['vaultNote']!, MISSING_ITEM],
+      layers,
       inviteToken,
     }),
-    close: async () => { await h.close(); sdb.close(); },
+    close: async () => { await h.close(); docs.dispose(); sdb.close(); },
   };
 }
 
 /** What ann was given by notebook, item, task list and include; then by the shared queries. */
 const ANN_ITEMS = [
   'sharedNote', 'sharedSecond', 'childNote', 'childEvent', 'included', 'single', 'choreTask', 'choreSubTask', 'relShared', 'typedMixed', 'typedClean',
-  'querySubject', 'queryHit', 'queryTask', 'viewNote', 'viewTask', 'smartHit',
+  'querySubject', 'queryHit', 'queryTask', 'viewNote', 'viewTask', 'smartHit', 'sharedCanvas',
 ];
+
+/** What a document hands ann beyond her metadata: the note's own words, the aliases and unresolved typed links its owner wrote, and the IDs (never the titles) its links and cards point at (PD-273). */
+const DOCUMENT_ALLOWED = ['sharedBody', 'wikilinkLabel', 'unresolvedText', 'id:unshared', 'id:unsharedInParent'];
 
 /** What each guest may be told. Everything else seeded is forbidden to them. */
 const ALLOWED: Record<'ann' | 'bob' | 'cat', readonly string[]> = {
@@ -300,10 +356,20 @@ const ALLOWED: Record<'ann' | 'bob' | 'cat', readonly string[]> = {
 
 const forbiddenFor = (w: World, who: keyof typeof ALLOWED): Array<[string, string]> => [...w.universe].filter(([key]) => !ALLOWED[who].includes(key));
 
-/** Headers and body as sent, plus what any cursor in the body decodes to. Lower-cased: tag names are stored case-folded. */
+/** The bytes of a document state and everything a holder can read back from it. */
+function decoded(stateBase64: string): string {
+  const bytes = Buffer.from(stateBase64, 'base64');
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, bytes);
+  const roots = [...doc.share.keys()].map((name) => (name === 'content' ? doc.getXmlFragment(name).toString() : JSON.stringify(doc.getMap(name).toJSON())));
+  return `${bytes.toString('utf8')}\n${roots.join('\n')}`;
+}
+
+/** Headers and body as sent, the document a state decodes to, plus what any cursor in the body decodes to. Lower-cased: tag names are stored case-folded. */
 function seen(res: ApiResult): string {
   const cursor = typeof res.json?.nextCursor === 'string' ? Buffer.from(res.json.nextCursor, 'base64url').toString('utf8') : '';
-  return `${JSON.stringify(res.raw.headers)}\n${res.raw.body}\n${cursor}`.toLowerCase();
+  const state = typeof res.json?.stateBase64 === 'string' ? decoded(res.json.stateBase64) : '';
+  return `${JSON.stringify(res.raw.headers)}\n${res.raw.body}\n${state}\n${cursor}`.toLowerCase();
 }
 
 function expectNothingForbidden(res: ApiResult, forbidden: Array<[string, string]>, where: string): void {
@@ -352,7 +418,8 @@ describe('guest leak sweep', () => {
     const answers = await sweep(w, fresh);
     for (const { route, request, res } of answers) {
       expect(res.status, `${route} ${request.path}`).toBeLessThan(500);
-      expectNothingForbidden(res, forbidden, `${request.method} ${request.path}`);
+      const document = who === 'ann' && route.endsWith('/document');
+      expectNothingForbidden(res, document ? forbidden.filter(([key]) => !DOCUMENT_ALLOWED.includes(key)) : forbidden, `${request.method} ${request.path}`);
       if (request.path.startsWith('/guest/') && res.status !== 429) expect(res.raw.headers['cache-control'], request.path).toBe('no-store');
     }
     // Not vacuous: every route answered successfully at least once (cat has no share to open).
@@ -360,6 +427,20 @@ describe('guest leak sweep', () => {
     const expected = Object.keys(GUEST_ROUTE_SWEEP).filter((route) => who !== 'cat' || !/:shareId|:itemId/.test(route));
     expect([...succeeded].sort()).toEqual(expected.sort());
   }, 120_000);
+
+  it('hands out each shared document prepared, and audits that the owner content changed', async () => {
+    const read = async (key: string, query = ''): Promise<string> => decoded((await get(w, w.ann, `/guest/items/${w.ids[key]}/document${query}`)).json.stateBase64);
+    const note = await read('sharedNote');
+    for (const kept of ['zq-sharedBody-marker', 'zq-wikilinkLabel-marker', 'zq-unresolvedText-marker', `targetItemId="${w.ids['unshared']}"`]) expect(note).toContain(kept);
+    expect(await read('sharedSecond')).toContain(`targetItemId="${w.ids['unsharedInParent']}"`);
+    expect(await read('sharedCanvas')).toContain(w.ids['unshared']);
+    const pdf = w.sweepWorld().layers[0]!;
+    const layer = await get(w, w.ann, `/guest/items/${pdf.itemId}/document?docId=${encodeURIComponent(pdf.docId)}`);
+    expect(layer.json).toMatchObject({ docId: pdf.docId, kind: 'pdf-annotations' });
+    const events = w.h.hub.hub.db.prepare("SELECT actor_kind, detail_json FROM audit_events WHERE event = 'savesphere.doc-prepared'").all() as unknown as Array<{ actor_kind: string; detail_json: string }>;
+    expect(events.length).toBeGreaterThan(0);
+    expect(new Set(events.map((e) => e.actor_kind))).toEqual(new Set(['guest']));
+  });
 
   it('gives ann exactly the seven shares that reach something, with only the shared names', async () => {
     const res = await get(w, w.ann, '/guest/shares');
@@ -578,7 +659,7 @@ describe('guest access ends on the next request', () => {
     expect(await sharedStatus('single')).toBe(404);
     for (const settings of [{ enabled: true, paused: true }, { enabled: false, paused: false }]) {
       writeSharingSettings(w.sdb.db, { ...settings, aiGuestDefault: 'read' }, w.h.clock.t);
-      for (const path of ['/guest/shares', `/guest/shares/${w.ids['notebookShare']}`, `/guest/shares/${w.ids['notebookShare']}/items`, `/guest/items/${w.ids['sharedNote']}`]) {
+      for (const path of ['/guest/shares', `/guest/shares/${w.ids['notebookShare']}`, `/guest/shares/${w.ids['notebookShare']}/items`, `/guest/items/${w.ids['sharedNote']}`, `/guest/items/${w.ids['sharedNote']}/document`]) {
         const res = await get(w, w.ann, path);
         expect(res.status, path).toBe(403);
         expectNothingForbidden(res, [...w.universe], path);

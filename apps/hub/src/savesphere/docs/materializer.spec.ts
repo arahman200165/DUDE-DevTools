@@ -248,3 +248,26 @@ describe('document materializer: handwriting passages (PD-224, PD-232)', () => {
     expect(f.db.prepare("SELECT COUNT(*) AS n FROM doc_blocks_fts WHERE doc_blocks_fts MATCH 'quokka'").get()).toEqual({ n: 0 });
   });
 });
+
+describe('document materializer: linked titles (PD-273)', () => {
+  it('keeps titles out of the passages and writes them beside the block text in the owner-only index', () => {
+    const f = make();
+    const id = f.note('a');
+    const target = f.note('t');
+    const r = replica();
+    const send = (updates: Uint8Array[]): void => { for (const update of updates) f.store.applyUpdate(id, update, 'd1'); };
+    send(r.edit((frag) => {
+      const p = addParagraph(frag, 'b1', 'See ');
+      const link = new Y.XmlElement('wikilink');
+      p.insert(1, [link]);
+      link.setAttribute('targetItemId', target);
+    }));
+    f.store.materializer.run(id);
+    const rows = (): unknown[] => f.db.prepare('SELECT block_id, text, titles FROM doc_link_text WHERE item_id = ?').all(id);
+    expect(blocksOf(f.db, id).map((b) => b.text)).toEqual(['See ']);
+    expect(rows()).toEqual([{ block_id: 'b1', text: 'See ', titles: 't' }]);
+    send(r.edit((frag) => (frag.get(0) as Y.XmlElement).delete(1, 1)));
+    f.store.materializer.run(id);
+    expect(rows()).toEqual([]);
+  });
+});

@@ -759,6 +759,20 @@ export class SaveSphereStore {
     return toPickerCandidates(items, excludeId).slice(0, 8);
   }
 
+  /**
+   * The title of a linked item for the editor to draw: a link stores only the ID (PD-273). Null when it cannot be read (gone, or the replica does not hold it). Links to the same item drawn together ask once.
+   */
+  itemTitle(id: string): Promise<string | null> {
+    let asked = this.titleRequests.get(id);
+    if (asked === undefined) {
+      asked = this.port.getItem(id).then((item) => item.title, () => null).finally(() => this.titleRequests.delete(id));
+      this.titleRequests.set(id, asked);
+    }
+    return asked;
+  }
+
+  private readonly titleRequests = new Map<string, Promise<string | null>>();
+
   // ---- Detail operations -----------------------------------------------------------------------------------------------------------------------------
 
   /** Opens an item: the record first (a not-found or unreachable Hub is reported for the whole page), then links, backlinks and attachments independently. */

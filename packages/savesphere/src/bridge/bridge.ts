@@ -187,6 +187,8 @@ export type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number];
 export const BRIDGE_CARD_STATES = ['ready', 'trashed', 'tombstone', 'unavailable'] as const;
 export type BridgeCardState = (typeof BRIDGE_CARD_STATES)[number];
 /** The nine item base kinds a card can show (Milestone 1021 added the five 32-SS5 kinds, which cards had read as notes). The vault types are never a card type. */
+/** The most characters of a linked item's title a `title-response` carries (native cuts a longer one). */
+export const BRIDGE_LINK_TITLE_MAX_CHARS = 1024;
 export const BRIDGE_CARD_TYPES = ['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event'] as const;
 export type BridgeCardType = (typeof BRIDGE_CARD_TYPES)[number];
 export const BRIDGE_CARD_THUMB_KINDS = ['image', 'pdf-page'] as const;
@@ -294,6 +296,8 @@ export type ToEditorMessage =
     }
   /** A toolbar action for the canvas page (Milestone 994 part B): choose a tool, undo, redo, delete or duplicate the selection, fit the canvas or zoom a step. Nothing writes while the canvas is read-only. */
   | { type: 'canvas-command'; command: BridgeCanvasCommand }
+  /** The title of a linked item, answering a `title-request` with the same `requestId` and `itemId` (PD-273: a link stores no title). `title` is absent when this device cannot tell it. */
+  | { type: 'title-response'; requestId: string; itemId: string; title?: string }
   /** Native cannot give the bytes of an image. */
   | { type: 'image-error'; requestId: string; reason: BridgeImageError }
   /** Insert an `image` node for an attachment that now belongs to the open note (the Add image action, after the upload): at the caret, as one undoable step. `alt` is plain text. */
@@ -337,7 +341,9 @@ export type ToNativeMessage =
   /** What the canvas toolbar shows (Milestone 994 part B): the current tool, whether undo and redo have anything to do, how many elements are selected and the zoom. Sent when any of them changes. */
   | { type: 'canvas-state'; tool: BridgeCanvasTool; canUndo: boolean; canRedo: boolean; selection: number; zoom: number }
   /** A canvas card needs the preview of an item (answered by a `card-preview-response` with the same `requestId`). Never sent for a vault card. */
-  | { type: 'card-preview-request'; requestId: string; itemId: string };
+  | { type: 'card-preview-request'; requestId: string; itemId: string }
+  /** A wikilink needs the title of the item it points at (answered by a `title-response` with the same `requestId`). */
+  | { type: 'title-request'; requestId: string; itemId: string };
 
 export type BridgeMessage = ToEditorMessage | ToNativeMessage;
 
@@ -645,6 +651,7 @@ const TO_EDITOR: Record<string, Shape> = {
     relate: cardPreviewRelation,
   },
   'canvas-command': strictControl({ command: enumField(BRIDGE_CANVAS_COMMANDS) }),
+  'title-response': strictControl({ requestId: idField, itemId: idField, title: optional(stringField(BRIDGE_LINK_TITLE_MAX_CHARS, true)) }),
   'image-error': strictControl({ requestId: idField, reason: enumField(BRIDGE_IMAGE_ERRORS) }),
   'insert-image': strictControl({ sha256: sha256Field, alt: optional(stringField(1000, true)) }),
   'scroll-to-block': strictControl({ blockId: idField }),
@@ -683,6 +690,7 @@ const TO_NATIVE: Record<string, Shape> = {
   },
   'recognizer-status-request': strictControl({}),
   'card-preview-request': strictControl({ requestId: idField, itemId: idField }),
+  'title-request': strictControl({ requestId: idField, itemId: idField }),
   'canvas-state': strictControl({ tool: enumField(BRIDGE_CANVAS_TOOLS), canUndo: boolField, canRedo: boolField, selection: wholeField(0, BRIDGE_CANVAS_MAX_SELECTION), zoom: cameraZoomField }),
 };
 

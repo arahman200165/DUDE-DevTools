@@ -330,3 +330,46 @@ describe('applyMarkdownEdit: fuzz', () => {
     expect(runs).toBe(280);
   });
 });
+
+describe('links by ID through an edit of their Markdown (PD-273)', () => {
+  const titles: Record<string, string> = { 'item-1': 'Roadmap', 'item-2': 'Budget' };
+  const titleOf = (id: string): string | undefined => titles[id];
+
+  /** A paragraph holding one link by ID with no alias and one with a typed alias, as the editor stores them. */
+  function linked(): Y.Doc {
+    const doc = new Y.Doc();
+    const paragraph = new Y.XmlElement('paragraph');
+    frag(doc).insert(0, [paragraph]);
+    paragraph.setAttribute('blockId', 'b1');
+    const text = new Y.XmlText();
+    paragraph.insert(0, [text]);
+    text.insert(0, 'See ');
+    for (const [targetItemId, label] of [['item-1', undefined], ['item-2', 'the money']] as const) {
+      const link = new Y.XmlElement('wikilink');
+      paragraph.insert(paragraph.length, [link]);
+      link.setAttribute('targetItemId', targetItemId);
+      if (label) link.setAttribute('label', label);
+    }
+    return doc;
+  }
+  const links = (doc: Y.Doc): Array<Record<string, unknown>> =>
+    (frag(doc).get(0) as Y.XmlElement).toArray().filter((n): n is Y.XmlElement => n instanceof Y.XmlElement && n.nodeName === 'wikilink').map((n) => n.getAttributes());
+
+  it('keeps them links by ID, with no stored title, when the line around them is edited', () => {
+    const doc = linked();
+    const before = noteToMarkdown(doc, { titleOf });
+    expect(before).toContain('[[Roadmap]]');
+    expect(before).toContain('[[Budget|the money]]');
+    applyMarkdownEdit(doc, before, before.replace('See ', 'Please see '), { trustBlockIds: true, titleOf });
+    expect(noteToMarkdown(doc, { titleOf })).toContain('Please see ');
+    expect(links(doc)).toEqual([{ targetItemId: 'item-1' }, { targetItemId: 'item-2', label: 'the money' }]);
+  });
+
+  it('leaves the document alone when nothing was edited', () => {
+    const doc = linked();
+    const before = noteToMarkdown(doc, { titleOf });
+    const state = Y.encodeStateVector(doc);
+    applyMarkdownEdit(doc, before, before, { trustBlockIds: true, titleOf });
+    expect(Y.encodeStateVector(doc)).toEqual(state);
+  });
+});

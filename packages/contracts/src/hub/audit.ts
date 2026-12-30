@@ -33,6 +33,8 @@ export const HUB_AUDIT_EVENTS = [
   'standby.granted', 'standby.revoked', 'standby.denied', 'standby.pulled',
   'power.changed', 'power.reverted', 'power.regressed',
   'savesphere.doc-refused', 'savesphere.doc-repaired',
+  // Owner content changed before a guest could be shown it (32-SS6, Milestone 1058): counts only.
+  'savesphere.doc-prepared',
   'savesphere.item-created', 'savesphere.item-updated', 'savesphere.item-trashed', 'savesphere.item-restored', 'savesphere.item-conflict-copied',
   'savesphere.collection-created', 'savesphere.collection-updated', 'savesphere.collection-trashed', 'savesphere.collection-restored',
   'savesphere.attachment-added', 'savesphere.attachment-trashed', 'savesphere.attachment-restored',

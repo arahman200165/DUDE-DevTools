@@ -45,13 +45,20 @@ export function textFromMarkdown(markdown: string): string {
   return clipChars(lines.join('\n'), CARD_PREVIEW_LIMITS.textChars);
 }
 
-/** The text of a note's merged Yjs state (an update). Loads Yjs and the document package on first use, in their own chunk. */
-export async function textFromNoteState(state: Uint8Array): Promise<string> {
+/** The text of a note's merged Yjs state (an update). Loads Yjs and the document package on first use, in their own chunk. A link by ID stores no title (PD-273): `titleFor` gives the one the owner sees. */
+export async function textFromNoteState(state: Uint8Array, titleFor?: (itemId: string) => Promise<string | null>): Promise<string> {
   const [Y, doc] = await Promise.all([import('yjs'), import('@dude-devtools/savesphere-doc')]);
   const ydoc = new Y.Doc();
   try {
     Y.applyUpdate(ydoc, state);
-    return textFromPassages(doc.extractFromDoc(ydoc).passages);
+    const extracted = doc.extractFromDoc(ydoc);
+    if (titleFor === undefined || extracted.links.length === 0) return textFromPassages(extracted.passages);
+    const titles = new Map<string, string>();
+    for (const id of new Set(extracted.links.map((link) => link.targetItemId))) {
+      const title = await titleFor(id);
+      if (title !== null) titles.set(id, title);
+    }
+    return textFromPassages(doc.extractFromDoc(ydoc, { titleOf: (id) => titles.get(id) }).passages);
   } finally {
     ydoc.destroy();
   }

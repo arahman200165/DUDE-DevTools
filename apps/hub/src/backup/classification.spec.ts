@@ -236,9 +236,9 @@ describe('backup scrub classification covers every table of both databases', () 
   });
 
   it('scrubs the full-text indexes (derived, rebuilt after a restore) and never keeps one (Milestone 869)', () => {
-    expect(SAVESPHERE_FTS_TABLES).toEqual(['doc_blocks_fts', 'items_fts']);
+    expect(SAVESPHERE_FTS_TABLES).toEqual(['doc_blocks_fts', 'items_fts', 'doc_link_text_fts']);
     // Every FTS name really exists (virtual tables and the four shadow tables each) and none is also kept or in the DELETE-FROM list.
-    expect(SAVESPHERE_FTS_TABLE_NAMES).toHaveLength(10);
+    expect(SAVESPHERE_FTS_TABLE_NAMES).toHaveLength(15);
     expect(SAVESPHERE_FTS_TABLE_NAMES.filter((name) => !saveSphereTables.includes(name))).toEqual([]);
     for (const name of SAVESPHERE_FTS_TABLE_NAMES) {
       expect(SAVESPHERE_KEPT_TABLES).not.toContain(name);

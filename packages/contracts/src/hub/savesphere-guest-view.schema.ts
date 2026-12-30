@@ -15,6 +15,8 @@ import type { SaveSpherePropertyDefKind } from './savesphere-structure.schema.js
  * - `/guest/shares/:shareId`         one share and the notebooks under it. A notebook's `parentId` never points above the shared root (the root's is null).
  * - `/guest/shares/:shareId/items`   the items the share reaches, newest change first, paged; `notebookId` narrows to the items filed directly in one of the share's notebooks.
  * - `/guest/items/:itemId`           one item with its tags, the shared notebooks it is filed in, what this guest may do with it, its property values, its links and its backlinks.
+ * - `/guest/items/:itemId/document`  the state of the item's document (Milestone 1058, PD-274): its note body or canvas, or with `docId` one PDF annotation layer. A link in it names an item ID and never a title;
+ *                                    a guest host shows "Private item" for one it may not read. 409 while the document waits for an update that has not arrived.
  * Anything the guest cannot reach answers the same 404 as something that does not exist.
  */
 const closed = { additionalProperties: false } as const;
@@ -44,10 +46,12 @@ export const HUB_GUEST_VIEW_PATHS = {
   share: '/api/v1/guest/shares/:shareId',
   shareItems: '/api/v1/guest/shares/:shareId/items',
   item: '/api/v1/guest/items/:itemId',
+  document: '/api/v1/guest/items/:itemId/document',
 } as const;
 export const guestSharePath = (shareId: string): string => `/api/v1/guest/shares/${encodeURIComponent(shareId)}`;
 export const guestShareItemsPath = (shareId: string): string => `${guestSharePath(shareId)}/items`;
 export const guestItemPath = (itemId: string): string => `/api/v1/guest/items/${encodeURIComponent(itemId)}`;
+export const guestItemDocumentPath = (itemId: string): string => `${guestItemPath(itemId)}/document`;
 
 /** The item types a share can reach: never journal entries, flashcards or the vault's types (PD-271). */
 export const SAVESPHERE_GUEST_ITEM_TYPES = ['note', 'file', 'bookmark', 'canvas', 'task', 'person', 'event'] as const;
@@ -152,3 +156,14 @@ export type SaveSphereGuestItemDetail = Static<typeof SaveSphereGuestItemDetail>
 
 export const SaveSphereGuestItemResponse = Type.Object({ item: SaveSphereGuestItemDetail }, closed);
 export type SaveSphereGuestItemResponse = Static<typeof SaveSphereGuestItemResponse>;
+
+export const SaveSphereGuestDocumentQuery = Type.Object({ docId: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })) }, closed);
+export type SaveSphereGuestDocumentQuery = Static<typeof SaveSphereGuestDocumentQuery>;
+
+export const SaveSphereGuestDocumentResponse = Type.Object({
+  docId: Type.String({ minLength: 1, maxLength: 160 }),
+  kind: Type.Unsafe<'note-body' | 'canvas' | 'pdf-annotations'>(Type.String({ enum: ['note-body', 'canvas', 'pdf-annotations'] })),
+  /** A Yjs update that rebuilds the document as it is now, base64. */
+  stateBase64: Type.String(),
+}, closed);
+export type SaveSphereGuestDocumentResponse = Static<typeof SaveSphereGuestDocumentResponse>;
