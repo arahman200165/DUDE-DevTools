@@ -1,0 +1,205 @@
+import Type from 'typebox';
+import type { Static, TObject, TProperties, TSchema } from 'typebox';
+import { Value } from 'typebox/value';
+import { OkResponse } from '../hub/auth.schema.js';
+import {
+  SaveSphereCommentBodyRequest, SaveSphereCommentCreateRequest, SaveSphereCommentDeleteResponse, SaveSphereCommentItemParams, SaveSphereCommentParams, SaveSphereCommentThreadParams,
+  SaveSphereCommentThreadResponse, SaveSphereCommentThreadsResponse,
+} from '../hub/savesphere-comments.schema.js';
+import {
+  SaveSpherePublicLink, SaveSpherePublicLinkAccessResponse, SaveSpherePublicLinkCreateRequest, SaveSpherePublicLinkCreateResponse, SaveSpherePublicLinkListQuery, SaveSpherePublicLinkParams,
+  SaveSpherePublicLinksResponse, SaveSpherePublicLinkUpdateRequest,
+} from '../hub/savesphere-links.schema.js';
+import {
+  SaveSphereGuestInviteCreateRequest, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteParams, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestParams, SaveSphereGuestRevokeResponse,
+  SaveSphereGuestSessionParams, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, SaveSphereGuestsResponse, SaveSphereInviteMailState, SaveSphereInviteMailUpdate, SaveSphereShare,
+  SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse, SaveSphereShareCreateRequest, SaveSphereShareItemParams, SaveSphereShareItemsAddRequest, SaveSphereShareListQuery,
+  SaveSphereShareMarksRequest, SaveSphereShareMarksResponse, SaveSphereShareMemberParams, SaveSphereShareMembersAddRequest, SaveSphereShareOverviewResponse, SaveSphereShareParams,
+  SaveSphereSharePreset, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetParams, SaveSphereSharePresetsResponse, SaveSphereSharePresetUpdateRequest, SaveSphereSharesResponse,
+  SaveSphereShareUpdateRequest, SaveSphereSharingPauseRequest, SaveSphereSharingPauseResponse, SaveSphereSharingSettingsUpdate, SaveSphereSharingState, SaveSphereTreatAsMineRequest,
+} from '../hub/savesphere-sharing.schema.js';
+
+/**
+ * The desktop owner bridge (32-SS6, Milestone 1081, PD-279; spike 1053): the closed table of Hub OWNER calls the desktop may make. The renderer names an entry and gives its parameters; Electron main checks
+ * both, the Device Agent checks them again and calls the Hub with the signed-in owner's bearer, and both check the answer. There is no path, method or passthrough: anything not in this table cannot be asked.
+ *
+ * **Adding an owner area is an entry here plus its runner** in `apps/device-agent/src/hub/owner-bridge.ts` (the runner table is typed by this one, so a missing runner does not compile) and the op name in
+ * `owner-bridge.spec.ts`. No channel, preload line or bridge method changes.
+ *
+ * The bridge needs the Hub and an owner signed in on this Agent; both absences are their own error codes. The owner password is a parameter of sign-in and step-up only. `guests.invite` and `links.create`
+ * answer the one-time link, which is what the owner copies; no session token is ever answered.
+ */
+
+const closed = { additionalProperties: false } as const;
+const object = <P extends TProperties>(properties: P): TObject<P> => Type.Object(properties, closed);
+const none = object({});
+
+export interface OwnerOpDef<P extends TSchema = TSchema, R extends TSchema = TSchema> {
+  readonly params: P;
+  readonly result: R;
+  /** How long main waits for the Agent; the default is `OWNER_CALL_TIMEOUT_MS`. */
+  readonly timeoutMs?: number;
+}
+const op = <P extends TSchema, R extends TSchema>(params: P, result: R, timeoutMs?: number): OwnerOpDef<P, R> => (timeoutMs === undefined ? { params, result } : { params, result, timeoutMs });
+
+const itemId = SaveSphereCommentItemParams.properties.itemId;
+const commentText = SaveSphereCommentBodyRequest.properties.body;
+const threadParams = SaveSphereCommentThreadParams.properties;
+const commentParams = SaveSphereCommentParams.properties;
+const shareId = SaveSphereShareParams.properties.shareId;
+const linkId = SaveSpherePublicLinkParams.properties.linkId;
+const guestParams = SaveSphereGuestParams.properties;
+
+export const OWNER_BRIDGE_OPS = {
+  // Sharing: the switch, pause, the Sharing screen (which carries guest activity), share marks, "Treat as mine" and the invite mail account.
+  'sharing.state': op(none, SaveSphereSharingState),
+  'sharing.update': op(object({ body: SaveSphereSharingSettingsUpdate }), SaveSphereSharingState),
+  'sharing.pause': op(SaveSphereSharingPauseRequest, SaveSphereSharingPauseResponse),
+  'sharing.overview': op(none, SaveSphereShareOverviewResponse),
+  'sharing.marks': op(SaveSphereShareMarksRequest, SaveSphereShareMarksResponse),
+  'sharing.treatAsMine': op(object({ body: SaveSphereTreatAsMineRequest }), OkResponse),
+  'sharing.inviteMail': op(none, SaveSphereInviteMailState),
+  'sharing.setInviteMail': op(SaveSphereInviteMailUpdate, SaveSphereInviteMailState),
+  // Shares.
+  'shares.list': op(SaveSphereShareListQuery, SaveSphereSharesResponse),
+  'shares.get': op(SaveSphereShareParams, SaveSphereShare),
+  'shares.create': op(object({ body: SaveSphereShareCreateRequest }), SaveSphereShare),
+  'shares.update': op(object({ shareId, body: SaveSphereShareUpdateRequest }), SaveSphereShare),
+  'shares.revoke': op(SaveSphereShareParams, SaveSphereShare),
+  'shares.candidates': op(SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse),
+  'shares.addMembers': op(object({ shareId, guestIds: SaveSphereShareMembersAddRequest.properties.guestIds }), SaveSphereShare),
+  'shares.removeMember': op(SaveSphereShareMemberParams, SaveSphereShare),
+  'shares.addItems': op(object({ shareId, itemIds: SaveSphereShareItemsAddRequest.properties.itemIds }), SaveSphereShare),
+  'shares.removeItem': op(SaveSphereShareItemParams, SaveSphereShare),
+  // Presets.
+  'presets.list': op(none, SaveSphereSharePresetsResponse),
+  'presets.create': op(object({ body: SaveSphereSharePresetCreateRequest }), SaveSphereSharePreset),
+  'presets.update': op(object({ presetId: SaveSphereSharePresetParams.properties.presetId, body: SaveSphereSharePresetUpdateRequest }), SaveSphereSharePreset),
+  'presets.delete': op(SaveSphereSharePresetParams, OkResponse),
+  // Guests, invites and their sessions. An invite may send mail inside the request.
+  'guests.list': op(none, SaveSphereGuestsResponse),
+  'guests.invite': op(object({ body: SaveSphereGuestInviteCreateRequest }), SaveSphereGuestInviteCreateResponse, 60_000),
+  'guests.revokeInvite': op(SaveSphereGuestInviteParams, SaveSphereGuestInviteRevokeResponse),
+  'guests.revoke': op(SaveSphereGuestParams, SaveSphereGuestRevokeResponse),
+  'guests.sessions': op(SaveSphereGuestParams, SaveSphereGuestSessionsResponse),
+  'guests.revokeSessions': op(object(guestParams), SaveSphereGuestSessionsRevokeResponse),
+  'guests.revokeSession': op(SaveSphereGuestSessionParams, SaveSphereGuestSessionsRevokeResponse),
+  // Public links.
+  'links.candidates': op(SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse),
+  'links.list': op(SaveSpherePublicLinkListQuery, SaveSpherePublicLinksResponse),
+  'links.get': op(SaveSpherePublicLinkParams, SaveSpherePublicLink),
+  'links.create': op(object({ body: SaveSpherePublicLinkCreateRequest }), SaveSpherePublicLinkCreateResponse),
+  'links.update': op(object({ linkId, body: SaveSpherePublicLinkUpdateRequest }), SaveSpherePublicLink),
+  'links.revoke': op(SaveSpherePublicLinkParams, SaveSpherePublicLink),
+  'links.access': op(SaveSpherePublicLinkParams, SaveSpherePublicLinkAccessResponse),
+  // Comments.
+  'comments.threads': op(SaveSphereCommentItemParams, SaveSphereCommentThreadsResponse),
+  'comments.create': op(object({ itemId, body: SaveSphereCommentCreateRequest }), SaveSphereCommentThreadResponse),
+  'comments.reply': op(object({ ...threadParams, text: commentText }), SaveSphereCommentThreadResponse),
+  'comments.setResolved': op(object({ ...threadParams, resolved: Type.Boolean() }), SaveSphereCommentThreadResponse),
+  'comments.edit': op(object({ ...commentParams, text: commentText }), SaveSphereCommentThreadResponse),
+  'comments.delete': op(SaveSphereCommentParams, SaveSphereCommentDeleteResponse),
+};
+
+export type OwnerOp = keyof typeof OWNER_BRIDGE_OPS;
+export type OwnerOpParams<O extends OwnerOp> = Static<(typeof OWNER_BRIDGE_OPS)[O]['params']>;
+export type OwnerOpResult<O extends OwnerOp> = Static<(typeof OWNER_BRIDGE_OPS)[O]['result']>;
+
+export const OWNER_CALL_TIMEOUT_MS = 25_000;
+/** The serialized parameters of one call. The largest real request (1,000 included items) is well under it. */
+export const OWNER_PARAMS_MAX_BYTES = 256 * 1024;
+/** The serialized answer of one call: the Agent's transport already refuses a larger Hub response. */
+export const OWNER_RESULT_MAX_BYTES = 1024 * 1024;
+export const OWNER_PASSWORD_MAX = 1024;
+const MAX_DEPTH = 10;
+
+export const OWNER_FAILURE_CODES = [
+  'signed-out', 'session-expired', 'offline', 'not-enrolled', 'untrusted', 'step-up-required', 'wrong-password', 'locked-out', 'rate-limited', 'invalid', 'forbidden', 'not-found', 'conflict',
+  'revision-conflict', 'limit-exceeded', 'google-unavailable', 'too-large', 'unavailable', 'failed',
+] as const;
+export type OwnerFailureCode = (typeof OWNER_FAILURE_CODES)[number];
+/** The fixed sentence for a failure code: nothing from the Hub and nothing from a value. */
+export const OWNER_FAILURE_MESSAGES: Readonly<Record<OwnerFailureCode, string>> = {
+  'signed-out': 'Sign in as the Hub owner to do this.',
+  'session-expired': 'The owner session expired. Sign in again.',
+  offline: 'The Hub could not be reached. If you were changing something, check it before trying again.',
+  'not-enrolled': 'This device is not connected to a Hub.',
+  untrusted: 'This device cannot trust the Hub right now. Check the Hub connection in Settings.',
+  'step-up-required': 'Confirm your password to continue.',
+  'wrong-password': 'The password is incorrect.',
+  'locked-out': 'Too many wrong passwords. Wait a while before trying again.',
+  'rate-limited': 'Too many requests. Wait a moment and try again.',
+  invalid: 'The Hub did not accept that.',
+  forbidden: 'That is not allowed.',
+  'not-found': 'That no longer exists.',
+  conflict: 'That cannot be done now.',
+  'revision-conflict': 'This changed elsewhere. Reload and try again.',
+  'limit-exceeded': 'A limit is reached. Remove something first.',
+  'google-unavailable': 'Set up Google sign-in on the Hub before inviting guests.',
+  'too-large': 'That is too large to show here. Use the Hub in a browser.',
+  unavailable: 'The Hub cannot do this right now.',
+  failed: 'The Hub request failed.',
+};
+export const isOwnerFailureCode = (value: unknown): value is OwnerFailureCode => typeof value === 'string' && (OWNER_FAILURE_CODES as readonly string[]).includes(value);
+const RPC_PREFIX = 'owner-bridge-';
+/** The Agent's RPC error code for a bridge failure. */
+export const ownerRpcCode = (code: OwnerFailureCode): string => `${RPC_PREFIX}${code}`;
+export const ownerFailureOfRpcCode = (code: string): OwnerFailureCode | null => {
+  const rest = code.startsWith(RPC_PREFIX) ? code.slice(RPC_PREFIX.length) : null;
+  return isOwnerFailureCode(rest) ? rest : null;
+};
+
+export const isOwnerOp = (value: unknown): value is OwnerOp => typeof value === 'string' && Object.prototype.hasOwnProperty.call(OWNER_BRIDGE_OPS, value);
+
+/** A copy of plain JSON data with `undefined` members dropped, or `undefined` for anything else (a class instance, a function, a prototype name, too deep). */
+function plain(value: unknown, depth: number): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== 'object' || depth >= MAX_DEPTH) return undefined;
+  if (Array.isArray(value)) {
+    const items = value.map((item) => plain(item, depth + 1));
+    return items.includes(undefined) ? undefined : items;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const [key, member] of Object.entries(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
+    if (member === undefined) continue;
+    const copy = plain(member, depth + 1);
+    if (copy === undefined) return undefined;
+    out[key] = copy;
+  }
+  return out;
+}
+
+const encoder = new TextEncoder();
+const bytesOf = (value: unknown): number => encoder.encode(JSON.stringify(value)).length;
+
+export type OwnerCallParsed =
+  | { readonly ok: true; readonly op: OwnerOp; readonly params: Record<string, unknown> }
+  | { readonly ok: false; readonly code: 'invalid' | 'too-large' };
+
+/** The strict grammar of one call: a known op, plain data within the size limit, matching the op's closed schema. Never throws. */
+export function parseOwnerCall(name: unknown, params: unknown): OwnerCallParsed {
+  if (!isOwnerOp(name)) return { ok: false, code: 'invalid' };
+  const copy = plain(params, 0);
+  if (typeof copy !== 'object' || copy === null || Array.isArray(copy)) return { ok: false, code: 'invalid' };
+  if (bytesOf(copy) > OWNER_PARAMS_MAX_BYTES) return { ok: false, code: 'too-large' };
+  if (!Value.Check(OWNER_BRIDGE_OPS[name].params, copy)) return { ok: false, code: 'invalid' };
+  return { ok: true, op: name, params: copy as Record<string, unknown> };
+}
+
+/** Why an answer may not cross, or null when it matches the op's schema and size limit. */
+export function ownerResultProblem(name: OwnerOp, result: unknown): 'too-large' | 'failed' | null {
+  if (typeof result !== 'object' || result === null || !Value.Check(OWNER_BRIDGE_OPS[name].result, result)) return 'failed';
+  return bytesOf(result) > OWNER_RESULT_MAX_BYTES ? 'too-large' : null;
+}
+
+export interface OwnerAgentMethodMap {
+  /** One allowlisted owner call with the owner bearer held on this Agent. */
+  'hub.owner.call': { params: { op: OwnerOp; params: unknown }; result: unknown };
+  /** A fresh password entry on the owner session, for the actions that need one in the last 5 minutes. The password is only a parameter. */
+  'hub.owner.stepUp': { params: { password: string }; result: { ok: true; until: string } };
+}
+export const OWNER_AGENT_METHODS = ['hub.owner.call', 'hub.owner.stepUp'] as const satisfies readonly (keyof OwnerAgentMethodMap)[];

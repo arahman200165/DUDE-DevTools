@@ -56,6 +56,11 @@ export {
   VAULT_AGENT_OPS, VAULT_AGENT_TOKEN_RE, VAULT_PASSWORD_MAX, VAULT_ITEM_ID_RE, VAULT_TITLE_MAX, VAULT_FIELD_MAX_CHARS, VAULT_ITEM_MAX_CHARS, VAULT_FAILURE_CODES, VAULT_FAILURE_MESSAGES, VAULT_OP_PARSERS, VAULT_METHODS, VAULT_AGENT_METHODS,
   isVaultFailureCode, vaultRpcCode, vaultFailureOfRpcCode, isVaultAgentMethod,
 } from "./device-store/savesphere-vault-agent.js";
+export type { OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerFailureCode, OwnerCallParsed, OwnerAgentMethodMap } from "./device-store/owner-bridge.js";
+export {
+  OWNER_BRIDGE_OPS, OWNER_AGENT_METHODS, OWNER_CALL_TIMEOUT_MS, OWNER_PARAMS_MAX_BYTES, OWNER_RESULT_MAX_BYTES, OWNER_PASSWORD_MAX, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES,
+  isOwnerOp, isOwnerFailureCode, ownerRpcCode, ownerFailureOfRpcCode, parseOwnerCall, ownerResultProblem,
+} from "./device-store/owner-bridge.js";
 export {
   MIRROR_METHODS, MIRROR_AGENT_METHODS, MIRROR_JOURNAL_STATES, MIRROR_JOURNAL_REASONS, MIRROR_JOURNAL_BATCH_MAX, MIRROR_JOURNAL_PAGE_MAX, MIRROR_REL_PATH_MAX, MIRROR_FRONT_MATTER_STORE_MAX, MIRROR_BASE_BODY_MAX_CHARS, MIRROR_ATTENTION_LIMIT_MAX,
   isMirrorGrantId, isMirrorItemId, isMirrorRelPath, isMirrorAgentMethod,

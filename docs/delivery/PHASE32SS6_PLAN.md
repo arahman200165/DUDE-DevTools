@@ -903,3 +903,15 @@ Part 3 as built (2026-12-30):
 - **Behaviour** as on the desktop: feed version, `replica-outdated` (sync error `outdated`, shown as "needs an update"), push order with a second operation pass, offline canvas create, linked-title search. Vault items are still refused, so no comment of one is stored.
 - **Screens.** None call the new operations yet (Milestone 1083). Canvas items use the existing list, search and canvas screens.
 - **Owed:** no device or emulator run of the upgrade from schema 7.
+
+### Milestone 1081
+
+Part 1 of 2: the desktop owner bridge (PD-279, spike 1053). No screens yet; part 2 is desktop sharing and comments.
+
+- **Table.** `OWNER_BRIDGE_OPS` (`contracts/src/device-store/owner-bridge.ts`): 42 closed ops with parameter and result schemas: sharing (switch, pause, overview with guest activity, marks, treat as mine, invite mail), shares, presets, guests, public links and comments. `owner-bridge.spec.ts` enumerates them.
+- **Path.** `window.dude.owner.call(op, params)` and `stepUp(password)` (`dude:owner:call|stepUp`), then main (`device-store/owner-bridge.ts`), then the Agent methods `hub.owner.call|stepUp` (`hub/owner-bridge.ts`) with the owner bearer it already holds in memory. Main and Agent both check sender or grammar, the op schema and the size (256 KiB in, 1 MiB out) on the way in and on the way out.
+- **Adding an area** (1099 to 1104): a table entry, its runner (a missing one does not compile) and its name in the spec. No channel or preload change.
+- **States.** Failures are closed codes with fixed sentences, never Hub text: `signed-out`, `session-expired`, `offline`, `step-up-required`, `wrong-password` and the rest. Sign-in stays `hub.ownerSignIn`. Offline is found by trying, so a write that answers `offline` may have happened.
+- **Links.** `guests.invite` and `links.create` answer their one-time link, which the owner copies. No session token reaches the renderer; nothing is logged or stored.
+- **Limits.** The Agent's Hub request stops at 15 s, so a slow invite mail answers `offline` and the link is lost (revoke and invite again). An answer over 1 MiB is `too-large`.
+- **Results.** Targeted specs (contracts; Agent and desktop bridge, RPC server, hub bridge, main security), `build:packages`, type checks, lint on changed files, `check:boundaries`, `check:names`. `check:inventory` fails on an unclassified replica table `comment_threads` from 1080. Nothing was run against a real Hub or in Electron.

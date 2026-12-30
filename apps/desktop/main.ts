@@ -45,6 +45,7 @@ import { currentAppInfo, deviceCapabilities, startDeviceAgent } from './device-s
 import { getAgentBackground } from './device-store/agent-background';
 import { registerAgentHandlers } from './device-store/agent-bridge';
 import { registerHubHandlers } from './device-store/hub-bridge';
+import { registerOwnerBridgeHandlers } from './device-store/owner-bridge';
 import { registerStandbyHandlers } from './device-store/standby-bridge';
 import { registerSaveSphereHandlers } from './device-store/savesphere-bridge';
 import { registerCaptureHandlers } from './device-store/capture-bridge';
@@ -152,6 +153,7 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   registerDeviceStoreHandlers(window);
   registerAgentHandlers(window);
   registerHubHandlers(window);
+  registerOwnerBridgeHandlers(window);
   // OS notifications for live Hub notifications (PD-110): raised here, not in the renderer, so they work while the window is hidden in the tray.
   installHubNotificationToasts(window, getDeviceStoreHost);
   // SaveSphere reminder toasts (32-SS5, Milestone 1040, PD-260): the Agent decides what is due and asks main to raise one content-free toast; a click opens the app at a validated path.

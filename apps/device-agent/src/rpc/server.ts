@@ -28,6 +28,8 @@ import { applyReset, previewReset, resetDigestMatches } from '../store/reset.js'
 import { DEFAULT_HISTORY_RETENTION } from '../store/repos/retention.js';
 import { quarantineStore } from '../store/open-store.js';
 import { VaultProxyError, createVaultProxy } from '../savesphere/vault/vault-proxy.js';
+import { OwnerBridgeError, createOwnerBridge } from '../hub/owner-bridge.js';
+import type { OwnerBridge } from '../hub/owner-bridge.js';
 import { HUB_TRANSFERRED_CODE, HubApiError, HubProtocolError, isHubTransferredError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
 import { HubManagerError } from '../hub/errors.js';
@@ -284,6 +286,16 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
   const owner = <T>(fn: (api: HubClient, ownerToken: string) => Promise<T>): Promise<T> => hubGuard(() => hubRuntime().manager.owner.withOwner(fn));
   const device = <T>(fn: (api: HubClient, deviceToken: string) => Promise<T>): Promise<T> =>
     hubGuard(() => hubRuntime().manager.deviceCall(fn, { authRetryOn403: false }));
+
+  /** The desktop owner bridge (Milestone 1081): built per call; a refusal is a closed `owner-bridge-*` code with its fixed sentence, and nothing else (no Hub runtime included). */
+  const ownerBridge = async <T>(work: (bridge: OwnerBridge) => Promise<T>): Promise<T> => {
+    try {
+      return await work(createOwnerBridge(() => hubRuntime().manager.owner));
+    } catch (error) {
+      if (error instanceof OwnerBridgeError) throw new RpcError(error.code, error.message);
+      throw error;
+    }
+  };
 
   /**
    * The desktop vault transport (Milestone 1043, PD-261): main-only, stateless. Built per call over the live manager so nothing outlives the call; a refusal is the closed `vault-*` code with its fixed sentence
@@ -673,6 +685,9 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     // The desktop vault (32-SS5, Milestone 1043): the Agent only carries main's calls; the session, the token and every value stay in main.
     'vault.mint': (p) => vault((proxy) => proxy.mint(p)),
     'vault.call': (p) => vault((proxy) => proxy.call(p)),
+    // The desktop owner bridge (32-SS6, Milestone 1081): the allowlisted owner calls, with the bearer this Agent holds. It re-parses every request and checks every answer.
+    'hub.owner.call': (p) => ownerBridge((bridge) => bridge.call(p)),
+    'hub.owner.stepUp': (p) => ownerBridge((bridge) => bridge.stepUp(p)),
     // Desktop toasts (32-SS5, Milestone 1040): main-only; what main did with a toast, or that the machine resumed. Re-parsed here with the same grammar main applied.
     'notify.report': (p) => {
       const parsed = NOTIFY_METHODS['notify.report'].parse(p);

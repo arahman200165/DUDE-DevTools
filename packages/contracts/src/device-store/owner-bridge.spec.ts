@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import {
+  OWNER_BRIDGE_OPS, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES, OWNER_PARAMS_MAX_BYTES, ownerFailureOfRpcCode, ownerResultProblem, ownerRpcCode, parseOwnerCall,
+} from './owner-bridge.js';
+import { AGENT_METHODS } from './agent-protocol.js';
+
+const ID = '0197c9a0-0000-7000-8000-000000000001';
+const ID2 = '0197c9a0-0000-7000-8000-000000000002';
+
+/** The whole allowlist. A new owner call is a new line here, on purpose: it widens what the renderer can ask the Hub with the owner's session. */
+const ALLOWED = [
+  'sharing.state', 'sharing.update', 'sharing.pause', 'sharing.overview', 'sharing.marks', 'sharing.treatAsMine', 'sharing.inviteMail', 'sharing.setInviteMail',
+  'shares.list', 'shares.get', 'shares.create', 'shares.update', 'shares.revoke', 'shares.candidates', 'shares.addMembers', 'shares.removeMember', 'shares.addItems', 'shares.removeItem',
+  'presets.list', 'presets.create', 'presets.update', 'presets.delete',
+  'guests.list', 'guests.invite', 'guests.revokeInvite', 'guests.revoke', 'guests.sessions', 'guests.revokeSessions', 'guests.revokeSession',
+  'links.candidates', 'links.list', 'links.get', 'links.create', 'links.update', 'links.revoke', 'links.access',
+  'comments.threads', 'comments.create', 'comments.reply', 'comments.setResolved', 'comments.edit', 'comments.delete',
+];
+
+describe('the desktop owner bridge allowlist', () => {
+  it('is exactly this list, and the two Agent methods are in the Agent allowlist', () => {
+    expect(Object.keys(OWNER_BRIDGE_OPS)).toEqual(ALLOWED);
+    expect(AGENT_METHODS).toContain('hub.owner.call');
+    expect(AGENT_METHODS).toContain('hub.owner.stepUp');
+  });
+
+  it('takes a closed object for every op (no extra key gets through)', () => {
+    for (const name of ALLOWED) expect(parseOwnerCall(name, { sneaky: 1 }), name).toEqual({ ok: false, code: 'invalid' });
+  });
+
+  it('accepts the good shapes and returns a plain copy without undefined members', () => {
+    expect(parseOwnerCall('sharing.state', {})).toEqual({ ok: true, op: 'sharing.state', params: {} });
+    expect(parseOwnerCall('shares.list', { targetId: ID, guestId: undefined })).toEqual({ ok: true, op: 'shares.list', params: { targetId: ID } });
+    expect(parseOwnerCall('comments.reply', { itemId: ID, threadId: ID2, text: 'hi' })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('guests.invite', { body: { email: 'a@b.co', shareId: ID } })).toMatchObject({ ok: true });
+  });
+
+  it('refuses unknown ops, prototype names, non-plain data, bad ids and oversize payloads', () => {
+    for (const name of ['sharing.nope', 'constructor', '__proto__', 'toString', 5, undefined]) expect(parseOwnerCall(name, {}).ok).toBe(false);
+    for (const params of [null, undefined, [], 'x', new Date(), Object.create({ shareId: ID }), JSON.parse(`{"shareId":"${ID}","__proto__":{"a":1}}`), { shareId: '../x' }, { shareId: ID, extra: true }]) {
+      expect(parseOwnerCall('shares.get', params)).toEqual({ ok: false, code: 'invalid' });
+    }
+    expect(parseOwnerCall('comments.reply', { itemId: ID, threadId: ID2, text: 'x'.repeat(10_001) })).toEqual({ ok: false, code: 'invalid' });
+    expect(parseOwnerCall('comments.reply', { itemId: ID, threadId: ID2, text: 'x'.repeat(OWNER_PARAMS_MAX_BYTES) })).toEqual({ ok: false, code: 'too-large' });
+  });
+
+  it('checks an answer against the op schema', () => {
+    expect(ownerResultProblem('sharing.state', { enabled: true, paused: false, aiGuestDefault: 'read' })).toBeNull();
+    expect(ownerResultProblem('sharing.state', { enabled: true, paused: false, aiGuestDefault: 'read', token: 'x' })).toBe('failed');
+    expect(ownerResultProblem('sharing.state', null)).toBe('failed');
+  });
+
+  it('has a fixed sentence and a round-tripping RPC code for every failure', () => {
+    for (const code of OWNER_FAILURE_CODES) {
+      expect(OWNER_FAILURE_MESSAGES[code].length).toBeGreaterThan(0);
+      expect(ownerFailureOfRpcCode(ownerRpcCode(code))).toBe(code);
+    }
+    expect(ownerFailureOfRpcCode('owner-bridge-nope')).toBeNull();
+    expect(ownerFailureOfRpcCode('internal')).toBeNull();
+  });
+});

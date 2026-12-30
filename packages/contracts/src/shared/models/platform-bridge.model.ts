@@ -14,6 +14,7 @@ import type { AgentAppliedChange, AgentDiagnostics, AgentStandbyStatus, CollabRe
 import type { HubProvisioningResponse, HubTunnelDashboard, SyncCategory } from "../../hub/index.js";
 import type { SaveSphereAgentMethodMap, SaveSphereLocalChange, SaveSphereLocalStatus } from "../../device-store/savesphere-agent.js";
 import type { CaptureAgentMethodMap, CaptureDraftParams, CaptureStatus } from "../../device-store/capture-agent.js";
+import type { OwnerOp, OwnerOpParams, OwnerOpResult } from "../../device-store/owner-bridge.js";
 import type { DeviceStoreBoot, DeviceStoreDevice, EntityCommit, EntityCommitResult, KvMutation, QuarantinePreviewResult, ResetApplyResult, ResetKind, ResetPreviewOptions, ResetPreviewResult, StoreHealth } from "../../device-store/device-store.model.js";
 import type { NetworkRequest, NetworkJobEvent, NetworkStartResult, NetworkPrepareResult, WatchEntry, WatchSettings, WatchState, WatchResult } from "../../core/platform/network-types.js";
 export interface NativeStat {
@@ -213,6 +214,15 @@ export type DesktopProvisionProgress =
  * Hub administration from the desktop shell. The main process holds the pinned-TLS transport and the owner
  * bearer session; the renderer never sees a Hub credential. Absent outside the desktop app.
  */
+/**
+ * Hub-live owner calls from the closed table `OWNER_BRIDGE_OPS` (32-SS6, Milestone 1081, PD-279), made with the signed-in owner session held on the Device Agent (`hub.ownerSignIn`). Errors are the closed
+ * `OwnerFailureCode`s with fixed sentences: `offline` and `signed-out` / `session-expired` are states to show, and `step-up-required` means ask for the password, call `stepUp` and try again.
+ */
+export interface DesktopOwnerBridge {
+  call<O extends OwnerOp>(op: O, params: OwnerOpParams<O>): Promise<DesktopHubResult<OwnerOpResult<O>>>;
+  stepUp(password: string): Promise<DesktopHubResult<{ readonly ok: true; readonly until: string }>>;
+}
+
 export interface DesktopHubBridge {
   status(): Promise<DesktopHubResult<DesktopHubStatus>>;
   probeLocal(port?: number): Promise<DesktopHubResult<DesktopHubProbe>>;
@@ -938,6 +948,8 @@ export interface PlatformBridge {
   readonly standby?: DesktopStandbyBridge;
   /** Absent on builds that predate the desktop SaveSphere replica. */
   readonly savesphere?: DesktopSaveSphereBridge;
+  /** Absent on builds that predate the desktop owner bridge (32-SS6, Milestone 1081). */
+  readonly owner?: DesktopOwnerBridge;
   /** Absent until the Electron main/preload implementation of Hub administration ships. */
   readonly hub?: DesktopHubBridge;
   /** Absent until the Electron main/preload implementation of sync ships. */

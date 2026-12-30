@@ -1,0 +1,93 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
+import type { HubClient } from '@dude-devtools/api-client';
+import { OWNER_BRIDGE_OPS } from '@dude-devtools/contracts';
+import { createRpcServer } from '../rpc/server.js';
+import { cleanupTemp, openReady, tempDir } from '../testing/test-utils.js';
+import { HubManagerError } from './errors.js';
+import type { HubRuntime } from './index.js';
+import { OWNER_OP_RUNNERS, ownerFailureOf } from './owner-bridge.js';
+import { HubTransportError } from './pinned-transport.js';
+
+afterEach(cleanupTemp);
+
+const ID = '0197c9a0-0000-7000-8000-000000000001';
+const STATE = { enabled: true, paused: false, aiGuestDefault: 'read' };
+const PASSWORD = 'sentinel-password-9f2c';
+
+function server(api: Partial<Record<keyof HubClient, unknown>>, withOwnerImpl?: (fn: (client: HubClient, token: string) => Promise<unknown>) => Promise<unknown>) {
+  const withOwner = vi.fn(withOwnerImpl ?? (async (fn: (client: HubClient, token: string) => Promise<unknown>) => fn(api as unknown as HubClient, 'owner-token')));
+  const hub = { manager: { owner: { withOwner } } } as unknown as HubRuntime;
+  const rpc = createRpcServer(openReady(tempDir()), { now: () => new Date('2026-12-30T12:00:00Z'), randomBytes: (n) => new Uint8Array(randomBytes(n)), hub });
+  const call = (method: string, params: unknown) => rpc.handle({ id: 1, method, params: params as never } as never);
+  return { call, withOwner };
+}
+
+describe('owner bridge on the Agent', () => {
+  it('has a runner for every allowlisted op and nothing else', () => {
+    expect(Object.keys(OWNER_OP_RUNNERS)).toEqual(Object.keys(OWNER_BRIDGE_OPS));
+  });
+
+  it('runs an op with the owner bearer and answers the checked result', async () => {
+    const saveSphereSharingState = vi.fn(async () => STATE);
+    const { call } = server({ saveSphereSharingState });
+    expect(await call('hub.owner.call', { op: 'sharing.state', params: {} })).toMatchObject({ ok: true, result: STATE });
+    expect(saveSphereSharingState).toHaveBeenCalledExactlyOnceWith('owner-token');
+  });
+
+  it('refuses an unknown op or bad params before the owner session is touched', async () => {
+    const { call, withOwner } = server({});
+    for (const params of [{ op: 'devices.revoke', params: {} }, { op: 'shares.get', params: { shareId: '../x' } }, { op: 'sharing.state' }]) {
+      expect(await call('hub.owner.call', params)).toMatchObject({ ok: false, error: { code: 'owner-bridge-invalid' } });
+    }
+    expect(withOwner).not.toHaveBeenCalled();
+  });
+
+  it('refuses an answer that is not the op shape', async () => {
+    const { call } = server({ saveSphereSharingState: async () => ({ ...STATE, accessToken: 'x' }) });
+    expect(await call('hub.owner.call', { op: 'sharing.state', params: {} })).toMatchObject({ ok: false, error: { code: 'owner-bridge-failed' } });
+  });
+
+  it('keeps signed-out, expired and offline explicit, and never forwards Hub text', async () => {
+    const cases: Array<[Error, string]> = [
+      [new HubManagerError('owner-not-signed-in', 'x'), 'signed-out'],
+      [new HubManagerError('owner-session-expired', 'x'), 'session-expired'],
+      [new HubManagerError('hub-unreachable', 'secret detail'), 'offline'],
+      [new HubApiError(403, 'step-up-required', 'secret detail'), 'step-up-required'],
+      [new HubApiError(409, 'conflict', 'secret detail', 'revision-conflict'), 'revision-conflict'],
+    ];
+    for (const [error, code] of cases) {
+      const { call } = server({}, async () => { throw error; });
+      const answer = await call('hub.owner.call', { op: 'sharing.state', params: {} });
+      expect(answer).toMatchObject({ ok: false, error: { code: `owner-bridge-${code}` } });
+      expect(JSON.stringify(answer)).not.toContain('secret detail');
+    }
+    const oversize = server({ saveSphereSharingState: async () => { throw new HubTransportError('too-large', 'x'); } }, async (fn) => {
+      try { return await fn({ saveSphereSharingState: async () => { throw new HubTransportError('too-large', 'x'); } } as unknown as HubClient, 't'); } catch { throw new HubManagerError('hub-unreachable', 'x'); }
+    });
+    expect(await oversize.call('hub.owner.call', { op: 'sharing.state', params: {} })).toMatchObject({ ok: false, error: { code: 'owner-bridge-too-large' } });
+  });
+
+  it('steps up with the password only, and a wrong one is not an expired session and is never echoed', async () => {
+    const stepUp = vi.fn(async () => ({ ok: true, csrfToken: null, steppedUpUntil: '2026-12-30T12:05:00.000Z' }));
+    const ok = server({ stepUp });
+    expect(await ok.call('hub.owner.stepUp', { password: PASSWORD })).toMatchObject({ ok: true, result: { ok: true, until: '2026-12-30T12:05:00.000Z' } });
+    expect(stepUp).toHaveBeenCalledExactlyOnceWith('owner-token', PASSWORD);
+    const wrong = server({ stepUp: async () => { throw new HubApiError(403, 'forbidden', PASSWORD); } });
+    const answer = await wrong.call('hub.owner.stepUp', { password: PASSWORD });
+    expect(answer).toMatchObject({ ok: false, error: { code: 'owner-bridge-wrong-password' } });
+    expect(JSON.stringify(answer)).not.toContain(PASSWORD);
+    for (const password of ['', 'x'.repeat(1025), 5]) expect(await ok.call('hub.owner.stepUp', { password })).toMatchObject({ ok: false, error: { code: 'owner-bridge-invalid' } });
+  });
+
+  it('maps the remaining refusals and keeps no file, store or log code', () => {
+    expect(ownerFailureOf(new HubApiError(423, 'locked', 'x'))).toBe('locked-out');
+    expect(ownerFailureOf(new HubApiError(404, 'not-found', 'x'))).toBe('not-found');
+    expect(ownerFailureOf(new HubApiError(503, 'oidc-unavailable', 'x'))).toBe('google-unavailable');
+    expect(ownerFailureOf(new HubProtocolError('x'))).toBe('failed');
+    const source = readFileSync(new URL('./owner-bridge.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/console\.|node:fs|\.prepare\(|writeFile/);
+  });
+});

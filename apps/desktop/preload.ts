@@ -105,6 +105,10 @@ const bridge: PlatformBridge = {
     stopAgent: () => ipcRenderer.invoke('dude:device:stopAgent'),
     startAgent: () => ipcRenderer.invoke('dude:device:startAgent'),
   },
+  owner: {
+    call: (op, params) => ipcRenderer.invoke('dude:owner:call', op, params),
+    stepUp: (password) => ipcRenderer.invoke('dude:owner:stepUp', password),
+  },
   hub: {
     status: () => ipcRenderer.invoke('dude:hub:status'),
     probeLocal: (a) => ipcRenderer.invoke('dude:hub:probeLocal', a),
