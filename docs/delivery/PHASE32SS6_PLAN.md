@@ -1,6 +1,6 @@
 # Phase 32-SS6 implementation decisions: Sharing and SaveSphere wrap-up
 
-Status: **PLANNED (approved by the owner 2026-12-29, nothing built).** Decisions PD-268 to PD-295 and Milestones 1048 to 1118 follow owner Q&A and a read of the docs and as-built code. Milestone 1048 records them and changes documentation only. Where a later as-built entry contradicts a decision, the entry wins.
+Status: **IN PROGRESS. Half 1, sharing (Milestones 1048 to 1085), is built; its gate is NOT passed, because the owner's OWED-SHARE-OUTSIDE pass has not been run. Half 2 is not built.** Setup: [Turning sharing on](../savesphere/SHARING_SETUP.md). Evidence and owed passes: [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
 
 32-SS6 is the last SaveSphere phase. It has two halves:
 
@@ -972,3 +972,4 @@ Fixes from the gate run.
 - **Phone token.** `PUT /sharing/invite-mail` is off the phone route allowlist; the phone only reads it.
 - **Stale specs.** The SS3 and SS4 audits list `USE_BIOMETRIC` (1082). The structure parity spec expects the `mark` feed kind, and the vault leak spec sends `feedVersion` (both 1080). The vault leak spec now also checks the whole feed, the refused old version, every replica entity kind and the owner operations against vault ids: nothing reaches a replica.
 - **Desktop sync specs.** The 6 `sync-integration` failures did not recur alone, with all Agent specs, under CPU load or in the whole desktop run, with no change to sync code. The cause is not known; treat a repeat as a real defect to trace. The `hub-integration` proxy-pin failure needs an Administrator terminal.
+- **Documents.** [Turning sharing on](../savesphere/SHARING_SETUP.md) and the [acceptance document](PHASE32SS6_ACCEPTANCE.md). The gate stays open until OWED-SHARE-OUTSIDE is passed.
