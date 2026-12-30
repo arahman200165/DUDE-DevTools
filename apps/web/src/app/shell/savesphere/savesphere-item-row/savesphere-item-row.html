@@ -32,6 +32,7 @@
         class="truncate text-ui font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
       >{{ row().title }}</a>
       <span class="shrink-0 text-ui-xs text-text-muted">{{ row().typeLabel }}</span>
+      <app-savesphere-share-marks [itemId]="row().id" [version]="item().revision" />
       @if (row().typeIcon === 'canvas') {
         <a [routerLink]="['/savesphere', row().id]" class="shrink-0 text-ui-xs text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" [attr.aria-label]="'Details of ' + row().title" data-testid="savesphere-row-details">Details</a>
       }

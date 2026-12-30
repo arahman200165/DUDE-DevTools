@@ -15,6 +15,7 @@
         class="truncate text-ui font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
       >{{ row().title }}</a>
       <span class="shrink-0 text-ui-xs text-text-muted">{{ row().typeLabel }}</span>
+      <app-savesphere-share-marks [itemId]="row().id" [version]="entry().item.revision" />
       @if (row().host; as host) {
         <span class="truncate text-ui-xs text-text-muted">{{ host }}</span>
       }

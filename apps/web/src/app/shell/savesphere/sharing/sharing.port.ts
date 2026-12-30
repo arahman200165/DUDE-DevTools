@@ -1,7 +1,8 @@
 import type {
   SaveSphereGuestInviteCreateRequest, SaveSphereGuestInviteCreateResponse, SaveSphereGuestsResponse, SaveSpherePublicLink, SaveSpherePublicLinkCreateRequest,
   SaveSpherePublicLinkCreateResponse, SaveSphereShare, SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse, SaveSphereShareCreateRequest, SaveSphereSharePreset,
-  SaveSphereShareTarget, SaveSphereShareUpdateRequest, SaveSphereSharingState,
+  SaveSphereShareTarget, SaveSphereShareUpdateRequest, SaveSphereSharingState, SaveSphereGuestSession, SaveSpherePublicLinkAccessResponse, SaveSphereShareMarksResponse,
+  SaveSphereShareOverviewResponse, SaveSphereTreatAsMineRequest,
 } from '@dude-devtools/contracts/hub';
 
 /** What a query target exposes right now: a count (`more` when the Hub holds further pages) and the first titles. */
@@ -39,4 +40,17 @@ export interface SharingGateway {
   revokeLink(linkId: string): Promise<void>;
   /** Null for a target that is not a query (an item or a notebook). */
   preview(target: SaveSphereShareTarget): Promise<SharePreview | null>;
+
+  // The Sharing screen and share marks (PD-279).
+  /** Every share and link that is not revoked, ended ones included. */
+  allShares(): Promise<readonly SaveSphereShare[]>;
+  allLinks(): Promise<readonly SaveSpherePublicLink[]>;
+  linkAccess(linkId: string): Promise<SaveSpherePublicLinkAccessResponse>;
+  sessions(guestId: string): Promise<readonly SaveSphereGuestSession[]>;
+  revokeSession(guestId: string, sessionId: string): Promise<void>;
+  revokeSessions(guestId: string): Promise<void>;
+  removeGuest(guestId: string): Promise<void>;
+  overview(): Promise<SaveSphereShareOverviewResponse>;
+  marks(itemIds: readonly string[]): Promise<SaveSphereShareMarksResponse>;
+  treatAsMine(body: SaveSphereTreatAsMineRequest): Promise<void>;
 }

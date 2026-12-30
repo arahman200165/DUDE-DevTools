@@ -129,6 +129,8 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereUpdateSharingSettings: ['t', { enabled: true }],
   saveSphereSetSharingPaused: ['t', true],
   saveSphereTreatAsMine: ['t', { kind: 'item', itemId: 'i' }],
+  saveSphereShareOverview: ['t'],
+  saveSphereShareMarks: ['t', { itemIds: [ID] }],
   saveSphereListShares: ['t', { targetKind: 'item', targetId: ID, guestId: ID, includeRevoked: 'true' }],
   saveSphereGetShare: ['t', ID],
   saveSphereCreateShare: ['t', { target: { kind: 'item', id: ID }, capabilities: [] }],

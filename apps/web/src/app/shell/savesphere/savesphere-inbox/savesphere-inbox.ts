@@ -17,6 +17,8 @@ import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereMoveItemsPanel } from '../types/savesphere-move-items-panel/savesphere-move-items-panel';
 import { sourceOfSelection } from '../types/move-model';
 import { SaveSphereBulkPropertyPanel } from '../properties/savesphere-bulk-property-panel/savesphere-bulk-property-panel';
+import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
+import { SharingMarksStore } from '../sharing/sharing-marks.store';
 
 /**
  * `/savesphere/inbox` -- the SaveSphere inbox (32-SS3, Milestone 899; shell exception #15, `shell/AGENTS.md`; PD-183, PD-185): everything captured and not yet triaged, newest first, with the
@@ -33,6 +35,8 @@ import { SaveSphereBulkPropertyPanel } from '../properties/savesphere-bulk-prope
 })
 export class SaveSphereInbox {
   protected readonly store = inject(SaveSphereInboxStore);
+  private readonly filing = inject(SaveSphereFilingGuard);
+  private readonly marks = inject(SharingMarksStore);
   protected readonly library = inject(SaveSphereStore);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
@@ -166,8 +170,15 @@ export class SaveSphereInbox {
     return this.settle(index, this.store.snooze([entry.item.id], snoozeUntil(choice, new Date())));
   }
 
-  protected rowConvert(index: number, entry: SaveSphereInboxEntry): Promise<void> {
+  protected async rowConvert(index: number, entry: SaveSphereInboxEntry): Promise<void> {
+    if (!(await this.confirmTasks([entry.item.id]))) return;
     return this.settle(index, this.store.convertToTask([entry.item.id]));
+  }
+
+  /** Turning an item into a task makes it visible in a task list shared from a notebook it is already in. */
+  private confirmTasks(ids: readonly string[]): Promise<boolean> {
+    const notebookIds = this.store.entries().filter((e) => ids.includes(e.item.id)).flatMap((e) => e.item.collectionIds);
+    return this.filing.confirm({ notebookIds, itemTypes: ['task'], taskListsOnly: true, what: ids.length === 1 ? 'this task' : 'these tasks' });
   }
 
   /** The keys f and l on a row: that row becomes the selection and the bulk bar's File or Tag control takes focus, so the whole triage is possible from the keyboard. */
@@ -187,15 +198,25 @@ export class SaveSphereInbox {
     return this.settle(this.activeIndex(), this.store.triage(this.selectedIds(), action));
   }
 
-  protected bulkConvert(): Promise<void> {
-    return this.settle(this.activeIndex(), this.store.convertToTask(this.selectedIds()));
+  protected async bulkConvert(): Promise<void> {
+    const ids = this.selectedIds();
+    if (!(await this.confirmTasks(ids))) return;
+    return this.settle(this.activeIndex(), this.store.convertToTask(ids));
   }
 
   protected fileInto(event: Event, select: HTMLSelectElement): void {
     event.preventDefault();
     const collectionId = select.value;
     if (collectionId === '') return;
-    void this.settle(this.activeIndex(), this.store.triage(this.selectedIds(), 'file', { collectionId })).then(() => (select.value = ''));
+    void this.file(this.selectedIds(), collectionId).then(() => (select.value = ''));
+  }
+
+  private async file(ids: readonly string[], collectionId: string): Promise<void> {
+    const itemTypes = this.store.entries().filter((e) => ids.includes(e.item.id)).map((e) => e.item.type);
+    const what = ids.length === 1 ? 'this item' : 'these items';
+    if (!(await this.filing.confirm({ notebookIds: [collectionId], itemTypes, what }))) return;
+    await this.settle(this.activeIndex(), this.store.triage(ids, 'file', { collectionId }));
+    this.marks.refresh();
   }
 
   protected addTags(event: Event): void {

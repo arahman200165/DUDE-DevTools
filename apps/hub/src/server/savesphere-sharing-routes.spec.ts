@@ -362,3 +362,72 @@ describe('shares, candidates and presets', () => {
     expect(JSON.stringify(h.audits())).not.toContain('Friends');
   });
 });
+
+describe('owner sharing routes: what is shared (Milestone 1078)', () => {
+  const addNotebook = (h: Awaited<ReturnType<typeof start>>, id: string, name: string, parent: string | null = null): void => {
+    h.sdb.db.prepare("INSERT INTO collections(id, parent_id, name, created_at, updated_at) VALUES(?, ?, ?, '2026-03-01T00:00:00.000Z', '2026-03-01T00:00:00.000Z')").run(id, parent, name);
+  };
+  const file = (h: Awaited<ReturnType<typeof start>>, collectionId: string, itemId: string): void => {
+    h.sdb.db.prepare("INSERT INTO collection_members(collection_id, item_id, added_at) VALUES(?, ?, '2026-03-01T00:00:00.000Z')").run(collectionId, itemId);
+  };
+
+  it('names live targets and reaches nested notebooks, and marks items through them, the included list and a link', async () => {
+    const h = await start();
+    addNotebook(h, 'nb', 'Trip');
+    addNotebook(h, 'sub', 'Hotels', 'nb');
+    addNotebook(h, 'jobs', 'Chores');
+    const inSub = h.item('a1', 'note', 'Booking');
+    const journal = h.item('j1', 'journal');
+    const plain = h.item('t1', 'note', 'Not a task');
+    const task = h.item('t2', 'task');
+    const extra = h.item('x1');
+    const linked = h.item('l1');
+    file(h, 'sub', inSub);
+    file(h, 'sub', journal);
+    file(h, 'jobs', plain);
+    file(h, 'jobs', task);
+    await h.ok('POST', '/shares', { target: { kind: 'notebook', id: 'nb' }, capabilities: [], includedItemIds: [extra] }, 201);
+    await h.ok('POST', '/shares', { target: { kind: 'task-list', source: 'notebook', id: 'jobs' }, capabilities: [] }, 201);
+    await h.ok('POST', '/public-links', { target: { kind: 'item', id: linked } }, 201);
+
+    const overview = await h.ok('GET', '/sharing/overview');
+    expect(overview.targets.map((t: { name: string }) => t.name).sort()).toEqual(['Chores', 'Trip', 'l1']);
+    expect(overview.notebooks.sort((a: { notebookId: string }, b: { notebookId: string }) => a.notebookId.localeCompare(b.notebookId))).toEqual([
+      { notebookId: 'jobs', people: true, link: false, tasksOnly: true },
+      { notebookId: 'nb', people: true, link: false, tasksOnly: false },
+      { notebookId: 'sub', people: true, link: false, tasksOnly: false },
+    ]);
+
+    const marks = await h.ok('POST', '/sharing/marks', { itemIds: [inSub, journal, plain, task, extra, linked, 'missing'] });
+    expect(Object.fromEntries(marks.items.map((m: { itemId: string; via: string[]; people: boolean; link: boolean }) => [m.itemId, [m.via, m.people, m.link]]))).toEqual({
+      a1: [['notebook'], true, false],
+      t2: [['notebook'], true, false],
+      x1: [['included'], true, false],
+      l1: [['item'], false, true],
+    });
+  });
+
+  it('marks what a guest created or wrote, until the owner takes it as their own, and names guest tags and notebooks', async () => {
+    const h = await start();
+    const id = h.item('g1');
+    h.sdb.db.prepare("INSERT INTO guest_activity(guest_id, item_id, action, at) VALUES('guest', ?, 'create', '2026-03-01T00:00:00.000Z')").run(id);
+    h.sdb.db.prepare("UPDATE items SET title_guest_id = 'guest', title_guest_shares = '[]' WHERE id = ?").run(id);
+    addNotebook(h, 'gn', 'Guest notebook');
+    h.sdb.db.prepare("UPDATE collections SET guest_id = 'guest', guest_shares = '[]' WHERE id = 'gn'").run();
+
+    expect((await h.ok('POST', '/sharing/marks', { itemIds: [id] })).items).toEqual([{ itemId: id, people: false, link: false, via: [], guestCreated: true, guestWritten: true }]);
+    expect((await h.ok('GET', '/sharing/overview')).guestNotebooks).toEqual([{ notebookId: 'gn', name: 'Guest notebook' }]);
+    await h.ok('POST', '/sharing/treat-as-mine', { kind: 'item', itemId: id });
+    await h.ok('POST', '/sharing/treat-as-mine', { kind: 'notebook', notebookId: 'gn' });
+    expect((await h.ok('POST', '/sharing/marks', { itemIds: [id] })).items).toEqual([{ itemId: id, people: false, link: false, via: [], guestCreated: true, guestWritten: false }]);
+    expect((await h.ok('GET', '/sharing/overview')).guestNotebooks).toEqual([]);
+  });
+
+  it('answers only the owner', async () => {
+    const h = await start();
+    expect((await h.call('GET', '/savesphere/sharing/overview')).status).toBe(401);
+    expect((await h.call('POST', '/savesphere/sharing/marks', { cookie: h.owner().cookie, body: { itemIds: ['a'] } })).status).toBe(403);
+    const device = await enrolled(h, h.owner());
+    expect((await h.call('GET', '/savesphere/sharing/overview', { bearer: device.token })).status).toBe(403);
+  });
+});

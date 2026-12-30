@@ -17,6 +17,7 @@ import { checkPropertyDraft, createBody, liveDefs, relationDefs, reorderedProper
 import { STRUCTURE_REASON_MESSAGES, mapStructureError } from './structure-errors';
 import { SAVESPHERE_STRUCTURE } from './structure.token';
 import { deleteGuard, draftOf, reorderedIds, typeRows, validateNewType, validateTypeEdit, type TypeDraft } from './type-model';
+import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
 
 export type LoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 export type KindFlow = TwoStepState<KindChangeRequest, SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse>;
@@ -36,6 +37,7 @@ const OFFLINE = 'The Hub is not reachable, so types and properties cannot be cha
 export class SaveSphereStructureStore {
   private readonly port = inject(SAVESPHERE_STRUCTURE);
   private readonly library = inject(SaveSphereStore);
+  private readonly filing = inject(SaveSphereFilingGuard);
   private readonly savesphere = inject(SAVESPHERE);
   private readonly docTransport = inject(SAVESPHERE_DOC_TRANSPORT);
 
@@ -328,6 +330,7 @@ export class SaveSphereStructureStore {
     }
     const plan = planNewItem(type, new Set(this.library.collections().map((collection) => collection.id)));
     this.noticeState.set(null);
+    if (plan.notebookId !== null && !(await this.filing.confirm({ notebookIds: [plan.notebookId], itemTypes: [plan.createType], what: 'the new item' }))) return null;
     let item: SaveSphereItem;
     try {
       item = await this.savesphere.createItem(createRequestOf(plan));

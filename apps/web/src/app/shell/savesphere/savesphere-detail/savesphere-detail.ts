@@ -40,6 +40,8 @@ import { SaveSphereRelatedPanel } from '../summaries/savesphere-related-panel';
 import { SaveSphereSummaryPanel } from '../summaries/savesphere-summary-panel';
 import { SaveSphereShareButton } from '../sharing/savesphere-share-button';
 import type { ShareSubject } from '../sharing/share-model';
+import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
+import { SaveSphereShareMarks } from '../sharing/savesphere-share-marks';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -51,7 +53,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel, ItemCommentsPanel],
+  imports: [SaveSphereShareMarks, SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel, ItemCommentsPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {
@@ -59,6 +61,7 @@ export class SaveSphereDetail {
   private readonly searches = inject(SaveSphereSearchesStore);
   private readonly route = inject(ActivatedRoute);
   private readonly injector = inject(Injector);
+  private readonly filing = inject(SaveSphereFilingGuard);
   /** The open item's comments (PD-276); null where the host has no Hub. */
   protected readonly comments = injectOwnerItemComments(() => this.itemId());
 
@@ -184,12 +187,16 @@ export class SaveSphereDetail {
     return collectionLabel(this.store.collections(), id);
   }
 
-  protected addToCollection(event: Event): void {
+  protected async addToCollection(event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
     const id = select.value;
     select.value = '';
+    const asked = this.store.detailItem();
+    if (id === '' || asked === null) return;
+    if (!(await this.filing.confirm({ notebookIds: [id], itemTypes: [asked.type], what: 'this item' }))) return;
+    // The page may have moved on, or the item changed, while the question was open.
     const item = this.store.detailItem();
-    if (id !== '' && item !== null) this.store.editMetadata({ collectionIds: [...toggled(item.collectionIds, id, true)] });
+    if (item !== null && item.id === asked.id) this.store.editMetadata({ collectionIds: [...toggled(item.collectionIds, id, true)] });
   }
 
   protected removeFromCollection(id: string): void {

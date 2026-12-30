@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_GUEST_APP_PAGE, HUB_GUEST_INVITE_FRAGMENT, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH,
-  HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, OkResponse, SaveSphereErrorEnvelope, SaveSphereGuestInviteCreateRequest,
+  HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, HUB_SAVESPHERE_SHARING_OVERVIEW_PATH, HUB_SAVESPHERE_SHARE_MARKS_PATH, SaveSphereShareOverviewResponse, SaveSphereShareMarksRequest, SaveSphereShareMarksResponse, OkResponse, SaveSphereErrorEnvelope, SaveSphereGuestInviteCreateRequest,
   SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteParams, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestParams, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionParams,
   SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, SaveSphereGuestsResponse, SaveSphereShare, SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse,
   SaveSphereShareCreateRequest, SaveSphereShareItemParams, SaveSphereShareItemsAddRequest, SaveSphereShareListQuery, SaveSphereShareMemberParams, SaveSphereShareMembersAddRequest,
@@ -19,6 +19,7 @@ import { closeAllPublicVisits } from '../../savesphere/sharing/link-visits.js';
 import { treatAsMineAndPurge } from '../../savesphere/sharing/ai-purge.js';
 import { createSharePresetService } from '../../savesphere/sharing/preset-service.js';
 import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
+import { createShareMarks } from '../../savesphere/sharing/share-marks.js';
 import { createShareService } from '../../savesphere/sharing/share-service.js';
 import { readSharingSettings, writeSharingSettings } from '../../savesphere/sharing/sharing-settings.js';
 import { SAVESPHERE_UNAVAILABLE_MESSAGE, failureOf, saveSphereFail } from './savesphere-route-support.js';
@@ -58,6 +59,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
     shares: createShareService(notes.ctx, { isLiveGuest: (id) => { const guest = store.getGuest(id); return guest !== null && guest.state !== 'revoked'; }, onAiPurge: (itemIds) => options.purgeVectors?.(itemIds) }),
     presets: createSharePresetService(notes.ctx),
     candidates: createShareCandidates({ db: notes.ctx.db, engine: () => notes.structure }),
+    marks: createShareMarks({ db: notes.ctx.db, engine: () => notes.structure, now: options.now }),
   });
   type Services = ReturnType<typeof servicesOf>;
 
@@ -120,6 +122,14 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
       });
       return reply.code(200).send(result);
     }));
+
+  // ---- What is shared, for the Sharing screen and the owner's marks (PD-279): reads only ------------------------------------------------------------------
+
+  typed.get(HUB_SAVESPHERE_SHARING_OVERVIEW_PATH, { preHandler, schema: { response: { 200: SaveSphereShareOverviewResponse, ...ERRORS } } },
+    async (_request, reply) => run(reply, ({ marks }) => reply.code(200).send(marks.overview())));
+
+  typed.post(HUB_SAVESPHERE_SHARE_MARKS_PATH, { preHandler, schema: { body: SaveSphereShareMarksRequest, response: { 200: SaveSphereShareMarksResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, ({ marks }) => reply.code(200).send(marks.marks(request.body.itemIds))));
 
   // ---- "Treat as mine" (PD-280) ------------------------------------------------------------------------------------------------------------------------
 

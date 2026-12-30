@@ -187,6 +187,8 @@ const TABLE: Record<Posture, string[]> = {
     POST /shares/:shareId/items
     DELETE /shares/:shareId/items/:itemId
     POST /sharing/treat-as-mine
+    GET /sharing/overview
+    POST /sharing/marks
     GET /items/:itemId/comment-threads
     POST /items/:itemId/comment-threads
     POST /items/:itemId/comment-threads/:threadId/replies

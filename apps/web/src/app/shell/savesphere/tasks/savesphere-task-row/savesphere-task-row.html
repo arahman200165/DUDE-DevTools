@@ -33,6 +33,7 @@
       @if (repeatText(); as text) {
         <span class="rounded-sm border border-border px-1 text-text" data-testid="savesphere-task-repeat">Repeats: {{ text }}</span>
       }
+      <app-savesphere-share-marks [itemId]="task().id" />
     </p>
   </div>
   @if (!done() && repeatText() !== null) {

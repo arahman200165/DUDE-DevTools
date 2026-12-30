@@ -8,6 +8,7 @@ import type { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SaveSphereHighlight } from '../savesphere-highlight/savesphere-highlight';
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
+import { SaveSphereShareMarks } from '../sharing/savesphere-share-marks';
 
 /**
  * The search results of `/savesphere` (Milestone 872, chunk B; PD-168): ranked hits with the matched runs of the title and the best passage marked, the
@@ -18,7 +19,7 @@ import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
  */
 @Component({
   selector: 'app-savesphere-search-results',
-  imports: [RouterLink, SaveSphereHighlight, SaveSphereNotice],
+  imports: [SaveSphereShareMarks, RouterLink, SaveSphereHighlight, SaveSphereNotice],
   templateUrl: './savesphere-search-results.html',
 })
 export class SaveSphereSearchResults {

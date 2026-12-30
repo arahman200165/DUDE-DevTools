@@ -11,6 +11,9 @@
         @if (store.canOpenVault) {
           <a routerLink="/savesphere/vault" class="dude-chip dude-chip-off" data-testid="savesphere-open-vault">Vault</a>
         }
+        @if (canManageSharing) {
+          <a routerLink="/savesphere/sharing" class="dude-chip dude-chip-off" data-testid="savesphere-open-sharing">Sharing</a>
+        }
         @if (structure.canEdit) {
           <button type="button" class="dude-chip" [class]="typesOpen() ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-open-types" [attr.aria-pressed]="typesOpen()" (click)="typesOpen.set(!typesOpen()); viewsOpen.set(false)">Types</button>
         }

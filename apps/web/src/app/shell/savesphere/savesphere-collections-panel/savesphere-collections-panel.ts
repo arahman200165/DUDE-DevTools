@@ -9,6 +9,8 @@ import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { searchOfCollection } from '../searches/searches-model';
 import { SaveSphereShareButton } from '../sharing/savesphere-share-button';
 import type { ShareSubject } from '../sharing/share-model';
+import { SaveSphereNotebookMarks } from '../sharing/savesphere-notebook-marks';
+import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
 
 /** What the open inline form is doing: create under a parent (null: a new notebook), or rename, move or trash one collection. */
 type PanelMode = { readonly kind: 'create'; readonly parentId: string | null } | { readonly kind: 'rename' | 'move' | 'trash'; readonly id: string };
@@ -23,7 +25,7 @@ const ROOT = '@root';
  */
 @Component({
   selector: 'app-savesphere-collections-panel',
-  imports: [SaveSphereShareButton, Disclosure, SaveSphereSearchIcon],
+  imports: [SaveSphereNotebookMarks, SaveSphereShareButton, Disclosure, SaveSphereSearchIcon],
   templateUrl: './savesphere-collections-panel.html',
 })
 export class SaveSphereCollectionsPanel {
@@ -31,6 +33,7 @@ export class SaveSphereCollectionsPanel {
   /** A smart collection (32-SS5, Milestone 1013) is a collection a saved search points at: it carries the word "Smart" and opens its members, read-only, instead of filtering by stored membership. */
   protected readonly searches = inject(SaveSphereSearchesStore);
   private readonly injector = inject(Injector);
+  private readonly filing = inject(SaveSphereFilingGuard);
 
   protected readonly expanded = signal<ReadonlySet<string>>(new Set());
   protected readonly rows = computed<readonly TreeRow[]>(() => treeRows(this.store.collectionTree(), this.expanded()));
@@ -165,6 +168,8 @@ export class SaveSphereCollectionsPanel {
     let answer: string | null;
     switch (mode.kind) {
       case 'create':
+        // A name written inside a shared notebook is told to whoever can see that notebook.
+        if (mode.parentId !== null && !(await this.filing.confirm({ notebookIds: [mode.parentId], what: 'the new notebook' }))) return;
         answer = await this.store.createCollection(this.draft(), mode.parentId);
         break;
       case 'rename':
@@ -173,6 +178,7 @@ export class SaveSphereCollectionsPanel {
       case 'move': {
         const choice = this.moveChoice();
         if (choice === '') return void this.error.set('Pick where to move it.');
+        if (choice !== ROOT && !(await this.filing.confirm({ notebookIds: [choice], what: 'this notebook and everything in it' }))) return;
         answer = await this.store.moveCollection(mode.id, choice === ROOT ? null : choice);
         break;
       }

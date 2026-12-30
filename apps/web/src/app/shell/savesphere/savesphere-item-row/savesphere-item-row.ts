@@ -6,6 +6,7 @@ import { trashNote } from '../../../core/savesphere/savesphere-purge';
 import { startItemDrag } from '../../../core/savesphere/canvas/card-drag';
 import { canDragAsCard, toItemRow } from '../../../core/savesphere/savesphere-view-model';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
+import { SaveSphereShareMarks } from '../sharing/savesphere-share-marks';
 
 /**
  * One item in a list: title link, type, relative update time, text flags (pinned, archived, in trash, needs review, conflict copy), tags, and the row's actions.
@@ -13,7 +14,7 @@ import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyp
  */
 @Component({
   selector: 'app-savesphere-item-row',
-  imports: [RouterLink, StatusGlyph],
+  imports: [SaveSphereShareMarks, RouterLink, StatusGlyph],
   templateUrl: './savesphere-item-row.html',
 })
 export class SaveSphereItemRow {

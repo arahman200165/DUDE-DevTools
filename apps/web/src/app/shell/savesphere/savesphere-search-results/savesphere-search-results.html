@@ -38,6 +38,7 @@
                     class="text-ui font-medium text-text hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
                   ><app-savesphere-highlight [segments]="row.titleSegments" /></a>
                   <span class="shrink-0 rounded-sm border border-border px-1 text-ui-xs text-text">{{ row.item.typeLabel }}</span>
+                  <app-savesphere-share-marks [itemId]="row.item.id" />
                   <span class="shrink-0 text-ui-xs text-text-muted">{{ row.matchLabel }}</span>
                   @for (flag of row.item.flags; track flag) {
                     <span class="rounded-sm border border-border px-1 text-ui-xs text-text">{{ flag }}</span>

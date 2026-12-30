@@ -31,6 +31,7 @@ import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { SaveSphereViewsPage } from '../views/savesphere-views-page/savesphere-views-page';
 import { SaveSphereQuickAdd } from '../tasks/savesphere-quick-add/savesphere-quick-add';
 import { SaveSphereSummaryPanel } from '../summaries/savesphere-summary-panel';
+import { SAVESPHERE_SHARING } from '../sharing/sharing.token';
 
 /**
  * `/savesphere` -- the SaveSphere list (shell exception #15, `shell/AGENTS.md`): the library, archived and trash views, the filter bar (type, tag, collection,
@@ -55,6 +56,8 @@ export class SaveSphereList {
   protected readonly structure = inject(SaveSphereStructureStore);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  /** The Sharing screen (32-SS6): Hub web only. */
+  protected readonly canManageSharing = inject(SAVESPHERE_SHARING) !== null;
 
   protected readonly views = SAVESPHERE_VIEWS;
   protected readonly filterCount = computed(() => activeFilterCount(this.store.filters()));

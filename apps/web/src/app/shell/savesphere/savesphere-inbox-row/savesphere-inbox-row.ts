@@ -2,6 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereInboxEntry } from '@dude-devtools/contracts/hub';
 import { DUPLICATE_BADGE, SNOOZE_CHOICES, toInboxRow, type SnoozeChoice } from '../../../core/savesphere/savesphere-inbox';
+import { SaveSphereShareMarks } from '../sharing/savesphere-share-marks';
 
 /**
  * One inbox row (32-SS3, Milestone 899, PD-183, PD-185): a checkbox, the title link, the type, the source channel badge, the "Duplicate of an existing item" badge, why it needs review, when it was
@@ -10,7 +11,7 @@ import { DUPLICATE_BADGE, SNOOZE_CHOICES, toInboxRow, type SnoozeChoice } from '
  */
 @Component({
   selector: 'app-savesphere-inbox-row',
-  imports: [RouterLink],
+  imports: [SaveSphereShareMarks, RouterLink],
   templateUrl: './savesphere-inbox-row.html',
   host: { class: 'block' },
 })

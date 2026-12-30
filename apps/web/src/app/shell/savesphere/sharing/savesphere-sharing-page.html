@@ -1,0 +1,179 @@
+<section class="flex h-full flex-col" aria-labelledby="sharing-title">
+  <header class="border-b-2 border-border px-3 py-2">
+    <a routerLink="/savesphere" class="text-ui-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent">&larr; All items</a>
+    <h1 id="sharing-title" class="text-sm font-semibold tracking-wide text-text">Sharing</h1>
+  </header>
+
+  <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+    @if (state; as s) {
+      <div role="status" aria-live="polite" data-testid="sharing-message">
+        @if (s.message(); as message) {
+          <p class="text-ui" [class]="message.kind === 'error' ? 'text-error' : 'text-text'">{{ message.text }}</p>
+        }
+      </div>
+
+      @switch (s.status()) {
+        @case ('loading') {
+          <p class="text-ui text-text-muted" role="status">Loading…</p>
+        }
+        @case ('error') {
+          <p class="text-ui text-error" role="alert">{{ s.loadError() }}</p>
+          <button type="button" class="dude-chip dude-chip-off self-start" (click)="s.load()">Retry</button>
+        }
+        @default {
+          @if (s.sharing(); as sharing) {
+            <div class="flex flex-wrap items-center gap-2 rounded-sm border border-border bg-panel p-2" data-testid="sharing-switch">
+              @if (sharing.paused) {
+                <p class="text-ui text-text"><app-status-glyph kind="warning" /> All sharing is paused. No guest or link can open anything.</p>
+                <app-savesphere-share-confirm label="Resume sharing" question="Let guests and public links open what you share again?" [disabled]="s.busy()" (confirmed)="s.setPaused(false)" />
+              } @else {
+                <p class="text-ui text-text">{{ sharing.enabled ? 'Sharing is on.' : 'Sharing is off.' }}</p>
+                <app-savesphere-share-confirm label="Pause all sharing" question="Sign out every guest and close every public link now?" [disabled]="s.busy()" (confirmed)="s.setPaused(true)" />
+              }
+              <a routerLink="/settings/savesphere" class="text-ui-xs text-accent hover:underline">Settings, SaveSphere</a>
+            </div>
+          }
+
+          <section aria-labelledby="sharing-shares-h">
+            <h2 id="sharing-shares-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Shares with people</h2>
+            <ul class="mt-1 flex flex-col gap-1">
+              @for (share of s.shares(); track share.id) {
+                <li class="flex flex-wrap items-start justify-between gap-2 rounded-sm border border-border p-2" data-testid="sharing-share">
+                  <div class="min-w-0 text-ui text-text">
+                    <p class="break-words font-semibold">{{ s.nameOf(share.target) }} <span class="text-ui-xs font-normal text-text-muted">{{ kindLabel(share.target) }}</span></p>
+                    <p class="break-words text-ui-xs text-text-muted">{{ capabilities(share.capabilities) }}</p>
+                    <p class="text-ui-xs text-text-muted">{{ expiry(share.expiresAt) }}. {{ policy(share.aiPolicy) }}.</p>
+                    <p class="break-words text-ui-xs text-text-muted">
+                      @if (share.memberGuestIds.length === 0) {
+                        Nobody has signed in to it yet.
+                      } @else {
+                        People:
+                        @for (guestId of share.memberGuestIds; track guestId; let last = $last) {
+                          {{ s.guestLabel(guestId) }}{{ last ? '' : ', ' }}
+                        }
+                      }
+                    </p>
+                  </div>
+                  <app-savesphere-share-confirm label="Stop sharing" [describe]="'Stop sharing ' + s.nameOf(share.target)" question="End this share for everyone in it?" [disabled]="s.busy()" (confirmed)="s.revokeShare(share.id)" />
+                </li>
+              } @empty {
+                <li class="text-ui-xs text-text-muted">Nothing is shared with people.</li>
+              }
+            </ul>
+          </section>
+
+          <section aria-labelledby="sharing-links-h">
+            <h2 id="sharing-links-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Public links</h2>
+            <ul class="mt-1 flex flex-col gap-1">
+              @for (link of s.links(); track link.id) {
+                <li class="flex flex-wrap items-start justify-between gap-2 rounded-sm border border-border p-2" data-testid="sharing-link">
+                  <div class="min-w-0 text-ui text-text">
+                    <p class="break-words font-semibold">{{ s.nameOf(link.target) }} <span class="text-ui-xs font-normal text-text-muted">{{ kindLabel(link.target) }}</span></p>
+                    <p class="text-ui-xs text-text-muted">
+                      {{ link.state === 'live' ? 'Live' : link.state === 'expired' ? 'Expired' : link.state === 'exhausted' ? 'View limit reached' : 'Ended' }}.
+                      {{ link.expiresAt === null ? 'Never expires (flagged)' : expiry(link.expiresAt) }}.
+                      {{ link.hasPassword ? 'Password' : 'No password' }}.
+                    </p>
+                    <p class="text-ui-xs text-text-muted">{{ views(link) }}; last viewed {{ when(link.lastViewedAt) }}.</p>
+                    @if (s.access()[link.id]; as days) {
+                      <ul class="text-ui-xs text-text-muted" aria-label="Daily visits">
+                        @for (day of days; track day.day) {
+                          <li>{{ day.day }}: {{ day.visits }} visits, {{ day.passwordFailures }} wrong passwords</li>
+                        } @empty {
+                          <li>No visits recorded.</li>
+                        }
+                      </ul>
+                    } @else {
+                      <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Daily visits of the link to ' + s.nameOf(link.target)" (click)="s.loadAccess(link.id)">Daily visits</button>
+                    }
+                  </div>
+                  <app-savesphere-share-confirm label="Revoke link" [describe]="'Revoke the link to ' + s.nameOf(link.target)" question="Revoke this link? Its address can never be used again." [disabled]="s.busy()" (confirmed)="s.revokeLink(link.id)" />
+                </li>
+              } @empty {
+                <li class="text-ui-xs text-text-muted">No public links.</li>
+              }
+            </ul>
+          </section>
+
+          <section aria-labelledby="sharing-guests-h">
+            <h2 id="sharing-guests-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Guests and sessions</h2>
+            <ul class="mt-1 flex flex-col gap-1">
+              @for (guest of s.guests(); track guest.guestId) {
+                <li class="rounded-sm border border-border p-2" data-testid="sharing-guest">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0 text-ui text-text">
+                      <p class="break-all font-semibold">{{ guest.displayName || guest.email }} <span class="text-ui-xs font-normal text-text-muted">{{ guest.email }}</span></p>
+                      <p class="text-ui-xs text-text-muted">
+                        {{ guest.state === 'invited' ? 'Invited, not signed in yet' : 'Last access ' + when(guest.lastSeenAt) }}.
+                        {{ guest.shareIds.length }} {{ guest.shareIds.length === 1 ? 'share' : 'shares' }}, {{ guest.liveSessions }} {{ guest.liveSessions === 1 ? 'session' : 'sessions' }}.
+                      </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1">
+                      @if (guest.liveSessions > 0) {
+                        <button type="button" class="dude-chip dude-chip-off" [attr.aria-label]="'Show the sessions of ' + guest.email" (click)="s.loadSessions(guest.guestId)">Sessions</button>
+                        <app-savesphere-share-confirm label="Sign out" [describe]="'Sign ' + guest.email + ' out everywhere'" question="Sign them out everywhere?" [disabled]="s.busy()" (confirmed)="s.signOutAll(guest.guestId)" />
+                      }
+                      <app-savesphere-share-confirm label="Remove guest" [describe]="'Remove the guest ' + guest.email" question="Remove this guest? Their access, invites and sessions end." [disabled]="s.busy()" (confirmed)="s.removeGuest(guest.guestId)" />
+                    </div>
+                  </div>
+                  @if (s.sessions()[guest.guestId]; as sessions) {
+                    <ul class="mt-1 flex flex-col gap-1" [attr.aria-label]="'Sessions of ' + guest.email">
+                      @for (session of sessions; track session.sessionId) {
+                        <li class="flex flex-wrap items-center justify-between gap-2 text-ui-xs text-text" data-testid="sharing-session">
+                          <span class="min-w-0 break-words">{{ session.userAgent ?? 'Unknown browser' }}, {{ session.ip ?? 'unknown address' }}; last active {{ when(session.lastActiveAt) }}</span>
+                          <app-savesphere-share-confirm label="End session" question="Sign this one out?" [disabled]="s.busy()" (confirmed)="s.signOut(guest.guestId, session.sessionId)" />
+                        </li>
+                      } @empty {
+                        <li class="text-ui-xs text-text-muted">No open sessions.</li>
+                      }
+                    </ul>
+                  }
+                </li>
+              } @empty {
+                <li class="text-ui-xs text-text-muted">No guests.</li>
+              }
+            </ul>
+          </section>
+
+          <section aria-labelledby="sharing-invites-h">
+            <h2 id="sharing-invites-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Open invites</h2>
+            <ul class="mt-1 flex flex-col gap-1">
+              @for (invite of s.invites(); track invite.inviteId) {
+                <li class="flex flex-wrap items-center justify-between gap-2 text-ui text-text" data-testid="sharing-invite">
+                  <span class="min-w-0 break-all">{{ invite.email }} <span class="text-ui-xs text-text-muted">expires {{ when(invite.expiresAt) }}</span></span>
+                  <app-savesphere-share-confirm label="Cancel invite" [describe]="'Cancel the invite for ' + invite.email" question="Cancel this invite?" [disabled]="s.busy()" (confirmed)="s.revokeInvite(invite.inviteId)" />
+                </li>
+              } @empty {
+                <li class="text-ui-xs text-text-muted">No open invites.</li>
+              }
+            </ul>
+          </section>
+
+          @if (s.overview(); as overview) {
+            @if (overview.guestNotebooks.length > 0 || overview.guestTags.length > 0) {
+              <section aria-labelledby="sharing-names-h">
+                <h2 id="sharing-names-h" class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted">Names guests added</h2>
+                <ul class="mt-1 flex flex-col gap-1">
+                  @for (notebook of overview.guestNotebooks; track notebook.notebookId) {
+                    <li class="flex flex-wrap items-center justify-between gap-2 text-ui text-text" data-testid="sharing-guest-name">
+                      <span class="min-w-0 break-words">Notebook “{{ notebook.name }}”</span>
+                      <app-savesphere-share-confirm label="Treat as mine" [describe]="'Treat the notebook name ' + notebook.name + ' as mine'" question="Treat this name as yours?" [disabled]="s.busy()" (confirmed)="s.treatAsMine({ kind: 'notebook', notebookId: notebook.notebookId })" />
+                    </li>
+                  }
+                  @for (tag of overview.guestTags; track tag.tagId) {
+                    <li class="flex flex-wrap items-center justify-between gap-2 text-ui text-text" data-testid="sharing-guest-name">
+                      <span class="min-w-0 break-words">Tag #{{ tag.name }}</span>
+                      <app-savesphere-share-confirm label="Treat as mine" [describe]="'Treat the tag ' + tag.name + ' as mine'" question="Treat this name as yours?" [disabled]="s.busy()" (confirmed)="s.treatAsMine({ kind: 'tag', tagId: tag.tagId })" />
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          }
+        }
+      }
+    } @else {
+      <p class="text-ui text-text-muted">Sharing is managed from DUDE-DevTools on your Hub in a browser.</p>
+    }
+  </div>
+</section>

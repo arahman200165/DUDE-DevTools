@@ -109,6 +109,12 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereResurfacedPage', () => import('../../shell/savesphere/resurface/savesphere-resurfaced-page').then((m) => m.SaveSphereResurfacedPage)),
       },
+      // Sharing (32-SS6, Milestone 1078, PD-279): guests, shares, links and sessions. Lazy, Hub web only (it needs the owner session); declared before `savesphere/:itemId`.
+      {
+        path: 'savesphere/sharing',
+        canMatch: [saveSphereInboxMatch],
+        loadComponent: withLoadFallback('SaveSphereSharingPage', () => import('../../shell/savesphere/sharing/savesphere-sharing-page').then((m) => m.SaveSphereSharingPage)),
+      },
       // The journal (32-SS5, Milestone 1017, PD-249): lazy, Hub web and a desktop with a replica; the bare route opens today's entry. Declared before `savesphere/:itemId`.
       {
         path: 'savesphere/journal',

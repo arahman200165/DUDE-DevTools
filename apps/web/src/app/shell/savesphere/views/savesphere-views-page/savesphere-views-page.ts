@@ -11,6 +11,7 @@ import { VIEWS_NEED_HUB } from '../views.port';
 import { SaveSphereViewsStore } from '../views.store';
 import { SaveSphereShareButton } from '../../sharing/savesphere-share-button';
 import type { ShareSubject } from '../../sharing/share-model';
+import { SaveSphereNotebookMarks } from '../../sharing/savesphere-notebook-marks';
 
 /**
  * Views (32-SS5, Milestone 1011; PD-246), a lazy workspace of the SaveSphere destination opened from the list's "Views" button: choose a saved view or work in the unsaved scratch query, edit the query with the
@@ -20,12 +21,16 @@ import type { ShareSubject } from '../../sharing/share-model';
  */
 @Component({
   selector: 'app-savesphere-views-page',
-  imports: [SaveSphereShareButton, NgComponentOutlet, SaveSphereViewList, SaveSphereQueryBuilder, SaveSphereNotice, StatusGlyph],
+  imports: [SaveSphereNotebookMarks, SaveSphereShareButton, NgComponentOutlet, SaveSphereViewList, SaveSphereQueryBuilder, SaveSphereNotice, StatusGlyph],
   templateUrl: './savesphere-views-page.html',
 })
 export class SaveSphereViewsPage {
   protected readonly store = inject(SaveSphereViewsStore);
   readonly closed = output<void>();
+
+  protected shareTargets(id: string, name: string) {
+    return this.shareSubject(id, name).options.map((option) => option.target);
+  }
 
   protected shareSubject(id: string, name: string): ShareSubject {
     return { name, options: [

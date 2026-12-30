@@ -56,6 +56,16 @@ export function fakeSharing(overrides: Partial<SharingGateway> = {}) {
     },
     revokeLink: async (id) => void calls.push(['revokeLink', id]),
     preview: async () => null,
+    allShares: async () => shares,
+    allLinks: async () => [],
+    linkAccess: async () => ({ days: [] }),
+    sessions: async () => [],
+    revokeSession: async (_guestId, sessionId) => void calls.push(['revokeSession', sessionId]),
+    revokeSessions: async (guestId) => void calls.push(['revokeSessions', guestId]),
+    removeGuest: async (guestId) => void calls.push(['removeGuest', guestId]),
+    overview: async () => ({ targets: [], notebooks: [], guestNotebooks: [], guestTags: [] }),
+    marks: async () => ({ items: [] }),
+    treatAsMine: async (body) => void calls.push(['treatAsMine', body]),
     ...overrides,
   };
   return { gateway, calls, setShares: (next: SaveSphereShare[]) => (shares = next) };

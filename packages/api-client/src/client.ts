@@ -103,7 +103,7 @@ import type {
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
 import {
-  SaveSphereSharingState, SaveSphereSharingPauseResponse, SaveSphereSharesResponse, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePresetsResponse, SaveSphereSharePreset, SaveSphereGuestsResponse, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, SaveSphereTreatAsMineRequest, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, saveSphereSharePath, saveSphereShareRevokePath, saveSphereShareMembersPath, saveSphereShareMemberPath, saveSphereShareItemsPath, saveSphereShareItemPath, saveSphereSharePresetPath, saveSphereGuestInviteRevokePath, saveSphereGuestRevokePath, saveSphereGuestSessionsPath, saveSphereGuestSessionsRevokePath, saveSphereGuestSessionPath,
+  SaveSphereSharingState, SaveSphereSharingPauseResponse, SaveSphereSharesResponse, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePresetsResponse, SaveSphereSharePreset, SaveSphereGuestsResponse, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, SaveSphereTreatAsMineRequest, HUB_SAVESPHERE_SHARING_OVERVIEW_PATH, HUB_SAVESPHERE_SHARE_MARKS_PATH, SaveSphereShareOverviewResponse, SaveSphereShareMarksRequest, SaveSphereShareMarksResponse, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, saveSphereSharePath, saveSphereShareRevokePath, saveSphereShareMembersPath, saveSphereShareMemberPath, saveSphereShareItemsPath, saveSphereShareItemPath, saveSphereSharePresetPath, saveSphereGuestInviteRevokePath, saveSphereGuestRevokePath, saveSphereGuestSessionsPath, saveSphereGuestSessionsRevokePath, saveSphereGuestSessionPath,
   SaveSphereCommentThreadsResponse, SaveSphereCommentThreadResponse, SaveSphereCommentDeleteResponse, type SaveSphereCommentCreateRequest, guestCommentThreadsPath, guestCommentRepliesPath, guestCommentResolvePath, guestCommentReopenPath, guestCommentPath,
   saveSphereCommentThreadsPath, saveSphereCommentRepliesPath, saveSphereCommentResolvePath, saveSphereCommentReopenPath, saveSphereCommentPath,
   SaveSpherePublicLink, SaveSpherePublicLinksResponse, SaveSpherePublicLinkCreateResponse, SaveSpherePublicLinkAccessResponse, HUB_SAVESPHERE_PUBLIC_LINKS_PATH, saveSpherePublicLinkPath, saveSpherePublicLinkRevokePath,
@@ -355,6 +355,10 @@ export interface HubClient {
   saveSphereUpdateSharingSettings(auth: Bearer, body: SaveSphereSharingSettingsUpdate): Promise<SaveSphereSharingState>;
   saveSphereSetSharingPaused(auth: Bearer, paused: boolean): Promise<SaveSphereSharingPauseResponse>;
   saveSphereTreatAsMine(auth: Bearer, body: SaveSphereTreatAsMineRequest): Promise<OkResponse>;
+  /** What is shared now (targets, notebooks) and the names guests wrote. */
+  saveSphereShareOverview(auth: Bearer): Promise<SaveSphereShareOverviewResponse>;
+  /** Which of these items are shared, guest-created or guest-written. */
+  saveSphereShareMarks(auth: Bearer, body: SaveSphereShareMarksRequest): Promise<SaveSphereShareMarksResponse>;
   saveSphereListShares(auth: Bearer, query?: SaveSphereShareListQuery): Promise<SaveSphereSharesResponse>;
   saveSphereGetShare(auth: Bearer, shareId: string): Promise<SaveSphereShare>;
   saveSphereCreateShare(auth: Bearer, body: SaveSphereShareCreateRequest): Promise<SaveSphereShare>;
@@ -1267,6 +1271,8 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereUpdateSharingSettings: (auth, body) => call(SaveSphereSharingState, { method: 'PATCH', path: HUB_SAVESPHERE_SHARING_PATH, body }, auth),
     saveSphereSetSharingPaused: (auth, paused) => call(SaveSphereSharingPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARING_PAUSE_PATH, body: { paused } }, auth),
     saveSphereTreatAsMine: (auth, body) => call(OkResponse, { method: 'POST', path: HUB_SAVESPHERE_TREAT_AS_MINE_PATH, body }, auth),
+    saveSphereShareOverview: (auth) => call(SaveSphereShareOverviewResponse, { method: 'GET', path: HUB_SAVESPHERE_SHARING_OVERVIEW_PATH }, auth),
+    saveSphereShareMarks: (auth, body) => call(SaveSphereShareMarksResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARE_MARKS_PATH, body }, auth),
     saveSpherePublicLinkCandidates: (auth, body) => call(SaveSphereShareCandidatesResponse, { method: 'POST', path: HUB_SAVESPHERE_PUBLIC_LINK_CANDIDATES_PATH, body }, auth),
     saveSphereListPublicLinks: (auth, query) => call(SaveSpherePublicLinksResponse, { method: 'GET', path: `${HUB_SAVESPHERE_PUBLIC_LINKS_PATH}${queryOf({ includeRevoked: query?.includeRevoked })}` }, auth),
     saveSphereGetPublicLink: (auth, linkId) => call(SaveSpherePublicLink, { method: 'GET', path: saveSpherePublicLinkPath(linkId) }, auth),

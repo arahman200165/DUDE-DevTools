@@ -9,6 +9,7 @@
         <button type="button" class="dude-chip" [class]="store.panel() === 'edit' ? 'dude-chip-on' : 'dude-chip-off'" data-testid="savesphere-run-edit" [attr.aria-pressed]="store.panel() === 'edit'" [disabled]="offline()" (click)="togglePanel('edit')">Edit query</button>
       }
       @if (store.activeSearch(); as search) {
+        <app-savesphere-notebook-marks [targets]="shareTargets(search.id)" />
         <app-savesphere-share-button [subject]="shareSubject(search.id)" />
       }
       @if (store.activeIsSmart()) {

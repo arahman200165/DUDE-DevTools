@@ -5,6 +5,7 @@ import { PRIORITY_LABELS, STATUS_LABELS, dueFromInputs, formatDue, inputsFromDue
 import type { TaskPriority } from '@dude-devtools/savesphere';
 import { SaveSphereRecurrenceEditor } from '../recurrence/savesphere-recurrence-editor/savesphere-recurrence-editor';
 import { summarizeStored } from '../recurrence/recurrence-model';
+import { SaveSphereShareMarks } from '../../sharing/savesphere-share-marks';
 
 /**
  * One task of the Agenda (32-SS5, Milestone 1015; PD-247): an accessible checkbox that completes it, the title (a link to the item), the due date, the priority and the status as text chips, and a small
@@ -13,7 +14,7 @@ import { summarizeStored } from '../recurrence/recurrence-model';
  */
 @Component({
   selector: 'app-savesphere-task-row',
-  imports: [RouterLink, StatusGlyph, SaveSphereRecurrenceEditor],
+  imports: [SaveSphereShareMarks, RouterLink, StatusGlyph, SaveSphereRecurrenceEditor],
   templateUrl: './savesphere-task-row.html',
 })
 export class SaveSphereTaskRow {

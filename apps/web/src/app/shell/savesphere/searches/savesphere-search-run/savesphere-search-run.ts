@@ -12,6 +12,7 @@ import { SaveSphereSearchEditor } from '../savesphere-search-editor/savesphere-s
 import { SaveSphereSearchIcon } from '../savesphere-search-icon/savesphere-search-icon';
 import { SEARCH_TRUNCATED_NOTE, SMART_READONLY_NOTE, TRUNCATED_NOTE } from '../searches-model';
 import { SaveSphereSearchesStore } from '../searches.store';
+import { SaveSphereNotebookMarks } from '../../sharing/savesphere-notebook-marks';
 
 /**
  * The open saved search or smart collection in the main column (32-SS5, Milestone 1013; PD-246): a saved search re-runs each time it is opened; a smart collection lists its members, evaluated now, read-only
@@ -21,7 +22,7 @@ import { SaveSphereSearchesStore } from '../searches.store';
  */
 @Component({
   selector: 'app-savesphere-search-run',
-  imports: [SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereSearchIcon, SaveSphereSearchEditor, SaveSphereFreezePanel],
+  imports: [SaveSphereNotebookMarks, SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereSearchIcon, SaveSphereSearchEditor, SaveSphereFreezePanel],
   templateUrl: './savesphere-search-run.html',
   host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col' },
 })
@@ -59,6 +60,10 @@ export class SaveSphereSearchRun {
   }
 
   /** A smart collection is shared through its saved search (PD-271). */
+  protected shareTargets(searchId: string) {
+    return this.shareSubject(searchId).options.map((option) => option.target);
+  }
+
   protected shareSubject(searchId: string): ShareSubject {
     return { name: this.store.activeTitle(), options: [{ label: this.isSmartTarget() ? 'This smart collection' : 'This saved search', target: { kind: 'saved-search', id: searchId } }] };
   }

@@ -87,6 +87,7 @@
               @for (flag of flags(); track flag) {
                 <span class="rounded-sm border border-border px-1 text-text">{{ flag }}</span>
               }
+              <app-savesphere-share-marks [itemId]="item.id" [version]="item.revision" [treatable]="true" />
             </div>
 
             <div class="flex flex-wrap items-center gap-1">

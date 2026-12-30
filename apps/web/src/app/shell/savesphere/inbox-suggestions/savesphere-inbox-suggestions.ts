@@ -9,6 +9,7 @@ import {
   meterPercent, neverTagsFor, organizeErrorText, organizeOutcome, rejectOutcomeText, rejectRequest, toggleNever, undoOutcomeText,
   type EditDraft, type SuggestionFieldRow,
 } from './organize-view';
+import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
 
 type Kind = SaveSphereOrganizeFieldKind;
 
@@ -172,6 +173,7 @@ interface Editing {
 })
 export class SaveSphereInboxSuggestions {
   private readonly admin = inject(HUB_ADMIN);
+  private readonly filing = inject(SaveSphereFilingGuard);
 
   readonly itemId = input.required<string>();
   /** The notebooks the "Edit" of a notebook suggestion can choose from (the page already has them). */
@@ -265,6 +267,9 @@ export class SaveSphereInboxSuggestions {
   protected async accept(kinds: readonly Kind[], edits?: Parameters<typeof acceptRequest>[1]): Promise<void> {
     const p = this.proposal();
     if (p === null || this.busy() || kinds.length === 0 || this.admin.acceptProposal === undefined) return;
+    // A new notebook (by name) is not shared yet; an existing one may be.
+    const notebookId = kinds.includes('notebook') ? (edits?.collectionId ?? (edits?.newCollectionName === undefined ? p.fields.notebook?.collectionId : undefined)) : undefined;
+    if (notebookId !== undefined && !(await this.filing.confirm({ notebookIds: [notebookId], what: 'this item' }))) return;
     this.busy.set(true);
     this.notice.set(null);
     this.noticeLink.set(null);

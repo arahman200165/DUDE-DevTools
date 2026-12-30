@@ -8,7 +8,7 @@ import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.s
  * Credential type, every route: OWNER (owner cookie plus CSRF in the browser, owner bearer on the desktop); a device or vault token is 403, a guest cookie, an ingest token or nothing is 401.
  * `POST /savesphere/guests/invites` also needs the password ENTERED within the last 5 minutes on every session kind (`POST /auth/step-up`, 403 `step-up-required`).
  *
- * - `GET|PATCH /savesphere/sharing`, `POST /savesphere/sharing/pause`
+ * - `GET|PATCH /savesphere/sharing`, `POST /savesphere/sharing/pause`, `GET /savesphere/sharing/overview`, `POST /savesphere/sharing/marks`, `POST /savesphere/sharing/treat-as-mine`
  * - `GET|POST /savesphere/shares`, `POST /savesphere/shares/candidates`, `GET|PATCH /savesphere/shares/:shareId`, `POST /savesphere/shares/:shareId/revoke`,
  *   `POST /savesphere/shares/:shareId/members`, `DELETE .../members/:guestId`, `POST /savesphere/shares/:shareId/items`, `DELETE .../items/:itemId`
  * - `GET|POST /savesphere/presets`, `PATCH|DELETE /savesphere/presets/:presetId`
@@ -290,3 +290,37 @@ export type SaveSphereGuestRevokeResponse = Static<typeof SaveSphereGuestRevokeR
 
 export const SaveSphereGuestSessionsRevokeResponse = Type.Object({ closedSessions: Type.Integer({ minimum: 0 }) }, closed);
 export type SaveSphereGuestSessionsRevokeResponse = Static<typeof SaveSphereGuestSessionsRevokeResponse>;
+
+// ---- The Sharing screen and share marks (Milestone 1078; PD-271, PD-279, PD-280) -----------------------------------------------------------------------
+
+export const HUB_SAVESPHERE_SHARING_OVERVIEW_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/overview`;
+export const HUB_SAVESPHERE_SHARE_MARKS_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/marks`;
+export const SAVESPHERE_SHARE_MARKS_ITEMS_MAX = 200;
+/** How a live share or link reaches an item. */
+export const SAVESPHERE_SHARE_MARK_VIA = ['item', 'notebook', 'query', 'included'] as const;
+
+/**
+ * What is shared now, for the owner's marks and the Sharing screen. `targets` names every target of a share or link that is not revoked (`name` is empty when the thing is gone); `notebooks` is every
+ * notebook a live share or link reaches, nested ones included (`tasksOnly`: only its tasks are reached); `guestNotebooks` and `guestTags` are the names a guest wrote that are not yet taken as the owner's.
+ */
+export const SaveSphereShareOverviewResponse = Type.Object({
+  targets: Type.Array(Type.Object({ target: SaveSphereShareTarget, name: Type.String() }, closed)),
+  notebooks: Type.Array(Type.Object({ notebookId: Id, people: Type.Boolean(), link: Type.Boolean(), tasksOnly: Type.Boolean() }, closed)),
+  guestNotebooks: Type.Array(Type.Object({ notebookId: Id, name: Type.String() }, closed)),
+  guestTags: Type.Array(Type.Object({ tagId: Id, name: Type.String() }, closed)),
+}, closed);
+export type SaveSphereShareOverviewResponse = Static<typeof SaveSphereShareOverviewResponse>;
+
+/** A read, sent as a body. */
+export const SaveSphereShareMarksRequest = Type.Object({ itemIds: Type.Array(Id, { minItems: 1, maxItems: SAVESPHERE_SHARE_MARKS_ITEMS_MAX, uniqueItems: true }) }, closed);
+export type SaveSphereShareMarksRequest = Static<typeof SaveSphereShareMarksRequest>;
+
+/** Only items with something to say are listed. */
+export const SaveSphereShareMarksResponse = Type.Object({
+  items: Type.Array(Type.Object({
+    itemId: Id, people: Type.Boolean(), link: Type.Boolean(),
+    via: Type.Array(strEnum(SAVESPHERE_SHARE_MARK_VIA), { maxItems: SAVESPHERE_SHARE_MARK_VIA.length, uniqueItems: true }),
+    guestCreated: Type.Boolean(), guestWritten: Type.Boolean(),
+  }, closed), { maxItems: SAVESPHERE_SHARE_MARKS_ITEMS_MAX }),
+}, closed);
+export type SaveSphereShareMarksResponse = Static<typeof SaveSphereShareMarksResponse>;
