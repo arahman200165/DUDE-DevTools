@@ -137,7 +137,7 @@ describe('guest write validation', () => {
     expect(reasonOf(judge('note-body', note(), element('wikilink', { targetItemId: HIDDEN })))).toBe('reference');
     expect(reasonOf(judge('note-body', note(), element('wikilink', { targetItemId: id(999) })))).toBe('reference');
     expect(reasonOf(judge('note-body', note(), (doc) => { const image = new Y.XmlElement('image'); doc.getXmlFragment('content').insert(1, [image]); image.setAttribute('sha256', HIDDEN_SHA); }))).toBe('reference');
-    expect(reasonOf(judge('note-body', note(), (doc) => { (first(doc).get(0) as Y.XmlText).format(0, 5, { link: { href: `dude://attachment/${id(12)}` } }); }))).toBe('schema');
+    expect(reasonOf(judge('note-body', note(), (doc) => { (first(doc).get(0) as Y.XmlText).format(0, 5, { link: { href: `ftp://attachment/${id(12)}` } }); }))).toBe('schema');
     expect(reasonOf(judge('note-body', note(), (doc) => { (first(doc).get(0) as Y.XmlText).format(0, 5, { link: { href: `https://x.example/items/${HIDDEN}` } }); }))).toBe('reference');
     const linked = note();
     const link = new Y.XmlElement('wikilink');

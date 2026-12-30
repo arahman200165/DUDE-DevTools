@@ -123,7 +123,7 @@ export function createTagsService(ctx: SaveSphereContext): TagsService {
         if (have.includes(normalized)) return { added: false };
         const diff = tagDiff(ctx, itemId, [...have, normalized]);
         const at = ctx.now();
-        changeItemSets(ctx, itemId, at, deviceIdOf(actor), (revision) => writeTagChanges(ctx, itemId, diff, revision, at, deviceIdOf(actor)), { leavesInbox: true });
+        changeItemSets(ctx, itemId, at, deviceIdOf(actor), (revision) => writeTagChanges(ctx, itemId, diff, revision, at, deviceIdOf(actor)), { leavesInbox: actor.kind !== 'guest' });
         noteManualChange(ctx, itemId, actor, ['tags'], at);
         return { added: true };
       });

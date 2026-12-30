@@ -55,9 +55,19 @@ export interface SweepEntry {
   endsSession?: boolean;
   /** A WebSocket: it has no HTTP answer, and the spec sweeps what it sends with its own case. */
   socket?: boolean;
+  /** Changes something when allowed (Milestone 1069): swept over a library of its own, where most requests are refused. */
+  writes?: boolean;
 }
 
 const get = (path: string): SweepRequest => ({ method: 'GET', path });
+const change = (method: SweepRequest['method'], path: string, body?: unknown): SweepRequest => ({ method, path, csrf: true, ...(body === undefined ? {} : { body }) });
+/** A write route asked about every item (or every notebook), shared or not. */
+const perItem = (method: SweepRequest['method'], suffix: string, body?: (world: SweepWorld) => unknown): SweepEntry => ({
+  writes: true, requests: (w) => w.itemIds.map((id) => change(method, `/guest/items/${id}${suffix}`, body?.(w))),
+});
+const perNotebook = (method: SweepRequest['method'], suffix: string, body: unknown): SweepEntry => ({
+  writes: true, requests: (w) => [...w.notebookIds, 'no-such-notebook'].map((id) => change(method, `/guest/notebooks/${id}${suffix}`, body)),
+});
 
 export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   'POST /api/v1/guest/invite/start': {
@@ -106,6 +116,32 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   'GET /api/v1/guest/shares/:shareId/export': { requests: (w) => [...w.shareIds, 'no-such-share'].map((id) => get(`/guest/shares/${id}/export`)) },
   'GET /api/v1/guest/items/:itemId/history': { requests: (w) => w.itemIds.flatMap((id) => [get(`/guest/items/${id}/history`), get(`/guest/items/${id}/history?limit=1`)]) },
   'GET /api/v1/guest/items/:itemId/history/:versionId': { requests: (w) => w.versions.map((v) => get(`/guest/items/${v.itemId}/history/${v.versionId}`)) },
+  // Writes (Milestone 1069).
+  'POST /api/v1/guest/notebooks/:notebookId/items': perNotebook('POST', '/items', { type: 'note', title: 'swept' }),
+  'POST /api/v1/guest/notebooks/:notebookId/notebooks': perNotebook('POST', '/notebooks', { name: 'swept' }),
+  'PATCH /api/v1/guest/notebooks/:notebookId': perNotebook('PATCH', '', { name: 'swept' }),
+  'PATCH /api/v1/guest/items/:itemId': perItem('PATCH', '', () => ({ title: 'swept' })),
+  'POST /api/v1/guest/items/:itemId/trash': perItem('POST', '/trash'),
+  'POST /api/v1/guest/items/:itemId/restore': perItem('POST', '/restore'),
+  'GET /api/v1/guest/shares/:shareId/trash': {
+    writes: true,
+    requests: (w) => [...w.shareIds, 'no-such-share'].flatMap((id) => [get(`/guest/shares/${id}/trash`), get(`/guest/shares/${id}/trash?cursor=not-a-cursor`)]),
+  },
+  'POST /api/v1/guest/items/:itemId/move': perItem('POST', '/move', (w) => ({ fromNotebookId: w.notebookIds[0], toNotebookId: w.notebookIds[1] })),
+  // A tag only an unshared item has: nothing may show that it exists.
+  'POST /api/v1/guest/items/:itemId/tags': perItem('POST', '/tags', () => ({ name: 'zq-tagUnshared-marker' })),
+  'POST /api/v1/guest/items/:itemId/tags/remove': perItem('POST', '/tags/remove', () => ({ name: 'zq-tagUnshared-marker' })),
+  'GET /api/v1/guest/items/:itemId/properties': { writes: true, requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}/properties`)) },
+  'PATCH /api/v1/guest/items/:itemId/properties': perItem('PATCH', '/properties', () => ({ propertyId: 'builtin:person:email', value: 'swept', basedOnRevision: 0 })),
+  'POST /api/v1/guest/items/:itemId/attachments': {
+    writes: true,
+    requests: (w) => w.itemIds.flatMap((id) => [change('POST', `/guest/items/${id}/attachments`, { uploadId: w.attachments[0]!.attachmentId }), change('POST', `/guest/items/${id}/attachments`, { uploadId: 'no-such-upload' })]),
+  },
+  'POST /api/v1/guest/uploads': { writes: true, requests: () => [change('POST', '/guest/uploads', { size: 10, name: 'a.txt' })] },
+  'GET /api/v1/guest/uploads/:id': { writes: true, requests: () => [get('/guest/uploads/no-such-upload')] },
+  'PUT /api/v1/guest/uploads/:id/chunks/:index': { writes: true, requests: () => [change('PUT', '/guest/uploads/no-such-upload/chunks/0', {})] },
+  'POST /api/v1/guest/uploads/:id/complete': { writes: true, requests: () => [change('POST', '/guest/uploads/no-such-upload/complete')] },
+  'DELETE /api/v1/guest/uploads/:id': { writes: true, requests: () => [change('DELETE', '/guest/uploads/no-such-upload')] },
 };
 
 /** Every content route of one public link's visit, the refused requests included (Milestone 1062). `:linkId` is the link asked, whosever visit is presented. */

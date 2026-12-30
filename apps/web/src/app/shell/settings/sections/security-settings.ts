@@ -137,6 +137,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'guest.item-trashed': 'Guest moved an item to the trash',
   'guest.item-moved': 'Guest moved an item',
   'guest.item-restored': 'Guest restored an item',
+  'guest.item-updated': 'Guest changed an item',
   'share.created': 'Share created',
   'share.updated': 'Share changed',
   'share.revoked': 'Share ended',

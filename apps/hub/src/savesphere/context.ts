@@ -51,9 +51,9 @@ export function createSaveSphereContext(options: SaveSphereContextOptions): Save
   return ctx;
 }
 
-/** Who made a change. A device actor's id is the feed's `device_id`; an owner (browser) or system change has none. */
+/** Who made a change. A device actor's id is the feed's `device_id`; an owner (browser), system or guest change has none. A guest (Milestone 1069) never triages the inbox, pins a field or resolves a link by title. */
 export interface SaveSphereActor {
-  kind: 'owner' | 'device' | 'system';
+  kind: 'owner' | 'device' | 'system' | 'guest';
   id?: string;
 }
 

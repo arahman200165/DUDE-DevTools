@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import {
-  ErrorEnvelope, HUB_INGEST_PATHS, HUB_UPLOADS_PATH, OkResponse, SaveSphereErrorEnvelope, UPLOAD_BODY_LIMIT, UPLOAD_CHUNK_HASH_HEADER, UPLOAD_CONTENT_TYPE, UploadChunkResponse,
+  ErrorEnvelope, HUB_GUEST_UPLOADS_PATH, HUB_INGEST_PATHS, HUB_UPLOADS_PATH, OkResponse, SaveSphereErrorEnvelope, UPLOAD_BODY_LIMIT, UPLOAD_CHUNK_HASH_HEADER, UPLOAD_CONTENT_TYPE, UploadChunkResponse,
   UploadCompleteResponse, UploadCreateRequest, UploadSession,
 } from '@dude-devtools/contracts/hub';
 import type { UploadFailure, UploadPrincipal, UploadService } from '../../uploads/upload-service.js';
@@ -59,7 +59,20 @@ export function registerUploadRoutes(app: FastifyInstance, options: UploadRouteO
   }
 }
 
-function registerFamily(app: FastifyInstance, options: UploadRouteOptions, basePath: string, preHandler: Preparer, principalOf: (request: FastifyRequest) => UploadPrincipal): void {
+/**
+ * The same five routes under `/api/v1/guest/uploads` for a signed-in guest (Milestone 1069, PD-274). `admit` refuses a new session before the service sees it: no permission to add anywhere, a file over the
+ * guest limit, a full quota or too many writes in the hour.
+ */
+export function registerGuestUploadRoutes(
+  app: FastifyInstance, options: Pick<UploadRouteOptions, 'service'> & { requireGuest: Preparer; admit: (guestId: string, size: number) => UploadFailure | undefined },
+): void {
+  registerFamily(app, options, HUB_GUEST_UPLOADS_PATH, options.requireGuest, (request) => ({ kind: 'guest', id: request.guest!.guestId }), (request, body) => options.admit(request.guest!.guestId, body.size));
+}
+
+function registerFamily(
+  app: FastifyInstance, options: Pick<UploadRouteOptions, 'service'>, basePath: string, preHandler: Preparer, principalOf: (request: FastifyRequest) => UploadPrincipal,
+  admit?: (request: FastifyRequest, body: UploadCreateRequest) => UploadFailure | undefined,
+): void {
   void app.register(async (scope) => {
     scope.addContentTypeParser(UPLOAD_CONTENT_TYPE, (_request, payload, done) => { done(null, payload); });
     const typed = scope.withTypeProvider<TypeBoxTypeProvider>();
@@ -79,6 +92,8 @@ function registerFamily(app: FastifyInstance, options: UploadRouteOptions, baseP
         nostore(reply);
         const service = options.service();
         if (service === undefined) return unavailable(reply);
+        const refused = admit?.(request, request.body);
+        if (refused !== undefined) return refuse(reply, refused);
         const outcome = service.create(principalOf(request), request.body);
         return outcome.ok ? reply.code(201).send(outcome.value) : refuse(reply, outcome);
       },

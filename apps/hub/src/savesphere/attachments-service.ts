@@ -202,6 +202,8 @@ export function createAttachmentsService(ctx: SaveSphereContext, deps: { items: 
        VALUES(?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
     ).run(id, item.id, adopted.sha256, name, mediaType, adopted.size, role, iso(at), deviceIdOf(actor));
     appendFeed(db, { kind: 'attachment', id, op: 'upsert', revision: 1, at, deviceId: deviceIdOf(actor) });
+    // Recorded before the stored-file listeners run, which skip the AI work of a guest's file (Milestone 1069).
+    if (actor.kind === 'guest') db.prepare('INSERT INTO guest_attachments(attachment_id, guest_id, added_at) VALUES(?, ?, ?)').run(id, actor.id ?? '', iso(at));
     if (touch) items.touchContent(item.id, actor, iso(at));
     auditEvent(ctx, { event: 'savesphere.attachment-added', actor, at, dedupeKey: `attachment.added:${id}`, detail: { itemId: item.id, attachmentId: id, role, size: adopted.size } });
     originalStored(item.type, role, item.id, id, adopted.sha256);

@@ -77,6 +77,8 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.email-digest-sent', 'savesphere.mail-send-scope-granted', 'savesphere.mail-send-scope-revoked',
   'guest.invited', 'guest.invite-revoked', 'guest.redeemed', 'guest.signed-in', 'guest.refused', 'guest.session-revoked', 'guest.revoked',
   'guest.item-created', 'guest.item-trashed', 'guest.item-moved', 'guest.item-restored',
+  // A guest renamed something, changed tags or a property, or added a file (Milestone 1069).
+  'guest.item-updated',
   // Content leaving through a guest (Milestone 1058): a file download (at most one row per guest and file an hour) and every export.
   'guest.downloaded', 'guest.exported',
   // One row when a guest's download and export rows reach the hourly bound (Milestone 1060).

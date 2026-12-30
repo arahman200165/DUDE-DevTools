@@ -687,3 +687,16 @@ The guest document socket: the Hub side and the client contract. The guest app's
 - **Not enforced.** AI share policy and provenance (1076): guest text is indexed and embedded like any other, and backfills, summaries and the Copilot can read it. The container rules are looser than the editor's schema (an empty list item passes). The typed-link record is not carried by export and import, and the desktop Markdown mirror does not know it. A guest opens only PDF layers that already exist.
 - **For 1071.** A guest replica must write nothing on open (no `meta` seed, no block-ID repair): a view-only guest's write closes the socket.
 - **Not verified.** No browser, real network or full suite; the check's cost on a large document was not measured.
+
+### Milestone 1069
+
+Guest writes outside documents (PD-274): Hub routes, contracts, api-client and audit. No guest UI.
+
+- **Routes** (`/api/v1/guest/`, guest cookie, CSRF, Origin): create a note or task and a nested notebook (`add`), rename a nested notebook or an item (`edit`), trash and restore with a per-share trash list (`trash`), move between two notebooks of one share (`move`), add and remove tags and edit stored properties (`organize`), and the five resumable upload routes under `uploads` with `POST items/:itemId/attachments` (`add`). The one grant resolver decides each; a missing capability answers like a missing item.
+- **Edges.** No purge, no top-level notebook, no rename of the shared notebook, nothing filed outside the share. A task list takes tasks only, in its root. A delete of an item also filed outside the notebooks the guest may delete from only takes it out of those, with the same answer (the trash list then does not show it). Restore needs `trash`.
+- **No side effects on the owner's library.** A guest change never triages the inbox, pins a field or resolves a waiting link. A link the owner types or re-saves later can still resolve to a guest's title.
+- **Actor.** Migration 0045: `item_revisions.guest_id`, `guest_activity` (10,000 rows) and `guest_attachments`. Audit: the existing events with actor `guest`, plus `guest.item-*` with the new `guest.item-updated`. Owner surfaces for these are 1078 and 1079.
+- **Limits.** 100 MB per file and 2 GB per guest (their attached files plus uploads that hold or reserve bytes; one upload attaches once), the existing 120 requests a minute, and 300 changes an hour per guest so the audit log cannot be flooded. A hash or another principal's upload attaches nothing.
+- **AI.** A guest's file starts no transcription and no recognition by itself. Text extraction runs locally; recognition sweeps, backfills and owner requests can still process it until 1076.
+- **Disclosure choices.** `organize` tells the names of the stored properties of the item's type, empty ones included, but no option list: a select takes and tells option names, and a guessed name shows whether it exists. There are no tag suggestions. Task fields are 1070.
+- **Not covered.** A query share restores only its explicitly included items (a trashed item no longer matches). For 1071: a picker for select options needs a decision. No browser, real network or full suite.

@@ -55,7 +55,7 @@ import {
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
   type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse,
-  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, HUB_GUEST_CONTENT_PATHS, guestAttachmentsPath, guestAttachmentPath, guestItemExportPath, guestShareExportPath, guestHistoryPath, guestVersionPath, SaveSphereGuestSearchResponse, SaveSphereGuestAttachmentsResponse, SaveSphereGuestHistoryResponse, SaveSphereGuestVersionResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
+  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, HUB_GUEST_CONTENT_PATHS, guestNotebookPath, guestNotebookItemsPath, guestNestedNotebooksPath, guestItemTrashPath, guestItemRestorePath, guestShareTrashPath, guestItemMovePath, guestItemTagsPath, guestItemTagRemovePath, guestItemPropertiesPath, HUB_GUEST_UPLOADS_PATH, guestUploadPath, guestUploadChunkPath, guestUploadCompletePath, SaveSphereGuestItemWriteResponse, SaveSphereGuestNotebookWriteResponse, SaveSphereGuestTagsResponse, SaveSphereGuestEditablePropertiesResponse, SaveSphereGuestPropertyResponse, SaveSphereGuestAttachResponse, guestAttachmentsPath, guestAttachmentPath, guestItemExportPath, guestShareExportPath, guestHistoryPath, guestVersionPath, SaveSphereGuestSearchResponse, SaveSphereGuestAttachmentsResponse, SaveSphereGuestHistoryResponse, SaveSphereGuestVersionResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
   BootstrapResponse, TlsCertificatesResponse, AuditListResponse, SecurityAlertsResponse, PresenceResponse, HUB_PRESENCE_PATH, HubJobsResponse, HUB_JOBS_PATH, HubQueueStatusResponse, HUB_QUEUE_PATH, HubProvisioningResponse, HUB_PROVISIONING_PATH, HubTunnelStatusResponse, HUB_TUNNEL_PATH, HubNotificationsResponse, HUB_NOTIFICATIONS_PATH, CollabRoom, CollabRoomsResponse, HUB_COLLAB_ROOMS_PATH, KeepCollabRoomResponse, CollabDocumentsResponse, HUB_COLLAB_DOCUMENTS_PATH, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, HUB_COLLAB_HISTORY_PATH, HubDiagnosticsReport, ReachabilityEchoResponse, BackupStatusResponse,
   EnrollResponse, DeviceChallengeResponse, DeviceRecoveryChallengeResponse, DeviceTokenResponse, DeviceInfo, DeviceListResponse, OwnerBearerResponse, PairingCodeResponse,
   OkResponse, ConfirmPreview, SessionListResponse, RecoveryCodesResponse,
@@ -109,7 +109,7 @@ import {
 } from '@dude-devtools/contracts/hub';
 import type {
   SaveSpherePublicLinkListQuery, SaveSpherePublicLinkCreateRequest, SaveSpherePublicLinkUpdateRequest,
-  SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereGuestItemsQuery, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest,
+  SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereGuestItemsQuery, SaveSphereGuestItemCreateRequest, SaveSphereGuestMoveRequest, SaveSphereGuestPropertyUpdateRequest, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest,
 } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
 import { HubApiError, HubProtocolError } from './errors.js';
@@ -283,6 +283,28 @@ export interface HubClient {
   guestExportShare(shareId: string): Promise<{ bytes: Uint8Array; fileName: string }>;
   guestHistory(itemId: string, query?: { cursor?: string; limit?: number }): Promise<SaveSphereGuestHistoryResponse>;
   guestHistoryVersion(itemId: string, versionId: string): Promise<SaveSphereGuestVersionResponse>;
+  /**
+   * Guest writes (Milestone 1069), same cookie and CSRF. Each needs its capability; without it the answer is a 404. A delete (`guestTrashItem`) of an item also filed outside the share only takes it out of the
+   * share. `guestUploads(client)` (`./upload-file.ts`) runs `uploadFileResumable` over the guest's own upload routes; `guestAddAttachment` then adopts the completed upload.
+   */
+  guestCreateItem(notebookId: string, body: SaveSphereGuestItemCreateRequest): Promise<SaveSphereGuestItemWriteResponse>;
+  guestCreateNotebook(parentNotebookId: string, name: string): Promise<SaveSphereGuestNotebookWriteResponse>;
+  guestRenameNotebook(notebookId: string, name: string): Promise<SaveSphereGuestNotebookWriteResponse>;
+  guestRenameItem(itemId: string, title: string): Promise<SaveSphereGuestItemWriteResponse>;
+  guestTrashItem(itemId: string): Promise<OkResponse>;
+  guestRestoreItem(itemId: string): Promise<OkResponse>;
+  guestShareTrash(shareId: string, query?: { cursor?: string; limit?: number }): Promise<SaveSphereGuestItemsResponse>;
+  guestMoveItem(itemId: string, body: SaveSphereGuestMoveRequest): Promise<OkResponse>;
+  guestAddTag(itemId: string, name: string): Promise<SaveSphereGuestTagsResponse>;
+  guestRemoveTag(itemId: string, name: string): Promise<SaveSphereGuestTagsResponse>;
+  guestItemProperties(itemId: string): Promise<SaveSphereGuestEditablePropertiesResponse>;
+  guestSetItemProperty(itemId: string, body: SaveSphereGuestPropertyUpdateRequest): Promise<SaveSphereGuestPropertyResponse>;
+  guestAddAttachment(itemId: string, uploadId: string): Promise<SaveSphereGuestAttachResponse>;
+  guestCreateUpload(body: UploadCreateRequest): Promise<UploadSession>;
+  guestUploadStatus(uploadId: string): Promise<UploadSession>;
+  guestPutUploadChunk(uploadId: string, index: number, bytes: Uint8Array, options?: { sha256?: string }): Promise<UploadChunkResponse>;
+  guestCompleteUpload(uploadId: string): Promise<UploadCompleteResponse | UploadSession>;
+  guestAbortUpload(uploadId: string): Promise<OkResponse>;
   /**
    * The OWNER's sharing calls (32-SS6, Milestone 1059, PD-269 to PD-273, PD-279), owner cookie or bearer. Only `saveSphereInviteGuest` needs step-up: the password entered within the last 5 minutes on every
    * session kind (`stepUp`, else 403 `step-up-required`). Its `link` carries the one-time token and is answered only there. Revocations take effect on the guest's next request.
@@ -1183,6 +1205,28 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     guestExportShare: (shareId) => guestExport(guestShareExportPath(shareId)),
     guestHistory: (itemId, query) => call(SaveSphereGuestHistoryResponse, { method: 'GET', path: `${guestHistoryPath(itemId)}${queryOf({ cursor: query?.cursor, limit: query?.limit })}` }),
     guestHistoryVersion: (itemId, versionId) => call(SaveSphereGuestVersionResponse, { method: 'GET', path: guestVersionPath(itemId, versionId) }),
+    guestCreateItem: (notebookId, body) => call(SaveSphereGuestItemWriteResponse, { method: 'POST', path: guestNotebookItemsPath(notebookId), body }),
+    guestCreateNotebook: (notebookId, name) => call(SaveSphereGuestNotebookWriteResponse, { method: 'POST', path: guestNestedNotebooksPath(notebookId), body: { name } }),
+    guestRenameNotebook: (notebookId, name) => call(SaveSphereGuestNotebookWriteResponse, { method: 'PATCH', path: guestNotebookPath(notebookId), body: { name } }),
+    guestRenameItem: (itemId, title) => call(SaveSphereGuestItemWriteResponse, { method: 'PATCH', path: guestItemPath(itemId), body: { title } }),
+    guestTrashItem: (itemId) => call(OkResponse, { method: 'POST', path: guestItemTrashPath(itemId) }),
+    guestRestoreItem: (itemId) => call(OkResponse, { method: 'POST', path: guestItemRestorePath(itemId) }),
+    guestShareTrash: (shareId, query) => call(SaveSphereGuestItemsResponse, { method: 'GET', path: `${guestShareTrashPath(shareId)}${queryOf({ cursor: query?.cursor, limit: query?.limit })}` }),
+    guestMoveItem: (itemId, body) => call(OkResponse, { method: 'POST', path: guestItemMovePath(itemId), body }),
+    guestAddTag: (itemId, name) => call(SaveSphereGuestTagsResponse, { method: 'POST', path: guestItemTagsPath(itemId), body: { name } }),
+    guestRemoveTag: (itemId, name) => call(SaveSphereGuestTagsResponse, { method: 'POST', path: guestItemTagRemovePath(itemId), body: { name } }),
+    guestItemProperties: (itemId) => call(SaveSphereGuestEditablePropertiesResponse, { method: 'GET', path: guestItemPropertiesPath(itemId) }),
+    guestSetItemProperty: (itemId, body) => call(SaveSphereGuestPropertyResponse, { method: 'PATCH', path: guestItemPropertiesPath(itemId), body }),
+    guestAddAttachment: (itemId, uploadId) => call(SaveSphereGuestAttachResponse, { method: 'POST', path: guestAttachmentsPath(itemId), body: { uploadId } }),
+    guestCreateUpload: (body) => call(UploadSession, { method: 'POST', path: HUB_GUEST_UPLOADS_PATH, body }),
+    guestUploadStatus: (id) => call(UploadSession, { method: 'GET', path: guestUploadPath(id) }),
+    guestPutUploadChunk: (id, index, bytes, options) =>
+      call(UploadChunkResponse, {
+        method: 'PUT', path: guestUploadChunkPath(id, index), rawBody: bytes,
+        headers: { 'content-type': UPLOAD_CONTENT_TYPE, ...(options?.sha256 === undefined ? {} : { [UPLOAD_CHUNK_HASH_HEADER]: options.sha256 }) },
+      }),
+    guestCompleteUpload: (id) => call(Type.Union([UploadCompleteResponse, UploadSession]), { method: 'POST', path: guestUploadCompletePath(id) }),
+    guestAbortUpload: (id) => call(OkResponse, { method: 'DELETE', path: guestUploadPath(id) }),
     saveSphereSharingState: (auth) => call(SaveSphereSharingState, { method: 'GET', path: HUB_SAVESPHERE_SHARING_PATH }, auth),
     saveSphereUpdateSharingSettings: (auth, body) => call(SaveSphereSharingState, { method: 'PATCH', path: HUB_SAVESPHERE_SHARING_PATH, body }, auth),
     saveSphereSetSharingPaused: (auth, paused) => call(SaveSphereSharingPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARING_PAUSE_PATH, body: { paused } }, auth),

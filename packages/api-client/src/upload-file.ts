@@ -85,6 +85,19 @@ export function ingestUploads(client: Pick<HubClient, 'ingestCreateUpload' | 'in
   };
 }
 
+/**
+ * The guest upload family (`/api/v1/guest/uploads`, Milestone 1069) as an `UploadClient`, so `uploadFileResumable(guestUploads(client), source, options)` runs the same resumable upload with the guest's
+ * cookie (no `auth`).
+ */
+export function guestUploads(client: Pick<HubClient, 'guestCreateUpload' | 'guestUploadStatus' | 'guestPutUploadChunk' | 'guestCompleteUpload'>): UploadClient {
+  return {
+    createUpload: (_auth, body) => client.guestCreateUpload(body),
+    uploadStatus: (_auth, id) => client.guestUploadStatus(id),
+    putUploadChunk: (_auth, id, index, bytes, options) => client.guestPutUploadChunk(id, index, bytes, options),
+    completeUpload: (_auth, id) => client.guestCompleteUpload(id),
+  };
+}
+
 const hex = (buffer: ArrayBuffer): string => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
 /** Adapts a Web Crypto `SubtleCrypto` (browsers, Node, Electron renderers) to the `sha256Hex` option. */
 export const webCryptoSha256 = (subtle: { digest(algorithm: string, data: BufferSource): Promise<ArrayBuffer> }): ((bytes: Uint8Array) => Promise<string>) =>

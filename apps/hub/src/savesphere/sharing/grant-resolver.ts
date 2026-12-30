@@ -17,6 +17,9 @@ export type { GuestNotebook } from './target-reach.js';
  * included. Nothing is reached when the share is expired or revoked, when its target is gone or in the trash (or a query can no longer be run as written), or when sharing is off or paused. Trashed items,
  * journal entries, flashcards and vault items are never reached, whatever a query matches. A link inside a document reaches nothing.
  *
+ * Trashed items are reached only by `access(guestId, { trashed: true })` (Milestone 1069), and then only for a share that grants `trash`, to read and restore them. A query no longer matches a trashed item, so a
+ * query share restores nothing.
+ *
  * `access()` reads the state as it is now and is meant to live for ONE request: a revocation, an expiry or a move out of every shared notebook takes effect on the next one. Within it each query target is
  * evaluated at most once, and not at all for an item whose other shares already give everything that share could add.
  */
@@ -52,6 +55,16 @@ export interface GuestAccess {
   item(itemId: string): GuestItemAccess | null;
   can(itemId: string, action: ShareAction): boolean;
   /**
+   * Whether a NEW thing of `type` may be acted on in a notebook: a notebook share that discloses it and grants `action`. A task list discloses its root alone and takes tasks only.
+   */
+  canInNotebook(notebookId: string, action: ShareAction, type: string): boolean;
+  /** Whether a nested notebook may be renamed: an `edit` notebook share holding it below its root. */
+  canRenameNotebook(notebookId: string): boolean;
+  /** Whether one `move` notebook share holds both notebooks, so filing something from one to the other stays inside it. */
+  canMoveWithin(fromNotebookId: string, toNotebookId: string, type: string): boolean;
+  /** Every notebook of the trees of the notebook shares that grant `trash` over an item of `type`: what a gentle delete takes it out of. */
+  trashScope(type: string): ReadonlySet<string>;
+  /**
    * The ids a share reaches, newest change first, after `after`, at most `limit`, with the key to continue from (null at the end). `notebookId` narrows to the items filed directly in one of the share's
    * disclosed notebooks. Null for a share or notebook the guest has no access to.
    */
@@ -59,7 +72,7 @@ export interface GuestAccess {
 }
 
 export interface GrantResolver {
-  access(guestId: string): GuestAccess;
+  access(guestId: string, options?: { trashed?: boolean }): GuestAccess;
   /**
    * What a public link reaches (Milestone 1062), decided exactly as a share is: its target and the items the owner ticked, with read and, unless the link hides downloads, download. The one "share" has the
    * link's id. Whether the VISITOR may be here (token, password, view limit) is `link-visits.ts`.
@@ -87,7 +100,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
   const now = options.now ?? Date.now;
   const reachOf = createTargetReach({ db, ...(options.engine === undefined ? {} : { engine: options.engine }) });
 
-  const accessOf = (rows: readonly GrantRow[], stored: Included): GuestAccess => {
+  const accessOf = (rows: readonly GrantRow[], stored: Included, trashed = false): GuestAccess => {
       const context: ShareAccessContext = { now: now(), sharing: readSharingSettings(db) };
 
       const live = new Map<string, LiveShare>();
@@ -95,7 +108,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
         const grant: ShareGrant = { shareId: row.id, capabilities: row.capabilities, expiresAt: row.expires_at, revokedAt: row.revoked_at };
         // Expired, or sharing off or paused: the portable rule refuses even `read` on an ordinary item, so the share is not there.
         if (!can([grant], 'read', { type: 'note', trashed: false, vault: false }, context)) continue;
-        const target = reachOf(row);
+        const target = reachOf(row, trashed);
         if (target === null) continue;
         live.set(row.id, {
           row, grant, reach: target.reach,
@@ -105,13 +118,13 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
       // Query shares last: a query is only run when its share could still change the answer.
       const ordered = [...live.values()].sort((a, b) => Number(a.reach.kind === 'query') - Number(b.reach.kind === 'query'));
 
-      interface Found { grants: ShareGrant[]; notebooks: GuestNotebook[]; type: string }
+      interface Found { grants: ShareGrant[]; notebooks: GuestNotebook[]; type: string; trashed: boolean }
       const evaluated = new Map<string, Found | null>();
 
       const evaluateNow = (itemId: string): Found | null => {
         const item = db.prepare('SELECT type, trashed_at FROM items WHERE id = ?').get(itemId) as { type: string; trashed_at: string | null } | undefined;
-        // Trashed items are out of the read model whatever the capabilities; restoring arrives with guest editing (Milestone 1069).
-        if (item === undefined || item.trashed_at !== null || !isShareableItemType(item.type) || live.size === 0) return null;
+        // Trashed items are out of the read model whatever the capabilities; only the trash mode sees them.
+        if (item === undefined || (item.trashed_at !== null && !trashed) || !isShareableItemType(item.type) || live.size === 0) return null;
         const filed = (db.prepare('SELECT collection_id FROM collection_members WHERE item_id = ?').all(itemId) as unknown as Array<{ collection_id: string }>).map((r) => r.collection_id);
         const included = new Set((db.prepare(`SELECT ${stored.column} AS id FROM ${stored.table} WHERE item_id = ?`).all(itemId) as unknown as Array<{ id: string }>).map((r) => r.id));
         const grants: ShareGrant[] = [];
@@ -134,7 +147,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
           for (const capability of share.grant.capabilities) held.add(capability);
           for (const notebook of share.view.notebooks) if (filed.includes(notebook.id) && !notebooks.has(notebook.id)) notebooks.set(notebook.id, notebook);
         }
-        return grants.length === 0 ? null : { grants, notebooks: [...notebooks.values()], type: item.type };
+        return grants.length === 0 ? null : { grants, notebooks: [...notebooks.values()], type: item.type, trashed: item.trashed_at !== null };
       };
 
       const evaluate = (itemId: string): Found | null => {
@@ -146,26 +159,44 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
         return found;
       };
 
-      const facts = (type: string) => ({ type, trashed: false, vault: false });
+      const facts = (type: string, isTrashed = false) => ({ type, trashed: isTrashed, vault: false });
+      /** The notebook shares, with the reach narrowed for the type checker. */
+      const notebookShares = () => [...live.values()].flatMap((share) => (share.reach.kind === 'notebook' ? [{ share, reach: share.reach }] : []));
+      const discloses = (share: LiveShare, notebookId: string): boolean => share.view.notebooks.some((n) => n.id === notebookId);
 
       return {
         shares: [...live.values()].map((share) => share.view),
         share: (shareId) => live.get(shareId)?.view,
         item(itemId) {
           const found = evaluate(itemId);
-          if (found === null || !can(found.grants, 'read', facts(found.type), context)) return null;
+          if (found === null || !can(found.grants, 'read', facts(found.type, found.trashed), context)) return null;
           return { capabilities: unionCapabilities(found.grants.map((g) => g.capabilities)), notebooks: found.notebooks };
         },
         can(itemId, action) {
           const found = evaluate(itemId);
-          return found !== null && can(found.grants, action, facts(found.type), context);
+          return found !== null && can(found.grants, action, facts(found.type, found.trashed), context);
+        },
+        canInNotebook(notebookId, action, type) {
+          const grants = notebookShares().filter(({ share, reach }) => (!reach.tasksOnly || type === 'task') && discloses(share, notebookId)).map(({ share }) => share.grant);
+          return can(grants, action, facts(type), context);
+        },
+        canRenameNotebook(notebookId) {
+          const grants = notebookShares().filter(({ share, reach }) => !reach.tasksOnly && reach.rootId !== notebookId && discloses(share, notebookId)).map(({ share }) => share.grant);
+          return can(grants, 'edit', facts('note'), context);
+        },
+        canMoveWithin(fromNotebookId, toNotebookId, type) {
+          return notebookShares().some(({ share, reach }) => !reach.tasksOnly && discloses(share, fromNotebookId) && discloses(share, toNotebookId) && can([share.grant], 'move', facts(type), context));
+        },
+        trashScope(type) {
+          const holding = notebookShares().filter(({ share, reach }) => (!reach.tasksOnly || type === 'task') && can([share.grant], 'trash', facts(type), context));
+          return new Set(holding.flatMap(({ reach }) => [...reach.tree.keys()]));
         },
         itemIds({ shareId, notebookId, after, limit }) {
           const share = live.get(shareId);
-          if (share === undefined) return null;
+          if (share === undefined || (trashed && !share.grant.capabilities.includes('trash'))) return null;
           const { reach } = share;
           if (notebookId !== undefined && !share.view.notebooks.some((n) => n.id === notebookId)) return null;
-          const where: string[] = ['i.trashed_at IS NULL', 'i.type IN (SELECT value FROM json_each(?))'];
+          const where: string[] = [trashed ? 'i.trashed_at IS NOT NULL' : 'i.trashed_at IS NULL', 'i.type IN (SELECT value FROM json_each(?))'];
           const params: Array<string | number> = [SHAREABLE_TYPES_JSON];
           if (notebookId !== undefined) {
             where.push('i.id IN (SELECT item_id FROM collection_members WHERE collection_id = ?)');
@@ -191,11 +222,11 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
   };
 
   return {
-    access(guestId) {
+    access(guestId, mode = {}) {
       const rows = db.prepare(
         `SELECT ${SHARE_COLUMNS.split(', ').map((c) => `s.${c}`).join(', ')} FROM share_members m JOIN shares s ON s.id = m.share_id WHERE m.guest_id = ? AND s.revoked_at IS NULL ORDER BY s.created_at, s.id`,
       ).all(guestId) as unknown as ShareRow[];
-      return accessOf(rows.map((row) => ({ ...row, capabilities: parseStoredCapabilities(row.capabilities) })), SHARE_INCLUDED);
+      return accessOf(rows.map((row) => ({ ...row, capabilities: parseStoredCapabilities(row.capabilities) })), SHARE_INCLUDED, mode.trashed === true);
     },
 
     linkAccess(linkId) {

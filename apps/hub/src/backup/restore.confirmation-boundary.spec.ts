@@ -147,6 +147,8 @@ describe('backup restore confirmation boundary', () => {
       // Later SaveSphere milestones that add a restore-named route must add it here by name.
       expect(routes.filter((route) => /restore/i.test(route)).sort()).toEqual([
         `POST ${HUB_COLLAB_HISTORY_PATH}/:snapshotId/restore`,
+        // A guest taking a SaveSphere item out of the trash (32-SS6, Milestone 1069): the same soft restore, through the grant resolver.
+        'POST /api/v1/guest/items/:itemId/restore',
         'POST /api/v1/savesphere/collections/:id/restore',
         'POST /api/v1/savesphere/items/:id/restore',
         // Restoring a soft-removed attachment (Milestone 868): it un-trashes one row and replaces nothing.

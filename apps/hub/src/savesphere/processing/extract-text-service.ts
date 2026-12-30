@@ -183,6 +183,8 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
   }
 
   const hooks = (): ExtractRecognitionHooks | undefined => { try { return deps.recognition?.(); } catch { return undefined; } };
+  /** A guest's upload never queues recognition by itself, which may reach a cloud provider (Milestone 1069). */
+  const fromGuest = (attachmentId: string): boolean => db.prepare('SELECT 1 AS x FROM guest_attachments WHERE attachment_id = ?').get(attachmentId) !== undefined;
 
   /** The marker and the OCR job for an image attachment. Never throws. */
   async function markImage(row: AttachmentRow): Promise<void> {
@@ -199,7 +201,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
         });
       }
       const recognition = hooks();
-      if (recognition !== undefined && await recognition.ready()) recognition.enqueueImage(row.item_id, row.id);
+      if (recognition !== undefined && !fromGuest(row.id) && await recognition.ready()) recognition.enqueueImage(row.item_id, row.id);
     } catch { /* the backfill and the sweep find it */ }
   }
 
@@ -207,7 +209,7 @@ export function createExtractTextService(ctx: SaveSphereContext, deps: ExtractTe
   async function queuePages(row: AttachmentRow, flags: readonly string[] | null): Promise<void> {
     try {
       const recognition = hooks();
-      if (recognition === undefined || flags === null || !(await recognition.ready())) return;
+      if (recognition === undefined || flags === null || fromGuest(row.id) || !(await recognition.ready())) return;
       flags.forEach((flag, index) => { if (flag === 'awaiting-text-recognition') { try { recognition.enqueuePage(row.item_id, row.id, index + 1); } catch { /* the sweep tries again */ } } });
     } catch { /* the backfill and the sweep find it */ }
   }

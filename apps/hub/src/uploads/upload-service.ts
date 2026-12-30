@@ -19,18 +19,18 @@ import type { DiskGuard } from './disk-guard.js';
  * id) and is invisible (404) to every other, so another credential class can never read, feed, complete, abort or attach it.
  */
 export interface UploadPrincipal {
-  /** `owner` (the owner's session), `device` (a device token with the SaveSphere category) or `ingest` (an `ingest:upload` token; `id` is the token id). */
-  kind: 'owner' | 'device' | 'ingest';
+  /** `owner` (the owner's session), `device` (a device token with the SaveSphere category), `ingest` (an `ingest:upload` token; `id` is the token id) or `guest` (Milestone 1069; `id` is the guest id). */
+  kind: 'owner' | 'device' | 'ingest' | 'guest';
   id: string;
 }
 
 /** The audit actor of a session's principal: the owner and a device as themselves, an ingest token as `system` carrying the token id (never the secret). */
-const auditActorOf = (kind: string, id: string): { actorKind: 'owner' | 'device' | 'system'; actorId: string } =>
-  ({ actorKind: kind === 'owner' ? 'owner' : kind === 'device' ? 'device' : 'system', actorId: id });
+const auditActorOf = (kind: string, id: string): { actorKind: 'owner' | 'device' | 'system' | 'guest'; actorId: string } =>
+  ({ actorKind: kind === 'owner' || kind === 'device' || kind === 'guest' ? kind : 'system', actorId: id });
 
 export interface UploadFailure {
   ok: false;
-  status: 400 | 404 | 409 | 411 | 413 | 507;
+  status: 400 | 404 | 409 | 411 | 413 | 429 | 507;
   code: HubErrorCode;
   message: string;
 }

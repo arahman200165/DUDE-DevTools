@@ -404,7 +404,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
   }
 
   function inserted(
-    input: Omit<CreateItemInput, 'type'>, id: string, type: ItemType, extra: { needsReview: boolean; conflictOf: string | null; inboxReason?: InboxReason; sourceMeta?: Record<string, unknown>; typeId?: string }, at: number, deviceId: string | null,
+    input: Omit<CreateItemInput, 'type'>, id: string, type: ItemType, extra: { needsReview: boolean; conflictOf: string | null; inboxReason?: InboxReason; sourceMeta?: Record<string, unknown>; typeId?: string; noRelink?: boolean }, at: number, deviceId: string | null,
   ): void {
     const stamp = iso(at);
     const inbox = extra.inboxReason === undefined ? NOT_IN_INBOX : enterInbox(NOT_IN_INBOX, extra.inboxReason, stamp);
@@ -418,7 +418,8 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
     writeTagChanges(ctx, id, tagDiff(ctx, id, input.tags ?? []), 1, at, deviceId);
     writeMemberChanges(ctx, id, memberDiff(ctx, id, input.collectionIds ?? []), 1, at, deviceId);
     appendFeed(db, { kind: 'item', id, op: 'upsert', revision: 1, at, deviceId });
-    relinkUnresolved(ctx, id, input.title ?? '', at, deviceId);
+    // A guest's title never makes one of the owner's unresolved links point at their item (Milestone 1069).
+    if (extra.noRelink !== true) relinkUnresolved(ctx, id, input.title ?? '', at, deviceId);
   }
 
   /**
@@ -535,7 +536,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       const collections = memberDiff(ctx, id, wanted.collectionIds);
       // Filing, tagging and archiving triage an untriaged item (PD-183). An item in the trash is the deleted-edit rule's (bumpItem), never this one.
       // The AI's own apply (Milestone 1032) never triages: an item it tags or files stays in the inbox for the owner to confirm.
-      const inboxNext = row.trashed_at !== null || isAiActor(actor) ? undefined : planInbox(
+      const inboxNext = row.trashed_at !== null || isAiActor(actor) || actor.kind === 'guest' ? undefined : planInbox(
         { inboxAt: row.inbox_at, inboxReason: row.inbox_reason as InboxReason | null, snoozedUntil: row.snoozed_until }, input.patch,
         tags.add.length > 0 || collections.add.length > 0 || (wanted.archived && row.archived === 0), iso(editedAt),
       );
@@ -566,7 +567,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         if (!isEmptyDiff(tags)) writeTagChanges(ctx, id, tags, revision, at, deviceId);
         if (!isEmptyDiff(collections)) writeMemberChanges(ctx, id, collections, revision, at, deviceId);
         appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId });
-        if (wanted.title !== row.title && !bumped.trashEdited) relinkUnresolved(ctx, id, wanted.title, at, deviceId);
+        if (wanted.title !== row.title && !bumped.trashEdited && actor.kind !== 'guest') relinkUnresolved(ctx, id, wanted.title, at, deviceId);
         auditEvent(ctx, { event: 'savesphere.item-updated', actor, at, dedupeKey: `item.updated:${id}:${revision}`, detail: { itemId: id, revision, changed } });
       }
 
@@ -598,7 +599,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         db.prepare('UPDATE items SET trashed_at = ?, purge_eligible = 0, inbox_at = NULL, inbox_reason = NULL, snoozed_until = NULL, revision = ?, updated_at = ? WHERE id = ?').run(stamp, revision, stamp, id);
       } else {
         db.prepare('UPDATE items SET trashed_at = NULL, purge_eligible = 0, deleted_edit = 0, revision = ?, updated_at = ? WHERE id = ?').run(revision, stamp, id);
-        relinkUnresolved(ctx, id, row.title, at, deviceIdOf(actor));
+        if (actor.kind !== 'guest') relinkUnresolved(ctx, id, row.title, at, deviceIdOf(actor));
       }
       appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
       auditEvent(ctx, {
@@ -622,7 +623,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         const placed = input.typeId === undefined ? undefined : placeInType(input.typeId, type);
         const withNotebook = placed?.notebookId === undefined || (input.collectionIds ?? []).includes(placed.notebookId) ? input : { ...input, collectionIds: [...(input.collectionIds ?? []), placed.notebookId] };
         const at = ctx.now();
-        inserted(withNotebook, id, type, { needsReview: false, conflictOf: null, ...(placed?.rowTypeId === undefined ? {} : { typeId: placed.rowTypeId }) }, at, deviceIdOf(actor));
+        inserted(withNotebook, id, type, { needsReview: false, conflictOf: null, ...(actor.kind === 'guest' ? { noRelink: true } : {}), ...(placed?.rowTypeId === undefined ? {} : { typeId: placed.rowTypeId }) }, at, deviceIdOf(actor));
         if (type !== 'file') hooks.docs?.()?.ensureDoc(id);
         // An item of a built-in kind is the first thing a replica needs that type's seeded property definitions for (Milestone 1009): announce them in the same transaction.
         if (type !== 'note' && type !== 'file') announceBuiltinProperties(db, `builtin:${type}`, at);

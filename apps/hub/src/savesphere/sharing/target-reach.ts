@@ -18,7 +18,8 @@ import { pruneStaleReferences } from '../structure/views-service.js';
  * owner's own evaluation quietly drops a condition on a deleted property or select option, which WIDENS the result, and for a guest that is refused instead. The same holds for a damaged stored query, a
  * missing or trashed source notebook, a missing source search, and a saved search whose smart collection is in the trash. (A query that passes these checks and is still refused when run, because its source search adds too many filter groups, matches nothing; included items stay.)
  *
- * Trash and the never-shareable types are NOT applied here: every reader of a reach applies them (`SHAREABLE_TYPES_JSON`, `trashed_at IS NULL`).
+ * Trash and the never-shareable types are NOT applied here: every reader of a reach applies them (`SHAREABLE_TYPES_JSON`, `trashed_at IS NULL`). The one exception is an item target in the trash, reached only when
+ * the caller asks for it (Milestone 1069: to restore it).
  */
 export const SHARE_QUERY_MEMBERS_MAX = SAVESPHERE_SMART_COLLECTION_MEMBERS_MAX;
 
@@ -67,7 +68,7 @@ export function reachPredicate(reach: Reach): { sql: string; params: string[] } 
   return { sql: reach.tasksOnly ? `(i.type = 'task' AND ${set})` : set, params: [JSON.stringify(value)] };
 }
 
-export function createTargetReach(options: { db: Db; engine?: () => ReachEngine | undefined }): (target: TargetColumns) => ReachedTarget | null {
+export function createTargetReach(options: { db: Db; engine?: () => ReachEngine | undefined }): (target: TargetColumns, includeTrashedItem?: boolean) => ReachedTarget | null {
   const { db } = options;
 
   /** The live, non-smart notebooks at and under `rootId`, parents first. A trashed or smart notebook cuts its whole subtree. */
@@ -142,11 +143,11 @@ export function createTargetReach(options: { db: Db; engine?: () => ReachEngine 
     return input === null ? null : { reach: queryReach(engine, input, tasksOnly), title: view.name, notebooks: [] };
   }
 
-  return (target) => {
+  return (target, includeTrashedItem = false) => {
     switch (target.target_kind) {
       case 'item': {
         const item = db.prepare('SELECT type, title, trashed_at FROM items WHERE id = ?').get(target.item_id!) as { type: string; title: string; trashed_at: string | null } | undefined;
-        if (item === undefined || item.trashed_at !== null || !isShareableItemType(item.type)) return null;
+        if (item === undefined || (item.trashed_at !== null && !includeTrashedItem) || !isShareableItemType(item.type)) return null;
         return { reach: { kind: 'item', itemId: target.item_id! }, title: item.title, notebooks: [] };
       }
       case 'notebook':

@@ -75,8 +75,8 @@ export const rejectingCsrfVerifier: CsrfVerifier = () => false;
 export const CSRF_HEADER = 'x-dude-csrf';
 const BROWSER_FETCH_HEADERS = ['sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'sec-fetch-user'] as const;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-/** The one route that takes a non-JSON body (32-SS1, Milestone 845): `PUT /api/v1/uploads/:id/chunks/:index` with `application/octet-stream`, and from 32-SS3 (Milestone 895) its ingest twin under `/api/v1/ingest/uploads/`. Every other body must be JSON. */
-const UPLOAD_CHUNK_PATH = /^\/api\/v1\/(?:ingest\/)?uploads\/[^/]+\/chunks\/[0-9]+$/;
+/** The one route that takes a non-JSON body (32-SS1, Milestone 845): `PUT /api/v1/uploads/:id/chunks/:index` with `application/octet-stream`, its ingest twin under `/api/v1/ingest/uploads/` (32-SS3, Milestone 895) and its guest twin under `/api/v1/guest/uploads/` (Milestone 1069). Every other body must be JSON. */
+const UPLOAD_CHUNK_PATH = /^\/api\/v1\/(?:(?:ingest|guest)\/)?uploads\/[^/]+\/chunks\/[0-9]+$/;
 /** The token-only namespace (`INGEST_PATH_PREFIX`) and the bearer prefix of its credential, for the extension-origin lift below. */
 const INGEST_PATH = /^\/api\/v1\/ingest\//;
 const INGEST_BEARER_PREFIX = 'dit_';

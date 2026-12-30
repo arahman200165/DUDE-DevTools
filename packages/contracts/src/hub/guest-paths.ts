@@ -47,6 +47,38 @@ export const guestShareExportPath = (shareId: string): string => `/api/v1/guest/
 export const guestHistoryPath = (itemId: string): string => `${guestItemPath(itemId)}/history`;
 export const guestVersionPath = (itemId: string, versionId: string): string => `${guestItemPath(itemId)}/history/${encodeURIComponent(versionId)}`;
 
+/** Guest writes (Milestone 1069); their doc comments are in `savesphere-guest-write.schema.ts`. */
+export const HUB_GUEST_WRITE_PATHS = {
+  items: '/api/v1/guest/notebooks/:notebookId/items',
+  notebooks: '/api/v1/guest/notebooks/:notebookId/notebooks',
+  notebook: '/api/v1/guest/notebooks/:notebookId',
+  item: '/api/v1/guest/items/:itemId',
+  itemTrash: '/api/v1/guest/items/:itemId/trash',
+  itemRestore: '/api/v1/guest/items/:itemId/restore',
+  shareTrash: '/api/v1/guest/shares/:shareId/trash',
+  move: '/api/v1/guest/items/:itemId/move',
+  tags: '/api/v1/guest/items/:itemId/tags',
+  tagRemove: '/api/v1/guest/items/:itemId/tags/remove',
+  properties: '/api/v1/guest/items/:itemId/properties',
+  attachments: '/api/v1/guest/items/:itemId/attachments',
+} as const;
+export const guestNotebookPath = (notebookId: string): string => `/api/v1/guest/notebooks/${encodeURIComponent(notebookId)}`;
+export const guestNotebookItemsPath = (notebookId: string): string => `${guestNotebookPath(notebookId)}/items`;
+export const guestNestedNotebooksPath = (notebookId: string): string => `${guestNotebookPath(notebookId)}/notebooks`;
+export const guestItemTrashPath = (itemId: string): string => `${guestItemPath(itemId)}/trash`;
+export const guestItemRestorePath = (itemId: string): string => `${guestItemPath(itemId)}/restore`;
+export const guestShareTrashPath = (shareId: string): string => `${guestSharePath(shareId)}/trash`;
+export const guestItemMovePath = (itemId: string): string => `${guestItemPath(itemId)}/move`;
+export const guestItemTagsPath = (itemId: string): string => `${guestItemPath(itemId)}/tags`;
+export const guestItemTagRemovePath = (itemId: string): string => `${guestItemPath(itemId)}/tags/remove`;
+export const guestItemPropertiesPath = (itemId: string): string => `${guestItemPath(itemId)}/properties`;
+
+/** The guest's resumable uploads (Milestone 1069): the five routes of `uploads.schema.ts` under the guest surface. */
+export const HUB_GUEST_UPLOADS_PATH = '/api/v1/guest/uploads';
+export const guestUploadPath = (uploadId: string): string => `${HUB_GUEST_UPLOADS_PATH}/${encodeURIComponent(uploadId)}`;
+export const guestUploadChunkPath = (uploadId: string, index: number): string => `${guestUploadPath(uploadId)}/chunks/${index}`;
+export const guestUploadCompletePath = (uploadId: string): string => `${guestUploadPath(uploadId)}/complete`;
+
 /**
  * The guest document socket (Milestone 1068, PD-274): the second credential family's own path for the SaveSphere document protocol of `savesphere-doc.schema.ts` (same hello, open, close and heartbeat frames,
  * same `[channel][kind][y-protocols]` binary frames). The guest session cookie with a matching Origin is the only credential: an owner cookie or bearer, a device or ingest token open nothing here, and a guest

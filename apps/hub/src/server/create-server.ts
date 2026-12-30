@@ -13,6 +13,7 @@ import { OIDC_SWEEP_INTERVAL_MS, registerOidcRoutes, startOidcFlowSweep } from '
 import { createGuestCallback, registerGuestRoutes } from './routes/guest.js';
 import { registerGuestContentRoutes } from './routes/guest-content.js';
 import { registerGuestViewRoutes } from './routes/guest-view.js';
+import { registerGuestWriteRoutes } from './routes/guest-write.js';
 import { registerSaveSphereSharingRoutes } from './routes/savesphere-sharing.js';
 import { registerSaveSphereLinkRoutes } from './routes/savesphere-links.js';
 import { registerPublicContentRoutes } from './routes/public-content.js';
@@ -516,6 +517,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // The guest read routes (Milestone 1056, PD-270): metadata of what is shared with the signed-in guest, decided by the one grant resolver.
   registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, docs: () => options.saveSphereDocs?.store, auditDb: options.hub.db, now });
   registerGuestContentRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, blobs: () => options.saveSphereNotes?.blobs, auditDb: options.hub.db, now });
+  // What a guest changes outside documents (Milestone 1069): create, rename, move, trash and restore, tags, properties, attachments and the guest's resumable uploads.
+  registerGuestWriteRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, uploads: () => options.uploads?.service, now });
   // The owner's sharing routes (Milestone 1059): switch and pause, shares, presets, guests, invites and guest sessions.
   registerSaveSphereSharingRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, guests: guests.store, inviteOrigin: () => options.config.oidc?.redirectOrigin, now });
   // Public links (Milestone 1061, PD-277): the owner's routes, and the anonymous open and visit routes under `/api/v1/public/`.

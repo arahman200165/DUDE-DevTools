@@ -54,7 +54,8 @@ export function createAiTriggers(deps: { pipeline: Pick<AiPipeline, 'enqueueItem
       }
     }),
     onAttachmentStored: (itemId, attachmentId) => quietly(() => {
-      if (!eligibleItem(deps.db, itemId)) return;
+      // A guest never causes an AI call by uploading (Milestone 1069).
+      if (!eligibleItem(deps.db, itemId) || deps.db.prepare('SELECT 1 AS x FROM guest_attachments WHERE attachment_id = ?').get(attachmentId) !== undefined) return;
       const recording = recordingsOf(deps.db, itemId).find((a) => a.id === attachmentId);
       if (recording !== undefined) deps.pipeline.enqueueTarget('ai.transcribe', { itemId, contentHash: recording.sha256, attachmentId });
     }),
