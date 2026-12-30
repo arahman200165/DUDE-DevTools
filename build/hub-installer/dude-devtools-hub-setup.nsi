@@ -146,7 +146,8 @@ Section "Hub" SecHub
 
   ${If} $UpdateMode == "1"
     DetailPrint "Updating the installed Hub (stop, replace, start)..."
-    nsExec::ExecToLog '"$INSTDIR\dude-devtools-hub.exe" service update --source "$PLUGINSDIR\payload" --install-dir "$INSTDIR"'
+    ; The new build runs the update: Windows does not let a running program replace its own file.
+    nsExec::ExecToLog '"$PLUGINSDIR\payload\dude-devtools-hub.exe" service update --source "$PLUGINSDIR\payload" --install-dir "$INSTDIR"'
     Pop $0
     ${If} $0 != "0"
       SetErrorLevel 3

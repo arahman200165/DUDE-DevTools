@@ -981,3 +981,5 @@ Automated results on the finished tree:
 - `test:packages`: 8,620 passed. `test:hub`, in three shards: 7,257 passed, 15 skipped. Web: 11,673 passed. `test:electron`: 3,305 passed, 4 skipped, 1 failed, the elevated-terminal test recorded at 1060. Lint, `check:inventory`, `check:generated`, `check:dockerfiles`, `test:mobile`, `check:mobile`, `test:high-consequence`, `hub:compile` and the production build with its bundle budgets passed; `e2e/hub/80-sharing` 8 of 8.
 - The desktop sync suite failed six cases once, in this gate's first run, and passed alone, under load and in two full runs after it. The cause is not known.
 - **The gate is not passed:** OWED-SHARE-OUTSIDE is open ([acceptance](PHASE32SS6_ACCEPTANCE.md)).
+
+Found on the first upgrade of an installed Hub (2026-12-30): the Hub installer ran `service update` with the installed `dude-devtools-hub.exe`, which cannot replace its own file, so every in-place update failed with exit code 3. It now runs the unpacked new build (`apps/hub/src/service/installer-script.spec.ts`).
