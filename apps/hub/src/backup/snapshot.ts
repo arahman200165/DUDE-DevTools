@@ -17,7 +17,7 @@ import { SAVESPHERE_FTS_TABLES, SAVESPHERE_FTS_TABLE_NAMES, clearSearchIndex } f
  * table is emptied in the snapshot copy and on restore. `guest_invites` and `guest_sessions` (32-SS6, Milestone 1054, migration 0015, PD-282) hold the hashes of one-time invite tokens and guest session
  * cookies: scrubbed, so a restored Hub never honours an invite or a session from before the restore. `guests` (who was invited and which Google subject is bound) is kept.
  */
-export const SCRUBBED_TABLES = ['sessions', 'device_tokens', 'challenges', 'pairing_codes', 'setup_state', 'notifications', 'oidc_flows', 'linked_identities', 'standby_grants', 'vault_tokens', 'guest_invites', 'guest_sessions'] as const;
+export const SCRUBBED_TABLES = ['sessions', 'device_tokens', 'challenges', 'pairing_codes', 'setup_state', 'notifications', 'oidc_flows', 'linked_identities', 'standby_grants', 'vault_tokens', 'guest_invites', 'guest_sessions', 'phone_owner_credentials', 'phone_owner_tokens'] as const;
 
 /**
  * Every other `dude-devtools.db` table: kept in a backup as is (`meta` and `audit_events` are kept too; `meta` is scrubbed per key below).

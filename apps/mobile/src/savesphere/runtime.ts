@@ -8,6 +8,7 @@ import { createMobileReplica, type MobileReplica } from './replica';
 import { expoVaultClipboard, globalVaultTimers } from './vault/clipboard';
 import { createVaultController, type VaultClipboard, type VaultController, type VaultTimers } from './vault/controller';
 import { createVaultHubPort } from './vault/hub-port';
+import { createPhoneOwnerController, type PhoneOwnerController, type PhoneOwnerPort } from './owner/phone-owner';
 import type { SaveSummary } from './save-state';
 import { createMobileReplicaEngine, type MobileReplicaEngine, type ReplicaSyncStatus } from './sync-engine';
 import { ReplicaError } from './types';
@@ -74,6 +75,8 @@ export interface SaveSphereSnapshot {
 export interface SaveSphereRuntime {
   /** The online-only vault session (Milestone 884, PD-177). It holds a short-lived token in memory and nothing on disk; the replica never sees it. */
   readonly vault: VaultController;
+  /** The owner sign-in (Milestone 1082, PD-283): 15-minute owner tokens in memory, for sharing, comments and the Copilot. */
+  readonly owner: PhoneOwnerController;
   readonly replica: MobileReplica;
   readonly files: BlobFileStore;
   /** The sync engine while a device session exists, else null. The same instance across `attach` calls, so its last run survives a session change. */
@@ -113,6 +116,8 @@ export interface SaveSphereRuntimeOptions {
   /** Test seams of the vault controller; production uses expo-clipboard and the global timers. */
   readonly vaultClipboard?: VaultClipboard;
   readonly vaultTimers?: VaultTimers;
+  /** The native owner sign-in; absent off a phone. */
+  readonly phoneOwner?: PhoneOwnerPort;
 }
 
 const bindingOf = (value: SaveSphereBinding): string => JSON.stringify([value.environmentId, value.deviceId, value.hubInstanceId]);
@@ -138,6 +143,7 @@ export function createSaveSphereRuntime(options: SaveSphereRuntimeOptions): Save
   const vault = createVaultController({
     hub: createVaultHubPort(() => session), now: () => (options.now?.() ?? new Date()).getTime(), clipboard: options.vaultClipboard ?? expoVaultClipboard, timers: options.vaultTimers ?? globalVaultTimers,
   });
+  const owner = createPhoneOwnerController({ port: options.phoneOwner, session: () => session, now: () => (options.now?.() ?? new Date()).getTime() });
   /** The binding the vault token belongs to: another Hub or device, or none, drops the token at once. */
   let vaultBinding: string | null | undefined;
   const categoryOn = async (): Promise<boolean> => (on ??= (await meta.read(CATEGORY_KEY)) === 'on');
@@ -162,6 +168,7 @@ export function createSaveSphereRuntime(options: SaveSphereRuntimeOptions): Save
 
   return {
     vault,
+    owner,
     replica,
     files: options.files,
     engine: () => (session === null ? null : engine),
@@ -182,7 +189,7 @@ export function createSaveSphereRuntime(options: SaveSphereRuntimeOptions): Save
       session = target === null ? null : target.session;
       boundDeviceId = target === null ? null : target.binding.deviceId;
       const bindingKey = target === null ? null : bindingOf(target.binding);
-      if (vaultBinding !== undefined && vaultBinding !== bindingKey) await vault.lock();
+      if (vaultBinding !== undefined && vaultBinding !== bindingKey) { await vault.lock(); owner.drop(); }
       vaultBinding = bindingKey;
       vault.setAvailability({ connected: target !== null });
       const stored = await meta.read(BINDING_KEY);

@@ -21,11 +21,15 @@ const blockedPermissions = [
  * opt-in "exact timing": denied by default, granted by the owner in the system "Alarms & reminders" screen) are declared by the `dude-devtools-alarms` module's own manifest for the local reminder alarms. RECEIVE_BOOT_COMPLETED
  * (already merged by WorkManager) now also serves that module's non-exported boot receiver. NEVER USE_EXACT_ALARM (Google Play restricts it to alarm-clock, timer and calendar apps), FOREGROUND_SERVICE, a new WAKE_LOCK
  * or a network permission for reminders.
+ *
+ * RECORDED SECURITY DECISION (32-SS6, Milestone 1082, PD-283 as amended by spike 1052): USE_BIOMETRIC, declared by the `dude-devtools-hub` module, for the platform biometric prompt that unlocks the
+ * Keystore key holding the owner sign-in secret. Strong biometrics only, no PIN fallback. It is a normal permission (no runtime prompt); USE_FINGERPRINT is not used.
  */
 const allowedPermissions = [
   'android.permission.INTERNET', 'android.permission.CAMERA', 'android.permission.VIBRATE', 'android.permission.ACCESS_NETWORK_STATE',
   'android.permission.WAKE_LOCK', 'android.permission.RECEIVE_BOOT_COMPLETED',
   'android.permission.POST_NOTIFICATIONS', 'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.USE_BIOMETRIC',
 ];
 function applyPrivacy(application) {
   application.$ = { ...application.$, 'android:allowBackup': 'false', 'android:usesCleartextTraffic': 'false', 'android:fullBackupContent': '@xml/dude_backup_rules', 'android:dataExtractionRules': '@xml/dude_data_extraction_rules' };

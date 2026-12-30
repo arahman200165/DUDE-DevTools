@@ -2,6 +2,7 @@ import { requireNativeModule } from 'expo-modules-core';
 import type { HubRequest, HubTransport, UploadSource } from '@dude-devtools/api-client';
 import { MobileHubError, type MobileHubTarget, type MobileSigner } from './types';
 import { PUBLIC_CA_UNTRUSTED, publicCaDomainOf, publicCaUntrustedMessage } from './trust';
+import type { PhoneOwnerNativeResult, PhoneOwnerPort } from '../savesphere/owner/phone-owner';
 
 export type NativeSocketEvent = { readonly id: string; readonly kind: 'open' | 'message' | 'close' | 'failure'; readonly text?: string; readonly code?: number; readonly error?: string };
 interface NativeHubModule {
@@ -33,6 +34,11 @@ interface NativeHubModule {
   openSocket(id: string, origin: string, pins: readonly string[], token: string, publicCaDomain: string | null): Promise<void>;
   sendSocket(id: string, text: string): Promise<boolean>;
   closeSocket(id: string): Promise<void>;
+  /** The owner sign-in (PD-283): the native side keeps the 30-day secret behind a biometric and answers without it. */
+  phoneOwnerStatus(): Promise<Awaited<ReturnType<PhoneOwnerPort['status']>>>;
+  phoneOwnerSignIn(origin: string, pins: readonly string[], publicCaDomain: string | null, deviceId: string, deviceToken: string, password: string): Promise<PhoneOwnerNativeResult>;
+  phoneOwnerToken(origin: string, pins: readonly string[], publicCaDomain: string | null, deviceId: string, deviceToken: string): Promise<PhoneOwnerNativeResult>;
+  phoneOwnerForget(): Promise<void>;
   addListener(name: 'socket', listener: (event: NativeSocketEvent) => void): { remove(): void };
 }
 // Resolve lazily: importing pure orchestration never requires an Android bridge or silently falls back to fetch.
@@ -120,6 +126,12 @@ export const cancelCaptureUpload = (): Promise<void> => native().cancelCaptureUp
 export const captureUploadStatus = (): Promise<unknown> => native().captureUploadStatus();
 export const beginCaptureForegroundUpload = (): Promise<boolean> => native().beginCaptureForegroundUpload();
 export const endCaptureForegroundUpload = (): Promise<void> => native().endCaptureForegroundUpload();
+export const androidPhoneOwner: PhoneOwnerPort = {
+  status: () => native().phoneOwnerStatus(),
+  signIn: (target, password) => native().phoneOwnerSignIn(target.hubUrl, target.pins, target.publicCaDomain, target.deviceId, target.deviceToken, password),
+  exchange: (target) => native().phoneOwnerToken(target.hubUrl, target.pins, target.publicCaDomain, target.deviceId, target.deviceToken),
+  forget: () => native().phoneOwnerForget(),
+};
 export function androidHubTransport(target: MobileHubTarget): HubTransport {
   return { request: async (req: HubRequest) => {
     // The trust is selected from the STORED target here, and a public-CA origin that is not exactly the stored domain is refused before any native call.

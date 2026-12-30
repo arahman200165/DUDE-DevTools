@@ -12,11 +12,12 @@ import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import type { SaveSphereDb } from '../savesphere-db/open.js';
 import { writeSharingSettings } from '../savesphere/sharing/sharing-settings.js';
+import { isPhoneOwnerRoute, PHONE_OWNER_ROUTES } from '../security/phone-route-allowlist.js';
 import { ANONYMOUS_SESSION_ALLOWLIST, findGatingException, isPublicStaticRequest } from '../security/route-gating-allowlist.js';
 import type { GatingException } from '../security/route-gating-allowlist.js';
-import { startAuthHub } from './auth-test-helpers.js';
+import { PASSWORD, startAuthHub } from './auth-test-helpers.js';
 import type { AuthHub, Signed } from './auth-test-helpers.js';
-import { enrolled } from './device-test-helpers.js';
+import { enrolled, newDevice } from './device-test-helpers.js';
 import { makeWebRoot, request, tempDir } from './test-helpers.js';
 import type { RawResponse } from './test-helpers.js';
 
@@ -33,7 +34,7 @@ const FOREIGN_ORIGIN = 'https://evil.example';
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const STRING_CANDIDATES = [
-  'PARAMID', '123e4567-e89b-42d3-a456-426614174000', 'a'.repeat(43), 'a'.repeat(64), 'a'.repeat(86), '1', '0', 'AAAA-AAAA-AAAA-AAAA', 'abc-def',
+  'PARAMID', '123e4567-e89b-42d3-a456-426614174000', 'a'.repeat(43), `dpc_${'a'.repeat(43)}`, 'a'.repeat(64), 'a'.repeat(86), '1', '0', 'AAAA-AAAA-AAAA-AAAA', 'abc-def',
   '2026-10-27T00:00:00.000Z', '2026-10-27', 'markdown-doc:m1', 'a:b', 'a.b', 'general', 'dude-1', 'a'.repeat(20), 'a'.repeat(8), '0123456789abcdef', 'a'.repeat(16), 'a'.repeat(32), 'f'.repeat(40), 'x'.repeat(32), 'meta.1', 'user@example.com', 'https://example.com/', '08:00',
 ];
 
@@ -492,5 +493,62 @@ describe('the Security Architecture states the allowlist', () => {
     const rows = [...doc.matchAll(/^\| `(GET|POST|\*) (\/api\/\S+)` \| ([a-z-]+) \|/gm)].map((m) => ({ route: `${m[1]} ${m[2]}`, credential: m[3] }));
     expect(rows.map((r) => r.route)).toEqual(ANONYMOUS_SESSION_ALLOWLIST.map((e) => `${e.method} ${e.path}`));
     expect(rows.map((r) => r.credential)).toEqual(ANONYMOUS_SESSION_ALLOWLIST.map((e) => e.credentials.join(', ')));
+  });
+});
+
+/** The Android owner token (PD-283), both ways: it reaches every route on the phone allowlist and no other route. */
+describe('route gating, a live phone owner token (full Hub)', () => {
+  let fx: Fixture;
+  let token: string;
+  beforeAll(async () => {
+    fx = await start('full');
+    const owner = await fx.hub.signIn();
+    const phone = await enrolled(fx.hub, owner, newDevice(), { platform: 'android' });
+    const res = await fx.hub.call('POST', '/auth/owner/phone/sign-in', { bearer: phone.token, body: { password: PASSWORD, persist: true } });
+    expect(res.status).toBe(200);
+    token = res.json.accessToken;
+  });
+  afterAll(async () => { await fx.close(); });
+
+  const listed = (route: CapturedRoute): boolean => isPhoneOwnerRoute(route.method, route.url);
+  const probe = (route: CapturedRoute): Promise<RawResponse> => {
+    const body = MUTATING.has(route.method) ? dummyFor(route.schema?.body) : undefined;
+    return send(fx.target, route.method, concretePath(route), { headers: { authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body }) });
+  };
+
+  it('every allowlist entry is a registered route', () => {
+    const registered = new Set(fx.routes.map((r) => key(r.method, r.url)));
+    expect(PHONE_OWNER_ROUTES.filter((entry) => !registered.has(entry))).toEqual([]);
+    expect(PHONE_OWNER_ROUTES.length).toBe(new Set(PHONE_OWNER_ROUTES).size);
+  });
+
+  it('is refused on every route that is not listed, and opens no socket', async () => {
+    const failures: string[] = [];
+    let probed = 0;
+    for (const route of fx.routes) {
+      if (covered(route) !== undefined || route.websocket || route.method === 'HEAD' || listed(route)) continue;
+      const res = await probe(route);
+      probed += 1;
+      if (!gated(res) || !leaksNothing(res)) failures.push(`${route.method} ${route.url} -> ${res.status}`);
+    }
+    expect(probed).toBeGreaterThan(200);
+    expect(failures).toEqual([]);
+    for (const route of fx.routes.filter((r) => r.websocket && r.method === 'GET')) {
+      expect(await wsRefusal(fx.target, route, { authorization: `Bearer ${token}` }), route.url).toBe(401);
+    }
+  });
+
+  it('is accepted on every listed route', async () => {
+    const failures: string[] = [];
+    let probed = 0;
+    for (const route of fx.routes) {
+      // The phone's own password entry answers 403 to the dummy password: `phone-owner.spec.ts` covers it.
+      if (route.method === 'HEAD' || !listed(route) || route.url.endsWith('/phone/step-up')) continue;
+      const res = await probe(route);
+      probed += 1;
+      if (gated(res)) failures.push(`${route.method} ${route.url} -> ${res.status} ${res.body.slice(0, 120)}`);
+    }
+    expect(probed).toBe(PHONE_OWNER_ROUTES.length - 1);
+    expect(failures).toEqual([]);
   });
 });

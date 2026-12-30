@@ -1,3 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Android owner sign-in (PD-283): the platform biometric prompt that unlocks the Keystore key holding the sign-in secret. -->
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>

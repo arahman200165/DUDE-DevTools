@@ -480,3 +480,26 @@ describe('DevicesSettings', () => {
     });
   });
 });
+
+describe('DevicesSettings phone sign-ins (PD-283)', () => {
+  const SIGN_IN = { credentialId: 'cred-1', deviceId: LIST[0]!.deviceId, deviceName: 'S25 Ultra', createdAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-31T00:00:00.000Z', lastUsedAt: null };
+
+  it('lists a signed-in phone and signs it out only after confirming', async () => {
+    let live = [SIGN_IN];
+    let revoked: string | null = null;
+    const { fixture, el } = await mount({ listPhoneSignIns: async () => live, revokePhoneSignIn: async (id) => { revoked = id; live = []; return { ok: true }; } }, 'hub-web');
+    expect(text(el, 'phone-sign-in-cred-1')).toContain('S25 Ultra');
+    buttonWithText(el, 'Sign out…').click();
+    await settle(fixture);
+    expect(revoked).toBeNull();
+    buttonWithText(el, 'Confirm sign out S25 Ultra').click();
+    await settle(fixture);
+    expect(revoked).toBe('cred-1');
+    expect(el.querySelector('[data-testid="phone-sign-ins"]')).toBeNull();
+  });
+
+  it('shows nothing where the port has no phone sign-ins (desktop)', async () => {
+    const { el } = await mount();
+    expect(el.querySelector('[data-testid="phone-sign-ins"]')).toBeNull();
+  });
+});

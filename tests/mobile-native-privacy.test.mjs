@@ -37,8 +37,10 @@ test('privacy plugin strips every blocked permission a library could add and all
   // permissions the one capture upload job (androidx.work, PD-186, Milestone 903) merges in. FOREGROUND_SERVICE is stripped by with-savesphere-capture.cjs, never allowed.
   assert.deepEqual([...allowedPermissions].sort(), [
     'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS',
-    'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
+    'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_BIOMETRIC', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK',
   ]);
+  // The owner sign-in's biometric prompt (PD-283) is the platform one: no legacy fingerprint permission.
+  assert.ok(!allowedPermissions.includes('android.permission.USE_FINGERPRINT'));
   for (const permission of allowedPermissions) assert.ok(!blockedPermissions.includes(permission), permission);
   assert.ok(!allowedPermissions.includes('android.permission.FOREGROUND_SERVICE'));
   // Local reminders (32-SS5, Milestones 1004 and 1040): POST_NOTIFICATIONS and the opt-in SCHEDULE_EXACT_ALARM are the whole delta; USE_EXACT_ALARM is never allowed (Play restricts it to alarm-clock, timer and calendar apps).

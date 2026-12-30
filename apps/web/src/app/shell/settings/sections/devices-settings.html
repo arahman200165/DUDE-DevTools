@@ -130,6 +130,27 @@
         <p class="text-ui text-text-muted" data-testid="notifications-access-note">Can read Hub notifications lets that computer show Hub notifications without signing in; it can only read and dismiss them.</p>
       }
 
+      @if (phoneSignIns().length > 0) {
+        <div class="flex flex-col gap-2" data-testid="phone-sign-ins">
+          <h4 class="text-ui-sm font-semibold text-text">Phones signed in as you</h4>
+          <p class="text-ui text-text-muted">These phones can manage sharing and comments and use the Copilot without your password, behind the phone's biometrics, until the date shown.</p>
+          <ul class="flex flex-col gap-1">
+            @for (signIn of phoneSignIns(); track signIn.credentialId) {
+              <li class="flex flex-wrap items-center gap-2 text-ui text-text" [attr.data-testid]="'phone-sign-in-' + signIn.credentialId">
+                <span>{{ signIn.deviceName }}</span>
+                <span class="text-text-muted">last used {{ phoneLastUsed(signIn) }}, ends {{ signIn.expiresAt.slice(0, 10) }}</span>
+                @if (phoneToSignOut()?.credentialId === signIn.credentialId) {
+                  <button type="button" class="rounded-sm border border-error px-2 py-0.5 text-ui text-error hover:bg-error/10 disabled:opacity-50" [disabled]="busy()" (click)="confirmPhoneSignOut()">Confirm sign out {{ signIn.deviceName }}</button>
+                  <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text-muted hover:bg-panel-elevated" (click)="cancelPhoneSignOut()">Cancel</button>
+                } @else {
+                  <button type="button" class="rounded-sm border border-error/40 px-2 py-0.5 text-ui text-error hover:bg-error/10 disabled:opacity-50" [attr.aria-label]="'Sign out ' + signIn.deviceName + '…'" [disabled]="busy()" (click)="askPhoneSignOut(signIn)">Sign out…</button>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      }
+
       @if (trust(); as t) {
         <form class="flex flex-col gap-2 rounded-sm border border-border p-3" role="group" [attr.aria-label]="'Recovery trust for ' + t.device.displayName" data-testid="trust-prompt" (submit)="$event.preventDefault(); confirmTrust()">
           <p class="text-ui text-text">

@@ -88,6 +88,7 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     private const val RANGE_BUFFER_BYTES = 64 * 1024
     private val CHUNK_PATH = Regex("^/api/v1/(ingest/)?uploads/[A-Za-z0-9_-]{1,64}/chunks/[0-9]{1,9}$")
     private val DEVICE_TOKEN = Regex("^ddt_[A-Za-z0-9_-]{43}$")
+    private val JSON_BEARER = Regex("^Bearer (ddt|dpt)_[A-Za-z0-9_-]{43}$")
     private val HEX_SHA256 = Regex("^[0-9a-f]{64}$")
     fun client(pins: List<String>): OkHttpClient = client(HubTrust.Pinned(pins), null)
     fun client(trust: HubTrust, seam: PublicCaTestSeam?): OkHttpClient {
@@ -149,7 +150,8 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     require(body == null || body.toByteArray(Charsets.UTF_8).size <= MAX_JSON_BYTES) { "Request too large" }
     val builder = requestBuilder(origin, path, trust)
     headers.forEach { (name, value) ->
-      require(name.lowercase(java.util.Locale.ROOT) == "authorization" && Regex("^Bearer ddt_[A-Za-z0-9_-]{43}$").matches(value)) { "Invalid Hub header" }
+      // The device token and the phone's owner token (PD-283); never an owner session.
+      require(name.lowercase(java.util.Locale.ROOT) == "authorization" && JSON_BEARER.matches(value)) { "Invalid Hub header" }
       builder.header(name, value)
     }
     val requestBody = if (body != null) body.toRequestBody("application/json".toMediaType()) else if (method in listOf("POST", "PUT", "PATCH")) "".toRequestBody("application/json".toMediaType()) else null

@@ -28,6 +28,7 @@ export * from './uploads.schema.js';
 export * from './standby.schema.js';
 export * from './power.schema.js';
 export * from './credentials.js';
+export * from './phone-owner.schema.js';
 export * from './notifications.schema.js';
 export * from './collab.schema.js';
 export * from './savesphere-doc.schema.js';

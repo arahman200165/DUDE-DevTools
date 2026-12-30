@@ -1,6 +1,6 @@
 import type {
   AuditListResponse, BackupStatusResponse, SecurityAlertsResponse, BootstrapRequest, BootstrapResponse, ConfirmPreview, CurrentSessionResponse, DeviceInfo, DeviceListResponse, OkResponse, SyncSummary, HubDiagnosticsReport, ReachabilityEchoResponse, TlsCertificatesResponse,
-  OwnerResetResponse, PairingCodeResponse, PresenceEntry, PresenceResponse, RecoveryCodesResponse, SessionListResponse, SignInResponse,
+  OwnerResetResponse, PairingCodeResponse, PresenceEntry, PresenceResponse, PhoneSignInListResponse, RecoveryCodesResponse, SessionListResponse, SignInResponse,
   HubJobsResponse, HubNotificationsResponse, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse,
   CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview,
   HubProvisioningResponse, HubTunnelStatusResponse,
@@ -180,6 +180,8 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     ownerSignIn: async (password) => toOwner(await signIn(password)),
     ownerSignOut: signOut,
     listDevices: (): Promise<DeviceListResponse> => viaClient((c) => c.listDevices(undefined)),
+    listPhoneSignIns: (): Promise<PhoneSignInListResponse> => viaClient((c) => c.listPhoneSignIns(undefined)),
+    revokePhoneSignIn: (id): Promise<OkResponse> => viaClient((c) => c.revokePhoneSignIn(undefined, id)),
     syncSummary: (): Promise<SyncSummary> => viaClient((c) => c.syncSummary(undefined)),
     presence: (): Promise<PresenceResponse> => viaClient((c) => c.presence(undefined)),
     ...(options.onPresenceChanged ? { onPresenceChanged: options.onPresenceChanged } : {}),

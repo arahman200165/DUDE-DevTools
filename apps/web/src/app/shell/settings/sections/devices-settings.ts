@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import type { ConfirmPreview, DeviceInfo, PairingCodeResponse, PresenceEntry, SyncDeviceSummary } from '@dude-devtools/contracts/hub';
+import type { ConfirmPreview, DeviceInfo, PairingCodeResponse, PhoneSignIn, PresenceEntry, SyncDeviceSummary } from '@dude-devtools/contracts/hub';
 import { validateDisplayName } from '@dude-devtools/persistence';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { refetchOnHubChange } from '../../../core/hub-events/refetch-on-hub-change';
@@ -66,6 +66,10 @@ export class DevicesSettings {
 
   protected readonly revoke = signal<RevokeFlow | null>(null);
 
+  /** Phones signed in as the owner (PD-283); Hub web only (the desktop port has no such call). */
+  protected readonly phoneSignIns = signal<readonly PhoneSignIn[]>([]);
+  protected readonly phoneToSignOut = signal<PhoneSignIn | null>(null);
+
   protected readonly trust = signal<TrustFlow | null>(null);
   protected readonly trustPassword = signal('');
 
@@ -105,7 +109,40 @@ export class DevicesSettings {
     } finally {
       this.loading.set(false);
     }
-    await Promise.all([this.loadSyncStats(), this.loadPresence()]);
+    await Promise.all([this.loadSyncStats(), this.loadPresence(), this.loadPhoneSignIns()]);
+  }
+
+  /** Best effort, like presence: a Hub that predates phone sign-in just shows none. */
+  private async loadPhoneSignIns(): Promise<void> {
+    if (this.hub.listPhoneSignIns === undefined) return;
+    try {
+      this.phoneSignIns.set(await this.hub.listPhoneSignIns());
+    } catch {
+      this.phoneSignIns.set([]);
+    }
+  }
+
+  protected phoneLastUsed(signIn: PhoneSignIn): string {
+    return relativeTime(signIn.lastUsedAt, this.now());
+  }
+
+  // Sign a phone out: ask first, then apply.
+  protected askPhoneSignOut(signIn: PhoneSignIn): void {
+    this.phoneToSignOut.set(signIn);
+    this.actionError.set(null);
+  }
+  protected cancelPhoneSignOut(): void {
+    this.phoneToSignOut.set(null);
+  }
+  protected async confirmPhoneSignOut(): Promise<void> {
+    const signIn = this.phoneToSignOut();
+    if (signIn === null || this.hub.revokePhoneSignIn === undefined) return;
+    const done = await this.act(() => this.hub.revokePhoneSignIn!(signIn.credentialId), 'The phone could not be signed out.');
+    this.phoneToSignOut.set(null);
+    if (done) {
+      this.message.set(`${signIn.deviceName} was signed out.`);
+      await this.loadPhoneSignIns();
+    }
   }
 
   /** Presence is best effort: a Hub that predates it, or a failed call, never hides the device list (the activity line just stays empty). */
@@ -282,6 +319,7 @@ export class DevicesSettings {
 
   protected onEscape(): void {
     if (this.revoke() !== null) this.cancelRevoke();
+    else if (this.phoneToSignOut() !== null) this.cancelPhoneSignOut();
     else if (this.trust() !== null) this.cancelTrust();
     else if (this.renaming() !== null) this.cancelRename();
   }

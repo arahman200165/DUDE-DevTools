@@ -9,6 +9,8 @@ export const HUB_AUDIT_EVENTS = [
   'owner.sign-in', 'owner.sign-out', 'owner.password-changed', 'owner.recovery-code-used',
   'owner.recovery-codes-regenerated', 'owner.reset-local', 'owner.recovery-device',
   'owner.step-up', 'session.revoked', 'session.revoked-all', 'session.rotated',
+  // Android owner sign-in (32-SS6, Milestone 1082, PD-283): credential and device ids only.
+  'owner.phone-signed-in', 'owner.phone-token-issued', 'owner.phone-signed-out',
   'pairing.created', 'device.enrolled', 'device.renamed', 'device.revoked', 'device.unenrolled',
   'device.recovery-trust-changed', 'device.token-issued', 'device.revoked-attempt', 'device.notifications-access-changed',
   'auth.failure',

@@ -1,7 +1,7 @@
 import { uuidv7 } from '@dude-devtools/persistence/ids/uuidv7';
 import { TOOL_METADATA } from '@dude-devtools/tool-registry';
 import Constants from 'expo-constants';
-import { androidCertificatePin, androidHubTransport, androidRandomBytes, androidRealtime, androidSigner, cancelCaptureUpload, clearCaptureUploadTarget, scheduleCaptureUpload, setCaptureUploadTarget } from '../hub/native';
+import { androidCertificatePin, androidHubTransport, androidPhoneOwner, androidRandomBytes, androidRealtime, androidSigner, cancelCaptureUpload, clearCaptureUploadTarget, scheduleCaptureUpload, setCaptureUploadTarget } from '../hub/native';
 import { createUploaderTargetWriter } from '../savesphere/capture/target-file';
 import { createBlobFileStore, expoBlobFs } from '../savesphere/file-store';
 import { createSaveSphereRuntime } from '../savesphere/runtime';
@@ -18,7 +18,7 @@ export async function openProductionWorkbench(): Promise<DurableWorkbench> {
   try {
     const store = await MobileStore.open(database, { deviceId: id(), id, now, tools: TOOL_METADATA });
     const identity = await store.installIdentity();
-    const saveSphere = createSaveSphereRuntime({ db: database, files: createBlobFileStore(expoBlobFs()), newId: id });
+    const saveSphere = createSaveSphereRuntime({ db: database, files: createBlobFileStore(expoBlobFs()), newId: id, phoneOwner: androidPhoneOwner });
     const uploaderTarget = createUploaderTargetWriter({
       // A new or changed target (a first pairing, a trust refresh) is when waiting captures can start to flow: ask the upload job to look. It is a courtesy; a failure never fails the write.
       write: async (json) => { await setCaptureUploadTarget(json); void Promise.resolve().then(scheduleCaptureUpload).catch(() => undefined); },

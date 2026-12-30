@@ -66,7 +66,7 @@ describe('ingest contracts', () => {
   });
 
   it('lists the ingest-token and vault-token credential types beside the others', () => {
-    expect([...HUB_CREDENTIAL_TYPES]).toEqual(['none', 'setup-token', 'owner-cookie', 'owner-bearer', 'device-token', 'ingest-token', 'vault-token', 'guest-cookie']);
+    expect([...HUB_CREDENTIAL_TYPES]).toEqual(['none', 'setup-token', 'owner-cookie', 'owner-bearer', 'device-token', 'ingest-token', 'vault-token', 'phone-owner-token', 'guest-cookie']);
   });
 
   it('a mint request needs a label and 1+ unique known scopes; expiry is 1 to 365 days; nothing else', () => {

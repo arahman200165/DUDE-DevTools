@@ -8,6 +8,7 @@ import { classifyCredential } from '../security/request-guard.js';
 import { envelope } from '../server/errors.js';
 import { OWNER_BEARER_PREFIX } from './sessions.js';
 import { VAULT_TOKEN_PREFIX } from './vault-tokens.js';
+import { PHONE_OWNER_TOKEN_PREFIX } from './phone-owner.js';
 
 declare module 'fastify' {
   interface FastifyRequest { device?: DeviceContext }
@@ -27,6 +28,7 @@ export function resolveDevice(request: Pick<FastifyRequest, 'headers'>, options:
   const token = credential.bearerToken;
   // The Android vault token (PD-177) is not a device credential: it opens the vault routes only.
   if (token?.startsWith(VAULT_TOKEN_PREFIX)) return { ok: false, status: 403, code: 'forbidden', message: 'A vault credential cannot act as a device.' };
+  if (token?.startsWith(PHONE_OWNER_TOKEN_PREFIX)) return { ok: false, status: 403, code: 'forbidden', message: 'An owner credential cannot act as a device.' };
   if (credential.kind !== 'bearer' || token === undefined || !token.startsWith(DEVICE_TOKEN_PREFIX)) {
     return { ok: false, status: 401, code: 'unauthorized', message: 'Device authentication is required.' };
   }

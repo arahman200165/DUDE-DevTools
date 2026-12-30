@@ -17,7 +17,7 @@ const SEEN_KEY = 'alerts_seen_seq';
 export const SECURITY_ALERT_EVENTS = [
   'owner.sign-in', 'throttle.locked', 'security.ip-blocked', 'owner.password-changed', 'owner.recovery-code-used',
   'owner.recovery-codes-regenerated', 'owner.reset-local', 'owner.recovery-device', 'session.revoked-all', 'device.revoked',
-  'device.revoked-attempt', 'device.enrolled', 'network.mode-changed', 'network.exposure-mode-changed', 'network.address-changed', 'tls.rotation-activated',
+  'device.revoked-attempt', 'device.enrolled', 'owner.phone-signed-in', 'network.mode-changed', 'network.exposure-mode-changed', 'network.address-changed', 'tls.rotation-activated',
   'oidc.refused-account', 'oidc.link', 'oidc.unlink',
   'standby.granted', 'standby.revoked',
 ] as const;
@@ -34,6 +34,7 @@ const SUMMARIES: Record<string, string> = {
   'device.revoked': 'A device was revoked.',
   'device.revoked-attempt': 'A revoked device tried to connect.',
   'device.enrolled': 'A device was enrolled.',
+  'owner.phone-signed-in': 'A phone signed in as the owner.',
   'network.mode-changed': 'The network mode was changed.',
   'network.exposure-mode-changed': 'The exposure mode was changed.',
   'tls.rotation-activated': 'The Hub certificate was rotated.',

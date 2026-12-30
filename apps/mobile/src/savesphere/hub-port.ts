@@ -1,3 +1,4 @@
+import type { MobileHubEnrollment } from '../hub/types';
 import type { HubClient } from '@dude-devtools/api-client';
 import type {
   SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereReplicaOpEnvelope, SaveSphereReplicaBudget, SaveSphereReplicaFeedResponse,
@@ -38,6 +39,9 @@ export interface MobileDeviceCaller {
   withToken<T>(fn: (api: HubClient, token: string) => Promise<T>, options?: { authRetryOn403?: boolean }): Promise<T>;
   /** A client for the enrolled Hub with no credential attached: the vault (Milestone 884) calls it with its own short-lived token, never the device token. */
   client?(): HubClient;
+  /** The device token and enrollment, for the owner sign-in (Milestone 1082, PD-283), which the native module carries to the Hub itself. */
+  token?(): Promise<string>;
+  getEnrollment?(): MobileHubEnrollment;
 }
 
 /**

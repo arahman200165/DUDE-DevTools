@@ -9,6 +9,7 @@ import { envelope, hubErrorHandler } from './errors.js';
 import { registerHelloRoute } from './routes/hello.js';
 import { registerBootstrapRoute } from './routes/bootstrap.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerPhoneOwnerRoutes } from './routes/phone-owner.js';
 import { OIDC_SWEEP_INTERVAL_MS, registerOidcRoutes, startOidcFlowSweep } from './routes/oidc.js';
 import { createGuestCallback, registerGuestRoutes } from './routes/guest.js';
 import { registerGuestContentRoutes } from './routes/guest-content.js';
@@ -508,6 +509,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     ...(options.passwordParams ? { passwordParams: options.passwordParams } : {}),
   };
   registerAuthRoutes(app, authOptions);
+  registerPhoneOwnerRoutes(app, { db: options.hub.db, now, requireOwner: authOptions.requireOwner, requireDevice });
   // Google sign-in, link and unlink (Milestone 842). The client never throws into a request path; with no `oidc` block it answers `off`.
   const oidc = createOidcClient({
     config: options.config.oidc, db: options.hub.db, now,

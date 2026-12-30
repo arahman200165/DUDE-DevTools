@@ -924,3 +924,16 @@ Part 2: desktop sharing and comments. The Share dialog, Sharing screen, marks, f
 - **Slow invite mail.** `guests.invite` waits 90 s for the Hub and 100 s in main, so the answer and its one-time link are no longer lost at 15 s. A Hub slower than that still loses it.
 - **Also.** A stale share revision now crosses the bridge as `revision-conflict` (it was `conflict`), and the 1080 replica tables are classified in the data-scope inventory.
 - **Results.** Targeted runs only: web specs under `shell/savesphere`, `core/savesphere`, `core/routing` and the SaveSphere settings; desktop bridge and Agent owner-bridge and replica-runtime specs; contracts device-store specs; type checks; the Electron web build; lint on changed files, `check:design`, `check:boundaries`, `check:inventory`, `check:names`. Nothing was run against a real Hub or in Electron; no browser, screen reader or theme pass.
+
+### Milestone 1082
+
+Android owner sign-in (PD-283, spike 1052). No sharing screens yet (1083).
+
+- **Hub.** Migration 17: `phone_owner_credentials` and `phone_owner_tokens` (hashes only; scrubbed from backups and restores). Routes `/api/v1/auth/owner/phone/{sign-in,token,step-up,sign-out}` and `/api/v1/owner/phone-sign-ins` (list, revoke). Sign-in and exchange need the paired Android phone's device token, share the password lockout and device rate limits, and are audited; `owner.phone-signed-in` raises a security alert.
+- **Allowlist.** `security/phone-route-allowlist.ts`: a `dpt_` token opens sharing, comments, Copilot, summaries and related items; every other route and socket refuses it (`route-gating.spec.ts`, both ways).
+- **Step-up.** A password entry gives the current token 5 minutes; a biometric exchange never does.
+- **Ends.** Sign-out, Devices ("Phones signed in as you"), revoking or unenrolling the phone, a password change or reset, 30 days. A transferred Hub refuses everything; sharing pause does not end it.
+- **Phone.** Settings > Owner sign-in. `PhoneOwner.kt` keeps the secret behind a strong-biometric Keystore key; JavaScript holds only the 15-minute token, in memory, dropped in the background. New permission `USE_BIOMETRIC`. The JSON bridge now also carries `dpt_` bearers.
+- **Limits.** The Hub cannot verify a biometric was used. With no strong biometric nothing is stored.
+- **Results.** Targeted Hub, contracts, api-client and web specs, `test:mobile`, `check:mobile`, the module's JVM tests, type checks, lint on changed files, `check:boundaries`, `check:inventory`.
+- **Owed:** no device or emulator run (biometric prompt, re-enrolment, Android 10, pinned and public-CA sign-in); the merged release manifest test was not re-run after a new prebuild.

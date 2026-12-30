@@ -36,7 +36,7 @@ INSERT INTO devices(device_id, environment_id, display_name, platform, app_versi
     const upgraded = openHubDb(options);
     if (upgraded.status !== 'ready') throw new Error('expected ready');
     const { db } = upgraded.hub;
-    expect(getMeta(db, 'schema_version')).toBe('16');
+    expect(getMeta(db, 'schema_version')).toBe('17');
     expect(db.prepare('SELECT COUNT(*) AS n FROM devices').get()).toEqual({ n: 1 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM standby_grants').get()).toEqual({ n: 0 });
     db.exec("INSERT INTO standby_grants(device_id, device_registered_at, granted_at) VALUES ('d1', '2026-10-01T00:00:00.000Z', '2026-10-02T00:00:00.000Z')");

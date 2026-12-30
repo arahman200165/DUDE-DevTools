@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { getMeta, setMeta, transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { maskAddress } from '../security/address-privacy.js';
+import { revokeAllPhoneSignIns } from './phone-owner.js';
 import type { SessionInfo, SessionKind } from '@dude-devtools/contracts/hub';
 
 export const HOUR_MS = 3600_000;
@@ -52,6 +53,8 @@ export interface SessionRecord {
   ip: string | null;
   /** When a cookie session last confirmed the password; null for bearer sessions. */
   steppedUpAt: string | null;
+  /** The Android owner token (PD-283): a bearer that is stepped up only by a password entry, never because it is a bearer. */
+  passwordEntryOnly?: true;
 }
 
 const COLUMNS = 'session_hash, owner_id, kind, device_id, csrf_hash, created_at, last_active_at, idle_expires_at, absolute_expires_at, revoked_at, user_agent, ip, stepped_up_at';
@@ -70,7 +73,7 @@ function toRecord(row: SessionRow): SessionRecord {
  * session is stepped up for STEP_UP_WINDOW_MS after sign-in, recovery or `POST /auth/step-up`.
  */
 export function isSteppedUp(record: SessionRecord, now: number): boolean {
-  if (record.kind === 'bearer') return true;
+  if (record.kind === 'bearer' && record.passwordEntryOnly !== true) return true;
   if (record.steppedUpAt === null) return false;
   const at = Date.parse(record.steppedUpAt);
   return Number.isFinite(at) && now - at < STEP_UP_WINDOW_MS;
@@ -81,7 +84,7 @@ export function isSteppedUp(record: SessionRecord, now: number): boolean {
  * always stepped up, so here it counts from its minting (a password check) or from its latest `POST /auth/step-up`.
  */
 export function enteredPasswordRecently(record: SessionRecord, now: number): boolean {
-  const at = Date.parse(record.steppedUpAt ?? (record.kind === 'bearer' ? record.createdAt : ''));
+  const at = Date.parse(record.steppedUpAt ?? (record.kind === 'bearer' && record.passwordEntryOnly !== true ? record.createdAt : ''));
   return Number.isFinite(at) && now - at < STEP_UP_WINDOW_MS;
 }
 
@@ -254,8 +257,9 @@ export function revokeAllSessions(db: Db, ownerId: string, exceptHash: string | 
       .all(ownerId, exceptHash ?? '') as unknown as Array<Pick<SessionRow, 'session_hash' | 'owner_id' | 'kind' | 'device_id'>>;
     const update = db.prepare('UPDATE sessions SET revoked_at = ? WHERE session_hash = ?');
     for (const row of rows) update.run(iso(now), row.session_hash);
-    // Every path that ends the owner's other sessions (a password change, a recovery, a reset, "sign out everywhere") also ends the Android vault tokens (PD-177).
+    // Every path that ends the owner's other sessions (a password change, a recovery, a reset, "sign out everywhere") also ends the Android vault tokens (PD-177) and phone sign-ins (PD-283).
     db.prepare('UPDATE vault_tokens SET revoked_at = ? WHERE revoked_at IS NULL').run(iso(now));
+    revokeAllPhoneSignIns(db, now);
     return rows.map(revoked);
   });
 }

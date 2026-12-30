@@ -10,6 +10,7 @@ import { openProductionWorkbench } from '../src/state/boot';
 import type { DurableWorkbench } from '../src/state/durable-backend';
 import { WorkbenchProvider, useWorkbench } from '../src/state/workbench-provider';
 import { useVaultLifecycle } from '../src/savesphere/vault/use-vault';
+import { usePhoneOwnerLifecycle } from '../src/savesphere/owner/use-phone-owner';
 import { useBackgroundWipe } from '../src/tools-host/use-background-wipe';
 import { useKeyboardBack } from '../src/tools-host/use-keyboard-back';
 import { useIncomingShare } from '../src/share/use-incoming-share';
@@ -31,6 +32,7 @@ function WorkbenchNavigator() {
   useKeyboardBack();
   // The vault locks whenever the app leaves the foreground, wherever the owner has navigated to (Milestone 884).
   useVaultLifecycle();
+  usePhoneOwnerLifecycle();
   return <>
     <StatusBar style={theme.effective['theme'] === 'light' ? 'dark' : 'light'} />
     <Stack screenOptions={{ headerStyle: { backgroundColor: theme.colors.panel }, headerTintColor: theme.colors.text, headerTitleStyle: { fontSize: theme.metrics.textUi }, contentStyle: { backgroundColor: theme.colors.bg }, animation: theme.reducedMotion ? 'none' : 'default' }}>

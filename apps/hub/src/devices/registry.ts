@@ -1,3 +1,4 @@
+import { revokePhoneSignInsForDevice } from '../auth/phone-owner.js';
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { DEVICE_CAPABILITIES } from '@dude-devtools/contracts/hub';
@@ -175,6 +176,8 @@ export function deactivateDevice(db: Db, deviceId: string, how: 'revoked' | 'une
     const tokens = db.prepare('UPDATE device_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL').run(at, deviceId);
     // The Android vault token (PD-177) of an ended device dies with it.
     db.prepare('UPDATE vault_tokens SET revoked_at = ? WHERE device_id = ? AND revoked_at IS NULL').run(at, deviceId);
+    // And the Android owner sign-in (PD-283).
+    revokePhoneSignInsForDevice(db, deviceId, now);
     const sessions = db
       .prepare('SELECT session_hash, owner_id, kind, device_id FROM sessions WHERE (device_id = ? OR browser_device_id = ?) AND revoked_at IS NULL')
       .all(deviceId, deviceId) as unknown as Array<{ session_hash: string; owner_id: string; kind: 'cookie' | 'bearer'; device_id: string | null }>;

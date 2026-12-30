@@ -113,6 +113,8 @@ import type {
   SaveSpherePublicLinkListQuery, SaveSpherePublicLinkCreateRequest, SaveSpherePublicLinkUpdateRequest,
   SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereGuestItemsQuery, SaveSphereGuestItemCreateRequest, SaveSphereGuestMoveRequest, SaveSphereGuestPropertyUpdateRequest, SaveSphereGuestTaskUpdateRequest, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest, SaveSphereInviteMailUpdate,
 } from '@dude-devtools/contracts/hub';
+import { HUB_PHONE_OWNER_PATHS, PhoneOwnerSignInResponse, PhoneOwnerStepUpResponse, PhoneOwnerTokenResponse, PhoneSignInListResponse } from '@dude-devtools/contracts/hub';
+import type { PhoneOwnerSignInRequest } from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
 import { HubApiError, HubProtocolError } from './errors.js';
 
@@ -174,6 +176,19 @@ export interface HubClient {
   deviceRecover(auth: Bearer, body: { nonce: string; signature: string; newPassword: string }): Promise<OkResponse>;
   /** Device token required: exchanges the owner password for an owner bearer session. */
   ownerBearer(auth: Bearer, password: string): Promise<OwnerBearerResponse>;
+
+  // Android owner sign-in (PD-283).
+  /** Device token required: the password mints a 15-minute owner token, and with `persist` the 30-day credential. */
+  phoneOwnerSignIn(auth: Bearer, body: PhoneOwnerSignInRequest): Promise<PhoneOwnerSignInResponse>;
+  /** Device token required: exchanges the stored credential for a 15-minute owner token. */
+  phoneOwnerToken(auth: Bearer, secret: string): Promise<PhoneOwnerTokenResponse>;
+  /** Phone owner token (`dpt_`) required: a password entry gives this token 5 minutes of step-up. */
+  phoneOwnerStepUp(auth: Bearer, password: string): Promise<PhoneOwnerStepUpResponse>;
+  /** Device token required: forgets this phone's owner sign-in. */
+  phoneOwnerSignOut(auth: Bearer): Promise<OkResponse>;
+  /** Owner: the signed-in phones. */
+  listPhoneSignIns(auth: Bearer): Promise<PhoneSignInListResponse>;
+  revokePhoneSignIn(auth: Bearer, credentialId: string): Promise<OkResponse>;
 
   // Owner (owner bearer as `auth`).
   /** Ends the current session: cookie (omit `auth`) or owner bearer. */
@@ -1157,6 +1172,12 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     deviceRecoveryChallenge: (auth) => call(DeviceRecoveryChallengeResponse, { method: 'POST', path: `${P}/auth/device-recovery/challenge` }, auth),
     deviceRecover: (auth, body) => call(OkResponse, { method: 'POST', path: `${P}/auth/device-recovery`, body }, auth),
     ownerBearer: (auth, password) => call(OwnerBearerResponse, { method: 'POST', path: `${P}/auth/owner/bearer`, body: { password } }, auth),
+    phoneOwnerSignIn: (auth, body) => call(PhoneOwnerSignInResponse, { method: 'POST', path: HUB_PHONE_OWNER_PATHS.signIn, body }, auth),
+    phoneOwnerToken: (auth, secret) => call(PhoneOwnerTokenResponse, { method: 'POST', path: HUB_PHONE_OWNER_PATHS.token, body: { secret } }, auth),
+    phoneOwnerStepUp: (auth, password) => call(PhoneOwnerStepUpResponse, { method: 'POST', path: HUB_PHONE_OWNER_PATHS.stepUp, body: { password } }, auth),
+    phoneOwnerSignOut: (auth) => call(OkResponse, { method: 'POST', path: HUB_PHONE_OWNER_PATHS.signOut }, auth),
+    listPhoneSignIns: (auth) => call(PhoneSignInListResponse, { method: 'GET', path: HUB_PHONE_OWNER_PATHS.list }, auth),
+    revokePhoneSignIn: (auth, id) => call(OkResponse, { method: 'POST', path: `${HUB_PHONE_OWNER_PATHS.list}/${seg(id)}/revoke` }, auth),
 
     signOut: (auth) => call(OkResponse, { method: 'POST', path: `${P}/auth/sign-out` }, auth),
     listDevices: (auth) => call(DeviceListResponse, { method: 'GET', path: `${P}/devices` }, auth),

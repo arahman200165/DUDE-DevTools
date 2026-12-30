@@ -1,6 +1,6 @@
 import type {
   AuditListResponse, BackupStatusResponse, SecurityAlertsResponse, BootstrapRequest, BootstrapResponse, ConfirmPreview, CurrentSessionResponse, DeviceInfo, DeviceListResponse, OkResponse, SyncSummary, HubDiagnosticsReport, ReachabilityEchoResponse, TlsCertificatesResponse,
-  OwnerResetResponse, PairingCodeResponse, PresenceEntry, PresenceResponse, RecoveryCodesResponse, SessionListResponse, SignInResponse,
+  OwnerResetResponse, PairingCodeResponse, PresenceEntry, PresenceResponse, PhoneSignInListResponse, RecoveryCodesResponse, SessionListResponse, SignInResponse,
   HubJobsResponse, HubNotificationsResponse, MarkNotificationsReadRequest, NotificationEventData,
   CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse,
   OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview,
@@ -103,6 +103,9 @@ export interface HubAdminPort {
   renameDevice(deviceId: string, displayName: string): Promise<DeviceInfo>;
   revokeDevicePreview(deviceId: string): Promise<ConfirmPreview>;
   revokeDevice(deviceId: string, confirmToken: string): Promise<OkResponse>;
+  /** Android phones signed in as the owner (PD-283). Hub web only. */
+  listPhoneSignIns?(): Promise<PhoneSignInListResponse>;
+  revokePhoneSignIn?(credentialId: string): Promise<OkResponse>;
   setRecoveryTrust(deviceId: string, password: string, trusted: boolean): Promise<DeviceInfo>;
   /**
    * Owner only: grants or revokes a desktop's notification-reader grant (PD-110): that computer may then list, read and dismiss Hub notifications
