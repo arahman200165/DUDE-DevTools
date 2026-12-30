@@ -40,6 +40,9 @@ import { SAVESPHERE_SHARING } from './sharing.token';
                     <a routerLink="/settings/savesphere" class="text-accent hover:underline" data-testid="share-off-link">Settings, SaveSphere</a>.
                   </p>
                 }
+                @if (sharing.viaTunnel) {
+                  <p class="text-ui-sm text-text-muted" data-testid="share-tunnel">This Hub is reached through a Cloudflare Tunnel, so Cloudflare can read the traffic.</p>
+                }
               }
               @if (subject().options.length > 1) {
                 <fieldset class="flex flex-wrap gap-3">

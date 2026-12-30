@@ -5,12 +5,17 @@
 export const GUEST_STORAGE_PREFIX = 'dude-guest:';
 
 class PrefixedStorage implements Storage {
-  constructor(private readonly base: Storage) {}
+  /** A hard-private field: the owner's real `Storage` is neither listed by `Object.keys` nor reachable from the shim. */
+  readonly #base: Storage;
+
+  constructor(base: Storage) {
+    this.#base = base;
+  }
 
   private keys(): string[] {
     const own: string[] = [];
-    for (let i = 0; i < this.base.length; i++) {
-      const key = this.base.key(i);
+    for (let i = 0; i < this.#base.length; i++) {
+      const key = this.#base.key(i);
       if (key?.startsWith(GUEST_STORAGE_PREFIX)) own.push(key.slice(GUEST_STORAGE_PREFIX.length));
     }
     return own;
@@ -18,9 +23,9 @@ class PrefixedStorage implements Storage {
 
   get length(): number { return this.keys().length; }
   key(index: number): string | null { return this.keys()[index] ?? null; }
-  getItem(key: string): string | null { return this.base.getItem(GUEST_STORAGE_PREFIX + key); }
-  setItem(key: string, value: string): void { this.base.setItem(GUEST_STORAGE_PREFIX + key, value); }
-  removeItem(key: string): void { this.base.removeItem(GUEST_STORAGE_PREFIX + key); }
+  getItem(key: string): string | null { return this.#base.getItem(GUEST_STORAGE_PREFIX + key); }
+  setItem(key: string, value: string): void { this.#base.setItem(GUEST_STORAGE_PREFIX + key, value); }
+  removeItem(key: string): void { this.#base.removeItem(GUEST_STORAGE_PREFIX + key); }
   clear(): void {
     for (const key of this.keys()) this.removeItem(key);
   }

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SaveSphereShareDialog } from './savesphere-share-dialog';
+import { mapSharingError } from './sharing-errors';
 import { SAVESPHERE_SHARING } from './sharing.token';
 import { fakeShare, fakeSharing } from './testing/fake-sharing';
 
@@ -28,6 +29,18 @@ describe('SaveSphereShareDialog', () => {
     expect(view.find('share-history-note')?.textContent).toContain('deleted before sharing');
     expect(view.find('share-download-note')?.textContent).toContain('location');
     expect(view.find<HTMLAnchorElement>('share-off-link')?.getAttribute('href')).toBe('/settings/savesphere');
+  });
+
+  it('says Cloudflare can read the traffic only when a tunnel is used (PD-284)', async () => {
+    const view = await render(fakeSharing({ state: async () => ({ enabled: true, paused: false, aiGuestDefault: 'read', viaTunnel: true }) }));
+    expect(view.find('share-tunnel')?.textContent).toContain('Cloudflare can read the traffic');
+    TestBed.resetTestingModule();
+    expect((await render()).find('share-tunnel')).toBeNull();
+  });
+
+  it('says storage is not set up, not that something changed, when the Hub has no SaveSphere store', () => {
+    const refusal = { name: 'HubApiError', status: 409, code: 'conflict', reason: 'unavailable' };
+    expect(mapSharingError(refusal).message).toContain('dude-devtools-hub provision');
   });
 
   it('ends a share only on the second press', async () => {

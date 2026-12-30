@@ -35,6 +35,8 @@ export interface SaveSphereSharingRouteOptions {
   guests: GuestStore;
   /** The origin Google returns a guest to (`oidc.redirectOrigin`), where an invite link must point; undefined while Google sign-in is not set up. */
   inviteOrigin: () => string | undefined;
+  /** Whether the managed Cloudflare Tunnel publishes this Hub (PD-284). */
+  viaTunnel?: () => boolean;
   /** Emails invites (Milestone 1079); without it a link is only copied. */
   inviteMail?: () => InviteMailer | undefined;
   /** Drops the vectors a guest policy change or "Treat as mine" left ineligible (PD-280). */
@@ -86,10 +88,12 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
     return { ...guest, shareIds: services.shares.shareIdsOf(guestId) };
   };
 
+  const stateOf = <S extends object>(state: S): S & { viaTunnel: boolean } => ({ ...state, viaTunnel: options.viaTunnel?.() === true });
+
   // ---- The switch and pause -----------------------------------------------------------------------------------------------------------------------------
 
   typed.get(HUB_SAVESPHERE_SHARING_PATH, { preHandler, schema: { response: { 200: SaveSphereSharingState, ...ERRORS } } },
-    async (_request, reply) => run(reply, ({ ctx }) => reply.code(200).send(readSharingSettings(ctx.db))));
+    async (_request, reply) => run(reply, ({ ctx }) => reply.code(200).send(stateOf(readSharingSettings(ctx.db)))));
 
   typed.patch(HUB_SAVESPHERE_SHARING_PATH, { preHandler, schema: { body: SaveSphereSharingSettingsUpdate, response: { 200: SaveSphereSharingState, ...ERRORS } } },
     async (request, reply) => run(reply, ({ ctx }) => {
@@ -106,7 +110,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         }
         return after;
       });
-      return reply.code(200).send(next);
+      return reply.code(200).send(stateOf(next));
     }));
 
   typed.post(HUB_SAVESPHERE_SHARING_PAUSE_PATH, { preHandler, schema: { body: SaveSphereSharingPauseRequest, response: { 200: SaveSphereSharingPauseResponse, ...ERRORS } } },
@@ -124,7 +128,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         }
         return { state, closedSessions };
       });
-      return reply.code(200).send(result);
+      return reply.code(200).send({ ...result, state: stateOf(result.state) });
     }));
 
   // ---- What is shared, for the Sharing screen and the owner's marks (PD-279): reads only ------------------------------------------------------------------

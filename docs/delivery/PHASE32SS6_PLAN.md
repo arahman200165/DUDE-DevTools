@@ -949,3 +949,16 @@ Android sharing and comments (PD-276, PD-279, PD-283). No Hub, contract, allowli
 - **Marks** (chips in words) on the item, list, search, inbox, notebook and view; the inbox asks before filing into, or making a task in, a shared notebook. Query previews are counted on the phone.
 - **Not on the phone:** allowing an invite-mail account, editing presets or an existing link, anchored new comments, comments or marks on the canvas and PDF screens, marks on agenda rows.
 - **Results.** Targeted mobile specs, `test:mobile`, `check:mobile`, lint on changed files, `check:boundaries`, `check:inventory`, `check:design`. No full suite, device, emulator or real Hub run.
+
+### Milestone 1084
+
+Sharing exit suites. The first run of this work against a real compiled Hub in a real browser.
+
+- **Drill.** `e2e/hub/80-sharing.spec.ts`: its own test Hub with the fake Google provider, headless Chromium. The owner signs in, shares a note and invites; the guest redeems, co-edits both ways, comments and is replied to, opens the developer tools, and is removed (the open editor goes within 5 s); a public link with a password shows only the shared note (the linked unshared one reads "Private item"), then is revoked; another stops at its expiry. Guest and public pages had no CSP violation and no console error beyond the browser's own line for the refusals a step provokes.
+- **Defect, fixed.** On a Hub without SaveSphere storage, the sharing switch and dialog said "The item changed somewhere else". They now say to run `dude-devtools-hub provision`.
+- **Defect, fixed.** A guest with no name was shown in the guest app's header as "· address".
+- **Defect, fixed.** Guest tools mode's renamed storage kept the owner's real `Storage` in an ordinary field, so `Object.keys(localStorage)` answered `base` and `localStorage.base` reached it. The field is now private.
+- **Gap, fixed (PD-284).** The web and desktop share dialog did not say that Cloudflare can read the traffic. The sharing state now carries `viaTunnel` (managed tunnel enabled) and the dialog says it. Android is unchanged.
+- **Exit specs.** Added: every guest write is refused on the request after a share is revoked, an already finished upload included. Socket and public-visit revocation timing already had specs. No sharing revocation has a confirmation token (1059), so there is no "revoke-all" boundary to test; purge already has one.
+- **Test means.** The `provision` and backup CLI commands need an elevated Windows terminal, so the drill creates the store with the same admin method over the Hub's pipe, and moves a link's stored expiry into the past (the shortest the Hub makes is a day).
+- **Results.** The whole hub e2e run: 386 passed, 2 failed and 10 not run. Both failures are that elevation requirement (`50-backup-transfer` step 2, `70-platform` step 2), so the later steps of those two files were not run, the edited `70-platform` among them. The new drill passes (8 of 8). Targeted Hub, web and package specs, lint on changed files, `check:design`, `check:boundaries`, `check:inventory`, `check:names`. No full unit suite, desktop, Android, real Google or outside network.

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import https from 'node:https';
+import { createServer } from 'node:net';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -328,9 +329,9 @@ export interface ExtraHub {
  * Node clients pin it (`ca`) and Chromium trusts exactly its leaf key (`openHubBrowser`). `env` adds TEST-ONLY knobs
  * (`apps/hub/src/cli/test-overrides.ts`) for this Hub alone.
  */
-export async function spawnExtraHub(dataDir: string, env: Record<string, string> = {}): Promise<ExtraHub> {
+export async function spawnExtraHub(dataDir: string, env: Record<string, string> = {}, fixedPort = 0): Promise<ExtraHub> {
   if (!existsSync(HUB_BUNDLE)) throw new Error(`The test bundle is missing: ${HUB_BUNDLE}`);
-  const child: ChildProcess = spawn(process.execPath, [HUB_BUNDLE, 'run', '--data-dir', dataDir, '--port', '0', '--web-root', WEB_ROOT], {
+  const child: ChildProcess = spawn(process.execPath, [HUB_BUNDLE, 'run', '--data-dir', dataDir, '--port', String(fixedPort), '--web-root', WEB_ROOT], {
     cwd: REPO_ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, DUDE_HUB_TEST_RELAX_RATE_LIMITS: '1', ...env },
@@ -371,6 +372,61 @@ export async function spawnExtraHub(dataDir: string, env: Record<string, string>
     await stop();
     throw error;
   }
+}
+
+// --- The fake OpenID provider beside a test Hub (32-SS1 platform drill, 32-SS6 sharing drill) ------------------------------------------------
+
+/** A loopback port that is free right now (for a Hub whose port must be in its config before it starts). */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address !== null ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+export interface FakeIdpProcess {
+  readonly url: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  stop(): void;
+  /** One `/control` operation of `apps/hub/src/testing/fake-idp-server.ts`. */
+  control<T = unknown>(op: string, params?: Record<string, unknown>): Promise<T>;
+}
+
+/** Starts `dist/hub-test/fake-idp-server.cjs`; a Hub reaches it through `DUDE_HUB_TEST_OIDC_IDP_URL`. */
+export async function startFakeIdp(): Promise<FakeIdpProcess> {
+  const bundle = path.join(REPO_ROOT, 'dist', 'hub-test', 'fake-idp-server.cjs');
+  if (!existsSync(bundle)) throw new Error(`The fake identity provider bundle is missing: ${bundle}. Run "npm run hub:compile:test".`);
+  const child = spawn(process.execPath, [bundle], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const listening = await new Promise<{ url: string; clientId: string; clientSecret: string }>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The fake identity provider did not start within 30 s.')), 30_000);
+    child.once('exit', (code) => reject(new Error(`The fake identity provider exited early with ${code}.`)));
+    createInterface({ input: child.stdout! }).on('line', (line) => {
+      try {
+        const parsed = JSON.parse(line) as { event?: string; url?: string; clientId?: string; clientSecret?: string };
+        if (parsed.event === 'listening' && parsed.url && parsed.clientId && parsed.clientSecret) {
+          clearTimeout(timer);
+          resolve({ url: parsed.url, clientId: parsed.clientId, clientSecret: parsed.clientSecret });
+        }
+      } catch {
+        // Not a JSON line.
+      }
+    });
+  });
+  return {
+    ...listening,
+    stop: () => void child.kill(),
+    async control<T = unknown>(op: string, params: Record<string, unknown> = {}): Promise<T> {
+      const res = await fetch(`${listening.url}/control`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...params }) });
+      if (!res.ok) throw new Error(`fake idp ${op}: ${res.status} ${await res.text()}`);
+      return (await res.json()) as T;
+    },
+  };
 }
 
 export interface CliResult {

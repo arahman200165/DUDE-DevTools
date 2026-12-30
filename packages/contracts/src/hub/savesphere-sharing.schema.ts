@@ -206,6 +206,8 @@ export const SaveSphereSharingState = Type.Object({
   enabled: Type.Boolean(),
   paused: Type.Boolean(),
   aiGuestDefault: strEnum(SAVESPHERE_GUEST_AI_POLICIES),
+  /** True while this Hub is published through its managed Cloudflare Tunnel: the share screen then says Cloudflare can read the traffic (PD-284). */
+  viaTunnel: Type.Optional(Type.Boolean()),
 }, closed);
 export type SaveSphereSharingState = Static<typeof SaveSphereSharingState>;
 

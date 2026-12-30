@@ -10,6 +10,8 @@ import { PASSWORD } from './auth-test-helpers.js';
 import type { ApiResult, CallOptions, Signed } from './auth-test-helpers.js';
 import { enrolled } from './device-test-helpers.js';
 import { hubLoggerOptions } from './logger.js';
+import { parseHubConfig } from '../config/hub-config.js';
+import { startAuthHub } from './auth-test-helpers.js';
 import { CROSS_SITE_NAVIGATION, REDIRECT_ORIGIN, startOidcHub } from './oidc-test-helpers.js';
 import type { OidcHub, StartOidcHubOptions } from './oidc-test-helpers.js';
 import { tempDir } from './test-helpers.js';
@@ -121,9 +123,9 @@ describe('owner sharing routes: credentials', () => {
 describe('the sharing switch and pause', () => {
   it('is off until the owner turns it on, writes the one row the guest side reads and audits each change', async () => {
     const h = await start();
-    expect(await h.ok('GET', '/sharing')).toEqual({ enabled: false, paused: false, aiGuestDefault: 'read' });
+    expect(await h.ok('GET', '/sharing')).toEqual({ enabled: false, paused: false, aiGuestDefault: 'read', viaTunnel: false });
     expect(h.sdbRows("SELECT * FROM settings WHERE key = 'sharing'")).toEqual([]);
-    expect(await h.ok('PATCH', '/sharing', { enabled: true, aiGuestDefault: 'excluded' })).toEqual({ enabled: true, paused: false, aiGuestDefault: 'excluded' });
+    expect(await h.ok('PATCH', '/sharing', { enabled: true, aiGuestDefault: 'excluded' })).toEqual({ enabled: true, paused: false, aiGuestDefault: 'excluded', viaTunnel: false });
     await h.ok('PATCH', '/sharing', { enabled: true });
     const [row] = h.sdbRows<{ value: string }>("SELECT value FROM settings WHERE key = 'sharing'");
     expect(JSON.parse(row!.value)).toEqual({ enabled: true, paused: false, aiGuestDefault: 'excluded' });
@@ -137,7 +139,7 @@ describe('the sharing switch and pause', () => {
     const { h, invited } = await shared();
     const guest = await h.redeem(invited.link);
     expect((await h.guestGet('/guest/session', guest.cookie)).status).toBe(200);
-    expect(await h.ok('POST', '/sharing/pause', { paused: true })).toEqual({ state: { enabled: true, paused: true, aiGuestDefault: 'read' }, closedSessions: 1 });
+    expect(await h.ok('POST', '/sharing/pause', { paused: true })).toEqual({ state: { enabled: true, paused: true, aiGuestDefault: 'read', viaTunnel: false }, closedSessions: 1 });
     expect((await h.guestGet('/guest/session', guest.cookie)).status).not.toBe(200);
     expect(await h.ok('POST', '/sharing/pause', { paused: false })).toMatchObject({ state: { paused: false }, closedSessions: 0 });
     expect((await h.guestGet('/guest/session', guest.cookie)).status).not.toBe(200);
@@ -486,3 +488,21 @@ describe('guest activity and the invite email (Milestone 1079)', () => {
     expect(h.google.sent).toHaveLength(10);
   });
 });
+
+describe('the Cloudflare notice (PD-284)', () => {
+  it('tells the share screen when the managed tunnel publishes this Hub', async () => {
+    const opened = openSaveSphereDb(ensureLayout(tempDir('hub-sharing-tunnel-')));
+    if (opened.status !== 'ready') throw new Error('savesphere.db not ready');
+    const services = createNotesServices({ db: opened.store.db, now: () => Date.now() });
+    const exposure = parseHubConfig({ exposure: { names: ['hub.example.com'], proxy: { trusted: ['127.0.0.1', '::1'], publicOrigin: 'https://hub.example.com' }, tunnel: { enabled: true, hostname: 'hub.example.com' } } }).exposure;
+    const h = await startAuthHub({ config: { exposure }, saveSphereSharing: { db: opened.store.db }, saveSphereNotes: { services } });
+    try {
+      const owner = await h.signIn();
+      expect((await h.call('GET', '/savesphere/sharing', { cookie: owner.cookie })).json.viaTunnel).toBe(true);
+    } finally {
+      await h.close();
+      opened.store.close();
+    }
+  });
+});
+

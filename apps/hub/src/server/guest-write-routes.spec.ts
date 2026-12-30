@@ -396,6 +396,40 @@ describe('the write budget', () => {
   });
 });
 
+describe('once a share is revoked', () => {
+  it('refuses every write on the next request, a finished upload and a new one included', async () => {
+    const w = await start();
+    try {
+      const root = w.notebook('Root');
+      const note = w.item('Note', [root]);
+      const task = w.item('Task', [root], 'task');
+      const share = w.share({ kind: 'notebook', id: root }, [...ALL, 'comment', 'tasks']);
+      const comment = { anchor: { kind: 'item' }, body: 'before' };
+      expect((await w.call('POST', `/guest/items/${note}/comment-threads`, comment)).status).toBeLessThan(300);
+      const finished = await w.upload('held until the share was gone');
+      w.shares.revoke(share, OWNER);
+      const attempts: Array<[string, string, unknown?]> = [
+        ['POST', `/guest/notebooks/${root}/items`, { type: 'note', title: 'x' }],
+        ['POST', `/guest/notebooks/${root}/notebooks`, { name: 'x' }],
+        ['PATCH', `/guest/items/${note}`, { title: 'x' }],
+        ['POST', `/guest/items/${note}/tags`, { name: 'x' }],
+        ['POST', `/guest/items/${note}/trash`],
+        ['POST', `/guest/items/${note}/attachments`, { uploadId: finished }],
+        ['PATCH', `/guest/items/${task}/task`, { status: 'doing' }],
+        ['POST', `/guest/items/${task}/task/complete`],
+        ['POST', `/guest/items/${note}/comment-threads`, comment],
+        ['GET', `/guest/items/${note}/comment-threads`],
+      ];
+      for (const [method, path, body] of attempts) expect((await w.call(method, path, body)).status, `${method} ${path}`).toBe(404);
+      expect([403, 404]).toContain((await w.call('POST', '/guest/uploads', { size: 1, name: 'y.txt' })).status);
+      expect(w.column('SELECT title FROM items WHERE id = ?', note)).toEqual(['Note']);
+      expect(w.column('SELECT COUNT(*) FROM attachments WHERE item_id = ?', note)).toEqual([0]);
+    } finally {
+      await w.close();
+    }
+  }, 60_000);
+});
+
 describe('guest task work', () => {
   let w: World;
   const ids: Record<string, string> = {};

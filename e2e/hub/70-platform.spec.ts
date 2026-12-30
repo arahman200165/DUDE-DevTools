@@ -1,17 +1,14 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from '@playwright/test';
 import { HubApiError, bytesSource, createHubClient, uploadFileResumable } from '@dude-devtools/api-client';
 import type { HubClient, HubRequest, HubResponse, HubTransport } from '@dude-devtools/api-client';
 import { INGEST_SCOPES } from '@dude-devtools/contracts/hub';
-import { PASSWORD, hubClient, pinnedTransport, runHubCli, spawnExtraHub, type ExtraHub, type HubTarget } from './hub-helpers';
+import { PASSWORD, freePort, hubClient, pinnedTransport, runHubCli, spawnExtraHub, startFakeIdp, type ExtraHub, type FakeIdpProcess, type HubTarget } from './hub-helpers';
 
 // Phase 32-SS1 platform exit pass (Milestone 854, PD-154): the SaveSphere platform end to end against a REAL Hub process of the compiled TEST bundle,
 // on its own data directory (the shared Hub of the other specs is never touched). Everything outside the machine is a stand-in, as the exit gate
@@ -29,7 +26,6 @@ import { PASSWORD, hubClient, pinnedTransport, runHubCli, spawnExtraHub, type Ex
 //   8  backup v2 to a folder: run, verify, restore drill, then an offline restore onto a fresh data directory with every blob byte for byte
 const REPO = path.resolve(__dirname, '../..');
 const STUB = path.join(REPO, 'apps', 'hub', 'src', 'tunnel', 'test-stub', 'cloudflared-stub.mjs');
-const IDP_BUNDLE = path.join(REPO, 'dist', 'hub-test', 'fake-idp-server.cjs');
 const HOST = 'notes.example.com';
 const REDIRECT_ORIGIN = 'https://hub.example.com';
 const CONNECTOR_TOKEN = Buffer.from(JSON.stringify({ a: '0123456789abcdef0123456789abcdef', t: '11111111-2222-3333-4444-555555555555', s: 'c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0' })).toString('base64');
@@ -46,47 +42,9 @@ let dataDir = '';
 let edgePort = 0;
 let hub: ExtraHub;
 const restored: ExtraHub[] = [];
-let idp: { child: ChildProcess; url: string; clientId: string; clientSecret: string };
+let idp: FakeIdpProcess;
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------------------
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function startFakeIdp(): Promise<typeof idp> {
-  if (!existsSync(IDP_BUNDLE)) throw new Error(`The fake identity provider bundle is missing: ${IDP_BUNDLE}. Run "npm run hub:compile:test".`);
-  const child = spawn(process.execPath, [IDP_BUNDLE], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const listening = await new Promise<{ url: string; clientId: string; clientSecret: string }>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The fake identity provider did not start within 30 s.')), 30_000);
-    child.once('exit', (code) => reject(new Error(`The fake identity provider exited early with ${code}.`)));
-    createInterface({ input: child.stdout! }).on('line', (line) => {
-      try {
-        const parsed = JSON.parse(line) as { event?: string; url?: string; clientId?: string; clientSecret?: string };
-        if (parsed.event === 'listening' && parsed.url && parsed.clientId && parsed.clientSecret) {
-          clearTimeout(timer);
-          resolve({ url: parsed.url, clientId: parsed.clientId, clientSecret: parsed.clientSecret });
-        }
-      } catch {
-        // Not a JSON line.
-      }
-    });
-  });
-  return { child, ...listening };
-}
-
-async function idpControl<T = unknown>(op: string, params: Record<string, unknown> = {}): Promise<T> {
-  const res = await fetch(`${idp.url}/control`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...params }) });
-  if (!res.ok) throw new Error(`fake idp ${op}: ${res.status} ${await res.text()}`);
-  return (await res.json()) as T;
-}
 
 /** Starts the platform Hub: the test bundle with the fake provider, the stub connector and plain secret files (knobs are test-build only). */
 async function startPlatformHub(): Promise<ExtraHub> {
@@ -192,7 +150,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   for (const extra of restored) await extra.stop().catch(() => undefined);
   if (hub !== undefined) await stopPlatformHub().catch(() => undefined);
-  idp?.child.kill();
+  idp?.stop();
   try {
     if (root !== '') rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   } catch {
@@ -377,7 +335,7 @@ test('6. Google sign-in: link and sign in; wrong sub, nonce, aud and exp are ref
   async function viaGoogle(options: { account?: { sub: string; email: string } } = {}): Promise<{ start: HubResponse; callback?: HubResponse; callbackPath?: string }> {
     const start = await anonymous(hub.target, { method: 'POST', path: '/api/v1/auth/oidc/start', body: {} });
     if (start.status !== 200) return { start };
-    const approved = await idpControl<{ callbackUrl: string }>('authorize', { authorizationUrl: (start.body as { authorizationUrl: string }).authorizationUrl, ...(options.account === undefined ? {} : { account: options.account }) });
+    const approved = await idp.control<{ callbackUrl: string }>('authorize', { authorizationUrl: (start.body as { authorizationUrl: string }).authorizationUrl, ...(options.account === undefined ? {} : { account: options.account }) });
     const callbackUrl = new URL(approved.callbackUrl);
     const callbackPath = `${callbackUrl.pathname}${callbackUrl.search}`;
     const callback = await pinnedTransport(hub.target).request({ method: 'GET', path: callbackPath, headers: CROSS_SITE });
@@ -394,7 +352,7 @@ test('6. Google sign-in: link and sign in; wrong sub, nonce, aud and exp are ref
   const linkStart = await owner.request({ method: 'POST', path: '/api/v1/auth/oidc/link/start', body: { returnTo: '/settings/security' } });
   expect(linkStart.status, JSON.stringify(linkStart.body)).toBe(200);
   const account = { sub: 'platform-owner-sub', email: 'platform.owner@example.com' };
-  const approved = await idpControl<{ callbackUrl: string }>('authorize', { authorizationUrl: (linkStart.body as { authorizationUrl: string }).authorizationUrl, account });
+  const approved = await idp.control<{ callbackUrl: string }>('authorize', { authorizationUrl: (linkStart.body as { authorizationUrl: string }).authorizationUrl, account });
   const callbackUrl = new URL(approved.callbackUrl);
   const legOne = await pinnedTransport(hub.target).request({ method: 'GET', path: `${callbackUrl.pathname}${callbackUrl.search}`, headers: CROSS_SITE });
   expect(legOne.status).toBe(302);
@@ -405,15 +363,15 @@ test('6. Google sign-in: link and sign in; wrong sub, nonce, aud and exp are ref
   expect((await client.listOidcAccounts(undefined)).accounts).toHaveLength(1);
 
   // Refusals first (each counts into the per-address throttle, which allows five; the successful sign-in below resets it).
-  await idpControl('account', { account });
+  await idp.control('account', { account });
   for (const mode of ['wrong-nonce', 'wrong-aud', 'expired'] as const) {
-    await idpControl('failure', { mode });
+    await idp.control('failure', { mode });
     const refused = await viaGoogle({ account });
     expect(refused.callback?.status, mode).toBe(302);
     expect(refused.callback?.headers['location'], mode).toMatch(/\/hub\/sign-in\?oidc=failed/);
     expect(await signedIn(refused.callback!), mode).toBe(false);
   }
-  await idpControl('failure', {});
+  await idp.control('failure', {});
   const stranger = await viaGoogle({ account: { sub: 'someone-elses-sub', email: 'stranger@example.com' } }); // a valid token for an account nobody linked
   expect(stranger.callback?.headers['location']).toMatch(/\/hub\/sign-in\?oidc=failed/);
   expect(await signedIn(stranger.callback!)).toBe(false);
@@ -428,16 +386,16 @@ test('6. Google sign-in: link and sign in; wrong sub, nonce, aud and exp are ref
   expect(replay.headers['set-cookie'] ?? '').not.toMatch(/__Host-dude_session=[^;]+/);
 
   // Google is unreachable at the token exchange: the owner lands on the password page, and the password still signs in.
-  await idpControl('down', { part: 'token', down: true });
+  await idp.control('down', { part: 'token', down: true });
   const unreachable = await viaGoogle({ account });
   expect(unreachable.callback?.status).toBe(302);
   expect(unreachable.callback?.headers['location']).toMatch(/\/hub\/sign-in\?oidc=unavailable/);
   expect(await signedIn(unreachable.callback!)).toBe(false);
   await signIn(hub.target);
-  await idpControl('down', { part: 'token', down: false });
+  await idp.control('down', { part: 'token', down: false });
 
   // The provider's whole outage across a Hub restart: the Hub starts, the sign-in offer degrades to a 503, the password is unaffected.
-  await idpControl('down', { part: 'all', down: true });
+  await idp.control('down', { part: 'all', down: true });
   await stopPlatformHub();
   hub = await startPlatformHub();
   const offline = await anonymous(hub.target, { method: 'POST', path: '/api/v1/auth/oidc/start', body: {} });
@@ -446,7 +404,7 @@ test('6. Google sign-in: link and sign in; wrong sub, nonce, aud and exp are ref
   session = await signIn(hub.target);
   client = ownerClient(hub.target, session);
   expect(['degraded', 'ready']).toContain((await client.provisioningStatus(undefined)).components.find((c) => c.id === 'oidc')?.state);
-  await idpControl('down', { part: 'all', down: false });
+  await idp.control('down', { part: 'all', down: false });
   // Nothing in the provider's traffic leaked the client secret or an ID token into the Hub's audit trail.
   const audit = await client.listAudit(undefined, { limit: 300 });
   expect(JSON.stringify(audit.events)).not.toContain(idp.clientSecret);
@@ -461,6 +419,8 @@ test('7. tunnel mode: the stub connector is the one trusted hop; forged forwardi
   const tunnel = await client.tunnelStatus(undefined);
   expect(tunnel).toMatchObject({ configured: true, enabled: true, hostname: HOST, supported: true, tokenPresent: true });
   expect(JSON.stringify(tunnel)).not.toContain(CONNECTOR_TOKEN);
+  // PD-284: the share screen is told a tunnel publishes this Hub, so it can say Cloudflare can read the traffic.
+  expect((await client.saveSphereSharingState(undefined)).viaTunnel).toBe(true);
 
   // The edge forwards over HTTPS to the real Hub and appends the client address; the owner's cookie works through it as it would on the public domain.
   const cookie = { cookie: `__Host-dude_session=${session.cookie}` };
