@@ -77,6 +77,8 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.email-digest-sent', 'savesphere.mail-send-scope-granted', 'savesphere.mail-send-scope-revoked',
   'guest.invited', 'guest.invite-revoked', 'guest.redeemed', 'guest.signed-in', 'guest.refused', 'guest.session-revoked', 'guest.revoked',
   'guest.item-created', 'guest.item-trashed', 'guest.item-moved', 'guest.item-restored',
+  // Content leaving through a guest (Milestone 1058): a file download (at most one row per guest and file an hour) and every export.
+  'guest.downloaded', 'guest.exported',
   'share.created', 'share.updated', 'share.revoked', 'share.preset-created', 'share.preset-updated', 'share.preset-deleted',
   'sharing.enabled', 'sharing.disabled', 'sharing.paused', 'sharing.resumed',
 ] as const;

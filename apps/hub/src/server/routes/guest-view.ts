@@ -21,7 +21,7 @@ import { envelope } from '../errors.js';
  * The guest read routes (32-SS6, Milestone 1056, PD-270): GET only, guest cookie only (`requireGuest`: an owner cookie is ignored, any `Authorization` header refused, sharing must be active, per-guest rate
  * limit). Every answer comes from the guest read model or the guest document reader, `no-store`. Anything the guest cannot reach is the same 404 as something that does not exist. Reads are not audited (PD-281
  * audits lifecycle events); a document read that had to change the owner's content first (pinned links, stale recognition, card titles; Milestone 1058) writes `savesphere.doc-prepared`.
- * A new route here also needs an entry in the leak sweep (`server/guest-leak-sweep.ts`), or `server/guest-leak.spec.ts` fails.
+ * A new route here also needs an entry in the leak sweep (`server/guest-sweep-test-helpers.ts`), or `server/guest-leak.spec.ts` fails.
  */
 export interface GuestViewRouteOptions extends Pick<RequireGuestOptions, 'store' | 'sharingActive' | 'limiter'> {
   /** The open `savesphere.db`, absent until SaveSphere storage exists. */

@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import type { PropertyConfig, PropertyDefKind, ViewQuery } from '@dude-devtools/savesphere';
+import { CanvasStore } from '@dude-devtools/savesphere-canvas';
 import { canvasDocId } from '@dude-devtools/savesphere/doc-kinds';
 import { captureUpdates, contentFragment, createNoteDoc, currentStrokeHash, writeRecord } from '@dude-devtools/savesphere-doc';
 import { InkStore } from '@dude-devtools/savesphere-ink';
@@ -8,6 +10,7 @@ import { transaction } from '@dude-devtools/sqlite-store';
 import { createGuestStore } from '../auth/guest/guest-store.js';
 import type { GuestStore } from '../auth/guest/guest-store.js';
 import type { FakeAccount } from '../auth/oidc/fake-idp.js';
+import { createLocalBlobStore } from '../blobs/local-blob-store.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import type { SaveSphereDb } from '../savesphere-db/open.js';
@@ -23,15 +26,16 @@ import { writeSharingSettings } from '../savesphere/sharing/sharing-settings.js'
 import { memoryMachineKeys } from '../savesphere/vault/vault-fixture.js';
 import { createVaultService } from '../savesphere/vault/vault-service.js';
 import type { ApiResult } from './auth-test-helpers.js';
-import { GUEST_ROUTE_SWEEP } from './guest-sweep-test-helpers.js';
+import { GUEST_ROUTE_SWEEP, untarred } from './guest-sweep-test-helpers.js';
 import type { SweepRequest, SweepWorld } from './guest-sweep-test-helpers.js';
 import { CROSS_SITE_NAVIGATION, startOidcHub } from './oidc-test-helpers.js';
 import type { OidcHub } from './oidc-test-helpers.js';
+import { HUB_API_CSP } from '../security/headers.js';
 import { tempDir } from './test-helpers.js';
 
 /**
  * The guest leak suite (32-SS6, Milestones 1056 and 1057, PD-270, PD-271, PD-273). One library holds shared and unshared content, several share shapes for two guests and marker strings everywhere a guest must not
- * reach. Every route under `/api/v1/guest/` is called (`guest-sweep-test-helpers.ts`), and no forbidden string or id may appear in any header, body or cursor. Each string is "forbidden to a guest unless
+ * reach. Every route under `/api/v1/guest/` is called (`guest-sweep-test-helpers.ts`), and no forbidden string or id may appear in any header, body, cursor, decoded document state or unpacked export. Each string is "forbidden to a guest unless
  * listed as allowed", so a new marker is forbidden by default.
  */
 const ANN: FakeAccount = { sub: 'google-sub-ann', email: 'ann@example.com' };
@@ -79,7 +83,9 @@ async function signInGuest(h: OidcHub, token: string, account: FakeAccount): Pro
 }
 
 async function seed(): Promise<World> {
-  const opened = openSaveSphereDb(ensureLayout(tempDir('hub-guest-leak-')));
+  const paths = ensureLayout(tempDir('hub-guest-leak-'));
+  const blobs = createLocalBlobStore(paths);
+  const opened = openSaveSphereDb(paths);
   if (opened.status !== 'ready') throw new Error('savesphere.db not ready');
   const sdb = opened.store;
   const db = sdb.db;
@@ -92,7 +98,7 @@ async function seed(): Promise<World> {
     hub: {
       saveSphereDocs: { store: docs },
       saveSphereSharing: { db },
-      saveSphereNotes: { services: notes },
+      saveSphereNotes: { services: notes, blobs },
       rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN },
       configure: (app) => { app.addHook('onRoute', (route) => { for (const method of [route.method].flat()) if (route.url.startsWith('/api/v1/guest/')) routes.push(`${method === 'HEAD' ? 'GET' : method} ${route.url}`); }); },
     },
@@ -222,10 +228,27 @@ async function seed(): Promise<World> {
   passage.run(ids['unshared']!, mark('unsharedBody'));
   passage.run(ids['journal']!, mark('journalBody'));
   db.prepare('UPDATE items SET source_meta = ? WHERE id = ?').run(JSON.stringify({ from: mark('sourceMeta') }), ids['sharedNote']!);
-  db.prepare("INSERT INTO blobs(sha256, size, created_at) VALUES(?, 1, ?)").run('a'.repeat(64), new Date(now()).toISOString());
-  const attach = db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, ?, 'text/plain', 1, 'attachment', ?)");
-  attach.run('att-1', ids['sharedNote']!, 'a'.repeat(64), mark('sharedAttachment'), new Date(now()).toISOString());
-  attach.run('att-2', ids['unshared']!, 'a'.repeat(64), mark('unsharedAttachment'), new Date(now()).toISOString());
+  const files: Array<{ itemId: string; attachmentId: string }> = [];
+  const attach = async (attachmentId: string, key: string, name: string, content: string, mediaType = 'text/plain'): Promise<void> => {
+    const stored = await blobs.put(Buffer.from(content));
+    db.prepare('INSERT OR IGNORE INTO blobs(sha256, size, created_at) VALUES(?, ?, ?)').run(stored.sha256, stored.size, new Date(now()).toISOString());
+    db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, ?, ?, ?, 'attachment', ?)")
+      .run(attachmentId, ids[key]!, stored.sha256, name, mediaType, stored.size, new Date(now()).toISOString());
+    files.push({ itemId: ids[key]!, attachmentId });
+  };
+  await attach('att-1', 'sharedNote', mark('sharedAttachment'), mark('sharedFileBytes'));
+  await attach('att-2', 'unshared', mark('unsharedAttachment'), mark('unsharedFileBytes'));
+  await attach('att-3', 'sharedNote', mark('trashedAttachment'), mark('trashedFileBytes'));
+  db.prepare("UPDATE attachments SET trashed_at = ? WHERE id = 'att-3'").run(new Date(now()).toISOString());
+  await attach('att-bob', 'bobOnly', mark('bobAttachment'), mark('bobFileBytes'));
+  // Asked for through an item that does not own them.
+  files.push({ itemId: ids['sharedNote']!, attachmentId: 'att-2' }, { itemId: ids['sharedSecond']!, attachmentId: 'att-1' }, { itemId: ids['bobOnly']!, attachmentId: 'att-1' }, { itemId: ids['sharedNote']!, attachmentId: 'no-such-file' });
+  const versions: Array<{ itemId: string; versionId: string }> = [];
+  const snapshot = (key: string, label?: string): void => {
+    h.clock.t += 1000;
+    const versionId = docs.createSnapshot(ids[key]!, label === undefined ? 'idle' : 'named', label === undefined ? {} : { label: mark(label) });
+    versions.push({ itemId: ids[key]!, versionId });
+  };
 
   // Documents (Milestone 1058): each shared one holds something its guest must not be handed. Sharing a note hands out its text, its aliases, its unresolved typed links and the IDs its links point at.
   const write = (ref: Parameters<DocStore['applyUpdate']>[0], doc: Y.Doc, change: () => void): void => {
@@ -242,28 +265,44 @@ async function seed(): Promise<World> {
     contentFragment(noteDoc).push([ink]);
     ink.setAttribute('blockId', 'ink1');
   }));
+  // A version from before anything was deleted: history hands it out (the owner chose that).
+  snapshot('sharedNote', 'snapshotLabel');
   write(noteId, noteDoc, () => contentFragment(noteDoc).delete(1, 1));
   const stroke = (strokeId: string) => ({ id: strokeId, tool: 'pen' as const, brush: 'pressure-pen' as const, size: 2.4, color: 'auto', startTime: 1, points: [0, 1, 2].map((i) => ({ x: i * 5, y: i * 3, t: i * 8, pressure: 0.5, tilt: 0.7, orientation: 3.9 })) });
   write(noteId, noteDoc, () => { const strokes = new InkStore(noteDoc, { container: 'ink:ink1' }); strokes.add(stroke('s1')); strokes.add(stroke('s2')); });
   write(noteId, noteDoc, () => { writeRecord(noteDoc, 'ink1', { lines: [{ text: mark('erasedInk'), strokeIds: ['s1'] }], engine: 'test', engineVersion: '1', language: 'en', strokeHash: currentStrokeHash(noteDoc, 'ink1'), recognizedAt: 1, source: 'device' }); });
   write(noteId, noteDoc, () => noteDoc.getMap('ink:ink1').delete('s1'));
+  // A version holding the recognition of the erased stroke: stale there too.
+  snapshot('sharedNote');
   docs.materializer.run(noteId);
   // A typed link that names an unshared item: pinned to its ID before the note leaves.
   const secondDoc = createNoteDoc();
   write(ids['sharedSecond']!, secondDoc, () => secondDoc.transact(() => addTextWikilink(addParagraph(contentFragment(secondDoc), 'b1', 'see '), 'zq-unsharedInParent-marker')));
+  // A version saved while the link was still typed as a title.
+  snapshot('sharedSecond');
   docs.materializer.run(ids['sharedSecond']!);
+  for (const [key, text] of [['unshared', 'unsharedHistory'], ['bobOnly', 'bobBody']] as const) {
+    const other = createNoteDoc();
+    write(ids[key]!, other, () => other.transact(() => addParagraph(contentFragment(other), 'b1', mark(text))));
+    docs.materializer.run(ids[key]!);
+    snapshot(key);
+  }
+  // A version asked for through an item it does not belong to.
+  for (const version of [...versions]) versions.push({ itemId: ids[version.itemId === ids['sharedNote'] ? 'sharedSecond' : 'sharedNote']!, versionId: version.versionId });
+  versions.push({ itemId: ids['sharedNote']!, versionId: 'no-such-version' });
   // A canvas with an older card that stored a title, and recognition of a stroke that was erased.
   const canvas = new Y.Doc();
   write({ itemId: ids['sharedCanvas']!, docId: canvasDocId(ids['sharedCanvas']!) }, canvas, () => canvas.transact(() => {
-    canvas.getMap<Y.Map<unknown>>('elements').set('card1', new Y.Map<unknown>([['k', 'card'], ['d', { item: ids['unshared']!, title: mark('cardTitle') }]]));
+    canvas.getMap<Y.Map<unknown>>('elements').set('card1', new Y.Map<unknown>([['k', 'card'], ['z', 'a0'], ['w', 240], ['h', 120], ['d', { item: ids['unshared']!, title: mark('cardTitle') }]]));
+    new CanvasStore(canvas).add({ id: 't1', kind: 'text', w: 200, h: 40, text: mark('canvasText') });
     canvas.getMap('inktext:canvas').set('gone', { engine: 'e', version: '1', language: 'en', source: 'device', at: 1, lines: [{ text: mark('canvasErased'), strokeIds: ['gone-stroke'] }] });
   }));
+  docs.canvasCards.run(ids['sharedCanvas']!);
 
   // PDF annotation layers: a shared one holding the recognition of erased handwriting, and an unshared one.
-  const pdf = db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, 'a.pdf', 'application/pdf', 1, 'attachment', ?)");
   const layers: Array<{ itemId: string; docId: string }> = [];
   for (const [attachmentId, key, marker] of [['pdf-1', 'sharedSecond', 'pdfErased'], ['pdf-2', 'unshared', 'unsharedPdf']] as const) {
-    pdf.run(attachmentId, ids[key]!, 'a'.repeat(64), new Date(now()).toISOString());
+    await attach(attachmentId, key, 'a.pdf', `${key} pdf bytes`, 'application/pdf');
     const { docId } = docs.ensurePdfAnnotationLayer(ids[key]!, attachmentId);
     const layer = new Y.Doc();
     write({ itemId: ids[key]!, docId }, layer, () => layer.getMap('inktext:pg1').set('lines', [{ text: mark(marker), strokeIds: [] }]));
@@ -295,7 +334,7 @@ async function seed(): Promise<World> {
 
   const share = (input: CreateShareInput): string => shares.create(input, OWNER).id;
   const members = [ann.id];
-  keep('notebookShare', share({ target: { kind: 'notebook', id: ids['rootNb']! }, capabilities: ['comment', 'download'], includedItemIds: [ids['included']!], memberGuestIds: members }));
+  keep('notebookShare', share({ target: { kind: 'notebook', id: ids['rootNb']! }, capabilities: ['comment', 'history', 'download', 'search'], includedItemIds: [ids['included']!], memberGuestIds: members }));
   keep('itemShare', share({ target: { kind: 'item', id: ids['single']! }, capabilities: ['edit'], includedItemIds: [ids['sharedCanvas']!], memberGuestIds: members }));
   keep('taskShare', share({ target: { kind: 'task-list', source: 'notebook', id: ids['choresNb']! }, capabilities: ['tasks'], memberGuestIds: members }));
   keep('searchShare', share({ target: { kind: 'saved-search', id: ids['search']! }, capabilities: ['comment'], includedItemIds: [ids['querySubject']!], memberGuestIds: members }));
@@ -305,7 +344,7 @@ async function seed(): Promise<World> {
   keep('smartShare', share({ target: { kind: 'saved-search', id: ids['smartShared']! }, capabilities: ['comment'], memberGuestIds: members }));
   keep('revokedShare', share({ target: { kind: 'item', id: ids['revoked']! }, capabilities: [], memberGuestIds: members }));
   shares.revoke(ids['revokedShare']!, OWNER);
-  keep('bobShare', share({ target: { kind: 'item', id: ids['bobOnly']! }, capabilities: ['trash'], memberGuestIds: [bob.id] }));
+  keep('bobShare', share({ target: { kind: 'item', id: ids['bobOnly']! }, capabilities: ['trash', 'history', 'download', 'search'], memberGuestIds: [bob.id] }));
   h.clock.t += 2000; // the short share has expired
 
   const inviteToken = invite('newcomer@example.com').token;
@@ -325,6 +364,9 @@ async function seed(): Promise<World> {
       itemIds: [...(db.prepare('SELECT id FROM items').all() as unknown as Array<{ id: string }>).map((r) => r.id), ids['vaultNote']!, MISSING_ITEM],
       layers,
       inviteToken,
+      queries: [...universe].filter(([key]) => !key.startsWith('id:')).map(([, value]) => value),
+      attachments: files,
+      versions,
     }),
     close: async () => { await h.close(); docs.dispose(); sdb.close(); },
   };
@@ -337,7 +379,29 @@ const ANN_ITEMS = [
 ];
 
 /** What a document hands ann beyond her metadata: the note's own words, the aliases and unresolved typed links its owner wrote, and the IDs (never the titles) its links and cards point at (PD-273). */
-const DOCUMENT_ALLOWED = ['sharedBody', 'wikilinkLabel', 'unresolvedText', 'id:unshared', 'id:unsharedInParent'];
+const DOCUMENT_ALLOWED = ['canvasText', 'sharedBody', 'wikilinkLabel', 'unresolvedText', 'id:unshared', 'id:unsharedInParent'];
+
+/** What the content routes hand each guest beyond the metadata, by the end of the route. Everything else stays forbidden there too: an export names no unshared id, and nothing is handed out trashed. */
+const CONTENT_ALLOWED: Record<'ann' | 'bob' | 'cat', Readonly<Record<string, readonly string[]>>> = {
+  ann: {
+    '/document': DOCUMENT_ALLOWED,
+    // A version from before sharing holds what was deleted since.
+    '/history/:versionId': [...DOCUMENT_ALLOWED, 'deletedText'],
+    '/search': ['sharedBody', 'wikilinkLabel', 'unresolvedText'],
+    '/attachments': ['sharedAttachment'],
+    '/attachments/:attachmentId': ['sharedAttachment', 'sharedFileBytes'],
+    '/export': ['canvasText', 'sharedBody', 'wikilinkLabel', 'unresolvedText', 'sharedAttachment', 'sharedFileBytes'],
+  },
+  bob: {
+    '/search': ['bobBody'],
+    '/history/:versionId': ['bobBody'],
+    '/attachments': ['bobAttachment'],
+    '/attachments/:attachmentId': ['bobAttachment', 'bobFileBytes'],
+    '/export': ['bobBody', 'bobAttachment', 'bobFileBytes'],
+    '/document': ['bobBody'],
+  },
+  cat: {},
+};
 
 /** What each guest may be told. Everything else seeded is forbidden to them. */
 const ALLOWED: Record<'ann' | 'bob' | 'cat', readonly string[]> = {
@@ -365,11 +429,12 @@ function decoded(stateBase64: string): string {
   return `${bytes.toString('utf8')}\n${roots.join('\n')}`;
 }
 
-/** Headers and body as sent, the document a state decodes to, plus what any cursor in the body decodes to. Lower-cased: tag names are stored case-folded. */
+/** Headers and body as sent, the document a state decodes to, the files of an export, plus what any cursor in the body decodes to. Lower-cased: tag names are stored case-folded. */
 function seen(res: ApiResult): string {
   const cursor = typeof res.json?.nextCursor === 'string' ? Buffer.from(res.json.nextCursor, 'base64url').toString('utf8') : '';
   const state = typeof res.json?.stateBase64 === 'string' ? decoded(res.json.stateBase64) : '';
-  return `${JSON.stringify(res.raw.headers)}\n${res.raw.body}\n${state}\n${cursor}`.toLowerCase();
+  const archive = res.raw.headers['content-type'] === 'application/gzip' ? [...untarred(res.raw.bytes!)].map(([path, bytes]) => `${path}\n${bytes.toString('utf8')}`).join('\n') : '';
+  return `${JSON.stringify(res.raw.headers)}\n${res.raw.body}\n${state}\n${archive}\n${cursor}`.toLowerCase();
 }
 
 function expectNothingForbidden(res: ApiResult, forbidden: Array<[string, string]>, where: string): void {
@@ -418,15 +483,17 @@ describe('guest leak sweep', () => {
     const answers = await sweep(w, fresh);
     for (const { route, request, res } of answers) {
       expect(res.status, `${route} ${request.path}`).toBeLessThan(500);
-      const document = who === 'ann' && route.endsWith('/document');
-      expectNothingForbidden(res, document ? forbidden.filter(([key]) => !DOCUMENT_ALLOWED.includes(key)) : forbidden, `${request.method} ${request.path}`);
+      // The most specific (longest) route ending wins.
+      const ending = Object.keys(CONTENT_ALLOWED[who]).filter((end) => route.endsWith(end)).sort((a, b) => b.length - a.length)[0];
+      const content = ending === undefined ? [] : CONTENT_ALLOWED[who][ending]!;
+      expectNothingForbidden(res, forbidden.filter(([key]) => !content.includes(key)), `${request.method} ${request.path}`);
       if (request.path.startsWith('/guest/') && res.status !== 429) expect(res.raw.headers['cache-control'], request.path).toBe('no-store');
     }
     // Not vacuous: every route answered successfully at least once (cat has no share to open).
     const succeeded = new Set(answers.filter((a) => a.res.status === 200).map((a) => a.route));
     const expected = Object.keys(GUEST_ROUTE_SWEEP).filter((route) => who !== 'cat' || !/:shareId|:itemId/.test(route));
     expect([...succeeded].sort()).toEqual(expected.sort());
-  }, 120_000);
+  }, 300_000);
 
   it('hands out each shared document prepared, and audits that the owner content changed', async () => {
     const read = async (key: string, query = ''): Promise<string> => decoded((await get(w, w.ann, `/guest/items/${w.ids[key]}/document${query}`)).json.stateBase64);
@@ -447,7 +514,7 @@ describe('guest leak sweep', () => {
     const entry = (key: string, kind: string, title: string, capabilities: string[]): unknown => ({ shareId: w.ids[key], kind, title: `zq-${title}-marker`, capabilities, expiresAt: null });
     expect(res.json.shares).toHaveLength(7);
     expect(res.json.shares).toEqual(expect.arrayContaining([
-      entry('notebookShare', 'notebook', 'rootNb', ['comment', 'download']),
+      entry('notebookShare', 'notebook', 'rootNb', ['comment', 'history', 'download', 'search']),
       entry('itemShare', 'item', 'single', ['edit']),
       entry('taskShare', 'task-list', 'choresNb', ['tasks']),
       entry('searchShare', 'saved-search', 'searchName', ['comment']),
@@ -558,7 +625,7 @@ describe('guest leak sweep', () => {
     const shared = await get(w, w.ann, `/guest/items/${w.ids['sharedNote']}`);
     expect(shared.json.item).toEqual({
       id: w.ids['sharedNote'], type: 'note', title: 'zq-sharedNote-marker', createdAt: expect.any(String), updatedAt: expect.any(String),
-      capabilities: ['comment', 'download'], tags: ['zq-tagshared-marker'], notebooks: [{ id: w.ids['rootNb'], name: 'zq-rootNb-marker' }],
+      capabilities: ['comment', 'history', 'download', 'search'], tags: ['zq-tagshared-marker'], notebooks: [{ id: w.ids['rootNb'], name: 'zq-rootNb-marker' }],
       properties: [], links: expect.any(Array), backlinks: [],
     });
     const single = await get(w, w.ann, `/guest/items/${w.ids['single']}`);
@@ -578,7 +645,8 @@ describe('guest leak sweep', () => {
   it('refuses an owner session, a bearer and no credential on the read routes', async () => {
     const owner = await w.h.signIn();
     for (const route of Object.keys(GUEST_ROUTE_SWEEP).filter((r) => r.startsWith('GET '))) {
-      const path = route.slice('GET /api/v1'.length).replace(':shareId', w.ids['notebookShare']!).replace(':itemId', w.ids['sharedNote']!);
+      const path = route.slice('GET /api/v1'.length).replace(':shareId', w.ids['notebookShare']!).replace(':itemId', w.ids['sharedNote']!).replace(':attachmentId', 'att-1').replace(':versionId', 'v1')
+        + (route.endsWith('/search') ? '?q=a' : '');
       expect((await w.h.call('GET', path)).status, `anonymous ${path}`).toBe(401);
       expect((await w.h.call('GET', path, { cookie: owner.cookie })).status, `owner ${path}`).toBe(401);
       expect((await w.h.call('GET', path, { headers: { cookie: `__Host-dude_guest=${w.ann.cookie}`, authorization: 'Bearer dob_x' } })).status, `bearer ${path}`).toBe(401);
@@ -659,7 +727,9 @@ describe('guest access ends on the next request', () => {
     expect(await sharedStatus('single')).toBe(404);
     for (const settings of [{ enabled: true, paused: true }, { enabled: false, paused: false }]) {
       writeSharingSettings(w.sdb.db, { ...settings, aiGuestDefault: 'read' }, w.h.clock.t);
-      for (const path of ['/guest/shares', `/guest/shares/${w.ids['notebookShare']}`, `/guest/shares/${w.ids['notebookShare']}/items`, `/guest/items/${w.ids['sharedNote']}`, `/guest/items/${w.ids['sharedNote']}/document`]) {
+      const note = `/guest/items/${w.ids['sharedNote']}`;
+      const share = `/guest/shares/${w.ids['notebookShare']}`;
+      for (const path of ['/guest/shares', share, `${share}/items`, `${share}/export`, note, `${note}/document`, '/guest/search?q=marker', `${note}/attachments`, `${note}/attachments/att-1`, `${note}/export`, `${note}/history`, `${note}/history/v1`]) {
         const res = await get(w, w.ann, path);
         expect(res.status, path).toBe(403);
         expectNothingForbidden(res, [...w.universe], path);
@@ -670,4 +740,249 @@ describe('guest access ends on the next request', () => {
     w.store.revokeGuest(w.ann.id, { ownerId: w.h.ownerId });
     expect(await sharedStatus()).toBe(401);
   });
+});
+
+describe('guest content: search, files, export and history', () => {
+  let w: World;
+  beforeAll(async () => { w = await seed(); }, 60_000);
+  afterAll(async () => { await w.close(); });
+
+  const item = (key: string, rest = ''): string => `/guest/items/${w.ids[key]}${rest}`;
+  const found = async (q: string, extra = ''): Promise<string[]> => {
+    const res = await get(w, w.ann, `/guest/search?q=${encodeURIComponent(q)}${extra}`);
+    expect(res.status, q).toBe(200);
+    return res.json.results.map((r: { item: { id: string } }) => r.item.id);
+  };
+  const exported = async (path: string): Promise<Map<string, string>> => {
+    const res = await get(w, w.ann, path);
+    expect(res.status, path).toBe(200);
+    expect(res.raw.headers['content-type']).toBe('application/gzip');
+    expect(res.raw.headers['content-disposition']).toContain('attachment;');
+    return new Map([...untarred(res.raw.bytes!)].map(([name, bytes]) => [name, bytes.toString('utf8')]));
+  };
+  /** Every stored version, document state and update: reading as a guest must not change them. */
+  const stored = (): string => JSON.stringify(['SELECT id, hex(state) AS s FROM doc_snapshots ORDER BY id', 'SELECT doc_id, hex(state) AS s, last_seq FROM doc_state ORDER BY doc_id', 'SELECT COUNT(*) AS n FROM doc_updates'].map((sql) => w.sdb.db.prepare(sql).all()));
+
+  it('answers a missing capability exactly like a missing item', async () => {
+    // `single` is shared with `edit` only: read, and no search, download or history.
+    w.sdb.db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) SELECT 'att-single', ?, blob_sha256, name, media_type, size, role, created_at FROM attachments WHERE id = 'att-1'").run(w.ids['single']!);
+    expect((await get(w, w.ann, item('single', '/attachments'))).json.attachments.map((a: { id: string }) => a.id)).toEqual(['att-single']);
+    const same = async (held: string, unknown: string): Promise<void> => {
+      const [a, b] = [await get(w, w.ann, held), await get(w, w.ann, unknown)];
+      expect([a.status, a.raw.body], held).toEqual([404, b.raw.body]);
+    };
+    const gone = `/guest/items/${MISSING_ITEM}`;
+    await same(item('single', '/attachments/att-single'), `${gone}/attachments/att-single`);
+    await same(item('single', '/export'), `${gone}/export`);
+    await same(item('single', '/history'), `${gone}/history`);
+    await same(item('single', '/history/v1'), `${gone}/history/v1`);
+    await same(`/guest/shares/${w.ids['itemShare']}/export`, '/guest/shares/no-such-share/export');
+    await same(`/guest/search?q=marker&shareId=${w.ids['itemShare']}`, '/guest/search?q=marker&shareId=no-such-share');
+    expect(await found('zq-single-marker')).toEqual([]);
+  });
+
+  it('finds only what the guest can read, by the words the guest can be shown', async () => {
+    const before = stored();
+    const res = await get(w, w.ann, '/guest/search?q=sharedBody');
+    expect(res.json.results).toHaveLength(1);
+    expect(res.json.results[0].item.id).toBe(w.ids['sharedNote']);
+    expect(res.json.results[0].snippet).toMatchObject({ blockId: 'b1', kind: 'paragraph' });
+    const { text, ranges } = res.json.results[0].snippet;
+    expect(ranges.map((r: { start: number; end: number }) => text.slice(r.start, r.end))).toContain('sharedBody');
+    expect(await found('zq-unresolvedText-marker')).toEqual([w.ids['sharedNote']]);
+    expect(await found('zq-sharedSecond-marker')).toEqual([w.ids['sharedSecond']]);
+    // Unshared, journal and deleted text; a linked title (the owner's search finds that through its own index); a title typed as a link; stale recognition; a file name.
+    for (const hidden of ['unsharedBody', 'journalBody', 'deletedText', 'unshared', 'unsharedInParent', 'erasedInk', 'unsharedPdf', 'unsharedHistory', 'sharedAttachment']) {
+      expect(await found(`zq-${hidden}-marker`), hidden).toEqual([]);
+    }
+    expect(w.notes.search.search({ q: 'zq-unshared-marker' }).results.map((r) => r.item.id)).toContain(w.ids['sharedNote']);
+    expect(stored()).toBe(before);
+
+    const all = await found('marker');
+    expect(all.length).toBeGreaterThan(3);
+    const paged: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: ApiResult = await get(w, w.ann, `/guest/search?q=marker&limit=2${cursor === null ? '' : `&cursor=${cursor}`}`);
+      paged.push(...page.json.results.map((r: { item: { id: string } }) => r.item.id));
+      cursor = page.json.nextCursor;
+    } while (cursor !== null);
+    expect(paged).toEqual(all);
+  });
+
+  it('searches OCR and transcript text only with AI text, and only of a live file', async () => {
+    const db = w.sdb.db;
+    const sha = (db.prepare("SELECT blob_sha256 AS s FROM attachments WHERE id = 'att-1'").get() as { s: string }).s;
+    db.prepare("INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, created_at) VALUES('art1', ?, 'ocr', ?, 'ocr', '1', ?)").run(w.ids['sharedNote']!, sha, new Date().toISOString());
+    db.prepare("INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, 1000000000, 'img.art1', 'ocr', 'zq-ocrText-marker', 'h')").run(w.ids['sharedNote']!);
+    expect(await found('zq-ocrText-marker')).toEqual([]);
+    const reading = w.share({ target: { kind: 'item', id: w.ids['sharedNote']! }, capabilities: ['aiText'], memberGuestIds: [w.ann.id] });
+    expect(await found('zq-ocrText-marker')).toEqual([w.ids['sharedNote']]);
+    db.prepare("UPDATE attachments SET trashed_at = ? WHERE id = 'att-1'").run(new Date().toISOString());
+    expect(await found('zq-ocrText-marker')).toEqual([]);
+    db.prepare("UPDATE attachments SET trashed_at = NULL WHERE id = 'att-1'").run();
+    w.shares.revoke(reading, OWNER);
+    expect(await found('zq-ocrText-marker')).toEqual([]);
+  });
+
+  it('lists live files and serves them by attachment id, inert and never stored', async () => {
+    const list = (await get(w, w.ann, item('sharedSecond', '/attachments'))).json.attachments;
+    expect(list).toEqual([expect.objectContaining({ id: 'pdf-1', name: 'a.pdf', mediaType: 'application/pdf', annotationDocId: w.sweepWorld().layers[0]!.docId })]);
+    expect(list[0]).not.toHaveProperty('sha256');
+    const viewed = await get(w, w.ann, item('sharedSecond', '/attachments/pdf-1?disposition=inline'));
+    expect(viewed.status).toBe(200);
+    expect(viewed.raw.body).toBe('sharedSecond pdf bytes');
+    expect(viewed.raw.headers).toMatchObject({ 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': `${HUB_API_CSP}; sandbox` });
+    expect(viewed.raw.headers['content-disposition']).toMatch(/^inline;/);
+    expect(w.h.hub.hub.db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE event = 'guest.downloaded'").get()).toEqual({ n: 0 });
+    const pdf = await get(w, w.ann, item('sharedSecond', '/attachments/pdf-1'));
+    expect(pdf.raw.headers).toMatchObject({ 'content-type': 'application/octet-stream', 'content-security-policy': HUB_API_CSP });
+    expect(pdf.raw.headers['content-disposition']).toMatch(/^attachment;/);
+    const part = await w.h.call('GET', item('sharedSecond', '/attachments/pdf-1'), { headers: { cookie: `__Host-dude_guest=${w.ann.cookie}`, range: 'bytes=0-5' } });
+    expect([part.status, part.raw.body]).toEqual([206, 'shared']);
+    expect((await get(w, w.ann, item('sharedNote', '/attachments'))).json.attachments.map((a: { id: string }) => a.id)).toEqual(['att-1']);
+    const unknown = await get(w, w.ann, item('sharedNote', '/attachments/no-such-file'));
+    for (const id of ['att-3', 'att-2', 'pdf-1']) {
+      const res = await get(w, w.ann, item('sharedNote', `/attachments/${id}`));
+      expect([res.status, res.raw.body], id).toEqual([404, unknown.raw.body]);
+    }
+    const sha = createHash('sha256').update('sharedSecond pdf bytes').digest('hex');
+    expect((await get(w, w.ann, item('sharedSecond', `/attachments/${sha}`))).status).toBe(404);
+    const rows = w.h.hub.hub.db.prepare("SELECT actor_kind FROM audit_events WHERE event = 'guest.downloaded'").all();
+    expect(rows).toEqual([{ actor_kind: 'guest' }]);
+  });
+
+  it('shows a viewable file to a guest who may only read, and downloads nothing', async () => {
+    // `single` is shared with `edit` only.
+    const add = w.sdb.db.prepare("INSERT OR REPLACE INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) SELECT ?, ?, blob_sha256, ?, ?, size, 'attachment', created_at FROM attachments WHERE id = 'att-1'");
+    const files = { 'v-png': 'image/png', 'v-video': 'video/mp4', 'v-pdf': 'application/pdf', 'v-svg': 'image/svg+xml', 'v-html': 'text/html', 'v-text': 'text/plain', 'v-zip': 'application/zip' };
+    for (const [id, type] of Object.entries(files)) add.run(id, w.ids['single']!, id, type);
+    const list = (await get(w, w.ann, item('single', '/attachments'))).json.attachments as Array<{ id: string; sha256?: string }>;
+    expect(list.filter((a) => a.sha256 !== undefined).map((a) => a.id)).toEqual(['v-png']);
+    for (const [id, type] of [['v-png', 'image/png'], ['v-video', 'video/mp4'], ['v-pdf', 'application/pdf']] as const) {
+      for (const query of ['', '?disposition=inline']) {
+        const res = await get(w, w.ann, item('single', `/attachments/${id}${query}`));
+        expect(res.status, `${id}${query}`).toBe(200);
+        expect(res.raw.headers).toMatchObject({ 'content-type': type, 'x-content-type-options': 'nosniff', 'content-security-policy': `${HUB_API_CSP}; sandbox`, 'cache-control': 'no-store' });
+        expect(res.raw.headers['content-disposition']).toMatch(/^inline;/);
+      }
+    }
+    const unknown = await get(w, w.ann, item('single', '/attachments/no-such-file'));
+    for (const path of ['v-png?disposition=attachment', 'v-pdf?disposition=attachment', 'v-svg', 'v-svg?disposition=inline', 'v-html?disposition=inline', 'v-text?disposition=inline', 'v-zip']) {
+      const res = await get(w, w.ann, item('single', `/attachments/${path}`));
+      expect([res.status, res.raw.body], path).toEqual([404, unknown.raw.body]);
+    }
+    // With download, a type that can run is still never inline.
+    for (const [id, type] of [['v-svg', 'image/svg+xml'], ['v-html', 'text/html']] as const) add.run(`d-${id}`, w.ids['sharedNote']!, id, type);
+    for (const id of ['d-v-svg', 'd-v-html']) {
+      const res = await get(w, w.ann, item('sharedNote', `/attachments/${id}?disposition=inline`));
+      expect(res.raw.headers['content-disposition'], id).toMatch(/^attachment;/);
+    }
+    w.sdb.db.prepare("DELETE FROM attachments WHERE id LIKE 'v-%' OR id LIKE 'd-v-%'").run();
+  });
+
+  it('hands out saved versions prepared like the live document, through their own item only, changing nothing', async () => {
+    const before = stored();
+    const list = (await get(w, w.ann, item('sharedNote', '/history'))).json;
+    expect(list.versions).toHaveLength(2);
+    expect(Object.keys(list.versions[0]).sort()).toEqual(['createdAt', 'versionId']);
+    const paged = (await get(w, w.ann, item('sharedNote', '/history?limit=1'))).json;
+    expect(paged.versions).toEqual([list.versions[0]]);
+    expect((await get(w, w.ann, item('sharedNote', `/history?limit=1&cursor=${paged.nextCursor}`))).json).toEqual({ versions: [list.versions[1]], nextCursor: null });
+    const version = async (key: string, id: string): Promise<string> => decoded((await get(w, w.ann, item(key, `/history/${id}`))).json.stateBase64);
+    const oldest = await version('sharedNote', list.versions[1].versionId);
+    expect(oldest).toContain('zq-deletedText-marker');
+    const newest = await version('sharedNote', list.versions[0].versionId);
+    for (const gone of ['zq-deletedText-marker', 'zq-erasedInk-marker']) expect(newest).not.toContain(gone);
+    const typed = (await get(w, w.ann, item('sharedSecond', '/history'))).json.versions[0].versionId;
+    const linked = await version('sharedSecond', typed);
+    expect(linked).toContain(`targetItemId="${w.ids['unsharedInParent']}"`);
+    expect(linked).not.toContain('zq-unsharedInParent-marker');
+    const unknown = await get(w, w.ann, item('sharedSecond', '/history/no-such-version'));
+    const others = w.sweepWorld().versions.filter((v) => v.itemId === w.ids['unshared'] || v.itemId === w.ids['bobOnly']).map((v) => v.versionId);
+    for (const id of [list.versions[0].versionId, ...others]) {
+      const res = await get(w, w.ann, item('sharedSecond', `/history/${id}`));
+      expect([res.status, res.raw.body]).toEqual([404, unknown.raw.body]);
+    }
+    expect(stored()).toBe(before);
+  });
+
+  it('exports readable copies of what may be downloaded, with private placeholders', async () => {
+    const before = stored();
+    const one = await exported(item('sharedNote', '/export'));
+    expect([...one.keys()].sort()).toEqual(['items/zq-sharedNote-marker.ink/ink1.svg', 'items/zq-sharedNote-marker.md', 'originals/zq-sharedAttachment-marker']);
+    expect(one.get('originals/zq-sharedAttachment-marker')).toBe('zq-sharedFileBytes-marker');
+    expect(one.get('items/zq-sharedNote-marker.md')).toContain('[[Private item|zq-wikilinkLabel-marker]]');
+    const typed = await exported(item('typedMixed', '/export'));
+    expect(typed.get('items/zq-typedMixed-marker.md')).toContain('["zq-relShared-marker","Private item"]');
+    expect(typed.get('items/zq-typedMixed-marker.md')).toContain('"zq-rollupProp-marker": "Private"');
+    const share = await exported(`/guest/shares/${w.ids['notebookShare']}/export`);
+    expect([...share.keys()].filter((name) => name.endsWith('.md'))).toHaveLength(8);
+    expect([...share.values()].join('\n')).toContain('[[Private item]]');
+    expect(stored()).toBe(before);
+
+    // A canvas, once downloadable and searchable: an older card's stored title is never used.
+    expect(await found('zq-canvasText-marker')).toEqual([]);
+    w.share({ target: { kind: 'item', id: w.ids['sharedCanvas']! }, capabilities: ['download', 'search'], memberGuestIds: [w.ann.id] });
+    expect(await found('zq-canvasText-marker')).toEqual([w.ids['sharedCanvas']]);
+    for (const hidden of ['cardTitle', 'canvasErased']) expect(await found(`zq-${hidden}-marker`), hidden).toEqual([]);
+    const canvas = await exported(item('sharedCanvas', '/export'));
+    expect(canvas.get('items/zq-sharedCanvas-marker.svg')).toContain('>Private item</text>');
+    expect([...canvas.values()].join('\n')).not.toContain('zq-cardTitle-marker');
+    expect(w.h.hub.hub.db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE event = 'guest.exported'").get()).toEqual({ n: 4 });
+  });
+});
+
+describe('a renamed link target keeps its old title from guests', () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await seed();
+    // `sharedSecond` still holds the link as typed text; nothing has read it yet.
+    const id = w.ids['unsharedInParent']!;
+    w.universe.set('renamedUnshared', 'zq-renamedUnshared-marker');
+    w.notes.items.update(id, { basedOnRevision: w.notes.items.get(id)!.revision, patch: { title: 'zq-renamedUnshared-marker' } }, OWNER);
+  }, 60_000);
+  afterAll(async () => { await w.close(); });
+
+  const OLD = 'zq-unsharedInParent-marker';
+  const second = (rest: string): Promise<ApiResult> => get(w, w.ann, `/guest/items/${w.ids['sharedSecond']}${rest}`);
+  const check = (res: ApiResult): void => {
+    const state = decoded(res.json.stateBase64);
+    expect(state).toContain(`targetItemId="${w.ids['unsharedInParent']}"`);
+    expect(state).not.toContain(OLD);
+    expect(state).not.toContain('zq-renamedUnshared-marker');
+  };
+
+  it('on a live read, then in a version saved while the link was still typed', async () => {
+    check(await second('/document'));
+    const [version] = (await second('/history')).json.versions;
+    const saved = createNoteDoc();
+    Y.applyUpdate(saved, (w.sdb.db.prepare('SELECT state FROM doc_snapshots WHERE id = ?').get(version.versionId) as { state: Uint8Array }).state);
+    expect(contentFragment(saved).toString()).toContain(OLD);
+    check(await second(`/history/${version.versionId}`));
+    // The live read pinned the OWNER's document too, exactly as for a current title.
+    const owned = createNoteDoc();
+    Y.applyUpdate(owned, w.docs.getState(w.ids['sharedSecond']!).state);
+    expect(contentFragment(owned).toString()).not.toContain(OLD);
+  });
+
+  it('in search and export', async () => {
+    expect((await get(w, w.ann, `/guest/search?q=${OLD}`)).json.results).toEqual([]);
+    const res = await second('/export');
+    const text = [...untarred(res.raw.bytes!)].map(([, bytes]) => bytes.toString('utf8')).join('\n');
+    expect(text).toContain('[[Private item]]');
+    expect(text).not.toContain(OLD);
+    expect(text).not.toContain('zq-renamedUnshared-marker');
+  });
+
+  it('on every route', async () => {
+    const session = w.store.createSession(w.ann.id);
+    const forbidden = forbiddenFor(w, 'ann');
+    expect(forbidden.map(([key]) => key)).toEqual(expect.arrayContaining(['unsharedInParent', 'renamedUnshared']));
+    for (const { route, request, res } of await sweep(w, { id: w.ann.id, cookie: session.token, csrf: session.csrfToken })) {
+      const ending = Object.keys(CONTENT_ALLOWED.ann).filter((end) => route.endsWith(end)).sort((a, b) => b.length - a.length)[0];
+      const content = ending === undefined ? [] : CONTENT_ALLOWED.ann[ending]!;
+      expectNothingForbidden(res, forbidden.filter(([key]) => !content.includes(key)), `${request.method} ${request.path}`);
+    }
+  }, 300_000);
 });

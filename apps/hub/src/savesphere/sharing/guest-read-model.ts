@@ -12,7 +12,7 @@ import type { ReachEngine } from './target-reach.js';
 /**
  * The guest read model (32-SS6, Milestones 1056 and 1057, PD-270): the ONLY source of what a guest is answered about shared content. Every field is picked by name into a guest shape; no owner DTO is built and no row
  * is spread. What a guest may see is decided by the grant resolver alone; this module reads columns only for the ids the resolver allowed. No document content, attachments or derived text; an item's
- * properties and links come from `guest-item-relations.ts`. Document state is served by `guest-document.ts` alone (Milestone 1058), after the same resolver.
+ * properties and links come from `guest-item-relations.ts`. Content (documents, search, files, export, history) has its own `guest-*.ts` modules (Milestone 1058), each after the same resolver.
  */
 export interface GuestReadModel {
   shares(guestId: string): SaveSphereGuestShare[];
@@ -28,20 +28,20 @@ const shareOf = (share: GuestShareAccess): SaveSphereGuestShare => ({
   shareId: share.id, kind: share.kind, title: share.title, capabilities: [...share.capabilities], expiresAt: share.expiresAt,
 });
 
+/** The one place an item is described to a guest: null unless the resolver allows it. */
+export function describeGuestItem(db: Db, access: GuestAccess, itemId: string): { item: SaveSphereGuestItem; allowed: GuestItemAccess } | null {
+  const allowed = access.item(itemId);
+  if (allowed === null) return null;
+  const row = db.prepare('SELECT id, type, title, created_at, updated_at FROM items WHERE id = ?').get(itemId) as
+    { id: string; type: SaveSphereGuestItem['type']; title: string; created_at: string; updated_at: string } | undefined;
+  if (row === undefined) return null;
+  return { item: { id: row.id, type: row.type, title: row.title, createdAt: row.created_at, updatedAt: row.updated_at, capabilities: [...allowed.capabilities] }, allowed };
+}
+
 export function createGuestReadModel(options: { db: Db; now?: () => number; engine?: () => ReachEngine | undefined }): GuestReadModel {
   const { db } = options;
   const resolver = createGrantResolver(options);
   const relations = createGuestItemRelations(options);
-
-  /** The one place an item is described: null unless the resolver allows it. */
-  function itemOf(access: GuestAccess, itemId: string): { item: SaveSphereGuestItem; allowed: GuestItemAccess } | null {
-    const allowed = access.item(itemId);
-    if (allowed === null) return null;
-    const row = db.prepare('SELECT id, type, title, created_at, updated_at FROM items WHERE id = ?').get(itemId) as
-      { id: string; type: SaveSphereGuestItem['type']; title: string; created_at: string; updated_at: string } | undefined;
-    if (row === undefined) return null;
-    return { item: { id: row.id, type: row.type, title: row.title, createdAt: row.created_at, updatedAt: row.updated_at, capabilities: [...allowed.capabilities] }, allowed };
-  }
 
   return {
     shares: (guestId) => resolver.access(guestId).shares.map(shareOf),
@@ -59,14 +59,14 @@ export function createGuestReadModel(options: { db: Db; now?: () => number; engi
       const page = access.itemIds({ shareId, notebookId: query.notebookId, after, limit: clampLimit(query.limit, SAVESPHERE_GUEST_PAGE_LIMITS.default, SAVESPHERE_GUEST_PAGE_LIMITS.max) });
       if (page === null) return null;
       return {
-        items: page.ids.flatMap((id) => itemOf(access, id)?.item ?? []),
+        items: page.ids.flatMap((id) => describeGuestItem(db, access, id)?.item ?? []),
         nextCursor: page.next === null ? null : encodeCursor([page.next.updatedAt, page.next.id]),
       };
     },
 
     item(guestId, itemId) {
       const access = resolver.access(guestId);
-      const found = itemOf(access, itemId);
+      const found = describeGuestItem(db, access, itemId);
       if (found === null) return null;
       const tags = db.prepare('SELECT t.name AS name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ? ORDER BY t.name COLLATE NOCASE').all(itemId) as unknown as Array<{ name: string }>;
       return { ...found.item, tags: tags.map((t) => t.name), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations(access, itemId) };

@@ -66,6 +66,40 @@ describe('guest document reader (PD-273, PD-274)', () => {
     expect(contentFragment(stored).toString()).toContain('targetItemId="t"');
   });
 
+  it('pins a typed OLD title to the item that gave it up, so it never leaves', () => {
+    const { f, titled, reader } = make();
+    const id = titled('a', 'Shared');
+    const writer = replica();
+    for (const update of writer.edit((frag) => {
+      const p = addParagraph(frag, 'b1', 'see ');
+      for (const title of ['zebra secret', 'walrus secret', 'ocelot secret', 'heron secret']) addTextWikilink(p, title);
+    })) f.store.applyUpdate(id, update, 'd1');
+    const rename = (item: string, title: string, day: number): void => void f.db.prepare('UPDATE items SET title = ?, updated_at = ? WHERE id = ?').run(title, `2030-01-0${day}T00:00:00.000Z`, item);
+    const trash = (item: string): void => void f.db.prepare("UPDATE items SET trashed_at = '2030-01-09T00:00:00.000Z' WHERE id = ?").run(item);
+    // One former holder.
+    titled('z', 'Zebra Secret');
+    rename('z', 'Renamed Z', 2);
+    // A current title wins over a former one.
+    titled('w1', 'Walrus Secret');
+    rename('w1', 'Renamed W', 2);
+    titled('w2', 'Walrus Secret');
+    // Among former holders: outside the trash first, then the latest rename.
+    for (const [item, day] of [['o1', 2], ['o2', 3], ['o3', 4]] as const) {
+      titled(item, 'Ocelot Secret');
+      rename(item, `Renamed ${item}`, day);
+    }
+    trash('o3');
+    // Only a trashed item held it: still not told.
+    titled('h', 'Heron Secret');
+    rename('h', 'Renamed H', 2);
+    trash('h');
+
+    const read = reader.read(id);
+    const all = seen(read);
+    for (const hidden of ['zebra', 'walrus', 'ocelot', 'heron', 'renamed']) expect(all.toLowerCase()).not.toContain(hidden);
+    expect([...all.matchAll(/targetItemId=\\?"([a-z0-9]+)/g)].map((m) => m[1])).toEqual(['z', 'w2', 'o2', 'h']);
+  });
+
   it('drops the recognition of erased handwriting', () => {
     const { f, titled, reader } = make();
     const id = titled('a', 'Shared');

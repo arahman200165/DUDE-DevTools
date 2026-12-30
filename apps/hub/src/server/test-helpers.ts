@@ -153,6 +153,8 @@ export interface RawResponse {
   status: number;
   headers: Record<string, string | string[] | undefined>;
   body: string;
+  /** The body as sent, for an answer that is not text. */
+  bytes?: Buffer;
 }
 
 /** HTTPS request that sends `requestPath` verbatim (no URL normalization) and trusts only `ca`. */
@@ -174,7 +176,7 @@ export function request(
       (res) => {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString('utf8'), bytes: Buffer.concat(chunks) }));
       },
     );
     req.on('error', reject);

@@ -1,3 +1,6 @@
+import { gunzipSync } from 'node:zlib';
+import { TAR_BLOCK, parseTarHeader, tarPadding } from '@dude-devtools/savesphere';
+
 /**
  * The guest leak sweep (32-SS6, Milestone 1056, PD-270, PD-273): THE ONE PLACE A GUEST ROUTE IS ADDED to the leak suite. `guest-leak.spec.ts` fails when the Hub registers a route under
  * `/api/v1/guest/` that has no entry here. An entry answers every request worth making against the seeded library, the refused ones included: every id in the library (shared or not) goes into every id
@@ -24,6 +27,26 @@ export interface SweepWorld {
   layers: readonly { itemId: string; docId: string }[];
   /** A live, unredeemed invite token. */
   inviteToken: string;
+  /** Words to search for: every marker in the library. */
+  queries: readonly string[];
+  /** Every attachment with its own item, and some asked for through another item. */
+  attachments: readonly { itemId: string; attachmentId: string }[];
+  /** Every saved version with its own item, and some asked for through another item. */
+  versions: readonly { itemId: string; versionId: string }[];
+}
+
+/** The files of a guest export (`.tar.gz`), by path. */
+export function untarred(archive: Buffer): Map<string, Buffer> {
+  const tar = gunzipSync(archive);
+  const files = new Map<string, Buffer>();
+  for (let offset = 0; offset + TAR_BLOCK <= tar.length;) {
+    // A plain copy: `parseTarHeader` blanks the checksum field of what `slice` gives it, and a Buffer's slice is a view.
+    const header = parseTarHeader(new Uint8Array(tar.subarray(offset, offset + TAR_BLOCK)));
+    if (header === null) break;
+    files.set(header.path, tar.subarray(offset + TAR_BLOCK, offset + TAR_BLOCK + header.size));
+    offset += TAR_BLOCK + header.size + tarPadding(header.size);
+  }
+  return files;
 }
 
 export interface SweepEntry {
@@ -62,4 +85,21 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
       ...w.layers.map((layer) => get(`/guest/items/${layer.itemId}/document?docId=${encodeURIComponent(layer.docId)}`)),
     ],
   },
+  'GET /api/v1/guest/search': {
+    requests: (w) => [
+      get('/guest/search?q=marker'),
+      get('/guest/search?q=marker&limit=1'),
+      get('/guest/search?q=marker&cursor=not-a-cursor'),
+      ...w.queries.map((q) => get(`/guest/search?q=${encodeURIComponent(q)}`)),
+      ...[...w.shareIds, 'no-such-share'].map((id) => get(`/guest/search?q=marker&shareId=${id}`)),
+    ],
+  },
+  'GET /api/v1/guest/items/:itemId/attachments': { requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}/attachments`)) },
+  'GET /api/v1/guest/items/:itemId/attachments/:attachmentId': {
+    requests: (w) => w.attachments.flatMap((a) => [get(`/guest/items/${a.itemId}/attachments/${a.attachmentId}`), get(`/guest/items/${a.itemId}/attachments/${a.attachmentId}?disposition=inline`)]),
+  },
+  'GET /api/v1/guest/items/:itemId/export': { requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}/export`)) },
+  'GET /api/v1/guest/shares/:shareId/export': { requests: (w) => [...w.shareIds, 'no-such-share'].map((id) => get(`/guest/shares/${id}/export`)) },
+  'GET /api/v1/guest/items/:itemId/history': { requests: (w) => w.itemIds.flatMap((id) => [get(`/guest/items/${id}/history`), get(`/guest/items/${id}/history?limit=1`)]) },
+  'GET /api/v1/guest/items/:itemId/history/:versionId': { requests: (w) => w.versions.map((v) => get(`/guest/items/${v.itemId}/history/${v.versionId}`)) },
 };

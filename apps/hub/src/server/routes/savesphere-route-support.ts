@@ -1,6 +1,6 @@
 import type { FastifyReply } from 'fastify';
 import { SAVESPHERE_BLOB_MAX_CONCURRENT_STREAMS, parseStandbyRange, saveSphereBlobServing, saveSphereContentDisposition } from '@dude-devtools/contracts/hub';
-import type { HubErrorCode, SaveSphereBlobDisposition, SaveSphereErrorReason } from '@dude-devtools/contracts/hub';
+import type { HubErrorCode, SaveSphereBlobDisposition, SaveSphereBlobServing, SaveSphereErrorReason } from '@dude-devtools/contracts/hub';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { getBlobRow } from '../../blobs/registry.js';
 import { SaveSphereError } from '../../savesphere/context.js';
@@ -130,19 +130,30 @@ async function bookmarkImage(notes: NotesServices, blobs: BlobStore, sha: string
   }
 }
 
-/** One blob server per route family: it owns its principals' open-stream counts. */
-export function createBlobServer(): (input: BlobServeInput) => Promise<FastifyReply> {
+export interface BlobStreamInput extends Pick<BlobServeInput, 'reply' | 'principal' | 'sha' | 'disposition' | 'headers'> {
+  db: NotesServices['ctx']['db'];
+  blobs: BlobStore;
+  /** The display name and declared type of the file the caller was allowed to read. */
+  name: string;
+  mediaType: string;
+  cacheControl: string;
+  /** A caller with its own content-type policy (a guest viewing a file); the shared one applies otherwise. */
+  serving?: SaveSphereBlobServing | undefined;
+}
+
+/**
+ * The bytes of a blob the CALLER has already authorized (never call this with a hash a request named on its own): ETag/304, one `Range`, the per-principal stream limit and the content-type policy.
+ * One streamer per route family: it owns its principals' open-stream counts.
+ */
+export function createBlobStreamer(): (input: BlobStreamInput) => Promise<FastifyReply> {
   const openStreams = new Map<string, number>();
-  return async ({ reply, notes, blobs, principal, sha, disposition, headers }) => {
-    // Only a blob an attachment references (or a live bookmark's own icon or image, Milestone 899) is served, whatever else the store holds (another upload, a backup staging blob, a purged file's leftovers).
-    const found = notes.attachments.findByBlob(sha);
-    const attachment = found === undefined ? await bookmarkImage(notes, blobs, sha) : found;
-    const blob = attachment === undefined ? undefined : getBlobRow(notes.ctx.db, sha);
-    if (attachment === undefined || blob === undefined) return saveSphereFail(reply, 404, 'not-found', 'No attached file has that hash.', 'not-found');
+  return async ({ reply, db, blobs, principal, sha, name, mediaType, disposition, headers, cacheControl, serving: chosen }) => {
+    const blob = getBlobRow(db, sha);
+    if (blob === undefined) return saveSphereFail(reply, 404, 'not-found', 'No attached file has that hash.', 'not-found');
     if (blob.state !== 'ok') return saveSphereFail(reply, 409, 'conflict', 'That file is not available right now.', 'blob-unavailable');
 
     const etag = `"${sha}"`;
-    void reply.header('ETag', etag).header('Cache-Control', 'private, no-cache');
+    void reply.header('ETag', etag).header('Cache-Control', cacheControl);
     const given = headers['if-none-match'];
     const tags = (Array.isArray(given) ? given.join(',') : given ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''));
     // A 304 has no body and no schema; the validators match is exact because the hash IS the content, so a match can never be stale.
@@ -173,15 +184,27 @@ export function createBlobServer(): (input: BlobServeInput) => Promise<FastifyRe
       const left = (openStreams.get(principal) ?? 1) - 1;
       if (left <= 0) openStreams.delete(principal); else openStreams.set(principal, left);
     });
-    const serving = saveSphereBlobServing(attachment.mediaType, disposition);
+    const serving = chosen ?? saveSphereBlobServing(mediaType, disposition);
     void reply
       .code(range === null ? 200 : 206)
       .header('Content-Type', serving.contentType)
-      .header('Content-Disposition', saveSphereContentDisposition(serving.disposition, attachment.name))
+      .header('Content-Disposition', saveSphereContentDisposition(serving.disposition, name))
       .header('Accept-Ranges', 'bytes')
       .header('Content-Length', String(length));
     if (range !== null) void reply.header('Content-Range', `bytes ${start}-${end}/${size}`);
     // A stream bypasses the response serializer; the schema documents the bytes.
     return reply.send(stream ?? Buffer.alloc(0));
+  };
+}
+
+/** The owner's and the replica's blob server: finds what a hash is attached to, then streams it. One per route family. */
+export function createBlobServer(): (input: BlobServeInput) => Promise<FastifyReply> {
+  const stream = createBlobStreamer();
+  return async ({ reply, notes, blobs, principal, sha, disposition, headers }) => {
+    // Only a blob an attachment references (or a live bookmark's own icon or image, Milestone 899) is served, whatever else the store holds (another upload, a backup staging blob, a purged file's leftovers).
+    const found = notes.attachments.findByBlob(sha);
+    const attachment = found === undefined ? await bookmarkImage(notes, blobs, sha) : found;
+    if (attachment === undefined) return saveSphereFail(reply, 404, 'not-found', 'No attached file has that hash.', 'not-found');
+    return stream({ reply, db: notes.ctx.db, blobs, principal, sha, name: attachment.name, mediaType: attachment.mediaType, disposition, headers, cacheControl: 'private, no-cache' });
   };
 }

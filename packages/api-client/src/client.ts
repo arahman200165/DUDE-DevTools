@@ -55,7 +55,7 @@ import {
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
   type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse,
-  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
+  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, HUB_GUEST_CONTENT_PATHS, guestAttachmentsPath, guestAttachmentPath, guestItemExportPath, guestShareExportPath, guestHistoryPath, guestVersionPath, SaveSphereGuestSearchResponse, SaveSphereGuestAttachmentsResponse, SaveSphereGuestHistoryResponse, SaveSphereGuestVersionResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
   BootstrapResponse, TlsCertificatesResponse, AuditListResponse, SecurityAlertsResponse, PresenceResponse, HUB_PRESENCE_PATH, HubJobsResponse, HUB_JOBS_PATH, HubQueueStatusResponse, HUB_QUEUE_PATH, HubProvisioningResponse, HUB_PROVISIONING_PATH, HubTunnelStatusResponse, HUB_TUNNEL_PATH, HubNotificationsResponse, HUB_NOTIFICATIONS_PATH, CollabRoom, CollabRoomsResponse, HUB_COLLAB_ROOMS_PATH, KeepCollabRoomResponse, CollabDocumentsResponse, HUB_COLLAB_DOCUMENTS_PATH, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, HUB_COLLAB_HISTORY_PATH, HubDiagnosticsReport, ReachabilityEchoResponse, BackupStatusResponse,
   EnrollResponse, DeviceChallengeResponse, DeviceRecoveryChallengeResponse, DeviceTokenResponse, DeviceInfo, DeviceListResponse, OwnerBearerResponse, PairingCodeResponse,
   OkResponse, ConfirmPreview, SessionListResponse, RecoveryCodesResponse,
@@ -263,6 +263,17 @@ export interface HubClient {
   guestItem(itemId: string): Promise<SaveSphereGuestItemResponse>;
   /** The state of a shared item's document: its body or canvas, or with `docId` one PDF annotation layer. */
   guestItemDocument(itemId: string, docId?: string): Promise<SaveSphereGuestDocumentResponse>;
+  /**
+   * Guest content (Milestone 1058), same cookie. A missing capability answers like a missing item (404). `guestSearch` matches only what this guest may read; `guestAttachment` views a file with
+   * `disposition: 'inline'` (read is enough for an image, PDF, audio or video) and needs a transport honouring `HubRequest.responseType: 'bytes'`, as do the two exports (a `.tar.gz`); a version's state is read only and is never applied to the live document.
+   */
+  guestSearch(query: { q: string; shareId?: string; cursor?: string; limit?: number }): Promise<SaveSphereGuestSearchResponse>;
+  guestAttachments(itemId: string): Promise<SaveSphereGuestAttachmentsResponse>;
+  guestAttachment(itemId: string, attachmentId: string, options?: { range?: { start: number; end?: number }; disposition?: SaveSphereBlobDisposition }): Promise<SaveSphereBlobPiece>;
+  guestExportItem(itemId: string): Promise<{ bytes: Uint8Array; fileName: string }>;
+  guestExportShare(shareId: string): Promise<{ bytes: Uint8Array; fileName: string }>;
+  guestHistory(itemId: string, query?: { cursor?: string; limit?: number }): Promise<SaveSphereGuestHistoryResponse>;
+  guestHistoryVersion(itemId: string, versionId: string): Promise<SaveSphereGuestVersionResponse>;
 
   /**
    * Ingest tokens (32-SS1, Milestone 843, PD-119, PD-149). The management methods are the OWNER (cookie: omit `auth`; or an owner bearer) and the
@@ -1005,6 +1016,17 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
       return { status: 206, bytes, start, end, size };
     };
 
+  const guestExport = async (path: string): Promise<{ bytes: Uint8Array; fileName: string }> => {
+    const res = await transport.request({ method: 'GET', path, responseType: 'bytes' });
+    if (res.status < 200 || res.status >= 300) {
+      if (Value.Check(ErrorEnvelope, res.body)) throw new HubApiError(res.status, res.body.error.code, res.body.error.message);
+      throw new HubProtocolError(`Hub returned HTTP ${res.status} without a valid error envelope`, res.status);
+    }
+    if (!(res.body instanceof Uint8Array)) throw new HubProtocolError('The transport did not return the export as bytes', res.status);
+    const named = /filename="([^"\\/\r\n]{1,200})"/.exec(headerOf(res.headers, 'content-disposition') ?? '')?.[1];
+    return { bytes: res.body, fileName: named ?? 'shared-export.tar.gz' };
+  };
+
   return {
     hello: () => call(HelloResponse, { method: 'GET', path: `${P}/hello` }),
     compatibility: (hello) => checkProtocolCompatibility(hello, { protocolVersion: opts.clientProtocol, minHubProtocol: opts.minHubProtocol }),
@@ -1095,6 +1117,13 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     },
     guestItem: (itemId) => call(SaveSphereGuestItemResponse, { method: 'GET', path: guestItemPath(itemId) }),
     guestItemDocument: (itemId, docId) => call(SaveSphereGuestDocumentResponse, { method: 'GET', path: `${guestItemDocumentPath(itemId)}${docId === undefined ? '' : `?${new URLSearchParams({ docId }).toString()}`}` }),
+    guestSearch: (query) => call(SaveSphereGuestSearchResponse, { method: 'GET', path: `${HUB_GUEST_CONTENT_PATHS.search}${queryOf({ q: query.q, shareId: query.shareId, cursor: query.cursor, limit: query.limit })}` }),
+    guestAttachments: (itemId) => call(SaveSphereGuestAttachmentsResponse, { method: 'GET', path: guestAttachmentsPath(itemId) }),
+    guestAttachment: (itemId, attachmentId, options) => getBlob((id) => guestAttachmentPath(itemId, id), undefined, attachmentId, options),
+    guestExportItem: (itemId) => guestExport(guestItemExportPath(itemId)),
+    guestExportShare: (shareId) => guestExport(guestShareExportPath(shareId)),
+    guestHistory: (itemId, query) => call(SaveSphereGuestHistoryResponse, { method: 'GET', path: `${guestHistoryPath(itemId)}${queryOf({ cursor: query?.cursor, limit: query?.limit })}` }),
+    guestHistoryVersion: (itemId, versionId) => call(SaveSphereGuestVersionResponse, { method: 'GET', path: guestVersionPath(itemId, versionId) }),
 
     listIngestTokens: (auth) => call(IngestTokenListResponse, { method: 'GET', path: HUB_INGEST_PATHS.tokens }, auth),
     createIngestToken: (auth, body) => call(IngestTokenCreateResponse, { method: 'POST', path: HUB_INGEST_PATHS.tokens, body }, auth),

@@ -28,6 +28,8 @@ export function buildWebCsp(scriptExtras: readonly string[] = []): string {
 export const HUB_WEB_CSP = buildWebCsp();
 
 export const HUB_API_CSP = "default-src 'none'; frame-ancestors 'none'";
+/** For a user's file served for viewing: also sandboxed, so nothing in it runs should a browser open it as a page. The one API policy a route may ask for, and only because it is stricter. */
+export const HUB_API_SANDBOX_CSP = `${HUB_API_CSP}; sandbox`;
 
 export const HUB_BASE_HEADERS: Readonly<Record<string, string>> = {
   'Strict-Transport-Security': 'max-age=31536000',
@@ -101,7 +103,7 @@ export function registerSecurityHeaders(app: FastifyInstance, options: { hsts?: 
       void reply.header('Access-Control-Allow-Origin', '*');
       void reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
     }
-    if (isApiPath(request.url)) void reply.header('Content-Security-Policy', HUB_API_CSP);
+    if (isApiPath(request.url)) void reply.header('Content-Security-Policy', reply.getHeader('content-security-policy') === HUB_API_SANDBOX_CSP ? HUB_API_SANDBOX_CSP : HUB_API_CSP);
     // The static handler may already have set a per-response CSP (inline-script hashes for index.html).
     else if (!reply.hasHeader('content-security-policy')) void reply.header('Content-Security-Policy', HUB_WEB_CSP);
     return payload;

@@ -544,3 +544,17 @@ As built. 1058 is two commits: these prerequisites first, then guest search, att
 - **For 1080 (replica bump).** Desktop and Android offline search no longer match linked titles; the replicas need the linked-title index.
 - **Disclosed.** A vault card on a shared canvas discloses the vault item's ID, within the PD-273 amendment that target IDs are disclosed.
 - **Results.** `test:hub`: 6,996 passed, 15 skipped. `test:packages`: 8,603 passed. `test:mobile`: 1,415 vitest and 57 node passed, 1 skipped. Lint and `check:mobile` passed. Filtered web specs: 3,009 of 3,010; the failure was missing audit event labels from earlier milestones, added, and that file then passed 17 of 17. No browser or device pass.
+
+### Milestone 1058, part 2 — guest search, files, export and history
+
+As built, Hub side only. All `GET`, guest cookie, `no-store`; each asks the one grant resolver, and a missing capability answers like a missing item.
+
+- **Routes.** `/api/v1/guest/search`; `/items/:itemId/attachments` (read); `/items/:itemId/attachments/:attachmentId` (read to view, download to keep); `/items/:itemId/export` and `/shares/:shareId/export` (download); `/items/:itemId/history` and `/history/:versionId` (history).
+- **Search.** The owner indexes only narrow the candidates; every hit is matched again against a prepared copy of the item's documents, plus OCR and transcripts of live files with AI text. Newest change first, no score or count. Snapshots, summaries, property values and linked titles are not searched.
+- **Files.** Served by attachment ID only.
+- **Choice: viewing is not downloading** (PD-277 calls hiding downloads a deterrent only). Read alone serves images, PDF, audio and video inline, with `nosniff` and a `sandbox` CSP, unaudited. Attachment disposition, every other type (SVG, HTML and text files included) and export need download; SVG and HTML are never inline. The list tells the content hash of viewable images only, because notes and canvases name images by nothing else.
+- **Export.** A `.tar.gz` of Markdown, ink and canvas SVG and the attached files; no Yjs state. A share over 5,000 items is refused.
+- **History.** Note-body versions only, without labels or metadata revisions; each is prepared on a copy and re-encoded. Canvases and PDF layers have none.
+- **Audit.** `guest.downloaded` and `guest.exported`, at most one an hour per guest and thing.
+- **Renamed targets.** Savesphere migration 0041 records former titles (by trigger, and recovered from metadata revisions; removed with the item). A typed link no current title matches, but a former one does, is pinned to the item that last gave it up, outside the trash first, so an unshared target reads "Private item" in live, history, search and export. A live read rewrites the OWNER's document this way, as it does for a current title, so an old name typed on purpose for a not-yet-created item is retargeted too. History, search and export change only copies.
+- **Disclosed.** A view or download gives the original bytes, EXIF and location included (PD-277 strips only on public links). A typed link to an item now in the trash, purged or moved to the vault resolves to nothing and stays as typed, unless a former title matches.

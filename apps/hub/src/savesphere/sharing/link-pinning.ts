@@ -7,12 +7,22 @@ import { ownerTitleOf, resolveTitleRow } from '../links-service.js';
  * Link pinning (32-SS6, Milestone 1058, PD-273 as amended by spike 1049): a wikilink typed as `[[Title]]` keeps that title in the document, so before the document is served to a guest every one that resolves is
  * rewritten to the by-ID form, which stores no title. It runs inside a Hub edit of the OWNER's own content; no guest writes a document yet, and the milestone that lets one must keep its links out of here
  * (a guest's typed title must never resolve: it would tell them whether a title exists).
+ *
+ * A typed title no item holds now may be the OLD title of a renamed one, which a guest must not be handed either: it is pinned to that item (`item_former_titles`, migration 0041). A current title always
+ * wins; among former holders an item outside the trash comes first, then the latest rename.
  */
 export interface PinnedLinks {
   /** Links rewritten to the by-ID form, or cleared of a stored title. */
   changed: number;
   /** The titles that name no item. They stay as typed, and the guest sees them (the owner's own words; the share dialog lists them). */
   unresolved: string[];
+}
+
+/** The item that last gave up this title, or null. */
+function formerHolderOf(db: Db, title: string): string | null {
+  const row = db.prepare('SELECT f.item_id AS id FROM item_former_titles f JOIN items i ON i.id = f.item_id WHERE f.title = ? ORDER BY (i.trashed_at IS NOT NULL), f.renamed_at DESC, f.item_id DESC LIMIT 1')
+    .get(title) as { id: string } | undefined;
+  return row?.id ?? null;
 }
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
@@ -32,7 +42,7 @@ export function pinTitleLinks(doc: Y.Doc, db: Db): PinnedLinks {
       }
       const typed = str(child.getAttribute('targetText'));
       const current = str(child.getAttribute('targetItemId'));
-      const target = current ?? (typed === undefined ? undefined : resolveTitleRow({ db }, typed) ?? undefined);
+      const target = current ?? (typed === undefined ? undefined : resolveTitleRow({ db }, typed) ?? formerHolderOf(db, typed) ?? undefined);
       if (target === undefined) {
         if (typed !== undefined) unresolved.add(typed);
         continue;
