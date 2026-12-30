@@ -827,3 +827,8 @@ Security review of the guest write surface: findings fixed, each with a spec tha
 - **Replica spec.** The intermittent extra `doc:upsert` was an earlier test's debounced materialization; the test now flushes first.
 - **What remains.** Time is checked before an operation, so one may overshoot. Relays to other peers and the materializer are not metered. A guest invited again has a new quota. Deleting content returns none, and compaction is 1089.
 - **Results.** Targeted runs only: Hub docs, sharing, store, backup classification and size, guest, gating, replica, vault leak and as-built audit specs, contracts and api-client specs, the Hub type check, `check:boundaries`, `check:inventory`, `check:names`, `check:generated`, lint on changed files. No web specs, browser or full suite.
+
+Gate results for Track C (1068 to 1077), after the fixes:
+
+- `test:packages`: 8,614 passed. Web: 11,634 passed. `test:hub`, run in three shards: 7,234 passed, 15 skipped, and one failure in `queue-run.spec`, which runs the compiled Hub and had a stale build in the sharded run; rebuilt, it passed. `test:electron`: 3,246 passed, 5 skipped, 1 failed, the elevated-terminal test recorded at 1060. Lint, `check:generated`, `check:dockerfiles`, `check:inventory`, `test:mobile`, `check:mobile`, `test:high-consequence`, `hub:compile` and the production build passed.
+- No browser pass against a real Hub.
