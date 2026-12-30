@@ -37,6 +37,7 @@ import { saveSphereMigration0035 } from './0035-organize.js';
 import { saveSphereMigration0036 } from './0036-copilot-threads.js';
 import { saveSphereMigration0037 } from './0037-summaries.js';
 import { saveSphereMigration0038 } from './0038-resurface.js';
+import { saveSphereMigration0039 } from './0039-sharing.js';
 
 /** The `savesphere.db` sequence. Append only; never edit a shipped migration. Independent of `HUB_MIGRATIONS`. */
 export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
@@ -78,4 +79,5 @@ export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
   saveSphereMigration0036,
   saveSphereMigration0037,
   saveSphereMigration0038,
+  saveSphereMigration0039,
 ];

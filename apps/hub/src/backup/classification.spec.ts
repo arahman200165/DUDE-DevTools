@@ -70,6 +70,21 @@ describe('backup scrub classification covers every table of both databases', () 
     expect(HUB_KEPT_TABLES).not.toContain('vault_tokens');
   });
 
+  it('keeps guests and shares and scrubs guest sessions and invite tokens (32-SS6, Milestone 1054, PD-282)', () => {
+    for (const table of ['guest_invites', 'guest_sessions']) {
+      expect(hubTables).toContain(table);
+      expect(SCRUBBED_TABLES).toContain(table);
+      expect(HUB_KEPT_TABLES).not.toContain(table);
+    }
+    expect(HUB_KEPT_TABLES).toContain('guests');
+    expect(SCRUBBED_TABLES).not.toContain('guests');
+    for (const table of ['shares', 'share_included_items', 'share_members', 'share_presets']) {
+      expect(saveSphereTables).toContain(table);
+      expect(SAVESPHERE_KEPT_TABLES).toContain(table);
+      expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain(table);
+    }
+  });
+
   it('treats the job queue as transient (scrubbed)', () => {
     expect(SAVESPHERE_SCRUBBED_TABLES).toContain('jobs');
   });

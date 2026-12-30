@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SHARING_SETTINGS, GUEST_AI_POLICIES, SHARE_CAPABILITIES, SHARE_TARGET_KINDS, SHARING_LIMITS, TASK_LIST_SOURCES } from '@dude-devtools/savesphere';
+import {
+  SAVESPHERE_GUEST_AI_POLICIES, SAVESPHERE_SHARE_CAPABILITIES, SAVESPHERE_SHARE_TARGET_KINDS, SAVESPHERE_SHARING_LIMITS, SAVESPHERE_TASK_LIST_SOURCES,
+} from '@dude-devtools/contracts/hub';
+import { SETTING_DEFINITIONS } from '@dude-devtools/persistence';
+
+/** The contracts and the setting definitions copy the portable sharing rules (neither may import them); a drift fails here. */
+describe('sharing contract parity', () => {
+  it('has the same closed sets and limits', () => {
+    expect([...SAVESPHERE_SHARE_CAPABILITIES]).toEqual([...SHARE_CAPABILITIES]);
+    expect([...SAVESPHERE_SHARE_TARGET_KINDS]).toEqual([...SHARE_TARGET_KINDS]);
+    expect([...SAVESPHERE_TASK_LIST_SOURCES]).toEqual([...TASK_LIST_SOURCES]);
+    expect([...SAVESPHERE_GUEST_AI_POLICIES]).toEqual([...GUEST_AI_POLICIES]);
+    for (const [name, value] of Object.entries(SAVESPHERE_SHARING_LIMITS)) expect(SHARING_LIMITS[name as keyof typeof SHARING_LIMITS], name).toBe(value);
+  });
+
+  it('declares the sharing settings with the portable defaults: sharing is off', () => {
+    const defined = Object.fromEntries(SETTING_DEFINITIONS.filter((d) => d.namespace === 'savesphere.sharing').map((d) => [d.name, d.defaultValue]));
+    expect(defined).toEqual(DEFAULT_SHARING_SETTINGS);
+    expect(defined['enabled']).toBe(false);
+  });
+});

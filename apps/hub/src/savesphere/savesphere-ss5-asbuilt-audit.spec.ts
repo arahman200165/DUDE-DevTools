@@ -10,6 +10,9 @@ import { SETTING_DEFINITIONS } from '@dude-devtools/persistence';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { hubPaths } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
+import { SAVESPHERE_MIGRATIONS } from '../savesphere-db/migrations/index.js';
+import { openHubDb } from '../db/open-hub-db.js';
+import { HUB_MIGRATIONS } from '../db/migrations/index.js';
 import { JOB_KINDS } from '../queue/job-kinds.js';
 import { AI_KIND_TASK } from './ai/pipeline/job-kinds.js';
 import { VECTORS_DB_FILE } from './ai/vectors/vector-constants.js';
@@ -64,10 +67,26 @@ const PD267_OPEN = PD267.slice(PD267.indexOf('These stay open')).split('\n').fil
 const OPEN_ITEMS_AT = PLAN.indexOf('**Open items after Track D**');
 const OPEN_ITEMS = OPEN_ITEMS_AT < 0 ? '' : PLAN.slice(OPEN_ITEMS_AT);
 
-function openHubDb(): { db: Db; close: () => void } {
+function openContentDb(): { db: Db; close: () => void } {
   const opened = openSaveSphereDb(hubPaths(mkdtempSync(path.join(os.tmpdir(), 'ss-audit-5-'))));
   if (opened.status !== 'ready') throw new Error('expected ready');
   return { db: opened.store.db, close: () => opened.store.close() };
+}
+/** Every table of both databases at the schema 32-SS5 shipped: the migration prefixes it ended with. */
+const SS5_SAVESPHERE_VERSION = 38;
+const SS5_HUB_VERSION = 14;
+function ss5Tables(): string[] {
+  const root = hubPaths(mkdtempSync(path.join(os.tmpdir(), 'ss-audit-5-schema-')));
+  const content = openSaveSphereDb(root, { migrations: SAVESPHERE_MIGRATIONS.slice(0, SS5_SAVESPHERE_VERSION) });
+  const hub = openHubDb({ dbFile: root.dbFile, preMigrationDir: root.preMigrationDir, migrations: HUB_MIGRATIONS.slice(0, SS5_HUB_VERSION) });
+  if (content.status !== 'ready' || hub.status !== 'ready') throw new Error('expected ready');
+  const names = (db: Db): string[] => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as unknown as Array<{ name: string }>).map((r) => r.name);
+  try {
+    return [...names(content.store.db), ...names(hub.hub.db)];
+  } finally {
+    content.store.close();
+    hub.hub.close();
+  }
 }
 const walkSources = (dir: string, out: string[] = []): string[] => {
   for (const entry of readdirSync(file(dir), { withFileTypes: true })) {
@@ -84,7 +103,7 @@ const walkSources = (dir: string, out: string[] = []): string[] => {
 function auditItemTypes(): void {
   expect([...ITEM_TYPES]).toEqual(['note', 'file', 'bookmark', 'canvas', 'task', 'journal', 'flashcard', 'person', 'event', 'secure-note', 'credential', 'id-record']);
   expect([...VAULT_ITEM_TYPES]).toEqual(['secure-note', 'credential', 'id-record']);
-  const hub = openHubDb();
+  const hub = openContentDb();
   try {
     const columns = (hub.db.prepare('PRAGMA table_info(item_types)').all() as unknown as Array<{ name: string }>).map((c) => c.name);
     expect(columns).toEqual(expect.arrayContaining(['id', 'name', 'base_kind', 'builtin']));
@@ -307,12 +326,9 @@ const STAYS_OPEN: ReadonlyArray<{ id: string; bullet: string; recorded: RegExp; 
       for (const kind of JOB_KINDS) expect(kind, 'no push job kind').not.toMatch(/push|fcm|apns/i);
       // No global graph on Android: the graph screens are Hub web only.
       expect(readdirSync(file('apps/mobile/src/savesphere')).filter((n) => /graph/i.test(n))).toEqual([]);
-      // No guest principal or public link in 32-SS5 (32-SS6): the Hub has no such route or table.
-      const hub = openHubDb();
-      try {
-        const tables = (hub.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as unknown as Array<{ name: string }>).map((r) => r.name);
-        expect(tables.filter((t) => /guest|public_link|share_link/i.test(t))).toEqual([]);
-      } finally { hub.close(); }
+      // No guest principal, share or public link in 32-SS5 (32-SS6 adds them from Milestone 1054). This reads the schema AS SS5 SHIPPED IT: both databases migrated only as far as SS5's last migration
+      // (savesphere.db 38, dude-devtools.db 14). A later phase cannot change what those prefixes create, because a shipped migration is never edited.
+      for (const table of ss5Tables()) expect(table).not.toMatch(/guest|share|public_link/i);
     },
   },
 ];

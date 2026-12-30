@@ -486,3 +486,15 @@ A read-only spike: results are in [`docs/delivery/spikes/ss6/desktop-parity/`](s
 - **Order.** 1089 precedes attachment work (1100). Items wanted after the 1080 version bump may take a second bump.
 - **Not verified:** offline annotation pushes before layer registration, IPC limits for long calls and downloads, and the duplicate-toast defect, which was not located.
 - **Go or no-go (PD-268):** **go** for all tracks. 1049 (guest-visible data), 1050 (attribution per block), 1051 (guest app build) and 1052 (Google guests and phone keys) each passed with plan changes and no fallback. Their owed live proofs are listed in their entries.
+
+### Milestone 1054 — storage, permission rules and contracts
+
+As built.
+
+- **Portable rules** in `packages/savesphere/src/sharing/`: the closed capability set, the four built-in presets, share targets, AI policy, limits, expiry, settings and one deny-by-default `can()` decision.
+- **Storage.** `dude-devtools.db` migration 0015 (guests, invites, sessions) and `savesphere.db` migration 0039 (shares, included items, members, owner presets). Invites and sessions are scrubbed from backups.
+- **Contracts and audit.** Owner and guest-view schemas, the audit actor kind `guest` and the closed `guest.*`, `share.*` and `sharing.*` events. Settings `savesphere.sharing:*` with sharing off by default.
+- **Choices made.** A share has four typed target keys so a purge cascades; ending a share sets `revoked_at`; each share keeps its own AI policy and does not follow later changes of the global default; bounds of 1,000 included items, 50 owner presets and 80-character names.
+- **Audit spec.** The SS5 "no guest or link table" assertion now checks both databases at SS5's own schema versions.
+- **Results.** Lint, `check:inventory`, `check:generated`, `test:packages` and `test:mobile` passed. The full `test:hub` run had 6,901 passes and 2 failures; both were fixed and passed on their own, and the full suite was not rerun. The next gate is Milestone 1060.
+- **Not done here.** The `oidc_flows` rebuild (1055), public link tables (1061), phone credentials (1082), and pausing sharing on restore (1059).

@@ -73,10 +73,14 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.resurface-updated',
   'savesphere.notification-sent', 'savesphere.notification-permission-denied',
   'savesphere.email-digest-sent', 'savesphere.mail-send-scope-granted', 'savesphere.mail-send-scope-revoked',
+  'guest.invited', 'guest.invite-revoked', 'guest.redeemed', 'guest.signed-in', 'guest.refused', 'guest.session-revoked', 'guest.revoked',
+  'guest.item-created', 'guest.item-trashed', 'guest.item-moved', 'guest.item-restored',
+  'share.created', 'share.updated', 'share.revoked', 'share.preset-created', 'share.preset-updated', 'share.preset-deleted',
+  'sharing.enabled', 'sharing.disabled', 'sharing.paused', 'sharing.resumed',
 ] as const;
 export type HubAuditEvent = (typeof HUB_AUDIT_EVENTS)[number];
 
-export const HUB_AUDIT_ACTOR_KINDS = ['owner', 'device', 'system', 'cli', 'anonymous'] as const;
+export const HUB_AUDIT_ACTOR_KINDS = ['owner', 'device', 'system', 'cli', 'anonymous', 'guest'] as const;
 export type HubAuditActorKind = (typeof HUB_AUDIT_ACTOR_KINDS)[number];
 
 export const HUB_AUDIT_OUTCOMES = ['success', 'failure', 'denied'] as const;
