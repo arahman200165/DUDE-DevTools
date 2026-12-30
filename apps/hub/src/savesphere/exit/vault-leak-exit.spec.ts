@@ -31,6 +31,20 @@ const lines = (text: string): string[] => text.split('\n').map((line) => line.tr
 const TABLE: Record<Posture, string[]> = {
   // Routes that take no item id and return no item data (settings, connections, definitions, provider and model management, device enrolment).
   'not-item-scoped': lines(`
+    GET /sharing
+    PATCH /sharing
+    POST /sharing/pause
+    GET /presets
+    POST /presets
+    PATCH /presets/:presetId
+    DELETE /presets/:presetId
+    GET /guests
+    POST /guests/invites
+    POST /guests/invites/:inviteId/revoke
+    POST /guests/:guestId/revoke
+    GET /guests/:guestId/sessions
+    POST /guests/:guestId/sessions/revoke
+    DELETE /guests/:guestId/sessions/:sessionId
     GET /settings/mail-allowlist
     PUT /settings/mail-allowlist
     GET /settings/mail
@@ -162,6 +176,16 @@ const TABLE: Record<Posture, string[]> = {
   `),
   // Everything else takes an item id or returns item data: probed with vault ids (or swept) below.
   'vault-excluded-tested': lines(`
+    GET /shares
+    POST /shares
+    POST /shares/candidates
+    GET /shares/:shareId
+    PATCH /shares/:shareId
+    POST /shares/:shareId/revoke
+    POST /shares/:shareId/members
+    DELETE /shares/:shareId/members/:guestId
+    POST /shares/:shareId/items
+    DELETE /shares/:shareId/items/:itemId
     POST /captures
     POST /items/:id/attachments/:attachmentId/export-annotated
     GET /items/:id/attachments/:attachmentId/export-annotated/:jobId

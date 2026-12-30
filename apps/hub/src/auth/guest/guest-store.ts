@@ -235,6 +235,41 @@ export function createGuestStore(options: { db: Db; now?: () => number }) {
       return result;
     },
 
+    getGuest(guestId: string): (GuestRecord & { liveSessions: number }) | null {
+      const row = guestById(guestId);
+      if (row === undefined) return null;
+      const count = db.prepare('SELECT COUNT(*) AS n FROM guest_sessions WHERE guest_id = ? AND revoked_at IS NULL AND expires_at > ?').get(guestId, iso(now())) as { n: number | bigint };
+      return { ...toGuest(row), liveSessions: row.revoked_at !== null ? 0 : Number(count.n) };
+    },
+
+    /**
+     * Stops one unused invite. `changed` is false when it was already stopped; a redeemed invite is `consumed` and left alone. `bound` says whether the guest has ever signed in: an unbound one gets nothing
+     * from the share this invite was for, so the caller removes that membership.
+     */
+    revokeInvite(inviteId: string, actor: { ownerId: string; ip?: string | undefined }): { status: 'not-found' | 'consumed' } | { status: 'ok'; invite: GuestInviteRecord; changed: boolean; bound: boolean } {
+      const at = now();
+      const row = (): InviteRow | undefined => db.prepare(`SELECT ${INVITE_COLUMNS} FROM guest_invites WHERE invite_id = ?`).get(inviteId) as InviteRow | undefined;
+      const found = row();
+      if (found === undefined) return { status: 'not-found' };
+      if (found.consumed_at !== null) return { status: 'consumed' };
+      const changed = Number(db.prepare('UPDATE guest_invites SET revoked_at = ? WHERE invite_id = ? AND consumed_at IS NULL AND revoked_at IS NULL').run(iso(at), inviteId).changes) === 1;
+      if (changed) audit(db, { event: 'guest.invite-revoked', outcome: 'success', actorKind: 'owner', actorId: actor.ownerId, ...(actor.ip === undefined ? {} : { ip: actor.ip }), detail: { guestId: found.guest_id, shareId: found.share_id, invites: 1 }, now: at });
+      return { status: 'ok', invite: inviteView(row()!), changed, bound: guestById(found.guest_id)?.sub != null };
+    },
+
+    /** Signs a guest out everywhere (the guest stays and can sign in again). */
+    revokeAllSessions(guestId: string, actor: { ownerId: string; ip?: string | undefined }): number {
+      const at = now();
+      const sessions = Number(db.prepare('UPDATE guest_sessions SET revoked_at = ? WHERE guest_id = ? AND revoked_at IS NULL').run(iso(at), guestId).changes);
+      if (sessions > 0) audit(db, { event: 'guest.session-revoked', outcome: 'success', actorKind: 'owner', actorId: actor.ownerId, ...(actor.ip === undefined ? {} : { ip: actor.ip }), detail: { guestId, sessions }, now: at });
+      return sessions;
+    },
+
+    /** Every guest session, for "Pause all sharing" and a reactivated Hub; the caller audits. */
+    closeAllSessions(): number {
+      return Number(db.prepare('UPDATE guest_sessions SET revoked_at = ? WHERE revoked_at IS NULL').run(iso(now())).changes);
+    },
+
     /** A new rolling session; the raw token and CSRF value are returned here only. Dead sessions of the same guest are dropped. */
     createSession(guestId: string, request: { userAgent?: string | undefined; ip?: string | undefined } = {}): { token: string; csrfToken: string; sessionId: string; expiresAt: string } {
       const at = now();

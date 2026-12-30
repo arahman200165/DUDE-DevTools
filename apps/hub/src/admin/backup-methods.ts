@@ -29,6 +29,7 @@ import { getAuthorityEpoch, getAuthorityState, setAuthority } from '../hub/autho
 import { clearDestinationState, readDestinationState, updateDestinationState } from '../hub/backup-destination-state.js';
 import { evaluateBackupHealth } from '../hub/backup-health.js';
 import { setSecretExpected } from '../provisioning/index.js';
+import { pauseSharing } from '../savesphere/sharing/sharing-settings.js';
 
 /** The secret-store purposes a destination kind can store credentials under (the closed list lives with the store; request handlers never import it). */
 type SecretPurpose = Parameters<typeof setSecretExpected>[1];
@@ -558,7 +559,14 @@ export function buildBackupMethods(context: AdminMethodContext, shared: { now: (
       if (getAuthorityState(context.db) !== 'transferred') throw new AdminError('conflict', 'This Hub is not transferred.');
       const previousEpoch = getAuthorityEpoch(context.db);
       const epoch = previousEpoch + 1;
+      // Back in service with sharing paused (32-SS6, PD-282), before anything answers a guest again.
+      const sharing = saveSphere();
+      const sharingPaused = sharing !== undefined && pauseSharing(sharing, now());
       transaction(context.db, () => {
+        const at = new Date(now()).toISOString();
+        context.db.prepare('UPDATE guest_sessions SET revoked_at = ? WHERE revoked_at IS NULL').run(at);
+        context.db.prepare('UPDATE guest_invites SET revoked_at = ? WHERE consumed_at IS NULL AND revoked_at IS NULL').run(at);
+        if (sharingPaused) auditCli('sharing.paused', 'success', { reason: 'reactivate' });
         setAuthority(context.db, { epoch, state: 'active' });
         auditCli('backup.reactivated', 'success', { previousEpoch, epoch });
       });

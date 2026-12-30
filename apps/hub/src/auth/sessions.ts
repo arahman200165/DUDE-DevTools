@@ -76,6 +76,20 @@ export function isSteppedUp(record: SessionRecord, now: number): boolean {
   return Number.isFinite(at) && now - at < STEP_UP_WINDOW_MS;
 }
 
+/**
+ * The stricter rule for inviting a guest or creating a public link (32-SS6, PD-279 as amended): the owner password was ENTERED within STEP_UP_WINDOW_MS, on every session kind. A bearer session is otherwise
+ * always stepped up, so here it counts from its minting (a password check) or from its latest `POST /auth/step-up`.
+ */
+export function enteredPasswordRecently(record: SessionRecord, now: number): boolean {
+  const at = Date.parse(record.steppedUpAt ?? (record.kind === 'bearer' ? record.createdAt : ''));
+  return Number.isFinite(at) && now - at < STEP_UP_WINDOW_MS;
+}
+
+/** Records a password entry on a bearer session, which is never rotated (a cookie session is, and `rotateSession` stamps the new row). */
+export function markBearerPasswordEntry(db: Db, sessionHash: string, now: number): void {
+  db.prepare("UPDATE sessions SET stepped_up_at = ? WHERE session_hash = ? AND kind = 'bearer' AND revoked_at IS NULL").run(iso(now), sessionHash);
+}
+
 export function toSessionInfo(record: SessionRecord, currentHash: string | undefined): SessionInfo {
   return {
     sessionId: publicSessionId(record.sessionHash), kind: record.kind, createdAt: record.createdAt, lastActiveAt: record.lastActiveAt,

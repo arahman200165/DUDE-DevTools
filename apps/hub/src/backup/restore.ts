@@ -16,6 +16,8 @@ import { HUB_MIGRATIONS } from '../db/migrations/index.js';
 import { setAuthority } from '../hub/authority.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import { rebuildSearchIndex } from '../savesphere-db/search-index.js';
+import { appendAuditOutbox } from '../savesphere-db/audit-outbox.js';
+import { pauseSharing } from '../savesphere/sharing/sharing-settings.js';
 import { dropAiDerivedData, removeVectorsFiles } from '../savesphere/ai/vectors/restore-support.js';
 import { audit } from '../security/audit.js';
 import { newId as defaultNewId } from '../util/ids.js';
@@ -477,6 +479,10 @@ async function stageSaveSphere(reader: BackupV2Reader, entry: BackupV2FileEntry 
       // The AI's derived content (summaries, proposals, threads and the embedding pointers, with the summary passages) is never in a backup (PD-255, PD-264); an older backup might carry it: drop it BEFORE the index is rebuilt, so the backfill
       // re-embeds everything and a proposal or summary is made again on request (the old `vectors.db` is deleted after the swap).
       if (tableExists('derived_artifacts') && tableExists('doc_blocks')) dropAiDerivedData(db, now());
+      // A restored, transferred or promoted Hub starts with sharing paused (32-SS6, PD-282); guest sessions and invites are cleared with the Hub database's transient tables. Appended after the outbox was emptied.
+      if (tableExists('settings') && pauseSharing(db, now())) {
+        appendAuditOutbox(db, { event: 'sharing.paused', actorKind: 'cli', dedupeKey: `sharing.paused:restore:${now()}`, now: now(), detail: { reason: 'restore' } });
+      }
       // The backup carries no search index (it is derived state): rebuild both FTS5 indexes from the restored passages and titles (Milestone 869).
       rebuildSearchIndex(db);
     });

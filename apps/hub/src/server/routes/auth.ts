@@ -15,7 +15,7 @@ import type { PasswordParams } from '../../auth/password.js';
 import { checkOwnerPassword } from '../../auth/owner-password-check.js';
 import { createRequireStepUp } from '../../auth/step-up.js';
 import { consumeRecoveryCode, replaceRecoveryCodes } from '../../auth/recovery-codes.js';
-import { STEP_UP_WINDOW_MS, SESSION_POLICY, createSession, deriveCsrfToken, revokeAllSessions, revokeSession, rotateSession, toSessionInfo } from '../../auth/sessions.js';
+import { STEP_UP_WINDOW_MS, SESSION_POLICY, createSession, deriveCsrfToken, markBearerPasswordEntry, revokeAllSessions, revokeSession, rotateSession, toSessionInfo } from '../../auth/sessions.js';
 import type { CreatedSession } from '../../auth/sessions.js';
 import { consumeSetupToken, deleteSetupTokenFile, resetPending, verifySetupToken } from '../../auth/setup-token.js';
 import { audit } from '../../security/audit.js';
@@ -182,7 +182,8 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthRouteOptio
       const ip = ipOf(request);
       const at = now();
       const until = new Date(at + STEP_UP_WINDOW_MS).toISOString();
-      // Bearer sessions are always stepped up (minted from a password check) and are never rotated.
+      // Bearer sessions are always stepped up (minted from a password check) and are never rotated; the entry is still recorded for the actions that need a recent one (PD-279).
+      if (ctx.kind === 'bearer') markBearerPasswordEntry(db, ctx.sessionHash, at);
       const rotated = ctx.kind === 'cookie' ? rotateSession(db, ctx.sessionHash, at, { steppedUp: true }) : null;
       if (ctx.kind === 'cookie' && rotated === null) return reply.code(401).send(envelope('unauthorized', 'Authentication is required.'));
       audit(db, { event: 'owner.step-up', outcome: 'success', actorKind: 'owner', actorId: ctx.ownerId, ip, detail: { kind: ctx.kind }, now: at });

@@ -14,6 +14,9 @@ describe('isSyncableSettingKey', () => {
     expect(isSyncableSettingKey('settings', 'appearance', [])).toBe(true);
     expect(isSyncableSettingKey('__workspace__', 'reopenOnRestart', [])).toBe(true);
   });
+  it('rejects an unjournaled environment setting, which has its single store elsewhere', () => {
+    expect(isSyncableSettingKey('savesphere.sharing', 'enabled', [])).toBe(false);
+  });
   it('rejects core device settings', () => {
     expect(isSyncableSettingKey('settings.ai', 'baseUrl', [])).toBe(false);
     expect(isSyncableSettingKey('settings.ai', 'apiKey', [])).toBe(false);

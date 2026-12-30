@@ -5,8 +5,8 @@ import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { readSharingSettings } from './sharing-settings.js';
 
 /**
- * Shares, their explicit members (included items) and their guests (32-SS6, Milestone 1056, PD-271 to PD-273): the writes over `savesphere.db`. Owner only; the routes arrive with Milestone 1059, so nothing
- * here checks a credential. Each write is one transaction with its `audit_outbox` row (PD-281: share create, change and revoke are lifecycle events). A share is ended by `revoked_at`, never deleted. What a
+ * Shares, their explicit members (included items) and their guests (32-SS6, Milestone 1056, PD-271 to PD-273): the writes over `savesphere.db`. Owner only; the routes (`server/routes/savesphere-sharing.ts`) check the
+ * credential, so nothing here does. Each write is one transaction with its `audit_outbox` row (PD-281: share create, change and revoke are lifecycle events). A share is ended by `revoked_at`, never deleted. What a
  * share REACHES is not decided here: `grant-resolver.ts` is the only reader for guests.
  */
 export interface ShareRecord {
@@ -76,6 +76,10 @@ export interface ShareService {
   removeMembers(id: string, guestIds: readonly string[], actor: SaveSphereActor): ShareRecord;
   addIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor): ShareRecord;
   removeIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor): ShareRecord;
+  /** The live shares a guest is a member of. */
+  shareIdsOf(guestId: string): string[];
+  /** Takes a removed guest out of every share that is not revoked. */
+  removeGuest(guestId: string, actor: SaveSphereActor): void;
 }
 
 export function targetOf(row: ShareRow): ShareTarget {
@@ -204,6 +208,14 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     });
   }
 
+  const sharesOfGuest = (guestId: string): Array<{ id: string; expires_at: string | null }> =>
+    db.prepare('SELECT s.id, s.expires_at FROM share_members m JOIN shares s ON s.id = m.share_id WHERE m.guest_id = ? AND s.revoked_at IS NULL ORDER BY s.created_at, s.id').all(guestId) as unknown as Array<{ id: string; expires_at: string | null }>;
+
+  const removeMembers: ShareService['removeMembers'] = (id, guestIds, actor) => change(id, actor, () => {
+    const remove = db.prepare('DELETE FROM share_members WHERE share_id = ? AND guest_id = ?');
+    return distinct(guestIds).reduce((n, guestId) => n + Number(remove.run(id, guestId).changes), 0) > 0;
+  });
+
   return {
     get(id) {
       const row = rowOf(id);
@@ -277,10 +289,11 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     },
 
     addMembers: (id, guestIds, actor) => change(id, actor, (_row, at) => insertMembers(id, guestIds, at) > 0),
-    removeMembers: (id, guestIds, actor) => change(id, actor, () => {
-      const remove = db.prepare('DELETE FROM share_members WHERE share_id = ? AND guest_id = ?');
-      return distinct(guestIds).reduce((n, guestId) => n + Number(remove.run(id, guestId).changes), 0) > 0;
-    }),
+    removeMembers,
+    shareIdsOf: (guestId) => sharesOfGuest(guestId).filter((s) => shareState({ expiresAt: s.expires_at, revokedAt: null }, ctx.now()) === 'live').map((s) => s.id),
+    removeGuest(guestId, actor) {
+      for (const share of sharesOfGuest(guestId)) removeMembers(share.id, [guestId], actor);
+    },
     addIncludedItems: (id, itemIds, actor) => change(id, actor, (_row, at) => insertIncluded(id, itemIds, at) > 0),
     removeIncludedItems: (id, itemIds, actor) => change(id, actor, () => {
       const remove = db.prepare('DELETE FROM share_included_items WHERE share_id = ? AND item_id = ?');

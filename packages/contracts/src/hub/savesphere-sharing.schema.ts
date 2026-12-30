@@ -1,9 +1,19 @@
 import Type, { type Static } from 'typebox';
-import { SAVESPHERE_ID_PATTERN } from './savesphere-notes.schema.js';
+import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.schema.js';
 
 /**
- * Sharing, the OWNER side (32-SS6, Milestone 1054; PD-269, PD-271, PD-272, PD-279, PD-280): guests, invites, shares, presets and the sharing switch. These are the wire shapes only; the routes and their client
- * methods arrive with Milestone 1059. Nothing here is ever answered to a guest or a public visitor: they get the separate shapes of `savesphere-guest-view.schema.ts`.
+ * Sharing, the OWNER side (32-SS6, Milestones 1054 and 1059; PD-269, PD-271 to PD-273, PD-279, PD-280): guests, invites, shares, presets and the sharing switch. Nothing here is ever answered to a guest or a
+ * public visitor: they get the separate shapes of `savesphere-guest-view.schema.ts`.
+ *
+ * Credential type, every route: OWNER (owner cookie plus CSRF in the browser, owner bearer on the desktop); a device or vault token is 403, a guest cookie, an ingest token or nothing is 401.
+ * `POST /savesphere/guests/invites` also needs the password ENTERED within the last 5 minutes on every session kind (`POST /auth/step-up`, 403 `step-up-required`).
+ *
+ * - `GET|PATCH /savesphere/sharing`, `POST /savesphere/sharing/pause`
+ * - `GET|POST /savesphere/shares`, `POST /savesphere/shares/candidates`, `GET|PATCH /savesphere/shares/:shareId`, `POST /savesphere/shares/:shareId/revoke`,
+ *   `POST /savesphere/shares/:shareId/members`, `DELETE .../members/:guestId`, `POST /savesphere/shares/:shareId/items`, `DELETE .../items/:itemId`
+ * - `GET|POST /savesphere/presets`, `PATCH|DELETE /savesphere/presets/:presetId`
+ * - `GET /savesphere/guests`, `POST /savesphere/guests/invites`, `POST /savesphere/guests/invites/:inviteId/revoke`, `POST /savesphere/guests/:guestId/revoke`,
+ *   `GET /savesphere/guests/:guestId/sessions`, `POST .../sessions/revoke`, `DELETE .../sessions/:sessionId`
  *
  * The closed sets and bounds are a structural copy of `packages/savesphere/src/sharing/` (the contracts depend on no SaveSphere package); `apps/hub/src/savesphere/sharing/sharing-contract-parity.spec.ts` pins them.
  * No shape carries a token hash or the Google subject; the one-time invite link appears only in the answer to creating the invite.
@@ -193,3 +203,78 @@ export const SaveSphereSharingPauseResponse = Type.Object({
   closedSessions: Type.Integer({ minimum: 0 }),
 }, closed);
 export type SaveSphereSharingPauseResponse = Static<typeof SaveSphereSharingPauseResponse>;
+
+// ---- Paths, parameters and the remaining request shapes (Milestone 1059) ------------------------------------------------------------------------------
+
+export const HUB_SAVESPHERE_SHARING_PATH = `${HUB_SAVESPHERE_PATH}/sharing`;
+export const HUB_SAVESPHERE_SHARING_PAUSE_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/pause`;
+export const HUB_SAVESPHERE_SHARES_PATH = `${HUB_SAVESPHERE_PATH}/shares`;
+export const HUB_SAVESPHERE_SHARE_CANDIDATES_PATH = `${HUB_SAVESPHERE_SHARES_PATH}/candidates`;
+export const HUB_SAVESPHERE_SHARE_PRESETS_PATH = `${HUB_SAVESPHERE_PATH}/presets`;
+export const HUB_SAVESPHERE_GUESTS_PATH = `${HUB_SAVESPHERE_PATH}/guests`;
+export const HUB_SAVESPHERE_GUEST_INVITES_PATH = `${HUB_SAVESPHERE_GUESTS_PATH}/invites`;
+
+export const saveSphereSharePath = (id: string): string => `${HUB_SAVESPHERE_SHARES_PATH}/${encodeURIComponent(id)}`;
+export const saveSphereShareRevokePath = (id: string): string => `${saveSphereSharePath(id)}/revoke`;
+export const saveSphereShareMembersPath = (id: string): string => `${saveSphereSharePath(id)}/members`;
+export const saveSphereShareMemberPath = (id: string, guestId: string): string => `${saveSphereShareMembersPath(id)}/${encodeURIComponent(guestId)}`;
+export const saveSphereShareItemsPath = (id: string): string => `${saveSphereSharePath(id)}/items`;
+export const saveSphereShareItemPath = (id: string, itemId: string): string => `${saveSphereShareItemsPath(id)}/${encodeURIComponent(itemId)}`;
+export const saveSphereSharePresetPath = (id: string): string => `${HUB_SAVESPHERE_SHARE_PRESETS_PATH}/${encodeURIComponent(id)}`;
+export const saveSphereGuestInviteRevokePath = (inviteId: string): string => `${HUB_SAVESPHERE_GUEST_INVITES_PATH}/${encodeURIComponent(inviteId)}/revoke`;
+export const saveSphereGuestPath = (guestId: string): string => `${HUB_SAVESPHERE_GUESTS_PATH}/${encodeURIComponent(guestId)}`;
+export const saveSphereGuestRevokePath = (guestId: string): string => `${saveSphereGuestPath(guestId)}/revoke`;
+export const saveSphereGuestSessionsPath = (guestId: string): string => `${saveSphereGuestPath(guestId)}/sessions`;
+export const saveSphereGuestSessionsRevokePath = (guestId: string): string => `${saveSphereGuestSessionsPath(guestId)}/revoke`;
+export const saveSphereGuestSessionPath = (guestId: string, sessionId: string): string => `${saveSphereGuestSessionsPath(guestId)}/${encodeURIComponent(sessionId)}`;
+
+export const SaveSphereShareParams = Type.Object({ shareId: Id }, closed);
+export const SaveSphereShareMemberParams = Type.Object({ shareId: Id, guestId: Id }, closed);
+export const SaveSphereShareItemParams = Type.Object({ shareId: Id, itemId: Id }, closed);
+export const SaveSphereSharePresetParams = Type.Object({ presetId: Type.String({ pattern: '^(builtin:)?[A-Za-z0-9_-]{1,64}$' }) }, closed);
+export const SaveSphereGuestInviteParams = Type.Object({ inviteId: Id }, closed);
+export const SaveSphereGuestParams = Type.Object({ guestId: Id }, closed);
+export const SaveSphereGuestSessionParams = Type.Object({ guestId: Id, sessionId: Type.String({ pattern: '^[0-9a-f]{16}$' }) }, closed);
+
+/** Ended shares are left out unless `includeRevoked`. `targetId` also matches a task list over that notebook or view; add `targetKind` to narrow. */
+export const SaveSphereShareListQuery = Type.Object({
+  targetKind: Type.Optional(strEnum(SAVESPHERE_SHARE_TARGET_KINDS)),
+  targetId: Type.Optional(Id),
+  guestId: Type.Optional(Id),
+  includeRevoked: Type.Optional(strEnum(['true', 'false'] as const)),
+}, closed);
+export type SaveSphereShareListQuery = Static<typeof SaveSphereShareListQuery>;
+
+export const SaveSphereShareMembersAddRequest = Type.Object({ guestIds: Type.Array(Id, { minItems: 1, maxItems: SAVESPHERE_SHARING_LIMITS.guests, uniqueItems: true }) }, closed);
+export type SaveSphereShareMembersAddRequest = Static<typeof SaveSphereShareMembersAddRequest>;
+
+export const SaveSphereShareItemsAddRequest = Type.Object({ itemIds: Type.Array(Id, { minItems: 1, maxItems: SAVESPHERE_SHARING_LIMITS.includedItemsPerShare, uniqueItems: true }) }, closed);
+export type SaveSphereShareItemsAddRequest = Static<typeof SaveSphereShareItemsAddRequest>;
+
+/** The share dialog's list (PD-273): for a share not yet made, or an existing one given its target and included items. A read, sent as a body. */
+export const SaveSphereShareCandidatesRequest = Type.Object({ target: SaveSphereShareTarget, includedItemIds: Type.Optional(IncludedItemIds) }, closed);
+export type SaveSphereShareCandidatesRequest = Static<typeof SaveSphereShareCandidatesRequest>;
+
+export const SaveSphereShareCandidatesResponse = Type.Object({
+  items: Type.Array(Type.Object({
+    itemId: Id, type: Type.String(), title: Type.String(),
+    via: Type.Array(strEnum(['wikilink', 'card', 'relation', 'link'] as const), { maxItems: 4 }),
+  }, closed)),
+  /** Typed `[[Title]]` links of the reached items that name no item. */
+  unresolved: Type.Array(Type.Object({ fromItemId: Id, fromTitle: Type.String(), text: Type.String() }, closed)),
+  truncated: Type.Boolean(),
+}, closed);
+export type SaveSphereShareCandidatesResponse = Static<typeof SaveSphereShareCandidatesResponse>;
+
+export const SaveSphereGuestInviteRevokeResponse = Type.Object({ invite: SaveSphereGuestInvite }, closed);
+export type SaveSphereGuestInviteRevokeResponse = Static<typeof SaveSphereGuestInviteRevokeResponse>;
+
+export const SaveSphereGuestRevokeResponse = Type.Object({
+  guest: SaveSphereGuest,
+  closedSessions: Type.Integer({ minimum: 0 }),
+  revokedInvites: Type.Integer({ minimum: 0 }),
+}, closed);
+export type SaveSphereGuestRevokeResponse = Static<typeof SaveSphereGuestRevokeResponse>;
+
+export const SaveSphereGuestSessionsRevokeResponse = Type.Object({ closedSessions: Type.Integer({ minimum: 0 }) }, closed);
+export type SaveSphereGuestSessionsRevokeResponse = Static<typeof SaveSphereGuestSessionsRevokeResponse>;

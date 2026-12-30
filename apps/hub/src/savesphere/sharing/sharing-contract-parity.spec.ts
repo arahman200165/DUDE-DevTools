@@ -3,7 +3,7 @@ import { DEFAULT_SHARING_SETTINGS, GUEST_AI_POLICIES, SHARE_CAPABILITIES, SHARE_
 import {
   SAVESPHERE_GUEST_AI_POLICIES, SAVESPHERE_SHARE_CAPABILITIES, SAVESPHERE_SHARE_TARGET_KINDS, SAVESPHERE_SHARING_LIMITS, SAVESPHERE_TASK_LIST_SOURCES,
 } from '@dude-devtools/contracts/hub';
-import { SETTING_DEFINITIONS } from '@dude-devtools/persistence';
+import { SETTING_DEFINITIONS, isSyncableSettingKey } from '@dude-devtools/persistence';
 
 /** The contracts and the setting definitions copy the portable sharing rules (neither may import them); a drift fails here. */
 describe('sharing contract parity', () => {
@@ -19,5 +19,12 @@ describe('sharing contract parity', () => {
     const defined = Object.fromEntries(SETTING_DEFINITIONS.filter((d) => d.namespace === 'savesphere.sharing').map((d) => [d.name, d.defaultValue]));
     expect(defined).toEqual(DEFAULT_SHARING_SETTINGS);
     expect(defined['enabled']).toBe(false);
+  });
+
+  it('keeps the Hub row as the only stored value: the switch is never journaled or synced', () => {
+    for (const d of SETTING_DEFINITIONS.filter((d) => d.namespace === 'savesphere.sharing')) {
+      expect(d.journal, d.key).toBe(false);
+      expect(isSyncableSettingKey(d.namespace, d.name, []), d.key).toBe(false);
+    }
   });
 });

@@ -4,7 +4,8 @@ import type { SharingSettings } from '@dude-devtools/savesphere';
 
 /**
  * The Hub's copy of the owner's sharing switch (32-SS6, Milestone 1055, PD-268, PD-285): the `savesphere.db` `settings` row `sharing`, holding `savesphere.sharing:*`. A missing or unreadable row reads as
- * sharing OFF. The owner routes that write it arrive with Milestone 1059.
+ * sharing OFF. This row is the ONE stored value of the three setting definitions (their names are its JSON fields). They are unjournaled, so no device syncs a copy; only the owner routes of Milestone 1059
+ * (and a restore or reactivation, which pause) write it.
  */
 export const SHARING_SETTINGS_ROW = 'sharing';
 
@@ -23,4 +24,12 @@ export function writeSharingSettings(db: Db, settings: SharingSettings, now: num
 export function sharingIsActive(db: Db | undefined): boolean {
   if (db === undefined) return false;
   try { return isSharingActive(readSharingSettings(db)); } catch { return false; }
+}
+
+/** "Pause all sharing" without the routes (PD-282: a restored or reactivated Hub starts paused). Returns true when a stored switch was not already paused. */
+export function pauseSharing(db: Db, now: number): boolean {
+  const stored = db.prepare('SELECT 1 AS x FROM settings WHERE key = ?').get(SHARING_SETTINGS_ROW) !== undefined;
+  const current = readSharingSettings(db);
+  writeSharingSettings(db, { ...current, paused: true }, now);
+  return stored && !current.paused;
 }

@@ -24,6 +24,8 @@ export const HUB_GUEST_PATHS = {
 
 /** The guest app's page (it arrives with Milestone 1063): the only place the guest side of the callback ever redirects to. */
 export const HUB_GUEST_APP_PAGE = '/shared';
+/** An invite link is `<origin>/shared#invite=<token>` (Milestone 1059): in the fragment, so the token never reaches a request line. */
+export const HUB_GUEST_INVITE_FRAGMENT = 'invite';
 export const HUB_GUEST_SIGN_IN_QUERY = 'signIn';
 export const HUB_GUEST_SIGN_IN_RESULTS = ['failed', 'unavailable', 'locked', 'retry'] as const;
 export type HubGuestSignInResult = (typeof HUB_GUEST_SIGN_IN_RESULTS)[number];

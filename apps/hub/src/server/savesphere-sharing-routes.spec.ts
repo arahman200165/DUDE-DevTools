@@ -1,0 +1,287 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { HUB_GUEST_APP_PAGE, HUB_GUEST_INVITE_FRAGMENT } from '@dude-devtools/contracts/hub';
+import type { FakeAccount } from '../auth/oidc/fake-idp.js';
+import { ensureLayout } from '../config/data-dir.js';
+import { openSaveSphereDb } from '../savesphere-db/open.js';
+import { createNotesServices } from '../savesphere/index.js';
+import { PASSWORD } from './auth-test-helpers.js';
+import type { ApiResult, CallOptions, Signed } from './auth-test-helpers.js';
+import { enrolled } from './device-test-helpers.js';
+import { hubLoggerOptions } from './logger.js';
+import { CROSS_SITE_NAVIGATION, REDIRECT_ORIGIN, startOidcHub } from './oidc-test-helpers.js';
+import type { OidcHub, StartOidcHubOptions } from './oidc-test-helpers.js';
+import { tempDir } from './test-helpers.js';
+
+/** The owner's share, preset, guest and pause routes over the real Hub (32-SS6, Milestone 1059, PD-269 to PD-273, PD-278, PD-279). */
+const FRIEND: FakeAccount = { sub: 'google-sub-friend', email: 'friend@example.com' };
+const OPEN = { perMinute: 600_000, burst: 100_000 };
+const ORIGIN = '/api/v1'.length;
+
+const open: Array<() => Promise<void>> = [];
+afterEach(async () => { while (open.length > 0) await open.pop()!(); });
+
+async function start(options: Pick<StartOidcHubOptions, 'unconfigured'> = {}) {
+  const opened = openSaveSphereDb(ensureLayout(tempDir('hub-sharing-owner-')));
+  if (opened.status !== 'ready') throw new Error('savesphere.db not ready');
+  const sdb = opened.store;
+  const logs: string[] = [];
+  let h!: OidcHub;
+  const services = createNotesServices({ db: sdb.db, now: () => h.clock.t });
+  h = await startOidcHub({
+    ...options,
+    hub: {
+      saveSphereSharing: { db: sdb.db },
+      saveSphereNotes: { services },
+      logger: hubLoggerOptions({ write: (chunk: string) => { logs.push(chunk); } }, { DUDE_HUB_LOG_LEVEL: 'trace' }),
+      rateLimit: { guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN },
+    },
+  });
+  open.push(async () => { await h.close(); sdb.close(); });
+  let owner: Signed = await h.signIn();
+  const sdbRows = <T>(sql: string): T[] => sdb.db.prepare(sql).all() as T[];
+  const api = (method: string, path: string, body?: unknown, extra: CallOptions = {}): Promise<ApiResult> =>
+    h.call(method, `/savesphere${path}`, { cookie: owner.cookie, csrf: owner.csrf, ...(body === undefined ? {} : { body }), ...extra });
+  const ok = async (method: string, path: string, body?: unknown, status = 200): Promise<any> => {
+    const res = await api(method, path, body);
+    expect(res.status, res.raw.body).toBe(status);
+    return res.json;
+  };
+  const item = (id: string, type = 'note', title = id): string => {
+    sdb.db.prepare("INSERT INTO items(id, type, title, created_at, updated_at) VALUES(?, ?, ?, '2026-03-01T00:00:00.000Z', '2026-03-01T00:00:00.000Z')").run(id, type, title);
+    return id;
+  };
+  const share = async (itemId = item('n1'), capabilities: string[] = []): Promise<any> => ok('POST', '/shares', { target: { kind: 'item', id: itemId }, capabilities }, 201);
+  const tokenOf = (link: string): string => new URL(link).hash.slice(`#${HUB_GUEST_INVITE_FRAGMENT}=`.length);
+  /** Redeems an invite link through the fake provider; returns the guest session cookie. */
+  const redeem = async (link: string, account: FakeAccount = FRIEND): Promise<{ status: number; cookie: string }> => {
+    const begin = await h.call('POST', '/guest/invite/start', { body: { inviteToken: tokenOf(link) } });
+    if (begin.status !== 200) return { status: begin.status, cookie: '' };
+    const binding = /__Host-dude_gflow_[0-9a-f]{16}=[^;]+/.exec([begin.raw.headers['set-cookie'] ?? []].flat().join('\n'))![0];
+    const url = new URL(h.idp.authorize(begin.json.authorizationUrl, { account }).callbackUrl);
+    const callback = await h.call('GET', `${url.pathname.slice(ORIGIN)}${url.search}`, { headers: { ...CROSS_SITE_NAVIGATION, cookie: binding } });
+    return { status: callback.status, cookie: /__Host-dude_guest=([^;]*)/.exec([callback.raw.headers['set-cookie'] ?? []].flat().join('\n'))?.[1] ?? '' };
+  };
+  const guestGet = (path: string, cookie: string): Promise<ApiResult> => h.call('GET', path, { headers: { cookie: `__Host-dude_guest=${cookie}` } });
+  return {
+    ...h, sdb, logs, api, ok, item, share, tokenOf, redeem, guestGet, sdbRows,
+    owner: () => owner,
+    signInAgain: async () => { owner = await h.signIn(); },
+    /** Every audit row of both databases (the SaveSphere outbox is not drained here). */
+    audits: (): Array<{ event: string; detail: string | null }> => [
+      ...(h.hub.hub.db.prepare('SELECT event, detail_json AS detail FROM audit_events ORDER BY seq').all() as never[]),
+      ...(sdbRows('SELECT event, payload_json AS detail FROM audit_outbox ORDER BY id') as never[]),
+    ],
+  };
+}
+
+async function shared() {
+  const h = await start();
+  await h.ok('PATCH', '/sharing', { enabled: true });
+  const share = await h.share();
+  const invited = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+  return { h, share, invited };
+}
+
+describe('owner sharing routes: credentials', () => {
+  it('serves the owner cookie with CSRF and the owner bearer, and nothing else', async () => {
+    const h = await start();
+    expect((await h.call('GET', '/savesphere/sharing')).status).toBe(401);
+    expect((await h.call('PATCH', '/savesphere/sharing', { cookie: h.owner().cookie, body: { enabled: true } })).status).toBe(403);
+    const device = await enrolled(h, h.owner());
+    expect((await h.call('GET', '/savesphere/guests', { bearer: device.token })).status).toBe(403);
+    expect((await h.call('POST', '/savesphere/guests/invites', { bearer: device.token, body: { email: FRIEND.email, shareId: 'x' } })).status).toBe(403);
+    const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device.token, body: { password: PASSWORD } })).json.accessToken as string;
+    expect((await h.call('GET', '/savesphere/sharing', { bearer })).status).toBe(200);
+  });
+
+  it('keeps a signed-in guest out of every owner route', async () => {
+    const { h, invited } = await shared();
+    const guest = await h.redeem(invited.link);
+    for (const path of ['/savesphere/sharing', '/savesphere/shares', '/savesphere/guests']) expect((await h.guestGet(path, guest.cookie)).status).toBe(401);
+  });
+});
+
+describe('the sharing switch and pause', () => {
+  it('is off until the owner turns it on, writes the one row the guest side reads and audits each change', async () => {
+    const h = await start();
+    expect(await h.ok('GET', '/sharing')).toEqual({ enabled: false, paused: false, aiGuestDefault: 'read' });
+    expect(h.sdbRows("SELECT * FROM settings WHERE key = 'sharing'")).toEqual([]);
+    expect(await h.ok('PATCH', '/sharing', { enabled: true, aiGuestDefault: 'excluded' })).toEqual({ enabled: true, paused: false, aiGuestDefault: 'excluded' });
+    await h.ok('PATCH', '/sharing', { enabled: true });
+    const [row] = h.sdbRows<{ value: string }>("SELECT value FROM settings WHERE key = 'sharing'");
+    expect(JSON.parse(row!.value)).toEqual({ enabled: true, paused: false, aiGuestDefault: 'excluded' });
+    await h.ok('PATCH', '/sharing', { enabled: false });
+    expect(h.audits().map((a) => a.event).filter((e) => e.startsWith('sharing.') || e === 'savesphere.settings-changed')).toEqual(['sharing.enabled', 'savesphere.settings-changed', 'sharing.disabled']);
+    expect((await h.api('PATCH', '/sharing', {})).status).toBe(400);
+    expect((await h.api('PATCH', '/sharing', { paused: true })).status).toBe(400);
+  });
+
+  it('pause closes every guest session at once and resume does not bring them back', async () => {
+    const { h, invited } = await shared();
+    const guest = await h.redeem(invited.link);
+    expect((await h.guestGet('/guest/session', guest.cookie)).status).toBe(200);
+    expect(await h.ok('POST', '/sharing/pause', { paused: true })).toEqual({ state: { enabled: true, paused: true, aiGuestDefault: 'read' }, closedSessions: 1 });
+    expect((await h.guestGet('/guest/session', guest.cookie)).status).not.toBe(200);
+    expect(await h.ok('POST', '/sharing/pause', { paused: false })).toMatchObject({ state: { paused: false }, closedSessions: 0 });
+    expect((await h.guestGet('/guest/session', guest.cookie)).status).not.toBe(200);
+    expect(h.audits().map((a) => a.event).filter((e) => e === 'sharing.paused' || e === 'sharing.resumed')).toEqual(['sharing.paused', 'sharing.resumed']);
+  });
+});
+
+describe('inviting a guest', () => {
+  it('needs a password entry within 5 minutes on a cookie and on a bearer', async () => {
+    const h = await start();
+    const share = await h.share();
+    const device = await enrolled(h, h.owner());
+    const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device.token, body: { password: PASSWORD } })).json.accessToken as string;
+    const asBearer = (email: string) => h.call('POST', '/savesphere/guests/invites', { bearer, body: { email, shareId: share.id } });
+
+    expect((await h.api('POST', '/guests/invites', { email: 'a@example.com', shareId: share.id })).status).toBe(201);
+    expect((await asBearer('b@example.com')).status).toBe(201);
+
+    h.clock.t += 5 * 60_000;
+    for (const res of [await h.api('POST', '/guests/invites', { email: 'c@example.com', shareId: share.id }), await asBearer('c@example.com')]) {
+      expect(res.status).toBe(403);
+      expect(res.json.error.code).toBe('step-up-required');
+    }
+    // The bearer stays usable for everything else.
+    expect((await h.call('GET', '/savesphere/guests', { bearer })).status).toBe(200);
+
+    expect((await h.call('POST', '/auth/step-up', { bearer, body: { password: PASSWORD } })).status).toBe(200);
+    expect((await asBearer('c@example.com')).status).toBe(201);
+    await h.signInAgain();
+    expect((await h.api('POST', '/guests/invites', { email: 'd@example.com', shareId: share.id })).status).toBe(201);
+  });
+
+  it('adds the guest to the share and answers a fragment link that redeems, with no token in any log or audit row', async () => {
+    const { h, share, invited } = await shared();
+    expect(invited.link.startsWith(`${REDIRECT_ORIGIN}${HUB_GUEST_APP_PAGE}#${HUB_GUEST_INVITE_FRAGMENT}=`)).toBe(true);
+    expect(invited.guest).toMatchObject({ email: FRIEND.email, state: 'invited', shareIds: [share.id], liveSessions: 0 });
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([invited.guest.guestId]);
+    expect((await h.redeem(invited.link)).status).toBe(302);
+    const listed = await h.ok('GET', '/guests');
+    expect(listed.guests).toMatchObject([{ state: 'bound', liveSessions: 1, shareIds: [share.id] }]);
+    expect(listed.invites).toMatchObject([{ state: 'consumed' }]);
+    const everything = JSON.stringify([h.logs, h.audits(), listed]);
+    expect(everything).not.toContain(h.tokenOf(invited.link));
+    expect(everything).not.toContain('#invite=');
+  });
+
+  it('refuses an unknown or ended share, a bad address and a Hub without Google sign-in', async () => {
+    const h = await start();
+    const share = await h.share();
+    expect((await h.api('POST', '/guests/invites', { email: FRIEND.email, shareId: 'nope' })).status).toBe(404);
+    expect((await h.api('POST', '/guests/invites', { email: 'not an address', shareId: share.id })).status).toBe(400);
+    await h.ok('POST', `/shares/${share.id}/revoke`);
+    expect((await h.api('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id })).status).toBe(409);
+    expect((await h.ok('GET', '/guests')).guests).toEqual([]);
+
+    const bare = await start({ unconfigured: true });
+    const other = await bare.share();
+    const res = await bare.api('POST', '/guests/invites', { email: FRIEND.email, shareId: other.id });
+    expect(res.status).toBe(503);
+    expect(res.json.error.code).toBe('oidc-unavailable');
+  });
+
+  it('a revoked invite stops the link and takes the never-signed-in guest out of the share; a used one is a 409', async () => {
+    const { h, share, invited } = await shared();
+    expect((await h.ok('POST', `/guests/invites/${invited.invite.inviteId}/revoke`)).invite).toMatchObject({ state: 'revoked' });
+    expect((await h.redeem(invited.link)).status).toBe(403);
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([]);
+    expect((await h.api('POST', '/guests/invites/nope/revoke')).status).toBe(404);
+    const again = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    await h.redeem(again.link);
+    expect((await h.api('POST', `/guests/invites/${again.invite.inviteId}/revoke`)).status).toBe(409);
+  });
+});
+
+describe('taking access away', () => {
+  it('a revoked share, a removed member and an expired share are read by the next guest request', async () => {
+    const { h, share, invited } = await shared();
+    const guest = await h.redeem(invited.link);
+    const sees = async (): Promise<boolean> => (await h.guestGet('/guest/items/n1', guest.cookie)).status === 200;
+    expect(await sees()).toBe(true);
+    await h.ok('DELETE', `/shares/${share.id}/members/${invited.guest.guestId}`);
+    expect(await sees()).toBe(false);
+    await h.ok('POST', `/shares/${share.id}/members`, { guestIds: [invited.guest.guestId] });
+    expect(await sees()).toBe(true);
+    const current = await h.ok('GET', `/shares/${share.id}`);
+    await h.ok('PATCH', `/shares/${share.id}`, { basedOnRevision: current.revision, expiresAt: new Date(h.clock.t + 60_000).toISOString() });
+    h.clock.t += 60_000;
+    expect(await sees()).toBe(false);
+    await h.signInAgain();
+    await h.ok('POST', `/shares/${share.id}/revoke`);
+    expect((await h.ok('GET', '/shares')).shares).toEqual([]);
+    expect((await h.ok('GET', `/shares?includeRevoked=true&guestId=${invited.guest.guestId}`)).shares).toHaveLength(1);
+    expect((await h.ok('GET', '/guests')).guests[0].shareIds).toEqual([]);
+  });
+
+  it('closes one session, then all of them, and removing the guest ends invites, sessions and memberships', async () => {
+    const { h, share, invited } = await shared();
+    const first = await h.redeem(invited.link);
+    const guestId = invited.guest.guestId as string;
+    const { sessions } = await h.ok('GET', `/guests/${guestId}/sessions`);
+    expect(sessions).toHaveLength(1);
+    expect(await h.ok('DELETE', `/guests/${guestId}/sessions/${sessions[0].sessionId}`)).toEqual({ closedSessions: 1 });
+    expect((await h.guestGet('/guest/session', first.cookie)).status).toBe(401);
+    expect((await h.api('DELETE', `/guests/${guestId}/sessions/${sessions[0].sessionId}`)).status).toBe(404);
+    expect(await h.ok('POST', `/guests/${guestId}/sessions/revoke`)).toEqual({ closedSessions: 0 });
+
+    const again = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    const second = await h.redeem(again.link);
+    expect(await h.ok('POST', `/guests/${guestId}/sessions/revoke`)).toEqual({ closedSessions: 1 });
+    expect((await h.guestGet('/guest/session', second.cookie)).status).toBe(401);
+
+    const pending = await h.ok('POST', '/guests/invites', { email: FRIEND.email, shareId: share.id }, 201);
+    const removed = await h.ok('POST', `/guests/${guestId}/revoke`);
+    expect(removed).toMatchObject({ guest: { state: 'revoked', shareIds: [], liveSessions: 0 }, revokedInvites: 1 });
+    expect((await h.redeem(pending.link)).status).toBe(403);
+    expect((await h.ok('GET', `/shares/${share.id}`)).memberGuestIds).toEqual([]);
+    expect(await h.ok('POST', `/guests/${guestId}/revoke`)).toMatchObject({ closedSessions: 0, revokedInvites: 0 });
+    expect((await h.api('POST', `/shares/${share.id}/members`, { guestIds: [guestId] })).status).toBe(404);
+    expect((await h.api('POST', '/guests/nope/revoke')).status).toBe(404);
+  });
+});
+
+describe('shares, candidates and presets', () => {
+  it('refuses never-shareable and missing targets (a vault item is no `items` row)', async () => {
+    const h = await start();
+    h.item('card', 'flashcard');
+    const create = (target: unknown) => h.api('POST', '/shares', { target, capabilities: [] });
+    expect((await create({ kind: 'item', id: 'card' })).status).toBe(400);
+    expect((await create({ kind: 'item', id: 'missing' })).status).toBe(404);
+    expect((await create({ kind: 'journal', id: 'x' })).status).toBe(400);
+    expect((await h.api('POST', '/shares/candidates', { target: { kind: 'item', id: 'card' } })).status).toBe(404);
+    expect((await h.ok('GET', '/shares')).shares).toEqual([]);
+  });
+
+  it('offers items one step away and includes and drops them', async () => {
+    const h = await start();
+    h.item('a');
+    h.item('b', 'note', 'Linked');
+    h.sdb.db.prepare("INSERT INTO links(id, from_item_id, to_item_id, target_text, kind, source, created_at) VALUES('l1', 'a', 'b', 'Linked', 'wikilink', 'wikilink', '2026-03-01T00:00:00.000Z')").run();
+    const share = await h.share('a');
+    const list = await h.ok('POST', '/shares/candidates', { target: share.target });
+    expect(list.items).toMatchObject([{ itemId: 'b', title: 'Linked', via: ['wikilink'] }]);
+    expect((await h.ok('POST', `/shares/${share.id}/items`, { itemIds: ['b'] })).includedItemIds).toEqual(['b']);
+    expect((await h.ok('DELETE', `/shares/${share.id}/items/b`)).includedItemIds).toEqual([]);
+    expect((await h.ok('GET', '/shares?targetKind=item&targetId=a')).shares).toHaveLength(1);
+    expect((await h.ok('GET', '/shares?targetId=b')).shares).toEqual([]);
+    expect((await h.api('PATCH', `/shares/${share.id}`, { basedOnRevision: 1, aiPolicy: 'excluded' })).status).toBe(409);
+  });
+
+  it('lists the built-ins with the owner\'s presets and protects the built-ins', async () => {
+    const h = await start();
+    const made = await h.ok('POST', '/presets', { name: ' Friends ', capabilities: ['comment'] }, 201);
+    expect(made).toMatchObject({ name: 'Friends', capabilities: ['comment'], builtin: false });
+    expect((await h.ok('GET', '/presets')).presets.map((p: any) => [p.id, p.builtin])).toEqual([['builtin:viewer', true], ['builtin:commenter', true], ['builtin:editor', true], ['builtin:full', true], [made.id, false]]);
+    expect((await h.api('POST', '/presets', { name: 'friends', capabilities: [] })).status).toBe(409);
+    expect(await h.ok('PATCH', `/presets/${made.id}`, { capabilities: [] })).toMatchObject({ name: 'Friends', capabilities: [] });
+    expect((await h.api('PATCH', '/presets/builtin:viewer', { name: 'Mine' })).status).toBe(409);
+    expect((await h.api('DELETE', '/presets/builtin:viewer')).status).toBe(409);
+    expect(await h.ok('DELETE', `/presets/${made.id}`)).toEqual({ ok: true });
+    expect((await h.api('DELETE', `/presets/${made.id}`)).status).toBe(404);
+    expect(h.audits().map((a) => a.event).filter((e) => e.startsWith('share.preset'))).toEqual(['share.preset-created', 'share.preset-updated', 'share.preset-deleted']);
+    expect(JSON.stringify(h.audits())).not.toContain('Friends');
+  });
+});

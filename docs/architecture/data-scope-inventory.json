@@ -166,7 +166,7 @@
     },
     {
       "source": "apps/hub/src/admin/backup-methods.ts",
-      "line": 331,
+      "line": 332,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -214,7 +214,7 @@
     },
     {
       "source": "apps/hub/src/backup/restore.ts",
-      "line": 460,
+      "line": 462,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -2505,7 +2505,7 @@
     },
     {
       "source": "apps/hub/src/admin/backup-methods.ts",
-      "line": 331,
+      "line": 332,
       "operation": "prepared.storeCredentials.put()",
       "namespace": null,
       "key": null,
@@ -2589,7 +2589,7 @@
     },
     {
       "source": "apps/hub/src/backup/restore.ts",
-      "line": 460,
+      "line": 462,
       "operation": "store.put(reader.readEntry(item), { expectedSha256: item.sha256 })",
       "namespace": null,
       "key": null,

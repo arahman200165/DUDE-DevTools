@@ -102,6 +102,12 @@ import type {
   SaveSphereDeckExportFormat, SaveSphereCardReviewRequest, SaveSphereCardReviewUndoRequest, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakeRequest, SaveSphereCardsResetConfirmRequest, SaveSphereCardsResetRequest, SaveSphereCardsResetUndoRequest, SaveSphereSrsSettingsUpdate,
   MailCfAuthVerdict, StandbyObjectPrefix, IngestTokenCreateRequest, UploadCreateRequest, SaveSphereCaptureEnvelope, ProtocolCompatibility, MarkNotificationsReadRequest, BootstrapRequest, EnrollRequest, DeviceSelfUpdate, PairingCodeRequest, SyncOp, SyncStateReport, SyncCategory, WebAttachRequest,
 } from '@dude-devtools/contracts/hub';
+import {
+  SaveSphereSharingState, SaveSphereSharingPauseResponse, SaveSphereSharesResponse, SaveSphereShare, SaveSphereShareCandidatesResponse, SaveSphereSharePresetsResponse, SaveSphereSharePreset, SaveSphereGuestsResponse, SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, saveSphereSharePath, saveSphereShareRevokePath, saveSphereShareMembersPath, saveSphereShareMemberPath, saveSphereShareItemsPath, saveSphereShareItemPath, saveSphereSharePresetPath, saveSphereGuestInviteRevokePath, saveSphereGuestRevokePath, saveSphereGuestSessionsPath, saveSphereGuestSessionsRevokePath, saveSphereGuestSessionPath,
+} from '@dude-devtools/contracts/hub';
+import type {
+  SaveSphereSharingSettingsUpdate, SaveSphereShareListQuery, SaveSphereShareCreateRequest, SaveSphereShareUpdateRequest, SaveSphereShareCandidatesRequest, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetUpdateRequest, SaveSphereGuestInviteCreateRequest,
+} from '@dude-devtools/contracts/hub';
 import type { HubRequest, HubResponse, HubTransport } from './transport.js';
 import { HubApiError, HubProtocolError } from './errors.js';
 
@@ -274,6 +280,34 @@ export interface HubClient {
   guestExportShare(shareId: string): Promise<{ bytes: Uint8Array; fileName: string }>;
   guestHistory(itemId: string, query?: { cursor?: string; limit?: number }): Promise<SaveSphereGuestHistoryResponse>;
   guestHistoryVersion(itemId: string, versionId: string): Promise<SaveSphereGuestVersionResponse>;
+  /**
+   * The OWNER's sharing calls (32-SS6, Milestone 1059, PD-269 to PD-273, PD-279), owner cookie or bearer. Only `saveSphereInviteGuest` needs step-up: the password entered within the last 5 minutes on every
+   * session kind (`stepUp`, else 403 `step-up-required`). Its `link` carries the one-time token and is answered only there. Revocations take effect on the guest's next request.
+   */
+  saveSphereSharingState(auth: Bearer): Promise<SaveSphereSharingState>;
+  saveSphereUpdateSharingSettings(auth: Bearer, body: SaveSphereSharingSettingsUpdate): Promise<SaveSphereSharingState>;
+  saveSphereSetSharingPaused(auth: Bearer, paused: boolean): Promise<SaveSphereSharingPauseResponse>;
+  saveSphereListShares(auth: Bearer, query?: SaveSphereShareListQuery): Promise<SaveSphereSharesResponse>;
+  saveSphereGetShare(auth: Bearer, shareId: string): Promise<SaveSphereShare>;
+  saveSphereCreateShare(auth: Bearer, body: SaveSphereShareCreateRequest): Promise<SaveSphereShare>;
+  saveSphereUpdateShare(auth: Bearer, shareId: string, body: SaveSphereShareUpdateRequest): Promise<SaveSphereShare>;
+  saveSphereRevokeShare(auth: Bearer, shareId: string): Promise<SaveSphereShare>;
+  saveSphereShareCandidates(auth: Bearer, body: SaveSphereShareCandidatesRequest): Promise<SaveSphereShareCandidatesResponse>;
+  saveSphereAddShareMembers(auth: Bearer, shareId: string, guestIds: string[]): Promise<SaveSphereShare>;
+  saveSphereRemoveShareMember(auth: Bearer, shareId: string, guestId: string): Promise<SaveSphereShare>;
+  saveSphereAddShareItems(auth: Bearer, shareId: string, itemIds: string[]): Promise<SaveSphereShare>;
+  saveSphereRemoveShareItem(auth: Bearer, shareId: string, itemId: string): Promise<SaveSphereShare>;
+  saveSphereListSharePresets(auth: Bearer): Promise<SaveSphereSharePresetsResponse>;
+  saveSphereCreateSharePreset(auth: Bearer, body: SaveSphereSharePresetCreateRequest): Promise<SaveSphereSharePreset>;
+  saveSphereUpdateSharePreset(auth: Bearer, presetId: string, body: SaveSphereSharePresetUpdateRequest): Promise<SaveSphereSharePreset>;
+  saveSphereDeleteSharePreset(auth: Bearer, presetId: string): Promise<OkResponse>;
+  saveSphereListGuests(auth: Bearer): Promise<SaveSphereGuestsResponse>;
+  saveSphereInviteGuest(auth: Bearer, body: SaveSphereGuestInviteCreateRequest): Promise<SaveSphereGuestInviteCreateResponse>;
+  saveSphereRevokeGuestInvite(auth: Bearer, inviteId: string): Promise<SaveSphereGuestInviteRevokeResponse>;
+  saveSphereRevokeGuest(auth: Bearer, guestId: string): Promise<SaveSphereGuestRevokeResponse>;
+  saveSphereListGuestSessions(auth: Bearer, guestId: string): Promise<SaveSphereGuestSessionsResponse>;
+  saveSphereRevokeGuestSessions(auth: Bearer, guestId: string): Promise<SaveSphereGuestSessionsRevokeResponse>;
+  saveSphereRevokeGuestSession(auth: Bearer, guestId: string, sessionId: string): Promise<SaveSphereGuestSessionsRevokeResponse>;
 
   /**
    * Ingest tokens (32-SS1, Milestone 843, PD-119, PD-149). The management methods are the OWNER (cookie: omit `auth`; or an owner bearer) and the
@@ -1124,6 +1158,30 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     guestExportShare: (shareId) => guestExport(guestShareExportPath(shareId)),
     guestHistory: (itemId, query) => call(SaveSphereGuestHistoryResponse, { method: 'GET', path: `${guestHistoryPath(itemId)}${queryOf({ cursor: query?.cursor, limit: query?.limit })}` }),
     guestHistoryVersion: (itemId, versionId) => call(SaveSphereGuestVersionResponse, { method: 'GET', path: guestVersionPath(itemId, versionId) }),
+    saveSphereSharingState: (auth) => call(SaveSphereSharingState, { method: 'GET', path: HUB_SAVESPHERE_SHARING_PATH }, auth),
+    saveSphereUpdateSharingSettings: (auth, body) => call(SaveSphereSharingState, { method: 'PATCH', path: HUB_SAVESPHERE_SHARING_PATH, body }, auth),
+    saveSphereSetSharingPaused: (auth, paused) => call(SaveSphereSharingPauseResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARING_PAUSE_PATH, body: { paused } }, auth),
+    saveSphereListShares: (auth, query) => call(SaveSphereSharesResponse, { method: 'GET', path: `${HUB_SAVESPHERE_SHARES_PATH}${queryOf({ targetKind: query?.targetKind, targetId: query?.targetId, guestId: query?.guestId, includeRevoked: query?.includeRevoked })}` }, auth),
+    saveSphereGetShare: (auth, shareId) => call(SaveSphereShare, { method: 'GET', path: saveSphereSharePath(shareId) }, auth),
+    saveSphereCreateShare: (auth, body) => call(SaveSphereShare, { method: 'POST', path: HUB_SAVESPHERE_SHARES_PATH, body }, auth),
+    saveSphereUpdateShare: (auth, shareId, body) => call(SaveSphereShare, { method: 'PATCH', path: saveSphereSharePath(shareId), body }, auth),
+    saveSphereRevokeShare: (auth, shareId) => call(SaveSphereShare, { method: 'POST', path: saveSphereShareRevokePath(shareId) }, auth),
+    saveSphereShareCandidates: (auth, body) => call(SaveSphereShareCandidatesResponse, { method: 'POST', path: HUB_SAVESPHERE_SHARE_CANDIDATES_PATH, body }, auth),
+    saveSphereAddShareMembers: (auth, shareId, guestIds) => call(SaveSphereShare, { method: 'POST', path: saveSphereShareMembersPath(shareId), body: { guestIds } }, auth),
+    saveSphereRemoveShareMember: (auth, shareId, guestId) => call(SaveSphereShare, { method: 'DELETE', path: saveSphereShareMemberPath(shareId, guestId) }, auth),
+    saveSphereAddShareItems: (auth, shareId, itemIds) => call(SaveSphereShare, { method: 'POST', path: saveSphereShareItemsPath(shareId), body: { itemIds } }, auth),
+    saveSphereRemoveShareItem: (auth, shareId, itemId) => call(SaveSphereShare, { method: 'DELETE', path: saveSphereShareItemPath(shareId, itemId) }, auth),
+    saveSphereListSharePresets: (auth) => call(SaveSphereSharePresetsResponse, { method: 'GET', path: HUB_SAVESPHERE_SHARE_PRESETS_PATH }, auth),
+    saveSphereCreateSharePreset: (auth, body) => call(SaveSphereSharePreset, { method: 'POST', path: HUB_SAVESPHERE_SHARE_PRESETS_PATH, body }, auth),
+    saveSphereUpdateSharePreset: (auth, presetId, body) => call(SaveSphereSharePreset, { method: 'PATCH', path: saveSphereSharePresetPath(presetId), body }, auth),
+    saveSphereDeleteSharePreset: (auth, presetId) => call(OkResponse, { method: 'DELETE', path: saveSphereSharePresetPath(presetId) }, auth),
+    saveSphereListGuests: (auth) => call(SaveSphereGuestsResponse, { method: 'GET', path: HUB_SAVESPHERE_GUESTS_PATH }, auth),
+    saveSphereInviteGuest: (auth, body) => call(SaveSphereGuestInviteCreateResponse, { method: 'POST', path: HUB_SAVESPHERE_GUEST_INVITES_PATH, body }, auth),
+    saveSphereRevokeGuestInvite: (auth, inviteId) => call(SaveSphereGuestInviteRevokeResponse, { method: 'POST', path: saveSphereGuestInviteRevokePath(inviteId) }, auth),
+    saveSphereRevokeGuest: (auth, guestId) => call(SaveSphereGuestRevokeResponse, { method: 'POST', path: saveSphereGuestRevokePath(guestId) }, auth),
+    saveSphereListGuestSessions: (auth, guestId) => call(SaveSphereGuestSessionsResponse, { method: 'GET', path: saveSphereGuestSessionsPath(guestId) }, auth),
+    saveSphereRevokeGuestSessions: (auth, guestId) => call(SaveSphereGuestSessionsRevokeResponse, { method: 'POST', path: saveSphereGuestSessionsRevokePath(guestId) }, auth),
+    saveSphereRevokeGuestSession: (auth, guestId, sessionId) => call(SaveSphereGuestSessionsRevokeResponse, { method: 'DELETE', path: saveSphereGuestSessionPath(guestId, sessionId) }, auth),
 
     listIngestTokens: (auth) => call(IngestTokenListResponse, { method: 'GET', path: HUB_INGEST_PATHS.tokens }, auth),
     createIngestToken: (auth, body) => call(IngestTokenCreateResponse, { method: 'POST', path: HUB_INGEST_PATHS.tokens, body }, auth),

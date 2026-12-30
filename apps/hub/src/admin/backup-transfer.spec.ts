@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openBackupFile } from '@dude-devtools/hub-backup';
 import { fileByteSource } from '../backup/create-export.js';
 import { getMeta } from '@dude-devtools/sqlite-store';
-import { cheapDeps, openFixtureHub, seedHubDb, tempRoot } from '../backup/backup-fixture.js';
+import { cheapDeps, openFixtureHub, openSaveSphereFixture, seedHubDb, tempRoot } from '../backup/backup-fixture.js';
+import type { Db } from '@dude-devtools/sqlite-store';
+import { createGuestStore } from '../auth/guest/guest-store.js';
+import { hubPaths } from '../config/data-dir.js';
+import { readSharingSettings, writeSharingSettings } from '../savesphere/sharing/sharing-settings.js';
 import { BACKUP_TRANSFER_CONSEQUENCE_CLASS } from '../backup/create-backup.js';
 import type { HubDb } from '../db/open-hub-db.js';
 import { getAuthorityEpoch, getAuthorityState, setAuthority } from '../hub/authority.js';
@@ -20,7 +24,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function fixture() {
+function fixture(saveSphereDb?: () => Db) {
   const root = tempRoot('transfer');
   roots.push(root);
   const { hub, paths } = openFixtureHub(root);
@@ -32,6 +36,7 @@ function fixture() {
     db: hub.db, hubVersion: '1.2.3', hubInstanceId: hub.hubInstanceId, bind: 'loopback', getPort: () => 1, startedAt: 0,
     configDir: paths.configDir, configFile: paths.configFile, spkiSha256: 'S'.repeat(43), paths,
     backupDeps: cheapDeps(() => new Date(clock)), now: () => clock, confirmations: new ConfirmationStore(), onTransferred,
+    ...(saveSphereDb === undefined ? {} : { saveSphereDb }),
   });
   const call = async (method: string, params: unknown = {}): Promise<any> => methods[method]!(params);
   const fail = async (method: string, params: unknown = {}): Promise<AdminError> => {
@@ -163,6 +168,29 @@ describe('backup create --for-transfer', () => {
 });
 
 describe('backup reactivate', () => {
+  it('comes back with sharing paused, no guest session and no unused invite (32-SS6, PD-282)', async () => {
+    const sharingRoot = tempRoot('transfer-sharing');
+    roots.push(sharingRoot);
+    const ss = openSaveSphereFixture(hubPaths(sharingRoot));
+    try {
+      writeSharingSettings(ss.sdb, { enabled: true, paused: false, aiGuestDefault: 'read' }, 0);
+      const f = fixture(() => ss.sdb);
+      const guests = createGuestStore({ db: f.db, now: () => Date.parse('2026-10-04T12:00:00Z') });
+      const invite = guests.createInvite({ email: 'friend@example.com', shareId: 's1', ownerId: 'owner-1' });
+      if (invite.status !== 'ok') throw new Error(invite.status);
+      guests.createSession(invite.guest.guestId);
+      setAuthority(f.db, { epoch: 3, state: 'transferred' });
+      const { confirmToken } = await f.call('backup.reactivate.preview');
+      await f.call('backup.reactivate.apply', { confirmToken });
+      expect(readSharingSettings(ss.sdb)).toEqual({ enabled: true, paused: true, aiGuestDefault: 'read' });
+      expect(guests.listSessions(invite.guest.guestId)).toEqual([]);
+      expect(guests.listInvites().map((i) => i.state)).toEqual(['revoked']);
+      expect(auditRows(f.db).some((r) => r.event === 'sharing.paused')).toBe(true);
+    } finally {
+      ss.close();
+    }
+  });
+
   it('refuses on an active Hub', async () => {
     const f = fixture();
     const err = await f.fail('backup.reactivate.preview');
