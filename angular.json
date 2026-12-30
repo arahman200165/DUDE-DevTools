@@ -167,6 +167,7 @@
             "browser": "apps/web/src/main.guest.ts",
             "index": { "input": "apps/web/src/index.guest.html", "output": "index.html" },
             "tsConfig": "tsconfig.guest.json",
+            "webWorkerTsConfig": "tsconfig.worker.json",
             "styles": ["apps/web/src/styles.css"],
             "outputPath": "dist/guest",
             "baseHref": "/",

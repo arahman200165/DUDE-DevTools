@@ -1,5 +1,5 @@
 // The guest app's bundle budget (32-SS6, Milestone 1063, PD-278): the `guest` build target's initial JavaScript plus its stylesheet, warning over 450 kB and failing over 550 kB (raw bytes), and the
-// modules the guest graph must never hold (owner stores, the tool registry, the owner transports, the IndexedDB cache and capture queue). Milestone 1064 adds the lazy route ceilings.
+// modules the guest graph must never hold (owner stores, the tool registry, the owner transports, the IndexedDB cache and capture queue). Milestone 1064 adds the lazy route and PDF worker ceilings.
 //
 // Usage: node scripts/check-guest-bundle-budgets.mjs [distDir]   (run by `npm run check:guest-bundle`, part of both postbuild chains; also imported by check-guest-bundle-budgets.spec.mjs)
 
@@ -15,9 +15,15 @@ export const GUEST_INITIAL_ERROR = 550_000;
 
 /**
  * The lazy routes (spike 1051): what a route adds to the initial closure, as the static closure of the chunks that hold its `markers` (raw bytes). KaTeX is a dynamic import of its own and is not
- * counted. The PDF and canvas routes get theirs with their readers.
+ * counted. The PDF route names pdf.js as a marker because the reader imports it on demand; the worker is its own file with its own ceiling. `forbidden` is what a route must not drag in.
  */
-export const GUEST_ROUTES = [{ id: 'note', markers: ['app/guest/guest-item-page.ts', 'app/guest/readers/guest-note-view.ts'], warning: 950_000, error: 1_100_000 }];
+export const GUEST_ROUTES = [
+  { id: 'note', markers: ['app/guest/guest-item-page.ts', 'app/guest/readers/guest-note-view.ts'], warning: 950_000, error: 1_100_000 },
+  { id: 'pdf', markers: ['app/guest/readers/guest-pdf-page.ts', 'pdfjs-dist/legacy/build/pdf.mjs'], warning: 1_200_000, error: 1_400_000, forbidden: /node_modules\/(@tiptap|rbush)\/|packages\/savesphere-(canvas|editor)\// },
+  { id: 'canvas', markers: ['app/guest/readers/guest-canvas-page.ts'], warning: 1_200_000, error: 1_400_000, forbidden: /node_modules\/(@tiptap|pdfjs-dist)\/|packages\/savesphere-pdf\// },
+];
+
+export const GUEST_WORKER_ERROR = 1_700_000;
 
 /** Never in ANY guest chunk, lazy ones included. */
 export const GUEST_FORBIDDEN = /packages\/tool-registry\/|app\/core\/(registry|hub-web)\/|app\/tools\/|savesphere\.store|hub-web-savesphere|desktop-savesphere|savesphere-cache|savesphere-capture/;
@@ -73,8 +79,13 @@ export function evaluateGuestBuild(stats, routeSpecs = GUEST_ROUTES) {
     }
     const bytes = [...closure].reduce((sum, key) => sum + outputs[key].bytes, 0);
     routes.push({ id: spec.id, bytes });
+    const dragged = [...closure].flatMap((key) => Object.keys(outputs[key].inputs ?? {}).map(posix)).find((input) => spec.forbidden?.test(input));
+    if (dragged !== undefined) problems.push(`lazy route ${spec.id} holds ${dragged}`);
     if (bytes > spec.error) problems.push(`lazy route ${spec.id} adds ${bytes} bytes, over ${spec.error}`);
     else if (bytes > spec.warning) warnings.push(`lazy route ${spec.id} adds ${bytes} bytes, over the ${spec.warning} warning`);
+  }
+  for (const [key, out] of Object.entries(outputs)) {
+    if (/^worker-[A-Za-z0-9_-]+\.js$/.test(key.split('/').pop()) && out.bytes > GUEST_WORKER_ERROR) problems.push(`the worker ${key} is ${out.bytes} bytes, over ${GUEST_WORKER_ERROR}`);
   }
   return { problems, warnings, initialJsBytes, initialCssBytes, initialTotalBytes, routes };
 }

@@ -1,7 +1,7 @@
 // Usage: node --test scripts/check-guest-bundle-budgets.spec.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GUEST_INITIAL_ERROR, GUEST_INITIAL_WARNING, evaluateGuestBuild } from './check-guest-bundle-budgets.mjs';
+import { GUEST_INITIAL_ERROR, GUEST_INITIAL_WARNING, GUEST_WORKER_ERROR, evaluateGuestBuild } from './check-guest-bundle-budgets.mjs';
 
 const stats = (mainBytes, inputs = {}, lazyInputs) => ({
   outputs: {
@@ -35,4 +35,12 @@ test('a lazy route counts what it adds to the initial closure and fails when a m
   assert.equal(evaluateGuestBuild(built(60), route).warnings.length, 1);
   assert.equal(evaluateGuestBuild(built(200), route).problems.length, 1);
   assert.equal(evaluateGuestBuild(stats(1000), route).problems.length, 1);
+});
+
+test('a route fails on what it must not drag in, and the worker has its own ceiling', () => {
+  const route = [{ id: 'r', markers: ['guest/page.ts'], warning: 50, error: 100, forbidden: /@tiptap/ }];
+  const built = stats(1000, {}, { 'app/guest/page.ts': {}, 'node_modules/@tiptap/core/dist/index.js': {} });
+  assert.equal(evaluateGuestBuild(built, route).problems.length, 1);
+  const worker = { outputs: { ...stats(1000).outputs, 'worker-AAAA.js': { bytes: GUEST_WORKER_ERROR + 1, inputs: {} } } };
+  assert.equal(evaluateGuestBuild(worker, []).problems.length, 1);
 });

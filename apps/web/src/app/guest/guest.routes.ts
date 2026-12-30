@@ -3,8 +3,7 @@ import { GuestSharePage } from './guest-share-page';
 import { GuestSharesPage } from './guest-shares-page';
 
 /**
- * Everything lives under `/shared`, the path the Hub answers with this app. The item page and its readers are lazy. The `canvas` and `pdf` routes are placeholders: the second half of
- * Milestone 1064 replaces the two components behind them.
+ * Everything lives under `/shared`, the path the Hub answers with this app. The item page and its readers are lazy.
  */
 export const guestRoutes: Routes = [
   { path: 'shared', component: GuestSharesPage, title: 'Shared with me — DUDE-DevTools' },

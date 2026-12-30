@@ -15,13 +15,14 @@ import {
   type SnapSettings,
   type ToolId,
 } from '@dude-devtools/savesphere-canvas';
-import { CanvasView, DEFAULT_RENDERERS, attachInteraction, bindCardCache, createCardRenderer, createInteractionHost, createTextRenderer, type ThemeColors } from '@dude-devtools/savesphere-canvas/engine';
+import { CanvasView, DEFAULT_RENDERERS, attachInteraction, bindCardCache, createCardRenderer, createInteractionHost, createTextRenderer } from '@dude-devtools/savesphere-canvas/engine';
 import type { CanvasInkTool, InkToolSettings, InkToolState } from '@dude-devtools/savesphere-editor/canvas-ink';
 import { IMAGE_FILE_ACCEPT, IMAGE_HEADER_BYTES, sniffImageHeader } from '@dude-devtools/savesphere/image-file';
 import { saveStateLabel } from '@dude-devtools/savesphere/save-state';
 import { AppearanceService } from '../../../core/appearance/appearance.service';
 import { CanvasCardAdderRegistry } from '../../../core/savesphere/canvas/canvas-card-adder';
 import { ITEM_DRAG_MIME, decodeItemDrag, isItemDrag } from '../../../core/savesphere/canvas/card-drag';
+import { readCanvasColors } from '../../../core/savesphere/canvas/canvas-colors';
 import { SaveSphereCanvasCards, type CardPreviewSession } from '../../../core/savesphere/canvas/savesphere-canvas-cards.service';
 import {
   EXPORT_IMAGE_LIMITS,
@@ -54,14 +55,7 @@ import { CanvasBitmapCache, checkDecodedSize, imageFilesFrom, placedSizeFor, pla
 import { CanvasTextEditing, type TextEditorFactory } from '@dude-devtools/savesphere-editor/canvas-text-editing';
 import { GRID_SIZE, NOTICE_MS, buildToolbar, convertHintFor, flatButtons, modeView, nextStop, resolveStop, shortcutGroups, type InkSubTool, type ToolbarButton } from './savesphere-canvas-toolbar';
 
-/** The design tokens the canvas draws with, read from the document root (each is a CSS custom property of the active theme). A missing token falls back to the system text colour, never a literal. */
-const TOKENS = { fg: '--color-text', muted: '--color-text-muted', accent: '--color-accent', bg: '--color-bg', surface: '--color-panel-elevated', border: '--color-border' } as const;
-
-export function readCanvasColors(root: HTMLElement = document.documentElement): ThemeColors {
-  const styles = getComputedStyle(root);
-  const read = (name: string): string => styles.getPropertyValue(name).trim() || 'CanvasText';
-  return { fg: read(TOKENS.fg), muted: read(TOKENS.muted), accent: read(TOKENS.accent), bg: read(TOKENS.bg), surface: read(TOKENS.surface), border: read(TOKENS.border) };
-}
+export { readCanvasColors };
 
 let nextInstance = 0;
 
