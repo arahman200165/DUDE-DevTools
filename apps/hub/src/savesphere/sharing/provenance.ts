@@ -38,6 +38,8 @@ const SHINGLE = 16;
 const SHORT_RUN_MIN = 4;
 /** Characters around the newly typed ones that are fingerprinted again with them. */
 const PRINT_MARGIN = 64;
+/** Characters one write may scan looking for where removed guest text went. */
+const CARRY_STEPS = 4_000_000;
 const VISIBLE_ATTRS = new Set(['label', 'targetText', 'alt']);
 const sha = (value: string | Uint8Array): string => createHash('sha256').update(value).digest('hex').slice(0, 24);
 const norm = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -150,41 +152,68 @@ function runsOf(segs: Seg[], ownerOf: (client: number, clock: number) => { guest
 
 // ---- fingerprints -----------------------------------------------------------------------------------------------------------------------------------------
 
-function putPrint(db: Db, kind: 'text16' | 'run' | 'stroke', hash: string, at: { docId: string; itemId: string | null }, guestId: string, shares: string): void {
-  db.prepare('INSERT OR IGNORE INTO guest_prints(kind, hash, doc_id, item_id, guest_id, guest_shares) VALUES(?, ?, ?, ?, ?, ?)').run(kind, hash, at.docId, at.itemId, guestId, shares);
+/** Values of one `IN (SELECT value FROM json_each(?))` statement. */
+const HASH_BATCH = 5000;
+/** Full-text lookups one write may spend asking whether the owner already had a phrase; past them a window is fingerprinted (it errs toward the guest's). */
+const OWNER_LOOKUPS = 256;
+
+const batches = <T>(values: T[]): T[][] => Array.from({ length: Math.ceil(values.length / HASH_BATCH) }, (_, i) => values.slice(i * HASH_BATCH, (i + 1) * HASH_BATCH));
+
+function putPrints(db: Db, kind: 'text16' | 'run' | 'stroke', hashes: string[], at: { docId: string; itemId: string | null }, guestId: string, shares: string): void {
+  if (hashes.length === 0) return;
+  const insert = db.prepare('INSERT OR IGNORE INTO guest_prints(kind, hash, doc_id, item_id, guest_id, guest_shares) SELECT ?, value, ?, ?, ?, ? FROM json_each(?)');
+  for (const part of batches(hashes)) insert.run(kind, at.docId, at.itemId, guestId, shares, JSON.stringify(part));
 }
 
 /**
- * Whether the owner had already written a window: in this document before the write, or in any passage that holds no guest content (PD-280: such a phrase is not fingerprinted). The full-text index narrows
- * the search to the whole words inside the window; a window with none is fingerprinted.
+ * Which of these windows the owner had already written: in this document before the write (one pass over it for all of them), or in any passage that holds no guest content (PD-280: such a phrase is not
+ * fingerprinted). The full-text index narrows that search to the whole words inside a window; a window with none, and any past `OWNER_LOOKUPS`, is fingerprinted.
  */
-function ownerKnows(db: Db, sameDoc: string): (window: string) => boolean {
+function ownerKnown(db: Db, sameDoc: string, windows: Set<string>): Set<string> {
+  const known = new Set<string>();
+  for (let i = 0; i + SHINGLE <= sameDoc.length; i++) {
+    const part = sameDoc.slice(i, i + SHINGLE);
+    if (windows.has(part)) known.add(part);
+  }
   const found = new Map<string, string[]>();
-  return (window) => {
-    if (sameDoc.includes(window)) return true;
-    if (window.length < SHINGLE) return false;
+  let lookups = 0;
+  let search: ReturnType<Db['prepare']> | undefined;
+  for (const window of windows) {
+    if (known.has(window)) continue;
+    // A short run is only looked for in this document.
+    if (window.length < SHINGLE) {
+      if (lookups++ < OWNER_LOOKUPS && sameDoc.includes(window)) known.add(window);
+      continue;
+    }
     const words = [...window.matchAll(/[\p{L}\p{N}]+/gu)].filter((m) => m.index > 0 && m.index + m[0].length < window.length).map((m) => m[0]);
-    if (words.length === 0) return false;
+    if (words.length === 0) continue;
     const phrase = `"${words.join(' ')}"`;
     let texts = found.get(phrase);
     if (texts === undefined) {
-      texts = (db.prepare('SELECT b.text FROM doc_blocks_fts JOIN doc_blocks b ON b.rowid = doc_blocks_fts.rowid WHERE doc_blocks_fts MATCH ? AND b.guest_shares IS NULL LIMIT 20')
-        .all(phrase) as unknown as Array<{ text: string }>).map((r) => norm(r.text));
+      if (lookups >= OWNER_LOOKUPS) continue;
+      lookups += 1;
+      search ??= db.prepare('SELECT b.text FROM doc_blocks_fts JOIN doc_blocks b ON b.rowid = doc_blocks_fts.rowid WHERE doc_blocks_fts MATCH ? AND b.guest_shares IS NULL LIMIT 20');
+      texts = (search.all(phrase) as unknown as Array<{ text: string }>).map((r) => norm(r.text));
       found.set(phrase, texts);
     }
-    return texts.some((value) => value.includes(window));
-  };
+    if (texts.some((value) => value.includes(window))) known.add(window);
+  }
+  return known;
 }
 
-/** Fingerprints one guest string: its 16-character windows, or the whole of a short one. */
-function printText(db: Db, raw: string, at: { docId: string; itemId: string | null }, guestId: string, shares: string, known: (window: string) => boolean): void {
-  const text = norm(raw);
-  if (text.length >= SHINGLE) {
-    for (let i = 0; i + SHINGLE <= text.length; i++) {
-      const window = text.slice(i, i + SHINGLE);
-      if (!known(window)) putPrint(db, 'text16', sha(window), at, guestId, shares);
-    }
-  } else if (text.length >= SHORT_RUN_MIN && !known(text)) putPrint(db, 'run', sha(text), at, guestId, shares);
+/** Fingerprints guest strings, all of one write at once: the 16-character windows of each, or the whole of a short one. */
+function printTexts(db: Db, raws: string[], at: { docId: string; itemId: string | null }, guestId: string, shares: string, sameDoc: string): void {
+  const windows = new Set<string>();
+  const short = new Set<string>();
+  for (const raw of raws) {
+    const text = norm(raw);
+    if (text.length >= SHINGLE) for (const window of windowsOf(text)) windows.add(window);
+    else if (text.length >= SHORT_RUN_MIN) short.add(text);
+  }
+  const known = ownerKnown(db, sameDoc, new Set([...windows, ...short]));
+  const hashes = (values: Set<string>): string[] => [...values].filter((value) => !known.has(value)).map(sha);
+  putPrints(db, 'text16', hashes(windows), at, guestId, shares);
+  putPrints(db, 'run', hashes(short), at, guestId, shares);
 }
 
 /** Every substring of a text that could be a short guest run: between word boundaries, 4 to 15 characters. */
@@ -209,8 +238,8 @@ interface PrintMatcher {
 function printMatcher(db: Db, itemId: string): PrintMatcher {
   const any = db.prepare('SELECT 1 AS x FROM guest_prints LIMIT 1').get() !== undefined;
   const short = any && db.prepare("SELECT 1 AS x FROM guest_prints WHERE item_id = ? AND kind = 'run' LIMIT 1").get(itemId) !== undefined;
-  const window = db.prepare('SELECT guest_shares FROM guest_prints WHERE kind = ? AND hash = ?');
-  const run = db.prepare("SELECT guest_shares FROM guest_prints WHERE kind = 'run' AND hash = ? AND item_id = ?");
+  const window = db.prepare("SELECT DISTINCT guest_shares FROM guest_prints WHERE kind = ? AND hash IN (SELECT value FROM json_each(?))");
+  const run = db.prepare("SELECT DISTINCT guest_shares FROM guest_prints WHERE kind = 'run' AND hash IN (SELECT value FROM json_each(?)) AND +item_id = ?");
   const shares = (rows: unknown[]): string[] => (rows as Array<{ guest_shares: string }>).flatMap((r) => parseShares(r.guest_shares));
   return {
     any,
@@ -218,11 +247,11 @@ function printMatcher(db: Db, itemId: string): PrintMatcher {
       if (!any) return [];
       const text = norm(raw);
       const out = new Set<string>();
-      for (const part of windowsOf(text)) for (const share of shares(window.all('text16', sha(part)))) out.add(share);
-      if (short) for (const part of shortRuns(text)) for (const share of shares(run.all(sha(part), itemId))) out.add(share);
+      for (const part of batches(windowsOf(text).map(sha))) for (const share of shares(window.all('text16', JSON.stringify(part)))) out.add(share);
+      if (short) for (const part of batches(shortRuns(text).map(sha))) for (const share of shares(run.all(JSON.stringify(part), itemId))) out.add(share);
       return [...out];
     },
-    stroke: (bytes) => (any ? shares(window.all('stroke', sha(bytes))) : []),
+    stroke: (bytes) => (any ? shares(window.all('stroke', JSON.stringify([sha(bytes)]))) : []),
   };
 }
 
@@ -282,9 +311,14 @@ export function recordGuestContent(db: Db, write: { itemId: string; docId: strin
       const inserted = runsOf(after, (client, clock) => (fresh(client, clock) ? { guestId: '', shares: [] } : undefined));
       const index = loadRanges(db, write.docId);
       const taken = new Set<string>();
-      for (const gone of removed) {
+      let left = CARRY_STEPS;
+      search: for (const gone of removed) {
         for (const run of inserted) {
+          left -= run.text.length;
+          if (left < 0) break search;
           for (let at = run.text.indexOf(gone.text); at >= 0; at = run.text.indexOf(gone.text, at + 1)) {
+            left -= gone.text.length;
+            if (left < 0) break search;
             for (const [client, clock] of run.ids.slice(at, at + gone.text.length)) {
               if (taken.has(`${client}:${clock}`) || rangeAt(index, client, clock) !== undefined) continue;
               taken.add(`${client}:${clock}`);
@@ -293,12 +327,24 @@ export function recordGuestContent(db: Db, write: { itemId: string; docId: strin
           }
         }
       }
+      // Too many pieces to look for one by one: everything this update inserted is taken to be the guest's (it errs toward the guest's).
+      if (left < 0) {
+        const all = sharesJson(removed.flatMap((gone) => [...gone.shares]));
+        const spans: Array<[number, number, number]> = [];
+        for (const [client, clock] of inserted.flatMap((run) => run.ids)) {
+          if (taken.has(`${client}:${clock}`) || rangeAt(index, client, clock) !== undefined) continue;
+          const last = spans.at(-1);
+          if (last !== undefined && last[0] === client && last[2] === clock) last[2] = clock + 1;
+          else spans.push([client, clock, clock + 1]);
+        }
+        for (const [client, from, to] of spans) addRange(db, write, client, from, to, removed[0]!.guestId, all, 'carried');
+      }
     }
   }
   // 3. Ledger: the guest runs this update added to, and the strokes it added.
   if (author === undefined) return;
   const index = loadRanges(db, write.docId);
-  const known = ownerKnows(db, capture.ownerText);
+  const parts: string[] = [];
   for (const run of runsOf(after, (client, clock) => rangeAt(index, client, clock))) {
     let first = -1;
     let last = -1;
@@ -309,28 +355,27 @@ export function recordGuestContent(db: Db, write: { itemId: string; docId: strin
     });
     if (first < 0) continue;
     const part = run.text.length < SHINGLE ? run.text : run.text.slice(Math.max(0, first - PRINT_MARGIN), last + 1 + PRINT_MARGIN);
-    printText(db, part, write, author.guestId, shares, known);
+    parts.push(part);
   }
-  for (const seg of after) if (seg.bytes !== undefined && fresh(seg.client, seg.clock) && rangeAt(index, seg.client, seg.clock) !== undefined) putPrint(db, 'stroke', sha(seg.bytes), write, author.guestId, shares);
+  printTexts(db, parts, write, author.guestId, shares, capture.ownerText);
+  for (const seg of after) if (seg.bytes !== undefined && fresh(seg.client, seg.clock) && rangeAt(index, seg.client, seg.clock) !== undefined) putPrints(db, 'stroke', [sha(seg.bytes)], write, author.guestId, shares);
 }
 
 // ---- titles, names, properties, attachments ---------------------------------------------------------------------------------------------------------------
-
-const noOwnerText = (db: Db): ((window: string) => boolean) => ownerKnows(db, '');
 
 /** A title a guest set (create or rename). Call after the change, in its transaction. */
 export function markGuestTitle(db: Db, itemId: string, title: string, author: GuestAuthor): void {
   if (title === '') return;
   const shares = sharesJson(sharesOfAuthor(db, author));
   db.prepare('UPDATE items SET title_guest_id = ?, title_guest_shares = ? WHERE id = ?').run(author.guestId, shares, itemId);
-  printText(db, title, { docId: `title:${itemId}`, itemId }, author.guestId, shares, noOwnerText(db));
+  printTexts(db, [title], { docId: `title:${itemId}`, itemId }, author.guestId, shares, '');
 }
 
 /** A tag or notebook name a guest created (or renamed). */
 export function markGuestName(db: Db, table: 'tags' | 'collections', id: string, name: string, itemId: string | null, author: GuestAuthor): void {
   const shares = sharesJson(sharesOfAuthor(db, author));
   db.prepare(`UPDATE ${table} SET guest_id = ?, guest_shares = ? WHERE id = ?`).run(author.guestId, shares, id);
-  printText(db, name, { docId: `${table}:${id}`, itemId }, author.guestId, shares, noOwnerText(db));
+  printTexts(db, [name], { docId: `${table}:${id}`, itemId }, author.guestId, shares, '');
 }
 
 /** The revision of every stored property value of an item: what `markGuestProperties` compares against. */
@@ -345,7 +390,7 @@ export function markGuestProperties(db: Db, itemId: string, before: Map<string, 
     if (before.get(row.property_id) === row.revision) continue;
     db.prepare('UPDATE item_properties SET guest_id = ?, guest_shares = ? WHERE item_id = ? AND property_id = ?').run(author.guestId, shares, itemId, row.property_id);
     // Built-in values are choices and dates; only what a guest typed is worth finding again.
-    if (row.value_text !== null && !row.property_id.startsWith('builtin:')) printText(db, row.value_text, { docId: `property:${itemId}:${row.property_id}`, itemId }, author.guestId, shares, noOwnerText(db));
+    if (row.value_text !== null && !row.property_id.startsWith('builtin:')) printTexts(db, [row.value_text], { docId: `property:${itemId}:${row.property_id}`, itemId }, author.guestId, shares, '');
   }
   classifyDerivedPassages(db, itemId);
 }
@@ -355,7 +400,7 @@ export function markGuestAttachment(db: Db, itemId: string, attachment: { id: st
   const shares = sharesJson(sharesOfAuthor(db, author));
   db.prepare('UPDATE attachments SET guest_id = ?, guest_shares = ? WHERE id = ?').run(author.guestId, shares, attachment.id);
   db.prepare('UPDATE derived_artifacts SET guest_id = ?, guest_shares = ? WHERE item_id = ? AND source_sha256 = (SELECT blob_sha256 FROM attachments WHERE id = ?)').run(author.guestId, shares, itemId, attachment.id);
-  printText(db, attachment.name, { docId: `attachment:${attachment.id}`, itemId }, author.guestId, shares, noOwnerText(db));
+  printTexts(db, [attachment.name], { docId: `attachment:${attachment.id}`, itemId }, author.guestId, shares, '');
   classifyDerivedPassages(db, itemId);
 }
 
@@ -506,8 +551,8 @@ function clearSpan(db: Db, docId: string, client: number, from: number, to: numb
 
 function forgetText(db: Db, itemId: string | null, raw: string): void {
   const text = norm(raw);
-  const window = db.prepare("DELETE FROM guest_prints WHERE kind = 'text16' AND hash = ?");
-  for (const part of windowsOf(text)) window.run(sha(part));
+  const window = db.prepare("DELETE FROM guest_prints WHERE kind = 'text16' AND hash IN (SELECT value FROM json_each(?))");
+  for (const part of batches(windowsOf(text).map(sha))) window.run(JSON.stringify(part));
   const run = db.prepare("DELETE FROM guest_prints WHERE kind = 'run' AND hash = ? AND (item_id = ? OR item_id IS NULL)");
   for (const part of shortRuns(text)) run.run(sha(part), itemId);
 }

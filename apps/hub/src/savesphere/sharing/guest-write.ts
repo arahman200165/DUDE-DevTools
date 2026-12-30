@@ -12,7 +12,6 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import * as Y from 'yjs';
 import { guestOfClient } from './guest-records.js';
 import type { GuestWrite } from './guest-records.js';
-import { titleTarget } from './link-pinning.js';
 import { ownerTitleOf } from '../links-service.js';
 
 /**
@@ -23,6 +22,7 @@ import { ownerTitleOf } from '../links-service.js';
  * - A guest who may not edit may only send what changes nothing (the empty answer of the sync handshake).
  * - What the update ADDS follows the document kind's schema and ceilings. What was already there is not judged, so older owner content never blocks a guest.
  * - No title beside a link ID, no card data beyond `item` and `vault`, no new reference to an item or attachment the guest cannot read.
+ * - Nothing here may depend on an item the guest cannot read: a title is only ever compared for a readable one, and text that merely holds an ID or a hash (a link address) is never looked up.
  * - A `[[Title]]` the guest writes is reported in `typedTitles`, so that it never resolves in this item.
  */
 export interface GuestWriteInput {
@@ -283,7 +283,7 @@ const rootOf = (item: Y.Item): { name: string; root: AnyType } => {
   return { name: Y.findRootTypeKey(type), root: type };
 };
 
-/** The IDs and hashes an item's stored value names (not what is typed as text). */
+/** The IDs and hashes an item's stored value names (not what is typed as text): what the document already refers to. */
 function tokensOf(item: Y.Item, into: Set<string>): void {
   const scan = (value: unknown, depth: number): void => {
     if (typeof value === 'string') for (const found of value.toLowerCase().match(TOKEN_RE) ?? []) into.add(found);
@@ -321,7 +321,6 @@ function wikilinks(doc: Y.Doc): Map<string, Link> {
 /** Judges the links the update added or changed; returns the titles the guest typed. */
 function checkLinks(input: GuestWriteInput, before: Map<string, Link>, after: Map<string, Link>, structured: Set<string>): string[] {
   const titleOf = ownerTitleOf(input.db);
-  const lower = (value: string | undefined): string | undefined => value?.toLowerCase();
   const pairs = new Set([...before.values()].map((l) => `${l.targetItemId}\0${l.label}`));
   const typed: string[] = [];
   for (const [key, link] of after) {
@@ -330,7 +329,8 @@ function checkLinks(input: GuestWriteInput, before: Map<string, Link>, after: Ma
     if (link.targetItemId !== undefined) {
       if (link.targetText !== undefined) no('link-title');
       if (old?.targetItemId !== link.targetItemId) structured.add(link.targetItemId);
-      const repeats = link.label !== undefined && (lower(link.label) === lower(titleOf(link.targetItemId)) || titleTarget(input.db, input.itemId, link.label) === link.targetItemId);
+      // Only the current title of an item the guest can read: comparing any other title would answer a guess at it.
+      const repeats = link.label !== undefined && input.canRead(link.targetItemId) && link.label.toLowerCase() === titleOf(link.targetItemId)?.toLowerCase();
       if (repeats && !pairs.has(`${link.targetItemId}\0${link.label}`)) no('link-title');
     } else if (link.targetText !== undefined) {
       typed.push(link.targetText);
@@ -339,31 +339,19 @@ function checkLinks(input: GuestWriteInput, before: Map<string, Link>, after: Ma
   return typed;
 }
 
-/** No new reference to an item or attachment the guest cannot read. `structured` names what a field reads as an item or a blob, so it must be readable even when nothing by that name exists. */
-function checkReferences(input: GuestWriteInput, fresh: Set<string>, structured: Set<string>): void {
+/**
+ * No new reference to an item or attachment the guest cannot read. `structured` names what a field reads as an item or a blob (a link ID, an image hash, a card): it must be readable, and nothing by that name,
+ * a hidden item and a vault item are all answered alike. An ID or hash inside other text (a link address) is not a reference (nothing is served because a document names it) and is not looked up, since any
+ * answer that depended on it would say whether the hidden thing exists.
+ */
+function checkReferences(input: GuestWriteInput, structured: Set<string>): void {
   const { db } = input;
-  const item = db.prepare('SELECT id FROM items WHERE id = ?');
-  const vault = db.prepare('SELECT id FROM vault_items WHERE id = ?');
   const attachment = db.prepare('SELECT item_id AS itemId FROM attachments WHERE id = ?');
   const blob = db.prepare('SELECT item_id AS itemId FROM attachments WHERE blob_sha256 = ? AND trashed_at IS NULL');
   const readable = (rows: unknown[]): boolean => (rows as Array<{ itemId: string }>).some((row) => input.canRead(row.itemId));
-  for (const token of new Set([...fresh, ...structured])) {
-    const must = structured.has(token);
-    if (SHA_RE.test(token)) {
-      const rows = blob.all(token);
-      if ((must || rows.length > 0) && !readable(rows)) no('reference');
-      continue;
-    }
-    if (item.get(token) !== undefined) {
-      if (!input.canRead(token)) no('reference');
-      continue;
-    }
-    const held = attachment.all(token);
-    if (held.length > 0) {
-      if (!readable(held)) no('reference');
-      continue;
-    }
-    if (must || vault.get(token) !== undefined) no('reference');
+  for (const token of structured) {
+    const ok = SHA_RE.test(token) ? readable(blob.all(token)) : input.canRead(token) || readable(attachment.all(token));
+    if (!ok) no('reference');
   }
 }
 
@@ -503,8 +491,10 @@ function checkAnnotationLayer(input: GuestWriteInput, added: Y.Item[], doc: Y.Do
     const page = Number(ANNOTATION_MAP_RE.exec(name)?.[1] ?? no());
     const parent = item.parent as AnyType;
     if (parent instanceof Y.Text) {
-      // The body of a comment or text box: plain characters.
-      if (!(item.content instanceof Y.ContentString)) no();
+      // The body of a comment or text box: plain characters. Its annotation is judged whole, so growing only the text still meets the ceiling.
+      const entry = parent._item?.parent as AnyType | undefined;
+      if (!(item.content instanceof Y.ContentString) || parent._item?.parentSub !== 'b' || !(entry instanceof Y.Map) || entry._item?.parent !== root) no();
+      touched.set(entry as Y.Map<unknown>, { page, id: (entry as Y.Map<unknown>)._item!.parentSub! });
       continue;
     }
     if (item.parentSub === null) no();
@@ -546,6 +536,8 @@ export function validateGuestWrite(input: GuestWriteInput): GuestWriteVerdict {
     let decoded: ReturnType<typeof Y.decodeUpdate>;
     try { decoded = Y.decodeUpdate(input.update); } catch { return refused('invalid-update'); }
     if (decoded.structs.some((struct) => struct instanceof Y.Skip)) return refused('clock-gap');
+    // Nothing added and nothing deleted: answered before the document is read.
+    if (decoded.structs.length === 0 && decoded.ds.clients.size === 0) return { status: 'noop' };
 
     Y.applyUpdate(doc, input.state);
     const vector = Y.decodeStateVector(Y.encodeStateVector(doc));
@@ -579,11 +571,8 @@ export function validateGuestWrite(input: GuestWriteInput): GuestWriteVerdict {
     } else {
       checkAnnotationLayer(input, added, doc);
     }
-    const fresh = new Set<string>();
-    for (const item of added) tokensOf(item, fresh);
-    for (const token of before) fresh.delete(token);
     for (const token of before) structured.delete(token);
-    checkReferences(input, fresh, structured);
+    checkReferences(input, structured);
     return { status: 'ok', write: { guestId: input.guestId, clients: [...introduced], typedTitles } };
   } catch (error) {
     if (error instanceof Refused) return refused(error.reason);

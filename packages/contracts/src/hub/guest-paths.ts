@@ -97,7 +97,7 @@ export const HUB_GUEST_PRESENCE_PATH = `${HUB_GUEST_DOC_PATH}?presence=1`;
 /** The close code of a refused write; the close reason is one of `HUB_GUEST_DOC_REFUSALS`. */
 export const HUB_GUEST_DOC_CLOSE_REFUSED = 4022;
 /** Why a guest's write was refused. Nothing was changed; a client must drop its unacknowledged edits and open again from the Hub's state. */
-export const HUB_GUEST_DOC_REFUSALS = ['read-only', 'client-id', 'clock-gap', 'invalid-update', 'schema', 'card-data', 'link-title', 'reference', 'too-large'] as const;
+export const HUB_GUEST_DOC_REFUSALS = ['read-only', 'client-id', 'clock-gap', 'invalid-update', 'schema', 'card-data', 'link-title', 'reference', 'too-large', 'quota'] as const;
 export type HubGuestDocRefusal = (typeof HUB_GUEST_DOC_REFUSALS)[number];
 /** Why access ended (close code 4003, `REALTIME_CLOSE_CODES.revoked`): the session ended, sharing was paused or switched off, the item is no longer reachable, or what the guest may do with it changed. */
 export const HUB_GUEST_DOC_ENDINGS = ['session-ended', 'sharing-off', 'access-ended', 'access-changed'] as const;
@@ -107,6 +107,11 @@ export const HUB_GUEST_DOC_MAX_CONNECTIONS = 4;
 export const HUB_GUEST_DOC_RATE_LIMIT_FRAMES = 600;
 export const HUB_GUEST_DOC_RATE_LIMIT_BYTES = 4 * 1024 * 1024;
 export const HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS = 10_000;
+/** Per guest and window too: text characters added (one full update always fits) and the Hub's own time spent reading documents for them (close code 4029). */
+export const HUB_GUEST_DOC_RATE_LIMIT_CHARS = 256 * 1024;
+export const HUB_GUEST_DOC_RATE_LIMIT_WORK_MS = 3_000;
+/** What one guest may ever store in documents, per UTC day and in all (a refused write, `quota`): update bytes, and the text characters in them. */
+export const HUB_GUEST_DOC_QUOTA = { dayBytes: 8 * 1024 * 1024, totalBytes: 64 * 1024 * 1024, dayChars: 1024 * 1024, totalChars: 4 * 1024 * 1024 } as const;
 
 /** Guest comments (Milestone 1073); their doc comments are in `savesphere-comments.schema.ts`. */
 export const HUB_GUEST_COMMENT_PATHS = {

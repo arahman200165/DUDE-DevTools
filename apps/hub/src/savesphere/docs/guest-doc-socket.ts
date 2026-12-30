@@ -7,7 +7,8 @@ import * as Y from 'yjs';
 import type { WebSocket } from 'ws';
 import { COLLAB_FRAME_SYNC, decodeFrame, encodeFrame } from '@dude-devtools/collab-doc';
 import {
-  HUB_GUEST_DOC_CLOSE_REFUSED, HUB_GUEST_DOC_MAX_CONNECTIONS, HUB_GUEST_DOC_PATH, HUB_GUEST_DOC_RATE_LIMIT_BYTES, HUB_GUEST_DOC_RATE_LIMIT_FRAMES,
+  HUB_GUEST_DOC_CLOSE_REFUSED, HUB_GUEST_DOC_MAX_CONNECTIONS, HUB_GUEST_DOC_PATH, HUB_GUEST_DOC_QUOTA, HUB_GUEST_DOC_RATE_LIMIT_BYTES, HUB_GUEST_DOC_RATE_LIMIT_CHARS, HUB_GUEST_DOC_RATE_LIMIT_FRAMES,
+  HUB_GUEST_DOC_RATE_LIMIT_WORK_MS,
   HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS, HUB_MIN_CLIENT_PROTOCOL, HUB_PROTOCOL_VERSION, REALTIME_CLOSE_CODES, REALTIME_HEARTBEAT_INTERVAL_MS, REALTIME_HELLO_TIMEOUT_MS,
   REALTIME_IDLE_TIMEOUT_MS, SAVESPHERE_DOC_MAX_CHANNELS, SAVESPHERE_DOC_MAX_CONTROL_BYTES, SAVESPHERE_DOC_MAX_FRAME_BYTES, SaveSphereDocClientControl, SaveSphereGuestPresenceClientControl,
   checkProtocolCompatibility,
@@ -33,10 +34,11 @@ import { hasPending } from '../sharing/guest-copy.js';
 import { createGuestDocumentReader } from '../sharing/guest-document.js';
 import type { GuestDocumentReader } from '../sharing/guest-document.js';
 import { currentAccess } from '../sharing/guest-stream.js';
+import { guestDocUsage } from '../sharing/guest-records.js';
 import { validateGuestWrite } from '../sharing/guest-write.js';
 import type { ReachEngine } from '../sharing/target-reach.js';
 import { DocError } from './doc-store.js';
-import type { DocAppliedEvent, DocRef, DocStore } from './doc-store.js';
+import type { DecodedUpdate, DocAppliedEvent, DocRef, DocStore } from './doc-store.js';
 
 export interface GuestDocSocketTimings {
   helloTimeoutMs: number;
@@ -46,9 +48,13 @@ export interface GuestDocSocketTimings {
   checkIntervalMs: number;
   /** Open sockets per guest. */
   maxConnections: number;
-  /** Frames and inbound bytes per window, per guest over all their sockets. */
-  rateLimit: { max: number; windowMs: number; maxBytes: number };
+  /** Frames, inbound bytes, added text characters and time spent on documents per window, per guest over all their sockets. */
+  rateLimit: { max: number; windowMs: number; maxBytes: number; maxChars: number; maxWorkMs: number };
+  /** What a guest may ever write to documents. */
+  quota: { dayBytes: number; totalBytes: number; dayChars: number; totalChars: number };
 }
+
+export type GuestDocSocketOverrides = Partial<Omit<GuestDocSocketTimings, 'rateLimit' | 'quota'>> & { rateLimit?: Partial<GuestDocSocketTimings['rateLimit']>; quota?: Partial<GuestDocSocketTimings['quota']> };
 
 export const DEFAULT_GUEST_DOC_SOCKET_TIMINGS: GuestDocSocketTimings = {
   helloTimeoutMs: REALTIME_HELLO_TIMEOUT_MS,
@@ -56,7 +62,8 @@ export const DEFAULT_GUEST_DOC_SOCKET_TIMINGS: GuestDocSocketTimings = {
   heartbeatIntervalMs: REALTIME_HEARTBEAT_INTERVAL_MS,
   checkIntervalMs: 1000,
   maxConnections: HUB_GUEST_DOC_MAX_CONNECTIONS,
-  rateLimit: { max: HUB_GUEST_DOC_RATE_LIMIT_FRAMES, windowMs: HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS, maxBytes: HUB_GUEST_DOC_RATE_LIMIT_BYTES },
+  rateLimit: { max: HUB_GUEST_DOC_RATE_LIMIT_FRAMES, windowMs: HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS, maxBytes: HUB_GUEST_DOC_RATE_LIMIT_BYTES, maxChars: HUB_GUEST_DOC_RATE_LIMIT_CHARS, maxWorkMs: HUB_GUEST_DOC_RATE_LIMIT_WORK_MS },
+  quota: HUB_GUEST_DOC_QUOTA,
 };
 
 export interface GuestDocSocketOptions {
@@ -75,7 +82,7 @@ export interface GuestDocSocketOptions {
   presence: ItemPresence;
   /** Which items' comments changed (PD-276): a presence socket watching one is told to read them again. */
   comments?: ItemComments;
-  timings?: Partial<GuestDocSocketTimings>;
+  timings?: GuestDocSocketOverrides;
 }
 
 /** A socket whose outgoing queue passes this is closed (1013) instead of buffering without bound. */
@@ -152,6 +159,9 @@ interface Guest {
   presenceConnections: number;
   recent: Array<{ at: number; bytes: number }>;
   refusals: number[];
+  /** Characters added and milliseconds spent on documents, within the window. */
+  chars: Array<{ at: number; n: number }>;
+  work: Array<{ at: number; n: number }>;
 }
 
 /**
@@ -169,7 +179,7 @@ interface Guest {
  */
 export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSocketOptions): void {
   const { db, store } = options;
-  const timings: GuestDocSocketTimings = { ...DEFAULT_GUEST_DOC_SOCKET_TIMINGS, ...options.timings, rateLimit: { ...DEFAULT_GUEST_DOC_SOCKET_TIMINGS.rateLimit, ...options.timings?.rateLimit } };
+  const timings: GuestDocSocketTimings = { ...DEFAULT_GUEST_DOC_SOCKET_TIMINGS, ...options.timings, rateLimit: { ...DEFAULT_GUEST_DOC_SOCKET_TIMINGS.rateLimit, ...options.timings?.rateLimit }, quota: { ...DEFAULT_GUEST_DOC_SOCKET_TIMINGS.quota, ...options.timings?.quota } };
   const connections = new Set<Connection>();
   const guests = new Map<string, Guest>();
   const rooms = new Map<string, Set<Sub>>();
@@ -177,9 +187,27 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
 
   const guestOf = (guestId: string): Guest => {
     let guest = guests.get(guestId);
-    if (guest === undefined) guests.set(guestId, (guest = { connections: 0, presenceConnections: 0, recent: [], refusals: [] }));
+    if (guest === undefined) guests.set(guestId, (guest = { connections: 0, presenceConnections: 0, recent: [], refusals: [], chars: [], work: [] }));
     return guest;
   };
+
+  const spent = (log: Array<{ at: number; n: number }>): number => {
+    const since = options.now() - timings.rateLimit.windowMs;
+    while (log.length > 0 && log[0]!.at <= since) log.shift();
+    return log.reduce((sum, entry) => sum + entry.n, 0);
+  };
+
+  /** Runs what reads or writes a document, unless the guest has used up the window's time; what it takes counts against it. */
+  function metered(conn: Connection, run: () => void): void {
+    const guest = guestOf(conn.session.guestId);
+    if (spent(guest.work) >= timings.rateLimit.maxWorkMs) return close(conn, REALTIME_CLOSE_CODES.rateLimited, 'rate limited');
+    const from = performance.now();
+    try {
+      run();
+    } finally {
+      guest.work.push({ at: options.now(), n: performance.now() - from });
+    }
+  }
 
   /** Takes a connection off every item's "who is here" list, at once and not when the peer answers the close. */
   const release = (conn: Connection): void => {
@@ -416,16 +444,33 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     const before = stampOf(from, sub);
     // A PDF layer whose attachment went to the trash is no longer part of the item.
     if (before === '') return endSub(sub, 'not-found');
+    let decoded: DecodedUpdate;
+    try { decoded = Y.decodeUpdate(update); } catch { return refuse(sub, 'invalid-update', ip); }
     try {
+      // What changes nothing (the handshake's empty answer) and what a viewer may not send are both settled before anything reads the whole document.
+      const effect = store.updateEffect(sub.ref, decoded);
+      if (!effect.changes) return sendControl(conn, { type: 'ack', channel: sub.channel, seq: store.ensureDoc(sub.ref), duplicate: true });
+      const writable = access.can(sub.itemId, 'edit');
+      if (!writable) return refuse(sub, 'read-only', ip);
+      const guest = guestOf(conn.session.guestId);
+      const typed = spent(guest.chars);
+      if (typed > 0 && typed + effect.chars > timings.rateLimit.maxChars) return close(conn, REALTIME_CLOSE_CODES.rateLimited, 'rate limited');
+      const used = guestDocUsage(content, conn.session.guestId, new Date(options.now()).toISOString());
+      const { quota } = timings;
+      if (
+        used.dayBytes + update.byteLength > quota.dayBytes || used.totalBytes + update.byteLength > quota.totalBytes
+        || used.dayChars + effect.chars > quota.dayChars || used.totalChars + effect.chars > quota.totalChars
+      ) return refuse(sub, 'quota', ip);
+      guest.chars.push({ at: options.now(), n: effect.chars });
       // A document waiting for an update that has not arrived is neither served nor written by a guest.
       if (store.hubEdit(sub.ref, hasPending).result) return endSub(sub, 'unavailable');
       const verdict = validateGuestWrite({
         state: store.diffSince(sub.ref, EMPTY_VECTOR), update, kind: sub.kind, docId: sub.docId, itemId: sub.itemId, guestId: conn.session.guestId, db: content,
-        writable: access.can(sub.itemId, 'edit'), canRead: (itemId) => access.item(itemId) !== null,
+        writable, canRead: (itemId) => access.item(itemId) !== null,
       });
       if (verdict.status === 'refused') return refuse(sub, verdict.reason, ip);
       if (verdict.status === 'noop') return sendControl(conn, { type: 'ack', channel: sub.channel, seq: store.ensureDoc(sub.ref), duplicate: true });
-      const applied = store.applyUpdate(sub.ref, update, null, { source: sub, guest: { ...verdict.write, shares: access.shareIdsOfItem(sub.itemId) } });
+      const applied = store.applyUpdate(sub.ref, update, null, { source: sub, guest: { ...verdict.write, shares: access.shareIdsOfItem(sub.itemId), chars: effect.chars } });
       if (sub.vector !== undefined) {
         sub.vector = advance(sub.vector, update);
         // Their own write is not sent back; anything else that is still unsent keeps the older stamp.
@@ -446,8 +491,10 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     if (type !== MESSAGE_STEP1 && type !== MESSAGE_STEP2 && type !== MESSAGE_UPDATE) return false;
     const body = decoding.readVarUint8Array(decoder);
     if (decoding.hasContent(decoder)) return false;
-    if (type === MESSAGE_STEP1) answer(sub, body);
-    else write(sub, body, ip);
+    metered(sub.conn, () => {
+      if (type === MESSAGE_STEP1) answer(sub, body);
+      else write(sub, body, ip);
+    });
     return true;
   }
 
@@ -565,7 +612,7 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
           try { watch(conn, control.item); } catch { end(conn, 'access-ended'); }
           return;
         case 'open':
-          try { open(conn, control.channel, control.item, control.doc); } catch { sendDocError(conn, control.channel, 'unavailable'); }
+          try { metered(conn, () => open(conn, control.channel, control.item, control.doc)); } catch { sendDocError(conn, control.channel, 'unavailable'); }
           return;
         case 'close': {
           conn.ended.delete(control.channel);

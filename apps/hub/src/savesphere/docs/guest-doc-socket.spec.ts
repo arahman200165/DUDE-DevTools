@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import Value from 'typebox/value';
 import { WebSocket } from 'ws';
@@ -407,6 +407,87 @@ describe('guest document socket (/api/v1/guest/doc)', () => {
       const { g, peer } = await open();
       guests.revokeAllSessions(g.id, { ownerId: h.ownerId });
       expect(await closedWithin(peer)).toEqual(revoked('session-ended'));
+    });
+  });
+
+  describe('what a write costs (Milestone 1077)', () => {
+    const editor = async (): Promise<{ g: Guest; item: string; peer: GuestPeer; doc: Y.Doc }> => {
+      const g = guest();
+      const item = note();
+      share(item, ['edit'], g);
+      const peer = await join(g);
+      const { doc } = await peer.open(1, item);
+      return { g, item, peer, doc };
+    };
+    const emptyUpdate = Y.encodeStateAsUpdate(new Y.Doc());
+    const usage = (g: Guest): Array<{ day: string; bytes: number; chars: number }> => sdb.db.prepare('SELECT day, bytes, chars FROM guest_doc_usage WHERE guest_id = ? ORDER BY day').all(g.id) as never;
+    const spend = (g: Guest, day: string, bytes: number, chars = 0): void => void sdb.db.prepare('INSERT INTO guest_doc_usage(guest_id, day, bytes, chars) VALUES(?, ?, ?, ?)').run(g.id, day, bytes, chars);
+    const today = (): string => new Date(h.clock.t).toISOString().slice(0, 10);
+
+    it('reads no document for an empty update, or for a viewer\'s change', async () => {
+      const g = guest();
+      const item = note();
+      ownerDoc(item).edit((f) => { addParagraph(f, 'p1', 'the owner wrote this'); });
+      // Something deleted, so that the handshake's own answer carries a delete set.
+      ownerDoc(item).edit((f) => { addParagraph(f, 'p2', 'gone'); f.delete(f.length - 1, 1); });
+      share(item, [], g);
+      const peer = await join(g);
+      await peer.open(1, item);
+      const diff = vi.spyOn(store, 'diffSince');
+      const edit = vi.spyOn(store, 'hubEdit');
+      try {
+        expect(await peer.push(1, emptyUpdate)).toMatchObject({ type: 'ack', duplicate: true });
+        expect(await peer.write(1, paragraphIn('guest text'))).toMatchObject({ type: 'refused', reason: 'read-only' });
+        expect(diff).not.toHaveBeenCalled();
+        expect(edit).not.toHaveBeenCalled();
+      } finally {
+        diff.mockRestore();
+        edit.mockRestore();
+      }
+    });
+
+    it('closes a guest who has used up the time the Hub spends on their documents', async () => {
+      const { item, peer } = await editor();
+      let clock = 0;
+      const timer = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1_000));
+      try {
+        let written = 0;
+        for (; written < 6 && peer.ws.readyState === peer.ws.OPEN; written += 1) await Promise.race([peer.write(1, paragraphIn(`write ${written}`)).catch(() => undefined), peer.closed]);
+        expect((await peer.closed).code).toBe(REALTIME_CLOSE_CODES.rateLimited);
+        expect(serverText(item)).not.toContain('write 4');
+      } finally {
+        timer.mockRestore();
+      }
+    });
+
+    it('closes a guest who adds more text in one window than one window allows', async () => {
+      const { item, peer } = await editor();
+      expect(await peer.write(1, paragraphIn('a'.repeat(200_000)))).toMatchObject({ type: 'ack' });
+      void peer.write(1, paragraphIn('b'.repeat(100_000))).catch(() => undefined);
+      expect((await peer.closed).code).toBe(REALTIME_CLOSE_CODES.rateLimited);
+      expect(serverText(item)).not.toContain('bbbb');
+    });
+
+    it('counts what a guest writes and refuses past the day\'s bytes, the total bytes and the text ceilings', async () => {
+      const first = await editor();
+      expect(await first.peer.write(1, paragraphIn('counted words'))).toMatchObject({ type: 'ack' });
+      expect(usage(first.g)).toEqual([{ day: today(), bytes: expect.any(Number), chars: expect.any(Number) }]);
+      expect(usage(first.g)[0]!.chars).toBeGreaterThanOrEqual('counted words'.length);
+      expect(usage(first.g)[0]!.bytes).toBeGreaterThan('counted words'.length);
+
+      for (const [label, fill] of [
+        ['day bytes', (g: Guest) => spend(g, today(), 8 * 1024 * 1024)],
+        ['total bytes', (g: Guest) => spend(g, '2020-01-01', 64 * 1024 * 1024)],
+        ['day text', (g: Guest) => spend(g, today(), 0, 1024 * 1024)],
+        ['total text', (g: Guest) => spend(g, '2020-01-01', 0, 4 * 1024 * 1024)],
+      ] as const) {
+        const { g, item, peer } = await editor();
+        fill(g);
+        const before = serverText(item);
+        expect(await peer.write(1, paragraphIn('one more')), label).toMatchObject({ type: 'refused', reason: 'quota' });
+        expect((await peer.closed).code).toBe(HUB_GUEST_DOC_CLOSE_REFUSED);
+        expect(serverText(item)).toBe(before);
+      }
     });
   });
 

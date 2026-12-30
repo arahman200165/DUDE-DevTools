@@ -84,7 +84,7 @@ export * from './savesphere-comments.schema.js';
 export * from './guest-auth.schema.js';
 export {
   HUB_GUEST_DOC_PATH, HUB_GUEST_PRESENCE_PATH, HUB_GUEST_DOC_CLOSE_REFUSED, HUB_GUEST_DOC_REFUSALS, HUB_GUEST_DOC_ENDINGS, HUB_GUEST_DOC_MAX_CONNECTIONS, HUB_GUEST_DOC_RATE_LIMIT_FRAMES, HUB_GUEST_DOC_RATE_LIMIT_BYTES,
-  HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS,
+  HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS, HUB_GUEST_DOC_RATE_LIMIT_CHARS, HUB_GUEST_DOC_RATE_LIMIT_WORK_MS, HUB_GUEST_DOC_QUOTA,
 } from './guest-paths.js';
 export type { HubGuestDocRefusal, HubGuestDocEnding } from './guest-paths.js';
 export * from './savesphere-links.schema.js';

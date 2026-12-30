@@ -138,13 +138,53 @@ describe('guest write validation', () => {
     expect(reasonOf(judge('note-body', note(), element('wikilink', { targetItemId: id(999) })))).toBe('reference');
     expect(reasonOf(judge('note-body', note(), (doc) => { const image = new Y.XmlElement('image'); doc.getXmlFragment('content').insert(1, [image]); image.setAttribute('sha256', HIDDEN_SHA); }))).toBe('reference');
     expect(reasonOf(judge('note-body', note(), (doc) => { (first(doc).get(0) as Y.XmlText).format(0, 5, { link: { href: `ftp://attachment/${id(12)}` } }); }))).toBe('schema');
-    expect(reasonOf(judge('note-body', note(), (doc) => { (first(doc).get(0) as Y.XmlText).format(0, 5, { link: { href: `https://x.example/items/${HIDDEN}` } }); }))).toBe('reference');
     const linked = note();
     const link = new Y.XmlElement('wikilink');
     first(linked).insert(0, [link]);
     link.setAttribute('targetItemId', HIDDEN);
     // A private link the owner made may be moved around.
     expect(reasonOf(judge('note-body', linked, element('wikilink', { targetItemId: HIDDEN })))).toBe('ok');
+  });
+
+  it('answers a guess at the title of an item the guest cannot read the same, right or wrong (Milestone 1077)', () => {
+    f.db.prepare("UPDATE items SET title = 'Severance plan' WHERE id = ?").run(HIDDEN);
+    f.db.prepare("INSERT INTO item_former_titles(item_id, title, renamed_at) VALUES(?, 'Layoff plan', ?)").run(HIDDEN, new Date().toISOString());
+    const linked = note();
+    const link = new Y.XmlElement('wikilink');
+    first(linked).insert(0, [link]);
+    link.setAttribute('targetItemId', HIDDEN);
+    for (const label of ['Severance plan', 'layoff plan', 'a wrong guess']) {
+      // The private link is already there, so the guest can add it again with any words.
+      expect(reasonOf(judge('note-body', linked, element('wikilink', { targetItemId: HIDDEN, label }))), label).toBe('ok');
+      expect(reasonOf(judge('note-body', note(), element('wikilink', { targetItemId: HIDDEN, label }))), label).toBe('reference');
+    }
+    // A readable item's former title is not one the guest can read either.
+    f.db.prepare("INSERT INTO item_former_titles(item_id, title, renamed_at) VALUES(?, 'Old name', ?)").run(CARD_TARGET, new Date().toISOString());
+    expect(reasonOf(judge('note-body', note(), element('wikilink', { targetItemId: CARD_TARGET, label: 'Old name' })))).toBe('ok');
+  });
+
+  it('answers a link address holding a hidden ID or hash as it does an unknown one (Milestone 1077)', () => {
+    f.db.prepare("INSERT OR IGNORE INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), ?, ?)")
+      .run(id(50), new Date().toISOString(), new Date().toISOString());
+    const href = (token: string): string => reasonOf(judge('note-body', note(), (doc) => { (first(doc).get(0) as Y.XmlText).format(0, 5, { link: { href: `https://x.example/${token}` } }); }));
+    for (const token of [HIDDEN, id(12), id(50), id(999), HIDDEN_SHA, 'c'.repeat(64)]) expect(href(token), token).toBe('ok');
+  });
+
+  it('holds an annotation to its ceiling when only its text grows (Milestone 1077)', () => {
+    const layer = new Y.Doc();
+    new AnnotationLayer(layer).addComment({ pageIndex: 0, id: 'a1', target: { point: [1, 2] }, text: 'x'.repeat(9_990) });
+    const grow = (words: number): string => reasonOf(judge('pdf-annotations', layer, (doc) => {
+      const body = (doc.getMap('annot:0').get('a1') as Y.Map<unknown>).get('b') as Y.Text;
+      body.insert(body.length, 'y'.repeat(words));
+    }));
+    expect(grow(5)).toBe('ok');
+    expect(grow(20)).toBe('schema');
+  });
+
+  it('answers an update that adds and removes nothing without reading the document (Milestone 1077)', () => {
+    const empty = Y.encodeStateAsUpdate(new Y.Doc());
+    const verdict = validateGuestWrite({ state: new Uint8Array([9, 9, 9]), update: empty, kind: 'note-body', docId: 'doc', itemId: SHARED, guestId: GUEST, db: f.db, writable: true, canRead: () => false });
+    expect(verdict).toEqual({ status: 'noop' });
   });
 
   it('judges canvas elements: card data, images and kinds', () => {

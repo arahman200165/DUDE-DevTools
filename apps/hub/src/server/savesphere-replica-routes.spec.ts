@@ -1157,6 +1157,8 @@ describe('derived passages on the replica wire (Milestone 988, PD-232)', () => {
     db.prepare('INSERT INTO blobs(sha256, size, created_at) VALUES(?, 3, ?)').run(sha, now);
     db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, 'scan.pdf', 'application/pdf', 3, 'attachment', ?)").run(`att-${note.id}`, note.id, sha, now);
     db.prepare("INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, created_at) VALUES(?, ?, 'recognized-text', ?, 'ocr.tesseract', '7', '', 'ok', ?)").run(`art-${note.id}`, note.id, sha, now);
+    // An earlier test's note may still be waiting out the materializer's debounce, and its `doc` row would land in the window read below.
+    hub.ss!.docs.materializer.flush();
     const before = (await dev.call('GET', `${R}/feed?limit=1000`)).json.headSeq as number;
     transaction(db, () => replaceOcrPagePassages(db, note.id, `art-${note.id}`, 4, ['harbour pelican census']));
 

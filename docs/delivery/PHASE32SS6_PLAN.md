@@ -812,3 +812,18 @@ Second half, the readers.
 - **No change needed.** The digest holds counts only; related items and the resurfacing re-rank read stored vectors and call no provider; there is no reader that extracts tasks from text.
 - **Limits.** The global default applies to new shares only, so changing it purges nothing. The owner can still ask for transcription of a guest file (a local engine). Summaries carry no guest label (only `full` content reaches them).
 - **Results.** Targeted runs only: the exit spec `savesphere/sharing/guest-ai-exit.spec.ts` (planted strings per class, every fake-provider request and embedder input), the AI, Copilot, summaries, sharing, recognition, processing and docs hub specs, the sharing route and api-client parity specs, the savesphere-ai specs, the web Ask specs, the Hub type check, `check:boundaries`, `check:names`, lint on changed files. No browser or full suite.
+
+### Milestone 1077 — ⟂ Track C gate
+
+Security review of the guest write surface: findings fixed, each with a spec that fails on the old code.
+
+- **Titles.** `link-title` compares only the current title of an item the guest can read. Former titles are no longer compared.
+- **Link addresses.** An ID or hash inside text is no longer looked up, so hidden, vault and unknown ones are all accepted (a reference in a document grants nothing). Link IDs, image hashes and cards still refuse hidden and unknown alike.
+- **Annotations.** Growing only the body now judges the whole annotation, so the text ceiling applies.
+- **Cheap refusals.** `DocStore.updateEffect` settles empty or already-held updates and viewers' changes from the loaded document.
+- **Limits per guest and window.** 256 Ki added characters and 3 s of Hub document work (4029).
+- **Quotas** (migration 0048, `guest_doc_usage`, refusal `quota`): per UTC day 8 MiB of updates and 1 Mi characters; in all 64 MiB and 4 Mi.
+- **Fingerprints** are written and looked up in batches, with every 16-character window kept. A write asks at most 256 full-text questions about owner phrases, and the search for moved guest text scans at most 4 M characters; past either, content is marked as the guest's.
+- **Replica spec.** The intermittent extra `doc:upsert` was an earlier test's debounced materialization; the test now flushes first.
+- **What remains.** Time is checked before an operation, so one may overshoot. Relays to other peers and the materializer are not metered. A guest invited again has a new quota. Deleting content returns none, and compaction is 1089.
+- **Results.** Targeted runs only: Hub docs, sharing, store, backup classification and size, guest, gating, replica, vault leak and as-built audit specs, contracts and api-client specs, the Hub type check, `check:boundaries`, `check:inventory`, `check:names`, `check:generated`, lint on changed files. No web specs, browser or full suite.

@@ -165,7 +165,7 @@ import { registerWsHost } from '../realtime/ws-host.js';
 import { registerDocSocket } from '../savesphere/docs/doc-socket.js';
 import type { DocSocketTimings } from '../savesphere/docs/doc-socket.js';
 import { registerGuestDocSocket } from '../savesphere/docs/guest-doc-socket.js';
-import type { GuestDocSocketTimings } from '../savesphere/docs/guest-doc-socket.js';
+import type { GuestDocSocketOverrides } from '../savesphere/docs/guest-doc-socket.js';
 import type { DocStore } from '../savesphere/docs/doc-store.js';
 import type { NotesServices } from '../savesphere/index.js';
 import type { BlobStore } from '../blobs/blob-store.js';
@@ -301,7 +301,7 @@ export interface CreateHubServerOptions {
    * The SaveSphere document store (32-SS2, Milestone 866): `run` supplies it once `savesphere.db` is open. The `/api/v1/savesphere/doc` socket is always
    * registered (an owner session opens it); without a store it answers every `open` with `unavailable`. `sweepMs` and `socket` are for specs.
    */
-  saveSphereDocs?: { store: DocStore; sweepMs?: number; socket?: Partial<DocSocketTimings>; guestSocket?: Partial<GuestDocSocketTimings> };
+  saveSphereDocs?: { store: DocStore; sweepMs?: number; socket?: Partial<DocSocketTimings>; guestSocket?: GuestDocSocketOverrides };
   /**
    * The SaveSphere notes-core services (32-SS2, Milestone 867): `run` supplies the ONE instance the document store was built on once `savesphere.db` is
    * open. The `/api/v1/savesphere/*` owner routes (items, collections, tags, links, feed, documents over HTTP) are always registered; without it they answer 409.

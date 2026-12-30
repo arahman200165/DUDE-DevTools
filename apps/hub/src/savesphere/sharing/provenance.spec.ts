@@ -127,6 +127,48 @@ describe('guest provenance', () => {
     expect(treatAsMine(f.db, { kind: 'block', itemId: NOTE, blockId: 'nope' })).toBe(false);
   });
 
+  it('takes a very large paste in bounded time and statements, and still finds a copy of part of it (Milestone 1077)', () => {
+    let seed = 7;
+    const word = (): string => Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[(seed = (seed * 48271) % 2147483647) % 26]).join('');
+    const paste = Array.from({ length: 29_000 }, word).join(' ');
+    expect(paste.length).toBeGreaterThan(200_000);
+    write(OTHER, false, (x) => { addParagraph(x, 'o', 'an owner paragraph already here'); });
+    let statements = 0;
+    const prepare = f.db.prepare.bind(f.db);
+    f.db.prepare = ((sql: string) => {
+      const statement = prepare(sql);
+      return new Proxy(statement, { get: (target, key) => {
+        const value = Reflect.get(target, key) as unknown;
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => { if (key === 'run' || key === 'get' || key === 'all') statements += 1; return (value as (...a: unknown[]) => unknown).apply(target, args); };
+      } });
+    }) as typeof f.db.prepare;
+    const from = Date.now();
+    try {
+      write(NOTE, true, (x) => { addParagraph(x, 'theirs', paste); });
+    } finally {
+      f.db.prepare = prepare;
+    }
+    // One statement per 16-character window would be some 200,000.
+    expect(statements).toBeLessThan(1_500);
+    expect(Date.now() - from).toBeLessThan(15_000);
+    expect(classes(NOTE)).toEqual({ theirs: 1 });
+    write(OTHER, false, (x) => { addParagraph(x, 'copy', `quoting: ${paste.slice(150_000, 150_018)} end`); });
+    expect(classes(OTHER)).toEqual({ o: 0, copy: 1 });
+  }, 120_000);
+
+  it('bounds the search for moved guest text when one update removes many pieces and inserts a lot (Milestone 1077)', () => {
+    write(NOTE, true, (x) => { addParagraph(x, 'theirs', 'a'.repeat(3_000)); });
+    const from = Date.now();
+    write(NOTE, false, (x) => {
+      const t = textOf(x, 0);
+      for (let i = t.length - 1; i > 0; i -= 2) t.delete(i, 1);
+      addParagraph(x, 'moved', 'a'.repeat(100_000));
+    });
+    expect(Date.now() - from).toBeLessThan(15_000);
+    expect(classes(NOTE)).toEqual({ theirs: 1, moved: 1 });
+  }, 120_000);
+
   it('carries the record to a conflict copy', () => {
     write(NOTE, true, (x) => { addParagraph(x, 'theirs', 'tiny'); });
     const copy = id(3);

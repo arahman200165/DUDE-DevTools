@@ -82,6 +82,55 @@ export interface DocStateView {
   bytes: number;
 }
 
+export type DecodedUpdate = ReturnType<typeof Y.decodeUpdate>;
+
+export interface UpdateEffect {
+  changes: boolean;
+  chars: number;
+}
+
+/** The characters of the strings a new struct carries: text, and attribute or field values. */
+function textLength(value: unknown, depth = 0): number {
+  if (typeof value === 'string') return value.length;
+  if (depth >= 4 || typeof value !== 'object' || value === null || value instanceof Uint8Array) return 0;
+  return Object.values(value).reduce((sum: number, part) => sum + textLength(part, depth + 1), 0);
+}
+
+/** Each range of a delete set is looked at once, however often the update repeats or overlaps it. */
+function effectOf(doc: Y.Doc, decoded: DecodedUpdate): UpdateEffect {
+  let changes = false;
+  let chars = 0;
+  for (const struct of decoded.structs) {
+    const known = Y.getState(doc.store, struct.id.client);
+    const end = struct.id.clock + struct.length;
+    if (!(struct instanceof Y.Skip) && end <= known) continue;
+    changes = true;
+    if (!(struct instanceof Y.Item)) continue;
+    const content = struct.content;
+    if (content instanceof Y.ContentString) chars += Math.min(content.str.length, end - known);
+    else if (content instanceof Y.ContentAny || content instanceof Y.ContentJSON) chars += textLength(content.arr);
+  }
+  for (const [client, ranges] of decoded.ds.clients) {
+    if (changes) break;
+    const known = Y.getState(doc.store, client);
+    const structs = doc.store.clients.get(client);
+    let done = 0;
+    for (const { clock, len } of [...ranges].sort((a, b) => a.clock - b.clock)) {
+      const end = clock + len;
+      if (end > known) changes = true;
+      const from = Math.max(clock, done);
+      if (changes || structs === undefined || from >= end) continue;
+      for (let i = Y.findIndexSS(structs as Y.Item[], from); i < structs.length && structs[i]!.id.clock < end; i++) {
+        const struct = structs[i]!;
+        if (!struct.deleted) changes = true;
+        done = struct.id.clock + struct.length;
+        if (changes) break;
+      }
+    }
+  }
+  return { changes, chars };
+}
+
 export interface PulledUpdate {
   seq: number;
   update: Uint8Array;
@@ -194,6 +243,11 @@ export interface DocStore {
   getState(ref: DocRef): DocStateView;
   /** The state vector of the merged document (sync step 1 of the live socket). */
   stateVector(ref: DocRef): Uint8Array;
+  /**
+   * What an update would do, from the loaded document and without copying, encoding or walking it: whether it changes anything (a structure the document lacks, or a delete of something still
+   * there) and how many text characters it adds. The guest socket asks this before it spends anything on a write (Milestone 1077).
+   */
+  updateEffect(ref: DocRef, decoded: DecodedUpdate): UpdateEffect;
   /** What a peer with `stateVector` is missing (sync step 2 of the live socket). */
   diffSince(ref: DocRef, stateVector: Uint8Array): Uint8Array;
   /** Stores a full-state snapshot of the document now and marks it covered; the history milestone's `named`, `pre-restore` and `restore-base` writers use it. */
@@ -390,7 +444,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     db.prepare('INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at, guest_id) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(d.docId, d.itemId, seq, update, update.byteLength, origin, deviceId, stamp, guest?.guestId ?? null);
     // The actor and what only a guest's write needs remembering commit with the update itself (PD-274).
-    if (guest !== undefined) recordGuestWrite(db, d.itemId, d.docId, guest, stamp);
+    if (guest !== undefined) recordGuestWrite(db, d.itemId, d.docId, guest, stamp, update.byteLength);
     db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = ?, last_edit_at = ?, updated_at = ?, materialized_seq = CASE WHEN kind IN (\'note-body\', \'pdf-annotations\', \'canvas\') THEN materialized_seq ELSE ? END WHERE doc_id = ?')
       .run(state, state.byteLength, seq, stamp, stamp, seq, d.docId);
     if (d.kind !== 'note-body') options.host.appendDocFeed({ itemId: d.itemId, docId: d.docId, seq, at, deviceId });
@@ -714,6 +768,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
         return { docId: d.docId, kind: d.kind, state: row.state, seq: row.last_seq, bytes: row.state_bytes };
       });
     },
+    updateEffect: (ref, decoded) => guarded(itemOf(ref), () => effectOf(load(resolve(ref), false).doc, decoded)),
     stateVector: (ref) => guarded(itemOf(ref), () => Y.encodeStateVector(load(resolve(ref), true).doc)),
     diffSince: (ref, stateVector) => guarded(itemOf(ref), () => {
       const d = resolve(ref);

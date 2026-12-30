@@ -15,6 +15,8 @@ const refusal = (noun: string, reason: string | null): string => {
   switch (reason) {
     case 'too-large':
       return `It would make the ${noun} larger than the Hub accepts.`;
+    case 'quota':
+      return 'You have written as much as this Hub allows a guest for now.';
     case 'reference':
       return 'It refers to something that is not shared with you.';
     case 'link-title':
