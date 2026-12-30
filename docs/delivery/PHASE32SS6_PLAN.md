@@ -962,3 +962,13 @@ Sharing exit suites. The first run of this work against a real compiled Hub in a
 - **Exit specs.** Added: every guest write is refused on the request after a share is revoked, an already finished upload included. Socket and public-visit revocation timing already had specs. No sharing revocation has a confirmation token (1059), so there is no "revoke-all" boundary to test; purge already has one.
 - **Test means.** The `provision` and backup CLI commands need an elevated Windows terminal, so the drill creates the store with the same admin method over the Hub's pipe, and moves a link's stored expiry into the past (the shortest the Hub makes is a day).
 - **Results.** The whole hub e2e run: 386 passed, 2 failed and 10 not run. Both failures are that elevation requirement (`50-backup-transfer` step 2, `70-platform` step 2), so the later steps of those two files were not run, the edited `70-platform` among them. The new drill passes (8 of 8). Targeted Hub, web and package specs, lint on changed files, `check:design`, `check:boundaries`, `check:inventory`, `check:names`. No full unit suite, desktop, Android, real Google or outside network.
+
+### Milestone 1085 — ⟂ sharing gate
+
+Fixes from the gate run.
+
+- **Widening a public link (PD-279 amended).** `PATCH /public-links/:linkId` now needs a password entry within 5 minutes when it adds included items, removes or replaces the password, extends the expiry or view limit, or turns off metadata stripping or download hiding. Narrowing, a first password and revoking stay free. The check runs inside the update transaction. No web, desktop or Android screen changes a link today, so no new prompt was needed; the desktop owner bridge already answers `step-up-required`.
+- **Android link copy.** Invite and public links are copied marked `EXTRA_IS_SENSITIVE` (`copySensitive` in `dude-devtools-secure-screen`), and the shown text is no longer selectable.
+- **Phone token.** `PUT /sharing/invite-mail` is off the phone route allowlist; the phone only reads it.
+- **Stale specs.** The SS3 and SS4 audits list `USE_BIOMETRIC` (1082). The structure parity spec expects the `mark` feed kind, and the vault leak spec sends `feedVersion` (both 1080). The vault leak spec now also checks the whole feed, the refused old version, every replica entity kind and the owner operations against vault ids: nothing reaches a replica.
+- **Desktop sync specs.** The 6 `sync-integration` failures did not recur alone, with all Agent specs, under CPU load or in the whole desktop run, with no change to sync code. The cause is not known; treat a repeat as a real defect to trace. The `hub-integration` proxy-pin failure needs an Administrator terminal.

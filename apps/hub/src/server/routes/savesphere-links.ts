@@ -7,7 +7,7 @@ import {
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { OwnerContext } from '../../auth/owner-auth.js';
 import type { PasswordParams } from '../../auth/password.js';
-import { createRequireRecentPassword } from '../../auth/step-up.js';
+import { createRequireRecentPassword, hasRecentPassword, refuseWithoutPassword } from '../../auth/step-up.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
 import { createPublicLinkService, hashLinkPassword } from '../../savesphere/sharing/link-service.js';
@@ -35,9 +35,11 @@ const ERRORS = { 400: SaveSphereErrorEnvelope, 401: SaveSphereErrorEnvelope, 403
 
 /**
  * The owner's public-link routes (32-SS6, Milestone 1061, PD-277, PD-279; contract `savesphere-links.schema.ts`). OWNER credential on every route. Making a link needs a password entry within 5 minutes on
- * every session kind; changing and revoking do not (neither gives anyone the token). Sharing off or paused does not stop the owner managing links; it closes them to visitors. No token, password or link is
- * logged or audited.
+ * every session kind, and so does a change that widens one (`link-service.ts`: more items, the password removed or replaced, a later expiry or more views, metadata stripping or download hiding off);
+ * narrowing and revoking do not. Sharing off or paused does not stop the owner managing links; it closes them to visitors. No token, password or link is logged or audited.
  */
+/** Thrown out of the update's transaction when a widening change has no recent password entry. */
+class PasswordNeeded extends Error {}
 export function registerSaveSphereLinkRoutes(app: FastifyInstance, options: SaveSphereLinkRouteOptions): void {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const preHandler = options.requireOwner;
@@ -95,7 +97,15 @@ export function registerSaveSphereLinkRoutes(app: FastifyInstance, options: Save
       const { linkId } = request.params;
       const { password, ...input } = request.body;
       const stored = typeof password === 'string' ? await hashLinkPassword(password, options.passwordParams) : password;
-      const link = links.update(linkId, { ...input, ...(stored === undefined ? {} : { password: stored }) }, actorOf(request));
+      let link;
+      try {
+        link = links.update(linkId, { ...input, ...(stored === undefined ? {} : { password: stored }) }, actorOf(request), () => {
+          if (!hasRecentPassword(request, options.now())) throw new PasswordNeeded();
+        });
+      } catch (error) {
+        if (error instanceof PasswordNeeded) return refuseWithoutPassword(reply);
+        throw error;
+      }
       if (password !== undefined) clearPublicPasswordAttempts(options.hubDb, linkId);
       return reply.code(200).send(link);
     }));

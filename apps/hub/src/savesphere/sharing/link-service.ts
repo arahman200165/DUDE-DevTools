@@ -100,11 +100,30 @@ export interface PublicLinkService {
   list(options?: { includeRevoked?: boolean }): PublicLinkRecord[];
   /** The raw token is returned here only. */
   create(input: CreatePublicLinkInput, actor: SaveSphereActor): { link: PublicLinkRecord; token: string };
-  /** A password change ends every visit. */
-  update(id: string, input: UpdatePublicLinkInput, actor: SaveSphereActor): PublicLinkRecord;
+  /**
+   * A password change ends every visit. `confirmWidening` is called, inside the transaction and before anything is written, when the change lets more in than the link does now
+   * (`widensPublicLink`); it throws to refuse, so the route's password check holds for the very row it changes.
+   */
+  update(id: string, input: UpdatePublicLinkInput, actor: SaveSphereActor, confirmWidening?: () => void): PublicLinkRecord;
   /** Ends a link and its visits. Already revoked is a no-op. */
   revoke(id: string, actor: SaveSphereActor): PublicLinkRecord;
   access(id: string): PublicLinkAccessDay[];
+}
+
+/**
+ * Whether a change gives a visitor more than the link gives now: an added included item, a removed or replaced password (adding the first one narrows), a later expiry or a higher view limit (none at all is
+ * the most), or metadata stripping or download hiding turned off.
+ */
+function widensPublicLink(row: PublicLinkRow, included: readonly string[], input: UpdatePublicLinkInput, expiresAt: string | null | undefined, viewLimit: number | null | undefined): boolean {
+  const have = new Set(included);
+  const until = (value: string | null): number => (value === null ? Number.POSITIVE_INFINITY : Date.parse(value));
+  const atMost = (value: number | null): number => value ?? Number.POSITIVE_INFINITY;
+  return (input.password !== undefined && row.password_hash !== null)
+    || (input.includedItemIds?.some((itemId) => !have.has(itemId)) ?? false)
+    || (expiresAt !== undefined && until(expiresAt) > until(row.expires_at))
+    || (viewLimit !== undefined && atMost(viewLimit) > atMost(row.view_limit))
+    || (input.stripMetadata === false && row.strip_metadata === 1)
+    || (input.hideDownloads === false && row.hide_downloads === 1);
 }
 
 export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkService {
@@ -200,12 +219,15 @@ export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkServi
       return { link, token };
     },
 
-    update(id, input, actor) {
+    update(id, input, actor, confirmWidening) {
       return commit(ctx, () => {
         const row = requireRow(id);
         const at = ctx.now();
         if (shareState({ expiresAt: row.expires_at, revokedAt: row.revoked_at }, at) !== 'live') throw new SaveSphereError('invalid', 'That link has ended.');
         if (row.revision !== input.basedOnRevision) throw new SaveSphereError('stale-revision', 'The link changed since it was read.');
+        const expiresAt = input.expiresInDays === undefined ? undefined : expiryOf(input.expiresInDays, at);
+        const viewLimit = input.viewLimit === undefined ? undefined : viewLimitOf(input.viewLimit);
+        if (confirmWidening !== undefined && widensPublicLink(row, includedOf(id), input, expiresAt, viewLimit)) confirmWidening();
         const set = (sql: string, ...values: Array<string | number | Uint8Array | null>): void => void db.prepare(`UPDATE public_links SET ${sql} WHERE id = ?`).run(...values, id);
         let visitsEnded = 0;
         if (input.password !== undefined && !(input.password === null && row.password_hash === null)) {
@@ -214,8 +236,8 @@ export function createPublicLinkService(ctx: SaveSphereContext): PublicLinkServi
           visitsEnded = dropVisits(id);
         }
         if (input.includedItemIds !== undefined) setIncluded(id, input.includedItemIds, at);
-        if (input.expiresInDays !== undefined) set('expires_at = ?', expiryOf(input.expiresInDays, at));
-        if (input.viewLimit !== undefined) set('view_limit = ?', viewLimitOf(input.viewLimit));
+        if (expiresAt !== undefined) set('expires_at = ?', expiresAt);
+        if (viewLimit !== undefined) set('view_limit = ?', viewLimit);
         if (input.stripMetadata !== undefined) set('strip_metadata = ?', input.stripMetadata ? 1 : 0);
         if (input.hideDownloads !== undefined) set('hide_downloads = ?', input.hideDownloads ? 1 : 0);
         set('revision = revision + 1, updated_at = ?', iso(at));

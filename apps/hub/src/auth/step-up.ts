@@ -12,11 +12,19 @@ export function createRequireStepUp(now: () => number) {
   };
 }
 
+/** Whether the caller's session had the password entered within the step-up window. */
+export function hasRecentPassword(request: FastifyRequest, now: number): boolean {
+  const ctx = request.owner as OwnerContext | undefined;
+  return ctx !== undefined && enteredPasswordRecently(ctx.session, now);
+}
+
+/** The 403 a route answers when `hasRecentPassword` is false. */
+export const refuseWithoutPassword = (reply: FastifyReply): FastifyReply =>
+  reply.code(403).type('application/json').header('Cache-Control', 'no-store').send(envelope('step-up-required', 'Confirm your password to continue.'));
+
 /** preHandler run after `requireOwner`: 403 `step-up-required` unless the password was entered within the step-up window, on a bearer session too (PD-279 as amended). */
 export function createRequireRecentPassword(now: () => number) {
   return async function requireRecentPassword(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-    const ctx = request.owner as OwnerContext | undefined;
-    if (ctx && enteredPasswordRecently(ctx.session, now())) return undefined;
-    return reply.code(403).type('application/json').header('Cache-Control', 'no-store').send(envelope('step-up-required', 'Confirm your password to continue.'));
+    return hasRecentPassword(request, now()) ? undefined : refuseWithoutPassword(reply);
   };
 }

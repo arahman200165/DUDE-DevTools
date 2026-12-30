@@ -337,7 +337,7 @@ test('the secure-screen module declares no permission and no component, sets FLA
   assert.ok(!/uses-permission|uses-feature|<application|<intent-filter|<queries/.test(manifest), 'the manifest declares nothing');
   assert.deepEqual(manifestComponents(manifest), []);
   const kotlinRoot = fileURLToPath(new URL('android/src/main/java/expo/modules/dudedevtoolssecurescreen/', secureModule));
-  assert.deepEqual(readdirSync(kotlinRoot).sort(), ['ActivityWindow.kt', 'DudeDevToolsSecureScreenModule.kt', 'SecureScreenController.kt']);
+  assert.deepEqual(readdirSync(kotlinRoot).sort(), ['ActivityWindow.kt', 'DudeDevToolsSecureScreenModule.kt', 'SecureScreenController.kt', 'SensitiveClipboard.kt']);
   for (const name of readdirSync(kotlinRoot)) {
     const text = withoutComments(readFileSync(path.join(kotlinRoot, name), 'utf8'));
     assert.ok(!/\bLog\.|println\(|Timber|printStackTrace|okhttp|HttpURLConnection|java\.net\.|java\.io\.|SharedPreferences|ContentResolver|WebView|evaluateJavascript|startActivity|sendBroadcast|\bIntent\b/.test(text), `${name} logs, stores, reaches the network or starts a component`);
@@ -348,6 +348,11 @@ test('the secure-screen module declares no permission and no component, sets FLA
   assert.ok(adapter.includes('FLAG_SECURE') && adapter.includes('window.addFlags') && adapter.includes('window.clearFlags'));
   const module = withoutComments(readFileSync(path.join(kotlinRoot, 'DudeDevToolsSecureScreenModule.kt'), 'utf8'));
   assert.ok(module.includes('Queues.MAIN') && module.includes('OnActivityEntersForeground'), 'the window is touched on the main thread and re-applied when the activity returns');
+  // One-time invite and public links (32-SS6, Milestone 1085): copied marked sensitive, written and never read, and the share screen has no other copy path (no selectable text, no plain clipboard).
+  const clipboard = withoutComments(readFileSync(path.join(kotlinRoot, 'SensitiveClipboard.kt'), 'utf8'));
+  assert.ok(clipboard.includes('EXTRA_IS_SENSITIVE') && clipboard.includes('setPrimaryClip') && !/\.primaryClip\b|getPrimaryClip/.test(clipboard));
+  const shareScreen = readFileSync(new URL('../apps/mobile/src/screens/savesphere-share-screen.tsx', import.meta.url), 'utf8');
+  assert.ok(shareScreen.includes('copySensitiveText(link)') && !/expo-clipboard|setStringAsync|writeClipboard|selectable/.test(shareScreen));
 });
 
 // The Android PDF byte path (32-SS4, Milestone 979, PD-225): `dude-devtools-pdf` wraps the React Native WebView's `WebViewClient` so ONE synthetic URL answers with ranges of ONE private file and every

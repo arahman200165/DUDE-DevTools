@@ -6,7 +6,7 @@ import { SAVESPHERE_SHARING_LIMITS, SaveSphereShareTarget } from './savesphere-s
  * Public links, the OWNER side (32-SS6, Milestone 1061; PD-277, PD-279, PD-281, PD-282). What an anonymous visitor calls and is answered is `public-link.schema.ts`; nothing here is ever answered to one.
  *
  * Credential type, every route: OWNER (owner cookie plus CSRF in the browser, owner bearer on the desktop). `POST /savesphere/public-links` also needs the password ENTERED within the last 5 minutes on every session
- * kind (`POST /auth/step-up`, 403 `step-up-required`); changing and revoking a link do not, since neither hands anyone the token.
+ * kind (`POST /auth/step-up`, 403 `step-up-required`); so does a change that widens a link (Milestone 1085); narrowing and revoking do not.
  *
  * - `POST /savesphere/public-links/candidates` (Milestone 1062): the items one step away from a proposed target, request and answer as for a share
  * - `GET|POST /savesphere/public-links`, `GET|PATCH /savesphere/public-links/:linkId`, `POST /savesphere/public-links/:linkId/revoke`, `GET /savesphere/public-links/:linkId/access`

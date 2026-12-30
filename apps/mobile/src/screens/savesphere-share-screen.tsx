@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import { SHARE_CAPABILITIES } from '@dude-devtools/savesphere/sharing/capabilities';
 import { shareText } from '../kit/file-io';
 import { usePhoneOwner } from '../savesphere/owner/use-phone-owner';
+import { copySensitiveText } from '../savesphere/sharing-ui/sensitive-clipboard';
 import type { SaveSphereRuntime } from '../savesphere/runtime';
 import { createShareController, type ShareController } from '../savesphere/sharing-ui/share-controller';
 import {
@@ -109,15 +109,15 @@ function ShareBody({ controller, title, publicCa, options }: { readonly controll
   </Screen>;
 }
 
-/** A link shown once: copy it or hand it to the system share sheet. */
+/** A link shown once: copy it (marked sensitive; a long press cannot select it, so there is no unmarked copy) or hand it to the system share sheet. */
 function OneTimeLink({ label, link, testID }: { readonly label: string; readonly link: string; readonly testID: string }) {
   const box = useBoxStyle();
   const [message, setMessage] = useState('');
   return <View style={box} testID={testID}>
     <Label style={{ fontWeight: '700' }}>{label} (shown only now)</Label>
-    <Label mono selectable>{link}</Label>
+    <Label mono>{link}</Label>
     <Row>
-      <Button testID={`${testID}-copy`} title="Copy link" onPress={() => { void Clipboard.setStringAsync(link).then(() => setMessage('Link copied.'), () => setMessage('The link could not be copied.')); }} />
+      <Button testID={`${testID}-copy`} title="Copy link" onPress={() => { void copySensitiveText(link).then(() => setMessage('Link copied.'), () => setMessage('The link could not be copied.')); }} />
       <Button testID={`${testID}-send`} title="Share link" onPress={() => { void shareText(link, label).catch(() => setMessage('The share sheet could not be opened.')); }} />
     </Row>
     <Label muted accessibilityLiveRegion="polite">{message}</Label>

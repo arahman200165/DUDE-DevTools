@@ -30,8 +30,8 @@ describe('structure: the portable package, the contracts, the codecs and the Hub
     expect([...SAVESPHERE_ROLLUP_AGGREGATES]).toEqual([...ROLLUP_AGGREGATES]);
     expect([...SAVESPHERE_DATE_TIME_ZONE_RULES]).toEqual([...DATE_TIME_ZONE_RULES]);
     expect([...FEED_ENTITY_KINDS]).toEqual([...SAVESPHERE_FEED_ENTITY_KINDS]);
-    expect(FEED_ENTITY_KINDS.slice(-STRUCTURE_FEED_KINDS.length - 4, -4)).toEqual([...STRUCTURE_FEED_KINDS]);
-    expect(FEED_ENTITY_KINDS.slice(-4)).toEqual(['task-completion', 'reminder', 'card-review', 'card-state']); // 32-SS5, Milestone 1015 (the append-only completion log), 1016 (reminders) and 1018 (the append-only review log and the card states)
+    expect(FEED_ENTITY_KINDS.slice(-STRUCTURE_FEED_KINDS.length - 5, -5)).toEqual([...STRUCTURE_FEED_KINDS]);
+    expect(FEED_ENTITY_KINDS.slice(-5)).toEqual(['task-completion', 'reminder', 'card-review', 'card-state', 'mark']); // 32-SS5, Milestone 1015 (the append-only completion log), 1016 (reminders) and 1018 (the append-only review log and the card states); 32-SS6, Milestone 1080 (marks)
     // The change_feed.entity_kind column holds at most 32 characters.
     for (const kind of STRUCTURE_FEED_KINDS) expect(kind.length).toBeLessThanOrEqual(32);
   });

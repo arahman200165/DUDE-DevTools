@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { HUB_SAVESPHERE_SEARCH_PATH, SYNC_WIRE_CATEGORY_IDS, wireCategoryFlags } from '@dude-devtools/contracts/hub';
+import { HUB_SAVESPHERE_SEARCH_PATH, SAVESPHERE_REPLICA_ENTITY_KINDS, SAVESPHERE_REPLICA_FEED_VERSION, SYNC_WIRE_CATEGORY_IDS, wireCategoryFlags } from '@dude-devtools/contracts/hub';
 import { HUB_SNAPSHOT_SPEC, SAVESPHERE_SNAPSHOT_SPEC, createScrubbedSnapshotFile } from '../backup/snapshot.js';
 import { V, asBearer, asOwner, auditRows, mintVaultToken, startVaultHub, vaultDevice } from './savesphere-vault-test-helpers.js';
 import type { UploadHub } from './uploads-test-helpers.js';
@@ -111,10 +111,16 @@ describe('a vault item is in no ordinary route', () => {
   });
 
   it('is absent from the replica routes of a confirmed device', async () => {
-    const feed = await asBearer(hub, deviceToken, 'GET', `${R}/feed?afterSeq=0&limit=500`);
+    const feedPath = `${R}/feed?feedVersion=${SAVESPHERE_REPLICA_FEED_VERSION}&afterSeq=0&limit=500`;
+    const feed = await asBearer(hub, deviceToken, 'GET', feedPath);
     expect(feed.status, feed.raw.body).toBe(200);
     expectClean(feed.raw.body, 'replica feed');
     expect(feed.raw.body).toContain(ordinaryId);
+    expect(feed.json.hasMore, 'the page is the whole feed, so the absence covers all of it').toBe(false);
+    // An older replica is refused, and the refusal says nothing either.
+    const outdated = await asBearer(hub, deviceToken, 'GET', `${R}/feed?afterSeq=0&limit=500`);
+    expect(outdated.status).toBe(409);
+    expectClean(outdated.raw.body, 'refused replica feed');
     const entities = await asBearer(hub, deviceToken, 'POST', `${R}/entities`, { refs: [{ kind: 'item', id: ordinaryId }, ...vaultIds.map((id) => ({ kind: 'item', id }))] });
     expect(entities.status, entities.raw.body).toBe(200);
     expect(entities.json.missing).toHaveLength(3);
@@ -125,6 +131,32 @@ describe('a vault item is in no ordinary route', () => {
       expect((await asBearer(hub, deviceToken, 'GET', `${R}/items/${id}/doc`)).status).toBe(404);
       expect((await asBearer(hub, deviceToken, 'GET', `${R}/items/${id}/doc/updates?afterSeq=0`)).status).toBe(404);
     }
+    // Every entity kind a replica can ask for (comments and marks included) answers a vault id as missing and nothing else.
+    for (const id of vaultIds) {
+      const refs = SAVESPHERE_REPLICA_ENTITY_KINDS.map((kind) => ({ kind, id: kind === 'mark' ? `item:${id}` : kind === 'item-property' ? `${id}:${id}` : id }));
+      const all = await asBearer(hub, deviceToken, 'POST', `${R}/entities`, { refs });
+      expect(all.status, all.raw.body).toBe(200);
+      const { missing, ...found } = all.json as unknown as Record<string, unknown[]>;
+      expect(missing).toHaveLength(refs.length);
+      expect(Object.values(found).flat()).toEqual([]);
+      expect(all.raw.body).not.toContain(MARK);
+    }
+    // The owner operations of 32-SS6 cannot attach anything to a vault item either.
+    const at = '2026-12-06T00:00:00.000Z';
+    const item = vaultIds[0]!;
+    const ownerOps = [
+      { type: 'comment.create', itemId: item, threadId: ordinaryId, commentId: ordinaryId, body: 'x' },
+      { type: 'resurface.set', itemId: item, action: 'never' },
+      { type: 'pins.unset', itemId: item, fields: ['title'] },
+      { type: 'item.resolve-review', id: item },
+    ];
+    const owned = await asBearer(hub, deviceToken, 'POST', `${R}/ops`, { ops: ownerOps.map((op, i) => ({ opId: `v${i}`, at, op })) });
+    expect(owned.status, owned.raw.body).toBe(200);
+    expect((owned.json.results as Array<{ status: string }>).map((r) => r.status)).toEqual(ownerOps.map(() => 'rejected'));
+    expect(owned.raw.body).not.toContain(MARK);
+    const after = await asBearer(hub, deviceToken, 'GET', feedPath);
+    expect(after.status).toBe(200);
+    expectClean(after.raw.body, 'replica feed after the operations');
     const ops = await asBearer(hub, deviceToken, 'POST', `${R}/ops`, { ops: [{ opId: 'o1', at: '2026-12-06T00:00:00.000Z', op: { type: 'item.create', id: 'vaultish1', itemType: 'credential', title: `${MARK} try` } }] });
     expect(ops.status, ops.raw.body).toBe(200);
     expect(ops.json.results[0]).toMatchObject({ status: 'rejected', reason: 'vault-type' });

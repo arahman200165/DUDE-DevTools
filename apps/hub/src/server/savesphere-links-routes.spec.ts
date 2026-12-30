@@ -88,6 +88,50 @@ describe('owner public-link routes', () => {
     expect((await h.ok('POST', `/public-links/${made.link.id}/revoke`)).state).toBe('revoked');
   });
 
+  it('needs that password entry to widen a link, on both session kinds, and never to narrow one', async () => {
+    const h = await start();
+    const device = await enrolled(h, h.owner());
+    const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device.token, body: { password: PASSWORD } })).json.accessToken as string;
+    const have = h.item('have');
+    const more = h.item('more');
+    const made = await h.make({ includedItemIds: [have], password: 'first link password', viewLimit: 5, stripMetadata: true, hideDownloads: true });
+    const path = `/public-links/${made.link.id}`;
+    h.clock.t += 5 * 60_000;
+    const widenings: Array<Record<string, unknown>> = [
+      { includedItemIds: [have, more] }, { password: null }, { password: 'second link password' }, { expiresInDays: 60 }, { expiresInDays: null },
+      { viewLimit: 6 }, { viewLimit: null }, { stripMetadata: false }, { hideDownloads: false },
+      // One widening field refuses the whole change.
+      { viewLimit: 1, hideDownloads: false },
+    ];
+    for (const change of widenings) {
+      const body = { basedOnRevision: 1, ...change };
+      for (const res of [await h.api('PATCH', path, body), await h.call('PATCH', `/savesphere${path}`, { bearer, body })]) {
+        expect([res.status, res.json.error.code], JSON.stringify(change)).toEqual([403, 'step-up-required']);
+      }
+    }
+    expect(await h.ok('GET', path), 'a refused change writes nothing').toEqual(made.link);
+
+    // Narrowing, and repeating what is already so, stays free.
+    let revision = 1;
+    for (const change of [{ includedItemIds: [have] }, { includedItemIds: [] }, { expiresInDays: 7 }, { viewLimit: 3 }, { viewLimit: 3 }, { stripMetadata: true }, { hideDownloads: true }]) {
+      revision = (await h.ok('PATCH', path, { basedOnRevision: revision, ...change })).revision;
+    }
+    // A first password narrows.
+    const open = await h.api('POST', '/public-links', { target: { kind: 'item', id: have } });
+    expect(open.status).toBe(403);
+    await h.signInAgain();
+    const unprotected = await h.make({ expiresInDays: null });
+    h.clock.t += 5 * 60_000;
+    const unprotectedPath = `/public-links/${unprotected.link.id}`;
+    expect(await h.ok('PATCH', unprotectedPath, { basedOnRevision: 1, password: 'a new link password' })).toMatchObject({ hasPassword: true });
+    expect(await h.ok('PATCH', unprotectedPath, { basedOnRevision: 2, expiresInDays: 90, viewLimit: 2 })).toMatchObject({ viewLimit: 2 });
+
+    // With the password just entered, a widening goes through.
+    await h.signInAgain();
+    expect(await h.ok('PATCH', path, { basedOnRevision: revision, includedItemIds: [have, more], password: null, expiresInDays: null, viewLimit: null, stripMetadata: false, hideDownloads: false }))
+      .toMatchObject({ includedItemIds: expect.arrayContaining([have, more]), hasPassword: false, expiresAt: null, viewLimit: null, stripMetadata: false, hideDownloads: false });
+  });
+
   it('answers the token once, in the fragment, with the PD-277 defaults', async () => {
     const h = await start();
     const made = await h.make();
