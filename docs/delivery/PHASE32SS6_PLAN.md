@@ -664,3 +664,12 @@ As built, following the spike. A signed-in guest opens the developer tools from 
 - **Limits.** Guest tool state belongs to the browser, not to one guest, and stays after sign-out. The first paint follows the appearance last saved in that browser. An owner whose session ended, in a browser that also holds a guest session, gets the guest tools at `/app` and signs in at `/hub/sign-in`. Settings > offline repair can still unregister the origin's service worker (public files only).
 - **Results.** Targeted runs only: guest tools, top bar, guest session and platform specs, the Hub web and guest builds (guest 368.4 kB initial with CSS), `check:design`, `check:boundaries`, `check:inventory`, lint on changed files. A headless Chromium run of the built Hub web app with a faked API: in guest mode every stored key and database was `dude-guest:` and no service worker registered. The one write outside the prefix is the boot's Hub authority record (PD-071), made for every visitor before anyone is known.
 - **Not done here.** No browser pass against a real Hub and guest session.
+- **Review fix, stream limit.** The concurrent download slot is taken before the bytes are opened, and given back when the open fails or the response closes (owner, guest and public).
+- **Review fix, public documents.** A public document's prepared state is kept per stored revision (32 entries, 16 MiB); access is still checked on every request, and a typed title that starts to name an item prepares it again. The guest document route is unchanged.
+- **Review fix, guest tools entry.** Guest tools are tried only when the owner session check itself answers 401, never after it has succeeded.
+
+### Milestone 1067 — ⟂ Track B gate
+
+- A review of the public-link surface and guest tools mode found no read beyond a link and no path from guest tools to owner storage. Its three lesser findings are fixed: the stream cap, repeated public document preparation and guest mode after a failed owner attach.
+- `test:packages`: 8,607 passed. Web: 11,602 passed. `test:hub`: 7,130 passed, 15 skipped, 1 failed: the queue lease-renewal test, which passed on its own (23 of 23) and is timing-sensitive under load. `test:electron`: 3,247 passed, 4 skipped, 1 failed, the same elevated-terminal test as at 1060. Lint, `check:inventory`, `check:generated`, `check:dockerfiles`, `test:mobile`, `hub:compile` and the production build with its bundle budgets passed; the build's first attempt exited without an error message and passed when rerun alone.
+- No browser pass against a real Hub.

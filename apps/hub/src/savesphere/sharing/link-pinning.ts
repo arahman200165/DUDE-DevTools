@@ -25,6 +25,9 @@ function formerHolderOf(db: Db, title: string): string | null {
   return row?.id ?? null;
 }
 
+/** The item a typed title pins to now: a current holder, else the latest former one. */
+export const titleTarget = (db: Db, title: string): string | undefined => resolveTitleRow({ db }, title) ?? formerHolderOf(db, title) ?? undefined;
+
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 const same = (a: string | undefined, b: string | undefined): boolean => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 
@@ -42,7 +45,7 @@ export function pinTitleLinks(doc: Y.Doc, db: Db): PinnedLinks {
       }
       const typed = str(child.getAttribute('targetText'));
       const current = str(child.getAttribute('targetItemId'));
-      const target = current ?? (typed === undefined ? undefined : resolveTitleRow({ db }, typed) ?? formerHolderOf(db, typed) ?? undefined);
+      const target = current ?? (typed === undefined ? undefined : titleTarget(db, typed));
       if (target === undefined) {
         if (typed !== undefined) unresolved.add(typed);
         continue;

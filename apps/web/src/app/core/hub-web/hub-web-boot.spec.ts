@@ -150,6 +150,21 @@ describe('Hub web boot decision', () => {
     expect(result.connection.state()).toBe('live');
   });
 
+  it('allows guest tools only when the owner session check itself answers 401', async () => {
+    const { hub } = liveConnection();
+    const refusedCheck = async (status: number) => bootHubWeb({ connect: async () => ({ client: hub, hello: async () => ACTIVE, checkSession: async () => { throw apiError(status, 'refused'); } }) });
+    expect((await refusedCheck(401)).ownerUnauthenticated).toBe(true);
+    expect((await refusedCheck(403)).ownerUnauthenticated).toBe(false);
+
+    for (const status of [401, 403, 404]) {
+      const signedIn = liveConnection();
+      signedIn.hub.webAttach = async () => { throw apiError(status, 'refused'); };
+      const result = await bootHubWeb({ connect: async () => signedIn.connection });
+      expect(result.mode).toBe('signed-out');
+      expect(result.ownerUnauthenticated).toBe(false);
+    }
+  });
+
   it('installs the read-only offline boot on a network error: writes are refused and reverted, the probe waits for the Hub', async () => {
     const { hub } = liveConnection();
     let down = true;

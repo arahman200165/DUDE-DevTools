@@ -173,6 +173,8 @@ export function createBlobStreamer(): (input: BlobStreamInput) => Promise<Fastif
     if (range === 'unsatisfiable') {
       return reply.code(416).header('Content-Range', `bytes */${size}`).send({ error: { code: 'bad-request', message: 'Only one satisfiable byte range is served.' } });
     }
+    // A caller that has already gone never gets a `close` to release a slot with.
+    if (reply.raw.destroyed) return reply;
     const open = openStreams.get(principal) ?? 0;
     if (open >= SAVESPHERE_BLOB_MAX_CONCURRENT_STREAMS) {
       return reply.code(429).header('Retry-After', '1').send({ error: { code: 'rate-limited', message: 'Too many file downloads at once.' } });
@@ -180,19 +182,30 @@ export function createBlobStreamer(): (input: BlobStreamInput) => Promise<Fastif
     const start = range?.start ?? 0;
     const end = range?.end ?? size - 1;
     const length = size === 0 ? 0 : end - start + 1;
+    // The slot is taken before anything is awaited, so requests arriving together cannot all pass the limit on the same count.
+    openStreams.set(principal, open + 1);
+    let held = true;
+    const release = (): void => {
+      if (!held) return;
+      held = false;
+      const left = (openStreams.get(principal) ?? 1) - 1;
+      if (left <= 0) openStreams.delete(principal); else openStreams.set(principal, left);
+    };
+    reply.raw.once('close', release);
     // Open the bytes BEFORE any status line: a blob the catalogue knows but the disk lost must be an honest 409, not a truncated 200.
     let stream;
     try {
       const wanted = range === null ? undefined : { start, end };
       stream = size === 0 ? undefined : source !== undefined ? await source.open(wanted) : await blobs.open(sha, wanted);
     } catch {
+      release();
       return saveSphereFail(reply, 409, 'conflict', 'That file is not available right now.', 'blob-unavailable');
     }
-    openStreams.set(principal, open + 1);
-    reply.raw.once('close', () => {
-      const left = (openStreams.get(principal) ?? 1) - 1;
-      if (left <= 0) openStreams.delete(principal); else openStreams.set(principal, left);
-    });
+    // The response closed while the bytes were being opened: nobody will read them.
+    if (reply.raw.destroyed) {
+      stream?.destroy();
+      return reply;
+    }
     const serving = chosen ?? saveSphereBlobServing(mediaType, disposition);
     void reply
       .code(range === null ? 200 : 206)

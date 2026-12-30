@@ -40,10 +40,12 @@ function stripCards(doc: Y.Doc): number {
   return stripped;
 }
 
-/** Prepares a document in place. Call inside a transaction of `doc`. */
-export function prepareGuestDoc(doc: Y.Doc, kind: DocKind, db: Db): Prepared {
+/** Prepares a document in place. Call inside a transaction of `doc`. `unresolved` receives the typed titles that named no item and so stay as typed. */
+export function prepareGuestDoc(doc: Y.Doc, kind: DocKind, db: Db, unresolved?: string[]): Prepared {
+  const links = kind === 'note-body' ? pinTitleLinks(doc, db) : undefined;
+  unresolved?.push(...(links?.unresolved ?? []));
   return {
-    pinned: kind === 'note-body' ? pinTitleLinks(doc, db).changed : 0,
+    pinned: links?.changed ?? 0,
     scrubbed: scrubRecognition(doc, kind),
     cards: kind === 'canvas' ? stripCards(doc) : 0,
   };

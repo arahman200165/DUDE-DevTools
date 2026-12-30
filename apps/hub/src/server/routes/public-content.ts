@@ -10,12 +10,12 @@ import type { BlobStore } from '../../blobs/blob-store.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import type { DocStore } from '../../savesphere/docs/doc-store.js';
 import { createGrantResolver } from '../../savesphere/sharing/grant-resolver.js';
-import { createGuestDocumentReader } from '../../savesphere/sharing/guest-document.js';
 import { guestFile, isGuestViewable } from '../../savesphere/sharing/guest-files.js';
 import { currentAccess, guardGuestStream } from '../../savesphere/sharing/guest-stream.js';
 import type { PublicVisits } from '../../savesphere/sharing/link-visits.js';
+import { createPublicDocumentCache } from '../../savesphere/sharing/public-document-cache.js';
 import { createImageCleaner, publicAttachmentList } from '../../savesphere/sharing/public-files.js';
-import { createPublicReadModel, withoutRecognition } from '../../savesphere/sharing/public-read-model.js';
+import { createPublicReadModel } from '../../savesphere/sharing/public-read-model.js';
 import type { PublicReadModel } from '../../savesphere/sharing/public-read-model.js';
 import type { ReachEngine } from '../../savesphere/sharing/target-reach.js';
 import { addressGroup } from '../../security/address-group.js';
@@ -53,6 +53,7 @@ export function registerPublicContentRoutes(app: FastifyInstance, options: Publi
   const preHandler = createRequirePublicVisit(options);
   const streamBlob = createBlobStreamer();
   const clean = createImageCleaner();
+  const documents = createPublicDocumentCache();
   let prepared = { since: 0, rows: 0 };
   let model: PublicReadModel | undefined;
 
@@ -98,7 +99,7 @@ export function registerPublicContentRoutes(app: FastifyInstance, options: Publi
     const docs = options.docs();
     const { itemId } = request.params;
     if (db === undefined || docs === undefined || access(db, request.publicVisit!.linkId).item(itemId) === null) return missing(reply);
-    const read = createGuestDocumentReader({ db, docs }).read(itemId, request.query.docId);
+    const read = documents.read({ db, docs }, itemId, request.query.docId);
     if (read.status === 'missing') return missing(reply);
     if (read.status === 'pending') return reply.code(409).send(envelope('conflict', 'This document is still being saved. Try again shortly.'));
     if (read.prepared.pinned + read.prepared.scrubbed + read.prepared.cards > 0) {
@@ -109,7 +110,7 @@ export function registerPublicContentRoutes(app: FastifyInstance, options: Publi
         audit(options.auditDb, { event: 'savesphere.doc-prepared', outcome: 'success', actorKind: 'anonymous', ip: request.ip, detail: { itemId, kind: read.kind, ...read.prepared }, now: at });
       }
     }
-    return reply.code(200).send({ docId: read.docId, kind: read.kind, stateBase64: Buffer.from(withoutRecognition(read.state)).toString('base64') });
+    return reply.code(200).send({ docId: read.docId, kind: read.kind, stateBase64: read.stateBase64 });
   });
 
   typed.get(HUB_PUBLIC_PATHS.attachments, { preHandler, schema: { params: PublicLinkItemParams, response: { 200: PublicLinkAttachmentsResponse, ...errors } } }, async (request, reply) => {

@@ -35,6 +35,8 @@ export interface HubWebBootResult {
   readonly feedback: HubWebFeedback;
   readonly sync: HubWebSyncInfo;
   readonly kv: HubKvBackend | null;
+  /** Signed-out mode only: true when the owner session check itself answered 401. Only then may guest tools be tried. */
+  readonly ownerUnauthenticated?: boolean;
   /** Blocked mode only: why, for the notice. */
   readonly blocked?: HubAuthorityBlock;
   /** Offline mode only: resolves once the Hub answers at all (an answer of any kind, even 401), rejects while it cannot be reached. */
@@ -195,6 +197,7 @@ export async function bootHubWeb(deps: HubWebBootDeps = { connect: connectToHub 
   const sync = new HubWebSyncInfo();
   const base = { connection, feedback, sync };
   let client: HubWebClient | null = null;
+  let ownerSignedIn = false;
   try {
     const connected = await deps.connect();
     client = connected.client;
@@ -203,6 +206,7 @@ export async function bootHubWeb(deps: HubWebBootDeps = { connect: connectToHub 
     const gate = await checkBrowserAuthority(() => connected.hello(), createWindowStorageBackend('local'));
     if (gate.kind === 'blocked') return { mode: 'blocked', boot: null, ...base, kv: null, blocked: gate.block };
     await connected.checkSession();
+    ownerSignedIn = true;
 
     const installationId = readOrMintInstallationId();
     const label = describeBrowser();
@@ -246,6 +250,7 @@ export async function bootHubWeb(deps: HubWebBootDeps = { connect: connectToHub 
     if (kind === 'transferred') return { mode: 'blocked', boot: null, ...base, kv: null, blocked: { kind: 'transferred' } };
     if (kind !== 'unauthorized') console.warn(`[DUDE-DevTools] Hub web boot failed (${kind}): ${message}`);
     if (decideBootFailure(error) === 'offline') return offlineBoot(base, client, deps);
-    return { mode: 'signed-out', boot: null, ...base, kv: null };
+    // A refusal after the session check (attach, snapshot) is not a missing owner, even a 401: a guest cookie must not turn it into guest tools.
+    return { mode: 'signed-out', boot: null, ...base, kv: null, ownerUnauthenticated: !ownerSignedIn && kind === 'unauthorized' };
   }
 }

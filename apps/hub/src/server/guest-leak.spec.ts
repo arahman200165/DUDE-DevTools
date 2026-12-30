@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import https from 'node:https';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { PropertyConfig, PropertyDefKind, ViewQuery } from '@dude-devtools/savesphere';
 import { CanvasStore } from '@dude-devtools/savesphere-canvas';
@@ -1237,6 +1237,35 @@ describe('public link leak sweep', () => {
     expect(canvas).not.toContain('zq-liveCanvasInk-marker');
     expect(decoded((await get(w, w.ann, `/guest/items/${w.ids['sharedNote']}/document`)).json.stateBase64)).toContain('zq-liveInk-marker');
     expect(await state('sharedNote')).toBe(note);
+  });
+
+  it('prepares a public document once per saved revision, and again when a typed title starts to name an item', async () => {
+    const path = `/public/links/${w.visits['notebook']!.linkId}/items/${w.ids['sharedNote']}/document`;
+    const body = async (): Promise<string> => (await w.get('notebook', path)).json.stateBase64 as string;
+    const first = await body();
+    const work = vi.spyOn(w.docs, 'hubEdit');
+    try {
+      expect(await body()).toBe(first);
+      expect(work).not.toHaveBeenCalled();
+
+      // The typed title stays as typed until an item holds it; then the next read pins it.
+      expect(decoded(first)).toContain('zq-unresolvedText-marker');
+      w.notes.items.create({ type: 'note', title: 'zq-unresolvedText-marker' }, OWNER);
+      expect(decoded(await body())).not.toContain('zq-unresolvedText-marker');
+      expect(work).toHaveBeenCalled();
+
+      const before = await body();
+      work.mockClear();
+      const doc = createNoteDoc();
+      Y.applyUpdate(doc, Buffer.from(before, 'base64'));
+      for (const update of captureUpdates(doc, () => doc.transact(() => void addParagraph(contentFragment(doc), 'b9', 'zq-sharedBody-marker again')))) {
+        w.docs.applyUpdate(w.ids['sharedNote']!, update, null);
+      }
+      expect(await body()).not.toBe(before);
+      expect(work).toHaveBeenCalled();
+    } finally {
+      work.mockRestore();
+    }
   });
 
   it('serves images without their metadata, under their real type, whole and in ranges', async () => {

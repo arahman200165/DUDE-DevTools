@@ -85,8 +85,8 @@ async function start(): Promise<void> {
     await hub.runtime.showAuthorityGate(hub.result);
     return;
   }
-  // Guest tools mode (32-SS6, PD-278): only with no owner session, and never on the owner's `/hub/` pages, so a guest cookie cannot keep the owner from signing in. Nothing of the Hub web attaches.
-  if (hub?.result.mode === 'signed-out' && !location.pathname.startsWith('/hub/')) {
+  // Guest tools mode (32-SS6, PD-278): only when the owner session check answered 401, and never on the owner's `/hub/` pages, so a guest cookie cannot keep the owner from signing in. Nothing of the Hub web attaches.
+  if (hub?.result.ownerUnauthenticated && !location.pathname.startsWith('/hub/')) {
     const { enterGuestTools } = await import('./app/core/guest-tools/guest-boot');
     if (await enterGuestTools()) hub = null;
   }

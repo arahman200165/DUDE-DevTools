@@ -16,7 +16,7 @@ import type { Prepared } from './guest-copy.js';
  * `[[Title]]` links pinned to IDs, stale recognition records removed, canvas cards cut to the ID they point at, since an older card stored a title).
  */
 export type GuestDocument =
-  | { status: 'ok'; docId: string; kind: DocKind; state: Uint8Array; prepared: Prepared }
+  | { status: 'ok'; docId: string; kind: DocKind; state: Uint8Array; prepared: Prepared; unresolved: string[] }
   | { status: 'missing' }
   /** The document cannot be handed out right now: it waits for an update that has not arrived. */
   | { status: 'pending' };
@@ -24,6 +24,8 @@ export type GuestDocument =
 export interface GuestDocumentReader {
   /** The state of an item's document: its body, its canvas or, with `docId`, one PDF annotation layer. */
   read(itemId: string, docId?: string): GuestDocument;
+  /** Which stored revision `read` would start from, without loading anything; null when the item has no such document or it was never written. */
+  revision(itemId: string, docId?: string): { docId: string; stamp: string } | null;
 }
 
 export function createGuestDocumentReader(options: { db: Db; docs: DocStore }): GuestDocumentReader {
@@ -47,20 +49,28 @@ export function createGuestDocumentReader(options: { db: Db; docs: DocStore }): 
   }
 
   return {
+    revision(itemId, docId) {
+      const found = address(itemId, docId);
+      if (found === null) return null;
+      const row = db.prepare('SELECT last_seq, updated_at FROM doc_state WHERE doc_id = ? AND item_id = ?').get(found.docId, itemId) as { last_seq: number; updated_at: string } | undefined;
+      return row === undefined ? null : { docId: found.docId, stamp: `${row.last_seq}:${row.updated_at}` };
+    },
+
     read(itemId, docId) {
       const found = address(itemId, docId);
       if (found === null) return { status: 'missing' };
       const ref = { itemId, docId: found.docId };
       let prepared: Prepared = { pinned: 0, scrubbed: 0, cards: 0 };
+      const unresolved: string[] = [];
       try {
         if (docs.hubEdit(ref, hasPending).result) return { status: 'pending' };
         // Brings the body up to date first: the strokes of deleted blocks are collected, so their records are stale by now.
         if (found.kind === 'note-body') docs.materializer.run(itemId);
-        docs.hubEdit(ref, (doc) => doc.transact(() => void (prepared = prepareGuestDoc(doc, found.kind, db))));
+        docs.hubEdit(ref, (doc) => doc.transact(() => void (prepared = prepareGuestDoc(doc, found.kind, db, unresolved))));
         // The links and passages follow the pinned text.
         if (found.kind === 'note-body' && prepared.pinned > 0) docs.materializer.run(itemId);
         const state = docs.hubEdit(ref, (doc) => (hasPending(doc) ? null : Y.encodeStateAsUpdate(doc))).result;
-        return state === null ? { status: 'pending' } : { status: 'ok', docId: found.docId, kind: found.kind, state, prepared };
+        return state === null ? { status: 'pending' } : { status: 'ok', docId: found.docId, kind: found.kind, state, prepared, unresolved };
       } catch (error) {
         if (error instanceof DocError && (error.code === 'not-found' || error.code === 'unsupported-type')) return { status: 'missing' };
         throw error;
