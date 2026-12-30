@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReplicaCommentThread } from '../types';
 import { anchorView, authorLine, canPost, splitThreads } from './comments-model';
 import { chipsOf, filingLines } from './marks-model';
-import { canShareItem, shareExpiry, shareOptions, shareParams, shareRoute } from './share-model';
+import { canShareItem, shareExpiry, shareOptions, shareParams, shareRoute, treatAsMineRoute, treatParam } from './share-model';
 import { createSharingPort, type ReplicaForSharing } from './sharing-port';
 
 const mark = (over: Partial<SaveSphereReplicaMark>): SaveSphereReplicaMark => ({
@@ -103,6 +103,13 @@ describe('sharing boundaries', () => {
   it('has no fetch, storage, logging, dialog window or hex colour', () => {
     const forbidden = /\bfetch\(|XMLHttpRequest|SecureStore|expo-sqlite|console\.|<Modal\b|Alert\.|#[0-9a-fA-F]{6}\b/;
     expect(files.filter((file) => forbidden.test(source(file)))).toEqual([]);
+  });
+  it('hands "Treat as mine" to the screen that asks for the password, by item id only', () => {
+    expect(treatAsMineRoute('n1')).toBe('/savesphere/sharing?treat=n1');
+    expect(treatParam(['n1'])).toBe('n1');
+    expect(treatParam('a/../b')).toBeNull();
+    expect(source('src/ui/savesphere-item-sharing.tsx')).toContain('router.push(treatAsMineRoute(item.id))');
+    expect(source('src/ui/savesphere-item-sharing.tsx')).not.toContain('PasswordPrompt');
   });
   it('wraps both routes in the screenshot gate', () => {
     for (const route of ['app/savesphere/share.tsx', 'app/savesphere/sharing.tsx']) expect(source(route)).toContain('<SecureScreenGate>');

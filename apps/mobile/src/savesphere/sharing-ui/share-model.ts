@@ -16,6 +16,14 @@ export const shareRoute = (kind: ShareKind, id: string): string => `${SHARE_ROUT
 const ROUTE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const one = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
 
+/** The Sharing screen, offering "Treat as mine" for one item: where an item goes when that needs the password (the screen asks only after a press). */
+export const treatAsMineRoute = (itemId: string): string => `${SHARING_ROUTE}?treat=${encodeURIComponent(itemId)}`;
+
+export function treatParam(value: unknown): string | null {
+  const id = one(value);
+  return typeof id === 'string' && ROUTE_ID.test(id) ? id : null;
+}
+
 /** The share screen's parameters, or null for anything else. */
 export function shareParams(kind: unknown, id: unknown): { readonly kind: ShareKind; readonly id: string } | null {
   const k = one(kind);

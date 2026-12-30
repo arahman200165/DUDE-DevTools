@@ -8,7 +8,7 @@ const saveSphere = (route: string): string => route.replace(' ', ' /api/v1/saves
 export const PHONE_OWNER_ROUTES: readonly string[] = [
   // The phone's own password entry.
   'POST /api/v1/auth/owner/phone/step-up',
-  // Sharing and guests (creating an invite or a public link also needs a password entry in the last 5 minutes, PD-279).
+  // Sharing and guests (whatever gives more access or loosens a protection also needs a password entry in the last 5 minutes, PD-279).
   ...['GET /sharing', 'PATCH /sharing', 'POST /sharing/pause', 'GET /sharing/overview', 'POST /sharing/marks', 'POST /sharing/treat-as-mine', 'GET /sharing/invite-mail',
     'GET /shares', 'POST /shares', 'POST /shares/candidates', 'GET /shares/:shareId', 'PATCH /shares/:shareId', 'POST /shares/:shareId/revoke', 'POST /shares/:shareId/members', 'DELETE /shares/:shareId/members/:guestId',
     'POST /shares/:shareId/items', 'DELETE /shares/:shareId/items/:itemId', 'GET /presets', 'POST /presets', 'PATCH /presets/:presetId', 'DELETE /presets/:presetId',

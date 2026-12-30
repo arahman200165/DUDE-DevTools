@@ -16,7 +16,7 @@ import { Row, StatusLine } from '../ui/structure-parts';
  * The Sharing screen on Android (32-SS6, Milestone 1083; PD-279): guests, shares, public links, sessions, open invites, names guests added, revoke and pause. It needs the Hub and the owner sign-in and keeps
  * nothing: every change is read back from the Hub. No link address is ever shown here.
  */
-export function SaveSphereSharingScreen() {
+export function SaveSphereSharingScreen({ treatItemId = null }: { readonly treatItemId?: string | null }) {
   const { theme } = useWorkbench();
   const { runtime, snapshot } = useSaveSphere();
   const { owner, view } = usePhoneOwner();
@@ -42,12 +42,12 @@ export function SaveSphereSharingScreen() {
         {view.message !== null && <Label accessibilityRole="alert">{view.message}</Label>}
       </> : <Label testID="sharing-signed-out">You are not signed in as the Hub owner on this phone. Sign in under Settings, Owner sign-in, then come back.</Label>}
   </Screen>;
-  return <SharingBody controller={controller} title={title} />;
+  return <SharingBody controller={controller} title={title} treatItemId={treatItemId} />;
 }
 
 const policyText = (value: string): string => AI_POLICY_OPTIONS.find(option => option.value === value)?.label ?? value;
 
-function SharingBody({ controller, title }: { readonly controller: SharingController; readonly title: React.ReactNode }) {
+function SharingBody({ controller, title, treatItemId }: { readonly controller: SharingController; readonly title: React.ReactNode; readonly treatItemId: string | null }) {
   const { theme } = useWorkbench();
   const router = useRouter();
   const box = useBoxStyle();
@@ -66,6 +66,10 @@ function SharingBody({ controller, title }: { readonly controller: SharingContro
   return <Screen>
     {head}
     <Button title="Refresh" disabled={state.busy} onPress={() => { void controller.load(); }} />
+    {treatItemId !== null && <View style={box} testID="sharing-treat-item">
+      <Label>A guest wrote in the item you came from. Treating it as yours needs your password.</Label>
+      <Confirm testID="sharing-treat-as-mine" label="Treat as mine" question="Treat everything a guest wrote in that item as yours? AI features then read it as your own." disabled={state.busy} onConfirm={() => { void controller.treatAsMine({ kind: 'item', itemId: treatItemId }); }} />
+    </View>}
     {sharing !== null && <View style={box} testID="sharing-switch">
       {sharing.paused ? <>
         <Warning>All sharing is paused. No guest or link can open anything.</Warning>

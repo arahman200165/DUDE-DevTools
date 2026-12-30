@@ -506,3 +506,108 @@ describe('the Cloudflare notice (PD-284)', () => {
   });
 });
 
+
+describe('giving more access needs a password entry within 5 minutes (PD-279, owner decision 2026-12-30)', () => {
+  const day = 24 * 60 * 60_000;
+  type Hub = Awaited<ReturnType<typeof start>>;
+  const refused = (res: ApiResult): void => {
+    expect(res.status, res.raw.body).toBe(403);
+    expect(res.json.error.code).toBe('step-up-required');
+  };
+
+  async function stale() {
+    const h = await start();
+    await h.ok('PATCH', '/sharing', { enabled: true });
+    const inDays = (n: number): string => new Date(h.clock.t + n * day).toISOString();
+    const [x1, x2] = [h.item('x1'), h.item('x2')];
+    const share = await h.ok('POST', '/shares', { target: { kind: 'item', id: h.item('n1') }, capabilities: ['comment'], aiPolicy: 'read', expiresAt: inDays(10), includedItemIds: [x1] }, 201);
+    const guest = async (email: string): Promise<string> => (await h.ok('POST', '/guests/invites', { email, shareId: share.id }, 201)).guest.guestId;
+    const [member, outsider] = [await guest('a@example.com'), await guest('b@example.com')];
+    await h.ok('POST', `/shares/${share.id}/members`, { guestIds: [member] });
+    const device = await enrolled(h, h.owner());
+    const bearer = (await h.call('POST', '/auth/owner/bearer', { bearer: device.token, body: { password: PASSWORD } })).json.accessToken as string;
+    h.clock.t += 5 * 60_000;
+    const current = (): Promise<any> => h.ok('GET', `/shares/${share.id}`);
+    return { h, share, current, inDays, x1, x2, member, outsider, bearer };
+  }
+
+  it('refuses every way of widening a share, on a cookie and on a bearer, and changes nothing', async () => {
+    const { h, current, inDays, x1, x2, member, outsider, bearer } = await stale();
+    const before = await current();
+    const path = `/shares/${before.id}`;
+    const basedOnRevision = before.revision;
+    const writes: Array<[string, string, unknown]> = [
+      ['POST', '/shares', { target: { kind: 'item', id: h.item('n2') }, capabilities: [] }],
+      ['PATCH', path, { basedOnRevision, capabilities: ['comment', 'edit'] }],
+      ['PATCH', path, { basedOnRevision, memberGuestIds: [member, outsider] }],
+      ['PATCH', path, { basedOnRevision, includedItemIds: [x1, x2] }],
+      ['PATCH', path, { basedOnRevision, expiresAt: inDays(20) }],
+      ['PATCH', path, { basedOnRevision, expiresAt: null }],
+      ['PATCH', path, { basedOnRevision, aiPolicy: 'full' }],
+      // One narrowing field does not carry a widening one through.
+      ['PATCH', path, { basedOnRevision, capabilities: [], includedItemIds: [x2] }],
+      ['POST', `${path}/members`, { guestIds: [member, outsider] }],
+      ['POST', `${path}/items`, { itemIds: [x2] }],
+    ];
+    for (const [method, route, body] of writes) {
+      refused(await h.api(method, route, body));
+      refused(await h.call(method, `/savesphere${route}`, { bearer, body }));
+    }
+    expect(await current()).toEqual(before);
+    expect((await h.ok('GET', '/shares')).shares).toHaveLength(1);
+
+    expect((await h.call('POST', '/auth/step-up', { bearer, body: { password: PASSWORD } })).status).toBe(200);
+    expect((await h.call('POST', `/savesphere${path}/members`, { bearer, body: { guestIds: [outsider] } })).status).toBe(200);
+  });
+
+  it('never asks to save what is stored or to take access away', async () => {
+    const { h, current, inDays, x1, member } = await stale();
+    let share = await current();
+    const path = `/shares/${share.id}`;
+    const patch = async (change: object): Promise<void> => { share = await h.ok('PATCH', path, { basedOnRevision: share.revision, ...change }); };
+    await patch({ capabilities: share.capabilities, memberGuestIds: share.memberGuestIds, includedItemIds: share.includedItemIds, expiresAt: share.expiresAt, aiPolicy: share.aiPolicy });
+    await h.ok('POST', `${path}/members`, { guestIds: [member] });
+    await h.ok('POST', `${path}/items`, { itemIds: [x1] });
+    share = await current();
+    await patch({ capabilities: [], expiresAt: inDays(1), aiPolicy: 'excluded' });
+    await h.ok('DELETE', `${path}/members/${member}`);
+    await h.ok('DELETE', `${path}/items/${x1}`);
+    await h.ok('POST', `${path}/revoke`);
+  });
+
+  it('asks to switch sharing on, to resume and to loosen the default AI policy, and for nothing that tightens', async () => {
+    const h = await start();
+    await h.ok('PATCH', '/sharing', { enabled: true });
+    h.clock.t += 5 * 60_000;
+
+    await h.ok('PATCH', '/sharing', { enabled: true, aiGuestDefault: 'read' });
+    await h.ok('POST', '/sharing/pause', { paused: false });
+    await h.ok('PATCH', '/sharing', { aiGuestDefault: 'excluded' });
+    await h.ok('POST', '/sharing/pause', { paused: true });
+    await h.ok('POST', '/sharing/pause', { paused: true });
+    await h.ok('PATCH', '/sharing', { enabled: false });
+
+    refused(await h.api('PATCH', '/sharing', { enabled: true }));
+    refused(await h.api('PATCH', '/sharing', { aiGuestDefault: 'read' }));
+    refused(await h.api('PATCH', '/sharing', { enabled: false, aiGuestDefault: 'full' }));
+    refused(await h.api('POST', '/sharing/pause', { paused: false }));
+    expect(await h.ok('GET', '/sharing')).toMatchObject({ enabled: false, paused: true, aiGuestDefault: 'excluded' });
+
+    await h.signInAgain();
+    await h.ok('PATCH', '/sharing', { enabled: true, aiGuestDefault: 'full' });
+    await h.ok('POST', '/sharing/pause', { paused: false });
+  });
+
+  it('asks before "Treat as mine" removes a guest mark, and not when there is none', async () => {
+    const h = await start();
+    const [marked, clean] = [h.item('g1'), h.item('c1')];
+    h.sdb.db.prepare("UPDATE items SET title_guest_id = 'guest', title_guest_shares = '[]' WHERE id = ?").run(marked);
+    h.clock.t += 5 * 60_000;
+    await h.ok('POST', '/sharing/treat-as-mine', { kind: 'item', itemId: clean });
+    refused(await h.api('POST', '/sharing/treat-as-mine', { kind: 'item', itemId: marked }));
+    expect(h.sdbRows("SELECT id FROM items WHERE title_guest_id IS NOT NULL")).toEqual([{ id: marked }]);
+    await h.signInAgain();
+    await h.ok('POST', '/sharing/treat-as-mine', { kind: 'item', itemId: marked });
+    expect(h.sdbRows("SELECT id FROM items WHERE title_guest_id IS NOT NULL")).toEqual([]);
+  });
+});

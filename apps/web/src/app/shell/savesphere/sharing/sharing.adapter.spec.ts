@@ -26,6 +26,24 @@ describe('hub web sharing', () => {
     expect(tries).toBe(2);
   });
 
+  it('asks on every change that can give more access, and repeats it', async () => {
+    const methods = ['saveSphereUpdateSharingSettings', 'saveSphereSetSharingPaused', 'saveSphereCreateShare', 'saveSphereUpdateShare', 'saveSphereAddShareMembers', 'saveSphereTreatAsMine'];
+    const calls = new Map<string, number>();
+    const client = Object.fromEntries(methods.map((name) => [name, async () => {
+      calls.set(name, (calls.get(name) ?? 0) + 1);
+      return calls.get(name) === 1 ? Promise.reject(apiError(403, 'step-up-required')) : { state: {} };
+    }]));
+    const { gateway, asked } = harness({ ...client, stepUp: async () => ({ csrfToken: undefined }) }, methods.map(() => 'pw'));
+    await gateway.setEnabled(true);
+    await gateway.setPaused(false);
+    await gateway.createShare({ target: { kind: 'item', id: 'i' }, capabilities: [] });
+    await gateway.updateShare('s1', { basedOnRevision: 1 });
+    await gateway.addMember('s1', 'g1');
+    await gateway.treatAsMine({ kind: 'item', itemId: 'i' });
+    expect(asked).toHaveLength(methods.length);
+    expect([...calls.values()]).toEqual(methods.map(() => 2));
+  });
+
   it('creates nothing when the prompt is cancelled', async () => {
     const { gateway } = harness({ saveSphereCreatePublicLink: async () => Promise.reject(apiError(403, 'step-up-required')) }, [null]);
     await expect(gateway.createLink({ target: { kind: 'item', id: 'i' } })).rejects.toMatchObject({ message: NOT_CONFIRMED });

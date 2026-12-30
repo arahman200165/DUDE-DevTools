@@ -560,6 +560,18 @@ function forgetText(db: Db, itemId: string | null, raw: string): void {
 /** Items whose passages say a guest wrote them: losing a fingerprint can change any of them. */
 const markedItems = (db: Db): string[] => (db.prepare('SELECT DISTINCT item_id FROM doc_blocks WHERE guest_shares IS NOT NULL').all() as unknown as Array<{ item_id: string }>).map((r) => r.item_id);
 
+/** Changes whenever something stops being marked as a guest's (a split range covers fewer clocks): "Treat as mine" compares it to tell whether it loosened anything. */
+export function guestMarkSignature(db: Db): string {
+  const count = (sql: string): string => String((db.prepare(sql).get() as { n: number | bigint }).n);
+  return [
+    'SELECT COALESCE(SUM(clock_to - clock_from), 0) AS n FROM guest_ranges',
+    'SELECT COUNT(*) AS n FROM guest_prints',
+    'SELECT COUNT(*) AS n FROM doc_blocks WHERE guest_shares IS NOT NULL',
+    'SELECT COUNT(*) AS n FROM items WHERE title_guest_id IS NOT NULL',
+    ...['item_properties', 'attachments', 'derived_artifacts', 'task_completions', 'tags', 'collections'].map((table) => `SELECT COUNT(*) AS n FROM ${table} WHERE guest_id IS NOT NULL`),
+  ].map(count).join(':');
+}
+
 /** The owner takes content as their own: its ranges, fingerprints and columns are removed. False when there is no such thing. Call inside a transaction. */
 export function treatAsMine(db: Db, target: MineTarget): boolean {
   if (target.kind === 'tag' || target.kind === 'notebook') {

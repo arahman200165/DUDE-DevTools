@@ -7,7 +7,7 @@ import {
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { OwnerContext } from '../../auth/owner-auth.js';
 import type { PasswordParams } from '../../auth/password.js';
-import { createRequireRecentPassword, hasRecentPassword, refuseWithoutPassword } from '../../auth/step-up.js';
+import { PasswordNeeded, createRequireRecentPassword, passwordConfirmation, refuseWithoutPassword } from '../../auth/step-up.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
 import { createPublicLinkService, hashLinkPassword } from '../../savesphere/sharing/link-service.js';
@@ -38,8 +38,6 @@ const ERRORS = { 400: SaveSphereErrorEnvelope, 401: SaveSphereErrorEnvelope, 403
  * every session kind, and so does a change that widens one (`link-service.ts`: more items, the password removed or replaced, a later expiry or more views, metadata stripping or download hiding off);
  * narrowing and revoking do not. Sharing off or paused does not stop the owner managing links; it closes them to visitors. No token, password or link is logged or audited.
  */
-/** Thrown out of the update's transaction when a widening change has no recent password entry. */
-class PasswordNeeded extends Error {}
 export function registerSaveSphereLinkRoutes(app: FastifyInstance, options: SaveSphereLinkRouteOptions): void {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const preHandler = options.requireOwner;
@@ -53,6 +51,7 @@ export function registerSaveSphereLinkRoutes(app: FastifyInstance, options: Save
     try {
       return await work(createPublicLinkService(notes.ctx));
     } catch (error) {
+      if (error instanceof PasswordNeeded) return refuseWithoutPassword(reply);
       if (!(error instanceof SaveSphereError)) throw error;
       const failure = error.code === 'limit-exceeded' ? { status: 409, code: 'conflict' as const } : failureOf(error.code);
       return saveSphereFail(reply, failure.status, failure.code, error.message, error.code);
@@ -97,15 +96,7 @@ export function registerSaveSphereLinkRoutes(app: FastifyInstance, options: Save
       const { linkId } = request.params;
       const { password, ...input } = request.body;
       const stored = typeof password === 'string' ? await hashLinkPassword(password, options.passwordParams) : password;
-      let link;
-      try {
-        link = links.update(linkId, { ...input, ...(stored === undefined ? {} : { password: stored }) }, actorOf(request), () => {
-          if (!hasRecentPassword(request, options.now())) throw new PasswordNeeded();
-        });
-      } catch (error) {
-        if (error instanceof PasswordNeeded) return refuseWithoutPassword(reply);
-        throw error;
-      }
+      const link = links.update(linkId, { ...input, ...(stored === undefined ? {} : { password: stored }) }, actorOf(request), passwordConfirmation(request, options.now));
       if (password !== undefined) clearPublicPasswordAttempts(options.hubDb, linkId);
       return reply.code(200).send(link);
     }));

@@ -94,6 +94,35 @@ describe('the Share screen state', () => {
     expect(JSON.stringify(controller.state())).not.toContain('correct horse');
   });
 
+  it('asks before a share is made or widened, then sends what was filled in', async () => {
+    const createShare = vi.fn().mockRejectedValueOnce(stepUp()).mockImplementation(async (body: Record<string, unknown>) => share(body));
+    const updateShare = vi.fn().mockRejectedValueOnce(stepUp()).mockImplementation(async (_id: string, body: Record<string, unknown>) => share({ ...body, revision: 2 }));
+    const addMember = vi.fn().mockRejectedValueOnce(stepUp()).mockResolvedValue(undefined);
+    const shares: Array<ReturnType<typeof share>> = [];
+    const controller = createShareController(fakePort({ shares: vi.fn(async () => shares), createShare, updateShare, addMember }), fakeOwner(), options);
+    await controller.load();
+
+    controller.toggleCapability('edit', true);
+    const filled = controller.state().draft;
+    await controller.save();
+    expect(controller.state().passwordAsked).toBe(true);
+    expect(controller.state().draft).toEqual(filled);
+    await controller.confirmPassword('correct horse');
+    expect(createShare).toHaveBeenLastCalledWith(expect.objectContaining({ capabilities: filled.capabilities }));
+    expect(controller.state().notice?.text).toBe('Share saved.');
+
+    controller.toggleCapability('move', true);
+    await controller.save();
+    expect(controller.state().passwordAsked).toBe(true);
+    await controller.confirmPassword('correct horse');
+    expect(updateShare).toHaveBeenCalledTimes(2);
+
+    await controller.addGuest('g1');
+    expect(controller.state().passwordAsked).toBe(true);
+    await controller.confirmPassword('correct horse');
+    expect(addMember).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the prompt after a wrong password and forgets the action when cancelled', async () => {
     const createLink = vi.fn().mockRejectedValue(stepUp());
     const controller = createShareController(fakePort({ createLink }), fakeOwner(false), options);

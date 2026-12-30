@@ -3,7 +3,7 @@ import { createAiArtifacts } from '../ai/pipeline/artifacts.js';
 import { commit } from '../context.js';
 import type { SaveSphereContext } from '../context.js';
 import { createThreadStore } from '../copilot/thread-store.js';
-import { treatAsMine } from './provenance.js';
+import { guestMarkSignature, treatAsMine } from './provenance.js';
 import type { MineTarget } from './provenance.js';
 
 /**
@@ -72,11 +72,16 @@ function marks(db: Db): Map<string, string> {
   return out;
 }
 
-/** "Treat as mine" with its purge, in one transaction. Null when there is no such thing. */
-export function treatAsMineAndPurge(ctx: SaveSphereContext, target: MineTarget): string[] | null {
+/**
+ * "Treat as mine" with its purge, in one transaction. Null when there is no such thing. `confirmWidening` is called when it removed a guest mark (the content's AI protection loosens); it throws to refuse,
+ * which rolls the whole change back.
+ */
+export function treatAsMineAndPurge(ctx: SaveSphereContext, target: MineTarget, confirmWidening?: () => void): string[] | null {
   return commit(ctx, () => {
     const before = marks(ctx.db);
+    const signature = confirmWidening === undefined ? '' : guestMarkSignature(ctx.db);
     if (!treatAsMine(ctx.db, target)) return null;
+    if (confirmWidening !== undefined && guestMarkSignature(ctx.db) !== signature) confirmWidening();
     const after = marks(ctx.db);
     const changed = new Set([...before].filter(([id, value]) => after.get(id) !== value).map(([id]) => id));
     if (target.kind === 'block' || target.kind === 'item') changed.add(target.itemId);

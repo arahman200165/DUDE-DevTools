@@ -26,6 +26,9 @@ export interface SharingFailure {
 
 const plain = (message: string, extra?: Partial<SharingFailure>): SharingFailure => ({ message, passwordNeeded: false, stale: false, ...extra });
 
+/** The Hub wants the password again before it does this. */
+export const needsStepUp = (error: unknown): boolean => error instanceof HubApiError && error.code === 'step-up-required';
+
 export function describeSharingError(error: unknown): SharingFailure {
   // No usable token: a biometric was cancelled or nothing is stored. The password is the way in, unless the phone is not connected at all.
   if (error instanceof PhoneOwnerError) return plain(error.message, { passwordNeeded: error.message !== PHONE_OWNER_MESSAGES.notConnected });

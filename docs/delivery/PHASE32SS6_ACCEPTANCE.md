@@ -27,7 +27,7 @@ Counts are the plan's records, not figures re-measured for this document. The ga
 | Track B (1067) | `test:packages` 8,607; web 11,602; `test:hub` 7,130 passed, 1 timing failure that passed alone; `test:electron` 3,247 passed, the same elevated failure; the rest passed. Review: no read beyond a link, three lesser findings fixed | [1067](PHASE32SS6_PLAN.md#milestone-1067---track-b-gate) |
 | Track C (1077) | `test:packages` 8,614; web 11,634; `test:hub` 7,234 passed in three shards, one stale-build failure that passed after a rebuild; `test:electron` 3,246 passed, the same elevated failure; the rest passed. Review findings fixed | [1077](PHASE32SS6_PLAN.md#milestone-1077---track-c-gate) |
 | Exit suites (1084) | Hub browser runs: 386 passed, 2 failed, 10 not run, both failures needing elevation. The new sharing drill `e2e/hub/80-sharing.spec.ts` passed 8 of 8. Four defects fixed | [1084](PHASE32SS6_PLAN.md#milestone-1084) |
-| Track D (1085) | Fixes from the gate run (widening a public link now needs the password, Android link copies marked sensitive, a phone allowlist entry removed, stale specs). Final run: `test:packages` 8,620 passed; `test:hub` 7,257 passed, 15 skipped; web 11,673 passed; `test:electron` 3,305 passed, 4 skipped, 1 failed (needs an elevated terminal); the sharing browser drill 8 of 8. **The gate is not passed: OWED-SHARE-OUTSIDE is open** | [1085](PHASE32SS6_PLAN.md#milestone-1085---sharing-gate) |
+| Track D (1085) | Fixes from the gate run (widening access through sharing now needs the password, Android link copies marked sensitive, a phone allowlist entry removed, stale specs). Final run: `test:packages` 8,620 passed; `test:hub` 7,257 passed, 15 skipped; web 11,673 passed; `test:electron` 3,305 passed, 4 skipped, 1 failed (needs an elevated terminal); the sharing browser drill 8 of 8. **The gate is not passed: OWED-SHARE-OUTSIDE is open** | [1085](PHASE32SS6_PLAN.md#milestone-1085---sharing-gate) |
 
 ### What the automated evidence covers
 
@@ -73,7 +73,7 @@ Run G1 first if you want it: it needs the client before step 10 of the setup.
 
 The guest is a second Google account on a device that is **not** on your network (cellular data is enough).
 
-- [ ] Share a notebook with the **Editor** preset. Include one note that links to another note you do not include. Create the invite.
+- [ ] Share a notebook with the **Editor** preset. Include one note that links to another note you do not include. Create the invite. Expect your password to be asked for unless you typed it in the last 5 minutes.
 - [ ] On the outside device, open the link and sign in with the invited account. Expect the shared items only, and the unshared link to read "Private item".
 - [ ] The guest edits a note while you have it open. Expect both sides to see each other's text and you to see the guest in "who is here".
 - [ ] The guest comments; you reply. Expect both to see both, and the guest's activity on your Sharing screen and bell.
@@ -123,6 +123,7 @@ The guest is a second Google account on a device that is **not** on your network
 
 - [ ] From the Share screen of an item and of a notebook: create a share, invite, share the link, create a public link, revoke both.
 - [ ] On the Sharing screen: pause, resume, sign a guest out, remove a guest.
+- [ ] Unlock with biometrics only (no password in the last 5 minutes), then resume sharing and save a wider share. Expect the password to be asked, the form kept and the change made after it; pausing and removing ask nothing.
 - [ ] Comment offline, then sync; the comment appears on the web.
 - [ ] Repeat one screen with TalkBack and at font scale 1.5. Expect every control named and nothing clipped.
 
@@ -132,6 +133,7 @@ The guest is a second Google account on a device that is **not** on your network
 
 - [ ] Upgrade an installed desktop that has a replica. Expect it to open and sync.
 - [ ] Sign in as owner under Settings > Environment & Hub, then create a share, a public link and pause and resume. Expect the invite link to be shown.
+- [ ] More than 5 minutes after the last password entry, widen a share and resume sharing. Expect the password prompt, then the change; narrowing, stopping and pausing ask nothing.
 - [ ] Comment offline, reconnect and sync; the comment appears on the web.
 
 **Result: OWED.**

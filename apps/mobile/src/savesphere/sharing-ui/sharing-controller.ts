@@ -90,7 +90,7 @@ export function createSharingController(port: SharingPort, owner: Pick<PhoneOwne
       await port.revokeSession(guestId, sessionId);
       store.merge({ sessions: { ...store.get().sessions, [guestId]: await port.sessions(guestId) } });
     }, 'That session was signed out.'),
-    treatAsMine: (body) => act(() => port.treatAsMine(body), 'That name is now treated as yours.'),
+    treatAsMine: (body) => act(() => port.treatAsMine(body), body.kind === 'item' ? 'Treated as yours. The mark goes after the next sync.' : 'That name is now treated as yours.'),
     async loadSessions(guestId) {
       await runner.run(async () => { store.merge({ sessions: { ...store.get().sessions, [guestId]: await port.sessions(guestId) } }); });
     },

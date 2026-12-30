@@ -69,11 +69,11 @@ export function createHubWebSharing(options: HubWebSharingOptions): SharingGatew
 
   return {
     state: () => run((c) => c.saveSphereSharingState(undefined)),
-    setEnabled: (enabled) => run((c) => c.saveSphereUpdateSharingSettings(undefined, { enabled })),
-    setPaused: (paused) => run(async (c) => (await c.saveSphereSetSharingPaused(undefined, paused)).state),
+    setEnabled: (enabled) => stepped((c) => c.saveSphereUpdateSharingSettings(undefined, { enabled })),
+    setPaused: (paused) => stepped(async (c) => (await c.saveSphereSetSharingPaused(undefined, paused)).state),
     shares: (target) => run(async (c) => (await c.saveSphereListShares(undefined, { targetKind: target.kind, targetId: target.id })).shares.filter((s) => s.revokedAt === null && sameTarget(s.target, target))),
-    createShare: (body) => run((c) => c.saveSphereCreateShare(undefined, body)),
-    updateShare: (shareId, body) => run((c) => c.saveSphereUpdateShare(undefined, shareId, body)),
+    createShare: (body) => stepped((c) => c.saveSphereCreateShare(undefined, body)),
+    updateShare: (shareId, body) => stepped((c) => c.saveSphereUpdateShare(undefined, shareId, body)),
     revokeShare: (shareId) => run((c) => c.saveSphereRevokeShare(undefined, shareId)),
     candidates: (body) => run((c) => c.saveSphereShareCandidates(undefined, body)),
     itemTitle: (itemId) => run(async (c) => itemTitle(await c.saveSphereGetItem(undefined, itemId))),
@@ -83,7 +83,7 @@ export function createHubWebSharing(options: HubWebSharingOptions): SharingGatew
     revokeInvite: (inviteId) => run(async (c) => void (await c.saveSphereRevokeGuestInvite(undefined, inviteId))),
     inviteMail: () => run((c) => c.saveSphereInviteMail(undefined)),
     setInviteMail: (accountId) => stepped((c) => c.saveSphereSetInviteMail(undefined, { accountId })),
-    addMember: (shareId, guestId) => run((c) => c.saveSphereAddShareMembers(undefined, shareId, [guestId])),
+    addMember: (shareId, guestId) => stepped((c) => c.saveSphereAddShareMembers(undefined, shareId, [guestId])),
     removeMember: (shareId, guestId) => run((c) => c.saveSphereRemoveShareMember(undefined, shareId, guestId)),
     links: (target) => run(async (c) => (await c.saveSphereListPublicLinks(undefined)).links.filter((l) => l.revokedAt === null && sameTarget(l.target, target))),
     linkCandidates: (body) => run((c) => c.saveSpherePublicLinkCandidates(undefined, body)),
@@ -99,6 +99,6 @@ export function createHubWebSharing(options: HubWebSharingOptions): SharingGatew
     removeGuest: (guestId) => run(async (c) => void (await c.saveSphereRevokeGuest(undefined, guestId))),
     overview: () => run((c) => c.saveSphereShareOverview(undefined)),
     marks: (itemIds) => run((c) => c.saveSphereShareMarks(undefined, { itemIds: [...itemIds] })),
-    treatAsMine: (body) => run(async (c) => void (await c.saveSphereTreatAsMine(undefined, body))),
+    treatAsMine: (body) => stepped(async (c) => void (await c.saveSphereTreatAsMine(undefined, body))),
   };
 }

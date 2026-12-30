@@ -7,7 +7,8 @@ import { DIGEST_FAILURE_CODES, DIGEST_SEND_PROVIDERS } from './savesphere-notify
  * public visitor: they get the separate shapes of `savesphere-guest-view.schema.ts`.
  *
  * Credential type, every route: OWNER (owner cookie plus CSRF in the browser, owner bearer on the desktop); a device or vault token is 403, a guest cookie, an ingest token or nothing is 401.
- * `POST /savesphere/guests/invites` also needs the password ENTERED within the last 5 minutes on every session kind (`POST /auth/step-up`, 403 `step-up-required`).
+ * Whatever gives anyone more access or loosens a protection (a new share or invite; more members, items or capabilities; a later expiry; a looser AI policy; resume; switching sharing on; "Treat as mine") also
+ * needs the password ENTERED within the last 5 minutes on every session kind (`POST /auth/step-up`, 403 `step-up-required`).
  *
  * - `GET|PATCH /savesphere/sharing`, `POST /savesphere/sharing/pause`, `GET /savesphere/sharing/overview`, `POST /savesphere/sharing/marks`, `POST /savesphere/sharing/treat-as-mine`
  * - `GET|POST /savesphere/shares`, `POST /savesphere/shares/candidates`, `GET|PATCH /savesphere/shares/:shareId`, `POST /savesphere/shares/:shareId/revoke`,

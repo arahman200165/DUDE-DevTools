@@ -35,7 +35,7 @@ export function OwnerSignInScreen() {
       <View accessible accessibilityRole="alert" style={{ borderWidth: 1, borderColor: theme.status.warning, borderRadius: theme.metrics.radius, padding: theme.metrics.spaceNormal }}>
         <Label style={{ fontWeight: '700' }}>Only enter your password here if you opened this screen yourself in DUDE-DevTools.</Label>
       </View>
-      {view.state === 'signed-in' && <Label muted>{view.steppedUpUntil === null ? 'Inviting a guest or creating a public link needs your password from the last 5 minutes.' : 'Password confirmed: you can invite guests and create public links for a few minutes.'}</Label>}
+      {view.state === 'signed-in' && <Label muted>{view.steppedUpUntil === null ? 'Sharing something or giving anyone more access needs your password from the last 5 minutes.' : 'Password confirmed: you can share and give access for a few minutes.'}</Label>}
       <Field label="Hub password" testID="owner-sign-in-password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" spellCheck={false} contextMenuHidden editable={!view.busy} onSubmitEditing={() => { void submit(); }} returnKeyType="go" />
       <Button testID="owner-sign-in-submit" title={view.busy ? 'Checking…' : view.state === 'signed-in' ? 'Confirm password' : 'Sign in'} disabled={view.busy || password === ''} onPress={() => { void submit(); }} />
     </Section>

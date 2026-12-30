@@ -87,11 +87,11 @@ export function createDesktopSharing(options: DesktopSharingOptions): SharingGat
 
   return {
     state: () => run('sharing.state', none),
-    setEnabled: (enabled) => write('sharing.update', { body: { enabled } }),
-    setPaused: async (paused) => (await write('sharing.pause', { paused })).state,
+    setEnabled: (enabled) => stepped('sharing.update', { body: { enabled } }),
+    setPaused: async (paused) => (await stepped('sharing.pause', { paused })).state,
     shares: async (target) => (await run('shares.list', { targetKind: target.kind, targetId: target.id })).shares.filter((s) => s.revokedAt === null && sameTarget(s.target, target)),
-    createShare: (body) => write('shares.create', { body }),
-    updateShare: (shareId, body) => write('shares.update', { shareId, body }),
+    createShare: (body) => stepped('shares.create', { body }),
+    updateShare: (shareId, body) => stepped('shares.update', { shareId, body }),
     revokeShare: (shareId) => write('shares.revoke', { shareId }),
     candidates: (body) => run('shares.candidates', body),
     itemTitle: async (itemId) => {
@@ -105,7 +105,7 @@ export function createDesktopSharing(options: DesktopSharingOptions): SharingGat
     revokeInvite: async (inviteId) => void (await write('guests.revokeInvite', { inviteId })),
     inviteMail: () => run('sharing.inviteMail', none),
     setInviteMail: (accountId) => stepped('sharing.setInviteMail', { accountId }),
-    addMember: (shareId, guestId) => write('shares.addMembers', { shareId, guestIds: [guestId] }),
+    addMember: (shareId, guestId) => stepped('shares.addMembers', { shareId, guestIds: [guestId] }),
     removeMember: (shareId, guestId) => write('shares.removeMember', { shareId, guestId }),
     links: async (target) => (await run('links.list', none)).links.filter((l) => l.revokedAt === null && sameTarget(l.target, target)),
     linkCandidates: (body) => run('links.candidates', body),
@@ -126,6 +126,6 @@ export function createDesktopSharing(options: DesktopSharingOptions): SharingGat
     removeGuest: async (guestId) => void (await write('guests.revoke', { guestId })),
     overview: () => run('sharing.overview', none),
     marks: (itemIds) => run('sharing.marks', { itemIds: [...itemIds] }),
-    treatAsMine: async (body) => void (await write('sharing.treatAsMine', { body })),
+    treatAsMine: async (body) => void (await stepped('sharing.treatAsMine', { body })),
   };
 }

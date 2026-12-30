@@ -4,8 +4,8 @@ import { useRouter } from 'expo-router';
 import type { SaveSphereReplicaMarkKind } from '@dude-devtools/contracts/hub';
 import { usePhoneOwner } from '../savesphere/owner/use-phone-owner';
 import { chipsById, chipsOf, type MarkChip } from '../savesphere/sharing-ui/marks-model';
-import { canShareItem, shareRoute, type ShareKind } from '../savesphere/sharing-ui/share-model';
-import { describeSharingError } from '../savesphere/sharing-ui/sharing-errors';
+import { canShareItem, shareRoute, treatAsMineRoute, type ShareKind } from '../savesphere/sharing-ui/share-model';
+import { describeSharingError, needsStepUp } from '../savesphere/sharing-ui/sharing-errors';
 import { createSharingPort } from '../savesphere/sharing-ui/sharing-port';
 import { useSaveSphere } from '../savesphere/use-savesphere';
 import { useWorkbench } from '../state/workbench-provider';
@@ -66,7 +66,11 @@ export function SaveSphereItemSharing({ item }: { readonly item: { readonly id: 
     try {
       await port.treatAsMine({ kind: 'item', itemId: item.id });
       setMessage('Treated as yours. The mark goes after the next sync.');
-    } catch (error) { setMessage(describeSharingError(error).message); }
+    } catch (error) {
+      // This screen holds no password field: the screenshot-protected Sharing screen asks and finishes it.
+      if (needsStepUp(error)) router.push(treatAsMineRoute(item.id));
+      else setMessage(describeSharingError(error).message);
+    }
     finally { setBusy(false); }
   };
   const shareable = canShareItem(item);

@@ -500,6 +500,8 @@ describe('the Security Architecture states the allowlist', () => {
 describe('route gating, a live phone owner token (full Hub)', () => {
   let fx: Fixture;
   let token: string;
+  /** A second phone's token from the stored secret (a biometric): no password entry, so not stepped up. */
+  let unconfirmed: string;
   beforeAll(async () => {
     fx = await start('full');
     const owner = await fx.hub.signIn();
@@ -507,6 +509,11 @@ describe('route gating, a live phone owner token (full Hub)', () => {
     const res = await fx.hub.call('POST', '/auth/owner/phone/sign-in', { bearer: phone.token, body: { password: PASSWORD, persist: true } });
     expect(res.status).toBe(200);
     token = res.json.accessToken;
+    const other = await enrolled(fx.hub, owner, newDevice(), { platform: 'android' });
+    const stored = await fx.hub.call('POST', '/auth/owner/phone/sign-in', { bearer: other.token, body: { password: PASSWORD, persist: true } });
+    const exchanged = await fx.hub.call('POST', '/auth/owner/phone/token', { bearer: other.token, body: { secret: stored.json.secret } });
+    expect(exchanged.status).toBe(200);
+    unconfirmed = exchanged.json.accessToken;
   });
   afterAll(async () => { await fx.close(); });
 
@@ -535,6 +542,15 @@ describe('route gating, a live phone owner token (full Hub)', () => {
     expect(failures).toEqual([]);
     for (const route of fx.routes.filter((r) => r.websocket && r.method === 'GET')) {
       expect(await wsRefusal(fx.target, route, { authorization: `Bearer ${token}` }), route.url).toBe(401);
+    }
+  });
+
+  it('is asked for the password before it can create a share, an invite or a public link (PD-279)', async () => {
+    const target = { kind: 'item', id: 'i1' };
+    for (const [url, body] of [['shares', { target, capabilities: [] }], ['guests/invites', { email: 'a@example.com', shareId: 's1' }], ['public-links', { target }]] as const) {
+      const res = await send(fx.target, 'POST', `/api/v1/savesphere/${url}`, { headers: { authorization: `Bearer ${unconfirmed}` }, body });
+      expect(res.status, `${url} ${res.body}`).toBe(403);
+      expect(res.body, url).toContain('step-up-required');
     }
   });
 

@@ -41,6 +41,19 @@ describe('desktop sharing over the owner bridge', () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
+  it('asks on every change that can give more access, and repeats it', async () => {
+    const writes = 6;
+    const { gateway, call, requestStepUp } = setup(Array.from({ length: writes }, () => [no('step-up-required'), ok({ state: {} })]).flat());
+    await gateway.setEnabled(true);
+    await gateway.setPaused(false);
+    await gateway.createShare({ target: { kind: 'item', id: 'n1' }, capabilities: [] });
+    await gateway.updateShare('s1', { basedOnRevision: 1 });
+    await gateway.addMember('s1', 'g1');
+    await gateway.treatAsMine({ kind: 'item', itemId: 'n1' });
+    expect(requestStepUp).toHaveBeenCalledTimes(writes);
+    expect(call).toHaveBeenCalledTimes(writes * 2);
+  });
+
   it('creates nothing when the prompt is cancelled', async () => {
     const { gateway, call, requestStepUp } = setup([no('step-up-required')]);
     requestStepUp.mockResolvedValue(null);

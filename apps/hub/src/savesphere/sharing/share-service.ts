@@ -73,14 +73,18 @@ export interface ShareService {
   get(id: string): ShareRecord | undefined;
   list(): ShareRecord[];
   create(input: CreateShareInput, actor: SaveSphereActor): ShareRecord;
-  update(id: string, input: UpdateShareInput, actor: SaveSphereActor): ShareRecord;
+  /**
+   * `confirmWidening` (here, `addMembers` and `addIncludedItems`) is called, inside the transaction and before anything is written, when the change gives anyone more than the stored share does
+   * (`widensShare`); it throws to refuse, so the route's password check holds for the very row it changes.
+   */
+  update(id: string, input: UpdateShareInput, actor: SaveSphereActor, confirmWidening?: () => void): ShareRecord;
   /** Ends a share. Already revoked is a no-op. */
   revoke(id: string, actor: SaveSphereActor): ShareRecord;
-  addMembers(id: string, guestIds: readonly string[], actor: SaveSphereActor): ShareRecord;
+  addMembers(id: string, guestIds: readonly string[], actor: SaveSphereActor, confirmWidening?: () => void): ShareRecord;
   /** A redeemed invite takes effect: adds the guest to each of these shares that still exists and is not revoked. */
   joinInvited(guestId: string, shareIds: readonly string[], actor: SaveSphereActor): void;
   removeMembers(id: string, guestIds: readonly string[], actor: SaveSphereActor): ShareRecord;
-  addIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor): ShareRecord;
+  addIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor, confirmWidening?: () => void): ShareRecord;
   removeIncludedItems(id: string, itemIds: readonly string[], actor: SaveSphereActor): ShareRecord;
   /** The live shares a guest is a member of. */
   shareIdsOf(guestId: string): string[];
@@ -133,6 +137,24 @@ export function shareTargetColumn(target: ShareTarget): 'item_id' | 'collection_
   return target.kind === 'item' ? 'item_id'
     : target.kind === 'saved-search' ? 'saved_search_id'
       : target.kind === 'view' || (target.kind === 'task-list' && target.source === 'view') ? 'view_id' : 'collection_id';
+}
+
+/** How much a guest AI policy lets providers read: a higher number is a looser protection. */
+export const AI_POLICY_OPENNESS: Readonly<Record<GuestAiPolicy, number>> = { excluded: 0, read: 1, full: 2 };
+
+const addsTo = (have: readonly string[], wanted: readonly string[] | undefined): boolean => {
+  const set = new Set(have);
+  return wanted?.some((value) => !set.has(value)) ?? false;
+};
+
+/** Whether a change to a share gives anyone more: a new capability, member or included item, a later expiry (none at all is the latest) or a looser AI policy. */
+function widensShare(current: ShareRecord, input: Omit<UpdateShareInput, 'basedOnRevision'>): boolean {
+  const until = (value: string | null): number => (value === null ? Number.POSITIVE_INFINITY : Date.parse(value));
+  return addsTo(current.capabilities, input.capabilities)
+    || addsTo(current.memberGuestIds, input.memberGuestIds)
+    || addsTo(current.includedItemIds, input.includedItemIds)
+    || (input.expiresAt !== undefined && until(input.expiresAt) > until(current.expiresAt))
+    || (input.aiPolicy !== undefined && AI_POLICY_OPENNESS[input.aiPolicy] > AI_POLICY_OPENNESS[current.aiPolicy]);
 }
 
 export function createShareService(ctx: SaveSphereContext, options: ShareServiceOptions): ShareService {
@@ -259,10 +281,11 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
       });
     },
 
-    update(id, input, actor) {
+    update(id, input, actor, confirmWidening) {
       let purged: string[] = [];
       const record = change(id, actor, (row, at) => {
         if (row.revision !== input.basedOnRevision) throw new SaveSphereError('stale-revision', 'The share changed since it was read.');
+        if (confirmWidening !== undefined && widensShare(recordOf(row), input)) confirmWidening();
         if (input.capabilities !== undefined) db.prepare('UPDATE shares SET capabilities = ? WHERE id = ?').run(capabilitiesOf(input.capabilities), id);
         if (input.aiPolicy !== undefined && input.aiPolicy !== row.ai_policy) {
           db.prepare('UPDATE shares SET ai_policy = ? WHERE id = ?').run(policyOf(input.aiPolicy), id);
@@ -307,7 +330,10 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
       });
     },
 
-    addMembers: (id, guestIds, actor) => change(id, actor, (_row, at) => insertMembers(id, guestIds, at) > 0),
+    addMembers: (id, guestIds, actor, confirmWidening) => change(id, actor, (_row, at) => {
+      if (addsTo(membersOf(id), guestIds)) confirmWidening?.();
+      return insertMembers(id, guestIds, at) > 0;
+    }),
     joinInvited(guestId, shareIds, actor) {
       for (const id of shareIds) {
         if (rowOf(id)?.revoked_at === null) change(id, actor, (_row, at) => insertMembers(id, [guestId], at) > 0);
@@ -318,7 +344,10 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     removeGuest(guestId, actor) {
       for (const share of sharesOfGuest(guestId)) removeMembers(share.id, [guestId], actor);
     },
-    addIncludedItems: (id, itemIds, actor) => change(id, actor, (_row, at) => insertIncluded(id, itemIds, at) > 0),
+    addIncludedItems: (id, itemIds, actor, confirmWidening) => change(id, actor, (_row, at) => {
+      if (addsTo(includedOf(id), itemIds)) confirmWidening?.();
+      return insertIncluded(id, itemIds, at) > 0;
+    }),
     removeIncludedItems: (id, itemIds, actor) => change(id, actor, () => {
       const remove = db.prepare('DELETE FROM share_included_items WHERE share_id = ? AND item_id = ?');
       return distinct(itemIds).reduce((n, itemId) => n + Number(remove.run(id, itemId).changes), 0) > 0;

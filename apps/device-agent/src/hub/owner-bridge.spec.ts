@@ -78,6 +78,17 @@ describe('owner bridge on the Agent', () => {
     expect(await oversize.call('hub.owner.call', { op: 'sharing.state', params: {} })).toMatchObject({ ok: false, error: { code: 'owner-bridge-too-large' } });
   });
 
+  it('answers step-up-required for every write the Hub wants the password for, so the screen can ask and repeat it', async () => {
+    const refuse = async (): Promise<never> => { throw new HubApiError(403, 'step-up-required', 'secret detail'); };
+    const { call } = server({ saveSphereUpdateSharingSettings: refuse, saveSphereSetSharingPaused: refuse, saveSphereCreateShare: refuse, saveSphereAddShareMembers: refuse, saveSphereTreatAsMine: refuse });
+    for (const [op, params] of [
+      ['sharing.update', { body: { enabled: true } }], ['sharing.pause', { paused: false }], ['shares.create', { body: { target: { kind: 'item', id: ID }, capabilities: [] } }],
+      ['shares.addMembers', { shareId: ID, guestIds: [ID] }], ['sharing.treatAsMine', { body: { kind: 'item', itemId: ID } }],
+    ] as const) {
+      expect(await call('hub.owner.call', { op, params }), op).toMatchObject({ ok: false, error: { code: 'owner-bridge-step-up-required' } });
+    }
+  });
+
   it('steps up with the password only, and a wrong one is not an expired session and is never echoed', async () => {
     const stepUp = vi.fn(async () => ({ ok: true, csrfToken: null, steppedUpUntil: '2026-12-30T12:05:00.000Z' }));
     const ok = server({ stepUp });

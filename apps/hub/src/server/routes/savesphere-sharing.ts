@@ -13,7 +13,7 @@ import {
 import { shareState } from '@dude-devtools/savesphere';
 import type { GuestStore } from '../../auth/guest/guest-store.js';
 import type { OwnerContext } from '../../auth/owner-auth.js';
-import { createRequireRecentPassword } from '../../auth/step-up.js';
+import { PasswordNeeded, createRequireRecentPassword, passwordConfirmation, refuseWithoutPassword } from '../../auth/step-up.js';
 import { SaveSphereError, auditEvent, commit } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
 import { closeAllPublicVisits } from '../../savesphere/sharing/link-visits.js';
@@ -22,7 +22,7 @@ import type { InviteMailer } from '../../savesphere/sharing/invite-mail.js';
 import { createSharePresetService } from '../../savesphere/sharing/preset-service.js';
 import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
 import { createShareMarks } from '../../savesphere/sharing/share-marks.js';
-import { createShareService } from '../../savesphere/sharing/share-service.js';
+import { AI_POLICY_OPENNESS, createShareService } from '../../savesphere/sharing/share-service.js';
 import { readSharingSettings, writeSharingSettings } from '../../savesphere/sharing/sharing-settings.js';
 import { SAVESPHERE_UNAVAILABLE_MESSAGE, failureOf, saveSphereFail } from './savesphere-route-support.js';
 
@@ -48,7 +48,9 @@ const ERRORS = { 400: SaveSphereErrorEnvelope, 401: SaveSphereErrorEnvelope, 403
 
 /**
  * The owner's sharing routes (32-SS6, Milestone 1059, PD-269 to PD-273, PD-278, PD-279; contract `savesphere-sharing.schema.ts`, which lists them): the switch and pause, shares, presets, guests, invites and
- * guest sessions. OWNER credential on every route. Only an invite needs step-up (a password entry within 5 minutes on every session kind); taking access away never does. The routes translate and compose:
+ * guest sessions. OWNER credential on every route. Whatever gives anyone more access or loosens a protection needs step-up (a password entry within 5 minutes on every session kind): creating a share or an
+ * invite; adding members, included items or capabilities; a later expiry or a looser AI policy (on a share or the default); resuming; switching sharing on; "Treat as mine" where it removes a guest mark; and
+ * allowing invite email. It is judged against what is stored. Taking access away and saving what is already so never ask. The routes translate and compose:
  * `share-service.ts`, `preset-service.ts` and `guest-store.ts` own the rules and the audit rows. Every revocation is read by the next guest request. No invite link or token is logged or audited.
  */
 export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: SaveSphereSharingRouteOptions): void {
@@ -58,6 +60,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
   const store = options.guests;
   const ownerOf = (request: FastifyRequest): OwnerContext => request.owner as OwnerContext;
   const actorOf = (request: FastifyRequest): { kind: 'owner'; id: string } => ({ kind: 'owner', id: ownerOf(request).ownerId });
+  const confirmOf = (request: FastifyRequest): (() => void) => passwordConfirmation(request, options.now);
   const by = (request: FastifyRequest): { ownerId: string; ip: string | undefined } => ({ ownerId: ownerOf(request).ownerId, ip: request.ip });
 
   const servicesOf = (notes: NotesServices) => ({
@@ -76,6 +79,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
     try {
       return work(servicesOf(notes));
     } catch (error) {
+      if (error instanceof PasswordNeeded) return refuseWithoutPassword(reply);
       if (!(error instanceof SaveSphereError)) throw error;
       const failure = error.code === 'limit-exceeded' ? { status: 409, code: 'conflict' as const } : failureOf(error.code);
       return saveSphereFail(reply, failure.status, failure.code, error.message, error.code);
@@ -102,6 +106,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         const before = readSharingSettings(ctx.db);
         const after = { ...before, enabled: request.body.enabled ?? before.enabled, aiGuestDefault: request.body.aiGuestDefault ?? before.aiGuestDefault };
         if (after.enabled === before.enabled && after.aiGuestDefault === before.aiGuestDefault) return after;
+        if ((after.enabled && !before.enabled) || AI_POLICY_OPENNESS[after.aiGuestDefault] > AI_POLICY_OPENNESS[before.aiGuestDefault]) confirmOf(request)();
         writeSharingSettings(ctx.db, after, at);
         const actor = actorOf(request);
         if (after.enabled !== before.enabled) auditEvent(ctx, { event: after.enabled ? 'sharing.enabled' : 'sharing.disabled', actor, at, dedupeKey: `sharing.switch:${ctx.newId()}`, detail: {} });
@@ -119,6 +124,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         const at = ctx.now();
         const before = readSharingSettings(ctx.db);
         const state = { ...before, paused: request.body.paused };
+        if (before.paused && !state.paused) confirmOf(request)();
         if (state.paused !== before.paused) writeSharingSettings(ctx.db, state, at);
         // Pausing closes every guest session, not only refuses it: none comes back when sharing is resumed.
         const closedSessions = state.paused ? store.closeAllSessions() : 0;
@@ -146,7 +152,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
       const purged = commit(ctx, () => {
         const at = ctx.now();
         const { kind, ...ids } = request.body;
-        const itemIds = treatAsMineAndPurge(ctx, request.body);
+        const itemIds = treatAsMineAndPurge(ctx, request.body, confirmOf(request));
         if (itemIds === null) throw new SaveSphereError('not-found', 'That does not exist.');
         auditEvent(ctx, { event: 'sharing.treated-as-mine', actor: actorOf(request), at, dedupeKey: `sharing.mine:${ctx.newId()}`, detail: { scope: kind, ...ids } });
         return itemIds;
@@ -200,23 +206,23 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
       return reply.code(200).send(share);
     }));
 
-  typed.post(HUB_SAVESPHERE_SHARES_PATH, { preHandler, schema: { body: SaveSphereShareCreateRequest, response: { 201: SaveSphereShare, ...ERRORS } } },
+  typed.post(HUB_SAVESPHERE_SHARES_PATH, { preHandler: [preHandler, requireRecentPassword], schema: { body: SaveSphereShareCreateRequest, response: { 201: SaveSphereShare, ...ERRORS } } },
     async (request, reply) => run(reply, ({ shares }) => reply.code(201).send(shares.create(request.body, actorOf(request)))));
 
   typed.patch(`${HUB_SAVESPHERE_SHARES_PATH}/:shareId`, { preHandler, schema: { params: SaveSphereShareParams, body: SaveSphereShareUpdateRequest, response: { 200: SaveSphereShare, ...ERRORS } } },
-    async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.update(request.params.shareId, request.body, actorOf(request)))));
+    async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.update(request.params.shareId, request.body, actorOf(request), confirmOf(request)))));
 
   typed.post(`${HUB_SAVESPHERE_SHARES_PATH}/:shareId/revoke`, { preHandler, schema: { params: SaveSphereShareParams, response: { 200: SaveSphereShare, ...ERRORS } } },
     async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.revoke(request.params.shareId, actorOf(request)))));
 
   typed.post(`${HUB_SAVESPHERE_SHARES_PATH}/:shareId/members`, { preHandler, schema: { params: SaveSphereShareParams, body: SaveSphereShareMembersAddRequest, response: { 200: SaveSphereShare, ...ERRORS } } },
-    async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.addMembers(request.params.shareId, request.body.guestIds, actorOf(request)))));
+    async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.addMembers(request.params.shareId, request.body.guestIds, actorOf(request), confirmOf(request)))));
 
   typed.delete(`${HUB_SAVESPHERE_SHARES_PATH}/:shareId/members/:guestId`, { preHandler, schema: { params: SaveSphereShareMemberParams, response: { 200: SaveSphereShare, ...ERRORS } } },
     async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.removeMembers(request.params.shareId, [request.params.guestId], actorOf(request)))));
 
   typed.post(`${HUB_SAVESPHERE_SHARES_PATH}/:shareId/items`, { preHandler, schema: { params: SaveSphereShareParams, body: SaveSphereShareItemsAddRequest, response: { 200: SaveSphereShare, ...ERRORS } } },
-    async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.addIncludedItems(request.params.shareId, request.body.itemIds, actorOf(request)))));
+    async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.addIncludedItems(request.params.shareId, request.body.itemIds, actorOf(request), confirmOf(request)))));
 
   typed.delete(`${HUB_SAVESPHERE_SHARES_PATH}/:shareId/items/:itemId`, { preHandler, schema: { params: SaveSphereShareItemParams, response: { 200: SaveSphereShare, ...ERRORS } } },
     async (request, reply) => run(reply, ({ shares }) => reply.code(200).send(shares.removeIncludedItems(request.params.shareId, [request.params.itemId], actorOf(request)))));

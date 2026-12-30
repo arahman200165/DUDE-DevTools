@@ -13,7 +13,7 @@ export interface SharePreview {
 }
 
 /**
- * The owner's sharing calls (32-SS6, Milestone 1078; PD-271 to PD-273, PD-277, PD-279), on Hub web and a desktop, with the credential taken out. `invite` and `createLink` ask for the password when the Hub wants it again.
+ * The owner's sharing calls (32-SS6, Milestone 1078; PD-271 to PD-273, PD-277, PD-279), on Hub web and a desktop, with the credential taken out. A call that gives more access or loosens a protection asks for the password when the Hub wants it again, then runs once more.
  * Every method rejects with a `SaveSphereError`.
  */
 export interface SharingGateway {
@@ -33,7 +33,7 @@ export interface SharingGateway {
   revokeInvite(inviteId: string): Promise<void>;
   /** Which account may email invites, and which could (Milestone 1079). */
   inviteMail(): Promise<SaveSphereInviteMailState>;
-  /** An account id allows it (asks for the password when the Hub wants it); null stops it. */
+  /** An account id allows it; null stops it. */
   setInviteMail(accountId: string | null): Promise<SaveSphereInviteMailState>;
   addMember(shareId: string, guestId: string): Promise<SaveSphereShare>;
   removeMember(shareId: string, guestId: string): Promise<SaveSphereShare>;

@@ -43,7 +43,9 @@ Guests sign in with Google only, through your own OAuth client.
 
 ## Switch sharing on
 
-12. In the Hub web, sign in as the owner, open **Settings > SaveSphere** and tick **Sharing is on**. The desktop app has the same switch once you are signed in as the owner under Settings > Environment & Hub. On Android it is on the Sharing screen.
+**Your password.** Anything that gives someone more access asks for it unless you typed it in the last 5 minutes: switching sharing on or resuming it, creating a share, inviting, adding people or items, allowing more, a later expiry, a looser AI setting, a public link or opening one further, allowing invite email, and **Treat as mine**. Taking access away never asks.
+
+12. In the Hub web, sign in as the owner, open **Settings > SaveSphere** and tick **Sharing is on** (enter your password if asked). The desktop app has the same switch once you are signed in as the owner under Settings > Environment & Hub. On Android it is on the Sharing screen.
 
 ## Allow invite email (optional)
 
@@ -56,7 +58,7 @@ Without this you copy each invite link and send it yourself. Do this in the Hub 
 ## Share something
 
 16. Press **Share** on an item, in a notebook's **Manage** actions, or on an open view or saved search.
-17. On **People**, choose a preset (Viewer, Commenter, Editor, Full collaborator, or your own), adjust the boxes, the expiry and the AI setting, and tick any linked items to include. Items you do not include show as "Private item".
+17. On **People**, choose a preset (Viewer, Commenter, Editor, Full collaborator, or your own), adjust the boxes, the expiry and the AI setting, and tick any linked items to include. Items you do not include show as "Private item". **Create share** and **Save changes** ask for your password when they give more access.
 18. Type the guest's Google address and press **Create invite link**. Enter your password when asked. The link is shown once, works once and lasts 7 days.
 19. On **Public link** you can set a password, an expiry (30 days unless changed), a view limit, photo metadata removal and hidden downloads, then **Create public link**. The address is shown once. Hiding downloads only deters.
 
@@ -65,7 +67,7 @@ Never shared: vault items, journal entries, flashcards, Copilot threads and the 
 ## Pause, stop and revoke
 
 20. Open **SaveSphere > Sharing** (on Android, the **Sharing** button on the SaveSphere screen).
-    - **Pause all sharing** closes every guest session and public link visit at once. **Resume sharing** turns it back on; guests sign in again.
+    - **Pause all sharing** closes every guest session and public link visit at once. **Resume sharing** asks for your password and turns it back on; guests sign in again.
     - **Stop sharing**, **Revoke link**, **Sign out** and **Remove guest** end one thing each. Each asks you to press twice.
     - Unticking **Sharing is on** keeps your shares and links, which stop working until it is on again.
 
