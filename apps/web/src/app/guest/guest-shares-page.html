@@ -1,5 +1,9 @@
 <h1 #heading tabindex="-1" class="text-lg font-semibold">Shared with me</h1>
 
+@if (canSearch()) {
+  <guest-search class="mt-3 block" />
+}
+
 @if (error(); as message) {
   <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
     <p class="text-error">{{ message }}</p>

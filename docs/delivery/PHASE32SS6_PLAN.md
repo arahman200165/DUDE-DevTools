@@ -627,3 +627,16 @@ As built. The first guest page; readers are 1064.
 - **Measured.** 252.3 kB initial JavaScript and 93.2 kB CSS, 345.5 kB in all (warning 450, error 550).
 - **Results.** Targeted runs only: guest specs 16, Hub static, offline, security and guest specs 174, contracts and api-client 503, both builds, lint on changed files, `check:design`, `check:boundaries`, `check:inventory`, `check:dockerfiles`. A headless Chromium run of the built guest app under its CSP, with a faked API, showed no console errors and empty storage.
 - **Not done here.** Opening an item (1064) and its lazy budgets; the public page (`/s/` answers the guest app, which sends it to `/shared`; 1065); a browser pass against a real Hub and Google; a screen reader pass; Docker and installer builds were not run.
+
+### Milestone 1064 — guest readers (first half)
+
+As built: note, bookmark, file, list, saved-search, view and task-list readers. The PDF and canvas readers are the second half.
+
+- **Routes.** `/shared/items/:itemId` (lazy item page: details, tags, properties, links, backlinks, files, export). `/shared/items/:itemId/canvas` and `/shared/items/:itemId/pdf/:attachmentId` are **placeholders** under `guest/readers/`.
+- **Note body.** The editor package's extensions over a local document built from the Hub's answer, `editable: false`, with no document session, so nothing is ever sent. Private links read "Private item"; images are fetched from the item's attachments route as `blob:` URLs. Ink blocks and image ink are drawn view-only by those extensions.
+- **Lists.** Saved searches, views and task lists use the share's item list. Its rows have no task status or due date (the list answer carries none); the task's page shows them as properties.
+- **Controls.** Search (per share and across shares), version history (note, task, person, event), item and share export and file download appear only with the capability.
+- **Additions on the Hub.** A bookmark's guest item detail gains `bookmark` (`url`, `siteName`, `description`), without which there was nothing to open; public links are unchanged. The guest CSP gains `media-src 'self'` so shared audio and video can play.
+- **Measured.** 364.7 kB initial with CSS (450 / 550); the note route adds 676.2 kB (950 kB / 1.1 MB, now in `check:guest-bundle`). KaTeX stays a further lazy chunk.
+- **Results.** Targeted runs only: guest web specs 24, contracts and api-client 673, Hub sharing, guest, static and security specs 196, the budget script's tests, the guest build, `check:design`, `check:boundaries`, `check:inventory`, lint on changed files.
+- **Not done here.** PDF and canvas readers and their budgets; a browser pass (real Hub, CSP, media playback, downloads), theme and screen reader passes.

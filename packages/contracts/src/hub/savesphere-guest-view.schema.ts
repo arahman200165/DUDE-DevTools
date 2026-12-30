@@ -133,8 +133,18 @@ export const SaveSphereGuestBacklink = Type.Object({
 }, closed);
 export type SaveSphereGuestBacklink = Static<typeof SaveSphereGuestBacklink>;
 
+/** A bookmark's address and what its page said about itself. No captured snapshot, icon, image, final address or fetch state. */
+export const SaveSphereGuestBookmark = Type.Object({
+  url: Type.String({ maxLength: 8192 }),
+  siteName: Type.Union([Type.String({ maxLength: 300 }), Type.Null()]),
+  description: Type.Union([Type.String({ maxLength: 4000 }), Type.Null()]),
+}, closed);
+export type SaveSphereGuestBookmark = Static<typeof SaveSphereGuestBookmark>;
+
 export const SaveSphereGuestItemDetail = Type.Object({
   ...itemFields,
+  /** Present for a bookmark only. */
+  bookmark: Type.Optional(SaveSphereGuestBookmark),
   tags: Type.Array(Type.String({ maxLength: 64 })),
   /** Only notebooks inside a shared notebook that reaches this item. */
   notebooks: Type.Array(Type.Object({ id: Id, name: Type.String({ maxLength: 120 }) }, closed)),

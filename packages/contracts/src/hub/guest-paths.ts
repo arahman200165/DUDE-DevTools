@@ -29,3 +29,20 @@ export const guestSharePath = (shareId: string): string => `/api/v1/guest/shares
 export const guestShareItemsPath = (shareId: string): string => `${guestSharePath(shareId)}/items`;
 export const guestItemPath = (itemId: string): string => `/api/v1/guest/items/${encodeURIComponent(itemId)}`;
 export const guestItemDocumentPath = (itemId: string): string => `${guestItemPath(itemId)}/document`;
+
+/** Content routes (Milestone 1058); their doc comments are in `savesphere-guest-content.schema.ts`. */
+export const HUB_GUEST_CONTENT_PATHS = {
+  search: '/api/v1/guest/search',
+  attachments: '/api/v1/guest/items/:itemId/attachments',
+  attachment: '/api/v1/guest/items/:itemId/attachments/:attachmentId',
+  itemExport: '/api/v1/guest/items/:itemId/export',
+  shareExport: '/api/v1/guest/shares/:shareId/export',
+  history: '/api/v1/guest/items/:itemId/history',
+  version: '/api/v1/guest/items/:itemId/history/:versionId',
+} as const;
+export const guestAttachmentsPath = (itemId: string): string => `${guestItemPath(itemId)}/attachments`;
+export const guestAttachmentPath = (itemId: string, attachmentId: string): string => `${guestItemPath(itemId)}/attachments/${encodeURIComponent(attachmentId)}`;
+export const guestItemExportPath = (itemId: string): string => `${guestItemPath(itemId)}/export`;
+export const guestShareExportPath = (shareId: string): string => `/api/v1/guest/shares/${encodeURIComponent(shareId)}/export`;
+export const guestHistoryPath = (itemId: string): string => `${guestItemPath(itemId)}/history`;
+export const guestVersionPath = (itemId: string, versionId: string): string => `${guestItemPath(itemId)}/history/${encodeURIComponent(versionId)}`;

@@ -1,9 +1,17 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client/errors';
 import type { HubRequest, HubTransport } from '@dude-devtools/api-client/transport';
-import { HUB_GUEST_PATHS, HUB_GUEST_VIEW_PATHS, guestShareItemsPath, guestSharePath } from '@dude-devtools/contracts/hub/guest-paths';
+import {
+  HUB_GUEST_CONTENT_PATHS, HUB_GUEST_PATHS, HUB_GUEST_VIEW_PATHS, guestAttachmentPath, guestAttachmentsPath, guestHistoryPath, guestItemDocumentPath, guestItemExportPath, guestItemPath,
+  guestShareExportPath, guestShareItemsPath, guestSharePath, guestVersionPath,
+} from '@dude-devtools/contracts/hub/guest-paths';
 import type { GuestSessionResponse, GuestStartResponse } from '@dude-devtools/contracts/hub/guest-auth.schema';
-import type { SaveSphereGuestItemsResponse, SaveSphereGuestShareResponse, SaveSphereGuestSharesResponse } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
+import type {
+  SaveSphereGuestDocumentResponse, SaveSphereGuestItemResponse, SaveSphereGuestItemsResponse, SaveSphereGuestShareResponse, SaveSphereGuestSharesResponse,
+} from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
+import type {
+  SaveSphereGuestAttachmentsResponse, SaveSphereGuestHistoryResponse, SaveSphereGuestSearchResponse, SaveSphereGuestVersionResponse,
+} from '@dude-devtools/contracts/hub/savesphere-guest-content.schema';
 import { createFetchHubTransport } from '../core/hub/fetch-hub-transport';
 
 /** The CSRF value of the signed-in guest session, held in memory only. */
@@ -19,6 +27,29 @@ export const GUEST_TRANSPORT = new InjectionToken<HubTransport>('dude.guest.tran
     return createFetchHubTransport({ csrfToken: () => csrf.token });
   },
 });
+
+/** Reads a file's bytes with the guest cookie (images in a note become `blob:` URLs). A seam for specs. */
+export const GUEST_BYTES = new InjectionToken<(url: string) => Promise<Blob>>('dude.guest.bytes', {
+  providedIn: 'root',
+  factory: () => async (url: string) => {
+    const response = await fetch(url, { credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  },
+});
+
+const withQuery = (path: string, query: Record<string, string | undefined>): string => {
+  const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined)).toString();
+  return search === '' ? path : `${path}?${search}`;
+};
+
+/** Addresses the browser opens by itself (an image, a player, a download): the guest cookie travels with them. */
+export const guestUrls = {
+  view: (itemId: string, attachmentId: string): string => `${guestAttachmentPath(itemId, attachmentId)}?disposition=inline`,
+  download: (itemId: string, attachmentId: string): string => `${guestAttachmentPath(itemId, attachmentId)}?disposition=attachment`,
+  itemExport: (itemId: string): string => guestItemExportPath(itemId),
+  shareExport: (shareId: string): string => guestShareExportPath(shareId),
+} as const;
 
 /** The Hub did not answer at all (offline, or the connection dropped). */
 export class GuestOfflineError extends Error {
@@ -67,8 +98,31 @@ export class GuestApi {
   }
 
   shareItems(shareId: string, query: { notebookId?: string; cursor?: string } = {}): Promise<SaveSphereGuestItemsResponse> {
-    const search = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined)).toString();
-    return this.call({ method: 'GET', path: `${guestShareItemsPath(shareId)}${search === '' ? '' : `?${search}`}` }, (body) => Array.isArray(body['items']));
+    return this.call({ method: 'GET', path: withQuery(guestShareItemsPath(shareId), query) }, (body) => Array.isArray(body['items']));
+  }
+
+  item(itemId: string): Promise<SaveSphereGuestItemResponse> {
+    return this.call({ method: 'GET', path: guestItemPath(itemId) }, (body) => isRecord(body['item']) && Array.isArray(body['item']['links']));
+  }
+
+  document(itemId: string, docId?: string): Promise<SaveSphereGuestDocumentResponse> {
+    return this.call({ method: 'GET', path: withQuery(guestItemDocumentPath(itemId), { docId }) }, (body) => typeof body['stateBase64'] === 'string');
+  }
+
+  attachments(itemId: string): Promise<SaveSphereGuestAttachmentsResponse> {
+    return this.call({ method: 'GET', path: guestAttachmentsPath(itemId) }, (body) => Array.isArray(body['attachments']));
+  }
+
+  search(q: string, query: { shareId?: string; cursor?: string } = {}): Promise<SaveSphereGuestSearchResponse> {
+    return this.call({ method: 'GET', path: withQuery(HUB_GUEST_CONTENT_PATHS.search, { q, ...query }) }, (body) => Array.isArray(body['results']));
+  }
+
+  history(itemId: string, cursor?: string): Promise<SaveSphereGuestHistoryResponse> {
+    return this.call({ method: 'GET', path: withQuery(guestHistoryPath(itemId), { cursor }) }, (body) => Array.isArray(body['versions']));
+  }
+
+  version(itemId: string, versionId: string): Promise<SaveSphereGuestVersionResponse> {
+    return this.call({ method: 'GET', path: guestVersionPath(itemId, versionId) }, (body) => typeof body['stateBase64'] === 'string');
   }
 
   private async call<T>(request: HubRequest, valid: (body: Record<string, unknown>) => boolean): Promise<T> {

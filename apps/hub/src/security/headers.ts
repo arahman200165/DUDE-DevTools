@@ -28,7 +28,7 @@ export function buildWebCsp(scriptExtras: readonly string[] = []): string {
  */
 export function buildGuestCsp(scriptExtras: readonly string[] = []): string {
   const script = ["'self'", ...scriptExtras].join(' ');
-  return `default-src 'none'; script-src ${script}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; manifest-src 'self'; ` +
+  return `default-src 'none'; script-src ${script}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; font-src 'self' data:; connect-src 'self' blob:; worker-src 'self'; manifest-src 'self'; ` +
     "frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 }
 

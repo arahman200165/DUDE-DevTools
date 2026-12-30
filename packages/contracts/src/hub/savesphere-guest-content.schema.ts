@@ -98,19 +98,4 @@ export const SaveSphereGuestVersionResponse = Type.Object({
 }, closed);
 export type SaveSphereGuestVersionResponse = Static<typeof SaveSphereGuestVersionResponse>;
 
-export const HUB_GUEST_CONTENT_PATHS = {
-  search: '/api/v1/guest/search',
-  attachments: '/api/v1/guest/items/:itemId/attachments',
-  attachment: '/api/v1/guest/items/:itemId/attachments/:attachmentId',
-  itemExport: '/api/v1/guest/items/:itemId/export',
-  shareExport: '/api/v1/guest/shares/:shareId/export',
-  history: '/api/v1/guest/items/:itemId/history',
-  version: '/api/v1/guest/items/:itemId/history/:versionId',
-} as const;
-const item = (itemId: string): string => `/api/v1/guest/items/${encodeURIComponent(itemId)}`;
-export const guestAttachmentsPath = (itemId: string): string => `${item(itemId)}/attachments`;
-export const guestAttachmentPath = (itemId: string, attachmentId: string): string => `${item(itemId)}/attachments/${encodeURIComponent(attachmentId)}`;
-export const guestItemExportPath = (itemId: string): string => `${item(itemId)}/export`;
-export const guestShareExportPath = (shareId: string): string => `/api/v1/guest/shares/${encodeURIComponent(shareId)}/export`;
-export const guestHistoryPath = (itemId: string): string => `${item(itemId)}/history`;
-export const guestVersionPath = (itemId: string, versionId: string): string => `${item(itemId)}/history/${encodeURIComponent(versionId)}`;
+export { guestAttachmentPath, guestAttachmentsPath, guestHistoryPath, guestItemExportPath, guestShareExportPath, guestVersionPath, HUB_GUEST_CONTENT_PATHS } from './guest-paths.js';

@@ -72,7 +72,12 @@ export function createGuestReadModel(options: { db: Db; now?: () => number; engi
       const found = describeGuestItem(db, access, itemId);
       if (found === null) return null;
       const tags = db.prepare('SELECT t.name AS name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ? ORDER BY t.name COLLATE NOCASE').all(itemId) as unknown as Array<{ name: string }>;
-      return { ...found.item, tags: tags.map((t) => t.name), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations(access, itemId) };
+      const bookmark = found.item.type !== 'bookmark' ? undefined
+        : db.prepare('SELECT url, site_name, description FROM bookmarks WHERE item_id = ?').get(itemId) as { url: string; site_name: string | null; description: string | null } | undefined;
+      return {
+        ...found.item, tags: tags.map((t) => t.name), notebooks: found.allowed.notebooks.map((n) => ({ id: n.id, name: n.name })), ...relations(access, itemId),
+        ...(bookmark === undefined ? {} : { bookmark: { url: bookmark.url, siteName: bookmark.site_name, description: bookmark.description } }),
+      };
     },
   };
 }

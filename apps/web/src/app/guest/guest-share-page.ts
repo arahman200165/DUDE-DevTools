@@ -1,14 +1,15 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereGuestItem, SaveSphereGuestShareResponse } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
-import { GuestApi } from './guest-api';
+import { GuestApi, guestUrls } from './guest-api';
 import { ITEM_TYPE_LABELS, SHARE_KIND_LABELS, dayLabel } from './guest-labels';
+import { GuestSearch } from './guest-search';
 import { GuestSession } from './guest-session.service';
 
-/** One share and the items it reaches (32-SS6, Milestone 1063). Opening an item arrives with the readers (Milestone 1064). */
+/** One share and the items it reaches (32-SS6, Milestone 1063): a notebook, item, saved search, view or task list, which differ only in their names (the query behind one is never told). */
 @Component({
   selector: 'guest-share-page',
-  imports: [RouterLink],
+  imports: [RouterLink, GuestSearch],
   templateUrl: './guest-share-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -30,6 +31,7 @@ export class GuestSharePage {
   protected readonly kindLabels = SHARE_KIND_LABELS;
   protected readonly typeLabels = ITEM_TYPE_LABELS;
   protected readonly dayLabel = dayLabel;
+  protected readonly urls = guestUrls;
 
   constructor() {
     effect(() => {

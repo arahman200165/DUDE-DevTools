@@ -234,3 +234,17 @@ describe('the items one step away from a proposed target', () => {
     expect(candidates.list({ target: { kind: 'view', id: 'nope' } })).toBeNull();
   });
 });
+
+describe('bookmark details', () => {
+  it('tells a guest a shared bookmark’s address, site and description, and nothing else of its row', () => {
+    const f = fixture();
+    const id = f.item('page');
+    // Only a capture makes a bookmark; the row is what matters here.
+    f.db.prepare("UPDATE items SET type = 'bookmark' WHERE id = ?").run(id);
+    f.db.prepare("INSERT INTO bookmarks(item_id, url, normalized_url, final_url, site_name, description, fetch_state) VALUES(?, 'https://example.com/a', 'https://example.com/a', 'https://example.com/final', 'Example', 'About', 'done')").run(id);
+    f.share({ kind: 'item', id });
+    const read = createGuestReadModel({ db: f.db, now: f.now });
+    expect(read.item('g1', id)!.bookmark).toEqual({ url: 'https://example.com/a', siteName: 'Example', description: 'About' });
+    expect(read.item('g1', f.item('unshared'))).toBeNull();
+  });
+});
