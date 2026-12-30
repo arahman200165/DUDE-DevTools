@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
-  ErrorEnvelope, HUB_GUEST_WRITE_PATHS, OkResponse, SaveSphereGuestAttachRequest, SaveSphereGuestAttachResponse, SaveSphereGuestEditablePropertiesResponse, SaveSphereGuestItemCreateRequest,
+  ErrorEnvelope, HUB_GUEST_WRITE_PATHS, OkResponse, SaveSphereGuestAnnotationLayerResponse, SaveSphereGuestAttachRequest, SaveSphereGuestAttachmentParams, SaveSphereGuestAttachResponse, SaveSphereGuestEditablePropertiesResponse, SaveSphereGuestItemCreateRequest,
   SaveSphereGuestItemParams, SaveSphereGuestItemRenameRequest, SaveSphereGuestItemsResponse, SaveSphereGuestItemWriteResponse, SaveSphereGuestMoveRequest, SaveSphereGuestNotebookNameRequest,
   SaveSphereGuestNotebookParams, SaveSphereGuestNotebookWriteResponse, SaveSphereGuestPropertyResponse, SaveSphereGuestPropertyUpdateRequest, SaveSphereGuestShareParams, SaveSphereGuestTagRequest,
   SaveSphereGuestTagsResponse, SaveSphereGuestTaskUpdateRequest, SaveSphereGuestTaskWriteResponse, SaveSphereGuestTrashQuery,
@@ -9,6 +9,7 @@ import {
 import { SHARING_OFF_MESSAGE, createRequireGuest } from '../../auth/guest/guest-auth.js';
 import type { RequireGuestOptions } from '../../auth/guest/guest-auth.js';
 import { SaveSphereError } from '../../savesphere/context.js';
+import type { DocStore } from '../../savesphere/docs/doc-store.js';
 import type { NotesServices } from '../../savesphere/index.js';
 import { createGuestActions, createGuestWriteBudget } from '../../savesphere/sharing/guest-actions.js';
 import type { GuestActions } from '../../savesphere/sharing/guest-actions.js';
@@ -25,6 +26,8 @@ export interface GuestWriteRouteOptions extends Pick<RequireGuestOptions, 'store
   /** The owner's services over `savesphere.db`, absent until SaveSphere storage exists. */
   services: () => NotesServices | undefined;
   uploads: () => UploadService | undefined;
+  /** The document store, for registering a PDF's annotation layer. */
+  docs: () => DocStore | undefined;
   now: () => number;
 }
 
@@ -140,6 +143,15 @@ export function registerGuestWriteRoutes(app: FastifyInstance, options: GuestWri
     HUB_GUEST_WRITE_PATHS.taskComplete,
     { preHandler: requireGuest, schema: { params: SaveSphereGuestItemParams, response: { 200: SaveSphereGuestTaskWriteResponse, ...errors } } },
     async (request, reply) => answer(request, reply, (guest, id) => ({ task: guest.completeTask(id, request.params.itemId) })),
+  );
+
+  typed.post(
+    HUB_GUEST_WRITE_PATHS.annotationLayer,
+    { preHandler: requireGuest, schema: { params: SaveSphereGuestAttachmentParams, response: { 200: SaveSphereGuestAnnotationLayerResponse, ...errors } } },
+    async (request, reply) => answer(request, reply, (guest, id) => {
+      const docs = options.docs();
+      return docs === undefined ? null : { docId: guest.annotationLayer(id, request.params.itemId, request.params.attachmentId, docs) };
+    }),
   );
 
   const uploadRefusal = (guestId: string, size: number): UploadFailure | undefined => {

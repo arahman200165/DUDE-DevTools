@@ -9,6 +9,8 @@ import { ensureLayout } from '../config/data-dir.js';
 import { drainAuditOutbox } from '../savesphere-db/audit-outbox.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import { createAiTriggers } from '../savesphere/ai/pipeline/triggers.js';
+import { createDocStore } from '../savesphere/docs/doc-store.js';
+import { createDocHost } from '../savesphere/docs/wire.js';
 import { createNotesServices } from '../savesphere/index.js';
 import { createGuestWriteBudget, GUEST_WRITES_PER_HOUR } from '../savesphere/sharing/guest-actions.js';
 import { createShareService } from '../savesphere/sharing/share-service.js';
@@ -39,8 +41,9 @@ async function start() {
   const drainAudit = (): void => { if (h !== undefined) drainAuditOutbox(db, h.hub.hub.db, (input) => audit(h.hub.hub.db, input), now); };
   const notes = createNotesServices({ db, now, drainAudit });
   const uploads = createUploadService({ db, paths, blobs, now, drainAudit, guard: createDiskGuard({ probe: () => null }) });
+  const docs = createDocStore({ db, now, host: createDocHost(notes.ctx, notes.links) });
   h = await startOidcHub({
-    hub: { saveSphereSharing: { db }, saveSphereNotes: { services: notes, blobs }, uploads: { service: uploads }, rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN } },
+    hub: { saveSphereDocs: { store: docs }, saveSphereSharing: { db }, saveSphereNotes: { services: notes, blobs }, uploads: { service: uploads }, rateLimit: { flood: OPEN, guestAddress: OPEN, guestSignIn: OPEN, guest: OPEN } },
   });
   const store = createGuestStore({ db: h.hub.hub.db, now });
   const shares = createShareService(notes.ctx, { isLiveGuest: () => true });
@@ -80,8 +83,16 @@ async function start() {
   const item = (title: string, collectionIds: string[] = [], type = 'note', tags: string[] = []): string => notes.items.create({ type, title, collectionIds, tags }, OWNER).id;
   const share = (input: Parameters<typeof shares.create>[0]['target'], capabilities: ShareCapability[]): string => shares.create({ target: input, capabilities, memberGuestIds: [guestId] }, OWNER).id;
   const column = (sql: string, ...params: string[]): unknown[] => (db.prepare(sql).all(...params) as unknown as Array<Record<string, unknown>>).map((row) => Object.values(row)[0]);
-  const close = async (): Promise<void> => { await h.close(); sdb.close(); };
-  return { h, db, blobs, notes, shares, guestId, csrf, headers, call, upload, notebook, item, share, column, close };
+  /** An attachment row of an item (the bytes are not needed to register a layer). */
+  const file = (itemId: string, id: string, mediaType: string): string => {
+    const sha = createHash('sha256').update(id).digest('hex');
+    const at = new Date(now()).toISOString();
+    db.prepare('INSERT INTO blobs(sha256, size, created_at) VALUES(?, 1, ?)').run(sha, at);
+    db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, 'a', ?, 1, 'attachment', ?)").run(id, itemId, sha, mediaType, at);
+    return id;
+  };
+  const close = async (): Promise<void> => { await h.close(); docs.dispose(); sdb.close(); };
+  return { h, db, blobs, notes, shares, guestId, csrf, headers, call, upload, notebook, item, share, column, file, close };
 }
 
 type World = Awaited<ReturnType<typeof start>>;
@@ -280,6 +291,12 @@ describe('a guest with less', () => {
     for (const res of answers) expect([res.status, res.json.error.code]).toEqual([404, 'not-found']);
   });
 
+  it('registers no annotation layer without edit', async () => {
+    const attachment = w.file(ids['note']!, '01900000-0000-7000-8000-0000000000b1', 'application/pdf');
+    expect((await w.call('POST', `/guest/items/${ids['note']}/attachments/${attachment}/annotation-layer`)).status).toBe(404);
+    expect(w.column('SELECT doc_id FROM pdf_annotation_layers')).toEqual([]);
+  });
+
   it('adds only tasks to a task list, in its own notebook only', async () => {
     expect((await w.call('POST', `/guest/notebooks/${ids['chores']}/items`, { type: 'task', title: 'Sweep' })).status).toBe(200);
     expect((await w.call('POST', `/guest/notebooks/${ids['chores']}/items`, { type: 'note' })).status).toBe(404);
@@ -309,6 +326,29 @@ describe('a guest with less', () => {
       await other.close();
     }
   }, 60_000);
+});
+
+describe('the annotation layer of a shared PDF', () => {
+  let w: World;
+  beforeAll(async () => { w = await start(); }, 60_000);
+  afterAll(async () => { await w.close(); });
+
+  it('is registered once for a guest who may edit, only for a PDF of that item, and can then be read', async () => {
+    const item = w.item('Paper');
+    const other = w.item('Other');
+    w.share({ kind: 'item', id: item }, ['edit']);
+    const pdf = w.file(item, '01900000-0000-7000-8000-0000000000c1', 'application/pdf');
+    const image = w.file(item, '01900000-0000-7000-8000-0000000000c2', 'image/png');
+    const foreign = w.file(other, '01900000-0000-7000-8000-0000000000c3', 'application/pdf');
+    const layer = (attachment: string) => w.call('POST', `/guest/items/${item}/attachments/${attachment}/annotation-layer`);
+    for (const attachment of [image, foreign, 'none']) expect((await layer(attachment)).status).toBe(404);
+    const first = await layer(pdf);
+    expect(first.status).toBe(200);
+    expect((await layer(pdf)).json).toEqual(first.json);
+    expect(w.column('SELECT doc_id FROM pdf_annotation_layers')).toEqual([first.json.docId]);
+    expect(w.column("SELECT action FROM guest_activity WHERE action = 'annotation-layer'")).toHaveLength(1);
+    expect((await w.call('GET', `/guest/items/${item}/document?docId=${encodeURIComponent(first.json.docId)}`)).status).toBe(200);
+  });
 });
 
 describe('the write budget', () => {

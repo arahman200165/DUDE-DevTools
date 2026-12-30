@@ -5,6 +5,7 @@ import { CanvasStore, CardPreviewCache, cardItemId, fragmentRuns } from '@dude-d
 import { CanvasView, DEFAULT_RENDERERS, bindCardCache, createTextRenderer, type ViewInteraction } from '@dude-devtools/savesphere-canvas/engine';
 import { CanvasBitmapCache, checkDecodedSize, type DecodedBitmap } from '@dude-devtools/savesphere-editor/canvas-bitmap-cache';
 import { readCanvasColors } from '../../core/savesphere/canvas/canvas-colors';
+import { GuestCanvasEditor } from '../edit/guest-canvas-editor';
 import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
@@ -31,12 +32,13 @@ async function decode(url: string): Promise<DecodedBitmap> {
 }
 
 /**
- * A shared canvas, view only (32-SS6, Milestone 1064, PD-278): the canvas package's renderer over a local document built from the Hub's answer, with pan and zoom by pointer, wheel and keyboard. No
- * interaction controller and no document session, so nothing can be changed or sent. The list under the canvas says the same content in text, for a screen reader.
+ * A shared canvas (32-SS6, Milestone 1064, PD-278). View only, the canvas package's renderer over a local document built from the Hub's answer, with pan and zoom by pointer, wheel and keyboard: no
+ * interaction controller and no document session, so nothing can be changed or sent, and the list under the canvas says the same content in text for a screen reader. A signed-in guest who may `edit`
+ * gets the editor instead (1071), a lazy chunk of its own.
  */
 @Component({
   selector: 'guest-canvas-page',
-  imports: [RouterLink],
+  imports: [RouterLink, GuestCanvasEditor],
   template: `
     <nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="content.itemLink(itemId())">← Back to the item</a></nav>
     <h1 class="mt-2 text-lg font-semibold break-words">{{ title() ?? 'Canvas' }}</h1>
@@ -45,8 +47,17 @@ async function decode(url: string): Promise<DecodedBitmap> {
         <p class="text-error">{{ message }}</p>
         <button type="button" class="mt-2 dude-chip dude-chip-off" (click)="load()">Try again</button>
       </div>
-    } @else if (!ready()) {
+    } @else if (!ready() && !editable()) {
       <p role="status" class="mt-3 text-sm text-text-muted">Loading…</p>
+    }
+    @if (editable()) {
+      @defer (on immediate) {
+        <guest-canvas-editor class="mt-2 block" [itemId]="itemId()" [images]="images()" (accessChanged)="load()" />
+      } @placeholder {
+        <p class="mt-3 text-sm text-text-muted">Loading…</p>
+      } @error {
+        <p role="alert" class="mt-3 text-sm text-error">The editor could not be loaded. Reload the page to try again.</p>
+      }
     }
     <div role="toolbar" aria-label="Canvas view" class="mt-2 flex flex-wrap items-center gap-1 text-xs" [hidden]="!ready()">
       <button type="button" class="dude-chip dude-chip-off" aria-label="Zoom out" (click)="zoom(false)">&minus;</button>
@@ -90,6 +101,8 @@ export class GuestCanvasPage {
   protected readonly ready = signal(false);
   protected readonly zoomPercent = signal(100);
   protected readonly contents = signal<readonly ContentRow[]>([]);
+  protected readonly editable = signal(false);
+  protected readonly images = signal<ReadonlyMap<string, string>>(new Map());
 
   private view: CanvasView | null = null;
   private generation = 0;
@@ -118,12 +131,20 @@ export class GuestCanvasPage {
     this.error.set(null);
     this.ready.set(false);
     this.title.set(null);
+    this.editable.set(false);
     try {
-      const [item, document, attachments] = await Promise.all([this.content.item(itemId), this.content.document(itemId), this.content.attachments(itemId)]);
+      const [item, attachments] = await Promise.all([this.content.item(itemId), this.content.attachments(itemId)]);
       if (generation !== this.generation) return;
       this.title.set(item.title || 'Untitled');
-      const images = new Map(attachments.flatMap((file) => (file.sha256 === undefined ? [] : [[file.sha256, file.id] as const])));
-      this.open(itemId, fromBase64(document.stateBase64), images);
+      this.images.set(new Map(attachments.flatMap((file) => (file.sha256 === undefined ? [] : [[file.sha256, file.id] as const]))));
+      // The editor reads the canvas over its own socket.
+      if (!this.content.isPublic && item.capabilities.includes('edit')) {
+        this.editable.set(true);
+        return;
+      }
+      const document = await this.content.document(itemId);
+      if (generation !== this.generation) return;
+      this.open(itemId, fromBase64(document.stateBase64), this.images());
     } catch (error) {
       if (generation === this.generation) this.error.set(this.content.failed(error));
     }

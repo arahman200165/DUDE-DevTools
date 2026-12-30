@@ -22,7 +22,7 @@ import { saveStateLabel } from '@dude-devtools/savesphere/save-state';
 import { AppearanceService } from '../../../core/appearance/appearance.service';
 import { CanvasCardAdderRegistry } from '../../../core/savesphere/canvas/canvas-card-adder';
 import { ITEM_DRAG_MIME, decodeItemDrag, isItemDrag } from '../../../core/savesphere/canvas/card-drag';
-import { readCanvasColors } from '../../../core/savesphere/canvas/canvas-colors';
+import { inkAutoColor, readCanvasColors } from '../../../core/savesphere/canvas/canvas-colors';
 import { SaveSphereCanvasCards, type CardPreviewSession } from '../../../core/savesphere/canvas/savesphere-canvas-cards.service';
 import {
   EXPORT_IMAGE_LIMITS,
@@ -55,25 +55,9 @@ import { CanvasBitmapCache, checkDecodedSize, imageFilesFrom, placedSizeFor, pla
 import { CanvasTextEditing, type TextEditorFactory } from '@dude-devtools/savesphere-editor/canvas-text-editing';
 import { GRID_SIZE, NOTICE_MS, buildToolbar, convertHintFor, flatButtons, modeView, nextStop, resolveStop, shortcutGroups, type InkSubTool, type ToolbarButton } from './savesphere-canvas-toolbar';
 
-export { readCanvasColors };
+export { inkAutoColor, readCanvasColors };
 
 let nextInstance = 0;
-
-/** The theme foreground as `#rrggbb`, for the wet stroke (an `auto` ink colour follows the theme, and the 2D context needs a parseable colour: a token may be `oklch()`). */
-export function inkAutoColor(fg: string, doc: Document = document): string {
-  try {
-    const ctx = doc.createElement('canvas').getContext('2d');
-    if (ctx === null) return '#000000';
-    ctx.fillStyle = '#000000';
-    ctx.fillStyle = fg;
-    const v = String(ctx.fillStyle);
-    if (/^#[0-9a-f]{6}$/i.test(v)) return v;
-    const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(v);
-    return m ? '#' + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('') : '#000000';
-  } catch {
-    return '#000000';
-  }
-}
 
 /** Decode an image URL to a bitmap with its EXIF orientation applied, checking the decoded size before the bitmap is made. */
 async function decodeImageUrl(url: string): Promise<DecodedBitmap> {

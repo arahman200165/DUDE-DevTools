@@ -17,6 +17,16 @@
   <p role="alert" class="mt-2 text-sm text-error">The notes on this PDF could not be loaded. The file itself is shown.</p>
 }
 
+@if (annotating() && ready() && viewer) {
+  @defer (on immediate) {
+    <guest-pdf-annotator class="mt-2 block" [viewer]="viewer" [itemId]="itemId()" [attachmentId]="attachmentId()" [docId]="annotationDocId()" (toolsChange)="editTools = $event" (accessChanged)="load()" />
+  } @placeholder {
+    <p class="mt-2 text-xs text-text-muted">Loading…</p>
+  } @error {
+    <p role="alert" class="mt-2 text-sm text-error">The annotation tools could not be loaded. Reload the page to try again.</p>
+  }
+}
+
 <section class="mt-2 flex flex-col overflow-hidden rounded-sm border border-border" style="height: 80vh" aria-label="PDF viewer" [hidden]="error() !== null">
   <div role="toolbar" aria-label="PDF viewer controls" class="flex flex-wrap items-center gap-1 border-b border-border bg-panel px-2 py-1 text-xs">
     <button type="button" class="dude-chip" [class.dude-chip-on]="panelOpen()" [class.dude-chip-off]="!panelOpen()" [attr.aria-expanded]="panelOpen()" [disabled]="!ready()" (click)="panelOpen.set(!panelOpen())">Outline</button>

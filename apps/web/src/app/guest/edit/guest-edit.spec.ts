@@ -8,6 +8,8 @@ import * as Y from 'yjs';
 import type { HubRequest, HubResponse } from '@dude-devtools/api-client/transport';
 import { COLLAB_FRAME_SYNC, decodeFrame, encodeFrame } from '@dude-devtools/collab-doc/frames';
 import { createNoteDoc } from '@dude-devtools/savesphere-doc';
+import { CLIPBOARD_MIME, CanvasStore, serializeSelection, stringifyClipboard, cardData } from '@dude-devtools/savesphere-canvas';
+import { PDF_RUNTIME_LOADER, type PdfRuntime } from '../../core/savesphere/pdf/savesphere-pdf-runtime';
 import { GUEST_BYTES, GUEST_TRANSPORT } from '../guest-api';
 import { GuestApp } from '../guest-app';
 import { GUEST_LAUNCH } from '../guest-launch';
@@ -28,7 +30,7 @@ class FakeSocket implements GuestSocket {
   readonly controls: Record<string, unknown>[] = [];
   /** The sync messages the guest sent. */
   readonly syncs: { type: number; body: Uint8Array }[] = [];
-  readonly doc = createNoteDoc();
+  doc = createNoteDoc();
   closed = false;
   writable = true;
   ack = true;
@@ -88,7 +90,7 @@ const item = (over: Record<string, unknown> = {}) => ({
   notebooks: [{ id: 'nb-1', name: 'Trip' }], properties: [], links: [], backlinks: [], ...over,
 });
 
-async function open(path: string, answers: Record<string, HubResponse>, setup: (socket: FakeSocket) => void = () => undefined) {
+async function open(path: string, answers: Record<string, HubResponse>, setup: (socket: FakeSocket) => void = () => undefined, providers: unknown[] = []) {
   const requests: HubRequest[] = [];
   const sockets: FakeSocket[] = [];
   TestBed.configureTestingModule({
@@ -102,6 +104,7 @@ async function open(path: string, answers: Record<string, HubResponse>, setup: (
         sockets.push(socket);
         return socket;
       } },
+      ...(providers as never[]),
       {
         provide: GUEST_TRANSPORT,
         useValue: {
@@ -300,5 +303,131 @@ describe('guest share controls', () => {
   it('has no change controls on a view-only share', async () => {
     const page = await open('/shared/shares/s1', share('notebook', []));
     expect(page.element.querySelector('guest-share-actions')).toBeNull();
+  });
+});
+
+/** What the guest changed: the structs of every update it sent. */
+const written = (socket: FakeSocket): number => socket.syncs.filter((s) => s.type !== syncProtocol.messageYjsSyncStep1).reduce((n, s) => n + Y.decodeUpdate(s.body).structs.length, 0);
+
+describe('guest note ink', () => {
+  // jsdom has no layout: what the editor asks in order to scroll to the new block.
+  const rects = () => Object.assign([new DOMRect()], { item: () => null });
+  const nodes = [Text.prototype, Range.prototype] as unknown as { getClientRects?: unknown; getBoundingClientRect?: unknown }[];
+  const saved = nodes.map((node) => [node.getClientRects, node.getBoundingClientRect]);
+  beforeAll(() => nodes.forEach((node) => Object.assign(node, { getClientRects: rects, getBoundingClientRect: () => new DOMRect() })));
+  afterAll(() => nodes.forEach((node, i) => Object.assign(node, { getClientRects: saved[i]![0], getBoundingClientRect: saved[i]![1] })));
+
+  it('adds an ink block and shows the ink tools for it', async () => {
+    const page = await open('/shared/items/note-1', answers());
+    expect(page.element.querySelector('guest-ink-toolbar')).toBeNull();
+    page.element.querySelector<HTMLButtonElement>('[data-toolbar-button][aria-label^="Insert ink block"]')!.click();
+    await later();
+    await page.settle();
+    expect(page.element.querySelector('guest-ink-toolbar [role="toolbar"]')).not.toBeNull();
+    expect(page.sockets[0]!.doc.getXmlFragment('content').toString().toLowerCase()).toContain('inkblock');
+  });
+});
+
+describe('guest canvas editing', () => {
+  const saved = { getContext: HTMLCanvasElement.prototype.getContext, rect: HTMLElement.prototype.getBoundingClientRect, path: (globalThis as { Path2D?: unknown }).Path2D };
+  beforeAll(() => {
+    // jsdom draws nothing: a context that accepts every call.
+    const context: unknown = new Proxy({} as Record<string | symbol, unknown>, { get: (target, key) => (key in target ? target[key] : () => context), set: (target, key, value) => ((target[key] = value), true) });
+    HTMLCanvasElement.prototype.getContext = (() => context) as never;
+    HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => null }) as DOMRect;
+    (globalThis as { Path2D?: unknown }).Path2D = class { moveTo(): void {} lineTo(): void {} closePath(): void {} rect(): void {} ellipse(): void {} arc(): void {} quadraticCurveTo(): void {} bezierCurveTo(): void {} addPath(): void {} };
+  });
+  afterAll(() => {
+    HTMLCanvasElement.prototype.getContext = saved.getContext;
+    HTMLElement.prototype.getBoundingClientRect = saved.rect;
+    (globalThis as { Path2D?: unknown }).Path2D = saved.path;
+  });
+
+  const found = { id: 'shared-1', type: 'note', title: 'Packing list', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', capabilities: ['view'] };
+  const given = (): Record<string, HubResponse> => ({
+    ...answers({ type: 'canvas', title: 'Board' }),
+    'GET /items/shared-1': ok({ item: item({ id: 'shared-1', title: 'Packing list', capabilities: [] }) }),
+    'GET /search?q=pack': ok({ results: [{ item: found, titleRanges: [], snippet: null }], nextCursor: null }),
+  });
+  const board = () => open('/shared/items/note-1/canvas', given(), (socket) => (socket.doc = new Y.Doc()));
+  const paste = (element: HTMLElement, text: string): void => {
+    const event = new Event('paste', { cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: { getData: (type: string) => (type === CLIPBOARD_MIME ? text : '') } });
+    element.querySelector('[role="application"]')!.dispatchEvent(event);
+  };
+  const copied = (itemId: string): string => {
+    const store = new CanvasStore(new Y.Doc());
+    store.add({ id: 'c1', kind: 'card', w: 280, h: 160, data: cardData(itemId) });
+    return stringifyClipboard(serializeSelection(store, ['c1']));
+  };
+
+  it('writes nothing on open, and adds a card that holds the item id alone', async () => {
+    const page = await board();
+    const socket = page.sockets[0]!;
+    expect(socket.controls.find((c) => c['type'] === 'open')).toMatchObject({ item: 'note-1', doc: 'canvas:note-1' });
+    await later();
+    expect(written(socket)).toBe(0);
+    expect(page.requests.some((r) => r.path.endsWith('/document'))).toBe(false);
+
+    page.button('Add item card').click();
+    await page.settle();
+    page.element.querySelector<HTMLInputElement>('form[aria-label="Add item card"] input')!.value = 'pack';
+    page.button('Find').click();
+    await page.settle();
+    page.button('Packing list').click();
+    await later();
+    await page.settle();
+    expect(new CanvasStore(socket.doc).list().map((e) => e.data)).toEqual([{ item: 'shared-1' }]);
+  });
+
+  it('pastes a card only of an item the guest can read', async () => {
+    const page = await board();
+    const socket = page.sockets[0]!;
+    paste(page.element, copied('secret-1'));
+    await page.settle();
+    await later();
+    expect(written(socket)).toBe(0);
+    expect(page.element.textContent).toContain('not shared with you here');
+    paste(page.element, copied('shared-1'));
+    await page.settle();
+    await later();
+    expect(new CanvasStore(socket.doc).size).toBe(1);
+  });
+});
+
+describe('guest PDF annotating', () => {
+  const file = (annotationDocId: string | null) => ok({ attachments: [{ id: 'file-2', name: 'guide.pdf', mediaType: 'application/pdf', size: 4, role: 'attachment', createdAt: '2026-12-01T00:00:00.000Z', annotationDocId }] });
+  const viewer = () => {
+    const listeners = new Map<string, (payload: never) => void>();
+    const fake = {
+      scrollElement: document.createElement('div'),
+      on: (name: string, listener: (payload: never) => void) => (listeners.set(name, listener), () => listeners.delete(name)),
+      getRenderedPages: () => [],
+      getOutline: async () => [],
+      setAnnotationMarkers: () => undefined,
+      load: async () => listeners.get('documentloaded')?.({ numPages: 1 } as never),
+      destroy: () => undefined,
+    };
+    const runtime = { createViewer: () => ({ viewer: fake, dispose: () => undefined }), ThumbnailStrip: class { revealCurrent(): void {} destroy(): void {} } } as unknown as PdfRuntime;
+    return [{ provide: PDF_RUNTIME_LOADER, useValue: async () => runtime }];
+  };
+  const pdf = (given: Record<string, HubResponse>) => open('/shared/items/note-1/pdf/file-2', { ...answers({ type: 'file' }), ...given }, (socket) => (socket.doc = new Y.Doc()), viewer());
+
+  it('opens an existing layer on the socket and writes nothing', async () => {
+    const page = await pdf({ 'GET /items/note-1/attachments': file('pdf:file-2') });
+    await later();
+    expect(page.sockets[0]!.controls.find((c) => c['type'] === 'open')).toMatchObject({ doc: 'pdf:file-2' });
+    expect(written(page.sockets[0]!)).toBe(0);
+    expect(page.element.querySelector('[role="toolbar"][aria-label="Annotation tools"]')).not.toBeNull();
+    expect(page.sent('POST')).toHaveLength(0);
+  });
+
+  it('registers a layer only when the guest asks', async () => {
+    const page = await pdf({ 'GET /items/note-1/attachments': file(null), 'POST /items/note-1/attachments/file-2/annotation-layer': ok({ docId: 'pdf:new' }) });
+    expect(page.sockets).toHaveLength(0);
+    expect(page.sent('POST')).toHaveLength(0);
+    page.button('Annotate this PDF').click();
+    await page.settle();
+    expect(page.sockets[0]!.controls.find((c) => c['type'] === 'open')).toMatchObject({ doc: 'pdf:new' });
   });
 });

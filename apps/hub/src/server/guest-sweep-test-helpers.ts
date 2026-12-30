@@ -136,6 +136,9 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   'POST /api/v1/guest/items/:itemId/task/complete': perItem('POST', '/task/complete'),
   'GET /api/v1/guest/items/:itemId/properties': { writes: true, requests: (w) => w.itemIds.map((id) => get(`/guest/items/${id}/properties`)) },
   'PATCH /api/v1/guest/items/:itemId/properties': perItem('PATCH', '/properties', () => ({ propertyId: 'builtin:person:email', value: 'swept', basedOnRevision: 0 })),
+  'POST /api/v1/guest/items/:itemId/attachments/:attachmentId/annotation-layer': {
+    writes: true, requests: (w) => w.attachments.map((a) => change('POST', `/guest/items/${a.itemId}/attachments/${a.attachmentId}/annotation-layer`)),
+  },
   'POST /api/v1/guest/items/:itemId/attachments': {
     writes: true,
     requests: (w) => w.itemIds.flatMap((id) => [change('POST', `/guest/items/${id}/attachments`, { uploadId: w.attachments[0]!.attachmentId }), change('POST', `/guest/items/${id}/attachments`, { uploadId: 'no-such-upload' })]),

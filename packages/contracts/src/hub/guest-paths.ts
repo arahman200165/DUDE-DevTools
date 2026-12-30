@@ -63,6 +63,7 @@ export const HUB_GUEST_WRITE_PATHS = {
   attachments: '/api/v1/guest/items/:itemId/attachments',
   task: '/api/v1/guest/items/:itemId/task',
   taskComplete: '/api/v1/guest/items/:itemId/task/complete',
+  annotationLayer: '/api/v1/guest/items/:itemId/attachments/:attachmentId/annotation-layer',
 } as const;
 export const guestItemTaskPath = (itemId: string): string => `${guestItemPath(itemId)}/task`;
 export const guestItemTaskCompletePath = (itemId: string): string => `${guestItemTaskPath(itemId)}/complete`;
@@ -76,6 +77,8 @@ export const guestItemMovePath = (itemId: string): string => `${guestItemPath(it
 export const guestItemTagsPath = (itemId: string): string => `${guestItemPath(itemId)}/tags`;
 export const guestItemTagRemovePath = (itemId: string): string => `${guestItemPath(itemId)}/tags/remove`;
 export const guestItemPropertiesPath = (itemId: string): string => `${guestItemPath(itemId)}/properties`;
+/** Gets or registers the annotation layer of a PDF of an item the guest may edit (Milestone 1071); the guest document socket opens only layers that exist. */
+export const guestAnnotationLayerPath = (itemId: string, attachmentId: string): string => `${guestItemPath(itemId)}/attachments/${encodeURIComponent(attachmentId)}/annotation-layer`;
 
 /** The guest's resumable uploads (Milestone 1069): the five routes of `uploads.schema.ts` under the guest surface. */
 export const HUB_GUEST_UPLOADS_PATH = '/api/v1/guest/uploads';

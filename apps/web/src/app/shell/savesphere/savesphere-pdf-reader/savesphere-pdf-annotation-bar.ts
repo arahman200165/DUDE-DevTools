@@ -16,6 +16,17 @@ const TOOL_GROUPS: ReadonlyArray<{ readonly label: string; readonly tools: reado
 
 const NO_AUTO = PEN_SWATCHES.filter((s) => s.color !== 'auto');
 
+/** The ink controller's tool for an annotation tool, or null for a tool that is not an ink tool (the ink tool state keeps what it had). */
+export function inkToolFor(tool: AnnotationToolName): 'pen' | 'highlighter' | 'eraser' | 'lasso' | null {
+  switch (tool) {
+    case 'pen': return 'pen';
+    case 'marker': return 'highlighter';
+    case 'eraser': return 'eraser';
+    case 'lasso': return 'lasso';
+    default: return null;
+  }
+}
+
 /**
  * The annotation tool bar of the PDF reader (32-SS4, Milestone 978, PD-221, PD-226). A thin view over the framework-free `AnnotationTools`: it renders the tool state, calls the tools' methods and holds no
  * annotation logic. Every button is labelled, shortcuts are in the tooltips (H highlight, U underline, S strike-out, N note, T text box, P pen, M marker, E eraser, L lasso, Esc select), and the ink tools say

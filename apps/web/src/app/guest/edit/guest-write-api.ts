@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HubApiError } from '@dude-devtools/api-client/errors';
 import { blobSource, guestUploads, uploadFileResumable, webCryptoSha256, type UploadProgress } from '@dude-devtools/api-client/upload-file';
 import {
-  HUB_GUEST_UPLOADS_PATH, guestAttachmentsPath, guestItemMovePath, guestItemPath, guestItemPropertiesPath, guestItemRestorePath, guestItemTagRemovePath, guestItemTagsPath, guestItemTaskCompletePath,
+  HUB_GUEST_UPLOADS_PATH, guestAnnotationLayerPath, guestAttachmentsPath, guestItemMovePath, guestItemPath, guestItemPropertiesPath, guestItemRestorePath, guestItemTagRemovePath, guestItemTagsPath, guestItemTaskCompletePath,
   guestItemTaskPath, guestItemTrashPath, guestNestedNotebooksPath, guestNotebookItemsPath, guestNotebookPath, guestShareTrashPath, guestUploadChunkPath, guestUploadCompletePath, guestUploadPath,
 } from '@dude-devtools/contracts/hub/guest-paths';
 import type { SaveSphereGuestAttachment } from '@dude-devtools/contracts/hub/savesphere-guest-content.schema';
@@ -77,6 +77,11 @@ export class GuestWriteApi {
 
   completeTask(itemId: string): Promise<{ task: SaveSphereGuestTask }> {
     return this.call({ method: 'POST', path: guestItemTaskCompletePath(itemId) }, (body) => isRecord(body['task']));
+  }
+
+  /** A PDF's annotation layer, registered when it has none (needs `edit`). */
+  annotationLayer(itemId: string, attachmentId: string): Promise<{ docId: string }> {
+    return this.call({ method: 'POST', path: guestAnnotationLayerPath(itemId, attachmentId) }, (body) => typeof body['docId'] === 'string');
   }
 
   /** The resumable upload of one file and its adoption by the item. The file stays in memory and is read a chunk at a time. */

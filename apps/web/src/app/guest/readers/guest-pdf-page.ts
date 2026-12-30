@@ -11,6 +11,7 @@ import {
 import type { PreviewBackground } from '@dude-devtools/tool-engine/shared/components/preview-background/preview-background-style';
 import { PDF_RUNTIME_LOADER, type PdfRuntime } from '../../core/savesphere/pdf/savesphere-pdf-runtime';
 import { PreviewBackgroundChips, PreviewBackgroundTarget } from '../../shared/components/preview-background/preview-background';
+import { GuestPdfAnnotator } from '../edit/guest-pdf-annotator';
 import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
@@ -51,17 +52,19 @@ const viewInk: InkSurfaceFactory = ({ container, store }) => {
 };
 
 /**
- * A shared PDF, view only (32-SS6, Milestone 1064, PD-278): the PDF package's viewer over bytes from the guest attachments route, with its annotation layer built from the guest document route. The
- * annotation tools stay in their read-only state and there is no document session, so nothing can be written or sent. No `wasmUrl` is given and pdf.js evaluates nothing (the guest CSP).
+ * A shared PDF (32-SS6, Milestone 1064, PD-278): the PDF package's viewer over bytes from the guest attachments route. View only, its annotation layer is built from the guest document route, the tools stay
+ * in their read-only state and there is no document session, so nothing can be written or sent. A signed-in guest who may `edit` gets the annotator instead (1071), a lazy chunk of its own. No `wasmUrl` is
+ * given and pdf.js evaluates nothing (the guest CSP).
  */
 @Component({
   selector: 'guest-pdf-page',
-  imports: [RouterLink, PreviewBackgroundChips, PreviewBackgroundTarget],
+  imports: [RouterLink, PreviewBackgroundChips, PreviewBackgroundTarget, GuestPdfAnnotator],
   templateUrl: './guest-pdf-page.html',
   // The viewer builds its page layers itself; a comment or text box of a read-only layer offers no handle.
-  styles: ['guest-pdf-page { display: block; } guest-pdf-page .pdfa-grip, guest-pdf-page .pdfa-handle { display: none !important; }'],
+  styles: ['guest-pdf-page { display: block; } guest-pdf-page:not([data-annotate]) .pdfa-grip, guest-pdf-page:not([data-annotate]) .pdfa-handle { display: none !important; }'],
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[attr.data-annotate]': "annotating() ? '' : null" },
 })
 export class GuestPdfPage {
   protected readonly content = inject(GUEST_CONTENT);
@@ -78,6 +81,9 @@ export class GuestPdfPage {
   protected readonly tabs: readonly { id: PanelTab; label: string }[] = [{ id: 'pages', label: 'Pages' }, { id: 'outline', label: 'Contents' }, { id: 'notes', label: 'Notes' }];
   protected readonly fileName = signal<string | null>(null);
   protected readonly canDownload = signal(false);
+  /** The guest may change the notes on this PDF. */
+  protected readonly annotating = signal(false);
+  protected readonly annotationDocId = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly notesError = signal(false);
   protected readonly ready = signal(false);
@@ -105,6 +111,8 @@ export class GuestPdfPage {
   protected viewer: PdfViewer | null = null;
   private runtime: PdfRuntime | null = null;
   private tools: AnnotationTools | null = null;
+  /** The annotator's tools, which it owns and destroys. */
+  protected editTools: AnnotationTools | null = null;
   private strip: ThumbnailStrip | null = null;
   private findTimer: ReturnType<typeof setTimeout> | undefined;
   private generation = 0;
@@ -141,6 +149,8 @@ export class GuestPdfPage {
     this.notesError.set(false);
     this.fileName.set(null);
     this.canDownload.set(false);
+    this.annotating.set(false);
+    this.annotationDocId.set(null);
     try {
       const [item, attachments] = await Promise.all([this.content.item(itemId), this.content.attachments(itemId)]);
       if (generation !== this.generation) return;
@@ -151,7 +161,11 @@ export class GuestPdfPage {
       }
       this.fileName.set(file.name);
       this.canDownload.set(item.capabilities.includes('download'));
-      const [runtime, blob, notes] = await Promise.all([this.loader(), this.bytes(this.content.viewUrl(itemId, attachmentId)), this.loadNotes(itemId, file.annotationDocId)]);
+      const annotating = !this.content.isPublic && item.capabilities.includes('edit');
+      this.annotationDocId.set(file.annotationDocId);
+      this.annotating.set(annotating);
+      // The annotator reads the layer over its own socket.
+      const [runtime, blob, notes] = await Promise.all([this.loader(), this.bytes(this.content.viewUrl(itemId, attachmentId)), this.loadNotes(itemId, annotating ? null : file.annotationDocId)]);
       const data = new Uint8Array(await blob.arrayBuffer());
       if (generation !== this.generation) {
         notes?.destroy();
@@ -219,6 +233,7 @@ export class GuestPdfPage {
     this.strip = null;
     for (const teardown of this.teardowns.splice(0)) teardown();
     this.tools = null;
+    this.editTools = null;
     this.viewer = null;
     this.ready.set(false);
     this.page.set(0);
@@ -271,7 +286,8 @@ export class GuestPdfPage {
   }
 
   protected jumpToMarker(marker: AnnotationMarker): void {
-    if (this.tools && marker.kind !== 'ink') this.tools.reveal(marker.pageIndex, marker.id);
+    const tools = this.editTools ?? this.tools;
+    if (tools && marker.kind !== 'ink') tools.reveal(marker.pageIndex, marker.id);
     else this.viewer?.scrollToPage(marker.pageIndex);
   }
 

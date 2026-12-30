@@ -2,7 +2,7 @@ import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed,
 import { INK_LOCAL_ORIGIN, type InkToolState } from '@dude-devtools/savesphere-editor';
 import {
   AnnotationTools, AnnotationToolState, flattenOutline, groupMarkersByPage,
-  type AnnotationMarker, type AnnotationToolName, type OutlineNode, type PdfViewer, type PdfViewerError, type ThumbnailStrip,
+  type AnnotationMarker, type OutlineNode, type PdfViewer, type PdfViewerError, type ThumbnailStrip,
 } from '@dude-devtools/savesphere-pdf/viewer';
 import type { PreviewBackground } from '@dude-devtools/tool-engine/shared/components/preview-background/preview-background-style';
 import { PDF_RUNTIME_LOADER, type PdfRuntime } from '../../../core/savesphere/pdf/savesphere-pdf-runtime';
@@ -14,7 +14,7 @@ import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-s
 import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { PreviewBackgroundChips, PreviewBackgroundTarget } from '../../../shared/components/preview-background/preview-background';
 import { createInkToolState } from '../editor/ink-tool-state.factory';
-import { SaveSphereAnnotationBar } from './savesphere-pdf-annotation-bar';
+import { SaveSphereAnnotationBar, inkToolFor } from './savesphere-pdf-annotation-bar';
 
 type PanelTab = 'pages' | 'outline' | 'annotations';
 
@@ -371,16 +371,5 @@ export class SaveSpherePdfReader {
 
   protected dismissLink(): void {
     this.pendingLink.set(null);
-  }
-}
-
-/** The ink controller's tool for an annotation tool, or null for a tool that is not an ink tool (the ink tool state keeps what it had). */
-function inkToolFor(tool: AnnotationToolName): 'pen' | 'highlighter' | 'eraser' | 'lasso' | null {
-  switch (tool) {
-    case 'pen': return 'pen';
-    case 'marker': return 'highlighter';
-    case 'eraser': return 'eraser';
-    case 'lasso': return 'lasso';
-    default: return null;
   }
 }

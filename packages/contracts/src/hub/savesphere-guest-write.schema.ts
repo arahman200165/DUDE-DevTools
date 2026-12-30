@@ -18,12 +18,13 @@ import { SAVESPHERE_PROPERTY_KINDS, SAVESPHERE_STRUCTURE_LIMITS } from './savesp
  * - POST  `/items/:itemId/tags` and `/tags/remove` (`organize`): the answer is this item's tags alone; there is no tag list or suggestion.
  * - GET and PATCH `/items/:itemId/properties` (`organize`): the stored properties of the item's type, without option lists (a select takes and tells option NAMES; `options` names only those seen on readable items) and without task fields.
  * - POST  `/items/:itemId/attachments`        adopt one of the guest's own completed uploads (`add`; `/api/v1/guest/uploads`, the five resumable routes).
+ * - POST  `/items/:itemId/attachments/:attachmentId/annotation-layer`  a PDF's annotation layer, registered when it has none (`edit`; Milestone 1071).
  * - PATCH `/items/:itemId/task`               a task's status (not `done`), due and priority (`tasks`); leaving `done` reopens it (Milestone 1070).
  * - POST  `/items/:itemId/task/complete`      (`tasks`) as the owner completes it: a recurring task moves its due, in the owner's time zone, and creates nothing.
  */
 export {
   guestItemTaskCompletePath, guestItemTaskPath, guestItemMovePath, guestItemPropertiesPath, guestItemRestorePath, guestItemTagRemovePath, guestItemTagsPath, guestItemTrashPath, guestNestedNotebooksPath, guestNotebookItemsPath, guestNotebookPath,
-  guestShareTrashPath, guestUploadChunkPath, guestUploadCompletePath, guestUploadPath, HUB_GUEST_UPLOADS_PATH, HUB_GUEST_WRITE_PATHS,
+  guestAnnotationLayerPath, guestShareTrashPath, guestUploadChunkPath, guestUploadCompletePath, guestUploadPath, HUB_GUEST_UPLOADS_PATH, HUB_GUEST_WRITE_PATHS,
 } from './guest-paths.js';
 
 const closed = { additionalProperties: false } as const;
@@ -120,3 +121,7 @@ export type SaveSphereGuestTaskUpdateRequest = Static<typeof SaveSphereGuestTask
 /** The task's fields after the change. The item itself may have left a query share with it. */
 export const SaveSphereGuestTaskWriteResponse = Type.Object({ task: SaveSphereGuestTask }, closed);
 export type SaveSphereGuestTaskWriteResponse = Static<typeof SaveSphereGuestTaskWriteResponse>;
+
+/** `POST .../attachments/:attachmentId/annotation-layer` (Milestone 1071): the layer's `doc_id` for the guest document socket. */
+export const SaveSphereGuestAnnotationLayerResponse = Type.Object({ docId: Type.String({ minLength: 1, maxLength: 160 }) }, closed);
+export type SaveSphereGuestAnnotationLayerResponse = Static<typeof SaveSphereGuestAnnotationLayerResponse>;

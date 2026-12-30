@@ -716,13 +716,25 @@ Guest task work (PD-274): Hub routes, contracts, api-client, and the fields in t
 
 ### Milestone 1071
 
-First half: the guest app edits notes and item fields. Canvas, PDF annotation and standalone ink editing are the second half.
+First half: the guest app edits notes and item fields. The second half, below, adds canvas, PDF annotation and ink editing.
 
 - **Note editor** (`guest/edit/`, lazy, only with `edit`): the editor package over the owner's portable `SaveSphereDocSession`, through a guest link to `/guest/doc`. A view-only guest opens no socket and keeps the reader; a channel opened `writable: false` is closed with nothing sent. Opening writes nothing: `createSaveSphereExtensions` gained `trailingNode: false`, without which StarterKit appended a paragraph after a last heading (the mobile editor bundle was rebuilt).
 - **Unsent edits.** The text is editable only while the link is live. Changes the Hub has not confirmed stay in the tab's memory and are sent on reconnect; reload, leaving, a refusal or ended access drops them (the browser warns on reload or close). Nothing is stored. A refusal removes the editor and offers a reload; ended or changed access reads the item again. A dropped connection no longer turns a signed-in page into the error page.
 - **Controls**, each by capability and each showing the Hub's refusals and limits: title, tags, properties, task status, due, priority and completion, one file upload, move, trash with a second confirming step; on a share, new note or task, new and renamed nested notebooks, and restore from the trash.
 - **Choice, select options.** The Hub still tells no option list. The guest properties answer gained `options`: the option names in use on items this guest can read (the first 2,000 stored values per property), so an unused or unshared option is not offered.
-- **Choices.** A typed `[[Title]]` becomes a text link that never resolves, and there is no link picker. The toolbar has no ink, link or image button; files are attached to the item, not inserted in the body. Ink is drawn read only. Relation properties are not edited.
+- **Choices.** A typed `[[Title]]` becomes a text link that never resolves, and there is no link picker. The toolbar has no link or image button; files are attached to the item, not inserted in the body. Relation properties are not edited.
 - **Measured.** 375.8 kB initial with CSS (450 / 550); the note reader route 683.8 kB and the new note editor route 710.0 kB (950 kB / 1.1 MB), in `check:guest-bundle`.
 - **Results.** Targeted runs only: guest web specs 50, Hub guest write, leak, isolation and sharing parity specs 105, contracts, api-client and editor package specs 1,099, the budget script's tests, the guest build, `check:design`, `check:boundaries`, `check:inventory`, `check:names`, lint on changed files.
 - **Not verified.** No browser pass against a real Hub (socket under the CSP, uploads), no screen reader or theme pass.
+
+Second half: canvas, PDF annotation and ink editing. There is no standalone ink item type, so "ink" is the ink blocks and image ink of a note, a canvas's ink and a PDF page's ink.
+
+- **Shared handling.** The three editors use one `GuestDocBinding` (session, save state, refusals, ended access, unload warning). A guest without `edit`, and a public link, keep the readers and open no socket. Opening writes nothing.
+- **Canvas** (`edit/guest-canvas-editor.ts`, on the canvas route): the package's renderer, interaction controller, ink tool and text editing, with the owner's pure toolbar model; keyboard, touch and the element listbox as the owner's. A card holds an item id only and is picked from guest search, so only items the guest can search can be added. A pasted card or image is checked before it is applied, because the Hub drops the connection on one the guest cannot read. No images are placed, no export and no "Convert to text".
+- **PDF** (`edit/guest-pdf-annotator.ts`, on the PDF route): the package's annotation tools and ink with the owner reader's tool bar (it holds no store).
+- **Note ink.** The toolbar's ink block button and a compact ink toolbar (tools, widths, colours, undo, redo, finger or mouse). No paper choice, recolouring or copy of a selection, and no recognition.
+- **Hub.** `POST /guest/items/:itemId/attachments/:attachmentId/annotation-layer` (`edit`, a live PDF of the item) registers the layer the socket needs, only when the guest presses "Annotate this PDF"; it is in the leak sweep and records `guest.item-updated`. The store's own `savesphere.annotation-layer-created` row names no device or guest.
+- **Choices.** Ink and finger settings last for the page only. `inkAutoColor` moved to `canvas-colors.ts` and `inkToolFor` to the annotation bar, so both apps share them.
+- **Measured.** 375.9 kB initial with CSS (450 / 550). The budget script gained `pdf-edit` (1.14 MB) and `canvas-edit` (339.0 kB, its text editor a further lazy chunk) at 1.2 / 1.4 MB; the note editor route is 727.0 kB.
+- **Results.** Targeted runs only: guest, owner canvas web specs, Hub guest write, leak, route-gating and parity specs, contracts and api-client specs, the budget script's tests, the guest build and budget, `check:design`, `check:boundaries`, `check:inventory`, `check:names`, lint on changed files.
+- **Not verified.** No browser pass against a real Hub (sockets under the CSP, pen and touch on canvas and PDF), no screen reader or theme pass. The owner app's production `ng build` passes; its postbuild budget scripts were not run.

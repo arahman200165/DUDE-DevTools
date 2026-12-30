@@ -105,6 +105,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   guestCompleteTask: [ID],
   guestSetItemProperty: [ID, { propertyId: 'builtin:person:email', value: 'a', basedOnRevision: 0 }],
   guestAddAttachment: [ID, ID],
+  guestEnsureAnnotationLayer: [ID, ID],
   guestCreateUpload: [{ size: 1 }],
   guestUploadStatus: [ID],
   guestPutUploadChunk: [ID, 0, new Uint8Array(1)],

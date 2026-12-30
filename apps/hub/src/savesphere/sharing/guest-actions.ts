@@ -6,6 +6,7 @@ import type {
 } from '@dude-devtools/contracts/hub';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor } from '../context.js';
+import type { DocStore } from '../docs/doc-store.js';
 import type { NotesServices } from '../index.js';
 import { clearedRevision, loadLiveDefs, readPropertyValues, readStoredValue } from '../structure/store.js';
 import { createGrantResolver } from './grant-resolver.js';
@@ -319,6 +320,20 @@ export function createGuestActions(options: { services: NotesServices; now: () =
       if (!access(guestId).shares.some((share) => share.capabilities.includes('add'))) return 'forbidden';
       if (size > SHARING_LIMITS.guestFileMaxBytes) return 'too-large';
       return guestStoredBytes(guestId) + size > SHARING_LIMITS.guestStorageMaxBytes ? 'quota' : null;
+    },
+
+    /**
+     * The annotation layer of a PDF of an item the guest may edit (Milestone 1071), registered when it has none: the guest document socket opens only layers that exist. Needs `edit`; a file that is
+     * not a live PDF of this item answers like a missing one.
+     */
+    annotationLayer(guestId: string, itemId: string, attachmentId: string, docs: Pick<DocStore, 'ensurePdfAnnotationLayer'>): string {
+      return commit(ctx, () => {
+        require(access(guestId), itemId, 'edit');
+        if (guestAttachmentList(db, itemId).find((a) => a.id === attachmentId)?.mediaType !== 'application/pdf') notFound();
+        const layer = docs.ensurePdfAnnotationLayer(itemId, attachmentId);
+        if (layer.created) record(guestId, 'guest.item-updated', 'annotation-layer', { itemId }, { attachmentId });
+        return layer.docId;
+      });
     },
 
     /** Adopts one of the guest's OWN completed uploads; a hash, or anyone else's upload, attaches nothing. */

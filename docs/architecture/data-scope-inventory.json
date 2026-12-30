@@ -846,7 +846,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts",
-      "line": 747,
+      "line": 731,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -5322,7 +5322,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts",
-      "line": 747,
+      "line": 731,
       "operation": "session.store.add({ id, kind: 'image', transform: [x, y], w: size.w, h: size.h, data: { sha }, ...(parent ? { parent } : {}) })",
       "namespace": null,
       "key": null,

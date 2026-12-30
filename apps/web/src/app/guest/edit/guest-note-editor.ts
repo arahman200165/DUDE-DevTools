@@ -2,21 +2,20 @@ import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, ElementRef, V
 import { Router } from '@angular/router';
 import { Editor } from '@tiptap/core';
 import type * as Y from 'yjs';
-import { HubApiError } from '@dude-devtools/api-client/errors';
 import { createNoteDoc } from '@dude-devtools/savesphere-doc';
 import { createEditorCommands, readToolbarState, type EditorCommands, type EditorToolbarState } from '@dude-devtools/savesphere-editor/commands';
+import { InkAuthoringRegistry, InkToolState } from '@dude-devtools/savesphere-editor';
 import { editorCompatibility } from '@dude-devtools/savesphere-editor/compatibility';
 import { createSaveSphereExtensions } from '@dude-devtools/savesphere-editor/extensions';
 import { revealBlock } from '@dude-devtools/savesphere-editor/reveal-block';
 import { nextToolbarIndex, toolbarView, type ToolbarButtonView, type ToolbarEmphasis } from '@dude-devtools/savesphere-editor/toolbar';
 import { PRIVATE_ITEM_PLACEHOLDER } from '@dude-devtools/savesphere-editor/wikilink';
-import { SaveSphereDocSession } from '../../core/savesphere/doc-session';
 import { ensureKatexStylesheet } from '../../shell/savesphere/editor/katex-styles';
-import { GUEST_BYTES, GuestApi } from '../guest-api';
+import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
-import { GuestSession } from '../guest-session.service';
 import { GuestNoteImages } from '../readers/guest-note-images';
-import { GUEST_DOC_SOCKET, createGuestDocTransport, type GuestDocEnd } from './guest-doc-link';
+import { GuestDocBinding, GuestDocStatus } from './guest-doc-binding';
+import { GuestInkToolbar } from './guest-ink-toolbar';
 
 const IDLE_TOOLBAR: EditorToolbarState = {
   bold: false, italic: false, strike: false, code: false, link: false, heading: null, bulletList: false, orderedList: false, taskList: false, blockquote: false, codeBlock: false, mathBlock: false, table: false,
@@ -24,35 +23,19 @@ const IDLE_TOOLBAR: EditorToolbarState = {
 };
 const EMPHASIS: Readonly<Record<ToolbarEmphasis, string>> = { bold: 'font-bold', italic: 'italic', strike: 'line-through', mono: 'font-mono' };
 
-const NOT_SAVED = 'Your last change was not saved.';
-const REFUSALS: Readonly<Record<string, string>> = {
-  'too-large': 'It would make the note larger than the Hub accepts.',
-  reference: 'It refers to something that is not shared with you.',
-  'link-title': 'A link in it carried the title of another item.',
-  'read-only': 'You may only view this note.',
-};
-
 /**
  * A shared note a guest may edit (32-SS6, Milestone 1071, PD-274): the editor package over a document that the owner's `SaveSphereDocSession` keeps in step with the Hub through the guest socket. Opening
  * writes nothing (no block ID repair, no `meta` seed). The text is editable only while the link is live. Changes the Hub has not confirmed are held in this tab's memory alone and sent when the connection
- * returns; reloading, leaving, a refusal or ended access drops them. Ink is drawn but not edited here, and a typed `[[Title]]` stays an unresolved text link.
+ * returns; reloading, leaving, a refusal or ended access drops them. Ink blocks are drawn on with the ink tools (never recognized: a guest writes no recognition records), and a typed `[[Title]]` stays an
+ * unresolved text link.
  */
 @Component({
   selector: 'guest-note-editor',
+  imports: [GuestDocStatus, GuestInkToolbar],
   template: `
     <section aria-label="Note editor">
-      <div class="flex flex-wrap items-baseline gap-2">
-        <h2 class="text-sm font-semibold">Note</h2>
-        <p role="status" class="text-xs text-text-muted" data-testid="guest-note-state">{{ state() }}</p>
-      </div>
-      @if (problem(); as current) {
-        <div role="alert" class="mt-2 rounded-sm border border-border bg-panel p-3 text-sm">
-          <p class="text-error">{{ current.message }}</p>
-          @if (current.action; as action) {
-            <button type="button" class="mt-2 dude-chip dude-chip-off" (click)="action === 'retry' ? retry() : reload()">{{ action === 'retry' ? 'Try again' : 'Reload note' }}</button>
-          }
-        </div>
-      }
+      <h2 class="text-sm font-semibold">Note</h2>
+      <guest-doc-status [binding]="link" testId="guest-note-state" reloadLabel="Reload note" (reload)="reload()" />
       @if (unreadable()) {
         <p class="mt-2 text-sm text-text-muted">This note cannot be edited here. It was written by a newer version of DUDE.</p>
       }
@@ -81,6 +64,12 @@ const REFUSALS: Readonly<Record<string, string>> = {
             </button>
           }
         </div>
+        @if (hasInk()) {
+          <guest-ink-toolbar class="mt-1 block" [toolState]="inkTools" [registry]="inkRegistry" [editable]="editable()" />
+        }
+        @if (inkNotice(); as notice) {
+          <p class="mt-1 text-xs text-text" role="alert">{{ notice }}</p>
+        }
       }
       <div class="dude-prose-frame mt-2 rounded-sm border border-border bg-panel" [hidden]="!ready()">
         <div #host></div>
@@ -93,12 +82,9 @@ const REFUSALS: Readonly<Record<string, string>> = {
   styleUrl: '../../shell/savesphere/editor/savesphere-editor.css',
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(window:beforeunload)': 'warnUnload($event)' },
+  host: { '(window:beforeunload)': 'link.warnUnload($event)' },
 })
 export class GuestNoteEditor {
-  private readonly openSocket = inject(GUEST_DOC_SOCKET);
-  private readonly api = inject(GuestApi);
-  private readonly guests = inject(GuestSession);
   private readonly content = inject(GUEST_CONTENT);
   private readonly bytes = inject(GUEST_BYTES);
   private readonly router = inject(Router);
@@ -117,54 +103,22 @@ export class GuestNoteEditor {
 
   protected readonly emphasis = EMPHASIS;
   private readonly generation = signal(0);
-  protected readonly docSession = signal<SaveSphereDocSession | null>(null);
+  protected readonly link = new GuestDocBinding({ noun: 'note', torndown: () => this.stop(), accessChanged: () => this.accessChanged.emit() });
   private readonly editor = signal<Editor | null>(null);
-  protected readonly end = signal<GuestDocEnd | null>(null);
+  protected readonly inkTools = new InkToolState();
+  protected readonly inkRegistry = new InkAuthoringRegistry();
+  /** The note has ink to draw on (an ink block or an image). */
+  protected readonly hasInk = signal(false);
+  protected readonly inkNotice = signal<string | null>(null);
   protected readonly unreadable = signal(false);
   protected readonly toolbarState = signal<EditorToolbarState>(IDLE_TOOLBAR);
   protected readonly activeButton = signal(0);
-  protected readonly buttons = computed(() => toolbarView(this.toolbarState()).filter((view) => view.item.id !== 'ink-block'));
+  protected readonly buttons = computed(() => toolbarView(this.toolbarState()));
   protected readonly ready = computed(() => this.editor() !== null);
-  protected readonly editable = computed(() => this.docSession()?.writable() ?? false);
+  protected readonly editable = this.link.writable;
   private doc: Y.Doc | null = null;
   private commands: EditorCommands | null = null;
   private noteImages: GuestNoteImages | null = null;
-
-  protected readonly state = computed(() => {
-    const session = this.docSession();
-    if (session === null) return '';
-    const unsaved = session.outstanding() > 0;
-    switch (session.connection()) {
-      case 'connecting':
-        return 'Connecting…';
-      case 'syncing':
-        return 'Opening…';
-      case 'reconnecting':
-        return unsaved
-          ? 'Offline. Read only. Unsaved changes are held in this tab and sent when the connection returns.'
-          : 'Reconnecting. Read only until the connection is back.';
-      case 'live':
-        return session.saveStatus().state === 'failed' ? 'Not saved' : unsaved ? 'Saving…' : 'Saved';
-      default:
-        return '';
-    }
-  });
-
-  protected readonly problem = computed<{ message: string; action?: 'retry' | 'reload' } | null>(() => {
-    const end = this.end();
-    if (end !== null) {
-      if (end.kind === 'refused') return { message: `${NOT_SAVED} ${REFUSALS[end.reason ?? ''] ?? 'The Hub did not accept it.'} Reload to carry on from what the Hub has.`, action: 'reload' };
-      if (end.kind === 'read-only') return { message: 'You can view this note but not change it.', action: 'reload' };
-      if (end.kind === 'unavailable') return { message: 'Editing is not available right now.', action: 'reload' };
-      return null;
-    }
-    const session = this.docSession();
-    const issue = session?.issue();
-    if (session === null || !issue || session.connection() === 'reconnecting' || session.connection() === 'connecting') return null;
-    if (session.blocked()) return { message: `${NOT_SAVED} It is larger than the Hub accepts. Reload to carry on.`, action: 'reload' };
-    if (issue.error.reason === 'not-found' || issue.error.reason === 'unsupported-type') return { message: 'This note is not shared with you, or is no longer shared.' };
-    return { message: 'The Hub cannot open this note right now.', action: 'retry' };
-  });
 
   constructor() {
     effect((onCleanup) => {
@@ -174,7 +128,7 @@ export class GuestNoteEditor {
       onCleanup(() => untracked(() => this.stop()));
     });
     effect(() => {
-      const session = this.docSession();
+      const session = this.link.docSession();
       if (session === null || !session.synced()) return;
       const element = this.host().nativeElement;
       untracked(() => {
@@ -184,7 +138,9 @@ export class GuestNoteEditor {
     effect(() => {
       const editor = this.editor();
       const editable = this.editable();
-      if (editor !== null && !editor.isDestroyed) editor.setEditable(editable, false);
+      if (editor === null || editor.isDestroyed) return;
+      editor.setEditable(editable, false);
+      this.inkRegistry.refreshAll();
     });
     effect(() => {
       const blockId = this.blockId();
@@ -194,18 +150,10 @@ export class GuestNoteEditor {
     inject(DestroyRef).onDestroy(() => this.stop());
   }
 
-  protected retry(): void {
-    this.docSession()?.retry();
-  }
-
   /** Drops this copy, unsent changes with it, and opens the note again from the Hub. */
   protected reload(): void {
-    this.end.set(null);
+    this.link.end.set(null);
     this.generation.update((value) => value + 1);
-  }
-
-  protected warnUnload(event: Event): void {
-    if ((this.docSession()?.outstanding() ?? 0) > 0) event.preventDefault();
   }
 
   protected press(view: ToolbarButtonView): void {
@@ -226,37 +174,21 @@ export class GuestNoteEditor {
     const doc = createNoteDoc();
     this.doc = doc;
     this.unreadable.set(false);
-    const transport = createGuestDocTransport(this.openSocket, { ended: (end) => this.ended(end), dropped: () => this.checkSession() });
-    this.docSession.set(new SaveSphereDocSession({ itemId, doc, transport }));
+    this.link.open({ itemId, doc });
   }
 
   private stop(): void {
     this.editor()?.destroy();
     this.editor.set(null);
     this.commands = null;
-    this.docSession()?.destroy();
-    this.docSession.set(null);
+    this.link.close();
     this.doc?.destroy();
     this.doc = null;
     this.noteImages?.close();
     this.noteImages = null;
     this.toolbarState.set(IDLE_TOOLBAR);
-  }
-
-  private ended(end: GuestDocEnd): void {
-    // Nothing of the note stays on screen: what was refused or no longer shared goes with it.
-    this.stop();
-    this.end.set(end);
-    if (end.kind !== 'ended') return;
-    if (end.ending === 'access-ended' || end.ending === 'access-changed') this.accessChanged.emit();
-    else this.checkSession();
-  }
-
-  /** Only an ended session or switched-off sharing changes the page: being offline must not drop what is held here. */
-  private checkSession(): void {
-    this.api.session().catch((error: unknown) => {
-      if (error instanceof HubApiError && (error.status === 401 || error.status === 403)) this.guests.failed(error);
-    });
+    this.hasInk.set(false);
+    this.inkNotice.set(null);
   }
 
   private build(element: HTMLElement): void {
@@ -284,10 +216,22 @@ export class GuestNoteEditor {
         trailingNode: false,
         wikilinks: { resolveTitle: (id) => this.resolveTitle()(id), placeholder: PRIVATE_ITEM_PLACEHOLDER },
         resolveImageSrc: noteImages.resolve,
+        inkAuthoring: {
+          authoring: 'pointer',
+          toolState: this.inkTools,
+          registry: this.inkRegistry,
+          onLimit: (event) => this.inkNotice.set(event.status.strokesRemaining <= 0 ? 'This ink block is full. Add a new ink block to keep writing.' : 'This note has reached its ink limit. Erase some ink to make room.'),
+          onError: () => this.inkNotice.set('That ink change could not be saved.'),
+        },
       }),
       editorProps: { attributes: { class: 'dude-prose', 'aria-label': 'Note body', 'aria-multiline': 'true' } },
     });
-    const refresh = (): void => this.toolbarState.set(readToolbarState(editor));
+    const refresh = (): void => {
+      this.toolbarState.set(readToolbarState(editor));
+      let ink = false;
+      editor.state.doc.descendants((node) => !(ink ||= node.type.name === 'inkBlock' || node.type.name === 'image'));
+      this.hasInk.set(ink);
+    };
     editor.on('transaction', refresh);
     editor.on('selectionUpdate', refresh);
     this.commands = createEditorCommands(editor);

@@ -518,7 +518,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, docs: () => options.saveSphereDocs?.store, auditDb: options.hub.db, now });
   registerGuestContentRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure, blobs: () => options.saveSphereNotes?.blobs, auditDb: options.hub.db, now });
   // What a guest changes outside documents (Milestone 1069): create, rename, move, trash and restore, tags, properties, attachments and the guest's resumable uploads.
-  registerGuestWriteRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, uploads: () => options.uploads?.service, now });
+  registerGuestWriteRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, services: () => options.saveSphereNotes?.services, uploads: () => options.uploads?.service, docs: () => options.saveSphereDocs?.store, now });
   // The owner's sharing routes (Milestone 1059): switch and pause, shares, presets, guests, invites and guest sessions.
   registerSaveSphereSharingRoutes(app, { requireOwner: authOptions.requireOwner, notes: () => options.saveSphereNotes?.services, guests: guests.store, inviteOrigin: () => options.config.oidc?.redirectOrigin, now });
   // Public links (Milestone 1061, PD-277): the owner's routes, and the anonymous open and visit routes under `/api/v1/public/`.
