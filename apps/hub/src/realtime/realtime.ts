@@ -18,6 +18,8 @@ import { proxyPinSpkis } from '../tls/proxy-pins.js';
 import { TOOL_METADATA } from '@dude-devtools/tool-registry';
 import { authenticateUpgrade, type WsPrincipal } from './ws-auth.js';
 import { PresenceTracker } from './presence.js';
+import { OWNER_PRESENCE_ID } from './item-presence.js';
+import type { ItemPresence } from './item-presence.js';
 import { ownerViewTopicsForAudit } from './owner-views.js';
 import { onAudit } from '../security/audit.js';
 
@@ -51,6 +53,8 @@ export interface RealtimeOptions {
   timings?: Partial<RealtimeTimings>;
   /** Registry tool ids accepted as presence activity (defaults to the generated registry). */
   isKnownTool?: (toolId: string) => boolean;
+  /** Who has each item open (PD-275): owner browser sockets hear the others. */
+  itemPresence: ItemPresence;
 }
 
 export interface RealtimeHub {
@@ -214,12 +218,27 @@ export function registerRealtime(app: FastifyInstance, options: RealtimeOptions)
     if (presence.setActivity(deviceId, activity)) broadcastPresence(deviceId);
   };
 
+  // Item presence (32-SS6, PD-275): only the owner's browser (cookie) sockets, which show it. Guests cannot join this socket and hear it on their own.
+  const isBrowser = (c: Connection): boolean => c.principal.kind === 'owner-cookie';
+  const othersOn = (itemId: string) => options.itemPresence.others(itemId, { kind: 'owner', id: OWNER_PRESENCE_ID });
+  /** The list last sent per item, so the owner's own comings and goings say nothing. */
+  const toldItems = new Map<string, string>();
+  const stopItemPresence = options.itemPresence.onChange((itemId) => {
+    const people = othersOn(itemId);
+    const next = JSON.stringify(people);
+    if ((toldItems.get(itemId) ?? '[]') === next) return;
+    if (people.length === 0) toldItems.delete(itemId);
+    else toldItems.set(itemId, next);
+    for (const conn of where(isBrowser)) sendEvent(conn, 'item-presence', { itemId, people });
+  });
+
   app.addHook('preClose', async () => {
     for (const conn of [...connections]) close(conn, 1001, 'server shutting down');
     for (const conn of connections) { for (const t of conn.timers) clearInterval(t); if (conn.idle) clearTimeout(conn.idle); }
   });
   app.addHook('onClose', async () => {
     stopAuditViews();
+    stopItemPresence();
     for (const timer of pendingViews.values()) clearTimeout(timer);
     pendingViews.clear();
     app.hubEvents.off('device-registry-changed', onViewRegistryChanged);
@@ -310,6 +329,13 @@ export function registerRealtime(app: FastifyInstance, options: RealtimeOptions)
           heartbeatIntervalMs: timings.heartbeatIntervalMs, tls: { spkiSha256: options.activeSpki(), nextSpkiSha256: next?.spki_sha256 ?? null, proxySpkiSha256: proxyPinSpkis(options.db) },
           authorityEpoch: getAuthorityEpoch(options.db),
         });
+        // Who is already on an item, so a page that connects (or reconnects) late is not blank until something changes.
+        if (isBrowser(conn)) {
+          for (const itemId of options.itemPresence.occupied()) {
+            const people = othersOn(itemId);
+            if (people.length > 0) sendEvent(conn, 'item-presence', { itemId, people });
+          }
+        }
         return;
       }
 

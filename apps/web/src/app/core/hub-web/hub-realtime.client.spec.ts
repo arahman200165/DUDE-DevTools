@@ -3,6 +3,7 @@ import { HUB_MIN_CLIENT_PROTOCOL, HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTO
 import type { AppliedChangeShape } from '@dude-devtools/sync';
 import { BACKOFF_MAX_MS, BACKOFF_MIN_MS, HubRealtimeClient, POLL_MS, STATE_REPORT_MS, type HubSocketLike } from './hub-realtime.client';
 import { ALL_ON, apiError, makeRig, type Rig } from './testing/fake-hub';
+import { HubWebPresence } from './hub-web-presence';
 
 class FakeSocket implements HubSocketLike {
   onopen: (() => void) | null = null;
@@ -374,6 +375,24 @@ describe('HubRealtimeClient', () => {
       socket.event('presence-changed', { deviceId: 5, online: true });
       socket.event('presence-changed', {});
       expect(seen).toEqual([{ deviceId: 'd1', online: true, activity: { kind: 'tool', id: 'base64' } }]);
+    });
+
+    it('hands item-presence events on, ignores malformed ones, and says nothing is current once the link drops (PD-275)', async () => {
+      const presence = new HubWebPresence();
+      client = new HubRealtimeClient({
+        engine: rig.engine, access: ALL_ON, cursor: 0, apply: () => undefined, snapshot: async () => ({ records: [], cursor: 0 }),
+        openSocket: () => { const s = new FakeSocket(); sockets.push(s); return s; }, socketUrl: () => 'wss://hub.test/api/v1/realtime',
+        goToSignIn: signIn, reload, isVisible: () => visible, onItemPresence: (data) => presence.noteItem(data),
+      });
+      const socket = await connect(HUB_REALTIME_DEPTH_PROTOCOL);
+      socket.event('item-presence', { itemId: 'i1', people: [{ kind: 'guest', name: 'Ana' }] });
+      socket.event('item-presence', { itemId: 'i2', people: [{ kind: 'guest', name: 'Bo' }] });
+      socket.event('item-presence', { itemId: 'i2', people: [] });
+      socket.event('item-presence', { itemId: 5 });
+      expect(presence.peopleOn('i1')).toEqual([{ kind: 'guest', name: 'Ana' }]);
+      expect(presence.peopleOn('i2')).toEqual([]);
+      socket.drop();
+      expect(presence.peopleOn('i1')).toEqual([]);
     });
 
     it('hands owner-view-changed topics to the listener and ignores unknown or malformed ones (PD-113)', async () => {

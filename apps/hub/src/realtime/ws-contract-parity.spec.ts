@@ -104,6 +104,9 @@ describe('realtime WebSocket contract parity', () => {
     // notification: an audited failed backup reaches the producers through the real audit observer.
     audit(h.hub.hub.db, { event: 'backup.failed', outcome: 'failure', actorKind: 'system', detail: { reason: 'disk-full', trigger: 'schedule' }, now: h.clock.t });
 
+    // item-presence: a guest arrives on an item (what the document and presence sockets record; proved over those in `item-presence-sockets.spec.ts`).
+    h.hub.app.itemPresence.join('item-1', { kind: 'guest', id: 'g1', name: 'Ana' });
+
     // session-revoked: a second owner session signs out; device-revoked: a desktop is revoked through preview and confirm.
     const second = await h.signIn();
     const signedOut = await open('signed-out owner', ownerHeaders(second), HUB_PROTOCOL_VERSION);

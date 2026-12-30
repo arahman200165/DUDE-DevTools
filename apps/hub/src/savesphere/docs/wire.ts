@@ -253,8 +253,8 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     audit: (event) => auditWriter({
       event: event.event,
       outcome: event.outcome,
-      actorKind: event.deviceId === null ? 'owner' : 'device',
-      ...(event.deviceId === null ? {} : { actorId: event.deviceId }),
+      actorKind: event.guestId !== undefined ? 'guest' : event.deviceId === null ? 'owner' : 'device',
+      ...(event.guestId !== undefined ? { actorId: event.guestId } : event.deviceId === null ? {} : { actorId: event.deviceId }),
       detail: event.detail,
       now: event.at,
     }),

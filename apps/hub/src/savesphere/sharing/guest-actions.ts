@@ -330,7 +330,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
       return commit(ctx, () => {
         require(access(guestId), itemId, 'edit');
         if (guestAttachmentList(db, itemId).find((a) => a.id === attachmentId)?.mediaType !== 'application/pdf') notFound();
-        const layer = docs.ensurePdfAnnotationLayer(itemId, attachmentId);
+        const layer = docs.ensurePdfAnnotationLayer(itemId, attachmentId, null, guestId);
         if (layer.created) record(guestId, 'guest.item-updated', 'annotation-layer', { itemId }, { attachmentId });
         return layer.docId;
       });

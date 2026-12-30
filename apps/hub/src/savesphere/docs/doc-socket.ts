@@ -16,6 +16,9 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { getAuthorityState } from '../../hub/authority.js';
 import type { HostGuard } from '../../security/host-guard.js';
 import { envelope } from '../../server/errors.js';
+import { getOwner } from '../../auth/owner.js';
+import { OWNER_PRESENCE_ID, presenceName } from '../../realtime/item-presence.js';
+import type { ItemPresence } from '../../realtime/item-presence.js';
 import { authenticateUpgrade } from '../../realtime/ws-auth.js';
 import type { WsPrincipal } from '../../realtime/ws-auth.js';
 import { DocError, docRefOf } from './doc-store.js';
@@ -46,6 +49,8 @@ export interface DocSocketOptions {
   hostGuard: HostGuard;
   /** The document store; without it (SaveSphere storage not set up) the socket authenticates and answers every `open` with `unavailable`. */
   store: DocStore | undefined;
+  /** An open channel counts its owner as being on the item (PD-275). */
+  presence: ItemPresence;
   timings?: Partial<DocSocketTimings>;
 }
 
@@ -101,6 +106,8 @@ interface Sub {
   /** The document the channel is on: the item's note body unless the client asked for another (PD-218). */
   readonly docId: string;
   readonly ref: DocRef;
+  /** Takes the owner off the item's "who is here" list. */
+  readonly leave: () => void;
   torn: boolean;
 }
 
@@ -156,12 +163,15 @@ export function registerDocSocket(app: FastifyInstance, options: DocSocketOption
     try { socket.send(encodeFrame(sub.channel, COLLAB_FRAME_SYNC, message), { binary: true }); } catch { close(sub.conn, 1011, 'send failed'); }
   };
   const close = (conn: Connection, code: number, reason = ''): void => {
+    // A closing socket stops counting at once, not when the peer answers the close.
+    for (const sub of conn.subs.values()) sub.leave();
     if (conn.socket.readyState === conn.socket.OPEN || conn.socket.readyState === conn.socket.CONNECTING) conn.socket.close(code, reason);
   };
 
   function teardown(sub: Sub): void {
     if (sub.torn) return;
     sub.torn = true;
+    sub.leave();
     const room = rooms.get(sub.docId);
     room?.delete(sub);
     if (room?.size === 0) rooms.delete(sub.docId);
@@ -216,7 +226,8 @@ export function registerDocSocket(app: FastifyInstance, options: DocSocketOption
     }
     // One channel per document on a connection (an item's body and its canvas may both be open).
     for (const existing of conn.subs.values()) if (existing.docId === opened) { sendDocError(conn, channel, 'limit'); return; }
-    const sub: Sub = { conn, channel, itemId, docId: opened, ref, torn: false };
+    const leave = options.presence.join(itemId, { kind: 'owner', id: OWNER_PRESENCE_ID, name: presenceName(getOwner(db)?.displayName, 'Owner') });
+    const sub: Sub = { conn, channel, itemId, docId: opened, ref, leave, torn: false };
     conn.subs.set(channel, sub);
     const room = rooms.get(opened) ?? new Set<Sub>();
     room.add(sub);

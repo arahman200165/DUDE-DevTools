@@ -92,6 +92,8 @@ export const guestUploadCompletePath = (uploadId: string): string => `${guestUpl
  * cookie opens nothing on the owner's socket.
  */
 export const HUB_GUEST_DOC_PATH = '/api/v1/guest/doc';
+/** A presence socket (Milestone 1072, PD-275): the same path, credential and limits, which opens no document and only says what is open and hears who else is there. Counted apart from document sockets. */
+export const HUB_GUEST_PRESENCE_PATH = `${HUB_GUEST_DOC_PATH}?presence=1`;
 /** The close code of a refused write; the close reason is one of `HUB_GUEST_DOC_REFUSALS`. */
 export const HUB_GUEST_DOC_CLOSE_REFUSED = 4022;
 /** Why a guest's write was refused. Nothing was changed; a client must drop its unacknowledged edits and open again from the Hub's state. */

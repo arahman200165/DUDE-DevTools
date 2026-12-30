@@ -160,6 +160,7 @@ export function startHubWebRuntime(appRef: ApplicationRef, result: HubWebBootRes
     onPulling: (pulling) => result.sync.setPulling(pulling),
     onProgress: ({ cursor, head }) => result.sync.notePull(cursor, head),
     onPresenceChanged: (entry) => presence.notify(entry),
+    onItemPresence: (data) => presence.noteItem(data),
     onOwnerViewChanged: (topic) => hubEvents.notify(topic),
     onNotification: (data) => notificationEvents.notify(data),
   });

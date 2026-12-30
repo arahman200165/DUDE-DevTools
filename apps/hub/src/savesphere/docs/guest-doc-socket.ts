@@ -9,7 +9,7 @@ import { COLLAB_FRAME_SYNC, decodeFrame, encodeFrame } from '@dude-devtools/coll
 import {
   HUB_GUEST_DOC_CLOSE_REFUSED, HUB_GUEST_DOC_MAX_CONNECTIONS, HUB_GUEST_DOC_PATH, HUB_GUEST_DOC_RATE_LIMIT_BYTES, HUB_GUEST_DOC_RATE_LIMIT_FRAMES,
   HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS, HUB_MIN_CLIENT_PROTOCOL, HUB_PROTOCOL_VERSION, REALTIME_CLOSE_CODES, REALTIME_HEARTBEAT_INTERVAL_MS, REALTIME_HELLO_TIMEOUT_MS,
-  REALTIME_IDLE_TIMEOUT_MS, SAVESPHERE_DOC_MAX_CHANNELS, SAVESPHERE_DOC_MAX_CONTROL_BYTES, SAVESPHERE_DOC_MAX_FRAME_BYTES, SaveSphereDocClientControl,
+  REALTIME_IDLE_TIMEOUT_MS, SAVESPHERE_DOC_MAX_CHANNELS, SAVESPHERE_DOC_MAX_CONTROL_BYTES, SAVESPHERE_DOC_MAX_FRAME_BYTES, SaveSphereDocClientControl, SaveSphereGuestPresenceClientControl,
   checkProtocolCompatibility,
 } from '@dude-devtools/contracts/hub';
 import type { HubGuestDocEnding, HubGuestDocRefusal, SaveSphereDocErrorCode, SaveSphereGuestDocServerControl } from '@dude-devtools/contracts/hub';
@@ -18,6 +18,8 @@ import { orphanedInkMaps } from '@dude-devtools/savesphere-doc';
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { GuestStore, ResolvedGuestSession } from '../../auth/guest/guest-store.js';
 import { getAuthorityState } from '../../hub/authority.js';
+import { presenceName } from '../../realtime/item-presence.js';
+import type { ItemPresence } from '../../realtime/item-presence.js';
 import { audit } from '../../security/audit.js';
 import { GUEST_COOKIE, parseCookies } from '../../security/cookies.js';
 import type { HostGuard } from '../../security/host-guard.js';
@@ -68,6 +70,8 @@ export interface GuestDocSocketOptions {
   guests: GuestStore;
   sharingActive: () => boolean;
   limiter: RateLimiter;
+  /** Who has each item open (PD-275): a guest counts while they hold it, and a presence socket hears the others. */
+  presence: ItemPresence;
   timings?: Partial<GuestDocSocketTimings>;
 }
 
@@ -117,6 +121,9 @@ interface Connection {
   /** What the guest may reach now (resolved again after any write). */
   access: (() => GuestAccess) | undefined;
   accessDb: Db | undefined;
+  /** A presence socket (`?presence=1`) takes `watch` and nothing about documents. */
+  readonly presenceOnly: boolean;
+  watch: { itemId: string; leave: () => void; told: string | undefined } | undefined;
 }
 
 interface Sub {
@@ -133,10 +140,13 @@ interface Sub {
   /** The stored revision that vector was taken at. */
   stamp: string;
   torn: boolean;
+  /** Takes the guest off the item's "who is here" list. */
+  readonly leave: () => void;
 }
 
 interface Guest {
   connections: number;
+  presenceConnections: number;
   recent: Array<{ at: number; bytes: number }>;
   refusals: number[];
 }
@@ -150,6 +160,8 @@ interface Guest {
  *   owner's alike.
  * - What comes in is checked whole (`guest-write.ts`) before the store applies it, with the guest recorded in the same transaction. A refused write closes the socket and changes nothing.
  * - The session, the sharing switch and every channel's access are checked on each frame, before each relay and on a timer.
+ * - Presence (Milestone 1072, PD-275): an open channel counts the guest as being on the item. A presence socket (`?presence=1`, counted apart) opens no document: `watch` names one item the guest can read,
+ *   and the socket hears who else is on it, names only. It closes like any other when access ends.
  * Needs `registerWsHost` first.
  */
 export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSocketOptions): void {
@@ -162,12 +174,18 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
 
   const guestOf = (guestId: string): Guest => {
     let guest = guests.get(guestId);
-    if (guest === undefined) guests.set(guestId, (guest = { connections: 0, recent: [], refusals: [] }));
+    if (guest === undefined) guests.set(guestId, (guest = { connections: 0, presenceConnections: 0, recent: [], refusals: [] }));
     return guest;
   };
 
+  /** Takes a connection off every item's "who is here" list, at once and not when the peer answers the close. */
+  const release = (conn: Connection): void => {
+    conn.watch?.leave();
+    for (const sub of conn.subs.values()) sub.leave();
+  };
   const close = (conn: Connection, code: number, reason = ''): void => {
     conn.closing = true;
+    release(conn);
     if (conn.socket.readyState === conn.socket.OPEN || conn.socket.readyState === conn.socket.CONNECTING) conn.socket.close(code, reason);
   };
   const end = (conn: Connection, ending: HubGuestDocEnding): void => close(conn, REALTIME_CLOSE_CODES.revoked, ending);
@@ -186,6 +204,7 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
   function teardown(sub: Sub): void {
     if (sub.torn) return;
     sub.torn = true;
+    sub.leave();
     const room = rooms.get(sub.docId);
     room?.delete(sub);
     if (room?.size === 0) rooms.delete(sub.docId);
@@ -222,9 +241,11 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
       if (getAuthorityState(db) === 'transferred') { close(conn, REALTIME_CLOSE_CODES.transferred, 'hub transferred'); return false; }
       if (!options.guests.isSessionLive(conn.session.sessionHash)) { end(conn, 'session-ended'); return false; }
       if (!options.sharingActive()) { end(conn, 'sharing-off'); return false; }
-      if (conn.subs.size === 0) return true;
+      if (conn.subs.size === 0 && conn.watch === undefined) return true;
       const access = accessOf(conn);
       if (access === undefined) { end(conn, 'sharing-off'); return false; }
+      // Watching needs only to read the item: a change of capability leaves it.
+      if (conn.watch !== undefined && capabilitiesOf(access, conn.watch.itemId) === null) { end(conn, 'access-ended'); return false; }
       for (const sub of conn.subs.values()) {
         const now = capabilitiesOf(access, sub.itemId);
         if (now === null) { end(conn, 'access-ended'); return false; }
@@ -288,6 +309,45 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     scheduled ??= setImmediate(flush);
   });
 
+  // --- Presence -----------------------------------------------------------------------------------------------------
+
+  const enter = (conn: Connection, itemId: string): (() => void) =>
+    options.presence.join(itemId, { kind: 'guest', id: conn.session.guestId, name: presenceName(conn.session.displayName, 'Guest') });
+
+  function tell(conn: Connection): void {
+    const watch = conn.watch;
+    if (watch === undefined) return;
+    const people = options.presence.others(watch.itemId, { kind: 'guest', id: conn.session.guestId });
+    const next = JSON.stringify(people);
+    if (watch.told === next) return;
+    watch.told = next;
+    sendControl(conn, { type: 'presence', item: watch.itemId, people });
+  }
+
+  function watch(conn: Connection, itemId: string): void {
+    const access = accessOf(conn);
+    // An item the guest cannot reach and one that does not exist answer alike.
+    if (access === undefined || capabilitiesOf(access, itemId) === null) return end(conn, 'access-ended');
+    conn.watch?.leave();
+    conn.watch = { itemId, leave: enter(conn, itemId), told: undefined };
+    tell(conn);
+  }
+
+  const moved = new Set<string>();
+  let telling: NodeJS.Immediate | undefined;
+
+  function tellWatchers(): void {
+    telling = undefined;
+    const items = new Set(moved);
+    moved.clear();
+    for (const conn of connections) if (conn.watch !== undefined && items.has(conn.watch.itemId) && allowed(conn)) tell(conn);
+  }
+
+  const stopPresence = options.presence.onChange((itemId) => {
+    moved.add(itemId);
+    telling ??= setImmediate(tellWatchers);
+  });
+
   // --- Channels -------------------------------------------------------------------------------------------------------
 
   function open(conn: Connection, channel: number, itemId: string, requested: string | undefined): void {
@@ -303,8 +363,8 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     if (read.status !== 'ok') return sendDocError(conn, channel, read.status === 'missing' ? 'not-found' : 'unavailable');
     for (const existing of conn.subs.values()) if (existing.docId === read.docId) return sendDocError(conn, channel, 'limit');
     const ref: DocRef = { itemId, docId: read.docId };
-    const sub: Sub = { conn, channel, itemId, docId: read.docId, kind: read.kind, ref, capabilities, vector: undefined, stamp: '', torn: false };
     const seq = store.ensureDoc(ref);
+    const sub: Sub = { conn, channel, itemId, docId: read.docId, kind: read.kind, ref, capabilities, vector: undefined, stamp: '', torn: false, leave: enter(conn, itemId) };
     conn.subs.set(channel, sub);
     const room = rooms.get(read.docId) ?? new Set<Sub>();
     room.add(sub);
@@ -385,6 +445,8 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
 
   // --- Connections ----------------------------------------------------------------------------------------------------
 
+  const isPresence = (request: FastifyRequest): boolean => (request.query as { presence?: unknown }).presence === '1';
+
   const authHook = async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> => {
     const refused = (status: 401 | 403, message: string): FastifyReply =>
       reply.code(status).type('application/json').header('Cache-Control', 'no-store').send(envelope(status === 403 ? 'forbidden' : 'unauthorized', message));
@@ -401,16 +463,20 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     if (!options.sharingActive()) return refused(403, 'Sharing is not turned on.');
     const wait = options.limiter.checkGuest(session.guestId);
     if (wait > 0) return tooMany(reply, wait);
-    if (guestOf(session.guestId).connections >= timings.maxConnections) return tooMany(reply, Math.ceil(timings.rateLimit.windowMs / 1000));
+    const open = guestOf(session.guestId);
+    if ((isPresence(request) ? open.presenceConnections : open.connections) >= timings.maxConnections) return tooMany(reply, Math.ceil(timings.rateLimit.windowMs / 1000));
     sessions.set(request, session);
     return undefined;
   };
 
-  function handleConnection(socket: WebSocket, session: ResolvedGuestSession, ip: string): void {
+  function handleConnection(socket: WebSocket, session: ResolvedGuestSession, ip: string, presenceOnly: boolean): void {
     const guest = guestOf(session.guestId);
-    const conn: Connection = { socket, session, helloed: false, closing: false, subs: new Map(), ended: new Set(), timers: [], idle: undefined, access: undefined, accessDb: undefined };
+    const conn: Connection = {
+      socket, session, helloed: false, closing: false, subs: new Map(), ended: new Set(), timers: [], idle: undefined, access: undefined, accessDb: undefined, presenceOnly, watch: undefined,
+    };
     connections.add(conn);
-    guest.connections += 1;
+    const count = (by: number): number => (presenceOnly ? (guest.presenceConnections += by) : (guest.connections += by));
+    count(1);
 
     const armIdle = (ms: number, code: number): void => {
       if (conn.idle) clearTimeout(conn.idle);
@@ -423,14 +489,15 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     socket.on('close', () => {
       conn.closing = true;
       connections.delete(conn);
-      guest.connections -= 1;
+      count(-1);
+      release(conn);
       for (const timer of conn.timers) clearInterval(timer);
       if (conn.idle) clearTimeout(conn.idle);
       for (const sub of [...conn.subs.values()]) teardown(sub);
     });
     socket.on('error', () => { /* the close handler cleans up */ });
     // Upgrades that raced past the check in the auth hook.
-    if (guest.connections > timings.maxConnections) return close(conn, REALTIME_CLOSE_CODES.rateLimited, 'too many connections');
+    if (count(0) > timings.maxConnections) return close(conn, REALTIME_CLOSE_CODES.rateLimited, 'too many connections');
     armIdle(timings.helloTimeoutMs, REALTIME_CLOSE_CODES.protocolError);
 
     const protocolError = (): void => close(conn, REALTIME_CLOSE_CODES.protocolError, 'invalid message');
@@ -447,7 +514,7 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
       if (!allowed(conn)) return;
 
       if (isBinary) {
-        if (!conn.helloed || data.length > SAVESPHERE_DOC_MAX_FRAME_BYTES) return protocolError();
+        if (conn.presenceOnly || !conn.helloed || data.length > SAVESPHERE_DOC_MAX_FRAME_BYTES) return protocolError();
         armIdle(timings.idleTimeoutMs, REALTIME_CLOSE_CODES.heartbeatTimeout);
         const frame = decodeFrame(data);
         if (frame === null || frame.kind !== COLLAB_FRAME_SYNC) return protocolError();
@@ -464,15 +531,16 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
       if (data.length > SAVESPHERE_DOC_MAX_CONTROL_BYTES) return protocolError();
       let message: unknown;
       try { message = JSON.parse(data.toString('utf8')); } catch { return protocolError(); }
-      if (!Value.Check(SaveSphereDocClientControl, message)) return protocolError();
+      if (!Value.Check(conn.presenceOnly ? SaveSphereGuestPresenceClientControl : SaveSphereDocClientControl, message)) return protocolError();
+      const control = message as SaveSphereDocClientControl | SaveSphereGuestPresenceClientControl;
 
       if (!conn.helloed) {
-        if (message.type !== 'hello') return close(conn, REALTIME_CLOSE_CODES.protocolError, 'hello required');
+        if (control.type !== 'hello') return close(conn, REALTIME_CLOSE_CODES.protocolError, 'hello required');
         const compat = checkProtocolCompatibility(
           { protocolVersion: HUB_PROTOCOL_VERSION, minClientProtocol: HUB_MIN_CLIENT_PROTOCOL },
-          { protocolVersion: message.protocolVersion, minHubProtocol: message.minHubProtocol },
+          { protocolVersion: control.protocolVersion, minHubProtocol: control.minHubProtocol },
         );
-        if (compat !== 'compatible' || message.protocolVersion < 3) {
+        if (compat !== 'compatible' || control.protocolVersion < 3) {
           sendControl(conn, { type: 'error', code: 'unsupported-protocol' });
           return close(conn, REALTIME_CLOSE_CODES.unsupportedProtocol, 'unsupported protocol');
         }
@@ -482,15 +550,18 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
       }
 
       armIdle(timings.idleTimeoutMs, REALTIME_CLOSE_CODES.heartbeatTimeout);
-      switch (message.type) {
+      switch (control.type) {
         case 'hello': return close(conn, REALTIME_CLOSE_CODES.protocolError, 'duplicate hello');
         case 'heartbeat': return;
+        case 'watch':
+          try { watch(conn, control.item); } catch { end(conn, 'access-ended'); }
+          return;
         case 'open':
-          try { open(conn, message.channel, message.item, message.doc); } catch { sendDocError(conn, message.channel, 'unavailable'); }
+          try { open(conn, control.channel, control.item, control.doc); } catch { sendDocError(conn, control.channel, 'unavailable'); }
           return;
         case 'close': {
-          conn.ended.delete(message.channel);
-          const sub = conn.subs.get(message.channel);
+          conn.ended.delete(control.channel);
+          const sub = conn.subs.get(control.channel);
           if (sub) teardown(sub);
           return;
         }
@@ -500,6 +571,8 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
 
   app.addHook('preClose', async () => {
     if (scheduled) clearImmediate(scheduled);
+    stopPresence();
+    if (telling) clearImmediate(telling);
     for (const conn of [...connections]) {
       close(conn, 1001, 'server shutting down');
       for (const timer of conn.timers) clearInterval(timer);
@@ -514,7 +587,7 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
     scope.get(HUB_GUEST_DOC_PATH, { websocket: true, preValidation: authHook }, (socket, request) => {
       const session = sessions.get(request);
       if (!session) { socket.close(REALTIME_CLOSE_CODES.unauthorized, 'unauthorized'); return; }
-      handleConnection(socket, session, request.ip);
+      handleConnection(socket, session, request.ip, isPresence(request));
     });
   });
 }

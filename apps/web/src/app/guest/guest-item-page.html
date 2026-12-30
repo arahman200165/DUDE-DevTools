@@ -18,6 +18,11 @@
   <p class="text-xs text-text-muted">
     {{ typeLabels[shown.type] }} · changed {{ dayLabel(shown.updatedAt) }}@for (notebook of shown.notebooks; track notebook.id) { · {{ notebook.name }} }
   </p>
+  @if (!content.isPublic) {
+    @defer (on immediate) {
+      <guest-presence class="mt-1 block" [itemId]="shown.id" />
+    }
+  }
 
   @if ((canDownload() && !content.isPublic) || canHistory()) {
     <div class="mt-3 flex flex-wrap gap-2">

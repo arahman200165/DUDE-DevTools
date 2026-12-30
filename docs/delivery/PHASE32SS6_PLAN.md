@@ -738,3 +738,16 @@ Second half: canvas, PDF annotation and ink editing. There is no standalone ink 
 - **Measured.** 375.9 kB initial with CSS (450 / 550). The budget script gained `pdf-edit` (1.14 MB) and `canvas-edit` (339.0 kB, its text editor a further lazy chunk) at 1.2 / 1.4 MB; the note editor route is 727.0 kB.
 - **Results.** Targeted runs only: guest, owner canvas web specs, Hub guest write, leak, route-gating and parity specs, contracts and api-client specs, the budget script's tests, the guest build and budget, `check:design`, `check:boundaries`, `check:inventory`, `check:names`, lint on changed files.
 - **Not verified.** No browser pass against a real Hub (sockets under the CSP, pen and touch on canvas and PDF), no screen reader or theme pass. The owner app's production `ng build` passes; its postbuild budget scripts were not run.
+
+### Milestone 1072
+
+Presence (PD-275): "who is here" per open item. Memory only, computed by the Hub (`realtime/item-presence.ts`); no cursors, and Yjs awareness is still a protocol error. No migration, no audit row.
+
+- **Who counts.** A person with a document channel open (owner socket or guest socket) or a guest with a presence socket watching the item. One person counts once, however many tabs.
+- **Owner.** A new `item-presence` realtime event, to the owner's browser (cookie) sockets only: the guests on an item, on every change and after `welcome`. Shown above the note editor and the canvas.
+- **Guests cannot join the realtime channel** (owner and device credentials, owner events), so they use a presence socket on the guest document path, `/api/v1/guest/doc?presence=1`, same cookie, Origin and limits, counted apart from the four document sockets. It opens no document and takes only `hello`, `watch` and `heartbeat`, so a view-only guest is counted too. Shown on the guest item, canvas and PDF pages.
+- **What is told.** A kind and a name, never an ID or an email: the owner's display name or the invite's name, else "Owner" or "Guest" (also when the name holds an `@`). A guest hears of the one item they watch and may read, and never themselves.
+- **Removal.** At once on a close. Revocation, pause or lost access ends the guest's socket within a second and drops them then. A connection that vanishes without closing stays until the 60 s idle timeout.
+- **Not covered.** The owner on desktop or Android (replicas use no document socket), an owner or guest on a file or bookmark's owner page (no channel), and public link visitors, who are neither shown nor told.
+- **Also.** The `savesphere.annotation-layer-created` row of a guest's new PDF layer names the guest.
+- **Results.** Targeted runs only: Hub presence, realtime, socket, wiring, guest write, leak and route-gating specs, contracts realtime and doc specs, guest, realtime client and nearby web specs, the guest build and budget (376.2 kB initial), the owner `ng build`, `check:design`, `check:boundaries`, `check:inventory` (data-scope line numbers regenerated), `check:names`, lint on changed files. No browser, screen reader or full suite.

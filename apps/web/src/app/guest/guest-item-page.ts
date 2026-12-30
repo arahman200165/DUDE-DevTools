@@ -11,6 +11,7 @@ import { ITEM_TYPE_LABELS, dayLabel, fromBase64, valueLabel } from './guest-labe
 import { GuestFiles } from './readers/guest-files';
 import { GuestHistory } from './readers/guest-history';
 import { GuestNoteView } from './readers/guest-note-view';
+import { GuestPresence } from './guest-presence';
 
 /** The item types whose body is a note (a file has none; a canvas has its own reader). */
 const BODY_TYPES: readonly string[] = ['note', 'bookmark', 'task', 'person', 'event'];
@@ -22,7 +23,7 @@ const TITLE_LOOKUPS = 20;
 /** One shared item (32-SS6, Milestone 1064, PD-278): its details, links, files and, by type, its reader, or its editor and controls where the guest may change it (1071). Each is its own lazy chunk. */
 @Component({
   selector: 'guest-item-page',
-  imports: [RouterLink, GuestFiles, GuestHistory, GuestItemActions, GuestNoteEditor, GuestNoteView, GuestProperties],
+  imports: [RouterLink, GuestFiles, GuestHistory, GuestItemActions, GuestNoteEditor, GuestNoteView, GuestPresence, GuestProperties],
   templateUrl: './guest-item-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

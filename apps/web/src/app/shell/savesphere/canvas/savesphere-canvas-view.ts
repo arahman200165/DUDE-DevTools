@@ -48,6 +48,8 @@ import { SaveSphereImages } from '../../../core/savesphere/savesphere-images.ser
 import type { ImageUrlCache } from '../../../core/savesphere/savesphere-image-cache';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import type { SaveSphereDocConnection } from '../../../core/savesphere/doc-session';
+import { HubWebPresence } from '../../../core/hub-web/hub-web-presence';
+import { ItemPresenceIndicator } from '../../../shared/components/item-presence/item-presence';
 import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-doc.token';
 import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
 import { createInkToolState } from '../editor/ink-tool-state.factory';
@@ -96,7 +98,7 @@ const isEditableTarget = (t: EventTarget | null): boolean => !!(t as Element | n
  */
 @Component({
   selector: 'app-savesphere-canvas-view',
-  imports: [SaveSphereItemPicker],
+  imports: [SaveSphereItemPicker, ItemPresenceIndicator],
   templateUrl: './savesphere-canvas-view.html',
 })
 export class SaveSphereCanvasViewComponent {
@@ -109,6 +111,9 @@ export class SaveSphereCanvasViewComponent {
   readonly jumpTo = input<string | null>(null);
 
   private readonly transport = inject(SAVESPHERE_DOC_TRANSPORT);
+  private readonly presence = inject(HubWebPresence);
+  /** Guests who have this canvas open (PD-275). */
+  protected readonly othersHere = computed(() => this.presence.peopleOn(this.itemId()));
   private readonly appearance = inject(AppearanceService);
   private readonly inkSettings = inject(SaveSphereInkSettings);
   private readonly images = inject(SaveSphereImages);

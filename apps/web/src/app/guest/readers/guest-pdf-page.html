@@ -5,6 +5,11 @@
     <a class="dude-chip dude-chip-off" [href]="content.downloadUrl(itemId(), attachmentId())" [attr.download]="name">Download</a>
   }
 </div>
+@if (!content.isPublic && fileName() !== null) {
+  @defer (on immediate) {
+    <guest-presence class="block" [itemId]="itemId()" />
+  }
+}
 @if (error(); as message) {
   <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
     <p class="text-error">{{ message }}</p>

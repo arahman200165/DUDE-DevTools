@@ -7,6 +7,7 @@
     @if (readOnly()) {
       <span class="rounded-sm border border-border px-1 text-ui-xs text-text" data-testid="savesphere-body-readonly">Read-only</span>
     }
+    <app-item-presence [people]="othersHere()" />
   </div>
 
   @if (issue(); as current) {

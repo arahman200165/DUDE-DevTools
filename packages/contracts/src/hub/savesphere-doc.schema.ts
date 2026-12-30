@@ -1,5 +1,6 @@
 import Type, { type Static } from 'typebox';
 import type { HubGuestDocRefusal } from './guest-paths.js';
+import { SaveSpherePresencePeople } from './savesphere-presence.schema.js';
 import { HUB_GUEST_DOC_REFUSALS } from './guest-paths.js';
 
 /**
@@ -80,6 +81,8 @@ export const SaveSphereGuestDocServerControl = Type.Union([
   /** `writable` is whether the guest may edit; a write on a channel that is not writable closes the socket. */
   Type.Object({ type: Type.Literal('opened'), channel: Channel, item: ItemId, doc: Type.Optional(SaveSphereDocId), seq: Type.Integer({ minimum: 0 }), writable: Type.Boolean() }, { additionalProperties: false }),
   Type.Object({ type: Type.Literal('ack'), channel: Channel, seq: Type.Integer({ minimum: 0 }), duplicate: Type.Boolean() }, { additionalProperties: false }),
+  /** On a presence socket: who else has the watched item open (Milestone 1072, PD-275), sent after `watch` and on every change. */
+  Type.Object({ type: Type.Literal('presence'), item: ItemId, people: SaveSpherePresencePeople }, { additionalProperties: false }),
   /** Sent just before the Hub closes the socket over a write it refused. */
   Type.Object({ type: Type.Literal('refused'), channel: Channel, reason: Type.Unsafe<HubGuestDocRefusal>({ type: 'string', enum: [...HUB_GUEST_DOC_REFUSALS] }) }, { additionalProperties: false }),
   Type.Object({

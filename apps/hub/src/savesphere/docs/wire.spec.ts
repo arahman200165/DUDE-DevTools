@@ -197,3 +197,19 @@ describe('createHubSaveSphere', () => {
     });
   });
 });
+
+describe('the annotation layer audit row', () => {
+  it('names the guest who asked', () => {
+    const opened = openSaveSphereDb(hubPaths(mkdtempSync(path.join(os.tmpdir(), 'ss-wire-'))));
+    if (opened.status !== 'ready') throw new Error('expected ready');
+    const rows: unknown[] = [];
+    const ss = createHubSaveSphere({ db: opened.store.db, hubDb: () => { throw new Error('no hub db in this spec'); }, auditWriter: (row) => { rows.push(row); } });
+    open = { sdb: opened.store, ss };
+    const item = ss.notes.items.create({ type: 'file', title: 'F' }, OWNER).id;
+    const sha = 'a'.repeat(64);
+    opened.store.db.prepare("INSERT INTO blobs(sha256, size, created_at) VALUES(?, 1, 't')").run(sha);
+    opened.store.db.prepare("INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES('at1', ?, ?, 'a', 'application/pdf', 1, 'original', 't')").run(item, sha);
+    ss.docs.ensurePdfAnnotationLayer(item, 'at1', null, 'guest-1');
+    expect(rows).toEqual([expect.objectContaining({ event: 'savesphere.annotation-layer-created', actorKind: 'guest', actorId: 'guest-1' })]);
+  });
+});

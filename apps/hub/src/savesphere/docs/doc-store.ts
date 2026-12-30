@@ -114,6 +114,8 @@ export interface DocAuditEvent {
   event: 'savesphere.doc-refused' | 'savesphere.doc-repaired' | 'savesphere.annotation-layer-created';
   outcome: 'success' | 'denied';
   deviceId: string | null;
+  /** The guest who asked, when it was one (never with a `deviceId`). */
+  guestId?: string;
   /** Identifiers and counts only. */
   detail: Record<string, string | number>;
   at: number;
@@ -150,9 +152,9 @@ export interface DocStore {
   /**
    * Registers the annotation layer of one PDF attachment (PD-218, PD-226) and returns its `doc_id`: `pdf-annotations:<attachmentId>:<sha256>`, for the exact bytes the attachment holds now. Idempotent (a
    * second call returns the same ID); the layer's document is created on first use. `not-found` for an attachment that does not exist, is trashed or belongs to another item (a vault item has none), `unsupported-type` for one that is
-   * not a PDF. A new layer is audited (`savesphere.annotation-layer-created`: item, attachment and document ids, never a name; `deviceId` names the device that asked, null for the owner). The PDF blob is never touched.
+   * not a PDF. A new layer is audited (`savesphere.annotation-layer-created`: item, attachment and document ids, never a name; `deviceId` names the device that asked, null for the owner; `guestId` the guest who asked). The PDF blob is never touched.
    */
-  ensurePdfAnnotationLayer(itemId: string, attachmentId: string, deviceId?: string | null): { docId: string; created: boolean };
+  ensurePdfAnnotationLayer(itemId: string, attachmentId: string, deviceId?: string | null, guestId?: string): { docId: string; created: boolean };
   /**
    * Gives a new item (a conflict copy, PD-159) the merged body of another: its state is the original's at its newest number, stored as the
    * copy's first update (origin `restore`, no device) so a replica that pulls from 0 receives the whole body. A source without edits yields an
@@ -352,7 +354,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
 
   const itemOf = (ref: DocRef): string => (typeof ref === 'string' ? ref : ref.itemId);
 
-  function audit(event: DocAuditEvent['event'], outcome: DocAuditEvent['outcome'], deviceId: string | null, detail: DocAuditEvent['detail'], throttleKey?: string): void {
+  function audit(event: DocAuditEvent['event'], outcome: DocAuditEvent['outcome'], deviceId: string | null, detail: DocAuditEvent['detail'], throttleKey?: string, guestId?: string): void {
     if (options.audit === undefined) return;
     const at = now();
     if (throttleKey !== undefined) {
@@ -361,7 +363,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       refusedAt.set(throttleKey, at);
       if (refusedAt.size > 1024) refusedAt.clear();
     }
-    try { options.audit({ event, outcome, deviceId, detail, at }); } catch { /* auditing never changes what the writer sees */ }
+    try { options.audit({ event, outcome, deviceId, ...(guestId === undefined ? {} : { guestId }), detail, at }); } catch { /* auditing never changes what the writer sees */ }
   }
 
   /** The audit detail of a document: identifiers only; the `docId` is added for the kinds that are not the item's body. */
@@ -643,7 +645,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     });
   }
 
-  function ensurePdfAnnotationLayer(itemId: string, attachmentId: string, deviceId: string | null = null): { docId: string; created: boolean } {
+  function ensurePdfAnnotationLayer(itemId: string, attachmentId: string, deviceId: string | null = null, guestId?: string): { docId: string; created: boolean } {
     const layer = transaction(db, () => {
       // A vault item is never reachable here (PD-138): it has no `items` row and so no attachment, and the check keeps it that way if that ever changes.
       if (annotations.isVaultItem(itemId)) throw new DocError('not-found', 'That attachment does not exist.');
@@ -656,13 +658,13 @@ export function createDocStore(options: DocStoreOptions): DocStore {
         .run(docId, itemId, attachmentId, attachment.blob_sha256, iso(now()));
       return { docId, created: result.changes > 0 };
     });
-    if (layer.created) audit('savesphere.annotation-layer-created', 'success', deviceId, { itemId, attachmentId, docId: layer.docId });
+    if (layer.created) audit('savesphere.annotation-layer-created', 'success', deviceId, { itemId, attachmentId, docId: layer.docId }, undefined, guestId);
     return layer;
   }
 
   return {
     ensureDoc: (ref) => transaction(db, () => ensureDoc(resolve(ref))),
-    ensurePdfAnnotationLayer: (itemId, attachmentId, deviceId) => ensurePdfAnnotationLayer(itemId, attachmentId, deviceId ?? null),
+    ensurePdfAnnotationLayer: (itemId, attachmentId, deviceId, guestId) => ensurePdfAnnotationLayer(itemId, attachmentId, deviceId ?? null, guestId),
     copyDoc,
     importDoc,
     importUpdates,

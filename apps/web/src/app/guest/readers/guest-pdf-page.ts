@@ -15,6 +15,7 @@ import { GuestPdfAnnotator } from '../edit/guest-pdf-annotator';
 import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
+import { GuestPresence } from '../guest-presence';
 
 type PanelTab = 'pages' | 'outline' | 'notes';
 
@@ -58,7 +59,7 @@ const viewInk: InkSurfaceFactory = ({ container, store }) => {
  */
 @Component({
   selector: 'guest-pdf-page',
-  imports: [RouterLink, PreviewBackgroundChips, PreviewBackgroundTarget, GuestPdfAnnotator],
+  imports: [RouterLink, PreviewBackgroundChips, PreviewBackgroundTarget, GuestPdfAnnotator, GuestPresence],
   templateUrl: './guest-pdf-page.html',
   // The viewer builds its page layers itself; a comment or text box of a read-only layer offers no handle.
   styles: ['guest-pdf-page { display: block; } guest-pdf-page:not([data-annotate]) .pdfa-grip, guest-pdf-page:not([data-annotate]) .pdfa-handle { display: none !important; }'],

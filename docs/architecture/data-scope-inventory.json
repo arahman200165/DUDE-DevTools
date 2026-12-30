@@ -846,7 +846,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts",
-      "line": 731,
+      "line": 736,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -854,7 +854,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 251,
+      "line": 256,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -862,7 +862,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 261,
+      "line": 266,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -5322,7 +5322,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/canvas/savesphere-canvas-view.ts",
-      "line": 731,
+      "line": 736,
       "operation": "session.store.add({ id, kind: 'image', transform: [x, y], w: size.w, h: size.h, data: { sha }, ...(parent ? { parent } : {}) })",
       "namespace": null,
       "key": null,
@@ -5336,7 +5336,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 251,
+      "line": 256,
       "operation": "this.session.set(new SaveSphereDocSession({ itemId, doc, transport: this.transport }))",
       "namespace": null,
       "key": null,
@@ -5350,7 +5350,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 261,
+      "line": 266,
       "operation": "this.session.set(null)",
       "namespace": null,
       "key": null,

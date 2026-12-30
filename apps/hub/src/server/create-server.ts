@@ -156,6 +156,7 @@ import { ConfirmationStore } from '../security/confirmation-store.js';
 import type { PasswordParams } from '../auth/password.js';
 import { createStaticHandler } from './static.js';
 import { ensureActiveTlsPin } from './tls-pins.js';
+import { ItemPresence } from '../realtime/item-presence.js';
 import { registerRealtime } from '../realtime/realtime.js';
 import { registerWsHost } from '../realtime/ws-host.js';
 import { registerDocSocket } from '../savesphere/docs/doc-socket.js';
@@ -475,8 +476,11 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     return row?.spki_sha256 ?? options.tls.spkiSha256;
   };
   registerWsHost(app);
+  // Who has each item open (32-SS6, PD-275), in memory: the document sockets write it, and it goes out on the realtime socket (owner) and guest presence sockets.
+  const itemPresence = new ItemPresence();
+  app.decorate('itemPresence', itemPresence);
   const realtime = registerRealtime(app, {
-    db: options.hub.db, now, hostGuard, activeSpki, ...(options.realtime ? { timings: options.realtime } : {}),
+    db: options.hub.db, now, hostGuard, activeSpki, itemPresence, ...(options.realtime ? { timings: options.realtime } : {}),
   });
 
   const confirmations = new ConfirmationStore();
@@ -733,11 +737,11 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerCollabSocket(app, {
     db: options.hub.db, now, hostGuard, registry: collab, rooms: collabRooms, ...(options.collabSocket ? { timings: options.collabSocket } : {}),
   });
-  registerDocSocket(app, { db: options.hub.db, now, hostGuard, store: options.saveSphereDocs?.store, ...(options.saveSphereDocs?.socket ? { timings: options.saveSphereDocs.socket } : {}) });
+  registerDocSocket(app, { db: options.hub.db, now, hostGuard, presence: itemPresence, store: options.saveSphereDocs?.store, ...(options.saveSphereDocs?.socket ? { timings: options.saveSphereDocs.socket } : {}) });
   // The guest document socket (Milestone 1068, PD-274): its own path and credential; the same store, the guest store and the grant resolver.
   registerGuestDocSocket(app, {
     db: options.hub.db, now, hostGuard, store: options.saveSphereDocs?.store, contentDb: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure,
-    guests: guests.store, sharingActive: guests.sharingActive, limiter, ...(options.saveSphereDocs?.guestSocket ? { timings: options.saveSphereDocs.guestSocket } : {}),
+    guests: guests.store, sharingActive: guests.sharingActive, limiter, presence: itemPresence, ...(options.saveSphereDocs?.guestSocket ? { timings: options.saveSphereDocs.guestSocket } : {}),
   });
   registerCollabRoomRoutes(app, { db: options.hub.db, now, rooms: collabRooms, hubEvents: app.hubEvents, requireOwner: authOptions.requireOwner, requireDevice });
   registerCollabHistoryRoutes(app, { db: options.hub.db, now, registry: collab, requireOwner: authOptions.requireOwner, requireDevice });

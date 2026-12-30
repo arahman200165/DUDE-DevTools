@@ -1,5 +1,5 @@
-import { Injectable } from '@angular/core';
-import type { PresenceActivity, PresenceEntry } from '@dude-devtools/contracts/hub';
+import { Injectable, signal } from '@angular/core';
+import type { PresenceActivity, PresenceEntry, SaveSphereItemPresence, SaveSpherePresencePerson } from '@dude-devtools/contracts/hub';
 
 /**
  * The seam between the shell's presence service and the Hub web realtime link (PD-108). The service may report an activity before
@@ -12,6 +12,23 @@ export class HubWebPresence {
   private latest: PresenceActivity | null = null;
   private sink: ((activity: PresenceActivity | null) => void) | null = null;
   private readonly listeners = new Set<(entry: PresenceEntry) => void>();
+  /** Who else has each item open (32-SS6, PD-275), from the Hub's `item-presence` events; empty on other hosts. */
+  private readonly items = signal<ReadonlyMap<string, readonly SaveSpherePresencePerson[]>>(new Map());
+
+  /** The others on one item (reactive). */
+  peopleOn(itemId: string): readonly SaveSpherePresencePerson[] {
+    return this.items().get(itemId) ?? [];
+  }
+
+  /** An `item-presence` event; null when the link dropped and nothing held is current. */
+  noteItem(data: SaveSphereItemPresence | null): void {
+    this.items.update((current) => {
+      const next = new Map(data === null ? [] : current);
+      if (data !== null && data.people.length > 0) next.set(data.itemId, data.people);
+      else if (data !== null) next.delete(data.itemId);
+      return next;
+    });
+  }
 
   /** What this page last asked to share (null: nothing). */
   get activity(): PresenceActivity | null {

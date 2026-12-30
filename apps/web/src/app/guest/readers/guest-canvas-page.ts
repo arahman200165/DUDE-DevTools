@@ -10,6 +10,7 @@ import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
 import { fromBase64 } from '../guest-labels';
 import { guestCardLabel, guestCardRenderer, guestCardSource } from './guest-canvas-cards';
+import { GuestPresence } from '../guest-presence';
 
 const PAN_STEP = 64;
 const ZOOM_STEP = 1.2;
@@ -38,10 +39,15 @@ async function decode(url: string): Promise<DecodedBitmap> {
  */
 @Component({
   selector: 'guest-canvas-page',
-  imports: [RouterLink, GuestCanvasEditor],
+  imports: [RouterLink, GuestCanvasEditor, GuestPresence],
   template: `
     <nav aria-label="Back" class="text-xs"><a class="text-accent" [routerLink]="content.itemLink(itemId())">← Back to the item</a></nav>
     <h1 class="mt-2 text-lg font-semibold break-words">{{ title() ?? 'Canvas' }}</h1>
+    @if (!content.isPublic && title() !== null) {
+      @defer (on immediate) {
+        <guest-presence class="block" [itemId]="itemId()" />
+      }
+    }
     @if (error(); as message) {
       <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
         <p class="text-error">{{ message }}</p>

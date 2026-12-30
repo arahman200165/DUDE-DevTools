@@ -13,6 +13,8 @@ import { blockIdFromUrl } from '../../../core/savesphere/savesphere-search';
 import { SaveSphereInkSettings } from '../../../core/savesphere/savesphere-ink-settings.service';
 import type { ImageUrlCache } from '../../../core/savesphere/savesphere-image-cache';
 import { SaveSphereImages } from '../../../core/savesphere/savesphere-images.service';
+import { HubWebPresence } from '../../../core/hub-web/hub-web-presence';
+import { ItemPresenceIndicator } from '../../../shared/components/item-presence/item-presence';
 import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-doc.token';
 import { SAVESPHERE_INK_RECOGNIZER } from '../../../core/savesphere/savesphere-ink-recognizer.token';
 import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
@@ -81,7 +83,7 @@ const EMPHASIS: Readonly<Record<string, string>> = { bold: 'font-bold', italic: 
  */
 @Component({
   selector: 'app-savesphere-editor',
-  imports: [StatusGlyph, SaveSphereStateChip, RouterLink, SaveSphereInkToolbar, SaveSphereConvertTask],
+  imports: [StatusGlyph, SaveSphereStateChip, RouterLink, SaveSphereInkToolbar, SaveSphereConvertTask, ItemPresenceIndicator],
   templateUrl: './savesphere-editor.html',
   styleUrl: './savesphere-editor.css',
   encapsulation: ViewEncapsulation.None,
@@ -91,6 +93,9 @@ export class SaveSphereEditor {
   private readonly transport = inject(SAVESPHERE_DOC_TRANSPORT);
   private readonly router = inject(Router);
   private readonly store = inject(SaveSphereStore);
+  private readonly presence = inject(HubWebPresence);
+  /** Guests who have this note open (PD-275). */
+  protected readonly othersHere = computed(() => this.presence.peopleOn(this.itemId()));
   private readonly inkSettings = inject(SaveSphereInkSettings);
   private readonly images = inject(SaveSphereImages);
   /** The host's handwriting engine, or null (Hub web in a browser: the Hub fills the record). */

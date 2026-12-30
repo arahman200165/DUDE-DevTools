@@ -1,4 +1,4 @@
-import type { OwnerViewTopic, PresenceActivity, PresenceEntry, SyncRecord } from '@dude-devtools/contracts/hub';
+import type { OwnerViewTopic, PresenceActivity, PresenceEntry, SaveSphereItemPresence, SyncRecord } from '@dude-devtools/contracts/hub';
 import { HUB_MIN_CLIENT_PROTOCOL, HUB_PROTOCOL_VERSION, HUB_REALTIME_DEPTH_PROTOCOL, HUB_REALTIME_PATH, REALTIME_CLOSE_CODES, heartbeatIntervalMs, isOwnerViewTopic, wireCategoryFlags } from '@dude-devtools/contracts/hub';
 import { RecordBook, categoryOf, toAppliedChange, type AppliedChangeShape } from '@dude-devtools/sync';
 import type { HubWebEngine } from './hub-web-engine';
@@ -39,6 +39,8 @@ export interface HubRealtimeDeps {
   readonly onProgress?: (progress: { cursor: number; head: number | null }) => void;
   /** The Hub reported a device's presence (a `presence-changed` event; owner sockets on a protocol 3 hello only). */
   readonly onPresenceChanged?: (entry: PresenceEntry) => void;
+  /** Who else has an item open changed (an `item-presence` event, PD-275); null when the link dropped. */
+  readonly onItemPresence?: (data: SaveSphereItemPresence | null) => void;
   /** The Hub said an owner admin view changed (an `owner-view-changed` event on a protocol 3 hello; PD-113). Only a known topic is passed on. */
   readonly onOwnerViewChanged?: (topic: OwnerViewTopic) => void;
   /** The Hub created a notification (a `notification` event on a protocol 3 hello; PD-109). The raw payload: the receiver validates it. */
@@ -206,6 +208,11 @@ export class HubRealtimeClient {
         if (isOwnerViewTopic(topic)) this.deps.onOwnerViewChanged?.(topic);
         return;
       }
+      case 'item-presence': {
+        const { itemId, people } = message.data ?? {};
+        if (typeof itemId === 'string' && Array.isArray(people)) this.deps.onItemPresence?.(message.data as unknown as SaveSphereItemPresence);
+        return;
+      }
       case 'notification':
         this.deps.onNotification?.(message.data);
         return;
@@ -220,6 +227,7 @@ export class HubRealtimeClient {
 
   private onClose(code: number): void {
     this.welcomed = false;
+    this.deps.onItemPresence?.(null);
     this.activityAllowed = false;
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
     this.heartbeat = null;
