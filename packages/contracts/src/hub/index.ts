@@ -79,6 +79,11 @@ export * from './savesphere-sharing.schema.js';
 export * from './savesphere-guest-view.schema.js';
 export * from './savesphere-guest-content.schema.js';
 export * from './guest-auth.schema.js';
+export {
+  HUB_GUEST_DOC_PATH, HUB_GUEST_DOC_CLOSE_REFUSED, HUB_GUEST_DOC_REFUSALS, HUB_GUEST_DOC_ENDINGS, HUB_GUEST_DOC_MAX_CONNECTIONS, HUB_GUEST_DOC_RATE_LIMIT_FRAMES, HUB_GUEST_DOC_RATE_LIMIT_BYTES,
+  HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS,
+} from './guest-paths.js';
+export type { HubGuestDocRefusal, HubGuestDocEnding } from './guest-paths.js';
 export * from './savesphere-links.schema.js';
 export * from './public-link.schema.js';
 export { defaultHubNotificationPreferences, parseNotificationEvent, sanitizeHubNotificationPreferences } from './notification-event.js';

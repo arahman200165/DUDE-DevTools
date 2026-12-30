@@ -2,11 +2,14 @@ import { WIKILINK_NODE_NAME, contentFragment } from '@dude-devtools/savesphere-d
 import * as Y from 'yjs';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { ownerTitleOf, resolveTitleRow } from '../links-service.js';
+import { isGuestTypedTitle } from './guest-records.js';
 
 /**
  * Link pinning (32-SS6, Milestone 1058, PD-273 as amended by spike 1049): a wikilink typed as `[[Title]]` keeps that title in the document, so before the document is served to a guest every one that resolves is
  * rewritten to the by-ID form, which stores no title. It runs inside a Hub edit of the OWNER's own content; no guest writes a document yet, and the milestone that lets one must keep its links out of here
  * (a guest's typed title must never resolve: it would tell them whether a title exists).
+ *
+ * A title a guest typed in the item's documents (Milestone 1068, `guest_typed_links`) is never resolved there: it stays as typed, whoever's link carries it now.
  *
  * A typed title no item holds now may be the OLD title of a renamed one, which a guest must not be handed either: it is pinned to that item (`item_former_titles`, migration 0041). A current title always
  * wins; among former holders an item outside the trash comes first, then the latest rename.
@@ -25,14 +28,15 @@ function formerHolderOf(db: Db, title: string): string | null {
   return row?.id ?? null;
 }
 
-/** The item a typed title pins to now: a current holder, else the latest former one. */
-export const titleTarget = (db: Db, title: string): string | undefined => resolveTitleRow({ db }, title) ?? formerHolderOf(db, title) ?? undefined;
+/** The item a typed title in `itemId`'s documents pins to now: a current holder, else the latest former one; never for a title a guest typed there. */
+export const titleTarget = (db: Db, itemId: string, title: string): string | undefined =>
+  (isGuestTypedTitle(db, itemId, title) ? undefined : (resolveTitleRow({ db }, title) ?? formerHolderOf(db, title) ?? undefined));
 
 const str = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 const same = (a: string | undefined, b: string | undefined): boolean => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 
 /** Pins the typed links of a note body in place. Call inside a transaction of `doc` (a Hub edit). */
-export function pinTitleLinks(doc: Y.Doc, db: Db): PinnedLinks {
+export function pinTitleLinks(doc: Y.Doc, db: Db, itemId: string): PinnedLinks {
   const titleOf = ownerTitleOf(db);
   const unresolved = new Set<string>();
   let changed = 0;
@@ -45,7 +49,7 @@ export function pinTitleLinks(doc: Y.Doc, db: Db): PinnedLinks {
       }
       const typed = str(child.getAttribute('targetText'));
       const current = str(child.getAttribute('targetItemId'));
-      const target = current ?? (typed === undefined ? undefined : titleTarget(db, typed));
+      const target = current ?? (typed === undefined ? undefined : titleTarget(db, itemId, typed));
       if (target === undefined) {
         if (typed !== undefined) unresolved.add(typed);
         continue;

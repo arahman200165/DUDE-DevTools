@@ -5,6 +5,8 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { canvasDocId, createUuidv7Generator, docKindOfId, noteBodyDocId, pdfAnnotationsDocId, shouldSnapshot, isNoteLikeItemType } from '@dude-devtools/savesphere';
 import type { DocKind } from '@dude-devtools/savesphere';
 import { DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES, RESTORE_ORIGIN, RESTORE_TRANSACTION_BYTES, collectOrphanedInk, createNoteDoc, repairDuplicateBlockIds, restoreAsBatchedForwardEdit } from '@dude-devtools/savesphere-doc';
+import { recordGuestWrite, copyGuestRecords } from '../sharing/guest-records.js';
+import type { GuestWrite } from '../sharing/guest-records.js';
 import { createAnnotationIndexer } from './annotation-passages.js';
 import type { AnnotationIndexer } from './annotation-passages.js';
 import { createMaterializer } from './materializer.js';
@@ -64,6 +66,8 @@ export interface DocAppliedEvent {
   update: Uint8Array;
   origin: UpdateOrigin;
   deviceId: string | null;
+  /** The guest who wrote it (32-SS6, Milestone 1068), else null. */
+  guestId: string | null;
   /** The `source` the caller passed to `applyUpdate` (the socket subscription that wrote it), so a broadcast can skip the writer. */
   source: unknown;
 }
@@ -178,7 +182,7 @@ export interface DocStore {
    * `duplicate` without consuming a number. The first load of a document repairs duplicate block IDs and stores the repair as a Hub-authored update.
    * The writer's own derived data (passages, links) is never an input here; the Hub recomputes it (see `materializer.ts`).
    */
-  applyUpdate(ref: DocRef, update: Uint8Array, deviceId: string | null, options?: { source?: unknown; origin?: UpdateOrigin }): AppliedUpdate;
+  applyUpdate(ref: DocRef, update: Uint8Array, deviceId: string | null, options?: { source?: unknown; origin?: UpdateOrigin; guest?: GuestWrite }): AppliedUpdate;
   /** The PD-158 HTTP batch push: all updates or none, at most 512 KiB in total and 256 KiB each. */
   batchPush(ref: DocRef, updates: readonly Uint8Array[], deviceId: string | null): { results: AppliedUpdate[]; lastSeq: number };
   /** Updates after `afterSeq` in order (the log a replica extends). */
@@ -377,11 +381,13 @@ export function createDocStore(options: DocStoreOptions): DocStore {
    * materializer, which also appends its feed row; the other kinds have nothing to materialize yet (PD-232 adds their passages), so their feed row is appended here, in the same
    * transaction, and the document is marked materialized (a feed entry per applied update; a later milestone may debounce it if ink volume asks for it).
    */
-  function persist(d: ResolvedDoc, update: Uint8Array, state: Uint8Array, origin: UpdateOrigin, deviceId: string | null, at: number): number {
+  function persist(d: ResolvedDoc, update: Uint8Array, state: Uint8Array, origin: UpdateOrigin, deviceId: string | null, at: number, guest?: GuestWrite): number {
     const seq = nextNumber(d.docId);
     const stamp = iso(at);
-    db.prepare('INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(d.docId, d.itemId, seq, update, update.byteLength, origin, deviceId, stamp);
+    db.prepare('INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at, guest_id) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(d.docId, d.itemId, seq, update, update.byteLength, origin, deviceId, stamp, guest?.guestId ?? null);
+    // The actor and what only a guest's write needs remembering commit with the update itself (PD-274).
+    if (guest !== undefined) recordGuestWrite(db, d.itemId, d.docId, guest, stamp);
     db.prepare('UPDATE doc_state SET state = ?, state_bytes = ?, last_seq = ?, last_edit_at = ?, updated_at = ?, materialized_seq = CASE WHEN kind IN (\'note-body\', \'pdf-annotations\', \'canvas\') THEN materialized_seq ELSE ? END WHERE doc_id = ?')
       .run(state, state.byteLength, seq, stamp, stamp, seq, d.docId);
     if (d.kind !== 'note-body') options.host.appendDocFeed({ itemId: d.itemId, docId: d.docId, seq, at, deviceId });
@@ -436,7 +442,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     const at = now();
     entry.seq = persist(d, update, Y.encodeStateAsUpdate(entry.doc), 'hub-repair', null, at);
     audit('savesphere.doc-repaired', 'success', null, { itemId: d.itemId, repaired, seq: entry.seq });
-    pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, source: null });
+    pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, guestId: null, source: null });
   }
 
   /** Clears the strokes of deleted ink blocks and images (PD-223) and stores that as a Hub-authored update, like a repair. Returns the new sequence number, or null when nothing was orphaned. */
@@ -456,7 +462,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     const update: Uint8Array = emitted;
     entry.seq = persist(d, update, Y.encodeStateAsUpdate(doc), 'hub-repair', null, now());
     audit('savesphere.doc-repaired', 'success', null, { itemId: d.itemId, orphanedInk: collected, seq: entry.seq });
-    pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, source: null });
+    pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, guestId: null, source: null });
     return entry.seq;
   }
 
@@ -486,10 +492,11 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     }
   }
 
-  function applyOne(d: ResolvedDoc, update: Uint8Array, deviceId: string | null, source: unknown, origin: UpdateOrigin = 'client'): AppliedUpdate {
+  function applyOne(d: ResolvedDoc, update: Uint8Array, deviceId: string | null, source: unknown, origin: UpdateOrigin = 'client', guest?: GuestWrite): AppliedUpdate {
     const deviceOf = deviceId;
     if (update.byteLength > limits.updateBytes) {
-      audit('savesphere.doc-refused', 'denied', deviceOf, detailOf(d, { reason: 'update-too-large', bytes: update.byteLength, limit: limits.updateBytes }), `${d.docId}:update`);
+      // A guest's refusal is recorded by the guest socket under the guest (`guest.refused`), not here as the owner's.
+      if (guest === undefined) audit('savesphere.doc-refused', 'denied', deviceOf, detailOf(d, { reason: 'update-too-large', bytes: update.byteLength, limit: limits.updateBytes }), `${d.docId}:update`);
       throw new DocError('update-too-large', 'The change is larger than one update may be.', update.byteLength, limits.updateBytes);
     }
     const entry = load(d, false);
@@ -507,20 +514,25 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     if (!changed && !pendingStructs) return { seq: entry.seq, duplicate: true };
     const state = Y.encodeStateAsUpdate(entry.doc);
     if (state.byteLength > limits.stateBytes) {
-      audit('savesphere.doc-refused', 'denied', deviceOf, detailOf(d, { reason: 'doc-too-large', bytes: state.byteLength, limit: limits.stateBytes }), `${d.docId}:state`);
+      if (guest === undefined) audit('savesphere.doc-refused', 'denied', deviceOf, detailOf(d, { reason: 'doc-too-large', bytes: state.byteLength, limit: limits.stateBytes }), `${d.docId}:state`);
       throw new DocError('doc-too-large', 'The change would make the note larger than a note may be.', state.byteLength, limits.stateBytes);
     }
-    entry.seq = persist(d, update, state, origin, deviceId, now());
-    pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin, deviceId, source });
+    entry.seq = persist(d, update, state, origin, deviceId, now(), guest);
+    pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin, deviceId, guestId: guest?.guestId ?? null, source });
     return { seq: entry.seq, duplicate: false };
   }
+
+  /** Who wrote the newest update of a document: the actor a saved version records. */
+  const actorOf = (docId: string): { device_id: string | null; guest_id: string | null } =>
+    (db.prepare('SELECT device_id, guest_id FROM doc_updates WHERE doc_id = ? ORDER BY seq DESC LIMIT 1').get(docId) as { device_id: string | null; guest_id: string | null } | undefined) ?? { device_id: null, guest_id: null };
 
   /** Stores a full-state snapshot of the loaded document and marks it covered. The caller is inside a transaction and has loaded the document. */
   function insertSnapshot(d: ResolvedDoc, kind: StoredSnapshotKind, label: string | null): string {
     const row = db.prepare('SELECT state, state_bytes, last_seq FROM doc_state WHERE doc_id = ?').get(d.docId) as { state: Uint8Array; state_bytes: number; last_seq: number };
     const id = newId();
-    db.prepare('INSERT INTO doc_snapshots(id, doc_id, item_id, seq, state, bytes, kind, label, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, d.docId, d.itemId, row.last_seq, row.state, row.state_bytes, kind, label, iso(now()));
+    const actor = actorOf(d.docId);
+    db.prepare('INSERT INTO doc_snapshots(id, doc_id, item_id, seq, state, bytes, kind, label, created_at, device_id, guest_id) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, d.docId, d.itemId, row.last_seq, row.state, row.state_bytes, kind, label, iso(now()), actor.device_id, actor.guest_id);
     db.prepare('UPDATE doc_state SET snapshotted_seq = ? WHERE doc_id = ?').run(row.last_seq, d.docId);
     return id;
   }
@@ -559,6 +571,8 @@ export function createDocStore(options: DocStoreOptions): DocStore {
         .run(to.docId, toItemId, kind, source.state, source.state_bytes, stamp, stamp);
       db.prepare("INSERT INTO doc_updates(doc_id, item_id, seq, update_bytes, bytes, origin, device_id, at) VALUES(?, ?, 1, ?, ?, 'restore', NULL, ?)")
         .run(to.docId, toItemId, source.state, source.state_bytes, stamp);
+      // The copy holds what guests wrote in the original, so it remembers it too.
+      copyGuestRecords(db, { itemId: fromItemId, docId: kind === 'canvas' ? canvasDocId(fromItemId) : noteBodyDocId(fromItemId) }, { itemId: toItemId, docId: to.docId });
       if (kind === 'canvas') {
         // a replica learns of the copy's document through the feed, and the copy's links and search passages are derived like any canvas's
         options.host.appendDocFeed({ itemId: toItemId, docId: to.docId, seq: 1, at: now(), deviceId: null });
@@ -653,7 +667,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     importDoc,
     importUpdates,
     flushEvents: release,
-    applyUpdate: (ref, update, deviceId, opts) => guarded(itemOf(ref), () => applyOne(resolve(ref), update, deviceId, opts?.source ?? null, opts?.origin)),
+    applyUpdate: (ref, update, deviceId, opts) => guarded(itemOf(ref), () => applyOne(resolve(ref), update, deviceId, opts?.source ?? null, opts?.origin, opts?.guest)),
     batchPush(ref, updates, deviceId) {
       const total = updates.reduce((sum, u) => sum + u.byteLength, 0);
       if (total > limits.batchBytes) {
@@ -720,8 +734,9 @@ export function createDocStore(options: DocStoreOptions): DocStore {
         if (!due) continue;
         transaction(db, () => {
           const state = db.prepare('SELECT state, state_bytes, last_seq FROM doc_state WHERE doc_id = ?').get(row.doc_id) as { state: Uint8Array; state_bytes: number; last_seq: number };
-          db.prepare("INSERT INTO doc_snapshots(id, doc_id, item_id, seq, state, bytes, kind, label, created_at) VALUES(?, ?, ?, ?, ?, ?, 'idle', NULL, ?)")
-            .run(newId(), row.doc_id, row.item_id, state.last_seq, state.state, state.state_bytes, iso(at));
+          const actor = actorOf(row.doc_id);
+          db.prepare("INSERT INTO doc_snapshots(id, doc_id, item_id, seq, state, bytes, kind, label, created_at, device_id, guest_id) VALUES(?, ?, ?, ?, ?, ?, 'idle', NULL, ?, ?, ?)")
+            .run(newId(), row.doc_id, row.item_id, state.last_seq, state.state, state.state_bytes, iso(at), actor.device_id, actor.guest_id);
           db.prepare('UPDATE doc_state SET snapshotted_seq = ? WHERE doc_id = ?').run(state.last_seq, row.doc_id);
         });
         taken += 1;
@@ -753,7 +768,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
           throw new DocError('doc-too-large', 'The change would make the note larger than a note may be.', state.byteLength, limits.stateBytes);
         }
         entry.seq = persist(d, update, state, 'hub-repair', null, now());
-        pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, source: null });
+        pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, guestId: null, source: null });
         return { result, seq: entry.seq };
       });
     },

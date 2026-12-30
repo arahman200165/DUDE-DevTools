@@ -1,4 +1,6 @@
 import Type, { type Static } from 'typebox';
+import type { HubGuestDocRefusal } from './guest-paths.js';
+import { HUB_GUEST_DOC_REFUSALS } from './guest-paths.js';
 
 /**
  * The SaveSphere document socket (32-SS2, Milestone 866, PD-158, PD-161, PD-176). A WebSocket for the Yjs clients of a rich note (the web
@@ -71,3 +73,21 @@ export const SaveSphereDocServerControl = Type.Union([
   Type.Object({ type: Type.Literal('error'), code: Type.String({ maxLength: 64 }) }, { additionalProperties: false }),
 ]);
 export type SaveSphereDocServerControl = Static<typeof SaveSphereDocServerControl>;
+
+/** What the Hub sends on the guest document socket (32-SS6, Milestone 1068). The client sends `SaveSphereDocClientControl`. */
+export const SaveSphereGuestDocServerControl = Type.Union([
+  Type.Object({ type: Type.Literal('welcome'), protocolVersion: Type.Integer({ minimum: 1 }), sessionKind: Type.Literal('guest'), heartbeatIntervalMs: Type.Integer({ minimum: 1 }) }, { additionalProperties: false }),
+  /** `writable` is whether the guest may edit; a write on a channel that is not writable closes the socket. */
+  Type.Object({ type: Type.Literal('opened'), channel: Channel, item: ItemId, doc: Type.Optional(SaveSphereDocId), seq: Type.Integer({ minimum: 0 }), writable: Type.Boolean() }, { additionalProperties: false }),
+  Type.Object({ type: Type.Literal('ack'), channel: Channel, seq: Type.Integer({ minimum: 0 }), duplicate: Type.Boolean() }, { additionalProperties: false }),
+  /** Sent just before the Hub closes the socket over a write it refused. */
+  Type.Object({ type: Type.Literal('refused'), channel: Channel, reason: Type.Unsafe<HubGuestDocRefusal>({ type: 'string', enum: [...HUB_GUEST_DOC_REFUSALS] }) }, { additionalProperties: false }),
+  Type.Object({
+    type: Type.Literal('doc-error'),
+    channel: Channel,
+    code: Type.Unsafe<SaveSphereDocErrorCode>({ type: 'string', enum: [...SAVESPHERE_DOC_ERROR_CODES] }),
+    message: Type.Optional(Type.String({ maxLength: 200 })),
+  }, { additionalProperties: false }),
+  Type.Object({ type: Type.Literal('error'), code: Type.String({ maxLength: 64 }) }, { additionalProperties: false }),
+]);
+export type SaveSphereGuestDocServerControl = Static<typeof SaveSphereGuestDocServerControl>;

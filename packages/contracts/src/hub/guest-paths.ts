@@ -46,3 +46,23 @@ export const guestItemExportPath = (itemId: string): string => `${guestItemPath(
 export const guestShareExportPath = (shareId: string): string => `/api/v1/guest/shares/${encodeURIComponent(shareId)}/export`;
 export const guestHistoryPath = (itemId: string): string => `${guestItemPath(itemId)}/history`;
 export const guestVersionPath = (itemId: string, versionId: string): string => `${guestItemPath(itemId)}/history/${encodeURIComponent(versionId)}`;
+
+/**
+ * The guest document socket (Milestone 1068, PD-274): the second credential family's own path for the SaveSphere document protocol of `savesphere-doc.schema.ts` (same hello, open, close and heartbeat frames,
+ * same `[channel][kind][y-protocols]` binary frames). The guest session cookie with a matching Origin is the only credential: an owner cookie or bearer, a device or ingest token open nothing here, and a guest
+ * cookie opens nothing on the owner's socket.
+ */
+export const HUB_GUEST_DOC_PATH = '/api/v1/guest/doc';
+/** The close code of a refused write; the close reason is one of `HUB_GUEST_DOC_REFUSALS`. */
+export const HUB_GUEST_DOC_CLOSE_REFUSED = 4022;
+/** Why a guest's write was refused. Nothing was changed; a client must drop its unacknowledged edits and open again from the Hub's state. */
+export const HUB_GUEST_DOC_REFUSALS = ['read-only', 'client-id', 'clock-gap', 'invalid-update', 'schema', 'card-data', 'link-title', 'reference', 'too-large'] as const;
+export type HubGuestDocRefusal = (typeof HUB_GUEST_DOC_REFUSALS)[number];
+/** Why access ended (close code 4003, `REALTIME_CLOSE_CODES.revoked`): the session ended, sharing was paused or switched off, the item is no longer reachable, or what the guest may do with it changed. */
+export const HUB_GUEST_DOC_ENDINGS = ['session-ended', 'sharing-off', 'access-ended', 'access-changed'] as const;
+export type HubGuestDocEnding = (typeof HUB_GUEST_DOC_ENDINGS)[number];
+/** Per guest, over all their sockets: open sockets, then frames and inbound bytes per window (close code 4029). */
+export const HUB_GUEST_DOC_MAX_CONNECTIONS = 4;
+export const HUB_GUEST_DOC_RATE_LIMIT_FRAMES = 600;
+export const HUB_GUEST_DOC_RATE_LIMIT_BYTES = 4 * 1024 * 1024;
+export const HUB_GUEST_DOC_RATE_LIMIT_WINDOW_MS = 10_000;

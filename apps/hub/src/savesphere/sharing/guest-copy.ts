@@ -41,8 +41,8 @@ function stripCards(doc: Y.Doc): number {
 }
 
 /** Prepares a document in place. Call inside a transaction of `doc`. `unresolved` receives the typed titles that named no item and so stay as typed. */
-export function prepareGuestDoc(doc: Y.Doc, kind: DocKind, db: Db, unresolved?: string[]): Prepared {
-  const links = kind === 'note-body' ? pinTitleLinks(doc, db) : undefined;
+export function prepareGuestDoc(doc: Y.Doc, kind: DocKind, db: Db, itemId: string, unresolved?: string[]): Prepared {
+  const links = kind === 'note-body' ? pinTitleLinks(doc, db, itemId) : undefined;
   unresolved?.push(...(links?.unresolved ?? []));
   return {
     pinned: links?.changed ?? 0,
@@ -52,7 +52,7 @@ export function prepareGuestDoc(doc: Y.Doc, kind: DocKind, db: Db, unresolved?: 
 }
 
 /** A prepared copy of a stored state (live or a saved version), or null while it waits for an update that has not arrived. The caller destroys it. */
-export function guestCopy(state: Uint8Array, kind: DocKind, db: Db): Y.Doc | null {
+export function guestCopy(state: Uint8Array, kind: DocKind, db: Db, itemId: string): Y.Doc | null {
   const doc = kind === 'note-body' ? createNoteDoc() : new Y.Doc();
   Y.applyUpdate(doc, state);
   if (hasPending(doc)) {
@@ -60,7 +60,7 @@ export function guestCopy(state: Uint8Array, kind: DocKind, db: Db): Y.Doc | nul
     return null;
   }
   if (kind === 'note-body') collectOrphanedInk(doc);
-  doc.transact(() => void prepareGuestDoc(doc, kind, db));
+  doc.transact(() => void prepareGuestDoc(doc, kind, db, itemId));
   return doc;
 }
 
@@ -73,7 +73,7 @@ export function ownDocOf(type: string, itemId: string): { docId: string; kind: '
 /** A prepared copy of a stored document of an item: undefined when there is none, null while it is pending. Reading creates nothing. */
 export function storedGuestCopy(db: Db, itemId: string, docId: string, kind: DocKind): Y.Doc | null | undefined {
   const row = db.prepare('SELECT state FROM doc_state WHERE doc_id = ? AND item_id = ?').get(docId, itemId) as { state: Uint8Array } | undefined;
-  return row === undefined ? undefined : guestCopy(row.state, kind, db);
+  return row === undefined ? undefined : guestCopy(row.state, kind, db, itemId);
 }
 
 /** The annotation layers that belong to the item's live files. */

@@ -159,6 +159,8 @@ import { registerRealtime } from '../realtime/realtime.js';
 import { registerWsHost } from '../realtime/ws-host.js';
 import { registerDocSocket } from '../savesphere/docs/doc-socket.js';
 import type { DocSocketTimings } from '../savesphere/docs/doc-socket.js';
+import { registerGuestDocSocket } from '../savesphere/docs/guest-doc-socket.js';
+import type { GuestDocSocketTimings } from '../savesphere/docs/guest-doc-socket.js';
 import type { DocStore } from '../savesphere/docs/doc-store.js';
 import type { NotesServices } from '../savesphere/index.js';
 import type { BlobStore } from '../blobs/blob-store.js';
@@ -294,7 +296,7 @@ export interface CreateHubServerOptions {
    * The SaveSphere document store (32-SS2, Milestone 866): `run` supplies it once `savesphere.db` is open. The `/api/v1/savesphere/doc` socket is always
    * registered (an owner session opens it); without a store it answers every `open` with `unavailable`. `sweepMs` and `socket` are for specs.
    */
-  saveSphereDocs?: { store: DocStore; sweepMs?: number; socket?: Partial<DocSocketTimings> };
+  saveSphereDocs?: { store: DocStore; sweepMs?: number; socket?: Partial<DocSocketTimings>; guestSocket?: Partial<GuestDocSocketTimings> };
   /**
    * The SaveSphere notes-core services (32-SS2, Milestone 867): `run` supplies the ONE instance the document store was built on once `savesphere.db` is
    * open. The `/api/v1/savesphere/*` owner routes (items, collections, tags, links, feed, documents over HTTP) are always registered; without it they answer 409.
@@ -729,6 +731,11 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     db: options.hub.db, now, hostGuard, registry: collab, rooms: collabRooms, ...(options.collabSocket ? { timings: options.collabSocket } : {}),
   });
   registerDocSocket(app, { db: options.hub.db, now, hostGuard, store: options.saveSphereDocs?.store, ...(options.saveSphereDocs?.socket ? { timings: options.saveSphereDocs.socket } : {}) });
+  // The guest document socket (Milestone 1068, PD-274): its own path and credential; the same store, the guest store and the grant resolver.
+  registerGuestDocSocket(app, {
+    db: options.hub.db, now, hostGuard, store: options.saveSphereDocs?.store, contentDb: () => options.saveSphereSharing?.db, engine: () => options.saveSphereNotes?.services.structure,
+    guests: guests.store, sharingActive: guests.sharingActive, limiter, ...(options.saveSphereDocs?.guestSocket ? { timings: options.saveSphereDocs.guestSocket } : {}),
+  });
   registerCollabRoomRoutes(app, { db: options.hub.db, now, rooms: collabRooms, hubEvents: app.hubEvents, requireOwner: authOptions.requireOwner, requireDevice });
   registerCollabHistoryRoutes(app, { db: options.hub.db, now, registry: collab, requireOwner: authOptions.requireOwner, requireDevice });
   // History retention (PD-105): snapshots past 30 days are removed once a day.

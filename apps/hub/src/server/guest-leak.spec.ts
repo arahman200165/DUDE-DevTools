@@ -17,6 +17,7 @@ import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import type { SaveSphereDb } from '../savesphere-db/open.js';
 import { createDocStore } from '../savesphere/docs/doc-store.js';
+import { welcomedGuest } from '../savesphere/docs/guest-doc-test-client.js';
 import type { DocStore } from '../savesphere/docs/doc-store.js';
 import { addParagraph, addTextWikilink, addWikilink } from '../savesphere/docs/doc-test-helpers.js';
 import { createDocHost } from '../savesphere/docs/wire.js';
@@ -500,9 +501,32 @@ describe('guest leak sweep', () => {
     }
     // Not vacuous: every route answered successfully at least once (cat has no share to open).
     const succeeded = new Set(answers.filter((a) => a.res.status === 200).map((a) => a.route));
-    const expected = Object.keys(GUEST_ROUTE_SWEEP).filter((route) => who !== 'cat' || !/:shareId|:itemId/.test(route));
+    const expected = Object.keys(GUEST_ROUTE_SWEEP).filter((route) => GUEST_ROUTE_SWEEP[route]!.socket !== true && (who !== 'cat' || !/:shareId|:itemId/.test(route)));
     expect([...succeeded].sort()).toEqual(expected.sort());
   }, 300_000);
+
+  it.each(['ann', 'bob', 'cat'] as const)('sends nothing %s was not given over the document socket', async (who) => {
+    const session = w.store.createSession(w[who].id);
+    const peer = await welcomedGuest({
+      url: `wss://127.0.0.1:${w.h.hub.port}/api/v1/guest/doc`, ca: w.h.hub.tls.certPem,
+      headers: { cookie: `__Host-dude_guest=${session.token}`, origin: `https://127.0.0.1:${w.h.hub.port}` },
+    });
+    const world = w.sweepWorld();
+    const wanted = [...world.itemIds.map((item) => ({ item, docId: undefined as string | undefined })), ...world.layers.map((layer) => ({ item: layer.itemId, docId: layer.docId as string | undefined }))];
+    const replicas: string[] = [];
+    for (const { item, docId } of wanted) {
+      const { opened, doc } = await peer.open(1, item, docId);
+      if (opened.type === 'opened') replicas.push(decoded(Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64')));
+      peer.send({ type: 'close', channel: 1 });
+    }
+    const text = [...replicas, ...peer.payloads.map((p) => Buffer.from(p.body).toString('utf8')), JSON.stringify(peer.controls.filter((m) => m.type !== 'opened'))].join('\n').toLowerCase();
+    const content = who === 'ann' ? DOCUMENT_ALLOWED : who === 'bob' ? ['bobBody'] : [];
+    const leaked = forbiddenFor(w, who).filter(([key, value]) => !content.includes(key) && text.includes(value.toLowerCase())).map(([key]) => key);
+    expect(leaked).toEqual([]);
+    if (who === 'cat') expect(replicas).toEqual([]);
+    else expect(replicas.length).toBeGreaterThan(0);
+    peer.destroy();
+  }, 120_000);
 
   it('hands out each shared document prepared, and audits that the owner content changed', async () => {
     const read = async (key: string, query = ''): Promise<string> => decoded((await get(w, w.ann, `/guest/items/${w.ids[key]}/document${query}`)).json.stateBase64);

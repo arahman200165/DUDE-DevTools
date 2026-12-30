@@ -3,6 +3,7 @@ import type { DerivedLink, LinkKind, WikilinkToken } from '@dude-devtools/savesp
 import { appendFeed } from './change-feed.js';
 import { SaveSphereError, clampLimit, commit, decodeCursor, encodeCursor } from './context.js';
 import type { SaveSphereContext } from './context.js';
+import { isGuestTypedTitle } from './sharing/guest-records.js';
 
 /**
  * Typed links and wikilink resolution (32-SS2, Milestone 865, PD-128, PD-159, PD-162). A link is a row of `links`: `source = 'manual'`
@@ -136,7 +137,10 @@ export function ownerTitleOf(db: SaveSphereContext['db']): (itemId: string) => s
  */
 export function relinkUnresolved(ctx: SaveSphereContext, itemId: string, title: string, at: number, deviceId: string | null): number {
   if (resolveTitleRow(ctx, title) !== itemId) return 0;
-  const rows = ctx.db.prepare('SELECT id FROM links WHERE to_item_id IS NULL AND target_text = ? COLLATE NOCASE').all(title) as unknown as { id: string }[];
+  // A title a guest typed in an item's documents never resolves there (Milestone 1068).
+  const rows = ctx.db.prepare(
+    'SELECT id FROM links l WHERE l.to_item_id IS NULL AND l.target_text = ? COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM guest_typed_links g WHERE g.item_id = l.from_item_id AND g.title = l.target_text)',
+  ).all(title) as unknown as { id: string }[];
   const update = ctx.db.prepare('UPDATE links SET to_item_id = ? WHERE id = ? AND to_item_id IS NULL');
   let resolved = 0;
   for (const { id } of rows) {
@@ -289,7 +293,7 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
             toBlockId = link.targetBlockId ?? null;
             targetText = title;
           } else {
-            toItemId = resolveTitleRow(ctx, link.targetText);
+            toItemId = isGuestTypedTitle(db, itemId, link.targetText) ? null : resolveTitleRow(ctx, link.targetText);
             targetText = link.targetText;
           }
           const label = link.label ?? null;

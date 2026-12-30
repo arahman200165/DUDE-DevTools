@@ -6,3 +6,4 @@ export * from './extract.js';
 export * from './size.js';
 export * from './snapshot.js';
 export * from './markdown.js';
+export * from './schema.js';

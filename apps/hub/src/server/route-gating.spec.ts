@@ -129,7 +129,7 @@ interface Fixture {
  * global and auth buckets; the per-address flood bucket (burst 240) is relaxed the same way here so adding routes cannot turn a probe into a 429. The flood guard
  * itself is specced in `security/rate-limit.spec.ts`.
  */
-const PROBE_RATE_LIMIT = { flood: { perMinute: 600_000, burst: 100_000 } };
+const PROBE_RATE_LIMIT = { flood: { perMinute: 600_000, burst: 100_000 }, guestAddress: { perMinute: 600_000, burst: 100_000 } };
 
 async function start(name: 'full' | 'tunnel'): Promise<Fixture> {
   const routes: CapturedRoute[] = [];
@@ -192,7 +192,7 @@ describe.each(['full', 'tunnel'] as const)('route gating, %s Hub', (variant) => 
     const unique = new Set(fx.routes.map((r) => `${r.method} ${r.url}`));
     expect(unique.size).toBeGreaterThan(80);
     // The three WebSocket upgrade routes are among them, and so is the OIDC callback.
-    expect([...new Set(fx.routes.filter((r) => r.websocket).map((r) => r.url))].sort()).toEqual(['/api/v1/collab', '/api/v1/realtime', '/api/v1/savesphere/doc']);
+    expect([...new Set(fx.routes.filter((r) => r.websocket).map((r) => r.url))].sort()).toEqual(['/api/v1/collab', '/api/v1/guest/doc', '/api/v1/realtime', '/api/v1/savesphere/doc']);
     expect([...unique]).toContain('GET /api/v1/auth/oidc/callback');
     expect([...unique]).toContain('GET /api/v1/backup/drive/callback');
     expect([...unique]).toContain('GET /api/v1/backup/onedrive/callback');
@@ -450,7 +450,8 @@ describe('route gating, a live guest session (full Hub, sharing on)', () => {
     }
     expect(probed).toBeGreaterThan(60);
     expect(failures).toEqual([]);
-    for (const route of fx.routes.filter((r) => r.websocket && r.method === 'GET')) {
+    // The guest's own document socket (Milestone 1068) is the one upgrade the guest cookie opens.
+    for (const route of fx.routes.filter((r) => r.websocket && r.method === 'GET' && !isGuestRoute(r))) {
       expect(await wsRefusal(fx.target, route, { cookie: guestCookie(), origin: `https://${fx.target.host}` }), route.url).toBe(401);
     }
   });

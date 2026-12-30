@@ -53,6 +53,8 @@ export interface SweepEntry {
   requests(world: SweepWorld): SweepRequest[];
   /** Ends the session, so the spec runs it last. */
   endsSession?: boolean;
+  /** A WebSocket: it has no HTTP answer, and the spec sweeps what it sends with its own case. */
+  socket?: boolean;
 }
 
 const get = (path: string): SweepRequest => ({ method: 'GET', path });
@@ -66,6 +68,8 @@ export const GUEST_ROUTE_SWEEP: Readonly<Record<string, SweepEntry>> = {
   },
   'POST /api/v1/guest/sign-in/start': { requests: () => [{ method: 'POST', path: '/guest/sign-in/start', body: {}, anonymous: true }] },
   'GET /api/v1/guest/session': { requests: () => [get('/guest/session')] },
+  // The document socket (Milestone 1068): `guest-leak.spec.ts` opens every id over it and scans every frame.
+  'GET /api/v1/guest/doc': { requests: () => [], socket: true },
   'POST /api/v1/guest/sign-out': { requests: () => [{ method: 'POST', path: '/guest/sign-out', csrf: true }], endsSession: true },
   'GET /api/v1/guest/shares': { requests: () => [get('/guest/shares'), get('/guest/shares?unknown=1')] },
   'GET /api/v1/guest/shares/:shareId': { requests: (w) => [...w.shareIds, 'no-such-share'].map((id) => get(`/guest/shares/${id}`)) },

@@ -52,7 +52,7 @@ export function createPublicDocumentCache() {
       const reader = createGuestDocumentReader(source);
       const now = reader.revision(itemId, docId);
       const held = now === null ? undefined : entries.get(now.docId);
-      if (now !== null && held !== undefined && held.db === db && held.stamp === now.stamp && held.unresolved.every((title) => titleTarget(db, title) === undefined)) {
+      if (now !== null && held !== undefined && held.db === db && held.stamp === now.stamp && held.unresolved.every((title) => titleTarget(db, itemId, title) === undefined)) {
         keep(now.docId, held);
         return { status: 'ok', docId: now.docId, kind: held.kind, stateBase64: held.stateBase64, prepared: { pinned: 0, scrubbed: 0, cards: 0 } };
       }

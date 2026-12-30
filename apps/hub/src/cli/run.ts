@@ -511,7 +511,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   if (saveSphere && aiPipeline && queueRuntime) {
     queueRuntime.bindAi(aiPipeline);
     const aiTriggers = createAiTriggers({ pipeline: aiPipeline, db: saveSphere.notes.ctx.db, now: saveSphere.notes.ctx.now });
-    saveSphere.docs.onApplied((event) => { if (event.origin !== 'hub-repair' && event.kind === 'note-body') aiTriggers.onContentWritten(event.itemId); });
+    saveSphere.docs.onApplied((event) => { if (event.origin !== 'hub-repair' && event.guestId === null && event.kind === 'note-body') aiTriggers.onContentWritten(event.itemId); });
     saveSphere.capture.onCaptured((itemIds) => { aiTriggers.onCaptured(itemIds); });
     saveSphere.notes.attachments.onOriginalStored((event) => { aiTriggers.onAttachmentStored(event.itemId, event.attachmentId); });
     saveSphere.notes.attachments.onNoteAttachmentStored((event) => { aiTriggers.onAttachmentStored(event.itemId, event.attachmentId); });

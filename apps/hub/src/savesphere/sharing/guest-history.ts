@@ -48,7 +48,7 @@ export function guestVersion(db: Db, itemId: string, versionId: string): GuestVe
   const row = docId === undefined ? undefined : db.prepare('SELECT state, created_at AS createdAt FROM doc_snapshots WHERE id = ? AND doc_id = ? AND item_id = ?').get(versionId, docId, itemId) as
     { state: Uint8Array; createdAt: string } | undefined;
   if (row === undefined) return { status: 'missing' };
-  const copy = guestCopy(row.state, 'note-body', db);
+  const copy = guestCopy(row.state, 'note-body', db, itemId);
   if (copy === null) return { status: 'pending' };
   try {
     return { status: 'ok', createdAt: row.createdAt, state: Y.encodeStateAsUpdate(copy) };

@@ -22,8 +22,11 @@ export type GuestDocument =
   | { status: 'pending' };
 
 export interface GuestDocumentReader {
-  /** The state of an item's document: its body, its canvas or, with `docId`, one PDF annotation layer. */
-  read(itemId: string, docId?: string): GuestDocument;
+  /**
+   * The state of an item's document: its body, its canvas or, with `docId`, one PDF annotation layer. `collect: false` (the live relay) leaves orphaned ink to the materializer's own quiet period, so that
+   * reading never removes strokes an editor is moving between blocks.
+   */
+  read(itemId: string, docId?: string, options?: { collect?: boolean }): GuestDocument;
   /** Which stored revision `read` would start from, without loading anything; null when the item has no such document or it was never written. */
   revision(itemId: string, docId?: string): { docId: string; stamp: string } | null;
 }
@@ -56,7 +59,7 @@ export function createGuestDocumentReader(options: { db: Db; docs: DocStore }): 
       return row === undefined ? null : { docId: found.docId, stamp: `${row.last_seq}:${row.updated_at}` };
     },
 
-    read(itemId, docId) {
+    read(itemId, docId, { collect = true } = {}) {
       const found = address(itemId, docId);
       if (found === null) return { status: 'missing' };
       const ref = { itemId, docId: found.docId };
@@ -65,10 +68,10 @@ export function createGuestDocumentReader(options: { db: Db; docs: DocStore }): 
       try {
         if (docs.hubEdit(ref, hasPending).result) return { status: 'pending' };
         // Brings the body up to date first: the strokes of deleted blocks are collected, so their records are stale by now.
-        if (found.kind === 'note-body') docs.materializer.run(itemId);
-        docs.hubEdit(ref, (doc) => doc.transact(() => void (prepared = prepareGuestDoc(doc, found.kind, db, unresolved))));
+        if (found.kind === 'note-body' && collect) docs.materializer.run(itemId);
+        docs.hubEdit(ref, (doc) => doc.transact(() => void (prepared = prepareGuestDoc(doc, found.kind, db, itemId, unresolved))));
         // The links and passages follow the pinned text.
-        if (found.kind === 'note-body' && prepared.pinned > 0) docs.materializer.run(itemId);
+        if (found.kind === 'note-body' && collect && prepared.pinned > 0) docs.materializer.run(itemId);
         const state = docs.hubEdit(ref, (doc) => (hasPending(doc) ? null : Y.encodeStateAsUpdate(doc))).result;
         return state === null ? { status: 'pending' } : { status: 'ok', docId: found.docId, kind: found.kind, state, prepared, unresolved };
       } catch (error) {
