@@ -713,3 +713,16 @@ Guest task work (PD-274): Hub routes, contracts, api-client, and the fields in t
 - **Not done.** No skip, completion undo, completion log, start date or recurrence editing for a guest, and no guest app controls.
 - **Sweep.** Both routes are in the leak sweep. The write sweep now starts a new hour per route and refuses a 429: the hourly budget had been answering the routes swept last.
 - **Results.** Targeted runs only: Hub sharing, guest, route-gating and parity specs 213, contracts and api-client 673, guest web specs 37, the guest build and budget (368.9 kB), `check:design`, `check:boundaries`, `check:inventory`, lint on changed files. No browser or full suite.
+
+### Milestone 1071
+
+First half: the guest app edits notes and item fields. Canvas, PDF annotation and standalone ink editing are the second half.
+
+- **Note editor** (`guest/edit/`, lazy, only with `edit`): the editor package over the owner's portable `SaveSphereDocSession`, through a guest link to `/guest/doc`. A view-only guest opens no socket and keeps the reader; a channel opened `writable: false` is closed with nothing sent. Opening writes nothing: `createSaveSphereExtensions` gained `trailingNode: false`, without which StarterKit appended a paragraph after a last heading (the mobile editor bundle was rebuilt).
+- **Unsent edits.** The text is editable only while the link is live. Changes the Hub has not confirmed stay in the tab's memory and are sent on reconnect; reload, leaving, a refusal or ended access drops them (the browser warns on reload or close). Nothing is stored. A refusal removes the editor and offers a reload; ended or changed access reads the item again. A dropped connection no longer turns a signed-in page into the error page.
+- **Controls**, each by capability and each showing the Hub's refusals and limits: title, tags, properties, task status, due, priority and completion, one file upload, move, trash with a second confirming step; on a share, new note or task, new and renamed nested notebooks, and restore from the trash.
+- **Choice, select options.** The Hub still tells no option list. The guest properties answer gained `options`: the option names in use on items this guest can read (the first 2,000 stored values per property), so an unused or unshared option is not offered.
+- **Choices.** A typed `[[Title]]` becomes a text link that never resolves, and there is no link picker. The toolbar has no ink, link or image button; files are attached to the item, not inserted in the body. Ink is drawn read only. Relation properties are not edited.
+- **Measured.** 375.8 kB initial with CSS (450 / 550); the note reader route 683.8 kB and the new note editor route 710.0 kB (950 kB / 1.1 MB), in `check:guest-bundle`.
+- **Results.** Targeted runs only: guest web specs 50, Hub guest write, leak, isolation and sharing parity specs 105, contracts, api-client and editor package specs 1,099, the budget script's tests, the guest build, `check:design`, `check:boundaries`, `check:inventory`, `check:names`, lint on changed files.
+- **Not verified.** No browser pass against a real Hub (socket under the CSP, uploads), no screen reader or theme pass.

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SaveSphereGuestItem, SaveSphereGuestShareResponse } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
+import { GuestShareActions } from './edit/guest-share-actions';
 import { guestUrls } from './guest-api';
 import { GUEST_CONTENT } from './guest-content';
 import { GuestItemPage } from './guest-item-page';
@@ -10,7 +11,7 @@ import { GuestSearch } from './guest-search';
 /** One share and the items it reaches (32-SS6, Milestone 1063): a notebook, item, saved search, view or task list, which differ only in their names (the query behind one is never told). */
 @Component({
   selector: 'guest-share-page',
-  imports: [RouterLink, GuestItemPage, GuestSearch],
+  imports: [RouterLink, GuestItemPage, GuestSearch, GuestShareActions],
   templateUrl: './guest-share-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -84,6 +85,15 @@ export class GuestSharePage {
     } finally {
       if (generation === this.generation) this.loadingMore.set(false);
     }
+  }
+
+  protected changes(capabilities: readonly string[]): boolean {
+    return capabilities.some((c) => c === 'add' || c === 'edit' || c === 'trash');
+  }
+
+  /** A notebook or item was changed here: the notebooks and the list are read again, without taking the controls away. */
+  protected refresh(): void {
+    void this.load();
   }
 
   protected chooseNotebook(event: Event): void {

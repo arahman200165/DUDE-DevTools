@@ -151,7 +151,7 @@ describe('a guest with every write capability on one notebook', () => {
     const listed = await w.call('GET', path);
     expect(listed.raw.body).not.toContain('o1');
     expect(listed.json.properties).toEqual(expect.arrayContaining([
-      { propertyId: state, name: 'State', kind: 'select', value: null, revision: 0 },
+      { propertyId: state, name: 'State', kind: 'select', value: null, options: [], revision: 0 },
       { propertyId: related, name: 'Related', kind: 'relation', value: null, related: [{ private: true }], revision: 1 },
     ]));
     expect((await w.call('PATCH', path, { propertyId: state, value: 'Open', basedOnRevision: 0 })).json.property.value).toBe('Open');
@@ -163,6 +163,17 @@ describe('a guest with every write capability on one notebook', () => {
     expect([hidden.status, hidden.raw.body]).toEqual([missing.status, missing.raw.body]);
     expect(hidden.status).toBe(400);
     expect((await w.call('PATCH', path, { propertyId: 'builtin:task:status', value: 'done', basedOnRevision: 0 })).status).toBe(404);
+  });
+
+  it('names as select options only those in use on items the guest can read', async () => {
+    const tier = w.notes.structure.properties.create({ typeId: 'builtin:note', name: 'Tier', kind: 'multi-select', config: { options: [
+      { id: 'seen', name: 'Seen', color: null }, { id: 'hidden', name: 'Hidden', color: null }, { id: 'unused', name: 'Unused', color: null },
+    ] } }, OWNER).id;
+    w.notes.structure.itemProperties.write(ids['both']!, [{ propertyId: tier, value: ['seen'], basedOnRevision: 0 }], OWNER);
+    w.notes.structure.itemProperties.write(ids['unshared']!, [{ propertyId: tier, value: ['hidden'], basedOnRevision: 0 }], OWNER);
+    const listed = await w.call('GET', `/guest/items/${ids['inside']}/properties`);
+    expect(listed.json.properties.find((p: { propertyId: string }) => p.propertyId === tier).options).toEqual(['Seen']);
+    expect(listed.raw.body).not.toContain('Hidden');
   });
 
   it('moves within the share only', async () => {

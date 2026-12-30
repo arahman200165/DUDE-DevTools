@@ -16,7 +16,7 @@ import { SAVESPHERE_PROPERTY_KINDS, SAVESPHERE_STRUCTURE_LIMITS } from './savesp
  * - POST  `/items/:itemId/restore`            (`trash`); `GET /shares/:shareId/trash` lists what that share can restore (a query share none).
  * - POST  `/items/:itemId/move`               between two notebooks of one share (`move`).
  * - POST  `/items/:itemId/tags` and `/tags/remove` (`organize`): the answer is this item's tags alone; there is no tag list or suggestion.
- * - GET and PATCH `/items/:itemId/properties` (`organize`): the stored properties of the item's type, without option lists (a select takes and tells option NAMES) and without task fields.
+ * - GET and PATCH `/items/:itemId/properties` (`organize`): the stored properties of the item's type, without option lists (a select takes and tells option NAMES; `options` names only those seen on readable items) and without task fields.
  * - POST  `/items/:itemId/attachments`        adopt one of the guest's own completed uploads (`add`; `/api/v1/guest/uploads`, the five resumable routes).
  * - PATCH `/items/:itemId/task`               a task's status (not `done`), due and priority (`tasks`); leaving `done` reopens it (Milestone 1070).
  * - POST  `/items/:itemId/task/complete`      (`tasks`) as the owner completes it: a recurring task moves its due, in the owner's time zone, and creates nothing.
@@ -74,6 +74,8 @@ export const SaveSphereGuestEditableProperty = Type.Object({
   kind: Type.Unsafe<(typeof SAVESPHERE_PROPERTY_KINDS)[number]>(Type.String({ enum: [...SAVESPHERE_PROPERTY_KINDS] })),
   value: EditableScalar,
   related: Type.Optional(Type.Array(SaveSphereGuestItemRef)),
+  /** For a select or multi-select: the option names in use on items this guest can read (Milestone 1071), never the property's option list. */
+  options: Type.Optional(Type.Array(Type.String({ maxLength: 120 }))),
   revision: Type.Integer({ minimum: 0 }),
 }, closed);
 export type SaveSphereGuestEditableProperty = Static<typeof SaveSphereGuestEditableProperty>;

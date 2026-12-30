@@ -110,6 +110,8 @@ export class GuestSession {
     } catch (error) {
       if (error instanceof HubApiError && error.status === 401) return this.end(this.stateSignal() === 'signed-in' ? SESSION_ENDED_NOTICE : this.noticeSignal());
       if (error instanceof HubApiError && error.status === 403) return this.off(error.message);
+      // A page already open stays: being offline must not drop what it holds (a note's unsent changes, Milestone 1071).
+      if (this.stateSignal() === 'signed-in') return this.noticeSignal.set(guestErrorMessage(error));
       this.noticeSignal.set(guestErrorMessage(error));
       this.stateSignal.set('error');
     }

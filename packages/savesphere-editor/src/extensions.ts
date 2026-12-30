@@ -17,6 +17,8 @@ import { createInkRecognition, type InkRecognitionExtensionOptions } from './ink
 export interface SaveSphereExtensionsOptions {
   /** Bind the editor to this document's `content` fragment. Omit for an unbound (read-only preview or test) editor. */
   document?: Y.Doc;
+  /** False: no empty paragraph is added after a last node that is not one, so opening a document writes nothing to it (a guest's editor, PD-274). Default true. */
+  trailingNode?: boolean;
   blockId?: Partial<BlockIdOptions>;
   /** How a link by ID gets its title (PD-273), and what it says without one. Omitted, it shows the placeholder. */
   wikilinks?: Partial<WikilinkOptions>;
@@ -48,6 +50,7 @@ export function createSaveSphereExtensions(options: SaveSphereExtensionsOptions 
       ...(options.document ? { undoRedo: false } : {}),
       // The host decides what a click on a link does; the editor never navigates on its own.
       link: { openOnClick: false, autolink: false, linkOnPaste: true },
+      ...(options.trailingNode === false ? { trailingNode: false as const } : {}),
     }),
     TaskList,
     TaskItem.configure({ nested: true }),

@@ -7,7 +7,7 @@ import type {
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor } from '../context.js';
 import type { NotesServices } from '../index.js';
-import { clearedRevision, loadLiveDefs, readStoredValue } from '../structure/store.js';
+import { clearedRevision, loadLiveDefs, readPropertyValues, readStoredValue } from '../structure/store.js';
 import { createGrantResolver } from './grant-resolver.js';
 import type { GuestAccess } from './grant-resolver.js';
 import { guestAttachmentList } from './guest-files.js';
@@ -22,6 +22,8 @@ import { describeGuestItem, guestItemPage, guestTask } from './guest-read-model.
  */
 export const GUEST_WRITES_PER_HOUR = 300;
 export const GUEST_ACTIVITY_MAX = 10_000;
+/** Stored values read per select property to find the option names a guest can already see (Milestone 1071). */
+export const GUEST_OPTION_SCAN_MAX = 2_000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** At most `GUEST_WRITES_PER_HOUR` changes per guest and hour, so one guest cannot push security events out of the audit log (PD-281). `take` answers 0, or the seconds to wait. */
@@ -95,9 +97,24 @@ export function createGuestActions(options: { services: NotesServices; now: () =
   };
   type Def = ReturnType<typeof editableDefs>[number];
 
+  /** The option names in use on items this guest reads (Milestone 1071). The option list itself is never told. */
+  function seenOptions(granted: GuestAccess, def: Def): string[] {
+    const all = optionsOf(def.config);
+    const seen = new Set<unknown>();
+    for (const stored of readPropertyValues(db, def.id, def.kind as PropertyKind).slice(0, GUEST_OPTION_SCAN_MAX)) {
+      const ids = (Array.isArray(stored.value) ? stored.value : [stored.value]) as unknown[];
+      if (ids.every((id) => seen.has(id)) || granted.item(stored.itemId) === null) continue;
+      for (const id of ids) seen.add(id);
+    }
+    return all.filter((option) => seen.has(option.id)).map((option) => option.name);
+  }
+
   function propertyOf(granted: GuestAccess, itemId: string, def: Def): SaveSphereGuestEditableProperty {
     const stored = readStoredValue(db, itemId, def.id, def.kind as PropertyKind);
-    const head = { propertyId: def.id, name: def.name, kind: def.kind as PropertyKind, revision: stored?.revision ?? clearedRevision(db, itemId, def.id) };
+    const head = {
+      propertyId: def.id, name: def.name, kind: def.kind as PropertyKind, revision: stored?.revision ?? clearedRevision(db, itemId, def.id),
+      ...(def.kind === 'select' || def.kind === 'multi-select' ? { options: seenOptions(granted, def) } : {}),
+    };
     const value = stored?.value;
     if (value === undefined) return { ...head, value: null, ...(def.kind === 'relation' ? { related: [] } : {}) };
     const nameOf = (id: unknown): string | undefined => optionsOf(def.config).find((option) => option.id === id)?.name;

@@ -1,8 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, booleanAttribute, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { HubApiError } from '@dude-devtools/api-client/errors';
 import type { SaveSphereGuestItemDetail } from '@dude-devtools/contracts/hub/savesphere-guest-view.schema';
 import { guestUrls } from './guest-api';
+import { GuestItemActions } from './edit/guest-item-actions';
+import { GuestNoteEditor } from './edit/guest-note-editor';
+import { GuestProperties } from './edit/guest-properties';
 import { GUEST_CONTENT, type GuestFile } from './guest-content';
 import { ITEM_TYPE_LABELS, dayLabel, fromBase64, valueLabel } from './guest-labels';
 import { GuestFiles } from './readers/guest-files';
@@ -16,15 +19,16 @@ const HISTORY_TYPES: readonly string[] = ['note', 'task', 'person', 'event'];
 /** The most linked titles asked for one by one (a saved version may name items the live links no longer do). */
 const TITLE_LOOKUPS = 20;
 
-/** One shared item (32-SS6, Milestone 1064, PD-278): its details, links, files and, by type, its reader. Each reader is its own lazy chunk. */
+/** One shared item (32-SS6, Milestone 1064, PD-278): its details, links, files and, by type, its reader, or its editor and controls where the guest may change it (1071). Each is its own lazy chunk. */
 @Component({
   selector: 'guest-item-page',
-  imports: [RouterLink, GuestFiles, GuestHistory, GuestNoteView],
+  imports: [RouterLink, GuestFiles, GuestHistory, GuestItemActions, GuestNoteEditor, GuestNoteView, GuestProperties],
   templateUrl: './guest-item-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GuestItemPage {
   protected readonly content = inject(GUEST_CONTENT);
+  private readonly router = inject(Router);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private generation = 0;
 
@@ -43,6 +47,9 @@ export class GuestItemPage {
   protected readonly filesError = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly historyOpen = signal(false);
+  protected readonly propertiesOpen = signal(false);
+  /** Why the page was read again under the guest's hands. */
+  protected readonly notice = signal<string | null>(null);
   protected readonly typeLabels = ITEM_TYPE_LABELS;
   protected readonly dayLabel = dayLabel;
   protected readonly valueLabel = valueLabel;
@@ -50,6 +57,10 @@ export class GuestItemPage {
 
   protected readonly images = computed<ReadonlyMap<string, string>>(() => new Map(this.files().flatMap((file) => (file.sha256 === undefined ? [] : [[file.sha256, file.id] as const]))));
   protected readonly hasBody = computed(() => BODY_TYPES.includes(this.item()?.type ?? ''));
+  /** A signed-in guest with a change to make here; a public link's page never has one. */
+  protected readonly canChange = computed(() => !this.content.isPublic && (this.item()?.capabilities.some((c) => ['edit', 'add', 'move', 'trash', 'organize', 'tasks'].includes(c)) ?? false));
+  protected readonly canEditBody = computed(() => !this.content.isPublic && this.hasBody() && this.item()?.capabilities.includes('edit') === true);
+  protected readonly canOrganize = computed(() => !this.content.isPublic && this.item()?.capabilities.includes('organize') === true);
   protected readonly canDownload = computed(() => this.item()?.capabilities.includes('download') === true);
   protected readonly canHistory = computed(() => {
     const item = this.item();
@@ -85,7 +96,10 @@ export class GuestItemPage {
   constructor() {
     effect(() => {
       this.itemId();
-      untracked(() => void this.load());
+      untracked(() => {
+        this.notice.set(null);
+        void this.load();
+      });
     });
     // Each item opened moves focus to its title, once it is drawn.
     effect(() => this.heading()?.nativeElement.focus());
@@ -101,6 +115,7 @@ export class GuestItemPage {
     this.filesError.set(null);
     this.error.set(null);
     this.historyOpen.set(false);
+    this.propertiesOpen.set(false);
     let item: SaveSphereGuestItemDetail;
     try {
       item = await this.content.item(itemId);
@@ -119,7 +134,40 @@ export class GuestItemPage {
       this.filesError.set(this.content.failed(error));
     }
     this.item.set(item);
-    if (BODY_TYPES.includes(item.type)) await this.loadBody();
+    // An editor reads the body over its own socket.
+    if (BODY_TYPES.includes(item.type) && !this.canEditBody()) await this.loadBody();
+  }
+
+  /** Reads the item and its files again after a change, leaving what is open (an editor above all) in place. */
+  protected async refresh(): Promise<void> {
+    const generation = this.generation;
+    const itemId = this.itemId();
+    try {
+      const item = await this.content.item(itemId);
+      const files = await this.content.attachments(itemId);
+      if (generation !== this.generation) return;
+      this.files.set(files);
+      this.item.set(item);
+      // No longer editable: the reader takes the editor's place.
+      if (this.hasBody() && !this.canEditBody() && this.body() === null) await this.loadBody();
+    } catch (error) {
+      if (generation !== this.generation) return;
+      const message = this.content.failed(error);
+      // Anything but "not there" leaves the page as it is: an editor may hold changes not yet saved.
+      if (!(error instanceof HubApiError && error.status === 404)) return this.notice.set(message);
+      // The change took the item out of what is shared, or access ended.
+      this.item.set(null);
+      this.error.set(message);
+    }
+  }
+
+  protected accessChanged(): void {
+    this.notice.set('What you can do here changed, so the page was read again. Changes the Hub had not confirmed were dropped.');
+    void this.load();
+  }
+
+  protected left(): void {
+    void this.router.navigate(this.content.listLink(this.share()));
   }
 
   protected async loadBody(): Promise<void> {

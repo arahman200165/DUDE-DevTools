@@ -33,6 +33,13 @@
         </select>
       </label>
     }
+    @if (!content.isPublic && changes(shared.share.capabilities)) {
+      @defer (on immediate) {
+        <guest-share-actions [shared]="shared" (changed)="refresh()" />
+      } @error {
+        <p role="alert" class="mt-3 text-sm text-error">The controls could not be loaded. Reload the page to try again.</p>
+      }
+    }
   }
 
   @if (error(); as message) {

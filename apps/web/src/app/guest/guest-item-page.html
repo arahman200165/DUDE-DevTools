@@ -4,6 +4,10 @@
   </nav>
 }
 
+@if (notice(); as message) {
+  <p role="status" class="mt-3 text-sm text-text-muted">{{ message }}</p>
+}
+
 @if (error(); as message) {
   <div role="alert" class="mt-3 rounded-sm border border-border bg-panel p-3 text-sm">
     <p class="text-error">{{ message }}</p>
@@ -74,9 +78,33 @@
     </dl>
   }
 
+  @if (canChange()) {
+    @defer (on immediate) {
+      <guest-item-actions class="mt-3 block" [item]="shown" (changed)="refresh()" (removed)="left()" />
+    } @error {
+      <p role="alert" class="mt-3 text-sm text-error">The controls could not be loaded. Reload the page to try again.</p>
+    }
+  }
+  @if (canOrganize()) {
+    <button type="button" class="mt-3 dude-chip dude-chip-off" [attr.aria-expanded]="propertiesOpen()" (click)="propertiesOpen.set(!propertiesOpen())">Edit properties</button>
+    @if (propertiesOpen()) {
+      @defer (on immediate) {
+        <guest-properties class="mt-3 block" [itemId]="shown.id" (changed)="refresh()" />
+      }
+    }
+  }
+
   <div class="mt-3">
     @if (shown.type === 'canvas') {
       <a class="dude-chip dude-chip-off" [routerLink]="content.itemLink(shown.id, 'canvas')">Open canvas</a>
+    } @else if (canEditBody()) {
+      @defer (on immediate) {
+        <guest-note-editor [itemId]="shown.id" [images]="images()" [resolveTitle]="resolveTitle()" [blockId]="block()" (accessChanged)="accessChanged()" />
+      } @placeholder {
+        <p class="text-sm text-text-muted">Loading…</p>
+      } @error {
+        <p role="alert" class="text-sm text-error">The editor could not be loaded. Reload the page to try again.</p>
+      }
     } @else if (hasBody()) {
       @if (bodyError(); as message) {
         <div role="alert" class="rounded-sm border border-border bg-panel p-3 text-sm">

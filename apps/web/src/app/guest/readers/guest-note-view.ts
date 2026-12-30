@@ -10,6 +10,7 @@ import { PRIVATE_ITEM_PLACEHOLDER } from '@dude-devtools/savesphere-editor/wikil
 import { ensureKatexStylesheet } from '../../shell/savesphere/editor/katex-styles';
 import { GUEST_BYTES } from '../guest-api';
 import { GUEST_CONTENT } from '../guest-content';
+import { GuestNoteImages } from './guest-note-images';
 
 /**
  * A note body, read only (32-SS6, Milestone 1064, PD-278): the editor package's own extensions over a local document built from what the Hub answered. There is no document session, so nothing this
@@ -49,9 +50,7 @@ export class GuestNoteView {
   protected readonly unreadable = signal(false);
   private editor: Editor | null = null;
   private doc: Y.Doc | null = null;
-  private urls: string[] = [];
-  /** Raised by each teardown, so a late image of a closed note is revoked at once. */
-  private generation = 0;
+  private noteImages: GuestNoteImages | null = null;
 
   constructor() {
     effect(() => {
@@ -83,23 +82,18 @@ export class GuestNoteView {
     const images = this.images();
     const itemId = this.itemId();
     const resolveTitle = this.resolveTitle();
-    const generation = this.generation;
+    const noteImages = new GuestNoteImages(this.bytes, (sha256) => {
+      const attachmentId = images.get(sha256);
+      return attachmentId === undefined ? undefined : this.content.viewUrl(itemId, attachmentId);
+    });
+    this.noteImages = noteImages;
     this.editor = new Editor({
       element,
       editable: false,
       extensions: createSaveSphereExtensions({
         document: doc,
         wikilinks: { resolveTitle, placeholder: PRIVATE_ITEM_PLACEHOLDER },
-        resolveImageSrc: (sha256) => {
-          const attachmentId = images.get(sha256);
-          if (attachmentId === undefined) return undefined;
-          return this.bytes(this.content.viewUrl(itemId, attachmentId)).then((blob) => {
-            const url = URL.createObjectURL(blob);
-            if (generation === this.generation) this.urls.push(url);
-            else URL.revokeObjectURL(url);
-            return url;
-          });
-        },
+        resolveImageSrc: noteImages.resolve,
       }),
       editorProps: { attributes: { class: 'dude-prose', role: 'region', 'aria-label': 'Note body' } },
     });
@@ -125,12 +119,11 @@ export class GuestNoteView {
   }
 
   private close(): void {
-    this.generation++;
     this.editor?.destroy();
     this.editor = null;
     this.doc?.destroy();
     this.doc = null;
-    for (const url of this.urls) URL.revokeObjectURL(url);
-    this.urls = [];
+    this.noteImages?.close();
+    this.noteImages = null;
   }
 }

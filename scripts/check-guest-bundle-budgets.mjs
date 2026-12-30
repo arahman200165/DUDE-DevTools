@@ -19,6 +19,7 @@ export const GUEST_INITIAL_ERROR = 550_000;
  */
 export const GUEST_ROUTES = [
   { id: 'note', markers: ['app/guest/guest-item-page.ts', 'app/guest/readers/guest-note-view.ts'], warning: 950_000, error: 1_100_000 },
+  { id: 'note-edit', markers: ['app/guest/guest-item-page.ts', 'app/guest/edit/guest-note-editor.ts'], warning: 950_000, error: 1_100_000, forbidden: /node_modules\/pdfjs-dist\/|packages\/savesphere-pdf\// },
   { id: 'pdf', markers: ['app/guest/readers/guest-pdf-page.ts', 'pdfjs-dist/legacy/build/pdf.mjs'], warning: 1_200_000, error: 1_400_000, forbidden: /node_modules\/(@tiptap|rbush)\/|packages\/savesphere-(canvas|editor)\// },
   { id: 'canvas', markers: ['app/guest/readers/guest-canvas-page.ts'], warning: 1_200_000, error: 1_400_000, forbidden: /node_modules\/(@tiptap|pdfjs-dist)\/|packages\/savesphere-pdf\// },
 ];
