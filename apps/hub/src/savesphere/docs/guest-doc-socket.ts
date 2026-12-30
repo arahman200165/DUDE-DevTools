@@ -425,7 +425,7 @@ export function registerGuestDocSocket(app: FastifyInstance, options: GuestDocSo
       });
       if (verdict.status === 'refused') return refuse(sub, verdict.reason, ip);
       if (verdict.status === 'noop') return sendControl(conn, { type: 'ack', channel: sub.channel, seq: store.ensureDoc(sub.ref), duplicate: true });
-      const applied = store.applyUpdate(sub.ref, update, null, { source: sub, guest: verdict.write });
+      const applied = store.applyUpdate(sub.ref, update, null, { source: sub, guest: { ...verdict.write, shares: access.shareIdsOfItem(sub.itemId) } });
       if (sub.vector !== undefined) {
         sub.vector = advance(sub.vector, update);
         // Their own write is not sent back; anything else that is still unsent keeps the older stamp.

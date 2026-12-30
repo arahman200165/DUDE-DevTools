@@ -351,6 +351,39 @@ describe('the annotation layer of a shared PDF', () => {
   });
 });
 
+describe('what a guest wrote outside documents (Milestone 1076)', () => {
+  let w: World;
+  beforeAll(async () => { w = await start(); }, 60_000);
+  afterAll(async () => { await w.close(); });
+
+  it('marks titles, new names, values and files as the guest\'s, and leaves the owner\'s alone', async () => {
+    const book = w.notebook('Book');
+    const owned = w.item('Owner title', [book], 'note', ['owner-tag']);
+    w.share({ kind: 'notebook', id: book }, [...ALL, 'tasks']);
+    const made = (await w.call('POST', `/guest/notebooks/${book}/items`, { type: 'task', title: 'A title the guest typed' })).json.item.id as string;
+    await w.call('POST', `/guest/notebooks/${book}/notebooks`, { name: 'Guest notebook' });
+    await w.call('POST', `/guest/items/${made}/tags`, { name: 'guest-tag' });
+    await w.call('POST', `/guest/items/${made}/tags`, { name: 'owner-tag' });
+    const upload = await w.upload('bytes', 'guest file.txt');
+    expect((await w.call('POST', `/guest/items/${owned}/attachments`, { uploadId: upload })).status).toBe(200);
+    expect(w.column('SELECT title_guest_id FROM items WHERE id = ?', made)).toEqual([w.guestId]);
+    expect(w.column('SELECT title_guest_id FROM items WHERE id = ?', owned)).toEqual([null]);
+    expect(w.column('SELECT name FROM collections WHERE guest_id IS NOT NULL')).toEqual(['Guest notebook']);
+    expect(w.column('SELECT name FROM tags WHERE guest_id IS NOT NULL')).toEqual(['guest-tag']);
+    expect(w.column('SELECT guest_id FROM attachments WHERE item_id = ?', owned)).toEqual([w.guestId]);
+    // The owner's rewrite takes the title back; keeping the guest's words does not.
+    const revision = () => w.notes.items.get(made)!.revision;
+    w.notes.items.update(made, { basedOnRevision: revision(), patch: { title: 'A title the guest typed (checked)' } }, OWNER);
+    expect(w.column('SELECT title_guest_id FROM items WHERE id = ?', made)).toEqual([w.guestId]);
+    w.notes.items.update(made, { basedOnRevision: revision(), patch: { title: 'Mine now' } }, OWNER);
+    expect(w.column('SELECT title_guest_id FROM items WHERE id = ?', made)).toEqual([null]);
+
+    expect((await w.call('PATCH', `/guest/items/${made}/task`, { due: '2027-01-02' })).status).toBe(200);
+    expect(w.column('SELECT property_id FROM item_properties WHERE item_id = ? AND guest_id IS NOT NULL', made)).toEqual(['builtin:task:due']);
+    expect(w.column('SELECT DISTINCT ai_class FROM doc_blocks WHERE item_id = ? AND block_id = ?', made, 'builtin:task:due')).toEqual([1]);
+  });
+});
+
 describe('the write budget', () => {
   it(`allows ${GUEST_WRITES_PER_HOUR} changes an hour per guest`, () => {
     let at = 0;

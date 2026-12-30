@@ -7,6 +7,7 @@ import type { DocKind } from '@dude-devtools/savesphere';
 import { DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES, RESTORE_ORIGIN, RESTORE_TRANSACTION_BYTES, collectOrphanedInk, createNoteDoc, repairDuplicateBlockIds, restoreAsBatchedForwardEdit } from '@dude-devtools/savesphere-doc';
 import { recordGuestWrite, copyGuestRecords } from '../sharing/guest-records.js';
 import type { GuestWrite } from '../sharing/guest-records.js';
+import { captureGuestWrite, recordGuestContent } from '../sharing/provenance.js';
 import { createAnnotationIndexer } from './annotation-passages.js';
 import type { AnnotationIndexer } from './annotation-passages.js';
 import { createMaterializer } from './materializer.js';
@@ -502,6 +503,8 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       throw new DocError('update-too-large', 'The change is larger than one update may be.', update.byteLength, limits.updateBytes);
     }
     const entry = load(d, false);
+    // Who wrote what (Milestone 1076): what was there before, so guest content is recorded with the update that stores it.
+    const capture = captureGuestWrite(db, d.docId, entry.doc, guest !== undefined);
     let changed = false;
     const mark = (): void => { changed = true; };
     entry.doc.on('update', mark);
@@ -520,6 +523,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       throw new DocError('doc-too-large', 'The change would make the note larger than a note may be.', state.byteLength, limits.stateBytes);
     }
     entry.seq = persist(d, update, state, origin, deviceId, now(), guest);
+    if (capture !== null) recordGuestContent(db, { itemId: d.itemId, docId: d.docId, doc: entry.doc, capture, update, author: guest });
     pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin, deviceId, guestId: guest?.guestId ?? null, source });
     return { seq: entry.seq, duplicate: false };
   }
@@ -749,6 +753,7 @@ export function createDocStore(options: DocStoreOptions): DocStore {
       return guarded(itemOf(ref), () => {
         const d = resolve(ref);
         const entry = load(d, false);
+        const guestBefore = captureGuestWrite(db, d.docId, entry.doc, false);
         let emitted: Uint8Array | null = null;
         const capture = (update: Uint8Array): void => { emitted = emitted === null ? update : Y.mergeUpdates([emitted, update]); };
         entry.doc.on('update', capture);
@@ -770,6 +775,8 @@ export function createDocStore(options: DocStoreOptions): DocStore {
           throw new DocError('doc-too-large', 'The change would make the note larger than a note may be.', state.byteLength, limits.stateBytes);
         }
         entry.seq = persist(d, update, state, 'hub-repair', null, now());
+        // A Hub edit that rewrites guest text (a pinned link) keeps its mark.
+        if (guestBefore !== null) recordGuestContent(db, { itemId: d.itemId, docId: d.docId, doc: entry.doc, capture: guestBefore, update });
         pendingEvents.push({ itemId: d.itemId, docId: d.docId, kind: d.kind, seq: entry.seq, update, origin: 'hub-repair', deviceId: null, guestId: null, source: null });
         return { result, seq: entry.seq };
       });

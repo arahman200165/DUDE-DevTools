@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { noteDerivedPassagesChanged } from '../replica-passages.js';
+import { classifyDerivedPassages } from '../sharing/provenance.js';
 
 /**
  * Derived passages in the full-text index (32-SS3, Milestone 896 part B, PD-190, PD-198). The text a processor extracts from an item's original (here: the readable text of a bookmark's page)
@@ -91,6 +92,7 @@ export function replaceDerivedPassages(db: Db, itemId: string, artifactId: strin
   const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
   let ordinal = last.m === null ? DERIVED_ORDINAL_BASE : Number(last.m) + 1;
   for (const text of passages) insert.run(itemId, ordinal++, artifactId, SNAPSHOT_PASSAGE_KIND, text, sha256Hex(text));
+  classifyDerivedPassages(db, itemId);
 }
 
 /** Removes the derived passages of one artifact: its snapshot passages (`block_id` the artifact) and its `ocr` passages (`block_id` ends with `.<artifactId>`). */
@@ -116,6 +118,7 @@ export function replaceOcrPagePassages(db: Db, itemId: string, artifactId: strin
   const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
   let ordinal = last.m === null ? DERIVED_ORDINAL_BASE : Number(last.m) + 1;
   for (const text of passages) insert.run(itemId, ordinal++, blockId, OCR_PASSAGE_KIND, text, sha256Hex(text));
+  classifyDerivedPassages(db, itemId);
   // One `passages` feed row per change (PD-232), none when the page had nothing before and has nothing now.
   if (removed > 0 || passages.length > 0) noteDerivedPassagesChanged(db, itemId);
 }

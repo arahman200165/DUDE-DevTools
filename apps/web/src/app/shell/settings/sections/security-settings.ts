@@ -147,6 +147,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'sharing.enabled': 'Sharing turned on',
   'sharing.disabled': 'Sharing turned off',
   'sharing.paused': 'Sharing paused',
+  'sharing.treated-as-mine': 'Guest content marked as mine',
   'sharing.resumed': 'Sharing resumed',
   'public-link.created': 'Public link created',
   'public-link.updated': 'Public link changed',

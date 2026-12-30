@@ -5,6 +5,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { ANNOTATION_PASSAGE_KIND, annotationPassageBlockId, annotationPassages } from '@dude-devtools/savesphere-pdf/annotations';
 import { ANNOTATION_ORDINAL_BASE, PROPERTY_ORDINAL_BASE } from '../processing/derived-passages.js';
 import { noteDerivedPassagesChanged } from '../replica-passages.js';
+import { classifyAnnotationPassages } from '../sharing/provenance.js';
 import { MATERIALIZE_MAX_WAIT_MS, MATERIALIZE_QUIET_MS, MATERIALIZE_RETRY_MS, realScheduler } from './materializer.js';
 import type { Scheduler } from './materializer.js';
 
@@ -73,6 +74,7 @@ export function createAnnotationIndexer(options: AnnotationIndexerOptions): Anno
     return transaction(db, () => {
       const rows: Array<{ blockId: string; text: string; hash: string }> = [];
       const reflected: Array<{ docId: string; seq: number }> = [];
+      const loaded: Array<{ docId: string; doc: Y.Doc }> = [];
       if (!isVault(itemId)) {
         const layers = db.prepare('SELECT doc_id FROM pdf_annotation_layers WHERE item_id = ? ORDER BY doc_id').all(itemId) as Array<{ doc_id: string }>;
         for (const layer of layers) {
@@ -80,6 +82,7 @@ export function createAnnotationIndexer(options: AnnotationIndexerOptions): Anno
           const { doc, seq } = options.load(itemId, layer.doc_id);
           for (const passage of annotationPassages(doc)) rows.push({ blockId: annotationPassageBlockId(passage), text: passage.text, hash: sha256(passage.text) });
           reflected.push({ docId: layer.doc_id, seq });
+          loaded.push({ docId: layer.doc_id, doc });
         }
       }
       const before = (db.prepare('SELECT block_id, kind, hash FROM doc_blocks WHERE item_id = ? AND ordinal >= ? AND ordinal < ? ORDER BY ordinal').all(itemId, ANNOTATION_ORDINAL_BASE, PROPERTY_ORDINAL_BASE) as Array<{ block_id: string; kind: string; hash: string }>)
@@ -92,6 +95,7 @@ export function createAnnotationIndexer(options: AnnotationIndexerOptions): Anno
         // The replicas are fed the annotation text too (Milestone 988, PD-232): one `passages` feed row per changed pass (none for a vault item, which has no `items` row).
         noteDerivedPassagesChanged(db, itemId, now());
       }
+      classifyAnnotationPassages(db, itemId, loaded);
       for (const { docId, seq } of reflected) db.prepare('UPDATE doc_state SET materialized_seq = ? WHERE doc_id = ?').run(seq, docId);
       return rows.length;
     });

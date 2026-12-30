@@ -54,6 +54,10 @@ export interface GuestAccess {
   /** Null when the guest cannot reach the item (which includes an item that does not exist). */
   item(itemId: string): GuestItemAccess | null;
   can(itemId: string, action: ShareAction): boolean;
+  /** Every live share that reaches the item: what a write on it came through (PD-280, the strictest policy of them decides). */
+  shareIdsOfItem(itemId: string): string[];
+  /** Every live notebook share that discloses the notebook. */
+  shareIdsOfNotebook(notebookId: string): string[];
   /**
    * Whether a NEW thing of `type` may be acted on in a notebook: a notebook share that discloses it and grants `action`. A task list discloses its root alone and takes tasks only.
    */
@@ -121,7 +125,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
       interface Found { grants: ShareGrant[]; notebooks: GuestNotebook[]; type: string; trashed: boolean }
       const evaluated = new Map<string, Found | null>();
 
-      const evaluateNow = (itemId: string): Found | null => {
+      const evaluateNow = (itemId: string, every = false): Found | null => {
         const item = db.prepare('SELECT type, trashed_at FROM items WHERE id = ?').get(itemId) as { type: string; trashed_at: string | null } | undefined;
         // Trashed items are out of the read model whatever the capabilities; only the trash mode sees them.
         if (item === undefined || (item.trashed_at !== null && !trashed) || !isShareableItemType(item.type) || live.size === 0) return null;
@@ -139,7 +143,7 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
               if (reach.tasksOnly && item.type !== 'task') continue;
               if (reach.kind === 'notebook') {
                 if (!filed.some((id) => reach.tree.has(id))) continue;
-              } else if (grants.length > 0 && share.grant.capabilities.every((c) => held.has(c))) continue;
+              } else if (!every && grants.length > 0 && share.grant.capabilities.every((c) => held.has(c))) continue;
               else if (!reach.members().has(itemId)) continue;
             }
           }
@@ -176,6 +180,8 @@ export function createGrantResolver(options: { db: Db; now?: () => number; engin
           const found = evaluate(itemId);
           return found !== null && can(found.grants, action, facts(found.type, found.trashed), context);
         },
+        shareIdsOfItem: (itemId) => evaluateNow(itemId, true)?.grants.map((grant) => grant.shareId) ?? [],
+        shareIdsOfNotebook: (notebookId) => notebookShares().filter(({ share }) => discloses(share, notebookId)).map(({ share }) => share.grant.shareId),
         canInNotebook(notebookId, action, type) {
           const grants = notebookShares().filter(({ share, reach }) => (!reach.tasksOnly || type === 'task') && discloses(share, notebookId)).map(({ share }) => share.grant);
           return can(grants, action, facts(type), context);

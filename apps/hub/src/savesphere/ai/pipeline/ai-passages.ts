@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { ANNOTATION_ORDINAL_BASE, DERIVED_ORDINAL_BASE, PASSAGE_TARGET_CHARS, plainTextToPassages } from '../../processing/derived-passages.js';
+import { classifyDerivedPassages } from '../../sharing/provenance.js';
 import { noteDerivedPassagesChanged } from '../../replica-passages.js';
 import type { AiPassageArtifactKind } from './job-kinds.js';
 
@@ -97,6 +98,7 @@ export function replaceAiPassages(db: Db, itemId: string, artifactId: string, ki
   const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
   let ordinal = last.m === null ? DERIVED_ORDINAL_BASE : Number(last.m) + 1;
   for (const passage of cut) insert.run(itemId, ordinal++, aiPassageBlockId(kind, artifactId, passage.startSeconds, passage.endSeconds), kind, passage.text, sha256Hex(passage.text));
+  classifyDerivedPassages(db, itemId);
   // `deleteAiPassages` already wrote a feed row when it removed some; one more row for the new text keeps the feed's revision honest (a replica replaces what it holds for the item).
   if (cut.length > 0 || had) noteDerivedPassagesChanged(db, itemId, at);
   return cut.length;

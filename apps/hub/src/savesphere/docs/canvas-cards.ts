@@ -5,6 +5,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { canvasCardItemIds, canvasPassages } from '@dude-devtools/savesphere-canvas';
 import { canvasDocId } from '@dude-devtools/savesphere';
 import { DERIVED_ORDINAL_BASE } from '../processing/derived-passages.js';
+import { classifyDocPassages } from '../sharing/provenance.js';
 import { MATERIALIZE_MAX_WAIT_MS, MATERIALIZE_QUIET_MS, MATERIALIZE_RETRY_MS, realScheduler } from './materializer.js';
 import type { DocHost, Scheduler } from './materializer.js';
 
@@ -102,6 +103,7 @@ export function createCanvasCardIndexer(options: CanvasCardIndexerOptions): Canv
       const targets = canvasCardItemIds(doc).filter((id) => id !== itemId && !isVault(id));
       options.host.replaceDerivedLinks(itemId, targets.map((targetItemId) => ({ blockId: CANVAS_CARD_LINK_BLOCK, targetItemId })), now());
       writePassages(itemId, doc);
+      classifyDocPassages(db, itemId, docId, doc);
       db.prepare('UPDATE doc_state SET materialized_seq = ? WHERE doc_id = ?').run(seq, docId);
       return targets.length;
     });

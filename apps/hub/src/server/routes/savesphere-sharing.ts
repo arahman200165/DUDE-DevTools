@@ -2,12 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_GUEST_APP_PAGE, HUB_GUEST_INVITE_FRAGMENT, HUB_SAVESPHERE_GUESTS_PATH, HUB_SAVESPHERE_GUEST_INVITES_PATH, HUB_SAVESPHERE_SHARES_PATH, HUB_SAVESPHERE_SHARE_CANDIDATES_PATH,
-  HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, OkResponse, SaveSphereErrorEnvelope, SaveSphereGuestInviteCreateRequest,
+  HUB_SAVESPHERE_SHARE_PRESETS_PATH, HUB_SAVESPHERE_SHARING_PATH, HUB_SAVESPHERE_SHARING_PAUSE_PATH, HUB_SAVESPHERE_TREAT_AS_MINE_PATH, OkResponse, SaveSphereErrorEnvelope, SaveSphereGuestInviteCreateRequest,
   SaveSphereGuestInviteCreateResponse, SaveSphereGuestInviteParams, SaveSphereGuestInviteRevokeResponse, SaveSphereGuestParams, SaveSphereGuestRevokeResponse, SaveSphereGuestSessionParams,
   SaveSphereGuestSessionsResponse, SaveSphereGuestSessionsRevokeResponse, SaveSphereGuestsResponse, SaveSphereShare, SaveSphereShareCandidatesRequest, SaveSphereShareCandidatesResponse,
   SaveSphereShareCreateRequest, SaveSphereShareItemParams, SaveSphereShareItemsAddRequest, SaveSphereShareListQuery, SaveSphereShareMemberParams, SaveSphereShareMembersAddRequest,
   SaveSphereShareParams, SaveSphereSharePreset, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetParams, SaveSphereSharePresetUpdateRequest, SaveSphereSharePresetsResponse,
-  SaveSphereShareUpdateRequest, SaveSphereSharesResponse, SaveSphereSharingPauseRequest, SaveSphereSharingPauseResponse, SaveSphereSharingSettingsUpdate, SaveSphereSharingState,
+  SaveSphereShareUpdateRequest, SaveSphereSharesResponse, SaveSphereSharingPauseRequest, SaveSphereSharingPauseResponse, SaveSphereSharingSettingsUpdate, SaveSphereSharingState, SaveSphereTreatAsMineRequest,
 } from '@dude-devtools/contracts/hub';
 import { shareState } from '@dude-devtools/savesphere';
 import type { GuestStore } from '../../auth/guest/guest-store.js';
@@ -16,6 +16,7 @@ import { createRequireRecentPassword } from '../../auth/step-up.js';
 import { SaveSphereError, auditEvent, commit } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
 import { closeAllPublicVisits } from '../../savesphere/sharing/link-visits.js';
+import { treatAsMine } from '../../savesphere/sharing/provenance.js';
 import { createSharePresetService } from '../../savesphere/sharing/preset-service.js';
 import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
 import { createShareService } from '../../savesphere/sharing/share-service.js';
@@ -116,6 +117,19 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
         return { state, closedSessions };
       });
       return reply.code(200).send(result);
+    }));
+
+  // ---- "Treat as mine" (PD-280) ------------------------------------------------------------------------------------------------------------------------
+
+  typed.post(HUB_SAVESPHERE_TREAT_AS_MINE_PATH, { preHandler, schema: { body: SaveSphereTreatAsMineRequest, response: { 200: OkResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, ({ ctx }) => {
+      commit(ctx, () => {
+        const at = ctx.now();
+        const { kind, ...ids } = request.body;
+        if (!treatAsMine(ctx.db, request.body)) throw new SaveSphereError('not-found', 'That does not exist.');
+        auditEvent(ctx, { event: 'sharing.treated-as-mine', actor: actorOf(request), at, dedupeKey: `sharing.mine:${ctx.newId()}`, detail: { scope: kind, ...ids } });
+      });
+      return reply.code(200).send({ ok: true });
     }));
 
   // ---- Shares -------------------------------------------------------------------------------------------------------------------------------------------

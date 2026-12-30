@@ -128,6 +128,17 @@ describe('the sharing switch and pause', () => {
   });
 });
 
+describe('"Treat as mine"', () => {
+  it('is an audited owner action over what exists', async () => {
+    const h = await start();
+    expect((await h.api('POST', '/sharing/treat-as-mine', { kind: 'item', itemId: 'none' })).status).toBe(404);
+    expect((await h.api('POST', '/sharing/treat-as-mine', { kind: 'item' })).status).toBe(400);
+    const book = await h.ok('POST', '/collections', { name: 'Book' }, 201);
+    expect(await h.ok('POST', '/sharing/treat-as-mine', { kind: 'notebook', notebookId: book.collection?.id ?? book.id })).toEqual({ ok: true });
+    expect(h.audits().map((a) => a.event)).toContain('sharing.treated-as-mine');
+  });
+});
+
 describe('inviting a guest', () => {
   it('needs a password entry within 5 minutes on a cookie and on a bearer', async () => {
     const h = await start();

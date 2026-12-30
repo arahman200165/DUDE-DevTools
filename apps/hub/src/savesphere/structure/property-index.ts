@@ -2,6 +2,7 @@ import { createPropertyRecord, isPropertyKind, propertyPassages, setPropertyKey 
 import type { ItemPropertyValue } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { PROPERTY_ORDINAL_BASE } from '../processing/derived-passages.js';
+import { classifyDerivedPassages } from '../sharing/provenance.js';
 import { itemRow, loadLiveDefs, readStoredValue, sha256Hex } from './store.js';
 
 /**
@@ -38,6 +39,7 @@ export function rebuildPropertyPassages(db: Db, itemId: string): number {
     const insert = db.prepare('INSERT INTO doc_blocks(item_id, ordinal, block_id, kind, text, hash) VALUES(?, ?, ?, ?, ?, ?)');
     rows.forEach((row, index) => insert.run(itemId, PROPERTY_ORDINAL_BASE + index, row.blockId, PROPERTY_PASSAGE_KIND, row.text, row.hash));
   }
+  classifyDerivedPassages(db, itemId);
   return rows.length;
 }
 

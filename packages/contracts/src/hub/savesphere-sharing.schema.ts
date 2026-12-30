@@ -204,10 +204,22 @@ export const SaveSphereSharingPauseResponse = Type.Object({
 }, closed);
 export type SaveSphereSharingPauseResponse = Static<typeof SaveSphereSharingPauseResponse>;
 
+// ---- "Treat as mine" (Milestone 1076, PD-280) --------------------------------------------------------------------------------------------------------
+
+/** The owner takes guest-written content as their own, so AI readers treat it as theirs: one passage, a whole item, or a tag or notebook name. Audited. */
+export const SaveSphereTreatAsMineRequest = Type.Union([
+  Type.Object({ kind: Type.Literal('block'), itemId: Id, blockId: Type.String({ minLength: 1, maxLength: 128 }) }, closed),
+  Type.Object({ kind: Type.Literal('item'), itemId: Id }, closed),
+  Type.Object({ kind: Type.Literal('tag'), tagId: Id }, closed),
+  Type.Object({ kind: Type.Literal('notebook'), notebookId: Id }, closed),
+]);
+export type SaveSphereTreatAsMineRequest = Static<typeof SaveSphereTreatAsMineRequest>;
+
 // ---- Paths, parameters and the remaining request shapes (Milestone 1059) ------------------------------------------------------------------------------
 
 export const HUB_SAVESPHERE_SHARING_PATH = `${HUB_SAVESPHERE_PATH}/sharing`;
 export const HUB_SAVESPHERE_SHARING_PAUSE_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/pause`;
+export const HUB_SAVESPHERE_TREAT_AS_MINE_PATH = `${HUB_SAVESPHERE_SHARING_PATH}/treat-as-mine`;
 export const HUB_SAVESPHERE_SHARES_PATH = `${HUB_SAVESPHERE_PATH}/shares`;
 export const HUB_SAVESPHERE_SHARE_CANDIDATES_PATH = `${HUB_SAVESPHERE_SHARES_PATH}/candidates`;
 export const HUB_SAVESPHERE_SHARE_PRESETS_PATH = `${HUB_SAVESPHERE_PATH}/presets`;

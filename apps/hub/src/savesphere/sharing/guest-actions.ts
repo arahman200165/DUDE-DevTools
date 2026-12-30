@@ -12,6 +12,8 @@ import { clearedRevision, loadLiveDefs, readPropertyValues, readStoredValue } fr
 import { createGrantResolver } from './grant-resolver.js';
 import type { GuestAccess } from './grant-resolver.js';
 import { guestAttachmentList } from './guest-files.js';
+import { markGuestAttachment, markGuestName, markGuestProperties, markGuestTitle, propertyRevisions } from './provenance.js';
+import type { GuestAuthor } from './provenance.js';
 import { describeGuestItem, guestItemPage, guestTask } from './guest-read-model.js';
 
 /**
@@ -63,6 +65,19 @@ export function createGuestActions(options: { services: NotesServices; now: () =
     const row = db.prepare('SELECT type, type_id FROM items WHERE id = ?').get(itemId) as { type: string; type_id: string | null } | undefined;
     return row === undefined ? notFound() : { type: row.type, typeId: row.type_id };
   };
+
+  /** Who a change is recorded for (PD-280): the shares that reach the item as it is now. */
+  const authorOf = (guestId: string, itemId: string): GuestAuthor => ({ guestId, shares: access(guestId).shareIdsOfItem(itemId) });
+  const notebookAuthor = (guestId: string, notebookId: string): GuestAuthor => ({ guestId, shares: access(guestId).shareIdsOfNotebook(notebookId) });
+
+  /** Runs a property or task change and records the values it wrote as the guest's. */
+  function markedValues<T>(guestId: string, itemId: string, change: () => T): T {
+    const author = authorOf(guestId, itemId);
+    const before = propertyRevisions(db, itemId);
+    const result = change();
+    markGuestProperties(db, itemId, before, author);
+    return result;
+  }
 
   /** Runs a change and names the guest on every metadata revision it made of the item. */
   function attributed<T>(guestId: string, itemId: string, change: () => T): T {
@@ -181,7 +196,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
         if (change.due !== undefined) set('due', 'date', change.due);
         if (change.priority !== undefined) set('priority', 'select', change.priority);
         if (changes.length > 0) {
-          const { results } = attributed(guestId, itemId, () => structure.itemProperties.write(itemId, changes, actorOf(guestId)));
+          const { results } = markedValues(guestId, itemId, () => attributed(guestId, itemId, () => structure.itemProperties.write(itemId, changes, actorOf(guestId))));
           if (results.some((result) => result.status !== 'unchanged')) record(guestId, 'guest.item-updated', 'task', { itemId });
         }
         return guestTask(db, itemId);
@@ -191,7 +206,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
     completeTask(guestId: string, itemId: string): SaveSphereGuestTask {
       return commit(ctx, () => {
         requireTaskWork(guestId, itemId);
-        const { completion } = attributed(guestId, itemId, () => structure.tasks.complete(itemId, {}, actorOf(guestId)));
+        const { completion } = markedValues(guestId, itemId, () => attributed(guestId, itemId, () => structure.tasks.complete(itemId, {}, actorOf(guestId))));
         record(guestId, 'guest.item-updated', 'task-complete', { itemId }, { completionId: completion.id });
         return guestTask(db, itemId);
       });
@@ -202,6 +217,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
         if (!access(guestId).canInNotebook(notebookId, 'add', input.type)) notFound();
         const item = items.create({ type: input.type, ...(input.title === undefined ? {} : { title: input.title }), collectionIds: [notebookId] }, actorOf(guestId));
         db.prepare('UPDATE item_revisions SET guest_id = ? WHERE item_id = ?').run(guestId, item.id);
+        if (input.title !== undefined) markGuestTitle(db, item.id, item.title, authorOf(guestId, item.id));
         record(guestId, 'guest.item-created', 'create', { itemId: item.id });
         return item.id;
       });
@@ -213,6 +229,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
         // Never top-level (there is always a parent), and not in a task list (it takes tasks only).
         if (!access(guestId).canInNotebook(parentId, 'add', 'note')) notFound();
         const created = collections.create({ name, parentId }, actorOf(guestId));
+        markGuestName(db, 'collections', created.id, created.name, null, notebookAuthor(guestId, parentId));
         record(guestId, 'guest.item-created', 'create', { collectionId: created.id });
         return notebookOf(created.id);
       });
@@ -221,7 +238,10 @@ export function createGuestActions(options: { services: NotesServices; now: () =
     renameNotebook(guestId: string, notebookId: string, name: string): SaveSphereGuestNotebook {
       return commit(ctx, () => {
         if (!access(guestId).canRenameNotebook(notebookId)) notFound();
-        collections.rename(notebookId, name, actorOf(guestId));
+        if (notebookOf(notebookId).name !== name.trim()) {
+          collections.rename(notebookId, name, actorOf(guestId));
+          markGuestName(db, 'collections', notebookId, name.trim(), null, notebookAuthor(guestId, notebookId));
+        }
         record(guestId, 'guest.item-updated', 'rename', { collectionId: notebookId });
         return notebookOf(notebookId);
       });
@@ -233,6 +253,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
         const current = items.get(itemId) ?? notFound();
         if (current.title === title) return;
         attributed(guestId, itemId, () => items.update(itemId, { basedOnRevision: current.revision, patch: { title } }, actorOf(guestId)));
+        markGuestTitle(db, itemId, title, authorOf(guestId, itemId));
         record(guestId, 'guest.item-updated', 'rename', { itemId });
       });
       return described(guestId, itemId);
@@ -290,7 +311,13 @@ export function createGuestActions(options: { services: NotesServices; now: () =
     tag(guestId: string, itemId: string, name: string, add: boolean): string[] {
       return commit(ctx, () => {
         require(access(guestId), itemId, 'organize');
+        const existing = new Set((db.prepare('SELECT id FROM tags').all() as unknown as Array<{ id: string }>).map((t) => t.id));
         const changed = attributed(guestId, itemId, () => (add ? tags.addToItem(itemId, name, actorOf(guestId)).added : tags.removeFromItem(itemId, name, actorOf(guestId)).removed));
+        // Only a name the guest brought into the library is a guest's; an existing tag stays the owner's.
+        if (add && changed) {
+          const made = db.prepare('SELECT t.id, t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ?').all(itemId) as unknown as Array<{ id: string; name: string }>;
+          for (const tag of made) if (!existing.has(tag.id)) markGuestName(db, 'tags', tag.id, tag.name, itemId, authorOf(guestId, itemId));
+        }
         if (changed) record(guestId, 'guest.item-updated', 'tag', { itemId });
         return tags.forItem(itemId);
       });
@@ -308,7 +335,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
         require(granted, itemId, 'organize');
         const def = editableDefs(itemId).find((d) => d.id === change.propertyId) ?? notFound();
         const value = incoming(granted, itemId, def, change.value);
-        const [result] = attributed(guestId, itemId, () => structure.itemProperties.write(itemId, [{ propertyId: def.id, value, basedOnRevision: change.basedOnRevision }], actorOf(guestId))).results;
+        const [result] = markedValues(guestId, itemId, () => attributed(guestId, itemId, () => structure.itemProperties.write(itemId, [{ propertyId: def.id, value, basedOnRevision: change.basedOnRevision }], actorOf(guestId)))).results;
         if (result!.status !== 'unchanged') record(guestId, 'guest.item-updated', 'property', { itemId });
         return propertyOf(granted, itemId, def);
       });
@@ -346,6 +373,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
         const upload = db.prepare("SELECT 1 AS x FROM uploads WHERE id = ? AND principal_kind = 'guest' AND principal_id = ? AND attached_at IS NULL").get(uploadId, guestId);
         if (upload === undefined) notFound();
         const added = attachments.add(itemId, { uploadId }, actorOf(guestId), { kind: 'guest', id: guestId });
+        markGuestAttachment(db, itemId, added, authorOf(guestId, itemId));
         record(guestId, 'guest.item-updated', 'upload', { itemId }, { attachmentId: added.id });
         return guestAttachmentList(db, itemId).find((a) => a.id === added.id)!;
       });
