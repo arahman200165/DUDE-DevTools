@@ -15,7 +15,7 @@ The desktop wizard does steps 4, 6a and 9 for you: in DUDE-DevTools Desktop on t
 ## Set up SaveSphere storage
 
 4. In the wizard press **Create storage and check everything**, or run `dude-devtools-hub provision`.
-5. Check it with `dude-devtools-hub provision status`.
+5. Restart the Hub (`dude-devtools-hub service restart`) so the job queue starts, then check with `dude-devtools-hub provision status`. The Hub refuses file uploads, yours and guests', unless 5% of the drive (at least 512 MiB) stays free.
 
 ## Make the Hub reachable
 
@@ -84,6 +84,7 @@ A restored or transferred Hub starts paused.
 
 | You see | Do this |
 |---|---|
+| "The Hub does not have enough free disk space for this upload" | Free space on the Hub's drive until more than 5% of it is free. |
 | "SaveSphere storage is not set up on this Hub yet" | Run `dude-devtools-hub provision` (step 4). |
 | "Set up Google sign-in on this Hub before inviting guests" | Do steps 9 to 11 and restart the Hub. |
 | Google says `redirect_uri_mismatch` | The URI registered at Google must match step 9 exactly, including scheme, name and port. |

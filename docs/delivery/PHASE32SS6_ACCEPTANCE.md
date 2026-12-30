@@ -89,11 +89,13 @@ The guest is a second Google account on a device that is **not** on your network
 
 - [ ] In an Administrator terminal at the repository root: `npx vitest run --config vitest.electron.config.mts apps/device-agent/src/hub/hub-integration.spec.ts`. Expect every test to pass, including the reverse-proxy pin step.
 
-**Result: OWED.**
+Passed 2026-12-30: 3 of 3, Windows 11, repository at Milestone 1085.
+
+**Result: PASSED.**
 
 ### E2. Elevated Hub browser suites
 
-- [ ] In an Administrator terminal: `npm run build:hub-web`, `npm run hub:compile`, then `npm run test:e2e:hub -- 50-backup-transfer 70-platform`. Expect all steps to pass; earlier runs stopped at step 2 of each.
+- [ ] In an Administrator terminal: `npm run build:hub-web`, `npm run hub:compile`, then `npm run test:e2e:hub -- 50-backup-transfer 70-platform`. Expect all steps to pass. Two things on the machine stop it: an installed Hub service that is running (restore refuses; stop it first with `dude-devtools-hub service stop`), and less than 5% of the drive free (the upload steps of `70-platform` are refused). On 2026-12-30 step 2 of each passed; `50-backup-transfer` stopped at step 3 for the first reason and `70-platform` at step 3 for the second.
 
 **Result: OWED.**
 
@@ -191,7 +193,7 @@ Recorded in the as-built notes; none is a gate failure by itself.
 | Pass | Status | Date | Machine and versions | Evidence (counts and words only) |
 |---|---|---|---|---|
 | O1 OWED-SHARE-OUTSIDE (cannot be waived) | OWED | | | |
-| E1 Elevated `hub-integration` | OWED | | | |
+| E1 Elevated `hub-integration` | PASSED | 2026-12-30 | Windows 11 | 3 of 3 |
 | E2 Elevated `e2e/hub` 50 and 70 | OWED | | | |
 | A1 to A4 Android | OWED | | | |
 | D1 Desktop | OWED | | | |
