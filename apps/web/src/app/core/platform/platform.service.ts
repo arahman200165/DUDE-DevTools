@@ -2,6 +2,7 @@ import { inject as injectPlatformBridge } from '@angular/core';
 import { PLATFORM_BRIDGE, currentPlatformBridge } from './platform-bridge.adapter';
 import { Injectable, signal } from '@angular/core';
 import { BUILD_HOST } from './host-flag';
+import { isGuestTools } from './guest-tools-flag';
 import { HostKind, resolveHostKind } from './host-kind';
 import { isHubSampleRenderer, isSampleRenderer } from './sample-host';
 
@@ -28,8 +29,8 @@ export class PlatformService {
 
   readonly isDesktop = this.isDesktopSignal.asReadonly();
 
-  /** Desktop is a runtime fact (the bridge); hub-web vs web-standalone is a build-time one (`host-flag.ts`). */
-  readonly hostKind: HostKind = resolveHostKind(this.isDesktopSignal(), isSampleRenderer() && !isHubSampleRenderer() ? 'web' : BUILD_HOST);
+  /** Desktop is a runtime fact (the bridge); hub-web vs web-standalone is a build-time one (`host-flag.ts`), except for a guest's tools (`guest-tools-flag.ts`). */
+  readonly hostKind: HostKind = resolveHostKind(this.isDesktopSignal(), isSampleRenderer() && !isHubSampleRenderer() ? 'web' : BUILD_HOST, isGuestTools());
 
   /**
    * A static, preload-computed flag (DUDE_PRD.md §21 Phase 25 Item 6) -- true only for the one

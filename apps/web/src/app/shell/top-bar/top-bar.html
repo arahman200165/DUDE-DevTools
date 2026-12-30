@@ -84,6 +84,10 @@
     @defer (when sample !== null) {
       <app-sample-session-badge />
     }
+    @if (guestTools) {
+      <!-- A full page load: `/shared` is the separate guest app. -->
+      <a href="/shared" class="dude-chip dude-chip-off" data-testid="top-bar-guest-shared">Shared with me</a>
+    }
     <app-offline-badge [show]="offline()" />
     <app-update-badge />
     <app-sync-indicator />

@@ -1,9 +1,10 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { findSettingDefinition } from '@dude-devtools/persistence';
 import './app/core/platform/engine-host.adapter';
-import { appConfig } from './app/app.config';
+import { appConfig, buildAppConfig } from './app/app.config';
 import { App } from './app/app';
 import { BUILD_HOST } from './app/core/platform/host-flag';
+import { isGuestTools } from './app/core/platform/guest-tools-flag';
 import { currentPlatformBridge } from './app/core/platform/platform-bridge.adapter';
 import { installLocalBackend } from './app/core/persistence/local-backend-registry';
 import { createDegradedMemoryBackend, createDeviceKvBackend } from './app/core/persistence/device-store/device-kv-backend';
@@ -78,15 +79,21 @@ async function start(): Promise<void> {
     return;
   }
   scheduleSampleCleanup();
-  const hub = await prepareHubWeb();
+  let hub = await prepareHubWeb();
   if (hub?.result.mode === 'blocked') {
     // The Hub is transferred or older than this browser's record (PD-071): show only the notice, never the app.
     await hub.runtime.showAuthorityGate(hub.result);
     return;
   }
+  // Guest tools mode (32-SS6, PD-278): only with no owner session, and never on the owner's `/hub/` pages, so a guest cookie cannot keep the owner from signing in. Nothing of the Hub web attaches.
+  if (hub?.result.mode === 'signed-out' && !location.pathname.startsWith('/hub/')) {
+    const { enterGuestTools } = await import('./app/core/guest-tools/guest-boot');
+    if (await enterGuestTools()) hub = null;
+  }
   const snapshot = await prepareLocalStorage();
-  const providers = [...appConfig.providers, provideBootSnapshot(snapshot), ...(hub ? hub.runtime.hubWebProviders(hub.result) : [])];
-  const appRef = await bootstrapApplication(App, { ...appConfig, providers });
+  const config = isGuestTools() ? buildAppConfig() : appConfig;
+  const providers = [...config.providers, provideBootSnapshot(snapshot), ...(hub ? hub.runtime.hubWebProviders(hub.result) : [])];
+  const appRef = await bootstrapApplication(App, { ...config, providers });
   if (hub) hub.runtime.startHubWebRuntime(appRef, hub.result);
 }
 

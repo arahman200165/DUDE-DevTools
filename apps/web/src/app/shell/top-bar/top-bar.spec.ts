@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { PageHeaderService } from '../../core/page-header/page-header.service';
+import { setGuestTools } from '../../core/platform/guest-tools-flag';
 import { TopBar, sectionLabel } from './top-bar';
 
 describe('TopBar', () => {
@@ -18,6 +19,21 @@ describe('TopBar', () => {
     expect(el.querySelector('[data-testid="top-bar-status"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="sync-indicator"]')).toBeNull();
     expect(el.querySelector('[data-testid="notifications-bell"]')).toBeNull();
+  });
+
+  it('links a guest, and only a guest, back to what was shared', async () => {
+    const link = async () => {
+      const fixture = TestBed.createComponent(TopBar);
+      await fixture.whenStable();
+      return (fixture.nativeElement as HTMLElement).querySelector('[data-testid="top-bar-guest-shared"]');
+    };
+    expect(await link()).toBeNull();
+    setGuestTools(true);
+    try {
+      expect((await link())?.getAttribute('href')).toBe('/shared');
+    } finally {
+      setGuestTools(false);
+    }
   });
 });
 

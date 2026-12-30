@@ -27508,7 +27508,8 @@
       "classification": "host-adapter",
       "hostDependencies": [
         "host import: @angular/platform-browser",
-        "host API: window"
+        "host API: window",
+        "host API: location"
       ],
       "tests": [],
       "remainingAdapterCode": "apps/web/src/main.ts"

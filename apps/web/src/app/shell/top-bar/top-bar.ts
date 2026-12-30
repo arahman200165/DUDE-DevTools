@@ -6,6 +6,7 @@ import { filter, map } from 'rxjs';
 import { ConnectivityService } from '../../core/connectivity/connectivity.service';
 import { HUB_WEB_BOOT } from '../../core/hub-web/hub-web.types';
 import { PageHeaderService } from '../../core/page-header/page-header.service';
+import { isGuestTools } from '../../core/platform/guest-tools-flag';
 import { ToolRegistryService } from '../../core/registry/tool-registry.service';
 import { SAMPLE_CONTEXT } from '../../core/sample-data/sample-context';
 import { SAVESPHERE } from '../../core/savesphere/savesphere.token';
@@ -40,6 +41,8 @@ export function sectionLabel(url: string): string {
   templateUrl: './top-bar.html',
 })
 export class TopBar {
+  /** A guest using the tools (32-SS6, PD-278) gets the way back to what was shared with them. */
+  protected readonly guestTools = isGuestTools();
   protected readonly sample = inject(SAMPLE_CONTEXT);
   private readonly saveSphere = inject(SAVESPHERE);
   private readonly hubWebBoot = inject(HUB_WEB_BOOT);

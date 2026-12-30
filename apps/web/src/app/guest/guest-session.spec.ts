@@ -194,6 +194,7 @@ describe('GuestApp', () => {
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('header')?.textContent).toContain('sam@example.com');
+    expect(el.querySelector('header a[href="/app"]')?.textContent).toContain('Developer tools');
     expect(el.querySelector('main li a')?.getAttribute('href')).toBe('/shared/shares/share1');
     expect(el.textContent).toContain('Trip plans');
 

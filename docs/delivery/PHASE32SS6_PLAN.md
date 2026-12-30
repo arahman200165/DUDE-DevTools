@@ -653,3 +653,14 @@ As built. `/s/#<token>` in the guest build; no owner screen yet (1078).
 - **Measured.** 368.2 kB initial with CSS (450 / 550); the public routes are a lazy chunk of 9.4 kB. Route ceilings unchanged and passing.
 - **Results.** Targeted runs only: guest web specs 37, Hub guest, static, security and sharing specs 183, contracts 550, the guest build and budget, `check:design`, `check:boundaries`, `check:inventory`, lint on changed files.
 - **Not done here.** No browser pass against a real Hub (cookie, CSP, media, reload), and no theme or screen reader pass.
+
+### Milestone 1066 — guest tools mode
+
+As built, following the spike. A signed-in guest opens the developer tools from the guest app ("Developer tools", `/app`) and comes back by "Shared with me" in the top bar.
+
+- **Entry.** `main.ts`, Hub web build only: when the owner boot ends signed out, the address is not under `/hub/` and `GET /api/v1/guest/session` answers a guest, the app starts in guest tools mode. An owner session, an unreachable or a transferred Hub never enters it.
+- **Isolation.** `hostKind` is `web-standalone`, no Hub web provider or runtime is installed, no service worker or capture queue is registered, and `localStorage`, `sessionStorage` and IndexedDB are renamed `dude-guest:` before Angular starts. No manifest change.
+- **Shell.** Local destinations (pipelines, workspace, projects, history, settings) stay, per the amendment of spike 1051, so there is no new shell exception. One shell edit: the top-bar link back, shown only to a guest.
+- **Limits.** Guest tool state belongs to the browser, not to one guest, and stays after sign-out. The first paint follows the appearance last saved in that browser. An owner whose session ended, in a browser that also holds a guest session, gets the guest tools at `/app` and signs in at `/hub/sign-in`. Settings > offline repair can still unregister the origin's service worker (public files only).
+- **Results.** Targeted runs only: guest tools, top bar, guest session and platform specs, the Hub web and guest builds (guest 368.4 kB initial with CSS), `check:design`, `check:boundaries`, `check:inventory`, lint on changed files. A headless Chromium run of the built Hub web app with a faked API: in guest mode every stored key and database was `dude-guest:` and no service worker registered. The one write outside the prefix is the boot's Hub authority record (PD-071), made for every visitor before anyone is known.
+- **Not done here.** No browser pass against a real Hub and guest session.
