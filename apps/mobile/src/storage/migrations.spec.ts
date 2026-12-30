@@ -42,9 +42,9 @@ const insertItem = (db: NodeSql, id: string, over: { type?: string; title?: stri
 };
 
 describe('mobile migration 3 (Milestone 898): bookmark type, inbox fields, bookmarks', () => {
-  it('is the third migration (the schema is now at version 7, see migrations 4, 5, 6 and 7 below)', () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(7);
-    expect(MOBILE_MIGRATIONS).toHaveLength(7);
+  it('is the third migration (the schema is now at version 8, see migrations 4 to 8 below)', () => {
+    expect(MOBILE_SCHEMA_VERSION).toBe(8);
+    expect(MOBILE_MIGRATIONS).toHaveLength(8);
   });
 
   it('rebuilds items keeping every row, rid, column value, index, FTS entry and trigger', async () => {
@@ -160,8 +160,8 @@ describe('mobile migration 4 (Milestone 967, PD-218): document kinds, doc_id and
   };
 
   it('raises the version to 7 (migration 4 is the fourth, migrations 5, 6 and 7 follow) and is the fourth migration', async () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(7);
-    expect(MOBILE_MIGRATIONS).toHaveLength(7);
+    expect(MOBILE_SCHEMA_VERSION).toBe(8);
+    expect(MOBILE_MIGRATIONS).toHaveLength(8);
     const db = seedVersion3();
     await migrateMobileDatabase(db);
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
@@ -281,8 +281,8 @@ describe('mobile migration 6 (Milestone 1006, PD-243 to PD-246): structure', () 
   const cols = 'rid, item_id, type, title, pinned, archived, needs_review, trashed_at, purge_eligible, revision, created_at, updated_at, deleted_edit, conflict_of, created_by_device, sync_state, base_json, inbox_at, inbox_reason, snoozed_until';
 
   it('raises the version to 7 (migration 6 is the sixth, migration 7 follows)', async () => {
-    expect(MOBILE_SCHEMA_VERSION).toBe(7);
-    expect(MOBILE_MIGRATIONS).toHaveLength(7);
+    expect(MOBILE_SCHEMA_VERSION).toBe(8);
+    expect(MOBILE_MIGRATIONS).toHaveLength(8);
     const db = seedVersion5();
     await migrateMobileDatabase(db);
     expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
@@ -389,12 +389,12 @@ describe('mobile migration 7 (Milestone 1021, PD-247 to PD-250): task completion
       ops: db.db.prepare('SELECT * FROM outbox_ops').all(),
     };
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(7);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
     expect(await db.first<{ quick_check: string }>('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
-    expect(await db.all('SELECT * FROM items ORDER BY rid')).toEqual(before.items);
+    expect(await db.all('SELECT * FROM items ORDER BY rid')).toMatchObject(before.items as object[]);
     expect(await db.all('SELECT * FROM item_properties')).toEqual(before.props);
     expect(await db.all('SELECT * FROM outbox_ops')).toEqual(before.ops);
-    expect(await db.first('SELECT feed_seq, enabled, confirmed, owner_key FROM replica_state WHERE id = 1')).toEqual({ feed_seq: 42, enabled: 1, confirmed: 1, owner_key: null });
+    expect(await db.first('SELECT feed_seq, enabled, confirmed, owner_key FROM replica_state WHERE id = 1')).toEqual({ feed_seq: 0, enabled: 1, confirmed: 1, owner_key: null }); // migration 8 resets the cursor
     for (const table of ['task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending']) expect(await db.all(`SELECT * FROM ${table}`)).toEqual([]);
   });
 
@@ -419,6 +419,6 @@ describe('mobile migration 7 (Milestone 1021, PD-247 to PD-250): task completion
     const db = new NodeSql(); opened.push(db);
     await migrateMobileDatabase(db);
     await migrateMobileDatabase(db);
-    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(7);
+    expect((await db.first<{ user_version: number }>('PRAGMA user_version'))?.user_version).toBe(MOBILE_SCHEMA_VERSION);
   });
 });

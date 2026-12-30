@@ -144,7 +144,7 @@ export function describeReplica(input: ReplicaStatusInput, now: number = Date.no
   if (input.running) return { tone: 'busy', label: 'Syncing', detail: 'Syncing with your Hub…' };
   const run = input.last;
   if (run !== null && run.outcome === 'blocked') {
-    const why = run.error?.kind === 'consent' ? 'the SaveSphere category is not turned on for this device' : run.error?.kind === 'auth' ? 'the Hub did not accept this device' : undefined;
+    const why = run.error?.kind === 'consent' ? 'the SaveSphere category is not turned on for this device' : run.error?.kind === 'auth' ? 'the Hub did not accept this device' : run.error?.kind === 'outdated' ? 'DUDE on this device needs an update' : undefined;
     return { tone: 'warn', label: 'Paused', detail: `Syncing cannot run right now${why === undefined ? '' : `: ${why}`}. Your notes stay readable on this device.` };
   }
   if (run !== null && run.outcome === 'failed') {

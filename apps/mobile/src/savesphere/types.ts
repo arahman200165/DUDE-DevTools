@@ -1,6 +1,6 @@
 import type {
-  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCardReview, SaveSphereCardState, SaveSphereCollection, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSpherePropertyDef,
-  SaveSphereReminder, SaveSphereReplicaItemPassages, SaveSphereReplicaOpEnvelope, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereTaskCompletion, SaveSphereView,
+  SaveSphereAttachment, SaveSphereBookmark, SaveSphereCardReview, SaveSphereCardState, SaveSphereCollection, SaveSphereComment, SaveSphereCommentThread, SaveSphereItem, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereLink, SaveSpherePropertyDef,
+  SaveSphereReminder, SaveSphereReplicaComment, SaveSphereReplicaCommentThread, SaveSphereReplicaItemPassages, SaveSphereReplicaMark, SaveSphereReplicaOpEnvelope, SaveSphereReplicaOpResult, SaveSphereSavedSearch, SaveSphereTag, SaveSphereTaskCompletion, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { DocKind } from '@dude-devtools/savesphere/doc-kinds';
 import type { QueryIssue } from '@dude-devtools/savesphere/query-model';
@@ -40,7 +40,7 @@ export class ReplicaHubOnlyError extends ReplicaError {
 }
 
 /**
- * The item types a replica holds (PD-182, PD-218, PD-243): the vault types are never stored. `canvas` is held and synced but never created here until 32-SS4 Track D; `task`, `journal`, `flashcard`, `person` and `event`
+ * The item types a replica holds (PD-182, PD-218, PD-243): the vault types are never stored. `canvas` is held, synced and created by the replica service (Milestone 1080); `task`, `journal`, `flashcard`, `person` and `event`
  * (32-SS5, Milestone 1006) are note-like (`isNoteLikeItemType`) and are held and synced, never created here before the Milestone that builds their screens.
  */
 export type ReplicaItemType = 'note' | 'file' | 'bookmark' | 'canvas' | 'task' | 'journal' | 'flashcard' | 'person' | 'event';
@@ -73,10 +73,13 @@ export interface ReplicaItem {
   snoozedUntil: string | null;
   /** `pending`: a local edit or create the Hub has not confirmed; `failed`: the Hub refused it (see the outbox). */
   syncState: 'synced' | 'pending' | 'failed';
+  /** The owner's pinned fields and resurfacing choice (Milestone 1080); absent means empty. */
+  pins?: SaveSphereItem['pins'];
+  resurface?: SaveSphereItem['resurface'];
 }
 
 /** What the Hub returns for the feed's entity references (`POST /replica/entities`; refs it cannot return are `missing` and simply absent here). */
-export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | StructureEntityKind | LogEntityKind;
+export type ReplicaEntityKind = 'item' | 'collection' | 'tag' | 'link' | 'attachment' | 'bookmark' | 'passages' | StructureEntityKind | LogEntityKind | 'comment-thread' | 'comment' | 'mark';
 /**
  * The 32-SS5 structure entities (Milestone 1006). The Hub's `POST /replica/entities` answers them from Milestone 1007 (its contract does not list these kinds yet), so the Hub port does not send them until then; the feed
  * layer already names them and applies them when an answer carries them.
@@ -111,6 +114,16 @@ export interface ReplicaEntities {
   reminders?: readonly SaveSphereReminder[];
   cardReviews?: readonly SaveSphereCardReview[];
   cardStates?: readonly SaveSphereCardState[];
+  /** The comment threads, comments and marks (Milestone 1080) of the `comment-thread`, `comment` and `mark` references asked for. */
+  commentThreads?: readonly SaveSphereReplicaCommentThread[];
+  comments?: readonly SaveSphereReplicaComment[];
+  marks?: readonly SaveSphereReplicaMark[];
+}
+
+/** A thread as the replica reads it: the Hub's owner shape, plus `pending` while the Hub has not acknowledged a local change. */
+export interface ReplicaCommentThread extends Omit<SaveSphereCommentThread, 'comments'> {
+  pending: boolean;
+  comments: Array<SaveSphereComment & { pending: boolean }>;
 }
 
 /** The URL fields of a bookmark item as the Hub holds them (a replica mirror of the `bookmarks` row). */

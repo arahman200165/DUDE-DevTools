@@ -15,7 +15,7 @@ import type { AttachmentRow } from './query';
 /**
  * The Android replica's sync engine (32-SS2, Milestone 880, PD-158, PD-171, PD-173, PD-174): PURE ORCHESTRATION over an injected Hub port and file port, the mobile twin of the
  * Agent's replica sync driver and with the same semantics. One `sync`: pull the feed and apply it (entities fetched by reference, a page and its cursor in one transaction),
- * push the metadata outbox (a second feed pull when the Hub changed something), push document updates, pull document updates (a snapshot rebase when the Hub's log no longer
+ * push the metadata outbox (a second feed pull when the Hub changed something; a comment anchored in a document waits for that document's push and goes in a second operation pass), push document updates, pull document updates (a snapshot rebase when the Hub's log no longer
  * covers this device), then settle the budget and download the attachment blobs that fit it. It has no timers and no credential; `MobileSyncDriver` decides WHEN to call it
  * (foreground only) and hands in `assertActive`, which the engine calls between phases, pages, items and blob pieces so a backgrounded app stops promptly with every claim
  * released and every cursor consistent.
@@ -66,7 +66,8 @@ export interface SyncBackoff {
 export const DEFAULT_SYNC_BACKOFF: SyncBackoff = { minMs: 2_000, maxMs: 5 * 60_000, rateLimitMinMs: 10_000 };
 
 export type SyncPhase = 'feed' | 'ops' | 'docs-push' | 'docs-pull' | 'blobs';
-export type SyncErrorKind = 'consent' | 'auth' | 'rate-limited' | 'unavailable' | 'protocol' | 'hub' | 'local' | 'suspended';
+/** `outdated`: the Hub refuses this build's feed version; the owner has to update DUDE on this device (Milestone 1080). */
+export type SyncErrorKind = 'consent' | 'auth' | 'rate-limited' | 'unavailable' | 'protocol' | 'hub' | 'local' | 'suspended' | 'outdated';
 
 export interface ReplicaSyncStatus {
   startedAt: string;
@@ -149,6 +150,7 @@ function classifySyncError(error: unknown): SyncStop {
   if (error instanceof SyncStop) return error;
   if (error instanceof ReplicaError) return new SyncStop('local', error.message, error.code, false);
   if (error instanceof HubApiError) {
+    if (error.status === 409 && error.reason === 'replica-outdated') return new SyncStop('outdated', 'Update DUDE on this device to keep SaveSphere in sync.', error.reason, false);
     if (error.status === 403 && isConsentRefusal(error)) return new SyncStop('consent', error.message, error.reason, false);
     if (error.status === 401 || error.status === 403) return new SyncStop('auth', error.message, error.reason);
     if (error.status === 429) return new SyncStop('rate-limited', error.message, error.reason);
@@ -275,8 +277,18 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
       guard(); phase = 'ops';
       const changed = await pushOps(env);
       if (changed && !overTime()) { guard(); phase = 'feed'; await pullFeed(env, 5); }
+      // A comment held back behind its document's updates (Milestone 1080) goes once they are pushed.
+      const held = await replica.hasHeldOps();
       guard(); phase = 'docs-push';
       await pushDocs(env);
+      if (held) {
+        if (overTime()) status.moreToDo = true;
+        else {
+          guard(); phase = 'ops';
+          if (await pushOps(env)) { guard(); phase = 'feed'; await pullFeed(env, 5); }
+          if (await replica.hasHeldOps()) status.moreToDo = true;
+        }
+      }
       guard(); phase = 'docs-pull';
       await pullDocs(env);
       guard(); phase = 'blobs';
@@ -329,6 +341,7 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
     if (refs.length === 0) return {};
     const merged: Required<ReplicaEntities> = {
       items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
+      commentThreads: [], comments: [], marks: [],
     };
     for (let at = 0; at < refs.length; at += REF_CHUNK) {
       const part = await hub.readEntities(refs.slice(at, at + REF_CHUNK));
@@ -394,7 +407,9 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
   // ---- documents -----------------------------------------------------------------------------------------------------------------------------
 
   async function pushDocs({ status, guard, overTime }: RunEnv): Promise<void> {
-    const refs = await replica.docsWithPendingUpdates();
+    // A document of an item whose create has not reached the Hub waits for it (the create is still queued behind a held comment or a batch limit).
+    const awaiting = new Set(await replica.itemsAwaitingCreate());
+    const refs = (await replica.docsWithPendingUpdates()).filter((d) => !awaiting.has(d.itemId));
     if (refs.length > limits.docPushItems) status.moreToDo = true;
     for (const doc of refs.slice(0, limits.docPushItems)) {
       guard();

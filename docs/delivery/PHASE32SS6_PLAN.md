@@ -893,6 +893,13 @@ Part 2 as built (2026-12-30):
 - **Suggestion counts** need nothing extra: the `mark` entity carries `suggestionCount`.
 - **Push order.** `claimOps` stops before an anchored comment whose note or canvas has unsent updates; the driver pushes them and claims again. Documents of an item whose create is unsent wait.
 - **Desktop screens.** Only resurfacing has an RPC (`savesphere.resurface.set`), and it replaces the in-memory choices. Comments, marks, pins, review, links and notebooks are service methods; their RPC and screens are Milestone 1081. Canvas items use the existing canvas screens.
-- **Until part 3,** the specs that sync a mobile replica against a real Hub (`tests/savesphere-mobile-offline-merge.spec.ts`, `tests/savesphere-structure-replica.spec.ts`) fail with `replica-outdated`.
+- **Until part 3,** the specs that sync a mobile replica against a real Hub (`tests/savesphere-mobile-offline-merge.spec.ts`, `tests/savesphere-structure-replica.spec.ts`) failed with `replica-outdated`; they pass since part 3.
 
 Part 3, Android (schema 7 to 8): the same migration, cursor reset, feed version, kinds, fields, operations and linked-title index, plus storing `pins` and `resurface`.
+
+Part 3 as built (2026-12-30):
+- **Migration 8** (`apps/mobile/src/storage/migrations.ts`): the SQL of the desktop's migration 7, cursor reset included.
+- **Modules** (`apps/mobile/src/savesphere`). `comments.ts` applies and reads comments and marks; `owner-edits.ts` holds the offline operations; `owner-reconcile.ts` takes the Hub's answers and the feed (split from the writes to avoid an import cycle). The replica has `ownerEdits`, `listCommentThreads` and `listMarks`, with the desktop's names.
+- **Behaviour** as on the desktop: feed version, `replica-outdated` (sync error `outdated`, shown as "needs an update"), push order with a second operation pass, offline canvas create, linked-title search. Vault items are still refused, so no comment of one is stored.
+- **Screens.** None call the new operations yet (Milestone 1083). Canvas items use the existing list, search and canvas screens.
+- **Owed:** no device or emulator run of the upgrade from schema 7.

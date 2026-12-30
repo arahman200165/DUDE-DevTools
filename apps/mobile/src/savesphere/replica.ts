@@ -1,4 +1,4 @@
-import type { SaveSphereItemPatch, SaveSphereMetadataOp } from '@dude-devtools/contracts/hub';
+import type { SaveSphereItemPatch, SaveSphereMetadataOp, SaveSphereReplicaMark, SaveSphereReplicaMarkKind } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan } from '@dude-devtools/savesphere/budget';
 import { createUuidv7Generator } from '@dude-devtools/savesphere/ids';
 import type { ReminderSettings } from '@dude-devtools/savesphere/reminder';
@@ -6,6 +6,9 @@ import { BUILTIN_ITEM_TYPES, BUILTIN_ITEM_TYPE_SEEDED_AT } from '@dude-devtools/
 import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, ViewRecord } from '@dude-devtools/savesphere/structure';
 import type { SqlConnection, SqlDatabase } from '../storage/sql';
 import * as blobs from './blobs';
+import * as comments from './comments';
+import { createOwnerEdits } from './owner-edits';
+import type { OwnerEdits } from './owner-edits';
 import type { ReplicaBlobFiles, ReplicaContext } from './context';
 import { NO_BLOB_FILES, inTransaction, isoNow, readItem } from './context';
 import * as docs from './docs';
@@ -26,7 +29,7 @@ import { createReplicaViews } from './views';
 import type { ReplicaViews } from './views';
 import { ReplicaError } from './types';
 import type {
-  ApplyFeedResult, DerivedData, DocRef, DocTarget, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaBookmark, ReplicaChange, ReplicaEntities, ReplicaEntityRef,
+  ApplyFeedResult, DerivedData, DocRef, DocTarget, ItemFilter, MaterializedDoc, OpResultInput, OpState, OutboxSummary, ReplicaBookmark, ReplicaChange, ReplicaCommentThread, ReplicaEntities, ReplicaEntityRef,
   ReplicaFeedEntry, ReplicaItem, ReplicaOp, ReplicaStateView, ReplicaUsage, SearchOptions, SearchPage,
 } from './types';
 
@@ -78,6 +81,15 @@ export interface MobileReplica {
   trashItem(itemId: string): Promise<ReplicaItem>;
   restoreItem(itemId: string): Promise<ReplicaItem>;
   queueOp(op: SaveSphereMetadataOp): Promise<string>;
+  // -- comments, marks, resurfacing, pins, review, manual links and notebooks (32-SS6, Milestone 1080): optimistic local writes with one outbox operation each (`owner-edits.ts`)
+  listCommentThreads(itemId: string): Promise<ReplicaCommentThread[]>;
+  /** The marks of one kind: of the given ids, or every one. */
+  listMarks(kind: SaveSphereReplicaMarkKind, ids?: readonly string[]): Promise<SaveSphereReplicaMark[]>;
+  readonly ownerEdits: OwnerEdits;
+  /** True when the oldest unsent operation waits for document updates. */
+  hasHeldOps(): Promise<boolean>;
+  /** Items whose create the Hub has not seen: their documents cannot be pushed yet. */
+  itemsAwaitingCreate(): Promise<string[]>;
   recoverInflight(): Promise<number>;
   claimOps(maxOps?: number): ReturnType<typeof outbox.claimOps>;
   releaseOps(opIds: readonly string[]): Promise<void>;
@@ -167,6 +179,7 @@ interface StateRow {
 const TABLES_TO_CLEAR = [
   'passages', 'items', 'collections', 'item_collections', 'tags', 'item_tags', 'links', 'attachments', 'blobs', 'docs', 'doc_updates', 'doc_pending', 'outbox_ops', 'bookmarks',
   'item_properties', 'property_defs', 'item_types', 'views', 'saved_searches', 'task_completions', 'reminders', 'card_state', 'card_reviews', 'property_pending',
+  'comment_threads', 'comments', 'marks', 'removed_links', 'link_text',
 ] as const;
 
 function defaultNewId(now: () => Date): () => string {
@@ -248,6 +261,7 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
         }
         await tx.exec("INSERT INTO passages_fts(passages_fts) VALUES('rebuild')");
         await tx.exec("INSERT INTO items_fts(items_fts) VALUES('rebuild')");
+        await tx.exec("INSERT INTO link_text_fts(link_text_fts) VALUES('rebuild')");
         await tx.exec('UPDATE replica_state SET enabled = 0, confirmed = 0, confirmed_at = NULL, feed_seq = 0, head_seq = 0, last_synced_at = NULL, last_error = NULL, failure_count = 0 WHERE id = 1');
       });
       for (const sha of shas) await ctx.files.delete(sha);
@@ -267,6 +281,11 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     trashItem: (itemId) => outbox.trashItem(ctx, itemId),
     restoreItem: (itemId) => outbox.restoreItem(ctx, itemId),
     queueOp: (op) => outbox.queueOp(ctx, op),
+    listCommentThreads: (itemId) => comments.listCommentThreads(db, itemId),
+    listMarks: (kind, ids) => comments.listMarks(db, kind, ids),
+    ownerEdits: createOwnerEdits(ctx),
+    hasHeldOps: () => outbox.hasHeldOps(db),
+    itemsAwaitingCreate: () => outbox.itemsAwaitingCreate(db),
     recoverInflight: () => outbox.recoverInflight(ctx),
     claimOps: (maxOps) => outbox.claimOps(ctx, maxOps),
     releaseOps: (opIds) => outbox.releaseOps(ctx, opIds),

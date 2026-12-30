@@ -2,10 +2,12 @@ import type { SaveSphereItemMeta, SaveSphereItemPatch, SaveSphereMetadataOp, Sav
 import { SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SAVESPHERE_REPLICA_OPS_MAX } from '@dude-devtools/contracts/hub';
 import { COLLECTIONS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, TITLE_MAX_LENGTH } from '@dude-devtools/savesphere/limits';
 import { isVaultItemType, normalizeTagName } from '@dude-devtools/savesphere/item';
+import { canvasDocId } from '@dude-devtools/savesphere/doc-kinds';
 import type { SqlConnection } from '../storage/sql';
 import type { ReplicaContext } from './context';
 import { hasLiveItemOps, inTransaction, isoNow, itemRow, readItem } from './context';
 import { removeItem } from './feed';
+import { isOwnerOpType, reconcileOwnerApplied, reconcileOwnerRejected, waitsForDocUpdates } from './owner-reconcile';
 import { isStructureOpType, reconcileApplied, reconcileRejected } from './structure-reconcile';
 import { ReplicaError } from './types';
 import type { OpResultInput, OpState, OutboxSummary, ReplicaInboxReason, ReplicaItem, ReplicaOp } from './types';
@@ -79,7 +81,7 @@ async function writeSets(c: SqlConnection, itemId: string, patch: { tags?: reado
 
 export interface CreateItemInput {
   id?: string;
-  /** Only a `note` or a `task` (the built-in task type; Milestone 1021, the quick add) can be created on a device (a file needs an upload); a vault type is always refused. */
+  /** Only a `note`, a `task` (the built-in task type; Milestone 1021, the quick add) or a `canvas` (Milestone 1080) can be created on a device (a file needs an upload); a vault type is always refused. */
   type: string;
   title?: string;
   pinned?: boolean;
@@ -91,8 +93,8 @@ export interface CreateItemInput {
 /** The body of `createItem` inside the caller's transaction (the caller emits the change after it commits). */
 export async function createItemIn(ctx: ReplicaContext, c: SqlConnection, input: CreateItemInput): Promise<ReplicaItem> {
   if (isVaultItemType(input.type)) throw new ReplicaError('vault-type', 'Vault items are never stored on a replica.');
-  if (input.type !== 'note' && input.type !== 'task') throw invalid('Only a note or a task can be created on this device; a file item needs an upload on the Hub.');
-  const kind: 'note' | 'task' = input.type;
+  if (input.type !== 'note' && input.type !== 'task' && input.type !== 'canvas') throw invalid('Only a note, a task or a canvas can be created on this device; a file item needs an upload on the Hub.');
+  const kind: 'note' | 'task' | 'canvas' = input.type;
   const title = input.title ?? '';
   checkTitle(title);
   const tags = normalizeTags(input.tags ?? []);
@@ -106,6 +108,8 @@ export async function createItemIn(ctx: ReplicaContext, c: SqlConnection, input:
     id, kind, title, +(input.pinned ?? false), +(input.archived ?? false), at, at,
   );
   await writeSets(c, id, { tags, collectionIds });
+  // A new canvas has an empty document at once, so it opens offline; the Hub makes its own when it applies the create.
+  if (kind === 'canvas') await c.run("INSERT INTO docs(doc_id, item_id, kind, updated_at) VALUES(?, ?, 'canvas', ?)", canvasDocId(id), id, at);
   await enqueue(c, ctx, { type: 'item.create', id, itemType: kind, title, pinned: input.pinned ?? false, archived: input.archived ?? false, tags, collectionIds }, id);
   return (await readItem(c, id)) as ReplicaItem;
 }
@@ -270,13 +274,13 @@ export const restoreItem = (ctx: ReplicaContext, itemId: string): Promise<Replic
 
 /** Queues a metadata operation that has no optimistic row here (collections, membership, tags, links); its result arrives through the feed. */
 export async function queueOp(ctx: ReplicaContext, op: SaveSphereMetadataOp): Promise<string> {
-  if (op.type === 'item.create' && (isVaultItemType(op.itemType) || (op.itemType !== 'note' && op.itemType !== 'task'))) {
-    throw isVaultItemType(op.itemType) ? new ReplicaError('vault-type', 'Vault items are never stored on a replica.') : invalid('Only a note or a task can be created on this device.');
+  if (op.type === 'item.create' && (isVaultItemType(op.itemType) || (op.itemType !== 'note' && op.itemType !== 'task' && op.itemType !== 'canvas'))) {
+    throw isVaultItemType(op.itemType) ? new ReplicaError('vault-type', 'Vault items are never stored on a replica.') : invalid('Only a note, a task or a canvas can be created on this device.');
   }
   if (op.type === 'item.create' || op.type === 'item.update' || op.type === 'item.trash' || op.type === 'item.restore') {
     throw invalid('Item operations go through createItem, editItem, trashItem and restoreItem.');
   }
-  const itemId = 'itemId' in op ? op.itemId : null;
+  const itemId = 'itemId' in op ? op.itemId : op.type === 'link.create' ? op.fromItemId : null;
   const opId = await inTransaction(ctx, (c) => enqueue(c, ctx, op, itemId));
   ctx.emit({ kind: 'outbox' });
   return opId;
@@ -293,7 +297,10 @@ export async function recoverInflight(ctx: ReplicaContext): Promise<number> {
   });
 }
 
-/** Claims the oldest pending operations for one push: at most 100 and about 384 KiB of JSON, in order (at least one). */
+/**
+ * Claims the oldest pending operations for one push: at most 100 and about 384 KiB of JSON, in order (at least one). The claim stops before a comment that waits for its item's document updates (Milestone 1080); the
+ * engine pushes those and claims again.
+ */
 export async function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_OPS_MAX): Promise<SaveSphereReplicaOpEnvelope[]> {
   return inTransaction(ctx, async (c) => {
     const rows = await c.all<OpRow>("SELECT * FROM outbox_ops WHERE state = 'pending' ORDER BY ord LIMIT ?", Math.min(maxOps, SAVESPHERE_REPLICA_OPS_MAX));
@@ -301,6 +308,7 @@ export async function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_
     let bytes = 0;
     for (const row of rows) {
       if (taken.length > 0 && bytes + row.envelope.length > OP_LIMIT_BYTES) break;
+      if (row.op_type === 'comment.create' && await waitsForDocUpdates(c, (JSON.parse(row.envelope) as SaveSphereReplicaOpEnvelope).op)) break;
       taken.push(row);
       bytes += row.envelope.length;
     }
@@ -308,6 +316,17 @@ export async function claimOps(ctx: ReplicaContext, maxOps = SAVESPHERE_REPLICA_
     for (const row of taken) await c.run("UPDATE outbox_ops SET state = 'inflight', updated_at = ? WHERE op_id = ?", at, row.op_id);
     return taken.map((r) => JSON.parse(r.envelope) as SaveSphereReplicaOpEnvelope);
   });
+}
+
+/** True when the oldest unsent operation is a comment waiting for document updates. */
+export async function hasHeldOps(c: SqlConnection): Promise<boolean> {
+  const first = await c.first<OpRow>("SELECT * FROM outbox_ops WHERE state = 'pending' ORDER BY ord LIMIT 1");
+  return first !== null && waitsForDocUpdates(c, (JSON.parse(first.envelope) as SaveSphereReplicaOpEnvelope).op);
+}
+
+/** Items the Hub has not been told about yet (an unsent create): their documents cannot be pushed. */
+export async function itemsAwaitingCreate(c: SqlConnection): Promise<string[]> {
+  return (await c.all<{ item_id: string }>("SELECT DISTINCT item_id FROM outbox_ops WHERE op_type IN ('item.create', 'journal.open') AND state IN ('pending', 'inflight') AND item_id IS NOT NULL")).map((r) => r.item_id);
 }
 
 /** Puts claimed operations back (the push failed before the Hub answered). */
@@ -351,6 +370,7 @@ export async function applyOpResults(ctx: ReplicaContext, results: readonly OpRe
         const outcome = result.outcome;
         // A structure operation (Milestone 1021) is reconciled first: the Hub's outcome is adopted, and a property value that lost is a conflict the owner sees, with the reason.
         const lost = isStructureOpType(row.op_type) ? await reconcileApplied(c, ctx, row, outcome) : null;
+        if (isOwnerOpType(row.op_type)) await reconcileOwnerApplied(c, row, outcome);
         const conflict = outcome.status === 'conflict-copied' || outcome.deletedEdit === true || lost !== null;
         await c.run('UPDATE outbox_ops SET state = ?, status = ?, conflict_copy_id = ?, deleted_edit = ?, applied_seq = ?, reason = ?, message = ?, updated_at = ? WHERE op_id = ?',
           conflict ? 'conflict' : 'acked', outcome.status ?? 'applied', outcome.conflictCopyId ?? null, outcome.deletedEdit === true ? 1 : 0, result.appliedSeq, lost?.reason ?? null, lost?.message ?? null, at, row.op_id);
@@ -358,13 +378,15 @@ export async function applyOpResults(ctx: ReplicaContext, results: readonly OpRe
         if (outcome.conflictCopyId !== undefined) summary.conflictCopyIds.push(outcome.conflictCopyId);
       } else if (result.status === 'duplicate') {
         if (isStructureOpType(row.op_type)) await reconcileApplied(c, ctx, row, undefined);
+        if (isOwnerOpType(row.op_type)) await reconcileOwnerApplied(c, row, undefined);
         await c.run("UPDATE outbox_ops SET state = 'acked', status = 'duplicate', applied_seq = ?, updated_at = ? WHERE op_id = ?", result.appliedSeq, at, row.op_id);
         summary.duplicates++;
       } else {
         await c.run("UPDATE outbox_ops SET state = 'rejected', reason = ?, message = ?, updated_at = ? WHERE op_id = ?", result.reason, result.message.slice(0, 300), at, row.op_id);
         summary.rejected++;
         if (isStructureOpType(row.op_type)) await reconcileRejected(c, ctx, row);
-        if (row.item_id !== null && (!isStructureOpType(row.op_type) || row.op_type === 'journal.open')) {
+        if (isOwnerOpType(row.op_type)) await reconcileOwnerRejected(c, row, result.reason);
+        if (row.item_id !== null && !isOwnerOpType(row.op_type) && (!isStructureOpType(row.op_type) || row.op_type === 'journal.open')) {
           // The refused edit leaves the optimistic row (nothing else is queued): the record stays in the outbox until dismissed. A refused create keeps its row, flagged failed.
           if (row.op_type === 'item.create') await c.run("UPDATE items SET sync_state = 'failed' WHERE item_id = ?", row.item_id);
           else if (row.op_type === 'journal.open') {

@@ -96,7 +96,7 @@ export function needsReview(db: SqlConnection, limit = LIST_DEFAULT_LIMIT): Prom
   return listItems(db, { needsReview: true, trashed: 'any', archived: 'any', limit });
 }
 
-interface Hit { itemId: string; score: number; passageId: number | null }
+interface Hit { itemId: string; score: number; passageId: number | null; linkId: number | null }
 
 export async function searchItems(db: SqlConnection, q: string, options: SearchOptions = {}): Promise<SearchPage> {
   if (typeof q !== 'string' || q.length > SEARCH_QUERY_MAX) throw new ReplicaError('invalid', 'The search text is missing or too long.');
@@ -108,10 +108,10 @@ export async function searchItems(db: SqlConnection, q: string, options: SearchO
   if (match === null) return { results: [], nextOffset: null };
 
   const best = new Map<string, Hit>();
-  const take = (itemId: string, score: number, passageId: number | null): void => {
+  const take = (itemId: string, score: number, passageId: number | null, linkId: number | null = null): void => {
     const known = best.get(itemId);
-    if (known === undefined || score < known.score) best.set(itemId, { itemId, score, passageId: passageId ?? known?.passageId ?? null });
-    else if (known.passageId === null && passageId !== null) known.passageId = passageId;
+    if (known === undefined || score < known.score) best.set(itemId, { itemId, score, passageId: passageId ?? known?.passageId ?? null, linkId: linkId ?? known?.linkId ?? null });
+    else { known.passageId ??= passageId; known.linkId ??= linkId; }
   };
   for (const r of await db.all<{ item_id: string; score: number; pid: number }>(
     `${where.with} SELECT p.item_id AS item_id, bm25(passages_fts) AS score, p.id AS pid FROM passages_fts JOIN passages p ON p.id = passages_fts.rowid
@@ -123,6 +123,12 @@ export async function searchItems(db: SqlConnection, q: string, options: SearchO
       WHERE items_fts MATCH ? AND ${where.sql} ORDER BY score LIMIT ${SEARCH_ROW_CAP}`,
     ...where.withParams, match, ...where.params,
   )) take(r.item_id, r.score, null);
+  // A block's text and the titles it links to (Milestone 1080): a wikilink by ID stores no title, so no passage holds it.
+  for (const r of await db.all<{ item_id: string; score: number; lid: number }>(
+    `${where.with} SELECT t.item_id AS item_id, bm25(link_text_fts) AS score, t.id AS lid FROM link_text_fts JOIN link_text t ON t.id = link_text_fts.rowid
+      JOIN items i ON i.item_id = t.item_id WHERE link_text_fts MATCH ? AND ${where.sql} ORDER BY score LIMIT ${SEARCH_ROW_CAP}`,
+    ...where.withParams, match, ...where.params,
+  )) take(r.item_id, r.score, null, r.lid);
 
   const ordered = [...best.values()].sort((a, b) => a.score - b.score || (a.itemId < b.itemId ? -1 : 1));
   const page = ordered.slice(offset, offset + limit);
@@ -143,6 +149,18 @@ export async function searchItems(db: SqlConnection, q: string, options: SearchO
       if (row !== null) {
         const parsed = parseHighlighted(row.s);
         snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges, ...(row.attachment_id === null ? {} : { attachmentId: row.attachment_id }) };
+      }
+    } else if (hit.linkId !== null) {
+      // A hit only through the linked-title index shows what matched there: the block's text or the title it links to.
+      const row = await db.first<{ block_id: string; kind: string; s: string }>(
+        `SELECT t.block_id AS block_id, COALESCE((SELECT p.kind FROM passages p WHERE p.item_id = t.item_id AND p.block_id = t.block_id LIMIT 1), 'paragraph') AS kind,
+           snippet(link_text_fts, -1, '${HIGHLIGHT_OPEN}', '${HIGHLIGHT_CLOSE}', '${ELLIPSIS}', ${SNIPPET_TOKENS}) AS s
+         FROM link_text_fts JOIN link_text t ON t.id = link_text_fts.rowid WHERE link_text_fts MATCH ? AND link_text_fts.rowid = CAST(? AS INTEGER)`,
+        match, hit.linkId,
+      );
+      if (row !== null) {
+        const parsed = parseHighlighted(row.s);
+        snippet = { blockId: row.block_id, kind: row.kind, text: parsed.text, ranges: parsed.ranges };
       }
     }
     const rid = (await db.first<{ rid: number }>('SELECT rid FROM items WHERE item_id = ?', hit.itemId))?.rid;

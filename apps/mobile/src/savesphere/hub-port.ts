@@ -3,6 +3,7 @@ import type {
   SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereReplicaOpEnvelope, SaveSphereReplicaBudget, SaveSphereReplicaFeedResponse,
   SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
 } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_REPLICA_FEED_VERSION } from '@dude-devtools/contracts/hub';
 import type { ReplicaEntities, ReplicaEntityRef } from './types';
 
 /**
@@ -47,7 +48,8 @@ export interface MobileDeviceCaller {
 export function createMobileReplicaHubPort(session: MobileDeviceCaller): MobileReplicaHubPort {
   const call = <T>(fn: (api: HubClient, token: string) => Promise<T>): Promise<T> => session.withToken(fn, { authRetryOn403: false });
   return {
-    readFeed: (query) => call((api, token) => api.saveSphereReplicaReadFeed(token, query)),
+    // The feed version this build applies (32-SS6, Milestone 1080): an older Hub ignores it, a newer one refuses an older value with `replica-outdated`.
+    readFeed: (query) => call((api, token) => api.saveSphereReplicaReadFeed(token, { ...query, feedVersion: SAVESPHERE_REPLICA_FEED_VERSION })),
     // The Hub answers the structure kinds too (32-SS5, Milestone 1007): types, definitions, stored values, views and saved searches arrive in `itemTypes`, `propertyDefs`, `itemProperties`, `views` and `savedSearches`.
     readEntities: (refs) => call((api, token) => api.saveSphereReplicaReadEntities(token, refs)),
     pushOps: (ops) => call((api, token) => api.saveSphereReplicaPushOps(token, ops)),
