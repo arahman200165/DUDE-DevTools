@@ -11,6 +11,7 @@ import { registerBootstrapRoute } from './routes/bootstrap.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { OIDC_SWEEP_INTERVAL_MS, registerOidcRoutes, startOidcFlowSweep } from './routes/oidc.js';
 import { createGuestCallback, registerGuestRoutes } from './routes/guest.js';
+import { registerGuestViewRoutes } from './routes/guest-view.js';
 import { createGuestStore, verifyGuestCsrf } from '../auth/guest/guest-store.js';
 import { sharingIsActive } from '../savesphere/sharing/sharing-settings.js';
 import { registerDriveCallbackRoute } from './routes/drive-callback.js';
@@ -497,6 +498,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   const guests = { db: options.hub.db, now, store: createGuestStore({ db: options.hub.db, now }), sharingActive: () => sharingIsActive(options.saveSphereSharing?.db) };
   registerOidcRoutes(app, { ...authOptions, oidc, guest: createGuestCallback(guests) });
   registerGuestRoutes(app, { ...guests, oidc, limiter });
+  // The guest read routes (Milestone 1056, PD-270): metadata of what is shared with the signed-in guest, decided by the one grant resolver.
+  registerGuestViewRoutes(app, { store: guests.store, sharingActive: guests.sharingActive, limiter, db: () => options.saveSphereSharing?.db, now });
   // The Google Drive backup consent's redirect target (Milestone 856): session-less, in-memory only, exempt from the cross-site refusal only while a connect waits.
   registerDriveCallbackRoute(app, { db: options.hub.db, now, drive: driveAuthorizations });
   // The OneDrive backup consent's redirect target (Milestone 857): the same rules for Microsoft's redirect.

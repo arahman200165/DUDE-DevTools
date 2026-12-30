@@ -338,7 +338,7 @@ A "SaveSphere backlog" section in the [roadmap](ROADMAP.md) records, without bui
 - 1055: guests, invites, Google redemption, guest sessions.
 - 1056: grant resolver and guest read model for items and notebooks.
 - 1057: query targets, views, task lists, included linked items, "Private item".
-- 1058: guest search, attachments, download, export, history.
+- 1058: guest search, attachments, download, export, history. *Amended at Milestone 1056:* first lands the prerequisites of spike 1049 for showing document state, which no milestone named: ID-only wikilinks with title resolvers on web and Android, the Markdown mirror fix, Hub pinning of typed links, the recognition scrub and refusal while updates are pending.
 - 1059: owner share, preset, guest and pause routes with step-up and api-client.
 - 1060 ⟂: isolation gate (route enumeration both ways, leak sweep).
 
@@ -509,3 +509,14 @@ As built.
 - **Routes** under `/api/v1/guest/`, with contracts, api-client methods, allowlist entries for the two anonymous ones and their own rate limits. Sign-in is refused while sharing is off or paused; sign-out still works. The Hub now reads the sharing switch from a `settings` row in `savesphere.db`, where missing or unreadable means off.
 - **Results.** `test:hub`: 6,948 passed, 15 skipped. `test:packages`: 8,597 passed (before the binding change). Lint passed. Nothing was run against real Google (OWED-GOOGLE-GUEST-TESTING and OWED-GOOGLE-GUEST-PUBLISHED).
 - **Not done here.** Owner routes to invite, list and revoke (1059), and the `/shared` app (1063).
+
+### Milestone 1056 — grant resolver and guest read model
+
+As built.
+
+- **One resolver** (`apps/hub/src/savesphere/sharing/grant-resolver.ts`) decides which shares reach an item, through the portable `can()`, reading state per request.
+- **Routes:** a guest's share list, one share, its items and one item. They return a guest read model, never owner DTOs. Document state is not exposed yet.
+- **Choices made.** A notebook-backed task list shows tasks only, nested included, and names only the root; a missing or trashed target drops the whole share, included items too; smart collections inside a shared notebook are hidden with their subtree until 1057; trashed items stay hidden until restore arrives (1069).
+- **Leak suite.** Secret strings are planted in unshared material and every guest route is swept; a route added without being swept fails the suite.
+- **Results.** `test:hub`: 6,970 passed, 15 skipped. `test:packages`: 8,597 passed. Lint passed.
+- **Not done here.** Owner routes (1059) and everything about document state (1058).
