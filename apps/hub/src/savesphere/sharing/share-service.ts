@@ -3,6 +3,7 @@ import type { GuestAiPolicy, ShareCapability, ShareTarget, ShareTargetKind } fro
 import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
+import { purgeForPolicyChange } from './ai-purge.js';
 import { readSharingSettings } from './sharing-settings.js';
 
 /**
@@ -64,6 +65,8 @@ export interface UpdateShareInput {
 export interface ShareServiceOptions {
   /** Whether `guestId` names a guest that is not revoked (`dude-devtools.db`; the two databases are never attached). */
   isLiveGuest(guestId: string): boolean;
+  /** A share's AI policy changed: these items may hold vectors it no longer allows (PD-280). */
+  onAiPurge?(itemIds: readonly string[]): void;
 }
 
 export interface ShareService {
@@ -257,10 +260,14 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
     },
 
     update(id, input, actor) {
-      return change(id, actor, (row, at) => {
+      let purged: string[] = [];
+      const record = change(id, actor, (row, at) => {
         if (row.revision !== input.basedOnRevision) throw new SaveSphereError('stale-revision', 'The share changed since it was read.');
         if (input.capabilities !== undefined) db.prepare('UPDATE shares SET capabilities = ? WHERE id = ?').run(capabilitiesOf(input.capabilities), id);
-        if (input.aiPolicy !== undefined) db.prepare('UPDATE shares SET ai_policy = ? WHERE id = ?').run(policyOf(input.aiPolicy), id);
+        if (input.aiPolicy !== undefined && input.aiPolicy !== row.ai_policy) {
+          db.prepare('UPDATE shares SET ai_policy = ? WHERE id = ?').run(policyOf(input.aiPolicy), id);
+          purged = purgeForPolicyChange(ctx, id);
+        }
         if (input.expiresAt !== undefined) {
           const expiresAt = expiryOf(input.expiresAt, at);
           // Giving an expired share time again makes it live, so it counts against the limit again.
@@ -284,6 +291,8 @@ export function createShareService(ctx: SaveSphereContext, options: ShareService
         }
         return true;
       });
+      if (purged.length > 0) options.onAiPurge?.(purged);
+      return record;
     },
 
     revoke(id, actor) {

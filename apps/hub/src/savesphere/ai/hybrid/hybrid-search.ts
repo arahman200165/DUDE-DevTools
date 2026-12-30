@@ -2,6 +2,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, clampLimit } from '../../context.js';
 import type { ItemView, ItemsService } from '../../items-service.js';
 import { SEARCH_DEFAULT_LIMIT, locateSnippet, SEARCH_MAX_LIMIT, SEARCH_MAX_OFFSET, SEARCH_QUERY_MAX } from '../../search-service.js';
+import { AI_CLASS_GUEST_EXCLUDED } from '../../sharing/provenance.js';
 import type { SearchHit, SearchPage, SearchQuery, SearchService, SearchSnippet } from '../../search-service.js';
 import type { PassageEmbedder } from '../embeddings/embed-core.js';
 import type { VectorStore } from '../vectors/vector-store.js';
@@ -91,7 +92,7 @@ const QUERY_CACHE_SIZE = 64;
 const EXCERPT_CHARS = 200;
 const ELLIPSIS = '…';
 
-interface PassageRow { item_id: string; block_id: string; ordinal: number | bigint; kind: string; text: string; hash: string }
+interface PassageRow { item_id: string; block_id: string; ordinal: number | bigint; kind: string; text: string; hash: string; ai_class: number | bigint }
 interface VectorCandidate { itemId: string; blockId: string; kind: string; text: string }
 
 const hasNarrowingFilter = (q: SearchQuery): boolean => q.type !== undefined || q.tag !== undefined || q.collectionId !== undefined || q.from !== undefined || q.to !== undefined || (q.archived !== undefined && q.archived !== 'any') || (q.trashed !== undefined && q.trashed !== false);
@@ -169,7 +170,7 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
     const out = new Map<string, PassageRow>();
     if (pairs.length === 0) return out;
     const rows = db.prepare(
-      `SELECT d.item_id AS item_id, d.block_id AS block_id, d.ordinal AS ordinal, d.kind AS kind, d.text AS text, d.hash AS hash
+      `SELECT d.item_id AS item_id, d.block_id AS block_id, d.ordinal AS ordinal, d.kind AS kind, d.text AS text, d.hash AS hash, d.ai_class AS ai_class
          FROM json_each(?) j JOIN doc_blocks d ON d.item_id = json_extract(j.value, '$[0]') AND d.block_id = json_extract(j.value, '$[1]') ORDER BY d.item_id, d.block_id, d.ordinal`,
     ).all(JSON.stringify(pairs)) as unknown as PassageRow[];
     let last = '';
@@ -193,7 +194,8 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
     for (const hit of hits) {
       if (!allowed.has(hit.itemId) || seen.has(hit.itemId)) continue;
       const row = live.get(`${hit.itemId}\u0000${hit.blockId}\u0000${hit.seq}`);
-      if (row === undefined || row.hash !== hit.contentHash) continue;
+      // A passage a guest's policy excludes has no business in the vector leg, even before its vector is purged (PD-280).
+      if (row === undefined || row.hash !== hit.contentHash || Number(row.ai_class) >= AI_CLASS_GUEST_EXCLUDED) continue;
       seen.add(hit.itemId);
       out.push({ itemId: hit.itemId, blockId: hit.blockId, kind: row.kind, text: row.text });
       if (out.length >= HYBRID_VECTOR_POOL) break;

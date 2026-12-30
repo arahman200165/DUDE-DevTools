@@ -32,7 +32,7 @@ export const embedProcessorVersion = (meta: VectorModelMeta = EMBEDDING_MODEL_ME
 
 const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
 /** The digest of an item's embeddable passages: moves exactly when a passage is added, removed or changed. */
-export const passageDigest = (passages: readonly EmbeddablePassage[]): string => sha256Hex(passages.map((p) => `${p.blockId}\u0000${p.seq}\u0000${p.hash}`).join('\n'));
+export const passageDigest = (passages: readonly EmbeddablePassage[]): string => sha256Hex(passages.map((p) => `${p.blockId}\u0000${p.seq}\u0000${p.hash}${p.aiClass > 0 ? `\u0000g${p.aiClass}` : ''}`).join('\n'));
 
 export interface EmbedProcessorDeps {
   store: VectorStore;

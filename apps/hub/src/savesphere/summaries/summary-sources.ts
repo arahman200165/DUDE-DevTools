@@ -3,6 +3,7 @@ import { SAVESPHERE_SUMMARY_LIMITS } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError } from '../context.js';
 import { eligibleItem } from '../ai/pipeline/source.js';
+import { aiAllows } from '../sharing/ai-eligibility.js';
 import { neverCloud } from '../recognition/cloud-slot.js';
 import { isVaultItem } from '../recognition/vault-guard.js';
 import type { SummaryTargetKind } from './summary-store.js';
@@ -48,9 +49,9 @@ export class SummaryVaultError extends Error {
 export function createSummarySources(db: Db): SummarySources {
   const titleOf = (itemId: string): string => (db.prepare('SELECT title FROM items WHERE id = ?').get(itemId) as { title: string } | undefined)?.title ?? '';
 
-  /** Text passages of an item: the stored rows, never a summary row and never a synthetic `s.` block id. */
+  /** Text passages of an item: the stored rows, never a summary row, a synthetic `s.` block id or guest writing under `read` or `excluded` (PD-280; the class therefore moves the source hash). */
   function passagesOf(itemId: string): BlockRow[] {
-    return (db.prepare("SELECT block_id, text, hash FROM doc_blocks WHERE item_id = ? AND kind <> 'summary' AND length(trim(text)) > 0 ORDER BY ordinal").all(itemId) as unknown as BlockRow[]).filter((row) => !/^s\./u.test(row.block_id));
+    return (db.prepare(`SELECT block_id, text, hash FROM doc_blocks WHERE item_id = ? AND kind <> 'summary' AND length(trim(text)) > 0 AND ${aiAllows('derive')} ORDER BY ordinal`).all(itemId) as unknown as BlockRow[]).filter((row) => !/^s\./u.test(row.block_id));
   }
   const hashOfPassages = (rows: readonly BlockRow[]): string => sha(rows.map((r) => `${r.block_id}\u0000${r.hash}`).join('\n'));
 

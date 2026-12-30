@@ -30,7 +30,7 @@ import { AskRendered } from './ask-rendered';
                 <span class="whitespace-pre-wrap break-words text-text">{{ claim.text }}</span>
                 <span class="flex flex-wrap items-center gap-1">
                   @for (citation of claim.citations; track citation.key) {
-                    <a [routerLink]="['/savesphere', citation.itemId]" class="dude-chip dude-chip-off" data-testid="ask-citation" [attr.aria-label]="'Source: ' + citation.title">{{ citation.title }}</a>
+                    <a [routerLink]="['/savesphere', citation.itemId]" class="dude-chip dude-chip-off" data-testid="ask-citation" [attr.aria-label]="'Source: ' + citation.title + (citation.guestWritten ? ' (guest-written)' : '')">{{ citation.title }}{{ citation.guestWritten ? ' (guest-written)' : '' }}</a>
                   }
                   @if (claim.flag; as flag) {
                     <span class="rounded-sm border border-border px-1 text-ui-xs font-semibold text-warning" data-testid="ask-unsupported-flag">{{ flag }}</span>

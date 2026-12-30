@@ -78,7 +78,7 @@ export const SaveSphereCopilotPreviewRequest = Type.Object(
 export type SaveSphereCopilotPreviewRequest = Static<typeof SaveSphereCopilotPreviewRequest>;
 
 /** A citation: the item and the block (passage) that supports a claim. IDs only, plus the item's title for the owner's own screen; never passage text. */
-export const SaveSphereCopilotCitation = Type.Object({ itemId: Id, blockId: Type.String({ minLength: 1, maxLength: 200 }), title: Type.String({ maxLength: 300 }) }, { additionalProperties: false });
+export const SaveSphereCopilotCitation = Type.Object({ itemId: Id, blockId: Type.String({ minLength: 1, maxLength: 200 }), title: Type.String({ maxLength: 300 }), guestWritten: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
 export type SaveSphereCopilotCitation = Static<typeof SaveSphereCopilotCitation>;
 
 export const SaveSphereCopilotClaim = Type.Object(

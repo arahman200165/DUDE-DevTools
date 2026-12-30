@@ -6,6 +6,7 @@ import { SaveSphereError } from '../context.js';
 import type { HybridSearchService } from '../ai/hybrid/hybrid-search.js';
 import { eligibleItem } from '../ai/pipeline/source.js';
 import { DERIVED_ORDINAL_BASE } from '../processing/derived-passages.js';
+import { aiAllows } from '../sharing/ai-eligibility.js';
 import { neverCloud } from '../recognition/cloud-slot.js';
 import { SEARCH_QUERY_MAX } from '../search-service.js';
 import type { SearchService } from '../search-service.js';
@@ -28,6 +29,8 @@ export interface RetrievedPassage {
   kind: string;
   title: string;
   text: string;
+  /** The shares guest writing in this passage came through (PD-280); empty is the owner's. */
+  guestShares: string[];
 }
 
 export interface Retrieval {
@@ -60,7 +63,7 @@ const LINKED_MAX = 40;
 const FILL_PER_LINKED = 1;
 const MAX_TERMS = 4;
 
-interface BlockRow { block_id: string; kind: string; text: string; ordinal: number | bigint }
+interface BlockRow { block_id: string; kind: string; text: string; ordinal: number | bigint; guest_shares: string | null }
 
 /** The content words of a question as typed (lowercase, stop words and one-letter words out), longest first, at most `MAX_TERMS`. */
 export function keywordTerms(question: string): string[] {
@@ -80,9 +83,9 @@ export function createRetriever(deps: RetrieverDeps): Retriever {
 
   const titleOf = (itemId: string): string => (db.prepare('SELECT title FROM items WHERE id = ?').get(itemId) as { title: string } | undefined)?.title ?? '';
 
-  /** The text passages of an item below the derived range or in it, owner and extracted text alike, but never an AI summary. */
+  /** The text passages of an item below the derived range or in it, owner and extracted text alike, but never an AI summary or guest writing under `excluded`. */
   function passagesOf(itemId: string): BlockRow[] {
-    return (db.prepare("SELECT block_id, kind, text, ordinal FROM doc_blocks WHERE item_id = ? AND kind <> 'summary' AND length(trim(text)) > 0 ORDER BY ordinal").all(itemId) as unknown as BlockRow[])
+    return (db.prepare(`SELECT block_id, kind, text, ordinal, guest_shares FROM doc_blocks WHERE item_id = ? AND kind <> 'summary' AND length(trim(text)) > 0 AND ${aiAllows('cite')} ORDER BY ordinal`).all(itemId) as unknown as BlockRow[])
       .filter((row) => !/^s\./u.test(row.block_id));
   }
 
@@ -166,7 +169,7 @@ export function createRetriever(deps: RetrieverDeps): Retriever {
         return false;
       }
       used.add(`${itemId}\u0000${row.block_id}`);
-      passages.push({ itemId, blockId: row.block_id, kind: row.kind, title: titleOf(itemId), text: row.text });
+      passages.push({ itemId, blockId: row.block_id, kind: row.kind, title: titleOf(itemId), text: row.text, guestShares: row.guest_shares === null ? [] : (JSON.parse(row.guest_shares) as string[]) });
       return true;
     };
     for (const hit of hits) {

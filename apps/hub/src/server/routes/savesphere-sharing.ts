@@ -16,7 +16,7 @@ import { createRequireRecentPassword } from '../../auth/step-up.js';
 import { SaveSphereError, auditEvent, commit } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
 import { closeAllPublicVisits } from '../../savesphere/sharing/link-visits.js';
-import { treatAsMine } from '../../savesphere/sharing/provenance.js';
+import { treatAsMineAndPurge } from '../../savesphere/sharing/ai-purge.js';
 import { createSharePresetService } from '../../savesphere/sharing/preset-service.js';
 import { createShareCandidates } from '../../savesphere/sharing/share-candidates.js';
 import { createShareService } from '../../savesphere/sharing/share-service.js';
@@ -32,6 +32,8 @@ export interface SaveSphereSharingRouteOptions {
   guests: GuestStore;
   /** The origin Google returns a guest to (`oidc.redirectOrigin`), where an invite link must point; undefined while Google sign-in is not set up. */
   inviteOrigin: () => string | undefined;
+  /** Drops the vectors a guest policy change or "Treat as mine" left ineligible (PD-280). */
+  purgeVectors?: (itemIds: readonly string[]) => void;
   now: () => number;
 }
 
@@ -53,7 +55,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
 
   const servicesOf = (notes: NotesServices) => ({
     ctx: notes.ctx,
-    shares: createShareService(notes.ctx, { isLiveGuest: (id) => { const guest = store.getGuest(id); return guest !== null && guest.state !== 'revoked'; } }),
+    shares: createShareService(notes.ctx, { isLiveGuest: (id) => { const guest = store.getGuest(id); return guest !== null && guest.state !== 'revoked'; }, onAiPurge: (itemIds) => options.purgeVectors?.(itemIds) }),
     presets: createSharePresetService(notes.ctx),
     candidates: createShareCandidates({ db: notes.ctx.db, engine: () => notes.structure }),
   });
@@ -123,12 +125,15 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
 
   typed.post(HUB_SAVESPHERE_TREAT_AS_MINE_PATH, { preHandler, schema: { body: SaveSphereTreatAsMineRequest, response: { 200: OkResponse, ...ERRORS } } },
     async (request, reply) => run(reply, ({ ctx }) => {
-      commit(ctx, () => {
+      const purged = commit(ctx, () => {
         const at = ctx.now();
         const { kind, ...ids } = request.body;
-        if (!treatAsMine(ctx.db, request.body)) throw new SaveSphereError('not-found', 'That does not exist.');
+        const itemIds = treatAsMineAndPurge(ctx, request.body);
+        if (itemIds === null) throw new SaveSphereError('not-found', 'That does not exist.');
         auditEvent(ctx, { event: 'sharing.treated-as-mine', actor: actorOf(request), at, dedupeKey: `sharing.mine:${ctx.newId()}`, detail: { scope: kind, ...ids } });
+        return itemIds;
       });
+      options.purgeVectors?.(purged);
       return reply.code(200).send({ ok: true });
     }));
 

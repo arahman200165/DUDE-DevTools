@@ -16,7 +16,7 @@ import { eligibleItem } from '../ai/pipeline/source.js';
 import type { Retriever, RetrievedPassage } from './retrieval.js';
 import { stripUnsentLinks } from './strip-links.js';
 import { THREAD_MAX_BYTES, threadTitleOf } from './thread-store.js';
-import type { StoredClaim, StoredThread, StoredTurn, ThreadStore } from './thread-store.js';
+import type { GuestTaint, StoredClaim, StoredThread, StoredTurn, ThreadStore } from './thread-store.js';
 
 /**
  * The Copilot service (32-SS5, Milestone 1035, PD-258, PD-252, PD-264). `ask` is the whole pipeline, in this order, and it fails CLOSED at every step:
@@ -141,7 +141,7 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
 
   /** The prompt for a retrieval: only the passages that fit are sent, in rank order, under handles 1..N. */
   function promptFor(question: string, passages: readonly RetrievedPassage[], history: ReturnType<typeof historyOf>) {
-    const prompt = buildCopilotPrompt({ delimiter: delimiter(), question, passages: passages.map((p) => ({ text: p.text })), history });
+    const prompt = buildCopilotPrompt({ delimiter: delimiter(), question, passages: passages.map((p) => ({ text: p.text, ...(p.guestShares.length > 0 ? { guest: true } : {}) })), history });
     const sent = prompt.handles.map(({ handle, index }) => ({ handle, passage: passages[index] as RetrievedPassage }));
     return { prompt, sent };
   }
@@ -192,10 +192,16 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
     });
 
     const messageId = ctx.newId();
+    // Guest writing the model saw, now or through the history, so a later policy change can drop this turn (PD-280).
+    const tainted: GuestTaint[] = [
+      ...(thread?.messages ?? []).flatMap((t) => (t.guest === undefined ? [] : [t.guest])),
+      ...sent.flatMap((s) => (s.passage.guestShares.length === 0 ? [] : [{ shares: s.passage.guestShares, items: [s.passage.itemId] }])),
+    ];
+    const guest = tainted.length === 0 ? undefined : { shares: [...new Set(tainted.flatMap((t) => t.shares))], items: [...new Set(tainted.flatMap((t) => t.items))] };
     const at = iso(ctx.now());
     const turn: StoredTurn = {
       id: messageId, question, answer: verified.answer, claims, source: verified.source, mixed: verified.mixed, hasUnsupported: verified.hasUnsupported,
-      passageCount: sent.length, itemCount: sentItems.length, at,
+      passageCount: sent.length, itemCount: sentItems.length, at, ...(guest === undefined ? {} : { guest }),
     };
     const citationCount = new Set(claims.flatMap((c) => c.citations.map((x) => `${x.itemId}\u0000${x.blockId}`))).size;
     const unsupportedCount = claims.filter((c) => c.unsupported).length;
@@ -232,6 +238,9 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
     };
   }
 
+  const isGuestWritten = (c: { itemId: string; blockId: string }): boolean =>
+    ctx.db.prepare('SELECT 1 AS x FROM doc_blocks WHERE item_id = ? AND block_id = ? AND guest_shares IS NOT NULL LIMIT 1').get(c.itemId, c.blockId) !== undefined;
+
   /** The claims as the client sees them: citations with the item's title (for the owner's own screen). */
   function viewClaims(claims: readonly StoredClaim[], passages: ReadonlyMap<number, RetrievedPassage> | null): SaveSphereCopilotClaim[] {
     const titles = new Map<string, string>();
@@ -246,7 +255,7 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
     return claims.map((claim) => ({
       text: claim.text,
       // A citation to an item that is gone, in the trash or in the vault now is not shown (PD-264): it is dropped at read time.
-      citations: claim.citations.filter((c) => eligibleItem(ctx.db, c.itemId)).map((c) => ({ itemId: c.itemId, blockId: c.blockId, title: titleOf(c.itemId).slice(0, 300) })),
+      citations: claim.citations.filter((c) => eligibleItem(ctx.db, c.itemId)).map((c) => ({ itemId: c.itemId, blockId: c.blockId, title: titleOf(c.itemId).slice(0, 300), ...(isGuestWritten(c) ? { guestWritten: true } : {}) })),
       unsupported: claim.unsupported, answerStart: claim.answerStart, answerEnd: claim.answerEnd,
     }));
   }
@@ -301,7 +310,7 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
       const thread = threads.get(id);
       if (thread === undefined) throw new SaveSphereError('not-found', 'That conversation does not exist.');
       const { messages, ...summary } = thread;
-      return { ...summary, messages: messages.map((turn) => ({ ...turn, claims: viewClaims(turn.claims, null) })) };
+      return { ...summary, messages: messages.map(({ guest: _guest, ...turn }) => ({ ...turn, claims: viewClaims(turn.claims, null) })) };
     },
     deleteThread(id, actor) {
       return commit(ctx, () => {

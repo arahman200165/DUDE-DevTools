@@ -10,6 +10,7 @@ import { RECOGNITION_PIPELINE_VERSION, clipVersion, recognitionParamsHash, sanit
 import type { RecognitionProvenance } from '../../recognition/processors.js';
 import type { RecognitionArtifacts } from '../../recognition/recognition-artifacts.js';
 import { expectedPdfPages, readBlobBytes } from '../../recognition/recognition-pages.js';
+import { attachmentAllowsAi } from '../../sharing/ai-eligibility.js';
 import { isVaultItem } from '../../recognition/vault-guard.js';
 import { AiJobFailure } from '../pipeline/failures.js';
 import type { AiProcessor, AiTarget } from '../pipeline/processor-registry.js';
@@ -85,6 +86,7 @@ export function createCloudRecognitionProcessor(deps: CloudRecognitionProcessorD
       if (first !== undefined) return skipped(first);
       const attachment = job.source.attachment(itemId, attachmentId);
       if (attachment === undefined) return skipped('attachment-gone');
+      if (!attachmentAllowsAi(db, attachmentId, 'cite')) return skipped('guest-excluded');
       const settings = deps.settings();
       const providerId = settings.cloudProvider;
       const early = deps.slot.check(itemId, providerId, mode);
@@ -122,6 +124,7 @@ export function createCloudRecognitionProcessor(deps: CloudRecognitionProcessorD
       // The last look before anything leaves: the owner may have flagged the item, or it may have gone to the trash or the vault, while the page was read or rendered.
       const last = itemGate();
       if (last !== undefined) return skipped(last);
+      if (!attachmentAllowsAi(db, attachmentId, 'cite')) return skipped('guest-excluded');
 
       let result: CloudPageRecognition;
       try {

@@ -277,6 +277,8 @@ export const NOTES_LABEL = 'From your notes';
 export const UNSUPPORTED_FLAG = 'Unsupported: your notes do not back this claim';
 
 export interface AskCitationView {
+  /** A guest wrote in the cited passage (PD-280): the chip says so. */
+  readonly guestWritten?: boolean;
   readonly key: string;
   readonly itemId: string;
   readonly blockId: string;
@@ -362,7 +364,7 @@ export function answerView(input: AnswerSource, retrievedItemIds: Iterable<strin
   });
   const claims = input.claims.map((claim): AskClaimView => ({
     text: claim.text,
-    citations: claim.citations.map((c, i) => ({ key: `${c.itemId}:${c.blockId}:${i}`, itemId: c.itemId, blockId: c.blockId, title: c.title === '' ? 'Untitled' : c.title })),
+    citations: claim.citations.map((c, i) => ({ key: `${c.itemId}:${c.blockId}:${i}`, itemId: c.itemId, blockId: c.blockId, title: c.title === '' ? 'Untitled' : c.title, ...(c.guestWritten === true ? { guestWritten: true } : {}) })),
     unsupported: claim.unsupported,
     flag: claim.unsupported ? UNSUPPORTED_FLAG : null,
   }));

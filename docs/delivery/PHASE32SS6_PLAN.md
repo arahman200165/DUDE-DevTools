@@ -794,7 +794,7 @@ Comment anchors on PDF, ink and canvas (PD-276), in the guest app and the owner'
 
 ### Milestone 1076
 
-First half: recording which content guests wrote (PD-280, spike 1050's design). No AI reader honours it yet.
+First half: recording which content guests wrote (PD-280, spike 1050's design). Second half: every AI reader honours it.
 
 - **Store.** Migration 0047: `guest_ranges`, `guest_prints` (hashes only), `guest_share_policies`, `doc_blocks.ai_class` and `guest_shares`, and `guest_id`/`guest_shares` on tags, notebooks, property values, attachments and derived artifacts (`title_guest_*` on items). All backed up.
 - **Recording** (`savesphere/sharing/provenance.ts`), in the write's own transaction: socket updates (exact ranges, carry, fingerprints), titles, new tag and notebook names, property and task values, attachments. Conflict copies take the ranges. Comments are not marked: no AI reader takes them and each has its author.
@@ -803,3 +803,12 @@ First half: recording which content guests wrote (PD-280, spike 1050's design). 
 - **Choices.** `guest_shares` is a list, not one `share_id`. A rewrite that still contains the guest's title, name or text value keeps the mark. A tag that already existed stays the owner's. A phrase already in an unmarked passage is not fingerprinted.
 - **Gaps.** Readers, hashes, vector and history purge are the second half. Copilot turns have no `used_guest` column, and a summary of guest text is marked only by fingerprint. Export and import do not carry ranges. A purge takes the item's fingerprints, so copies clear at their next pass. A fingerprint recorded after a copy was classified marks it only at that copy's next pass. With any fingerprint stored, each pass hashes every row of the item; size and cost were not measured. No "Treat as mine" button yet (1078).
 - **Results.** Targeted runs only: the SaveSphere hub specs (the sharing, doc store, backup and vault-leak specs among them), the sharing, guest, gating and api-client parity route specs, contracts and api-client specs, the Hub type check, `check:boundaries`, `check:inventory`, `check:names`, lint on changed files. The backup size bound of `run-backup-v2.spec.ts` rose to 1850 KiB for the new tables. No browser or full suite.
+
+Second half, the readers.
+
+- **One predicate** (`savesphere/sharing/ai-eligibility.ts`): `cite` (classes 0 and 1) for embeddings, the vector leg, Copilot retrieval and an asked-for cloud page read; `derive` (class 0) for organize (text, title, tag and notebook names), auto-apply, both summarizers, the automatic transcription targets and the OCR backfill and sweep. The class moves the embedding digest, the content hash and the summary source hash.
+- **Copilot.** A guest passage is marked `(guest-written)` in the prompt and its citation chip says so (`guestWritten`). A stored turn keeps the shares and items of the guest writing it was made from, including through history.
+- **Purge** (`savesphere/sharing/ai-purge.ts`), on a share's policy change and on Treat as mine: the items' vectors, item and notebook summaries, summary and proposal artifacts and the affected Copilot turns; a change to guest tag or notebook names drops every proposal. Vectors of newly excluded passages also go in the periodic orphan sweep.
+- **No change needed.** The digest holds counts only; related items and the resurfacing re-rank read stored vectors and call no provider; there is no reader that extracts tasks from text.
+- **Limits.** The global default applies to new shares only, so changing it purges nothing. The owner can still ask for transcription of a guest file (a local engine). Summaries carry no guest label (only `full` content reaches them).
+- **Results.** Targeted runs only: the exit spec `savesphere/sharing/guest-ai-exit.spec.ts` (planted strings per class, every fake-provider request and embedder input), the AI, Copilot, summaries, sharing, recognition, processing and docs hub specs, the sharing route and api-client parity specs, the savesphere-ai specs, the web Ask specs, the Hub type check, `check:boundaries`, `check:names`, lint on changed files. No browser or full suite.

@@ -1,3 +1,4 @@
+import { attachmentAllowsAi } from '../sharing/ai-eligibility.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { removeBlobRef } from '../../blobs/registry.js';
@@ -179,6 +180,8 @@ export function createOcrCoverage(deps: OcrCoverageDeps): OcrCoverage {
 
   /** Queues what is left for one attachment. Returns how many NEW jobs it queued. */
   async function queueFor(row: AttachmentRow): Promise<number> {
+    // A guest never causes recognition by itself (PD-280); the owner can still ask.
+    if (!attachmentAllowsAi(db, row.id, 'derive')) return 0;
     const pending = await pendingOf(row);
     if (pending === undefined || pending.pages.length === 0) return 0;
     let created = 0;

@@ -21,7 +21,10 @@ export interface StoredTurn {
   passageCount: number;
   itemCount: number;
   at: string;
+  /** Set when guest writing was in what the model saw, this turn or an earlier one it was given (PD-280). Never sent to a client. */
+  guest?: GuestTaint;
 }
+export interface GuestTaint { shares: string[]; items: string[] }
 export interface ThreadRow { id: string; title: string; providerId: string; model: string; turns: number; createdAt: string; updatedAt: string }
 export interface StoredThread extends ThreadRow { messages: StoredTurn[] }
 
@@ -47,7 +50,10 @@ function decodeTurn(value: unknown): StoredTurn | null {
       claims.push({ text: str(raw['text'], 600), citations, unsupported: raw['unsupported'] === true, answerStart: int(raw['answerStart']), answerEnd: int(raw['answerEnd']) });
     }
   }
+  const taint = value['guest'];
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
   return {
+    ...(isRecord(taint) ? { guest: { shares: strings(taint['shares']), items: strings(taint['items']) } } : {}),
     id, question: str(value['question'], SAVESPHERE_COPILOT_LIMITS.questionChars), answer: str(value['answer'], 20_000), claims,
     source: value['source'] === 'notes' ? 'notes' : 'general-knowledge', mixed: value['mixed'] === true, hasUnsupported: value['hasUnsupported'] === true,
     passageCount: int(value['passageCount']) ?? 0, itemCount: int(value['itemCount']) ?? 0, at: str(value['at'], 40),
@@ -92,6 +98,8 @@ export interface ThreadStore {
   sizeOf(id: string): number;
   remove(id: string): boolean;
   removeAll(): number;
+  /** Removes the turns `drop` picks by their guest content (a thread left without turns goes). */
+  removeGuestTurns(drop: (guest: GuestTaint) => boolean): number;
 }
 
 export function createThreadStore(db: Db): ThreadStore {
@@ -130,5 +138,17 @@ export function createThreadStore(db: Db): ThreadStore {
     },
     remove: (id) => Number(db.prepare('DELETE FROM copilot_threads WHERE id = ?').run(id).changes) > 0,
     removeAll: () => Number(db.prepare('DELETE FROM copilot_threads').run().changes),
+    removeGuestTurns(drop) {
+      let removed = 0;
+      for (const row of db.prepare('SELECT id, messages FROM copilot_threads').all() as unknown as Array<{ id: string; messages: string }>) {
+        const all = decodeMessages(row.messages);
+        const kept = all.filter((turn) => turn.guest === undefined || !drop(turn.guest));
+        if (kept.length === all.length) continue;
+        removed += all.length - kept.length;
+        if (kept.length === 0) db.prepare('DELETE FROM copilot_threads WHERE id = ?').run(row.id);
+        else db.prepare('UPDATE copilot_threads SET messages = ?, turns = ? WHERE id = ?').run(JSON.stringify(kept), kept.length, row.id);
+      }
+      return removed;
+    },
   };
 }

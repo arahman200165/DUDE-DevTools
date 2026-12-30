@@ -7,6 +7,7 @@ import { neverCloud, setNeverCloud } from '../../recognition/cloud-slot.js';
 import type { CloudRefusal } from '../../recognition/cloud-slot.js';
 import type { RecognitionFramework } from '../../recognition/recognition-framework.js';
 import { expectedPdfPages } from '../../recognition/recognition-pages.js';
+import { attachmentAllowsAi } from '../../sharing/ai-eligibility.js';
 import { isVaultItem } from '../../recognition/vault-guard.js';
 import type { AiPipeline } from '../pipeline/pipeline.js';
 import type { AiTarget } from '../pipeline/processor-registry.js';
@@ -52,6 +53,7 @@ export function createCloudRecognitionService(deps: CloudRecognitionServiceDeps)
     const rows = db.prepare('SELECT id, blob_sha256, name, media_type, size FROM attachments WHERE item_id = ? AND trashed_at IS NULL ORDER BY created_at, id').all(itemId) as unknown as Array<{ id: string; blob_sha256: string; name: string; media_type: string; size: number }>;
     const out: Candidate[] = [];
     for (const row of rows) {
+      if (!attachmentAllowsAi(db, row.id, 'cite')) continue; // a guest's file the policy excludes is never sent (PD-280)
       const extension = row.name.slice(row.name.lastIndexOf('.') + 1).toLowerCase();
       const media = row.media_type.toLowerCase();
       if (media === 'application/pdf' || (media === 'application/octet-stream' && extension === 'pdf') || extension === 'pdf') {

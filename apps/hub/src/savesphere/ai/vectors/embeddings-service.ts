@@ -6,6 +6,7 @@ import { runDriftCheck } from './drift.js';
 import type { DriftReport } from './drift.js';
 import { readEmbeddingsSettings } from './embeddings-settings.js';
 import { countEmbeddablePassages, embeddablePassagesOf } from './passages.js';
+import { AI_CLASS_GUEST_EXCLUDED } from '../../sharing/provenance.js';
 import { vectorProcessorIdentity, vectorsUnavailableError } from './vector-store.js';
 import type { VectorModelMeta, VectorStore } from './vector-store.js';
 import type { VectorQuantization } from './vector-constants.js';
@@ -94,6 +95,8 @@ export interface EmbeddingsService {
    * trashed, purged, turned into a vault item or emptied). Resumable by an in-memory cursor; a Hub without the library does nothing. Counts only.
    */
   sweepOrphans(options?: { limit?: number }): { checked: number; removed: number };
+  /** Drops the vectors of passages these items no longer offer (PD-280: a guest policy change). Returns how many. */
+  purgeIneligible(itemIds: readonly string[]): number;
 }
 
 const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -191,11 +194,22 @@ export function createEmbeddingsService(deps: EmbeddingsServiceDeps): Embeddings
     const limit = Math.max(1, Math.trunc(options.limit ?? 200));
     const ids = store.itemIdsAfter(sweepCursor, limit);
     let removed = 0;
-    for (const itemId of ids) if (embeddablePassagesOf(db, itemId).length === 0) removed += store.deleteByItem(itemId);
+    for (const itemId of ids) {
+      if (embeddablePassagesOf(db, itemId).length === 0) removed += store.deleteByItem(itemId);
+      // A passage a guest's policy excluded after it was embedded (new taint on unchanged text).
+      else if (db.prepare('SELECT 1 AS x FROM doc_blocks WHERE item_id = ? AND ai_class = ? LIMIT 1').get(itemId, AI_CLASS_GUEST_EXCLUDED) !== undefined) removed += purgeIneligible([itemId]);
+    }
     sweepCursor = ids.length < limit ? null : (ids[ids.length - 1] as string);
     return { checked: ids.length, removed };
   }
 
-  return { status, driftCheck, planRebuild, applyRebuild, setModel, sweepOrphans };
+  function purgeIneligible(itemIds: readonly string[]): number {
+    if (!store.available() || !store.open()) return 0;
+    let removed = 0;
+    for (const itemId of itemIds) removed += store.deleteStale(itemId, embeddablePassagesOf(db, itemId).map((p) => ({ blockId: p.blockId, seq: p.seq, contentHash: p.hash })));
+    return removed;
+  }
+
+  return { status, driftCheck, planRebuild, applyRebuild, setModel, sweepOrphans, purgeIneligible };
 }
 

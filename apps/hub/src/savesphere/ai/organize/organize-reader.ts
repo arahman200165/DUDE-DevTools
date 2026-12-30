@@ -6,6 +6,7 @@ import type { SaveSphereContext } from '../../context.js';
 import { isOwnerEdited, readPins } from '../../item-pins.js';
 import type { NotesServices } from '../../index.js';
 import { ANNOTATION_ORDINAL_BASE } from '../../processing/derived-passages.js';
+import { aiAllows, namesForAi, titleForAi } from '../../sharing/ai-eligibility.js';
 import { contentHashOfItem } from '../pipeline/source.js';
 
 /**
@@ -19,10 +20,10 @@ export const ORGANIZE_TEXT_READ_MAX_CHARS = 120_000;
 
 /**
  * The text of an item for the organization prompt: the owner's own blocks, then the text a processor EXTRACTED from the original (a bookmark's readable text, an OCR page; passages in the derived range). The passages
- * of an AI summary (`s.<artifact>`) and of a transcript (`t<start>-<end>.<artifact>`) are never read: an AI result does not feed an AI prompt (PD-254).
+ * of an AI summary (`s.<artifact>`) and of a transcript (`t<start>-<end>.<artifact>`) are never read: an AI result does not feed an AI prompt (PD-254). Guest-written passages are read only under `full` (PD-280).
  */
 export function organizeText(db: Db, itemId: string): string {
-  const rows = db.prepare('SELECT text, block_id FROM doc_blocks WHERE item_id = ? AND ordinal < ? ORDER BY ordinal').all(itemId, ANNOTATION_ORDINAL_BASE) as unknown as Array<{ text: string; block_id: string }>;
+  const rows = db.prepare(`SELECT text, block_id FROM doc_blocks WHERE item_id = ? AND ordinal < ? AND ${aiAllows('derive')} ORDER BY ordinal`).all(itemId, ANNOTATION_ORDINAL_BASE) as unknown as Array<{ text: string; block_id: string }>;
   const parts: string[] = [];
   let length = 0;
   for (const row of rows) {
@@ -115,10 +116,13 @@ export function createOrganizeReader(ctx: SaveSphereContext, notes: OrganizeNote
           return { id: def.id, name: def.name, kind: def.kind, ...(Array.isArray(options) ? { options: options.map((option) => ({ id: option.id, name: option.name })) } : {}) };
         });
       const own = (id: string): string | undefined => typeEntries.find((type) => type.id === id)?.name;
+      // Titles and names reach the provider too: a guest's only under `full` (PD-280).
+      const tagIds = namesForAi(db, 'tags', 'derive');
+      const collectionIds = namesForAi(db, 'collections', 'derive');
       return {
-        item: { title: item.title, text: organizeText(db, itemId), sourceUrl: sourceUrlOf(db, itemId), typeName: currentType === null ? null : own(currentType) ?? null },
-        tags: tags.list().map((tag) => tag.name),
-        collections: collections.list().filter((collection) => collection.deck !== true).map((collection) => ({ id: collection.id, name: collection.name })),
+        item: { title: titleForAi(db, itemId, 'derive'), text: organizeText(db, itemId), sourceUrl: sourceUrlOf(db, itemId), typeName: currentType === null ? null : own(currentType) ?? null },
+        tags: tags.list().filter((tag) => tagIds.has(tag.id)).map((tag) => tag.name),
+        collections: collections.list().filter((collection) => collection.deck !== true && collectionIds.has(collection.id)).map((collection) => ({ id: collection.id, name: collection.name })),
         types: typeEntries.map((type) => ({ id: type.id, name: type.name })),
         properties,
         relatedCandidates: [],

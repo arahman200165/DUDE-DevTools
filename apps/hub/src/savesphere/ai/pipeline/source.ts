@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { estimateTokens } from '@dude-devtools/savesphere-ai';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { DERIVED_ORDINAL_BASE } from '../../processing/derived-passages.js';
+import { aiAllows, attachmentAllowsAi } from '../../sharing/ai-eligibility.js';
 import { isVaultItem } from '../../recognition/vault-guard.js';
 import { AiJobFailure } from './failures.js';
 import { AI_INPUT_CAPS } from './job-kinds.js';
@@ -10,7 +11,8 @@ import type { AiTarget } from './processor-registry.js';
 /**
  * What the pipeline reads (32-SS5, Milestone 1027; PD-254, PD-264). The OWNER's text of an item is its `doc_blocks` rows below `DERIVED_ORDINAL_BASE` (the note body, the materializer's passages): derived text (OCR,
  * summaries, transcripts) and property passages sit above it and are never an AI input, so a summary never feeds on a summary. Every read goes through `eligibleItem` first: an item that is gone, in the trash or
- * the vault is never read, and the caps of PD-254 are enforced HERE, once, with the closed `input-too-large` code, so a processor cannot forget one.
+ * the vault is never read, and the caps of PD-254 are enforced HERE, once, with the closed `input-too-large` code, so a processor cannot forget one. What a guest wrote follows `ai-eligibility.ts` (PD-280):
+ * these readers derive something, so they take owner and `full` content only, and the class moves the content hash.
  */
 const sha256Hex = (text: string): string => createHash('sha256').update(text).digest('hex');
 
@@ -22,12 +24,12 @@ export function eligibleItem(db: Db, itemId: string): boolean {
 
 /** The hash of an item's owner text: SHA-256 over its block hashes in order (so it moves exactly when a block does). An item with no text hashes the empty list. */
 export function contentHashOfItem(db: Db, itemId: string): string {
-  const rows = db.prepare('SELECT hash FROM doc_blocks WHERE item_id = ? AND ordinal < ? ORDER BY ordinal').all(itemId, DERIVED_ORDINAL_BASE) as Array<{ hash: string }>;
-  return sha256Hex(rows.map((r) => r.hash).join('\n'));
+  const rows = db.prepare('SELECT hash, ai_class FROM doc_blocks WHERE item_id = ? AND ordinal < ? ORDER BY ordinal').all(itemId, DERIVED_ORDINAL_BASE) as Array<{ hash: string; ai_class: number }>;
+  return sha256Hex(rows.map((r) => (Number(r.ai_class) > 0 ? `${r.hash}:g${r.ai_class}` : r.hash)).join('\n'));
 }
 
 export const hasOwnerText = (db: Db, itemId: string): boolean =>
-  db.prepare("SELECT 1 AS x FROM doc_blocks WHERE item_id = ? AND ordinal < ? AND length(trim(text)) > 0 LIMIT 1").get(itemId, DERIVED_ORDINAL_BASE) !== undefined;
+  db.prepare(`SELECT 1 AS x FROM doc_blocks WHERE item_id = ? AND ordinal < ? AND length(trim(text)) > 0 AND ${aiAllows('derive')} LIMIT 1`).get(itemId, DERIVED_ORDINAL_BASE) !== undefined;
 
 const AV_EXTENSIONS = new Set(['mp3', 'm4a', 'wav', 'ogg', 'oga', 'opus', 'flac', 'aac', 'wma', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'mpeg', 'mpg']);
 
@@ -56,7 +58,8 @@ export function defaultTextTargets(db: Db, itemId: string): AiTarget[] {
 /** The default units of work for `ai.transcribe`: one per live audio or video attachment, hashed by its bytes. */
 export function defaultRecordingTargets(db: Db, itemId: string): AiTarget[] {
   if (!eligibleItem(db, itemId)) return [];
-  return recordingsOf(db, itemId).map((a) => ({ itemId, contentHash: a.sha256, attachmentId: a.id }));
+  // A guest never causes a transcription by itself (PD-280); the owner can still ask for one.
+  return recordingsOf(db, itemId).filter((a) => attachmentAllowsAi(db, a.id, 'derive')).map((a) => ({ itemId, contentHash: a.sha256, attachmentId: a.id }));
 }
 
 /** The `derived_artifacts.source_sha256` of a target: its content hash, or for a block the hash of (block id, content hash) so two blocks of one item with the same text each keep a row. */
@@ -75,7 +78,7 @@ export function createAiSource(db: Db): AiSource {
   return {
     itemText(itemId, maxTokens = AI_INPUT_CAPS.organizeTokens) {
       if (!eligibleItem(db, itemId)) throw new AiJobFailure('not-found');
-      const rows = db.prepare('SELECT text FROM doc_blocks WHERE item_id = ? AND ordinal < ? ORDER BY ordinal').all(itemId, DERIVED_ORDINAL_BASE) as Array<{ text: string }>;
+      const rows = db.prepare(`SELECT text FROM doc_blocks WHERE item_id = ? AND ordinal < ? AND ${aiAllows('derive')} ORDER BY ordinal`).all(itemId, DERIVED_ORDINAL_BASE) as Array<{ text: string }>;
       const text = rows.map((r) => r.text).join('\n\n').trim();
       const tokens = estimateTokens(text);
       if (tokens > maxTokens) throw new AiJobFailure('input-too-large');
@@ -83,7 +86,7 @@ export function createAiSource(db: Db): AiSource {
     },
     blockText(itemId, blockId) {
       if (!eligibleItem(db, itemId)) throw new AiJobFailure('not-found');
-      const row = db.prepare('SELECT text FROM doc_blocks WHERE item_id = ? AND block_id = ? AND ordinal < ? ORDER BY ordinal LIMIT 1').get(itemId, blockId, DERIVED_ORDINAL_BASE) as { text: string } | undefined;
+      const row = db.prepare(`SELECT text FROM doc_blocks WHERE item_id = ? AND block_id = ? AND ordinal < ? AND ${aiAllows('derive')} ORDER BY ordinal LIMIT 1`).get(itemId, blockId, DERIVED_ORDINAL_BASE) as { text: string } | undefined;
       if (row === undefined) return undefined;
       if (row.text.length > AI_INPUT_CAPS.blockChars) throw new AiJobFailure('input-too-large');
       return row.text;
