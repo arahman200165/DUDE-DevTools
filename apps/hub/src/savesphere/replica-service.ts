@@ -107,8 +107,9 @@ export function createReplicaService(ctx: SaveSphereContext): ReplicaService {
     const notes = one(ctx, `SELECT COUNT(*) AS n FROM items WHERE type IN (${NOTE_LIKE_ITEM_TYPES.map((t) => `'${t}'`).join(', ')})`);
     const files = one(ctx, "SELECT COUNT(*) AS n FROM items WHERE type = 'file'");
     const bookmarks = one(ctx, "SELECT COUNT(*) AS n FROM items WHERE type = 'bookmark'");
+    const canvases = one(ctx, "SELECT COUNT(*) AS n FROM items WHERE type = 'canvas'");
     return {
-      items: notes + files + bookmarks,
+      items: notes + files + bookmarks + canvases,
       notes,
       files,
       bookmarks,

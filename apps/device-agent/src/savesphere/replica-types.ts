@@ -109,7 +109,7 @@ export interface ReplicaFeedEntry {
   seq: number;
   // The 32-SS5 structure kinds (Milestone 1006) are applied by `replica-structure.ts` (replica version 5).
   // `task-completion`, `reminder`, `card-review` and `card-state` (32-SS5, Milestones 1015 to 1018) are applied by `replica-structure-store.ts` (replica version 6, Milestone 1021).
-  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'comment-thread' | 'comment' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder' | 'card-review' | 'card-state';
+  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'comment-thread' | 'comment' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder' | 'card-review' | 'card-state' | 'mark';
   entityId: string;
   op: 'upsert' | 'delete';
   revision: number;

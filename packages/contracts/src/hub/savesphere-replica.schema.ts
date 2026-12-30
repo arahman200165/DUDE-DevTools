@@ -1,6 +1,8 @@
 import Type, { type Static } from 'typebox';
 import { SaveSphereAttachment } from './savesphere-attachments.schema.js';
 import { SaveSphereBookmark } from './savesphere-capture.schema.js';
+import { SaveSphereCommentAnchor, SaveSphereCommentAuthor } from './savesphere-comments.schema.js';
+import { SAVESPHERE_OWNER_OP_TYPES, SaveSphereOwnerOp } from './savesphere-replica-owner-ops.schema.js';
 import {
   HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN, SAVESPHERE_METADATA_OP_TYPES, SAVESPHERE_UPDATE_STATUSES, SaveSphereCollection, SaveSphereFeedEntry, SaveSphereItem, SaveSphereLink,
   SaveSphereMetadataOp, SaveSphereTag,
@@ -65,6 +67,12 @@ export const saveSphereReplicaItemDocUpdatesPath =(id: string): string => `${sav
 
 /** The sync category a device must have consented to (the id of `SYNC_WIRE_CATEGORY_IDS`; contracts cannot import `@dude-devtools/sync`). */
 export const SAVESPHERE_REPLICA_CATEGORY = 'savesphere';
+
+/**
+ * The version of the replica feed (32-SS6, Milestone 1080). A replica states it on every feed pull (`feedVersion`); an older one is refused (409 `replica-outdated`), because the feed now names kinds it would skip past
+ * and lose. 2 adds the comment and mark kinds. A replica that moves to it resets its feed cursor to 0 and reads everything again (pins, resurfacing choices and comment rows were already passed).
+ */
+export const SAVESPHERE_REPLICA_FEED_VERSION = 2;
 
 /** Limits of one operation batch: the Sync Protocol Minimum Acceptance Contract numbers (PD-158), 100 operations and 512 KiB. */
 export const SAVESPHERE_REPLICA_OPS_MAX = 100;
@@ -180,7 +188,7 @@ export type SaveSphereReplicaBudgetRequest = Static<typeof SaveSphereReplicaBudg
 // ---- Feed -----------------------------------------------------------------------------------------------------------------------------------------
 
 export const SaveSphereReplicaFeedQuery = Type.Object(
-  { afterSeq: Type.Optional(Type.String({ pattern: '^(0|[1-9][0-9]{0,15})$' })), limit: Type.Optional(Type.String({ pattern: '^[1-9][0-9]{0,3}$' })) },
+  { afterSeq: Type.Optional(Type.String({ pattern: '^(0|[1-9][0-9]{0,15})$' })), limit: Type.Optional(Type.String({ pattern: '^[1-9][0-9]{0,3}$' })), feedVersion: Type.Optional(Type.String({ pattern: '^[1-9][0-9]{0,3}$' })) },
   { additionalProperties: false },
 );
 export type SaveSphereReplicaFeedQuery = Static<typeof SaveSphereReplicaFeedQuery>;
@@ -206,7 +214,7 @@ export const SAVESPHERE_REPLICA_ENTITIES_MAX = 100;
  * A `task-completion` row (32-SS5, Milestone 1015, PD-247) names one completion log row by its id and is answered in `taskCompletions`. A `reminder` row (Milestone 1016, PD-248) names one reminder by its id and is answered in `reminders`.
  * A `card-review` row (Milestone 1018, PD-250) names one row of the append-only review log by its id and is answered in `cardReviews`; a `card-state` row names one card's derived state by `<itemId>:<ordinal>` and is answered in `cardStates`.
  */
-export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion', 'reminder', 'card-review', 'card-state'] as const;
+export const SAVESPHERE_REPLICA_ENTITY_KINDS = ['item', 'collection', 'tag', 'link', 'attachment', 'bookmark', 'passages', 'item-type', 'property-def', 'item-property', 'view', 'saved-search', 'task-completion', 'reminder', 'card-review', 'card-state', 'comment-thread', 'comment', 'mark'] as const;
 export type SaveSphereReplicaEntityKind = (typeof SAVESPHERE_REPLICA_ENTITY_KINDS)[number];
 
 /** The derived passage kinds a replica is fed (PD-232, PD-254): recognized text of scans and images, annotation text, transcripts and stored summaries. `ink` is derived on the replica, never fed; proposals, threads and embeddings are never passages. */
@@ -235,6 +243,60 @@ export const SaveSphereReplicaItemPassages = Type.Object({
   truncated: Type.Boolean(),
 }, { additionalProperties: false });
 export type SaveSphereReplicaItemPassages = Static<typeof SaveSphereReplicaItemPassages>;
+
+/** One comment thread as a replica holds it (32-SS6, Milestone 1080). The replica is the owner's, so the quote is always sent. Its comments are `comment` entities. */
+export const SaveSphereReplicaCommentThread = Type.Object({
+  id: Type.String({ pattern: SAVESPHERE_ID_PATTERN }),
+  itemId: Type.String({ pattern: SAVESPHERE_ID_PATTERN }),
+  anchor: SaveSphereCommentAnchor,
+  quote: Type.String(),
+  orphaned: Type.Boolean(),
+  resolved: Type.Union([Type.Object({ at: Type.String({ minLength: 1, maxLength: 40 }), by: SaveSphereCommentAuthor }, { additionalProperties: false }), Type.Null()]),
+  revision: Type.Integer({ minimum: 1 }),
+  createdAt: Type.String({ minLength: 1, maxLength: 40 }),
+  updatedAt: Type.String({ minLength: 1, maxLength: 40 }),
+}, { additionalProperties: false });
+export type SaveSphereReplicaCommentThread = Static<typeof SaveSphereReplicaCommentThread>;
+
+export const SaveSphereReplicaComment = Type.Object({
+  id: Type.String({ pattern: SAVESPHERE_ID_PATTERN }),
+  threadId: Type.String({ pattern: SAVESPHERE_ID_PATTERN }),
+  itemId: Type.String({ pattern: SAVESPHERE_ID_PATTERN }),
+  author: SaveSphereCommentAuthor,
+  /** Written by the owner: it may be edited (any comment may be deleted). */
+  mine: Type.Boolean(),
+  body: Type.String(),
+  revision: Type.Integer({ minimum: 1 }),
+  createdAt: Type.String({ minLength: 1, maxLength: 40 }),
+  editedAt: Type.Union([Type.String({ minLength: 1, maxLength: 40 }), Type.Null()]),
+}, { additionalProperties: false });
+export type SaveSphereReplicaComment = Static<typeof SaveSphereReplicaComment>;
+
+export const SAVESPHERE_REPLICA_MARK_KINDS = ['item', 'collection', 'view', 'saved-search', 'attachment', 'task-completion'] as const;
+export type SaveSphereReplicaMarkKind = (typeof SAVESPHERE_REPLICA_MARK_KINDS)[number];
+
+/**
+ * What the owner's screens mark on one thing (32-SS6, Milestone 1080): shared with people or by a public link, made or written by a guest, and the open suggestions of an item. The feed kind `mark` and this entity are
+ * keyed by `<kind>:<id>`; a `delete` row means nothing is marked any more. A mark may arrive before or after the thing it marks.
+ */
+export const SaveSphereReplicaMark = Type.Object({
+  kind: strEnum(SAVESPHERE_REPLICA_MARK_KINDS),
+  id: Type.String({ pattern: '^[A-Za-z0-9_:-]{1,64}$' }),
+  people: Type.Boolean(),
+  link: Type.Boolean(),
+  /** How it is reached (items; `notebook` for a shared notebook). */
+  via: Type.Array(strEnum(['item', 'notebook', 'query', 'included'] as const), { maxItems: 4 }),
+  /** A notebook reached only as a task list. */
+  tasksOnly: Type.Boolean(),
+  guestCreated: Type.Boolean(),
+  guestWritten: Type.Boolean(),
+  /** The guest who last changed it, when a guest made or wrote it. */
+  guestName: Type.Union([Type.String({ minLength: 1, maxLength: 100 }), Type.Null()]),
+  lastGuestEditAt: Type.Union([Type.String({ minLength: 1, maxLength: 40 }), Type.Null()]),
+  /** Open suggested fields of an item (inbox). */
+  suggestionCount: Type.Integer({ minimum: 0, maximum: 100 }),
+}, { additionalProperties: false });
+export type SaveSphereReplicaMark = Static<typeof SaveSphereReplicaMark>;
 
 /** An entity reference id: a writer-minted id, a seeded `builtin:` id, or an `item-property` key (`<itemId>:<propertyId>`, at most 64 + 1 + 64 characters). */
 export const SAVESPHERE_REPLICA_REF_ID_PATTERN = '^[A-Za-z0-9_:-]{1,129}$';
@@ -292,6 +354,11 @@ export const SaveSphereReplicaEntitiesResponse = Type.Object({
   cardReviews: Type.Optional(Type.Array(SaveSphereCardReview)),
   /** The card states asked for with kind `card-state` (Milestone 1018), present ONLY when at least one such reference was sent. A state whose item is gone, trashed or not replicable is in `missing`. */
   cardStates: Type.Optional(Type.Array(SaveSphereCardState)),
+  /** The comment threads and comments asked for (32-SS6, Milestone 1080), each key present only when one was asked for. A deleted row, or one of an item a replica may not hold, is in `missing`. */
+  commentThreads: Type.Optional(Type.Array(SaveSphereReplicaCommentThread)),
+  comments: Type.Optional(Type.Array(SaveSphereReplicaComment)),
+  /** The marks asked for with kind `mark` (reference id `<kind>:<id>`); one that no longer marks anything is in `missing`. */
+  marks: Type.Optional(Type.Array(SaveSphereReplicaMark)),
   missing: Type.Array(SaveSphereReplicaEntityRef),
 }, { additionalProperties: false });
 export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaEntitiesResponse>;
@@ -299,9 +366,9 @@ export type SaveSphereReplicaEntitiesResponse = Static<typeof SaveSphereReplicaE
 // ---- Metadata operations --------------------------------------------------------------------------------------------------------------------------
 
 /** The operations a replica may push: the metadata operations (Milestone 865) and the structure operations (32-SS5, Milestone 1021). */
-export const SaveSphereReplicaOp = Type.Union([SaveSphereMetadataOp, SaveSphereStructureOp]);
+export const SaveSphereReplicaOp = Type.Union([SaveSphereMetadataOp, SaveSphereStructureOp, SaveSphereOwnerOp]);
 export type SaveSphereReplicaOp = Static<typeof SaveSphereReplicaOp>;
-export const SAVESPHERE_REPLICA_OP_TYPES = [...SAVESPHERE_METADATA_OP_TYPES, ...SAVESPHERE_STRUCTURE_OP_TYPES] as const;
+export const SAVESPHERE_REPLICA_OP_TYPES = [...SAVESPHERE_METADATA_OP_TYPES, ...SAVESPHERE_STRUCTURE_OP_TYPES, ...SAVESPHERE_OWNER_OP_TYPES] as const;
 
 /** An operation with its idempotency key (`opId` is unique per device) and the time the edit was made. */
 export const SaveSphereReplicaOpEnvelope = Type.Object(
@@ -326,6 +393,8 @@ export const SaveSphereReplicaOpOutcome = Type.Object({
   status: Type.Optional(strEnum(SAVESPHERE_UPDATE_STATUSES)),
   conflictCopyId: Type.Optional(Id),
   deletedEdit: Type.Optional(Type.Literal(true)),
+  /** `link.create`: the link's id (an identical link that already existed keeps its own, not the one sent). */
+  linkId: Type.Optional(Id),
   ...SaveSphereReplicaStructureOutcome,
 }, { additionalProperties: false });
 export type SaveSphereReplicaOpOutcome = Static<typeof SaveSphereReplicaOpOutcome>;

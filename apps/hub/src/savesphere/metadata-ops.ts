@@ -7,10 +7,12 @@ import type { SaveSphereContext } from './context.js';
 import type { CollectionsService } from './collections-service.js';
 import type { ItemMetaPatch, ItemsService, UpdateItemStatus } from './items-service.js';
 import type { LinksService } from './links-service.js';
+import { applyOwnerOp, isOwnerOp } from './owner-ops.js';
+import type { OwnerOp, ReplicaOpContext } from './owner-ops.js';
 import type { TagsService } from './tags-service.js';
 import type { StructureServices } from './structure/index.js';
 import { applyStructureOp, isStructureOp } from './structure-ops.js';
-import type { StructureOp, StructureOpContext } from './structure-ops.js';
+import type { StructureOp } from './structure-ops.js';
 
 /**
  * The metadata outbox operations a replica pushes (32-SS2, Milestone 865, PD-158; defined here because `@dude-devtools/savesphere` does not carry an
@@ -32,7 +34,7 @@ export type MetadataOp =
   | { type: 'member.remove'; itemId: string; collectionId: string }
   | { type: 'tag.add'; itemId: string; name: string }
   | { type: 'tag.remove'; itemId: string; name: string }
-  | { type: 'link.create'; fromItemId: string; toItemId: string; kind: 'related' | 'source'; fromBlockId?: string | null; toBlockId?: string | null; label?: string | null }
+  | { type: 'link.create'; id?: string; fromItemId: string; toItemId: string; kind: 'related' | 'source'; fromBlockId?: string | null; toBlockId?: string | null; label?: string | null }
   | { type: 'link.remove'; id: string };
 
 export interface MetadataOpEnvelope {
@@ -40,12 +42,14 @@ export interface MetadataOpEnvelope {
   opId: string;
   /** When the edit was made on the device (ISO-8601 UTC). */
   at: string;
-  /** A metadata operation or, from 32-SS5 Milestone 1021, a structure operation (`structure-ops.ts`). */
-  op: MetadataOp | StructureOp;
+  /** A metadata operation, a structure operation (`structure-ops.ts`, Milestone 1021) or an owner operation (`owner-ops.ts`, Milestone 1080). */
+  op: MetadataOp | StructureOp | OwnerOp;
 }
 
 export interface MetadataOpOutcome {
-  type: MetadataOp['type'] | StructureOp['type'];
+  type: MetadataOp['type'] | StructureOp['type'] | OwnerOp['type'];
+  /** For `link.create`: the link's id. */
+  linkId?: string;
   /** Structure operations (Milestone 1021): what the Hub stored, for the replica to adopt (see `SaveSphereReplicaStructureOutcome`). */
   property?: SaveSphereReplicaPropertyOutcome;
   task?: SaveSphereTaskState;
@@ -74,9 +78,9 @@ export interface MetadataServices {
 export interface MetadataOpApplier {
   /**
    * Applies one operation from a device exactly once; a replay answers with the first application's feed position. `context` carries what the structure operations need beyond the services: the owner key of the
-   * journal ids and the flashcard service.
+   * journal ids, the flashcard service and, for owner operations, the comment service.
    */
-  apply(deviceId: string, envelope: MetadataOpEnvelope, context?: StructureOpContext): AppliedOutcome<MetadataOpOutcome>;
+  apply(deviceId: string, envelope: MetadataOpEnvelope, context?: ReplicaOpContext): AppliedOutcome<MetadataOpOutcome>;
 }
 
 export function createMetadataOpApplier(ctx: SaveSphereContext, services: MetadataServices): MetadataOpApplier {
@@ -92,6 +96,7 @@ export function createMetadataOpApplier(ctx: SaveSphereContext, services: Metada
           if (services.structure === undefined) throw new SaveSphereError('invalid', 'Structure operations are not available.');
           return applyStructureOp(ctx, services.structure, deviceId, op, envelope.at, context);
         }
+        if (isOwnerOp(op)) return applyOwnerOp(ctx, services, deviceId, op, envelope.at, context);
         switch (op.type) {
           case 'item.create': {
             // A journal entry has a DETERMINISTIC id (Milestone 1017, PD-249): two replicas that each created today's entry offline send the same id. The second create is an OPEN of the item that exists
@@ -103,15 +108,17 @@ export function createMetadataOpApplier(ctx: SaveSphereContext, services: Metada
                 return { type: op.type };
               }
             }
-            services.items.create({
+            const fields = {
               id: op.id,
-              type: op.itemType,
               ...(op.title === undefined ? {} : { title: op.title }),
               ...(op.pinned === undefined ? {} : { pinned: op.pinned }),
               ...(op.archived === undefined ? {} : { archived: op.archived }),
               ...(op.tags === undefined ? {} : { tags: op.tags }),
               ...(op.collectionIds === undefined ? {} : { collectionIds: op.collectionIds }),
-            }, actor);
+            };
+            // A canvas has its own create: it also makes the empty canvas document (Milestone 1080, offline "New canvas").
+            if (op.itemType === 'canvas') services.items.createCanvas(fields, actor);
+            else services.items.create({ ...fields, type: op.itemType }, actor);
             return { type: op.type };
           }
           case 'item.update': {
@@ -135,9 +142,10 @@ export function createMetadataOpApplier(ctx: SaveSphereContext, services: Metada
           case 'member.remove': services.collections.removeItem(op.collectionId, op.itemId, actor); return { type: op.type };
           case 'tag.add': services.tags.addToItem(op.itemId, op.name, actor); return { type: op.type };
           case 'tag.remove': services.tags.removeFromItem(op.itemId, op.name, actor); return { type: op.type };
-          case 'link.create':
-            services.links.create({ fromItemId: op.fromItemId, toItemId: op.toItemId, kind: op.kind, fromBlockId: op.fromBlockId ?? null, toBlockId: op.toBlockId ?? null, label: op.label ?? null }, { deviceId });
-            return { type: op.type };
+          case 'link.create': {
+            const link = services.links.create({ ...(op.id === undefined ? {} : { id: op.id }), fromItemId: op.fromItemId, toItemId: op.toItemId, kind: op.kind, fromBlockId: op.fromBlockId ?? null, toBlockId: op.toBlockId ?? null, label: op.label ?? null }, { deviceId });
+            return { type: op.type, linkId: link.id };
+          }
           case 'link.remove': services.links.remove(op.id, { deviceId }); return { type: op.type };
           default: throw new SaveSphereError('invalid', 'Unknown metadata operation.');
         }

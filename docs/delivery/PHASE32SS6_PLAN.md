@@ -864,3 +864,27 @@ PD-279 and PD-269. No migration.
 - **Invite email.** There is no SMTP transport: it uses the digest's Gmail or Microsoft 365 send grant with its own sender, only after the owner allows one account in the Share dialog (`GET`/`PUT /sharing/invite-mail`, step-up to allow, stored in the `settings` row `notify.invite-mail`). Sent inside the invite request; the answer says `sent`, `not-configured`, `rate-limited` (10 an hour, 30 a day) or `failed`, and always carries the link. Audit `guest.invite-emailed` (ids and a closed code).
 - **Token.** Never queued, stored or logged by the Hub: it is in memory, in the answer and in the message. This replaces PD-285's invite mail queue kind, so there is no retry. Microsoft sends with `saveToSentItems` off; Gmail keeps a copy in the owner's Sent folder, live until the invite is used, cancelled or 7 days old.
 - **Results.** Targeted runs only: Hub sharing, guest, comment, digest, notify, notification, gating, parity, vault-leak and classification specs; contracts, api-client and portable notify specs; SaveSphere sharing and notify and notification web specs; type checks; `lint` (with `check:design`, `check:boundaries`, `check:inventory`, `check:names`). No browser, real mail account or full suite (OWED-GOOGLE-INVITE-SEND stays owed).
+
+### Milestone 1080
+
+Part 1 of 3: Hub replica feed and contracts. Parts 2 (desktop) and 3 (Android) follow; until they land, both replicas are refused by this Hub's feed.
+
+- **Feed version.** `GET /replica/feed` needs `feedVersion=2` (`SAVESPHERE_REPLICA_FEED_VERSION`), else 409 `replica-outdated`; the cursor and the replica's data stay.
+- **Feed.** The comment filter is gone. New feed kind `mark` (id `<kind>:<id>`), new entity kinds `comment-thread`, `comment`, `mark`, answered in `commentThreads`, `comments`, `marks`.
+- **Marks.** One entity carries shared (people, link, via, task-list only), guest-made and guest-written, guest name, last guest edit and the open suggestion count, for items, collections, views, saved searches, attachments and task completions. `replica-marks.ts` computes them on a feed pull when the store changed or 30 s passed, and writes a row per change. This replaces the mark columns and `items.suggestion_count` of spike 1053.
+- **Pins and resurfacing** were already on the item entity; a cursor reset backfills them.
+- **Canvas items** are now served as entities (they were left out, so a web-made canvas never reached a replica) and counted in the preview.
+- **Operations** (`savesphere-replica-owner-ops.schema.ts`): `comment.create` (with `anchor` a new thread, without it a reply), `comment.edit`, `comment.delete`, `comment.thread-resolve`, `comment.thread-reopen`, `resurface.set`, `pins.unset`, `link.update`, `item.resolve-review`; `link.create` takes an optional `id` (outcome `linkId`); `item.create` accepts `canvas`.
+- **Linked titles.** Nothing new is fed: `link` entities with `source: wikilink` and their target items hold what a replica needs.
+- **Store.** Migration 0049: `replica_marks` (scrubbed from backups) and `task_completions.guest_id`.
+
+Part 2, desktop (replica 6 to 7, `minReaderVersion: 7`):
+- Migration: tables `comment_threads` and `comments` (with `local`, `withdrawn` and prior JSON for optimistic writes), `marks` (kind, id, JSON), `items.pins`, `items.resurface`, `collections.sync_state` and `base_json`, `links.sync_state`; reset `replica_state.feed_seq` to 0.
+- Send `feedVersion`; treat `replica-outdated` as an update prompt.
+- Apply and request the `comment-thread`, `comment` and `mark` kinds; remove comments with their thread and item. A mark may arrive before what it marks; a `delete` removes it.
+- Store `pins` and `resurface` (absent means empty) in place of the in-memory resurfacing choices.
+- Queue the new operations with optimistic rows and reconcile rejections; push document updates before `comment.create` with a text, ink or canvas anchor.
+- Offline linked-title search: index the target titles of wikilinks by source block, and follow renames.
+- Offline canvas create (with an empty local document), notebook and link writers, mark reviewed.
+
+Part 3, Android (schema 7 to 8): the same migration, cursor reset, feed version, kinds, fields, operations and linked-title index, plus storing `pins` and `resurface`.

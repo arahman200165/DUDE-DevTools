@@ -262,7 +262,7 @@ describe('ordinary routes never return the vault', () => {
   });
 
   it('replica routes of a confirmed device: feed, entities, operations, document, document updates and blobs carry no vault row, and a vault-typed create is rejected and stored nowhere', async () => {
-    const feed = await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`);
+    const feed = await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`);
     expect(feed.status, feed.raw.body).toBe(200);
     expectClean(feed.raw.body, 'replica feed');
     expect(feed.raw.body).toContain(ordinaryId);
@@ -293,7 +293,7 @@ describe('ordinary routes never return the vault', () => {
       expect(hub.sdb.db.prepare('SELECT COUNT(*) AS n FROM applied_ops WHERE op_id = ?').get(`o-${type}`)).toEqual({ n: 0 });
     }
     // The feed is still clean after those attempts, and nothing of the vault appeared in it.
-    expectClean((await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`)).raw.body, 'replica feed after');
+    expectClean((await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`)).raw.body, 'replica feed after');
   });
 
   it('handwriting recognized in a vault note never reaches an ink passage or FTS outside the vault rules (PD-224): the document routes refuse the record update and nothing is indexed', async () => {
@@ -529,7 +529,7 @@ describe('vault routes: no-store, and who can reach what', () => {
       ['GET', `${S}/items`], ['POST', `${S}/items`, { type: 'note', title: 'T' }], ['GET', `${S}/items/${ordinaryId}`], ['GET', `${S}/search?q=x`], ['GET', `${S}/feed`], ['GET', `${S}/trash`],
       ['POST', `${S}/purge/preview`, {}], ['POST', `${S}/purge`, { confirmToken: 'x'.repeat(43) }],
       ['POST', E('preview'), {}], ['POST', E('create'), { confirmToken: 'x'.repeat(43) }], ['GET', E('jobs')],
-      ['POST', `${R}/enable`, {}], ['GET', `${R}/feed`], ['POST', `${R}/entities`, { refs: [{ kind: 'item', id: 'a' }] }], ['POST', `${R}/ops`, { ops: [{ opId: 'x', at: NOW_ISO, op: { type: 'item.trash', id: 'a' } }] }], ['GET', `${R}/items/${ordinaryId}/doc`], ['GET', `${R}/blobs/${'a'.repeat(64)}`],
+      ['POST', `${R}/enable`, {}], ['GET', `${R}/feed?feedVersion=2`], ['POST', `${R}/entities`, { refs: [{ kind: 'item', id: 'a' }] }], ['POST', `${R}/ops`, { ops: [{ opId: 'x', at: NOW_ISO, op: { type: 'item.trash', id: 'a' } }] }], ['GET', `${R}/items/${ordinaryId}/doc`], ['GET', `${R}/blobs/${'a'.repeat(64)}`],
       ['GET', `${S}/items/${ordinaryId}/doc`], ['POST', '/auth/step-up', { password: 'x' }], ['GET', '/devices'], ['GET', '/sessions'], ['GET', '/audit'], ['GET', '/sync/summary'],
       // Vault routes that only the owner may reach, whatever the token.
       ['POST', `${V}/create`, {}], ['POST', `${V}/unlock-recovery`, { recoveryKey: 'x' }], ['POST', `${V}/rotate`, {}], ['POST', `${V}/destroy/preview`, {}], ['POST', `${V}/destroy`, { confirmToken: 'x' }],
@@ -687,7 +687,7 @@ describe('handwriting and the vault: no ink passage, recognition job, search hit
 
   it('the replica routes carry no ink passage or record of a vault item (feed, entities, document and blob routes)', async () => {
     const bodies = [
-      (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`)).raw.body,
+      (await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`)).raw.body,
       (await asBearer(hub, device.token, 'POST', `${R}/entities`, { refs: [{ kind: 'item', id: inkNoteId }, ...vaultIds.map((id) => ({ kind: 'item', id }))] })).raw.body,
     ];
     for (const body of bodies) {
@@ -1035,7 +1035,7 @@ describe('every recognition path and the vault (Track C, 32-SS4 Milestone 989)',
   });
 
   it('positive controls: each path writes an `ocr` passage, FTS finds it, the owner search returns the item, and the replica feed and entities carry it', async () => {
-    const headBefore = ((await asBearer(hub, device.token, 'GET', `${R}/feed?limit=1`)).json as { headSeq: number }).headSeq;
+    const headBefore = ((await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&limit=1`)).json as { headSeq: number }).headSeq;
     for (const s of sources) {
       const result = await runPath(s);
       expect(JSON.stringify(result.data), s.name).toMatch(/recorded|recognized|pages/);
@@ -1047,7 +1047,7 @@ describe('every recognition path and the vault (Track C, 32-SS4 Milestone 989)',
     const found = await asOwner(hub, 'GET', `${S}/search?q=${TC}ocrwords`);
     expect(found.status).toBe(200);
     for (const s of sources) expect(found.raw.body, s.name).toContain(s.itemId);
-    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${headBefore}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string; op: string }> };
+    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=${headBefore}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string; op: string }> };
     for (const s of sources) expect(feed.entries.some((e) => e.entityKind === 'passages' && e.entityId === s.itemId && e.op === 'upsert'), s.name).toBe(true);
     const entities = (await asBearer(hub, device.token, 'POST', `${R}/entities`, { refs: sources.map((s) => ({ kind: 'passages', id: s.itemId })) })).json as { passages: Array<{ itemId: string; passages: Array<{ text: string }> }> };
     expect(entities.passages.map((p) => p.itemId).sort()).toEqual(sources.map((s) => s.itemId).sort());
@@ -1086,7 +1086,7 @@ describe('every recognition path and the vault (Track C, 32-SS4 Milestone 989)',
     spoken = `${TC}later`;
     for (const s of sources) markAwaiting(s.itemId, s.sha);
     const before = new Map(sources.map((s) => [s.itemId, footprint(s.itemId)]));
-    const feedHead = ((await asBearer(hub, device.token, 'GET', `${R}/feed?limit=1`)).json as { headSeq: number }).headSeq;
+    const feedHead = ((await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&limit=1`)).json as { headSeq: number }).headSeq;
     const outboxBefore = count('SELECT COUNT(*) AS n FROM audit_outbox');
     const ocrBefore = ocrCalls; const inkBefore = inkCalls;
     for (const s of sources) hub.sdb.db.prepare("INSERT INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), 't', 't')").run(s.itemId);
@@ -1111,13 +1111,13 @@ describe('every recognition path and the vault (Track C, 32-SS4 Milestone 989)',
     }
     expect([ocrCalls, inkCalls], 'no engine was asked').toEqual([ocrBefore, inkBefore]);
     expect(ftsHits(`${TC}later`), 'no FTS row holds the new text').toBe(0);
-    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
+    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
     for (const s of sources) expect(feed.entries.some((e) => e.entityId === s.itemId && e.entityKind === 'passages'), `${s.name}: a replica feed row`).toBe(false);
     expect(count('SELECT COUNT(*) AS n FROM jobs WHERE payload_json LIKE ?', `%${TC}%`)).toBe(0);
     // The probes see what they look for: the same path on a source that did NOT move writes the new text everywhere.
     expect((await runPath(control)).data).toMatchObject({ outcome: 'recorded' });
     expect(ftsHits(`${TC}later`)).toBe(1);
-    const controlFeed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
+    const controlFeed = (await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
     expect(controlFeed.entries.some((e) => e.entityId === control.itemId && e.entityKind === 'passages')).toBe(true);
   });
 
@@ -1184,7 +1184,7 @@ describe('canvas cards and the vault (Track D, 32-SS4 Milestone 995, PD-138, PD-
     expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks WHERE item_id = ? AND text LIKE ?`).get(canvasId, `%${CV}%`)).toEqual({ n: 1 });
     expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks_fts WHERE doc_blocks_fts MATCH '${CV}*'`).get()).toEqual({ n: 1 });
     expect(JSON.stringify((await asOwner(hub, 'GET', `${S}/search?q=${CV}`)).json)).toContain(canvasId);
-    expect((await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`)).raw.body).toContain(canvasId);
+    expect((await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`)).raw.body).toContain(canvasId);
   });
 
   it('a card to a vault item stores the ID only (and the marker), never a title, snippet or tag, with or without the marker', () => {
@@ -1212,7 +1212,7 @@ describe('canvas cards and the vault (Track D, 32-SS4 Milestone 995, PD-138, PD-
     expect(JSON.stringify(found.json)).not.toContain(canvasId);
     expectClean(found.raw.body, 'owner search for a vault title');
     for (const q of ['bank', 'Vault item', VAULT_TITLE_ECHO]) expectClean((await asOwner(hub, 'GET', `${S}/search?q=${encodeURIComponent(q)}`)).raw.body, `owner search ${q}`);
-    const feed = await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=0&limit=1000`);
+    const feed = await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`);
     expect(feed.status).toBe(200);
     expectClean(feed.raw.body, 'replica feed with a canvas that has vault cards');
     const entities = await asBearer(hub, device.token, 'POST', `${R}/entities`, { refs: [{ kind: 'item', id: canvasId }] });
@@ -1272,7 +1272,7 @@ describe('canvas cards and the vault (Track D, 32-SS4 Milestone 995, PD-138, PD-
   it('an item that moves INTO the vault after a card exists: the link and the backlink go on the next pass, the canvas keeps the ID only, and nothing new is fed or indexed', async () => {
     // As for ink at Milestone 975, recognition at 989 and annotations at 982 the repo has no move operation, so the move is a vault row under the id.
     expect(linkRows().some((r) => r.to_item_id === movedId)).toBe(true);
-    const feedHead = ((await asBearer(hub, device.token, 'GET', `${R}/feed?limit=1`)).json as { headSeq: number }).headSeq;
+    const feedHead = ((await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&limit=1`)).json as { headSeq: number }).headSeq;
     hub.sdb.db.prepare("INSERT INTO vault_items(id, type, revision, title_nonce, title_ciphertext, nonce, ciphertext, created_at, updated_at) VALUES(?, 'secure-note', 1, zeroblob(24), zeroblob(16), zeroblob(24), zeroblob(16), 't', 't')").run(movedId);
     push((s) => s.move(['k-moved'], 5, 5)); // the next edit of the canvas makes the pass
     expect(linkRows().map((r) => r.to_item_id)).toEqual([ordinaryId]);
@@ -1282,7 +1282,7 @@ describe('canvas cards and the vault (Track D, 32-SS4 Milestone 995, PD-138, PD-
     hub.ss!.docs.canvasCards.catchUp();
     expect(linkRows().map((r) => r.to_item_id)).toEqual([ordinaryId]);
     expect(hub.sdb.db.prepare(`SELECT COUNT(*) AS n FROM doc_blocks WHERE item_id = ? AND text LIKE ?`).get(canvasId, `%${CV}%`)).toEqual({ n: 1 });
-    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
+    const feed = (await asBearer(hub, device.token, 'GET', `${R}/feed?feedVersion=2&afterSeq=${feedHead}&limit=1000`)).json as { entries: Array<{ entityKind: string; entityId: string }> };
     expect(feed.entries.some((e) => e.entityKind === 'item' && e.entityId === movedId), 'no item row for the item that moved').toBe(false);
     expect(canvasState().get('k-moved')!.data).toEqual({ item: movedId }); // the document still holds the ID, and only the ID
     hub.sdb.db.prepare('DELETE FROM vault_items WHERE id = ?').run(movedId);

@@ -120,7 +120,7 @@ export interface ReplicaFeedEntry {
   seq: number;
   // The 32-SS5 structure kinds (Milestone 1006, PD-243 to PD-246) are stored from schema 6 (`structure.ts`); `item-property` is field-level (its id is `<itemId>:<propertyId>`).
   // `task-completion`, `reminder`, `card-review` and `card-state` (32-SS5, Milestones 1015 to 1018) are applied by `structure-store.ts` (schema 7, Milestone 1021).
-  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'comment-thread' | 'comment' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder' | 'card-review' | 'card-state';
+  entityKind: 'item' | 'collection' | 'member' | 'tag' | 'item-tag' | 'link' | 'doc' | 'attachment' | 'bookmark' | 'passages' | 'comment-thread' | 'comment' | 'item-type' | 'property-def' | 'view' | 'saved-search' | 'item-property' | 'task-completion' | 'reminder' | 'card-review' | 'card-state' | 'mark';
   entityId: string;
   op: 'upsert' | 'delete';
   revision: number;

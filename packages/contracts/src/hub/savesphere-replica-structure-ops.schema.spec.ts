@@ -4,6 +4,7 @@ import { SAVESPHERE_METADATA_OP_TYPES } from './savesphere-notes.schema.js';
 import {
   SAVESPHERE_REPLICA_OPS_MAX, SAVESPHERE_REPLICA_OP_TYPES, SaveSphereReplicaOp, SaveSphereReplicaOpOutcome, SaveSphereReplicaOpResult, SaveSphereReplicaOpsRequest, SaveSphereReplicaState,
 } from './savesphere-replica.schema.js';
+import { SAVESPHERE_OWNER_OP_TYPES } from './savesphere-replica-owner-ops.schema.js';
 import { SAVESPHERE_STRUCTURE_OP_TYPES, SaveSphereStructureOp } from './savesphere-replica-structure-ops.schema.js';
 
 /** The structure operations of Milestone 1021 (the wire shapes the Hub applier and both replicas code against). */
@@ -33,7 +34,7 @@ describe('SaveSphereStructureOp', () => {
     const members = (SaveSphereStructureOp as unknown as { anyOf: Array<{ properties: { type: { const: string } } }> }).anyOf.map((m) => m.properties.type.const);
     expect(members).toEqual([...SAVESPHERE_STRUCTURE_OP_TYPES]);
     expect([...new Set(SAMPLES.map((op) => op.type))]).toEqual([...SAVESPHERE_STRUCTURE_OP_TYPES]);
-    expect(SAVESPHERE_REPLICA_OP_TYPES).toEqual([...SAVESPHERE_METADATA_OP_TYPES, ...SAVESPHERE_STRUCTURE_OP_TYPES]);
+    expect(SAVESPHERE_REPLICA_OP_TYPES).toEqual([...SAVESPHERE_METADATA_OP_TYPES, ...SAVESPHERE_STRUCTURE_OP_TYPES, ...SAVESPHERE_OWNER_OP_TYPES]);
     for (const type of SAVESPHERE_STRUCTURE_OP_TYPES) expect(SAVESPHERE_METADATA_OP_TYPES).not.toContain(type);
   });
 

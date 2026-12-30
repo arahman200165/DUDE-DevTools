@@ -4,6 +4,7 @@ import { Value } from 'typebox/value';
 import { createFakeProvider } from '@dude-devtools/savesphere-ai';
 import type { ChatRequest } from '@dude-devtools/savesphere-ai';
 import { listAudit } from '../../security/audit.js';
+import { createReplicaMarks } from '../replica-marks.js';
 import { startStructureHub } from '../../server/savesphere-structure-test-helpers.js';
 import type { StructureHub } from '../../server/savesphere-structure-test-helpers.js';
 import type { ApiResult } from '../../server/auth-test-helpers.js';
@@ -694,12 +695,19 @@ describe('the sweep: no sentinel and no vault id in any response, audit row, led
     const rows = JSON.stringify(t.sdb.db.prepare('SELECT * FROM change_feed').all());
     expectNoVault(rows, 'change_feed', { allowMoved: true });
     expect(rows).toContain(CTL);
-    const replicaFeed = await t.h.call('GET', `${S}/replica/feed?after=0&limit=500`, { bearer: deviceToken, noOrigin: true });
+    const replicaFeed = await t.h.call('GET', `${S}/replica/feed?feedVersion=2&after=0&limit=500`, { bearer: deviceToken, noOrigin: true });
     // The device is not a confirmed replica in this Hub (the enable and confirm flow needs sync state), so the route is refused; either way nothing vault may be in the body.
     expectNoVault(replicaFeed.raw.body, 'replica feed', { allowMoved: true });
     for (const id of [V1, V2]) {
-      const entities = await t.h.call('POST', `${S}/replica/entities`, { bearer: deviceToken, noOrigin: true, body: { itemIds: [id] } });
-      expectNoVault(entities.raw.body, 'replica entities', { allowMoved: true });
+      const refs = ['item', 'passages', 'comment-thread', 'comment'].map((kind) => ({ kind, id })).concat({ kind: 'mark', id: `item:${id}` });
+      const entities = await t.h.call('POST', `${S}/replica/entities`, { bearer: deviceToken, noOrigin: true, body: { refs } });
+      expectNoVault(entities.raw.body.replaceAll(id, '<asked>'), 'replica entities', { allowMoved: true });
+    }
+    // No comment or mark table holds a vault id, and the marks sync names none.
+    createReplicaMarks({ ctx: t.ss.notes.ctx, hubDb: t.h.hub.hub.db }).sync();
+    for (const table of ['comment_threads', 'comments', 'replica_marks', 'change_feed']) {
+      const held = JSON.stringify(t.sdb.db.prepare(`SELECT * FROM ${table}`).all());
+      for (const id of [V1, V2]) expect(held, table).not.toContain(id);
     }
   });
 

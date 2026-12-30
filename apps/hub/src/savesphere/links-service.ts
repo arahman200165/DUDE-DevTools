@@ -45,6 +45,8 @@ export interface BacklinkView {
 }
 
 export interface CreateLinkInput {
+  /** A replica's own id for a link it made offline; minted when absent. */
+  id?: string;
   fromItemId: string;
   toItemId: string;
   /** `related` or `source`; the system kinds are written by the services only. */
@@ -221,8 +223,9 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
         ).get(input.fromItemId, input.toItemId, input.kind, input.fromBlockId ?? null, input.toBlockId ?? null) as LinkRow | undefined;
         if (existing !== undefined) return toView(existing);
         if (linkCount(input.fromItemId) >= LINKS_PER_ITEM_MAX) throw new SaveSphereError('limit-exceeded', `An item owns at most ${LINKS_PER_ITEM_MAX} links.`);
+        if (input.id !== undefined && (!isItemId(input.id) || getRow(input.id) !== undefined)) throw new SaveSphereError('exists', 'A link with that id already exists.');
         const at = ctx.now();
-        const id = ctx.newId();
+        const id = input.id ?? ctx.newId();
         db.prepare(
           "INSERT INTO links(id, from_item_id, from_block_id, to_item_id, to_block_id, kind, label, source, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, 'manual', ?)",
         ).run(id, input.fromItemId, input.fromBlockId ?? null, input.toItemId, input.toBlockId ?? null, input.kind, input.label ?? null, new Date(at).toISOString());

@@ -587,6 +587,7 @@ export function treatAsMine(db: Db, target: MineTarget): boolean {
     db.prepare('DELETE FROM guest_prints WHERE item_id = ?').run(itemId);
     db.prepare('UPDATE items SET title_guest_id = NULL, title_guest_shares = NULL WHERE id = ?').run(itemId);
     for (const table of ['item_properties', 'attachments', 'derived_artifacts']) db.prepare(`UPDATE ${table} SET guest_id = NULL, guest_shares = NULL WHERE item_id = ?`).run(itemId);
+    db.prepare('UPDATE task_completions SET guest_id = NULL WHERE task_id = ?').run(itemId);
   } else {
     const docs = itemDocs(db, itemId);
     for (const d of docs) {

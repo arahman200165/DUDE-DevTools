@@ -6,7 +6,7 @@ import { createHubClient, HubApiError } from '@dude-devtools/api-client';
 import type { HubClient, HubRequest, HubResponse, HubTransport } from '@dude-devtools/api-client';
 import {
   HUB_SAVESPHERE_REPLICA_PATHS, SAVESPHERE_DOC_BATCH_CEILING_BYTES, SAVESPHERE_REPLICA_BUDGET_LIMITS, SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES, SYNC_WIRE_CATEGORY_IDS,
-  SAVESPHERE_REPLICA_ENTITIES_MAX, SaveSphereAttachment, SaveSphereErrorEnvelope, SaveSphereReplicaEntitiesResponse, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState, wireCategoryFlags,
+  SAVESPHERE_REPLICA_ENTITIES_MAX, SAVESPHERE_REPLICA_FEED_VERSION, SaveSphereAttachment, SaveSphereErrorEnvelope, SaveSphereReplicaEntitiesResponse, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState, wireCategoryFlags,
 } from '@dude-devtools/contracts/hub';
 import { createNoteDoc, updateFromBase64, updateToBase64 } from '@dude-devtools/savesphere-doc';
 import { addParagraph, replica } from '../savesphere/docs/doc-test-helpers.js';
@@ -126,7 +126,7 @@ function deviceTransport(): HubTransport {
 describe('credentials and the category gate', () => {
   const probes: Array<[string, string, unknown?]> = [
     ['POST', `${R}/enable`, {}], ['GET', `${R}/preview`], ['POST', `${R}/confirm`, {}], ['GET', `${R}/budgets`], ['PUT', `${R}/budgets`, { usedBytes: 1 }], ['POST', `${R}/disable`, {}],
-    ['GET', `${R}/feed`], ['POST', `${R}/entities`, { refs: [{ kind: 'item', id: 'a' }] }], ['POST', `${R}/ops`, { ops: [op('x', { type: 'item.trash', id: 'a' })] }], ['GET', `${R}/items/a/doc`],
+    ['GET', `${R}/feed?feedVersion=2`], ['POST', `${R}/entities`, { refs: [{ kind: 'item', id: 'a' }] }], ['POST', `${R}/ops`, { ops: [op('x', { type: 'item.trash', id: 'a' })] }], ['GET', `${R}/items/a/doc`],
     ['POST', `${R}/items/a/doc/updates`, { updates: [{ update: 'AAAA' }] }], ['GET', `${R}/items/a/doc/updates`], ['GET', `${R}/blobs/${'a'.repeat(64)}`],
     ['POST', `${R}/items/a/attachments/b/annotation-layer`],
   ];
@@ -180,12 +180,12 @@ describe('credentials and the category gate', () => {
       expect([res.status, reasonOf(res)], `before confirm ${method} ${path}`).toEqual([403, 'replica-not-confirmed']);
     }
     expect((await dev.call('POST', `${R}/confirm`, {})).status).toBe(200);
-    expect((await dev.call('GET', `${R}/feed`)).status).toBe(200);
+    expect((await dev.call('GET', `${R}/feed?feedVersion=2`)).status).toBe(200);
   });
 
   it('answers a revoked device with the plain 401 on the very next call', async () => {
     const dev = await confirmed();
-    expect((await dev.call('GET', `${R}/feed`)).status).toBe(200);
+    expect((await dev.call('GET', `${R}/feed?feedVersion=2`)).status).toBe(200);
     hub.hub.hub.db.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').run(new Date(hub.clock.t).toISOString(), dev.id);
     for (const [method, path, body] of probes) {
       const res = await dev.call(method, path, body);
@@ -197,7 +197,7 @@ describe('credentials and the category gate', () => {
   it('audits a refusal once an hour per device and reason, with ids only', async () => {
     const dev = await device({ consent: false });
     const before = auditCount('savesphere.replica-refused');
-    for (let i = 0; i < 3; i += 1) await dev.call('GET', `${R}/feed`);
+    for (let i = 0; i < 3; i += 1) await dev.call('GET', `${R}/feed?feedVersion=2`);
     expect(auditCount('savesphere.replica-refused')).toBe(before + 1);
     const detail = hub.hub.hub.db.prepare("SELECT actor_kind, actor_id, outcome, detail_json FROM audit_events WHERE event = 'savesphere.replica-refused' AND actor_id = ?").get(dev.id) as any;
     expect(detail).toMatchObject({ actor_kind: 'device', outcome: 'denied' });
@@ -325,27 +325,27 @@ describe('enable, preview, confirm, budgets and disable', () => {
     expect(detail.actor_kind).toBe('device');
     expect(Object.keys(JSON.parse(detail.detail_json)).sort()).toEqual(['attachments', 'budgetBytes', 'deviceId', 'items', 'outboxRef']);
     expect(detail.detail_json).not.toContain('private');
-    expect((await dev.call('GET', `${R}/feed`)).status).toBe(200);
+    expect((await dev.call('GET', `${R}/feed?feedVersion=2`)).status).toBe(200);
   });
 
   it('records the cursor the device acknowledged and the bytes it reports', async () => {
     const dev = await confirmed();
     await newNote('Cursor');
-    const head = (await dev.call('GET', `${R}/feed`)).json.headSeq as number;
+    const head = (await dev.call('GET', `${R}/feed?feedVersion=2`)).json.headSeq as number;
     expect(head).toBeGreaterThan(0);
-    await dev.call('GET', `${R}/feed?afterSeq=${head}`);
+    await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${head}`);
     expect(rows<{ last_seq: number }>('SELECT last_seq FROM replicas WHERE device_id = ?', dev.id)[0]).toMatchObject({ last_seq: head });
     expect((await dev.call('PUT', `${R}/budgets`, { usedBytes: 12345 })).json).toMatchObject({ usedBytes: 12345 });
     expect((await dev.call('GET', `${R}/budgets`)).json.usedBytes).toBe(12345);
     // A cursor ahead of the head (a restored Hub) is clamped, never stored as is.
-    await dev.call('GET', `${R}/feed?afterSeq=${head + 1000}`);
+    await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${head + 1000}`);
     expect(rows<{ last_seq: number }>('SELECT last_seq FROM replicas WHERE device_id = ?', dev.id)[0]!.last_seq).toBe(head);
   });
 
   it('disables without consent, forgets the confirmation and cursor, keeps the budget, and needs a fresh confirmation after enable', async () => {
     const dev = await confirmed();
     await dev.call('PUT', `${R}/budgets`, { budgetBytes: 3 * GIB, usedBytes: 99 });
-    await dev.call('GET', `${R}/feed`);
+    await dev.call('GET', `${R}/feed?feedVersion=2`);
     const before = auditCount('savesphere.replica-disabled');
     // The category is off AND the device can still leave.
     await report(dev, false);
@@ -356,9 +356,9 @@ describe('enable, preview, confirm, budgets and disable', () => {
     expect((await dev.call('POST', `${R}/disable`, {})).status).toBe(200);
     expect(auditCount('savesphere.replica-disabled')).toBe(before + 1);
     await report(dev, true);
-    expect(reasonOf(await dev.call('GET', `${R}/feed`))).toBe('replica-not-enabled');
+    expect(reasonOf(await dev.call('GET', `${R}/feed?feedVersion=2`))).toBe('replica-not-enabled');
     expect((await dev.call('POST', `${R}/enable`, {})).json).toMatchObject({ enabled: true, confirmed: false, budgetBytes: 3 * GIB });
-    expect(reasonOf(await dev.call('GET', `${R}/feed`))).toBe('replica-not-confirmed');
+    expect(reasonOf(await dev.call('GET', `${R}/feed?feedVersion=2`))).toBe('replica-not-confirmed');
     expect((await dev.call('POST', `${R}/confirm`, {})).json.confirmed).toBe(true);
   });
 
@@ -372,26 +372,22 @@ describe('enable, preview, confirm, budgets and disable', () => {
 });
 
 describe('the metadata feed', () => {
-  it('keeps comment rows out until a replica can read them (32-SS6, Milestone 1073), moving the cursor past them', async () => {
+  it('refuses a replica that does not state the feed version, leaving its cursor alone (32-SS6, Milestone 1080)', async () => {
     const dev = await confirmed();
-    const item = await newNote('Commented');
-    const start = (await dev.call('GET', `${R}/feed`)).json.headSeq as number;
-    await ownerOk('POST', `${B}/items/${item.id}/comment-threads`, { anchor: { kind: 'item' }, body: 'Hello' });
-    expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE seq > ? AND entity_kind IN ('comment', 'comment-thread')", start)).toBe(2);
-    const page = await dev.call('GET', `${R}/feed?afterSeq=${start}`);
-    expect(Value.Check(SaveSphereReplicaFeedResponse, page.json)).toBe(true);
-    expect(page.json.entries).toEqual([]);
-    expect(page.json.nextSeq).toBe(page.json.headSeq);
-    expect(page.json.hasMore).toBe(false);
+    for (const query of ['', '?afterSeq=0', '?feedVersion=1']) {
+      const res = await dev.call('GET', `${R}/feed${query}`);
+      expect([res.status, reasonOf(res)], query).toEqual([409, 'replica-outdated']);
+    }
+    expect(count('SELECT COUNT(*) AS n FROM replicas WHERE device_id = ? AND last_synced_at IS NOT NULL', dev.id)).toBe(0);
   });
 
   it('pages the feed by cursor, in order, with tombstones as delete rows', async () => {
     const dev = await confirmed();
-    const start = (await dev.call('GET', `${R}/feed`)).json.headSeq as number;
+    const start = (await dev.call('GET', `${R}/feed?feedVersion=2`)).json.headSeq as number;
     const item = await newNote('Feed', { tags: ['keep', 'drop'] });
     await ownerOk('DELETE', `${B}/items/${item.id}/tags/drop`);
     await newNote('Second');
-    const first = await dev.call('GET', `${R}/feed?afterSeq=${start}&limit=2`);
+    const first = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${start}&limit=2`);
     expect(first.status).toBe(200);
     expect(Value.Check(SaveSphereReplicaFeedResponse, first.json)).toBe(true);
     expect(first.json.entries).toHaveLength(2);
@@ -400,7 +396,7 @@ describe('the metadata feed', () => {
     const all: any[] = [...first.json.entries];
     let cursor = first.json.nextSeq as number;
     for (let guard = 0; guard < 20; guard += 1) {
-      const page = await dev.call('GET', `${R}/feed?afterSeq=${cursor}&limit=2`);
+      const page = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${cursor}&limit=2`);
       all.push(...page.json.entries);
       cursor = page.json.nextSeq;
       if (!page.json.hasMore) break;
@@ -408,16 +404,16 @@ describe('the metadata feed', () => {
     const seqs = all.map((e) => e.seq);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     expect(new Set(seqs).size).toBe(seqs.length);
-    expect(cursor).toBe((await dev.call('GET', `${R}/feed`)).json.headSeq);
+    expect(cursor).toBe((await dev.call('GET', `${R}/feed?feedVersion=2`)).json.headSeq);
     // The removal of a tag is a tombstone row the replica applies.
     const tombstone = all.find((e) => e.entityKind === 'item-tag' && e.op === 'delete');
     expect(tombstone?.entityId.startsWith(`${item.id}:`)).toBe(true);
     expect(rows('SELECT entity_kind FROM tombstones WHERE entity_id = ?', tombstone.entityId)).toEqual([{ entity_kind: 'item-tag' }]);
     // Nothing past the head: an empty page keeps the cursor.
-    const empty = await dev.call('GET', `${R}/feed?afterSeq=${cursor}`);
+    const empty = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${cursor}`);
     expect(empty.json).toMatchObject({ entries: [], nextSeq: cursor, hasMore: false });
-    expect((await dev.call('GET', `${R}/feed?afterSeq=-1`)).status).toBe(400);
-    expect((await dev.call('GET', `${R}/feed?limit=10000`)).status).toBe(400);
+    expect((await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=-1`)).status).toBe(400);
+    expect((await dev.call('GET', `${R}/feed?feedVersion=2&limit=10000`)).status).toBe(400);
   });
 
   it('never returns or creates a vault item: an operation naming one is rejected, the feed has none, and the document routes are 404', async () => {
@@ -429,7 +425,7 @@ describe('the metadata feed', () => {
     expect(count("SELECT COUNT(*) AS n FROM items WHERE id LIKE 'vault-item-%'")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE entity_id LIKE 'vault-item-%'")).toBe(0);
     expect(count("SELECT COUNT(*) AS n FROM applied_ops WHERE op_id LIKE 'vault-%'")).toBe(0);
-    const feed = (await dev.call('GET', `${R}/feed?limit=1000`)).json;
+    const feed = (await dev.call('GET', `${R}/feed?feedVersion=2&limit=1000`)).json;
     expect(JSON.stringify(feed)).not.toContain('vault-item');
     // Whatever the store holds, the replica only ever sees note and file rows: the item table cannot hold another type.
     expect(rows<{ type: string }>('SELECT DISTINCT type FROM items').every((r) => r.type === 'note' || r.type === 'file')).toBe(true);
@@ -539,7 +535,7 @@ describe('metadata operations', () => {
     expect(await ownerOk('GET', `${B}/items/${outcome.conflictCopyId}`)).toMatchObject({ needsReview: true, conflictOf: item.id });
     expect((await ownerOk('GET', `${B}/needs-review`)).items.map((i: any) => i.id)).toContain(outcome.conflictCopyId);
     // The copy is in the feed the replica pulls.
-    const feed = (await dev.call('GET', `${R}/feed?limit=1000`)).json.entries as any[];
+    const feed = (await dev.call('GET', `${R}/feed?feedVersion=2&limit=1000`)).json.entries as any[];
     expect(feed.some((e) => e.entityKind === 'item' && e.entityId === outcome.conflictCopyId)).toBe(true);
   });
 
@@ -788,7 +784,7 @@ describe('entity bodies', () => {
     const withdrawn = await ownerOk('POST', `${B}/tasks/${task.id}/complete/undo`, { revisionId: done.revisionId });
     expect(withdrawn.removedCompletionId).toBe(done.completion.id);
     const second = await ownerOk('POST', `${B}/tasks/${task.id}/complete`, { id: `d-${nonce()}` });
-    const feed = await dev.call('GET', `${R}/feed?afterSeq=0&limit=1000`);
+    const feed = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`);
     expect(feed.status, feed.raw.body).toBe(200);
     const kinds = (feed.json.entries as Array<{ entityKind: string; entityId: string; op: string }>).filter((e) => e.entityKind === 'task-completion' && [done.completion.id, second.completion.id].includes(e.entityId));
     expect(kinds.map((e) => `${e.entityId === done.completion.id ? 'first' : 'second'}:${e.op}`)).toEqual(['first:upsert', 'first:delete', 'second:upsert']);
@@ -812,7 +808,7 @@ describe('entity bodies', () => {
     const hidden = await ownerOk('POST', `${B}/reminders`, { itemId: gone.id, at: '2026-12-19T09:00:00.000Z', id: `h-${nonce()}` }, 201);
     await ownerOk('DELETE', `${B}/reminders/${deleted.id}`, undefined);
     await ownerOk('POST', `${B}/items/${gone.id}/trash`, {});
-    const feed = await dev.call('GET', `${R}/feed?afterSeq=0&limit=1000`);
+    const feed = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`);
     expect(feed.status, feed.raw.body).toBe(200);
     const kinds = (feed.json.entries as Array<{ entityKind: string; entityId: string; op: string }>).filter((e) => e.entityKind === 'reminder' && e.entityId === deleted.id);
     expect(kinds.map((e) => e.op)).toEqual(['upsert', 'delete']);
@@ -839,7 +835,7 @@ describe('entity bodies', () => {
     const reviewId = `rv-${nonce()}`;
     const rated = await ownerOk('POST', `${B}/cards/${keep}/0/review`, { id: reviewId, rating: 3 });
     await ownerOk('POST', `${B}/items/${hidden}/trash`, {});
-    const feed = await dev.call('GET', `${R}/feed?afterSeq=0&limit=1000`);
+    const feed = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=0&limit=1000`);
     expect(feed.status, feed.raw.body).toBe(200);
     const kinds = new Set((feed.json.entries as Array<{ entityKind: string; entityId: string }>).filter((e) => e.entityId === reviewId || e.entityId === `${keep}:0`).map((e) => e.entityKind));
     expect([...kinds].sort()).toEqual(['card-review', 'card-state']);
@@ -1061,7 +1057,7 @@ describe('the typed client end to end', () => {
       { opId: 'c2', at: T, op: { type: 'item.create', id: 'x-vault', itemType: 'credential' } },
     ]);
     expect(pushed.results.map((r) => r.status)).toEqual(['applied', 'rejected']);
-    const feed = await client.saveSphereReplicaReadFeed(t, { afterSeq: 0, limit: 1000 });
+    const feed = await client.saveSphereReplicaReadFeed(t, { afterSeq: 0, limit: 1000, feedVersion: SAVESPHERE_REPLICA_FEED_VERSION });
     expect(feed.entries.some((e) => e.entityId === id)).toBe(true);
     const bodies = await client.saveSphereReplicaReadEntities(t, [{ kind: 'item', id }, { kind: 'item', id: note.id }, { kind: 'item', id: 'x-vault' }, { kind: 'tag', id: 'nope' }]);
     expect(bodies.items.map((i) => [i.id, i.title])).toEqual([[id, 'Typed create'], [note.id, 'Typed']]);
@@ -1102,7 +1098,7 @@ describe('bookmarks and the inbox on the replica wire (Milestone 898)', () => {
     expect(after).toMatchObject({ bookmarks: before.bookmarks + 1, items: before.items + 1, notes: before.notes, files: before.files });
     expect((await dev.call('POST', `${R}/confirm`, {})).status).toBe(200);
 
-    const feed = (await dev.call('GET', `${R}/feed?limit=1000`)).json;
+    const feed = (await dev.call('GET', `${R}/feed?feedVersion=2&limit=1000`)).json;
     expect(Value.Check(SaveSphereReplicaFeedResponse, feed)).toBe(true);
     const entries = (feed.entries as Array<{ entityKind: string; entityId: string; op: string; revision: number }>).filter((e) => e.entityId === id);
     expect(entries.map((e) => `${e.entityKind}:${e.op}`)).toEqual(['item:upsert', 'bookmark:upsert']);
@@ -1123,7 +1119,7 @@ describe('bookmarks and the inbox on the replica wire (Milestone 898)', () => {
     const seq = (feed.headSeq as number);
     hub.sdb.db.prepare("UPDATE bookmarks SET fetch_state = 'done' WHERE item_id = ?").run(id);
     await ownerOk('POST', `${B}/bookmarks/${id}/refetch`);
-    const refed = (await dev.call('GET', `${R}/feed?afterSeq=${seq}`)).json.entries as Array<{ entityKind: string; entityId: string }>;
+    const refed = (await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${seq}`)).json.entries as Array<{ entityKind: string; entityId: string }>;
     expect(refed.filter((e) => e.entityKind === 'bookmark' && e.entityId === id)).toHaveLength(1);
   }, 30_000);
 
@@ -1159,10 +1155,10 @@ describe('derived passages on the replica wire (Milestone 988, PD-232)', () => {
     db.prepare("INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, created_at) VALUES(?, ?, 'recognized-text', ?, 'ocr.tesseract', '7', '', 'ok', ?)").run(`art-${note.id}`, note.id, sha, now);
     // An earlier test's note may still be waiting out the materializer's debounce, and its `doc` row would land in the window read below.
     hub.ss!.docs.materializer.flush();
-    const before = (await dev.call('GET', `${R}/feed?limit=1000`)).json.headSeq as number;
+    const before = (await dev.call('GET', `${R}/feed?feedVersion=2&limit=1000`)).json.headSeq as number;
     transaction(db, () => replaceOcrPagePassages(db, note.id, `art-${note.id}`, 4, ['harbour pelican census']));
 
-    const feed = (await dev.call('GET', `${R}/feed?afterSeq=${before}`)).json;
+    const feed = (await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${before}`)).json;
     expect(Value.Check(SaveSphereReplicaFeedResponse, feed)).toBe(true);
     expect(feed.entries.map((e: { entityKind: string; entityId: string; op: string }) => [e.entityKind, e.entityId, e.op])).toEqual([['passages', note.id, 'upsert']]);
 
@@ -1179,9 +1175,9 @@ describe('derived passages on the replica wire (Milestone 988, PD-232)', () => {
     // A trashed item keeps its passages (the replica hides it by the item's own flag); a removed artifact is a delete row and then missing.
     await ownerOk('POST', `${B}/items/${note.id}/trash`);
     expect((await dev.call('POST', `${R}/entities`, { refs: [{ kind: 'passages', id: note.id }] })).json.passages).toHaveLength(1);
-    const mid = (await dev.call('GET', `${R}/feed?limit=1000`)).json.headSeq as number;
+    const mid = (await dev.call('GET', `${R}/feed?feedVersion=2&limit=1000`)).json.headSeq as number;
     transaction(db, () => deleteDerivedPassages(db, note.id, `art-${note.id}`));
-    const after = (await dev.call('GET', `${R}/feed?afterSeq=${mid}`)).json.entries as Array<{ entityKind: string; op: string }>;
+    const after = (await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${mid}`)).json.entries as Array<{ entityKind: string; op: string }>;
     expect(after.map((e) => `${e.entityKind}:${e.op}`)).toEqual(['passages:delete']);
     expect((await dev.call('POST', `${R}/entities`, { refs: [{ kind: 'passages', id: note.id }] })).json).toMatchObject({ passages: [], missing: [{ kind: 'passages', id: note.id }] });
     expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE entity_kind = 'passages' AND entity_id = ?", vault)).toBe(0);
@@ -1199,5 +1195,119 @@ describe('mirrors that must not drift', () => {
     expect(SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES).toEqual(DEFAULT_BUDGET_BYTES);
     // The metadata operations' reasons are the service failures; the structure operations (Milestone 1021) add four closed reasons of their own.
     expect([...SAVESPHERE_REPLICA_REJECT_REASONS].sort()).toEqual([...Object.keys(SERVICE_FAILURES), 'invalid-value', 'unknown-property', 'computed-property', 'stale-plan'].sort());
+  });
+});
+
+describe('comments, marks and owner operations on the replica wire (32-SS6, Milestone 1080)', () => {
+  const push = async (dev: Dev, ...ops: Array<Record<string, unknown>>): Promise<any[]> => {
+    const res = await dev.call('POST', `${R}/ops`, { ops: ops.map((body) => op(newId(), body)) });
+    expect(res.status, res.raw.body).toBe(200);
+    expect(Value.Check(SaveSphereReplicaOpsResponse, res.json)).toBe(true);
+    return res.json.results;
+  };
+  const feedAfter = async (dev: Dev, afterSeq: number): Promise<any> => {
+    const res = await dev.call('GET', `${R}/feed?feedVersion=2&afterSeq=${afterSeq}&limit=1000`);
+    expect(Value.Check(SaveSphereReplicaFeedResponse, res.json), res.raw.body.slice(0, 300)).toBe(true);
+    return res.json;
+  };
+  const head = async (dev: Dev): Promise<number> => (await feedAfter(dev, 0)).headSeq as number;
+  const bodies = async (dev: Dev, refs: Array<{ kind: string; id: string }>): Promise<any> => {
+    const res = await dev.call('POST', `${R}/entities`, { refs });
+    expect(Value.Check(SaveSphereReplicaEntitiesResponse, res.json), res.raw.body.slice(0, 300)).toBe(true);
+    return res.json;
+  };
+
+  it('applies offline comment operations once, and feeds and serves the threads and comments', async () => {
+    const dev = await confirmed();
+    const item = await newNote('Discussed');
+    const start = await head(dev);
+    const [threadId, first, second] = [newId(), newId(), newId()];
+    const create = { type: 'comment.create', itemId: item.id, threadId, commentId: first, anchor: { kind: 'item' }, body: 'From the train' };
+    const reply = { type: 'comment.create', itemId: item.id, threadId, commentId: second, body: 'And again' };
+    expect((await push(dev, create, reply, create, reply)).map((r) => r.outcome.status)).toEqual(['applied', 'applied', 'unchanged', 'unchanged']);
+    expect((await push(dev,
+      { type: 'comment.edit', itemId: item.id, commentId: first, body: 'Edited' },
+      { type: 'comment.thread-resolve', itemId: item.id, threadId },
+      { type: 'comment.thread-resolve', itemId: item.id, threadId },
+    )).map((r) => r.outcome.status)).toEqual(['applied', 'applied', 'unchanged']);
+
+    const page = await feedAfter(dev, start);
+    expect(new Set(page.entries.map((e: any) => e.entityKind))).toEqual(new Set(['comment-thread', 'comment']));
+    const served = await bodies(dev, [{ kind: 'comment-thread', id: threadId }, { kind: 'comment', id: first }, { kind: 'comment', id: second }, { kind: 'comment', id: 'nope' }]);
+    expect(served.commentThreads).toMatchObject([{ id: threadId, itemId: item.id, resolved: { by: { kind: 'owner' } } }]);
+    expect(served.comments.map((c: any) => [c.id, c.body, c.mine, c.threadId]).sort()).toEqual([[first, 'Edited', true, threadId], [second, 'And again', true, threadId]].sort());
+    expect(served.missing).toEqual([{ kind: 'comment', id: 'nope' }]);
+
+    const refused = await push(dev,
+      { type: 'comment.create', itemId: 'x-vault', threadId: newId(), commentId: newId(), anchor: { kind: 'item' }, body: 'no' },
+      { type: 'comment.create', itemId: item.id, threadId: newId(), commentId: newId(), body: 'no thread' },
+      { type: 'comment.create', itemId: item.id, threadId, commentId: newId(), anchor: { kind: 'item' }, body: 'taken' },
+      { type: 'comment.create', itemId: item.id, threadId: newId(), commentId: newId(), anchor: { kind: 'item' }, body: '   ' },
+    );
+    expect(refused.map((r) => [r.status, r.reason])).toEqual([['rejected', 'not-found'], ['rejected', 'not-found'], ['rejected', 'exists'], ['rejected', 'invalid']]);
+
+    expect((await push(dev,
+      { type: 'comment.thread-reopen', itemId: item.id, threadId },
+      { type: 'comment.delete', itemId: item.id, commentId: second },
+      { type: 'comment.delete', itemId: item.id, commentId: second },
+      { type: 'comment.delete', itemId: item.id, commentId: first },
+    )).map((r) => r.outcome.status)).toEqual(['applied', 'applied', 'unchanged', 'applied']);
+    expect((await bodies(dev, [{ kind: 'comment-thread', id: threadId }, { kind: 'comment', id: first }])).missing).toHaveLength(2);
+  });
+
+  it('applies resurfacing, pins, link and review operations, and creates a canvas offline', async () => {
+    const dev = await confirmed();
+    const a = await newNote('Operated');
+    const b = await newNote('Target');
+    hub.sdb.db.prepare(`UPDATE items SET pins = '{"title":true,"tags":true}' WHERE id = ?`).run(a.id);
+    hub.sdb.db.prepare('UPDATE items SET needs_review = 1 WHERE id = ?').run(a.id);
+    const linkId = newId();
+    const canvasId = newId();
+    const results = await push(dev,
+      { type: 'resurface.set', itemId: a.id, action: 'never' },
+      { type: 'pins.unset', itemId: a.id, fields: ['tags'] },
+      { type: 'link.create', id: linkId, fromItemId: a.id, toItemId: b.id, kind: 'related' },
+      { type: 'link.update', id: linkId, label: 'see also' },
+      { type: 'item.resolve-review', id: a.id },
+      { type: 'item.create', id: canvasId, itemType: 'canvas', title: 'Board' },
+      { type: 'resurface.set', itemId: a.id, action: 'snooze' },
+    );
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied', 'applied', 'applied', 'applied', 'applied', 'rejected']);
+    expect(results[2].outcome.linkId).toBe(linkId);
+    const served = await bodies(dev, [{ kind: 'item', id: a.id }, { kind: 'item', id: canvasId }, { kind: 'link', id: linkId }]);
+    expect(served.items[0]).toMatchObject({ pins: { title: true }, resurface: { never: true }, needsReview: false });
+    expect(served.items[0].pins.tags).toBeUndefined();
+    expect(served.items[1]).toMatchObject({ type: 'canvas', title: 'Board' });
+    expect(served.links).toMatchObject([{ id: linkId, label: 'see also' }]);
+    await push(dev, { type: 'resurface.set', itemId: a.id, action: 'undo' });
+    expect((await bodies(dev, [{ kind: 'item', id: a.id }])).items[0].resurface).toBeUndefined();
+  });
+
+  it('feeds a mark when something becomes shared, guest-made or suggested, and its removal', async () => {
+    const dev = await confirmed();
+    const item = await newNote('Marked');
+    const notebook = await ownerOk('POST', `${B}/collections`, { name: `Shared ${nonce()}` }, 201);
+    const start = await head(dev);
+    const share = await ownerOk('POST', `${B}/shares`, { target: { kind: 'item', id: item.id }, capabilities: [] }, 201);
+    await ownerOk('POST', `${B}/shares`, { target: { kind: 'notebook', id: notebook.id }, capabilities: [] }, 201);
+    hub.sdb.db.prepare("UPDATE collections SET guest_id = 'g1' WHERE id = ?").run(notebook.id);
+    const sha = 'a'.repeat(64);
+    hub.sdb.db.prepare("INSERT INTO derived_artifacts(id, item_id, kind, source_sha256, processor, processor_version, params_hash, state, created_at) VALUES(?, ?, 'proposal', ?, 'organize', '1', '', 'ok', ?)").run(`art-${item.id}`, item.id, sha, T);
+    hub.sdb.db.prepare("INSERT INTO ai_proposals(artifact_id, item_id, status, suggestion_count, content_hash, created_at) VALUES(?, ?, 'open', 3, ?, ?)").run(`art-${item.id}`, item.id, sha, T);
+    const page = await feedAfter(dev, start);
+    const ids = page.entries.filter((e: any) => e.entityKind === 'mark').map((e: any) => e.entityId);
+    expect(ids.sort()).toEqual([`collection:${notebook.id}`, `item:${item.id}`].sort());
+    const served = await bodies(dev, ids.map((id: string) => ({ kind: 'mark', id })));
+    expect(served.marks.find((m: any) => m.kind === 'item')).toMatchObject({ id: item.id, people: true, link: false, via: ['item'], suggestionCount: 3, guestCreated: false, guestName: null });
+    expect(served.marks.find((m: any) => m.kind === 'collection')).toMatchObject({ id: notebook.id, people: true, guestCreated: true, guestName: 'Guest' });
+    // Nothing changed: no new row.
+    const after = await head(dev);
+    expect(await head(dev)).toBe(after);
+
+    await ownerOk('POST', `${B}/shares/${share.share?.id ?? share.id}/revoke`, {});
+    hub.sdb.db.prepare('DELETE FROM ai_proposals WHERE item_id = ?').run(item.id);
+    const gone = await feedAfter(dev, after);
+    expect(gone.entries.filter((e: any) => e.entityKind === 'mark')).toMatchObject([{ entityId: `item:${item.id}`, op: 'delete' }]);
+    expect((await bodies(dev, [{ kind: 'mark', id: `item:${item.id}` }])).missing).toHaveLength(1);
   });
 });

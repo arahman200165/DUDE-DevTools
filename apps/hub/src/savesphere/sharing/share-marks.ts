@@ -17,6 +17,7 @@ interface LiveGrant {
   readonly kind: 'people' | 'link';
   readonly reached: ReachedTarget;
   readonly included: ReadonlySet<string>;
+  readonly target: TargetColumns;
 }
 
 type Via = SaveSphereShareMarksResponse['items'][number]['via'][number];
@@ -43,11 +44,11 @@ export function createShareMarks(options: { db: Db; engine?: () => ReachEngine |
     const out: LiveGrant[] = [];
     for (const row of shareRows()) {
       const found = live(row) ? reachedOf(row) : null;
-      if (found !== null) out.push({ kind: 'people', reached: found, included: included('share_included_items', 'share_id', row.id) });
+      if (found !== null) out.push({ kind: 'people', reached: found, included: included('share_included_items', 'share_id', row.id), target: row });
     }
     for (const row of linkRows()) {
       const found = live(row) ? reachedOf(row) : null;
-      if (found !== null) out.push({ kind: 'link', reached: found, included: included('public_link_included_items', 'link_id', row.id) });
+      if (found !== null) out.push({ kind: 'link', reached: found, included: included('public_link_included_items', 'link_id', row.id), target: row });
     }
     return out;
   }
@@ -69,6 +70,24 @@ export function createShareMarks(options: { db: Db; engine?: () => ReachEngine |
     .map((row) => ({ ...row, actions: SAVESPHERE_GUEST_ACTIVITY_ACTIONS.filter((action) => (JSON.parse(row.actions) as string[]).includes(action)) }));
 
   return {
+    /** The notebooks (nested ones included), views and saved searches a live share or link reaches, for a replica's marks (Milestone 1080). */
+    targetMarks(): Array<{ kind: 'collection' | 'view' | 'saved-search'; id: string; people: boolean; link: boolean; tasksOnly: boolean }> {
+      const found = new Map<string, { kind: 'collection' | 'view' | 'saved-search'; id: string; people: boolean; link: boolean; tasksOnly: boolean }>();
+      for (const grant of grants()) {
+        const { reach: r } = grant.reached;
+        const query = grant.target.view_id ?? grant.target.saved_search_id;
+        const targets: Array<['collection' | 'view' | 'saved-search', string, boolean]> = r.kind === 'notebook' ? [...r.tree.keys()].map((id) => ['collection', id, r.tasksOnly])
+          : query === null ? [] : [[grant.target.view_id === null ? 'saved-search' : 'view', query, false]];
+        for (const [kind, id, tasksOnly] of targets) {
+          const entry = found.get(`${kind}:${id}`) ?? { kind, id, people: false, link: false, tasksOnly: true };
+          entry[grant.kind] = true;
+          entry.tasksOnly &&= tasksOnly;
+          found.set(`${kind}:${id}`, entry);
+        }
+      }
+      return [...found.values()];
+    },
+
     overview(): SaveSphereShareOverviewResponse {
       const targets = new Map<string, SaveSphereShareOverviewResponse['targets'][number]>();
       for (const row of [...shareRows(), ...linkRows()]) {

@@ -980,7 +980,7 @@ export interface HubClient {
   saveSphereReplicaGetBudget(auth: Bearer): Promise<SaveSphereReplicaBudget>;
   saveSphereReplicaSetBudget(auth: Bearer, body: SaveSphereReplicaBudgetRequest): Promise<SaveSphereReplicaBudget>;
   saveSphereReplicaDisable(auth: Bearer): Promise<SaveSphereReplicaState>;
-  saveSphereReplicaReadFeed(auth: Bearer, query?: { afterSeq?: number; limit?: number }): Promise<SaveSphereReplicaFeedResponse>;
+  saveSphereReplicaReadFeed(auth: Bearer, query?: { afterSeq?: number; limit?: number; feedVersion?: number }): Promise<SaveSphereReplicaFeedResponse>;
   /** The current bodies of at most 100 entities a feed page named (`SAVESPHERE_REPLICA_ENTITIES_MAX`); what the replica may not hold, or that is gone, is in `missing`. */
   saveSphereReplicaReadEntities(auth: Bearer, refs: readonly SaveSphereReplicaEntityRef[]): Promise<SaveSphereReplicaEntitiesResponse>;
   saveSphereReplicaPushOps(auth: Bearer, ops: readonly SaveSphereReplicaOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
@@ -1659,7 +1659,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereReplicaGetBudget: (auth) => call(SaveSphereReplicaBudget, { method: 'GET', path: HUB_SAVESPHERE_REPLICA_PATHS.budgets }, auth),
     saveSphereReplicaSetBudget: (auth, body) => call(SaveSphereReplicaBudget, { method: 'PUT', path: HUB_SAVESPHERE_REPLICA_PATHS.budgets, body }, auth),
     saveSphereReplicaDisable: (auth) => call(SaveSphereReplicaState, { method: 'POST', path: HUB_SAVESPHERE_REPLICA_PATHS.disable, body: {} }, auth),
-    saveSphereReplicaReadFeed: (auth, query) => call(SaveSphereReplicaFeedResponse, { method: 'GET', path: `${HUB_SAVESPHERE_REPLICA_PATHS.feed}${queryOf({ afterSeq: query?.afterSeq, limit: query?.limit })}` }, auth),
+    saveSphereReplicaReadFeed: (auth, query) => call(SaveSphereReplicaFeedResponse, { method: 'GET', path: `${HUB_SAVESPHERE_REPLICA_PATHS.feed}${queryOf({ afterSeq: query?.afterSeq, limit: query?.limit, feedVersion: query?.feedVersion })}` }, auth),
     saveSphereReplicaReadEntities: (auth, refs) => call(SaveSphereReplicaEntitiesResponse, { method: 'POST', path: HUB_SAVESPHERE_REPLICA_PATHS.entities, body: { refs } }, auth),
     saveSphereReplicaPushOps: (auth, ops) => call(SaveSphereReplicaOpsResponse, { method: 'POST', path: HUB_SAVESPHERE_REPLICA_PATHS.ops, body: { ops } }, auth),
     saveSphereReplicaGetDoc: (auth, id, docId) => call(SaveSphereDocStateResponse, { method: 'GET', path: `${saveSphereReplicaItemDocPath(id)}${queryOf({ docId })}` }, auth),

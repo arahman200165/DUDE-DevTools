@@ -208,6 +208,7 @@ export function createGuestActions(options: { services: NotesServices; now: () =
       return commit(ctx, () => {
         requireTaskWork(guestId, itemId);
         const { completion } = markedValues(guestId, itemId, () => attributed(guestId, itemId, () => structure.tasks.complete(itemId, {}, actorOf(guestId))));
+        db.prepare('UPDATE task_completions SET guest_id = ? WHERE id = ?').run(guestId, completion.id);
         record(guestId, 'guest.item-updated', 'task-complete', { itemId }, { completionId: completion.id });
         return guestTask(db, itemId);
       });

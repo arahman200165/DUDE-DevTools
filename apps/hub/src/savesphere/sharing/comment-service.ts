@@ -4,7 +4,7 @@ import type { SaveSphereComment, SaveSphereCommentAnchorInput, SaveSphereComment
 import type { Db } from '@dude-devtools/sqlite-store';
 import { appendFeed } from '../change-feed.js';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
-import type { SaveSphereContext } from '../context.js';
+import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import type { DocStore } from '../docs/doc-store.js';
 import { createAnchorTargets } from './comment-anchors.js';
 import type { AnchorMemo } from './comment-anchors.js';
@@ -23,6 +23,8 @@ export interface CommentAuthor {
   name: string;
   /** A guest with `history` on the item: they are answered quotes of text that is no longer there. */
   history?: boolean;
+  /** Who the audit row names when it is not the author (the owner writing through a replica: the device). */
+  auditActor?: SaveSphereActor;
 }
 
 type CommentViewer = Pick<CommentAuthor, 'kind' | 'id' | 'history'>;
@@ -134,11 +136,10 @@ export function createCommentService(options: { ctx: SaveSphereContext; docs: ()
     if (author.kind === 'guest' && event === 'savesphere.comment-created') {
       recordGuestActivity(db, author.id, { itemId: detail.itemId }, 'comment', iso(at));
     }
-    auditEvent(ctx, { event, actor: { kind: author.kind, id: author.id }, at, dedupeKey: `${event}:${ctx.newId()}`, detail: { ...detail } });
+    auditEvent(ctx, { event, actor: author.auditActor ?? { kind: author.kind, id: author.id }, at, dedupeKey: `${event}:${ctx.newId()}`, detail: { ...detail } });
   }
 
-  function addComment(threadId: string, body: string, author: CommentAuthor, at: number): string {
-    const id = ctx.newId();
+  function addComment(threadId: string, body: string, author: CommentAuthor, at: number, id: string = ctx.newId()): string {
     db.prepare('INSERT INTO comments(id, thread_id, author_kind, author_id, author_name, body, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)').run(id, threadId, author.kind, author.id, author.name, body, iso(at));
     appendFeed(db, { kind: 'comment', id, op: 'upsert', revision: 1, at, deviceId: null });
     return id;
@@ -189,32 +190,33 @@ export function createCommentService(options: { ctx: SaveSphereContext; docs: ()
       return rows.map((row) => view(row, viewer, memo));
     },
 
-    create(itemId: string, input: SaveSphereCommentAnchorInput, body: string, author: CommentAuthor): SaveSphereCommentThread {
+    /** `ids` are a replica's own, for a comment it made offline. */
+    create(itemId: string, input: SaveSphereCommentAnchorInput, body: string, author: CommentAuthor, ids: { threadId?: string; commentId?: string } = {}): SaveSphereCommentThread {
       requireItem(itemId);
       requireBody(body);
       const parsed = parseCommentAnchor(input) ?? fail('invalid', 'That anchor is not valid.');
       const { anchor } = parsed;
       const target = targets.find(itemId, anchor);
       if (target === null || !target.present) return fail('invalid', 'That part of the item is not there.');
-      const threadId = ctx.newId();
+      const threadId = ids.threadId ?? ctx.newId();
       write(itemId, () => {
         requireRoom(itemId);
         const at = ctx.now();
         db.prepare('INSERT INTO comment_threads(id, item_id, anchor_kind, anchor, attachment_id, quote, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)')
           .run(threadId, itemId, anchor.kind, JSON.stringify(anchor), anchor.kind === 'pdf' ? anchor.attachmentId : null, anchor.kind === 'pdf' ? parsed.quote : target.quote, iso(at), iso(at));
         appendFeed(db, { kind: 'comment-thread', id: threadId, op: 'upsert', revision: 1, at, deviceId: null });
-        record(author, 'savesphere.comment-created', { itemId, threadId, commentId: addComment(threadId, body, author, at) });
+        record(author, 'savesphere.comment-created', { itemId, threadId, commentId: addComment(threadId, body, author, at, ids.commentId) });
       });
       return view(threadRow(itemId, threadId), author);
     },
 
-    reply(itemId: string, threadId: string, body: string, author: CommentAuthor): SaveSphereCommentThread {
+    reply(itemId: string, threadId: string, body: string, author: CommentAuthor, id?: string): SaveSphereCommentThread {
       requireBody(body);
       write(itemId, () => {
         const row = threadRow(itemId, threadId);
         requireRoom(itemId);
         const at = ctx.now();
-        const commentId = addComment(threadId, body, author, at);
+        const commentId = addComment(threadId, body, author, at, id);
         touchThread(row, at);
         record(author, 'savesphere.comment-created', { itemId, threadId, commentId });
       });

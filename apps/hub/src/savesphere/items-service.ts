@@ -200,6 +200,8 @@ export interface ItemsService {
    * is not a content edit) and no audit row of its own: the caller audits. `changed` is false, and nothing is written, when every pin was already set. A vault or unknown item is `not-found`.
    */
   setPins(id: string, pins: Pins, actor: SaveSphereActor): { changed: boolean; item: ItemView };
+  /** Removes the named pins (Milestone 1080, PD-287: one field at a time). One revision and one feed row. */
+  unsetPins(id: string, fields: readonly (keyof Pins)[], actor: SaveSphereActor): { changed: boolean; item: ItemView };
   /**
    * Replaces (or, with `null`, clears) the owner's resurfacing choice of an item (Milestone 1038, PD-259). One revision and one feed row (the optional `resurface` attribute rides the item entity), no `updated_at` move
    * (it is not a content edit) and no audit row of its own: the caller audits. `changed` is false, and nothing is written, when the value is the same. A vault or unknown item is `not-found`.
@@ -708,6 +710,20 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         const row = requireRow(id);
         const current = parsePinsText(row.pins);
         const next = pinsMerge(current, wanted);
+        if (pinsEqual(current, next)) return { changed: false, item: viewOf(id) };
+        const at = ctx.now();
+        const revision = row.revision + 1;
+        db.prepare('UPDATE items SET pins = ?, revision = ? WHERE id = ?').run(pinsText(next), revision, id);
+        appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
+        return { changed: true, item: viewOf(id) };
+      });
+    },
+
+    unsetPins(id, fields, actor) {
+      return commit(ctx, () => {
+        const row = requireRow(id);
+        const current = parsePinsText(row.pins);
+        const next = Object.fromEntries(Object.entries(current).filter(([field]) => !(fields as readonly string[]).includes(field))) as Pins;
         if (pinsEqual(current, next)) return { changed: false, item: viewOf(id) };
         const at = ctx.now();
         const revision = row.revision + 1;

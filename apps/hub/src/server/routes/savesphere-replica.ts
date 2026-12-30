@@ -9,11 +9,16 @@ import {
   SAVESPHERE_REPLICA_DEFAULT_BUDGET_BYTES, SAVESPHERE_REPLICA_OPS_BODY_LIMIT, SAVESPHERE_REPLICA_REJECT_REASONS, SaveSphereBlobBytes, SaveSphereBlobParams, SaveSphereBlobQuery, SaveSphereDocAddressQuery, SaveSphereDocPullQuery,
   SaveSphereDocPullResponse, SaveSphereDocPushRequest, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereErrorEnvelope, SaveSphereReplicaBudget,
   SaveSphereReplicaBudgetRequest, SaveSphereReplicaConfirmRequest, SaveSphereReplicaEmptyRequest, SaveSphereReplicaEntitiesRequest, SaveSphereReplicaEntitiesResponse, SaveSphereReplicaFeedQuery, SaveSphereReplicaFeedResponse,
-  SaveSphereReplicaOpsRequest, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaPreviewQuery, SaveSphereReplicaState, SaveSphereAttachment, SaveSphereAttachmentCreateRequest, SaveSphereAnnotationLayer, SaveSphereAttachmentParams,
+  SAVESPHERE_REPLICA_FEED_VERSION, SaveSphereReplicaOpsRequest, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaPreviewQuery, SaveSphereReplicaState, SaveSphereAttachment, SaveSphereAttachmentCreateRequest, SaveSphereAnnotationLayer, SaveSphereAttachmentParams,
 } from '@dude-devtools/contracts/hub';
 import type { SaveSphereReplicaEntitiesResponse as EntitiesResponse, SaveSphereReplicaEntityRef, SaveSphereReplicaOpResult, SaveSphereReplicaPlatform } from '@dude-devtools/contracts/hub';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { deviceConsents } from '../../collab/collab-consent.js';
+import { presenceName } from '../../realtime/item-presence.js';
+import { loadReplicaCommentThreads, loadReplicaComments } from '../../savesphere/replica-comments.js';
+import { createReplicaMarks } from '../../savesphere/replica-marks.js';
+import type { ReplicaMarks } from '../../savesphere/replica-marks.js';
+import { createCommentService } from '../../savesphere/sharing/comment-service.js';
 import { loadBookmarks } from '../../savesphere/capture/bookmark-rows.js';
 import { readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
 import { loadReplicaPassages } from '../../savesphere/replica-passages.js';
@@ -45,6 +50,8 @@ export interface SaveSphereReplicaRouteOptions {
   docs: () => DocStore | undefined;
   blobs: () => BlobStore | undefined;
   replicas: () => ReplicaService | undefined;
+  /** Told the item whose comments a replica's operation changed. */
+  commentsChanged?: (itemId: string) => void;
 }
 
 /** `savesphere.replica-refused` at most once per device and reason per hour (memory, bounded), like `standby.denied`. */
@@ -145,6 +152,8 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
     try { return work(); } catch (error) { return saveSphereRefuse(reply, error); }
   };
   const replicasOf = (): ReplicaService => options.replicas()!;
+  let marks: ReplicaMarks | undefined;
+  const marksOf = (notes: NotesServices): ReplicaMarks => (marks ??= createReplicaMarks({ ctx: notes.ctx, engine: () => notes.structure, hubDb: db }));
 
   // ---- Control -----------------------------------------------------------------------------------------------------------------------------------
 
@@ -230,12 +239,13 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
       const afterSeq = request.query.afterSeq === undefined ? 0 : Number(request.query.afterSeq);
       const limit = request.query.limit === undefined ? undefined : Number(request.query.limit);
-      const page = readFeed(notes.ctx.db, afterSeq, limit);
-      const headSeq = latestFeedSeq(notes.ctx.db);
+      // An older replica would pass the kinds it does not know and lose them, so it is refused with its cursor and data untouched (Milestone 1080).
+      if (Number(request.query.feedVersion ?? '1') < SAVESPHERE_REPLICA_FEED_VERSION) return fail(reply, 409, 'conflict', 'Update DUDE on this device to keep SaveSphere in sync.', 'replica-outdated');
       // The cursor the device acknowledges is the one it asked after: it has applied everything up to it. A cursor ahead of the head (a restored Hub) is clamped.
-      replicasOf().noteFeedPull(request.device!.deviceId, Math.min(afterSeq, headSeq));
-      // Comment rows are left out until a replica can read their bodies (32-SS6, Milestone 1080): an older replica refuses a kind it does not know. The cursor still passes them.
-      return reply.code(200).send({ ...page, entries: page.entries.filter((entry) => entry.entityKind !== 'comment-thread' && entry.entityKind !== 'comment'), headSeq });
+      // The marks are brought up to date first, so this page can carry them.
+      marksOf(notes).refresh(() => replicasOf().noteFeedPull(request.device!.deviceId, Math.min(afterSeq, latestFeedSeq(notes.ctx.db))));
+      const page = readFeed(notes.ctx.db, afterSeq, limit);
+      return reply.code(200).send({ ...page, headSeq: latestFeedSeq(notes.ctx.db) });
     }),
   );
 
@@ -249,7 +259,11 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       const results: SaveSphereReplicaOpResult[] = [];
       // What the structure operations need beyond the notes services (Milestone 1021): the owner key of the journal ids and the flashcard service (it needs the document store).
       const docs = options.docs();
-      const context = { ...(ownerKeyOf() === undefined ? {} : { ownerKey: ownerKeyOf()! }), ...(docs === undefined ? {} : { cards: cardsServiceOf(notes, docs) }) };
+      const context = {
+        ...(ownerKeyOf() === undefined ? {} : { ownerKey: ownerKeyOf()! }), ...(docs === undefined ? {} : { cards: cardsServiceOf(notes, docs) }),
+        ownerName: presenceName(getOwner(db)?.displayName, 'Owner'),
+        comments: createCommentService({ ctx: notes.ctx, docs: options.docs, ...(options.commentsChanged === undefined ? {} : { changed: options.commentsChanged }) }),
+      };
       // Each operation is its own transaction (`applyOnce`): a refused one writes nothing and never rolls back the others.
       for (const envelope of request.body.ops) {
         try {
@@ -268,8 +282,8 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
 
   // ---- Entities ----------------------------------------------------------------------------------------------------------------------------------
 
-  // The types a replica may hold: files, bookmarks and every note-like type (a note and, from 32-SS5 Milestone 1009, task, journal, flashcard, person and event are served exactly like notes). A canvas and the vault are not.
-  const REPLICA_TYPES: readonly string[] = [...NOTE_LIKE_ITEM_TYPES, 'file', 'bookmark'];
+  // The types a replica may hold: files, bookmarks, canvases and every note-like type (a note and, from 32-SS5 Milestone 1009, task, journal, flashcard, person and event are served exactly like notes). The vault is not.
+  const REPLICA_TYPES: readonly string[] = [...NOTE_LIKE_ITEM_TYPES, 'file', 'bookmark', 'canvas'];
   typed.post(
     HUB_SAVESPHERE_REPLICA_PATHS.entities,
     { preHandler: gate('confirmed'), schema: { body: SaveSphereReplicaEntitiesRequest, response: { 200: SaveSphereReplicaEntitiesResponse, ...ERRORS } } },
@@ -277,7 +291,7 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       const notes = options.notes();
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
       const wanted: Record<SaveSphereReplicaEntityRef['kind'], string[]> = {
-        item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [], 'item-type': [], 'property-def': [], 'item-property': [], view: [], 'saved-search': [], 'task-completion': [], reminder: [], 'card-review': [], 'card-state': [],
+        item: [], collection: [], tag: [], link: [], attachment: [], bookmark: [], passages: [], 'item-type': [], 'property-def': [], 'item-property': [], view: [], 'saved-search': [], 'task-completion': [], reminder: [], 'card-review': [], 'card-state': [], 'comment-thread': [], comment: [], mark: [],
       };
       for (const ref of request.body.refs) if (!wanted[ref.kind].includes(ref.id)) wanted[ref.kind].push(ref.id);
       const body: EntitiesResponse = { items: [], collections: [], tags: [], links: [], attachments: [], missing: [] };
@@ -354,6 +368,21 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
         const states = loadCardStates(notes.ctx.db, wanted['card-state'], replicable);
         body.cardStates = states.found;
         for (const id of states.missing) gone('card-state', id);
+      }
+      // Comments and marks (32-SS6, Milestone 1080): each key is present only when one was asked for.
+      if (wanted['comment-thread'].length > 0) {
+        body.commentThreads = loadReplicaCommentThreads(notes.ctx.db, wanted['comment-thread'], replicable);
+        const have = new Set(body.commentThreads.map((thread) => thread.id));
+        for (const id of wanted['comment-thread']) if (!have.has(id)) gone('comment-thread', id);
+      }
+      if (wanted.comment.length > 0) {
+        body.comments = loadReplicaComments(notes.ctx.db, wanted.comment, replicable);
+        const have = new Set(body.comments.map((comment) => comment.id));
+        for (const id of wanted.comment) if (!have.has(id)) gone('comment', id);
+      }
+      if (wanted.mark.length > 0) {
+        body.marks = [];
+        for (const id of wanted.mark) { const v = marksOf(notes).read(id); if (v === undefined) gone('mark', id); else body.marks.push(v); }
       }
       return reply.code(200).send(body);
     }),

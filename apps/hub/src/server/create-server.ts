@@ -636,7 +636,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
     replicaService ??= createReplicaService(services.ctx);
     return replicaService;
   };
-  registerSaveSphereReplicaRoutes(app, { db: options.hub.db, now, requireDevice, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, replicas });
+  registerSaveSphereReplicaRoutes(app, { db: options.hub.db, now, requireDevice, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, replicas, commentsChanged: (itemId) => itemComments.emit(itemId) });
   // The vault routes (Milestone 883, PD-177): the owner session, or the Android vault token on the routes that accept it; a device token only mints that token.
   registerSaveSphereVaultRoutes(app, { db: options.hub.db, now, requireOwner: authOptions.requireOwner, requireDevice, limiter, vault: () => options.saveSphereVault?.service });
   registerSaveSphereExportRoutes(app, { requireOwner: authOptions.requireOwner, exports: () => options.saveSphereExport?.service, confirmations, now });
