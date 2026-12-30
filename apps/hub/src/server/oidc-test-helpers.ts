@@ -30,6 +30,8 @@ export interface StartOidcHubOptions {
   /** Start without a stored client secret. */
   noSecret?: boolean;
   idp?: FakeIdpOptions;
+  /** Passed to the Hub as is (guest sign-in, Milestone 1055). */
+  hub?: Parameters<typeof startAuthHub>[0];
 }
 
 export async function startOidcHub(options: StartOidcHubOptions = {}): Promise<OidcHub> {
@@ -38,6 +40,7 @@ export async function startOidcHub(options: StartOidcHubOptions = {}): Promise<O
   const secret: OidcHub['secret'] = { value: options.noSecret === true ? null : idp.clientSecret };
   const reader = createClientSecretReader({ getText: () => secret.value });
   const h = await startAuthHub({
+    ...options.hub,
     clock,
     config: options.unconfigured === true ? {} : { oidc: { issuer: idp.issuer, clientId: idp.clientId, redirectOrigin: REDIRECT_ORIGIN } },
     oidc: { readClientSecret: reader, clientSecretPresent: () => secret.value !== null, fetch: idp.fetch },

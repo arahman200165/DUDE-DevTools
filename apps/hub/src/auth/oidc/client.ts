@@ -28,12 +28,12 @@ export type ClientSecretResult = { status: 'ok'; secret: string } | { status: 'm
 export type OidcState = 'off' | 'ready' | 'unreachable' | 'needs-attention';
 export interface OidcStatus { state: OidcState; /** A fixed sentence, never a secret, URL or provider text. */ detail: string }
 
-export interface BeginInput { purpose: OidcFlowPurpose; ownerId?: string; sessionHash?: string; returnTo?: unknown }
+export interface BeginInput { purpose: OidcFlowPurpose; ownerId?: string; sessionHash?: string; inviteId?: string; browserHash?: string; returnTo?: unknown }
 export type BeginResult =
   | { status: 'ok'; authorizationUrl: string; expiresAt: string }
   | { status: 'off' | 'needs-attention' | 'unreachable' | 'busy' };
 
-export interface CallbackFlow { purpose: OidcFlowPurpose; ownerId: string | null; sessionHash: string | null; returnTo: string }
+export interface CallbackFlow { purpose: OidcFlowPurpose; ownerId: string | null; sessionHash: string | null; inviteId: string | null; returnTo: string }
 export type CompleteFailure = IdTokenFailure | FlowRefusal | 'code-rejected' | 'invalid-response' | 'malformed-callback';
 export type CompleteResult =
   | { status: 'ok'; flow: CallbackFlow; identity: VerifiedIdentity }
@@ -68,6 +68,27 @@ export interface OidcClientOptions {
   timeoutMs?: number;
 }
 
+/** Every purpose has its own branch: none is ever turned into another (a guest flow must never become an owner sign-in). */
+function flowStartInput(input: BeginInput): FlowStartInput {
+  const { purpose, returnTo } = input;
+  switch (purpose) {
+    case 'signin': return { purpose, returnTo };
+    case 'guest':
+      if (!input.browserHash) throw new Error('A guest flow needs the browser binding.');
+      return { purpose, browserHash: input.browserHash, returnTo };
+    case 'link':
+      if (!input.ownerId || !input.sessionHash) throw new Error('A link flow needs the owner and the session.');
+      return { purpose, ownerId: input.ownerId, sessionHash: input.sessionHash, returnTo };
+    case 'invite':
+      if (!input.inviteId || !input.browserHash) throw new Error('An invite flow needs the invite and the browser binding.');
+      return { purpose, inviteId: input.inviteId, browserHash: input.browserHash, returnTo };
+    default: {
+      const unknown: never = purpose;
+      throw new Error(`Unknown flow purpose "${String(unknown)}".`);
+    }
+  }
+}
+
 const CODE_MAX = 2048;
 const CODE_PATTERN = /^[^\u0000- \u007f]+$/;
 
@@ -88,8 +109,8 @@ export function createOidcClient(options: OidcClientOptions): OidcClient {
   const egress = options.egress ?? createOidcEgress({ allowedHosts: allowedEgressHosts(config.issuer), ...(options.fetch ? { fetch: options.fetch } : {}), ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}) });
   const provider: OidcProvider = createOidcProvider({ issuer: config.issuer, egress, now });
   const redirectUri = `${config.redirectOrigin}${OIDC_CALLBACK_PATH}`;
-  const summary = (flow: { purpose: OidcFlowPurpose; ownerId: string | null; sessionHash: string | null; returnTo: string }): CallbackFlow =>
-    ({ purpose: flow.purpose, ownerId: flow.ownerId, sessionHash: flow.sessionHash, returnTo: flow.returnTo });
+  const summary = (flow: CallbackFlow): CallbackFlow =>
+    ({ purpose: flow.purpose, ownerId: flow.ownerId, sessionHash: flow.sessionHash, inviteId: flow.inviteId, returnTo: flow.returnTo });
 
   const safeSecret = (): ClientSecretResult => {
     try { return options.readClientSecret(); } catch { return { status: 'unreadable' }; }
@@ -113,11 +134,7 @@ export function createOidcClient(options: OidcClientOptions): OidcClient {
         if (!secretPresent()) return { status: 'needs-attention' };
         const metadata = await provider.metadata();
         if (metadata.status !== 'ok') return { status: 'unreachable' };
-        const start: FlowStartInput = input.purpose === 'link'
-          ? { purpose: 'link', ownerId: input.ownerId ?? '', sessionHash: input.sessionHash ?? '', returnTo: input.returnTo }
-          : { purpose: 'signin', returnTo: input.returnTo };
-        if (start.purpose === 'link' && (start.ownerId === '' || start.sessionHash === '')) throw new Error('A link flow needs the owner and the session.');
-        const started = flows.start(start);
+        const started = flows.start(flowStartInput(input));
         if (started.status !== 'ok') return { status: 'busy' };
         // No `hd` and no `login_hint`: the Hub never steers the account choice, it only checks the `sub` that comes back.
         const url = new URL(metadata.metadata.authorizationEndpoint);

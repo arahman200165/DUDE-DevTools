@@ -71,6 +71,11 @@ const ARGS: Record<string, readonly unknown[]> = {
   listOidcAccounts: ['t'],
   unlinkOidcPreview: ['t', ID],
   unlinkOidc: ['t', ID, 'c'],
+  // 32-SS6 (Milestone 1055): the guest app's calls.
+  guestInviteStart: ['a'.repeat(43)],
+  guestSignInStart: [],
+  guestSession: [],
+  guestSignOut: [],
   listIngestTokens: ['t'],
   createIngestToken: ['t', { label: 'x', scopes: ['ingest:ping'] }],
   revokeIngestTokenPreview: ['t', ID],

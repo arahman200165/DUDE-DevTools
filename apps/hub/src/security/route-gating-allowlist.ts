@@ -1,4 +1,4 @@
-import { HUB_BACKUP_DRIVE_PATHS, HUB_BACKUP_ONEDRIVE_PATHS, HUB_INGEST_PATHS, HUB_OIDC_PATHS, HUB_SAVESPHERE_GMAIL_CALLBACK_PATH, HUB_SAVESPHERE_GRAPH_CALLBACK_PATH, INGEST_PATH_PREFIX } from '@dude-devtools/contracts/hub';
+import { HUB_BACKUP_DRIVE_PATHS, HUB_BACKUP_ONEDRIVE_PATHS, HUB_GUEST_PATHS, HUB_INGEST_PATHS, HUB_OIDC_PATHS, HUB_SAVESPHERE_GMAIL_CALLBACK_PATH, HUB_SAVESPHERE_GRAPH_CALLBACK_PATH, INGEST_PATH_PREFIX } from '@dude-devtools/contracts/hub';
 import type { HubCredentialType } from '@dude-devtools/contracts/hub';
 
 /**
@@ -13,7 +13,7 @@ import type { HubCredentialType } from '@dude-devtools/contracts/hub';
  * `/api/v1/realtime`, `/api/v1/collab` and `/api/v1/savesphere/doc` WebSocket upgrades (their own authenticators run BEFORE the upgrade, so a missing credential is a
  * plain 401 and never a socket) and every method but GET/HEAD outside `/api` (404).
  */
-export type GatingCategory = 'hello' | 'sign-in' | 'recovery' | 'setup' | 'oidc' | 'device-enrol' | 'tls-pins' | 'ingest' | 'drive' | 'onedrive' | 'gmail' | 'graph';
+export type GatingCategory = 'hello' | 'sign-in' | 'recovery' | 'setup' | 'oidc' | 'device-enrol' | 'tls-pins' | 'ingest' | 'drive' | 'onedrive' | 'gmail' | 'graph' | 'guest';
 
 export interface GatingException {
   /** `*` means every method. */
@@ -47,6 +47,8 @@ export const ANONYMOUS_SESSION_ALLOWLIST: readonly GatingException[] = [
   { method: 'POST', path: `${P}/devices/enroll`, match: 'exact', category: 'device-enrol', credentials: ['none'], reason: 'A new device enrols with a single-use pairing code and proof of key possession; no browser session exists for a device.' },
   { method: 'POST', path: `${P}/auth/device/challenge`, match: 'exact', category: 'device-enrol', credentials: ['none'], reason: 'A device asks for a fresh challenge to sign with its enrolled key (step one of the device token exchange).' },
   { method: 'POST', path: `${P}/auth/device/token`, match: 'exact', category: 'device-enrol', credentials: ['none'], reason: 'A device exchanges a signed challenge for a device token (proof of key possession, no session).' },
+  { method: 'POST', path: HUB_GUEST_PATHS.inviteStart, match: 'exact', category: 'guest', credentials: ['none'], reason: 'An invited person begins redeeming their one-time invite (the token in the body): answers an authorization URL, only while sharing is on (32-SS6, Milestone 1055, PD-270).' },
+  { method: 'POST', path: HUB_GUEST_PATHS.signInStart, match: 'exact', category: 'guest', credentials: ['none'], reason: 'A returning guest begins a Google sign-in (an authorization URL; reveals nothing about who is a guest), only while sharing is on (32-SS6, Milestone 1055, PD-270).' },
   { method: '*', path: INGEST_PATH_PREFIX, match: 'prefix', category: 'ingest', credentials: ['ingest-token'], reason: 'The token-only capture namespace (PD-119): scoped, hashed ingest tokens, never a session, with its own rate limits (Milestone 843).' },
 ];
 

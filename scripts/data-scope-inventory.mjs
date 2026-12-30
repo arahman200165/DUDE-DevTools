@@ -264,6 +264,7 @@ const hubTables = {
   guest_invites: ['local-only', 'one-time invite links (SHA-256 of the token only, the invited address, the share, expiry and use); removed from backups and on restore', 'sensitive'],
   guest_sessions: ['local-only', 'guest cookie sessions (SHA-256 of the token and CSRF value, rolling expiry, IP and user agent); removed from backups and on restore', 'sensitive'],
   oidc_flows: ['local-only', 'transient in-flight Google sign-in attempts (hashed state and nonce, the PKCE verifier until the flow is consumed, minutes of lifetime); removed from backups and on restore'],
+  oidc_flows_new: ['local-only', 'scratch table of the migration 16 rebuild of oidc_flows (the invite and guest purposes, PD-269); renamed to oidc_flows inside the same migration'],
   collab_docs: ['environment', 'compacted Yjs state of each collaborative document (scratchpad, user-script body, Markdown document); content, included in backups and transfers'],
   collab_updates: ['environment', 'short tail of Yjs updates applied since the last compaction of a collaborative document; content, included in backups'],
   collab_snapshots: ['environment', 'collaborative document history snapshots (plain record payloads, 30-day retention); content, included in backups'],

@@ -1,9 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { HUB_API_PREFIX } from '@dude-devtools/contracts/hub';
+import { HUB_API_PREFIX, HUB_GUEST_PATH_PREFIX } from '@dude-devtools/contracts/hub';
 import type { HubErrorCode } from '@dude-devtools/contracts/hub';
 import { envelope } from '../server/errors.js';
-import { SESSION_COOKIE, parseCookies } from './cookies.js';
+import { GUEST_COOKIE, GUEST_FLOW_COOKIE_PREFIX, SESSION_COOKIE, parseCookies } from './cookies.js';
 import { evaluateCrossSiteGet } from './cross-site-get.js';
+import { OIDC_CALLBACK_PATH } from '../auth/oidc/constants.js';
 import { effectiveHost } from './host-guard.js';
 import type { HostGuard } from './host-guard.js';
 
@@ -39,6 +40,28 @@ export function classifyCredential(request: Pick<FastifyRequest, 'headers'>): Cr
   return result;
 }
 
+/**
+ * Whether a request is on the guest surface (PD-270). Decided from the MATCHED route (so an encoded path cannot look like something else), with the raw path as the fallback for unmatched requests.
+ */
+export function isGuestRequest(request: Pick<FastifyRequest, 'url'> & { routeOptions?: { url?: string | undefined } }): boolean {
+  return (request.routeOptions?.url ?? request.url.split('?')[0] ?? '').startsWith(HUB_GUEST_PATH_PREFIX);
+}
+
+/** The guest surface's own classification: ONLY the guest cookie counts (an owner cookie in the same browser is ignored, never an authority here). */
+function classifyGuestCredential(request: Pick<FastifyRequest, 'headers'>): CredentialClassification {
+  const cookies = parseCookies(request.headers.cookie);
+  const sessionCookie = cookies.values.get(GUEST_COOKIE);
+  return {
+    kind: sessionCookie === undefined ? 'none' : 'cookie', conflict: false, duplicateSession: cookies.duplicates.has(GUEST_COOKIE),
+    ...(sessionCookie === undefined ? {} : { sessionCookie }),
+  };
+}
+
+/** Only the guest flows' browser-binding cookies (no authority), which the credential-less OIDC callback may still see. */
+function guestFlowCookiesOf(header: string | undefined): ReadonlyMap<string, string> {
+  return new Map([...parseCookies(header).values].filter(([name]) => name.startsWith(GUEST_FLOW_COOKIE_PREFIX)));
+}
+
 export type CsrfVerifier = (sessionCookieValue: string, csrfHeader: string) => boolean | Promise<boolean>;
 
 /** Default until sessions land (M634): no CSRF token can be valid. */
@@ -62,6 +85,8 @@ const isUploadChunk = (request: FastifyRequest, contentType: string | undefined)
 export interface RequestGuardOptions {
   hostGuard: HostGuard;
   csrfVerifier?: CsrfVerifier;
+  /** The same for the guest cookie on `/api/v1/guest/*` (PD-269). Default: no guest CSRF value is valid. */
+  guestCsrfVerifier?: CsrfVerifier;
   /** Whether OIDC sign-in is configured; the one cross-site GET exemption (`security/cross-site-get.ts`) applies only while it is. Default: off. */
   oidcEnabled?: () => boolean;
   /** Whether a Google Drive backup connect is waiting for Google's redirect (Milestone 856); the second cross-site GET exemption applies only while it is. Default: off. */
@@ -99,6 +124,10 @@ declare module 'fastify' {
      */
     credentialless?: boolean;
   }
+  interface FastifyRequest {
+    /** Set on the OIDC callback only, before its headers are stripped: the guest flows' browser-binding cookies (PD-269). */
+    guestFlowCookies?: ReadonlyMap<string, string>;
+  }
 }
 
 function isAllowedExtensionCall(request: FastifyRequest, bearer: string | undefined, options: RequestGuardOptions): boolean {
@@ -108,7 +137,9 @@ function isAllowedExtensionCall(request: FastifyRequest, bearer: string | undefi
 }
 
 async function evaluate(request: FastifyRequest, options: RequestGuardOptions, credentialless: boolean): Promise<Rejection | null> {
-  const credential = classifyCredential(request);
+  const guest = isGuestRequest(request);
+  const credential = guest ? classifyGuestCredential(request) : classifyCredential(request);
+  const verifier = (guest ? options.guestCsrfVerifier : options.csrfVerifier) ?? rejectingCsrfVerifier;
   if (credential.conflict) return { status: 400, code: 'bad-request', message: 'Send one credential type per request.' };
   if (credential.duplicateSession) return { status: 400, code: 'bad-request', message: 'The request is not valid.' };
 
@@ -153,7 +184,7 @@ async function evaluate(request: FastifyRequest, options: RequestGuardOptions, c
       return { status: 403, code: 'forbidden', message: 'Missing CSRF token.' };
     }
     let ok = false;
-    try { ok = await (options.csrfVerifier ?? rejectingCsrfVerifier)(credential.sessionCookie, csrf); } catch { ok = false; }
+    try { ok = await verifier(credential.sessionCookie, csrf); } catch { ok = false; }
     if (!ok) return { status: 403, code: 'forbidden', message: 'Invalid CSRF token.' };
   }
   return null;
@@ -174,7 +205,8 @@ export function registerRequestGuard(app: FastifyInstance, options: RequestGuard
     const decision = evaluateCrossSiteGet({ method: request.method, url: request.url, headers: request.headers, features: { oidc: options.oidcEnabled?.() === true, drive: options.driveCallbackWaiting?.() === true, onedrive: options.onedriveCallbackWaiting?.() === true, gmail: options.gmailCallbackWaiting?.() === true, graph: options.graphCallbackWaiting?.() === true } });
     if (decision.action === 'pass') return;
     if (decision.action === 'allow-credentialless') {
-      // The callback never takes a session as authority: whatever the browser sent, no handler can see it.
+      // The callback never takes a session as authority: whatever the browser sent, no handler can see it, except a guest flow's browser binding on the OIDC callback.
+      if (request.url.split('?')[0] === OIDC_CALLBACK_PATH) request.guestFlowCookies = guestFlowCookiesOf(request.headers.cookie);
       delete request.headers.cookie;
       delete request.headers.authorization;
       return;

@@ -10,6 +10,9 @@ import { registerHelloRoute } from './routes/hello.js';
 import { registerBootstrapRoute } from './routes/bootstrap.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { OIDC_SWEEP_INTERVAL_MS, registerOidcRoutes, startOidcFlowSweep } from './routes/oidc.js';
+import { createGuestCallback, registerGuestRoutes } from './routes/guest.js';
+import { createGuestStore, verifyGuestCsrf } from '../auth/guest/guest-store.js';
+import { sharingIsActive } from '../savesphere/sharing/sharing-settings.js';
 import { registerDriveCallbackRoute } from './routes/drive-callback.js';
 import { registerOneDriveCallbackRoute } from './routes/onedrive-callback.js';
 import { createOneDriveAuthorizations } from '../hub/onedrive-authorization.js';
@@ -233,6 +236,11 @@ export interface CreateHubServerOptions {
    */
   ingest?: { db: Db };
   /**
+   * The open `savesphere.db` holding the owner's sharing switch (32-SS6, Milestone 1055): `run` supplies it once SaveSphere storage exists. Without it, or while sharing is off or paused, every guest
+   * sign-in and guest request is refused.
+   */
+  saveSphereSharing?: { db: Db };
+  /**
    * The resumable upload service (32-SS1, Milestone 845): `run` supplies it from the queue runtime once `savesphere.db` is open; without it the
    * upload routes answer 409. The chunk route has its own raw-stream parser; `HUB_BODY_LIMIT` is untouched everywhere else.
    */
@@ -424,7 +432,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   const onedriveAuthorizations = options.onedriveAuthorizations ?? createOneDriveAuthorizations();
   // The extension-origin allowlist lives in `savesphere.db` (Milestone 895): built once the ingest store is, read lazily by the request guard (no origin is allowed before that).
   let extensionOrigins: ExtensionOriginStore | undefined;
-  registerRequestGuard(app, { hostGuard, csrfVerifier, ingestOriginAllowed: (origin) => extensionOrigins?.isAllowed(origin) === true, oidcEnabled: () => options.config.oidc !== undefined, driveCallbackWaiting: () => driveAuthorizations.waiting(), onedriveCallbackWaiting: () => onedriveAuthorizations.waiting(), gmailCallbackWaiting: () => options.saveSphereGmail?.service.authorizations.waiting() === true, graphCallbackWaiting: () => options.saveSphereGraph?.service.authorizations.waiting() === true });
+  const guestCsrfVerifier: CsrfVerifier = (cookie, header) => verifyGuestCsrf(options.hub.db, cookie, header, now());
+  registerRequestGuard(app, { hostGuard, csrfVerifier, guestCsrfVerifier, ingestOriginAllowed: (origin) => extensionOrigins?.isAllowed(origin) === true, oidcEnabled: () => options.config.oidc !== undefined, driveCallbackWaiting: () => driveAuthorizations.waiting(), onedriveCallbackWaiting: () => onedriveAuthorizations.waiting(), gmailCallbackWaiting: () => options.saveSphereGmail?.service.authorizations.waiting() === true, graphCallbackWaiting: () => options.saveSphereGraph?.service.authorizations.waiting() === true });
   // Read-only job status (PD-112). `run` registers the timers it starts; the two below belong to this server. `onChange` is wired once realtime exists.
   const jobs = createJobRegistry({ db: options.hub.db, now });
   app.decorate('hubJobs', jobs);
@@ -484,7 +493,10 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   app.decorate('oidc', oidc);
   const stopOidcSweep = startOidcFlowSweep(oidc, OIDC_SWEEP_INTERVAL_MS);
   app.addHook('onClose', async () => { stopOidcSweep(); });
-  registerOidcRoutes(app, { ...authOptions, oidc });
+  // Guests (32-SS6, Milestone 1055): their own store, resolver and `/api/v1/guest/*` routes; the shared Google callback hands them their flows.
+  const guests = { db: options.hub.db, now, store: createGuestStore({ db: options.hub.db, now }), sharingActive: () => sharingIsActive(options.saveSphereSharing?.db) };
+  registerOidcRoutes(app, { ...authOptions, oidc, guest: createGuestCallback(guests) });
+  registerGuestRoutes(app, { ...guests, oidc, limiter });
   // The Google Drive backup consent's redirect target (Milestone 856): session-less, in-memory only, exempt from the cross-site refusal only while a connect waits.
   registerDriveCallbackRoute(app, { db: options.hub.db, now, drive: driveAuthorizations });
   // The OneDrive backup consent's redirect target (Milestone 857): the same rules for Microsoft's redirect.

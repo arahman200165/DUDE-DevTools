@@ -55,7 +55,7 @@ import {
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
   type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse,
-  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
+  HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
   BootstrapResponse, TlsCertificatesResponse, AuditListResponse, SecurityAlertsResponse, PresenceResponse, HUB_PRESENCE_PATH, HubJobsResponse, HUB_JOBS_PATH, HubQueueStatusResponse, HUB_QUEUE_PATH, HubProvisioningResponse, HUB_PROVISIONING_PATH, HubTunnelStatusResponse, HUB_TUNNEL_PATH, HubNotificationsResponse, HUB_NOTIFICATIONS_PATH, CollabRoom, CollabRoomsResponse, HUB_COLLAB_ROOMS_PATH, KeepCollabRoomResponse, CollabDocumentsResponse, HUB_COLLAB_DOCUMENTS_PATH, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, HUB_COLLAB_HISTORY_PATH, HubDiagnosticsReport, ReachabilityEchoResponse, BackupStatusResponse,
   EnrollResponse, DeviceChallengeResponse, DeviceRecoveryChallengeResponse, DeviceTokenResponse, DeviceInfo, DeviceListResponse, OwnerBearerResponse, PairingCodeResponse,
   OkResponse, ConfirmPreview, SessionListResponse, RecoveryCodesResponse,
@@ -246,6 +246,16 @@ export interface HubClient {
   /** Owner plus step-up: step one of an unlink; changes nothing, returns the single-use token and the consequence class. 409 for the last account. */
   unlinkOidcPreview(auth: Bearer, accountId: string): Promise<OidcUnlinkPreview>;
   unlinkOidc(auth: Bearer, accountId: string, confirmToken: string): Promise<OkResponse>;
+
+  /**
+   * Guests (32-SS6, Milestone 1055, PD-269, PD-270): the guest app's own calls, never the owner's. `guestInviteStart` (the one-time invite token, sent in the body) and `guestSignInStart` need no
+   * credential and return the authorization URL the browser navigates to (403 while sharing is off or paused, 503 `oidc-unavailable` when Google cannot serve it). `guestSession` and `guestSignOut`
+   * use the guest session cookie the browser holds; the transport adds the `x-dude-csrf` value `guestSession` returned. No bearer is ever sent.
+   */
+  guestInviteStart(inviteToken: string): Promise<GuestStartResponse>;
+  guestSignInStart(): Promise<GuestStartResponse>;
+  guestSession(): Promise<GuestSessionResponse>;
+  guestSignOut(): Promise<OkResponse>;
 
   /**
    * Ingest tokens (32-SS1, Milestone 843, PD-119, PD-149). The management methods are the OWNER (cookie: omit `auth`; or an owner bearer) and the
@@ -1061,6 +1071,11 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     listOidcAccounts: (auth) => call(OidcAccountsResponse, { method: 'GET', path: HUB_OIDC_PATHS.accounts }, auth),
     unlinkOidcPreview: (auth, accountId) => call(OidcUnlinkPreview, { method: 'POST', path: HUB_OIDC_PATHS.unlinkPreview, body: { accountId } }, auth),
     unlinkOidc: (auth, accountId, confirmToken) => call(OkResponse, { method: 'POST', path: HUB_OIDC_PATHS.unlink, body: { accountId, confirmToken } }, auth),
+
+    guestInviteStart: (inviteToken) => call(GuestStartResponse, { method: 'POST', path: HUB_GUEST_PATHS.inviteStart, body: { inviteToken } }),
+    guestSignInStart: () => call(GuestStartResponse, { method: 'POST', path: HUB_GUEST_PATHS.signInStart, body: {} }),
+    guestSession: () => call(GuestSessionResponse, { method: 'GET', path: HUB_GUEST_PATHS.session }),
+    guestSignOut: () => call(OkResponse, { method: 'POST', path: HUB_GUEST_PATHS.signOut }),
 
     listIngestTokens: (auth) => call(IngestTokenListResponse, { method: 'GET', path: HUB_INGEST_PATHS.tokens }, auth),
     createIngestToken: (auth, body) => call(IngestTokenCreateResponse, { method: 'POST', path: HUB_INGEST_PATHS.tokens, body }, auth),

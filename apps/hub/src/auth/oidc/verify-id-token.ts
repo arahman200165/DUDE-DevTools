@@ -12,7 +12,7 @@ import type { OidcProvider } from './provider.js';
  * - The algorithm allowlist is `RS256` only: `none`, `HS256` (the classic key-confusion attack) and every other algorithm are refused
  *   before any key is looked up.
  * - A `kid` the cached JWKS does not know triggers ONE forced refresh (itself rate-limited by the provider's cooldown), then a refusal.
- * - `email` is display text and `email_verified` is informational only: identity is the `sub`, never an address.
+ * - `email` is display text and `email_verified` is informational only for the owner: identity is the `sub`, never an address. The one place an address matters is redeeming a guest invite (32-SS6).
  * - A failure is a closed reason. The token, its claims and the library's messages are never returned, logged or audited.
  */
 
@@ -29,6 +29,10 @@ export interface VerifiedIdentity {
   email: string | undefined;
   /** Informational only. */
   emailVerified: boolean | undefined;
+  /** True only when the claim is the JSON boolean `true` (not the string): what redeeming a guest invite requires (PD-269). */
+  emailVerifiedExactly: boolean;
+  /** The Google Workspace domain claim, when present. Display data only. */
+  hd: string | undefined;
 }
 
 export type VerifyResult = { ok: true; identity: VerifiedIdentity } | { ok: false; reason: IdTokenFailure } | { ok: false; reason: 'unreachable' };
@@ -81,6 +85,10 @@ function emailVerified(value: unknown): boolean | undefined {
   return undefined;
 }
 
+function cleanDomain(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= 254 && /^[A-Za-z0-9.-]+$/.test(value) ? value : undefined;
+}
+
 function checkPayload(payload: JWTPayload, options: VerifyIdTokenOptions, nowSeconds: number): VerifyResult {
   const { aud, azp, iat, sub, nonce } = payload as JWTPayload & { azp?: unknown };
   if (typeof iat !== 'number' || iat > nowSeconds + OIDC_CLOCK_SKEW_SECONDS || nowSeconds - iat > OIDC_MAX_TOKEN_AGE_SECONDS + OIDC_CLOCK_SKEW_SECONDS) return { ok: false, reason: 'issued-at' };
@@ -88,7 +96,7 @@ function checkPayload(payload: JWTPayload, options: VerifyIdTokenOptions, nowSec
   if ((multiple && azp !== options.clientId) || (azp !== undefined && azp !== options.clientId)) return { ok: false, reason: 'authorized-party' };
   if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 256 || !constantTimeEqual(sha256Hex(nonce), options.expectedNonceHash)) return { ok: false, reason: 'nonce' };
   if (typeof sub !== 'string' || sub.length === 0 || sub.length > 255) return { ok: false, reason: 'subject' };
-  return { ok: true, identity: { sub, issuer: options.issuer, email: cleanEmail(payload['email']), emailVerified: emailVerified(payload['email_verified']) } };
+  return { ok: true, identity: { sub, issuer: options.issuer, email: cleanEmail(payload['email']), emailVerified: emailVerified(payload['email_verified']), emailVerifiedExactly: payload['email_verified'] === true, hd: cleanDomain(payload['hd']) } };
 }
 
 export async function verifyIdToken(token: string, options: VerifyIdTokenOptions): Promise<VerifyResult> {

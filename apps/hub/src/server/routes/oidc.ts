@@ -13,6 +13,9 @@ import type { OwnerContext } from '../../auth/owner-auth.js';
 import { createLinkedIdentities } from '../../auth/oidc/linked-identities.js';
 import type { LinkedIdentity } from '../../auth/oidc/linked-identities.js';
 import type { OidcClient } from '../../auth/oidc/client.js';
+import { isGuestFlowPurpose } from '../../auth/oidc/flows.js';
+import type { OidcFlowPurpose } from '../../auth/oidc/flows.js';
+import type { GuestCallback } from './guest.js';
 import { createRequireStepUp } from '../../auth/step-up.js';
 import { SESSION_POLICY, createSession, sessionDescendsFrom, toSessionInfo } from '../../auth/sessions.js';
 import type { CreatedSession } from '../../auth/sessions.js';
@@ -30,6 +33,9 @@ import { isNewSignInAddress } from './security-alerts.js';
  * `Authorization` before any handler); `link/start` and `link/complete` owner COOKIE session plus step-up; `accounts` owner cookie or
  * bearer; `unlink/preview` and `unlink` owner cookie or bearer plus step-up. Step-up is the owner password (or a recovery code): Google is
  * never a step-up factor, and a session a Google sign-in creates starts NOT stepped up.
+ *
+ * The callback is shared with guests (32-SS6, Milestone 1055, PD-269): every flow purpose has its own branch. `signin` can only end in an owner session, `link` only in a recorded link, and `invite` and
+ * `guest` are handed to the guest callback (`routes/guest.ts`), which can only end in a guest session. None falls through to another.
  *
  * Failure contract: Google being unreachable, the secret missing or the block absent is an ordinary value here (`oidc-unavailable`, 503,
  * and a redirect to the password page); nothing in this file can make password or recovery sign-in fail, and nothing throws into a request.
@@ -52,6 +58,7 @@ export interface OidcRouteOptions {
   requireOwner: Preparer;
   requireCookieOwner: Preparer;
   oidc: OidcClient;
+  guest: GuestCallback;
 }
 
 const ipOf = (request: FastifyRequest): string => request.ip || 'unknown';
@@ -149,21 +156,32 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
     async (request, reply) => {
       const ip = ipOf(request);
       const keys = throttleKeys.oidc(ip);
-      const decision = checkThrottleKeys(db, keys, now());
-      if (!decision.allowed) return redirect(reply, signInRedirect('locked'));
       const { state, code, error } = request.query;
+      // A guest's flow is judged by the guest side first (its own throttle, and the browser that started it), so it never meets the owner's lock or lands on the owner's page.
+      const known = oidc.flows.peek(state);
+      if (typeof state === 'string') {
+        const refused = known === undefined
+          ? options.guest.orphaned(request, reply, state)
+          : isGuestFlowPurpose(known.purpose) ? options.guest.admit(request, reply, { state, purpose: known.purpose, browserHash: known.browserHash }) : undefined;
+        if (refused !== undefined) return refused;
+      }
+      const guestPurpose = isGuestFlowPurpose(known?.purpose) ? known?.purpose : undefined;
+      if (guestPurpose === undefined && !checkThrottleKeys(db, keys, now()).allowed) return redirect(reply, signInRedirect('locked'));
 
-      const fail = (purpose: string | undefined, reason: string, returnTo: string | undefined, count = true): FastifyReply => {
+      const fail = (purpose: OidcFlowPurpose | undefined, reason: string, returnTo: string | undefined, count = true): FastifyReply => {
+        if (isGuestFlowPurpose(purpose)) return options.guest.failed(request, reply, purpose, reason, count);
         if (count) recordFailureKeys(db, keys, now());
         audit(db, { event: 'oidc.signin-failed', outcome: 'failure', actorKind: 'anonymous', ip, detail: { purpose: purpose ?? 'unknown', reason }, now: now() });
         return redirect(reply, purpose === 'link' && returnTo !== undefined ? withQuery(returnTo, HUB_OIDC_LINK_QUERY, 'failed') : signInRedirect('failed'));
       };
-      const unavailableRedirect = (purpose: string | undefined, returnTo: string | undefined, reason: string): FastifyReply => {
+      const unavailableRedirect = (purpose: OidcFlowPurpose | undefined, returnTo: string | undefined, reason: string): FastifyReply => {
         auditUnreachable(ip, reason);
+        if (isGuestFlowPurpose(purpose)) return options.guest.unavailable(reply);
         return redirect(reply, purpose === 'link' && returnTo !== undefined ? withQuery(returnTo, HUB_OIDC_LINK_QUERY, 'unavailable') : signInRedirect('unavailable'));
       };
 
-      if (!oidc.enabled) return redirect(reply, signInRedirect('unavailable'));
+      const off = (): FastifyReply => (guestPurpose === undefined ? redirect(reply, signInRedirect('unavailable')) : options.guest.unavailable(reply));
+      if (!oidc.enabled) return off();
 
       // The provider reported an error (the owner declined, or Google refused): spend the flow so it cannot be reused. A state that names no
       // live flow is an unsolicited request and counts like any other failed callback; a real cancel does not.
@@ -171,16 +189,28 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         const spent = oidc.flows.consume(state);
         return spent.status === 'ok'
           ? fail(spent.flow.purpose, 'provider-error', spent.flow.returnTo, false)
-          : fail(undefined, 'provider-error', undefined);
+          : fail(guestPurpose, 'provider-error', undefined);
       }
 
       const result = await oidc.complete({ state, code });
-      if (result.status === 'off') return redirect(reply, signInRedirect('unavailable'));
-      if (result.status === 'failed') return fail(result.flow?.purpose, result.reason, result.flow?.returnTo);
-      if (result.status !== 'ok') return unavailableRedirect(result.flow?.purpose, result.flow?.returnTo, result.status);
+      if (result.status === 'off') return off();
+      if (result.status === 'failed') return fail(result.flow?.purpose ?? guestPurpose, result.reason, result.flow?.returnTo);
+      if (result.status !== 'ok') return unavailableRedirect(result.flow?.purpose ?? guestPurpose, result.flow?.returnTo, result.status);
 
       const { flow, identity } = result;
-      if (flow.purpose === 'link') {
+      switch (flow.purpose) {
+        case 'invite':
+        case 'guest':
+          return options.guest.verified(request, reply, { purpose: flow.purpose, inviteId: flow.inviteId }, identity);
+        case 'link': return completeLink();
+        case 'signin': return completeSignIn();
+        default: {
+          const unknown: never = flow.purpose;
+          throw new Error(`Unknown flow purpose "${String(unknown)}".`);
+        }
+      }
+
+      function completeLink(): FastifyReply {
         // The callback is cross-site and credential-less: it cannot bind anything. It records the verified subject on the flow and hands
         // the browser a one-time token; the signed-in owner's session completes the link on a same-site request.
         const verified = typeof state === 'string' ? oidc.flows.recordVerified(state, { sub: identity.sub, email: identity.email, issuer: identity.issuer }) : undefined;
@@ -188,26 +218,28 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
         return redirect(reply, withQuery(flow.returnTo, HUB_OIDC_LINK_QUERY, verified.linkToken));
       }
 
-      // Sign-in: only a `sub` the owner already linked, after a signed-in round trip, ever gets a session. Everything else is the same
-      // generic refusal, whatever the reason, so nothing here reveals whether an account, a link or an owner exists.
-      const owner = getOwner(db);
-      const identityRow = linked.findBySub(identity.sub);
-      if (owner === null || identityRow === undefined || identityRow.ownerId !== owner.ownerId) {
-        recordFailureKeys(db, keys, now());
-        audit(db, { event: 'oidc.refused-account', outcome: 'denied', actorKind: 'anonymous', ip, detail: { purpose: 'signin', subjectTag: fingerprint(identity.sub) }, now: now() });
-        return redirect(reply, signInRedirect('failed'));
+      function completeSignIn(): FastifyReply {
+        // Sign-in: only a `sub` the owner already linked, after a signed-in round trip, ever gets a session. Everything else is the same
+        // generic refusal, whatever the reason, so nothing here reveals whether an account, a link or an owner exists.
+        const owner = getOwner(db);
+        const identityRow = linked.findBySub(identity.sub);
+        if (owner === null || identityRow === undefined || identityRow.ownerId !== owner.ownerId) {
+          recordFailureKeys(db, keys, now());
+          audit(db, { event: 'oidc.refused-account', outcome: 'denied', actorKind: 'anonymous', ip, detail: { purpose: 'signin', subjectTag: fingerprint(identity.sub) }, now: now() });
+          return redirect(reply, signInRedirect('failed'));
+        }
+        recordSuccessKeys(db, keys);
+        linked.touch(identityRow.id, identity.email);
+        const newAddress = isNewSignInAddress(db, ip, now());
+        // The same session creation as the password path (same cookie, lifetime, attribution and audit), except that Google is never a
+        // step-up factor: the session starts unconfirmed.
+        const created: CreatedSession = createSession(db, { ownerId: owner.ownerId, kind: 'cookie', userAgent: userAgentOf(request), ip, now: now(), steppedUp: false });
+        const sessionId = toSessionInfo(created.record, undefined).sessionId;
+        audit(db, { event: 'owner.sign-in', outcome: 'success', actorKind: 'owner', actorId: owner.ownerId, ip, detail: { sessionId, newAddress, via: 'google' }, now: now() });
+        audit(db, { event: 'oidc.signin', outcome: 'success', actorKind: 'owner', actorId: owner.ownerId, ip, detail: { identityId: identityRow.id, sessionId, subjectTag: fingerprint(identity.sub) }, now: now() });
+        void reply.header('Set-Cookie', sessionCookie(created.token, SESSION_POLICY.cookie.absoluteMs / 1000));
+        return redirect(reply, flow.returnTo);
       }
-      recordSuccessKeys(db, keys);
-      linked.touch(identityRow.id, identity.email);
-      const newAddress = isNewSignInAddress(db, ip, now());
-      // The same session creation as the password path (same cookie, lifetime, attribution and audit), except that Google is never a
-      // step-up factor: the session starts unconfirmed.
-      const created: CreatedSession = createSession(db, { ownerId: owner.ownerId, kind: 'cookie', userAgent: userAgentOf(request), ip, now: now(), steppedUp: false });
-      const sessionId = toSessionInfo(created.record, undefined).sessionId;
-      audit(db, { event: 'owner.sign-in', outcome: 'success', actorKind: 'owner', actorId: owner.ownerId, ip, detail: { sessionId, newAddress, via: 'google' }, now: now() });
-      audit(db, { event: 'oidc.signin', outcome: 'success', actorKind: 'owner', actorId: owner.ownerId, ip, detail: { identityId: identityRow.id, sessionId, subjectTag: fingerprint(identity.sub) }, now: now() });
-      void reply.header('Set-Cookie', sessionCookie(created.token, SESSION_POLICY.cookie.absoluteMs / 1000));
-      return redirect(reply, flow.returnTo);
     },
   );
 

@@ -498,3 +498,14 @@ As built.
 - **Audit spec.** The SS5 "no guest or link table" assertion now checks both databases at SS5's own schema versions.
 - **Results.** Lint, `check:inventory`, `check:generated`, `test:packages` and `test:mobile` passed. The full `test:hub` run had 6,901 passes and 2 failures; both were fixed and passed on their own, and the full suite was not rerun. The next gate is Milestone 1060.
 - **Not done here.** The `oidc_flows` rebuild (1055), public link tables (1061), phone credentials (1082), and pausing sharing on restore (1059).
+
+### Milestone 1055 — guest invitations, Google redemption and sessions
+
+As built.
+
+- **Guest auth** in `apps/hub/src/auth/guest/`: one-time hashed invites (7 days, 25 guests), redemption with `email_verified` required and binding by `sub`, rolling 30-day sessions, and a `requireGuest` resolver that reads only the guest cookie and refuses any `Authorization` header.
+- **Flows.** `dude-devtools.db` migration 0016 rebuilds `oidc_flows`; the callback has one branch per purpose, so a guest flow cannot end in an owner session or the reverse.
+- **Browser binding, added during the milestone.** An invite or guest flow is bound to the browser that started it by a short-lived cookie whose hash is stored on the flow; without it the callback is refused and nothing is consumed. Without this an invited guest could sign another person's browser in as themselves. Owner flows are unchanged: the attacker would need the owner's Google account.
+- **Routes** under `/api/v1/guest/`, with contracts, api-client methods, allowlist entries for the two anonymous ones and their own rate limits. Sign-in is refused while sharing is off or paused; sign-out still works. The Hub now reads the sharing switch from a `settings` row in `savesphere.db`, where missing or unreadable means off.
+- **Results.** `test:hub`: 6,948 passed, 15 skipped. `test:packages`: 8,597 passed (before the binding change). Lint passed. Nothing was run against real Google (OWED-GOOGLE-GUEST-TESTING and OWED-GOOGLE-GUEST-PUBLISHED).
+- **Not done here.** Owner routes to invite, list and revoke (1059), and the `/shared` app (1063).

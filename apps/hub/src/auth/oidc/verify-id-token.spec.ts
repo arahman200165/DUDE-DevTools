@@ -46,7 +46,7 @@ describe('a valid ID token', () => {
     const { idp, issue, verify } = await setup();
     idp.account = { sub: '110169484474386276334', email: 'Owner@Example.com', emailVerified: true };
     const { token, nonce } = await issue();
-    expect(await verify(token, nonce)).toEqual({ ok: true, identity: { sub: '110169484474386276334', issuer: 'https://accounts.google.com', email: 'Owner@Example.com', emailVerified: true } });
+    expect(await verify(token, nonce)).toEqual({ ok: true, identity: { sub: '110169484474386276334', issuer: 'https://accounts.google.com', email: 'Owner@Example.com', emailVerified: true, emailVerifiedExactly: true } });
   });
 
   it('is fine without an email and with email_verified false or the string "true"', async () => {
@@ -59,7 +59,7 @@ describe('a valid ID token', () => {
     expect(await verify(issued.token, issued.nonce)).toMatchObject({ ok: true, identity: { emailVerified: false } });
     idp.account = { sub: 'stringy', email: 'x@example.com', emailVerified: 'true' };
     issued = await issue();
-    expect(await verify(issued.token, issued.nonce)).toMatchObject({ ok: true, identity: { emailVerified: true } });
+    expect(await verify(issued.token, issued.nonce)).toMatchObject({ ok: true, identity: { emailVerified: true, emailVerifiedExactly: false } });
   });
 
   it('accepts a multi-audience token when azp is this client', async () => {

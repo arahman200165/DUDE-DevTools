@@ -65,6 +65,8 @@ export interface TestHubOptions {
   queue?: CreateHubServerOptions['queue'];
   /** The open savesphere.db for the token-only ingest scaffold; absent means SaveSphere storage is not set up. */
   ingest?: CreateHubServerOptions['ingest'];
+  /** The savesphere.db holding the sharing switch (Milestone 1055); absent means guests are always refused. */
+  saveSphereSharing?: CreateHubServerOptions['saveSphereSharing'];
   /** The resumable upload service (Milestone 845); absent means the upload routes answer 409. */
   uploads?: CreateHubServerOptions['uploads'];
   /** The SaveSphere document store (Milestone 866) behind `/api/v1/savesphere/doc`; absent means the socket answers `unavailable`. */

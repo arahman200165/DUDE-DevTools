@@ -7,9 +7,11 @@ import { INGEST_SCOPES } from '@dude-devtools/contracts/hub';
 import { createFakeIdp } from '../auth/oidc/fake-idp.js';
 import type { FakeIdp } from '../auth/oidc/fake-idp.js';
 import { createClientSecretReader } from '../auth/oidc/client-secret.js';
+import { createGuestStore } from '../auth/guest/guest-store.js';
 import { ensureLayout } from '../config/data-dir.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
 import type { SaveSphereDb } from '../savesphere-db/open.js';
+import { writeSharingSettings } from '../savesphere/sharing/sharing-settings.js';
 import { ANONYMOUS_SESSION_ALLOWLIST, findGatingException, isPublicStaticRequest } from '../security/route-gating-allowlist.js';
 import type { GatingException } from '../security/route-gating-allowlist.js';
 import { startAuthHub } from './auth-test-helpers.js';
@@ -96,6 +98,9 @@ function send(target: Target, method: string, pathName: string, extra: { headers
   return request(target.port, target.ca, pathName, { method, headers, ...(extra.body === undefined ? {} : { body: JSON.stringify(extra.body) }) });
 }
 
+/** The guest surface (PD-270): a guest credential is accepted here and nowhere else, and these routes accept no other. */
+const isGuestRoute = (route: CapturedRoute): boolean => route.url.startsWith('/api/v1/guest/');
+
 /** The anonymous probe of one route: no cookie, no token, no Origin (a non-browser client), a schema-valid dummy body where the route takes one. */
 function probeAnonymous(target: Target, route: CapturedRoute): Promise<RawResponse> {
   const body = MUTATING.has(route.method) ? dummyFor(route.schema?.body) : undefined;
@@ -150,6 +155,7 @@ async function start(name: 'full' | 'tunnel'): Promise<Fixture> {
       config: { webRoot: makeWebRoot(), oidc: { issuer: idp.issuer, clientId: idp.clientId, redirectOrigin: 'https://hub.example.com' } },
       oidc: { readClientSecret: reader, clientSecretPresent: () => true, fetch: idp.fetch },
       ingest: { db: opened.store.db },
+      saveSphereSharing: { db: opened.store.db },
     });
     const target: Target = { name, port: hub.hub.port, ca: hub.hub.tls.certPem, host: `localhost:${hub.hub.port}` };
     return { name, hub, target, routes, hooked, idp, sdb: opened.store, close: async () => { await hub.close(); opened.store.close(); } };
@@ -300,6 +306,14 @@ describe.each(['full', 'tunnel'] as const)('route gating, %s Hub', (variant) => 
       expect(res.body, p).not.toMatch(/ddt_|dob_/);
     }
 
+    // Guests (32-SS6, Milestone 1055): both starts answer nothing while sharing is off, and set no cookie.
+    for (const [p, body] of [['/api/v1/guest/invite/start', { inviteToken: 'x'.repeat(43) }], ['/api/v1/guest/sign-in/start', {}]] as const) {
+      const res = await post(p, body);
+      expect(res.status, p).toBe(403);
+      expect(res.headers['set-cookie'], p).toBeUndefined();
+      expect(res.body, p).not.toContain('authorizationUrl');
+    }
+
     // Ingest: no token is 401 on every method and path of the namespace, including one that does not exist.
     for (const [method, p] of [['GET', '/api/v1/ingest/ping'], ['POST', '/api/v1/ingest/ping'], ['GET', '/api/v1/ingest/anything'], ['POST', '/api/v1/ingest/anything']] as const) {
       const res = await send(t, method, p, method === 'POST' ? { body: {} } : {});
@@ -387,6 +401,82 @@ describe('route gating, credentials presented where they do not belong (full Hub
       const res = await send(fx.target, 'GET', p, { headers: { authorization: `Bearer ${deviceToken}` } });
       expect(res.status, p).toBe(403);
     }
+  });
+});
+
+describe('route gating, a live guest session (full Hub, sharing on)', () => {
+  let fx: Fixture;
+  let owner: Signed;
+  let guest: { token: string; csrfToken: string };
+  beforeAll(async () => {
+    fx = await start('full');
+    owner = await fx.hub.signIn();
+    writeSharingSettings(fx.sdb!.db, { enabled: true, paused: false, aiGuestDefault: 'read' }, fx.hub.clock.t);
+    const store = createGuestStore({ db: fx.hub.hub.hub.db, now: () => fx.hub.clock.t });
+    const invite = store.createInvite({ email: 'friend@example.com', shareId: 'share-1', ownerId: fx.hub.ownerId });
+    if (invite.status !== 'ok') throw new Error(invite.status);
+    const redeemed = store.redeemInvite(invite.invite.inviteId, { sub: 'guest-sub', email: 'friend@example.com', emailVerifiedExactly: true, hd: undefined });
+    if (redeemed.status !== 'ok') throw new Error(redeemed.reason);
+    guest = store.createSession(redeemed.guestId);
+  });
+  afterAll(async () => { await fx.close(); });
+
+  const sameOrigin = (): Record<string, string> => ({ origin: `https://${fx.target.host}`, 'sec-fetch-site': 'same-origin' });
+  const guestCookie = (): string => `__Host-dude_guest=${guest.token}`;
+  const nonGuestRoutes = (): CapturedRoute[] => fx.routes.filter((r) => !isGuestRoute(r) && covered(r) === undefined && !r.websocket && r.method !== 'HEAD');
+  const probe = (route: CapturedRoute, headers: Record<string, string>): Promise<RawResponse> => {
+    const body = MUTATING.has(route.method) ? dummyFor(route.schema?.body) : undefined;
+    return send(fx.target, route.method, concretePath(route), { headers, ...(body === undefined ? {} : { body }) });
+  };
+
+  it('the session is live on the guest surface', async () => {
+    const res = await send(fx.target, 'GET', '/api/v1/guest/session', { headers: { cookie: guestCookie(), ...sameOrigin() } });
+    expect(res.status).toBe(200);
+    expect(fx.routes.filter(isGuestRoute).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('the guest cookie, with a matching Origin and its CSRF value, is refused on EVERY owner, device and ingest route', async () => {
+    const failures: string[] = [];
+    let probed = 0;
+    for (const route of nonGuestRoutes()) {
+      const res = await probe(route, { cookie: guestCookie(), 'x-dude-csrf': guest.csrfToken, ...sameOrigin() });
+      probed += 1;
+      if (!gated(res) || !leaksNothing(res)) failures.push(`${route.method} ${route.url} -> ${res.status}`);
+    }
+    expect(probed).toBeGreaterThan(60);
+    expect(failures).toEqual([]);
+    for (const route of fx.routes.filter((r) => r.websocket && r.method === 'GET')) {
+      expect(await wsRefusal(fx.target, route, { cookie: guestCookie(), origin: `https://${fx.target.host}` }), route.url).toBe(401);
+    }
+  });
+
+  it('the guest token is refused on every owner route as an owner cookie and as a bearer', async () => {
+    const failures: string[] = [];
+    for (const route of nonGuestRoutes()) {
+      const presented: Record<string, string>[] = [{ cookie: `__Host-dude_session=${guest.token}`, 'x-dude-csrf': guest.csrfToken, ...sameOrigin() }, { authorization: `Bearer ${guest.token}` }];
+      for (const headers of presented) {
+        const res = await probe(route, headers);
+        if (!gated(res)) failures.push(`${route.method} ${route.url} -> ${res.status}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('the guest routes accept neither the owner cookie, its token as a guest cookie, nor a bearer', async () => {
+    const failures: string[] = [];
+    for (const route of fx.routes.filter((r) => isGuestRoute(r) && covered(r) === undefined && r.method !== 'HEAD')) {
+      const presented: Record<string, string>[] = [
+        { cookie: `__Host-dude_session=${owner.cookie}`, 'x-dude-csrf': owner.csrf, ...sameOrigin() },
+        { cookie: `__Host-dude_guest=${owner.cookie}`, 'x-dude-csrf': owner.csrf, ...sameOrigin() },
+        { authorization: `Bearer ${owner.cookie}` },
+        { authorization: `Bearer ${guest.token}` },
+      ];
+      for (const headers of presented) {
+        const res = await probe(route, headers);
+        if (!gated(res)) failures.push(`${route.method} ${route.url} -> ${res.status}`);
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });
 

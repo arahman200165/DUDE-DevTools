@@ -86,8 +86,8 @@ describe('a complete sign-in', () => {
     const { result } = await roundTrip(h, { purpose: 'signin', returnTo: '/tools/json' });
     expect(result).toEqual({
       status: 'ok',
-      flow: { purpose: 'signin', ownerId: null, sessionHash: null, returnTo: '/tools/json' },
-      identity: { sub: '110169484474386276334', issuer: 'https://accounts.google.com', email: 'owner@example.com', emailVerified: true },
+      flow: { purpose: 'signin', ownerId: null, sessionHash: null, inviteId: null, returnTo: '/tools/json' },
+      identity: { sub: '110169484474386276334', issuer: 'https://accounts.google.com', email: 'owner@example.com', emailVerified: true, emailVerifiedExactly: true },
     });
   });
 

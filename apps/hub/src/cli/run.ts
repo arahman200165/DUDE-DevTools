@@ -568,6 +568,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     backup: { scheduleKeyPresent: () => masterKeyStore.exists() },
     ...(queueRuntime ? { queue: { status: () => queueRuntime.status() } } : {}),
     ...(queueRuntime ? { ingest: { db: queueRuntime.db } } : {}),
+    ...(queueRuntime ? { saveSphereSharing: { db: queueRuntime.db } } : {}),
     ...(queueRuntime ? { uploads: { service: queueRuntime.uploads } } : {}),
     ...(saveSphereAi ? { saveSphereAi: { ai: saveSphereAi } } : {}),
     ...(aiPipeline ? { saveSphereAiPipeline: { pipeline: aiPipeline } } : {}),

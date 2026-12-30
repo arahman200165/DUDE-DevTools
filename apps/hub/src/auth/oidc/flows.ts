@@ -13,12 +13,21 @@ import { codeChallengeS256, generateCodeVerifier, generateNonce, generateState, 
  *   expires_at > now`, so a replayed or concurrent callback gets nothing. A flow is spent even when the provider then fails: the owner
  *   starts a new one.
  * - A `link` flow is bound to the owner and the session that started it; a `signin` flow to nobody. The callback itself is session-less.
- * - Unauthenticated `signin` starts are bounded by `OIDC_MAX_ACTIVE_FLOWS`.
+ * - `invite` and `guest` flows (32-SS6, PD-269) belong to guests: bound to nobody, and an `invite` flow names the invite it redeems. No purpose is ever inferred: each has its own branch.
+ *   They are also bound to the browser that started them (`browser_hash`); the owner's flows are not.
+ * - Unauthenticated starts are bounded by `OIDC_MAX_ACTIVE_FLOWS`, counted separately for the owner's purposes and the guests', so guest starts can never crowd out the owner.
  */
 
-export type OidcFlowPurpose = 'signin' | 'link';
+export type OidcFlowPurpose = 'signin' | 'link' | 'invite' | 'guest';
+export type GuestFlowPurpose = 'invite' | 'guest';
 
-export type FlowStartInput = { purpose: 'signin'; returnTo?: unknown } | { purpose: 'link'; ownerId: string; sessionHash: string; returnTo?: unknown };
+export const isGuestFlowPurpose = (purpose: OidcFlowPurpose | undefined): purpose is GuestFlowPurpose => purpose === 'invite' || purpose === 'guest';
+
+export type FlowStartInput =
+  | { purpose: 'signin'; returnTo?: unknown }
+  | { purpose: 'link'; ownerId: string; sessionHash: string; returnTo?: unknown }
+  | { purpose: 'invite'; inviteId: string; browserHash: string; returnTo?: unknown }
+  | { purpose: 'guest'; browserHash: string; returnTo?: unknown };
 
 export interface StartedFlow {
   /** The raw values for the authorization request; the only place they exist outside the browser. */
@@ -34,6 +43,8 @@ export interface ConsumedFlow {
   purpose: OidcFlowPurpose;
   ownerId: string | null;
   sessionHash: string | null;
+  /** Set for an `invite` flow only. */
+  inviteId: string | null;
   returnTo: string;
   nonceHash: string;
   codeVerifier: string;
@@ -60,6 +71,8 @@ export interface OidcFlows {
    */
   claimVerified(linkToken: unknown, caller: { ownerId: string; sessionAllowed: (startedSessionHash: string) => boolean }): LinkClaimResult;
   start(input: FlowStartInput): StartResult;
+  /** Reads, without spending, what kind of flow `state` names and what it is bound to; any retained row, spent or expired included. */
+  peek(state: unknown): { purpose: OidcFlowPurpose; browserHash: string | null } | undefined;
   /** Atomically spends the flow named by `state`. Every failure is the same shape to the caller; `reason` is for the audit trail only. */
   consume(state: unknown): ConsumeResult;
   /** Deletes expired flows and consumed rows past their retention; returns how many. */
@@ -92,7 +105,7 @@ export interface OidcFlowsOptions {
 
 interface FlowRow {
   nonce_hash: string; code_verifier: string; purpose: OidcFlowPurpose; owner_id: string | null; session_hash: string | null;
-  return_to: string; expires_at: string; consumed_at: string | null;
+  invite_id: string | null; return_to: string; expires_at: string; consumed_at: string | null;
 }
 
 export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
@@ -107,10 +120,17 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
   };
   const activeCount = (): number =>
     Number((db.prepare('SELECT COUNT(*) AS n FROM oidc_flows WHERE consumed_at IS NULL AND expires_at > ?').get(iso(now())) as { n: number | bigint }).n);
+  const activeInFamily = (guest: boolean): number =>
+    Number((db.prepare(`SELECT COUNT(*) AS n FROM oidc_flows WHERE consumed_at IS NULL AND expires_at > ? AND purpose IN (${guest ? "'invite', 'guest'" : "'signin', 'link'"})`).get(iso(now())) as { n: number | bigint }).n);
 
   return {
     sweep,
     activeCount,
+    peek(state) {
+      if (!isWellFormedToken(state, 32, 128)) return undefined;
+      const row = db.prepare('SELECT purpose, browser_hash FROM oidc_flows WHERE state_hash = ?').get(sha256Hex(state)) as { purpose: OidcFlowPurpose; browser_hash: string | null } | undefined;
+      return row === undefined ? undefined : { purpose: row.purpose, browserHash: row.browser_hash };
+    },
     recordVerified(state, identity) {
       if (!isWellFormedToken(state, 32, 128)) return undefined;
       const linkToken = generateState();
@@ -141,16 +161,19 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
     },
     start(input) {
       sweep();
-      if (activeCount() >= OIDC_MAX_ACTIVE_FLOWS) return { status: 'busy' };
+      if (activeInFamily(isGuestFlowPurpose(input.purpose)) >= OIDC_MAX_ACTIVE_FLOWS) return { status: 'busy' };
       const state = generateState();
       const nonce = generateNonce();
       const verifier = generateCodeVerifier();
       const createdAt = now();
       const expiresAt = iso(createdAt + ttl);
-      const link = input.purpose === 'link';
       db.prepare(
-        'INSERT INTO oidc_flows(state_hash, nonce_hash, code_verifier, purpose, owner_id, session_hash, return_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).run(sha256Hex(state), sha256Hex(nonce), verifier, input.purpose, link ? input.ownerId : null, link ? input.sessionHash : null, sanitizeReturnTo(input.returnTo), iso(createdAt), expiresAt);
+        'INSERT INTO oidc_flows(state_hash, nonce_hash, code_verifier, purpose, owner_id, session_hash, invite_id, browser_hash, return_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(
+        sha256Hex(state), sha256Hex(nonce), verifier, input.purpose, input.purpose === 'link' ? input.ownerId : null, input.purpose === 'link' ? input.sessionHash : null,
+        input.purpose === 'invite' ? input.inviteId : null,
+        input.purpose === 'invite' || input.purpose === 'guest' ? input.browserHash : null, sanitizeReturnTo(input.returnTo), iso(createdAt), expiresAt,
+      );
       return { status: 'ok', flow: { state, nonce, codeChallenge: codeChallengeS256(verifier), expiresAt } };
     },
     consume(state) {
@@ -158,7 +181,7 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
       const stateHash = sha256Hex(state);
       const at = now();
       return transaction(db, (): ConsumeResult => {
-        const row = db.prepare('SELECT nonce_hash, code_verifier, purpose, owner_id, session_hash, return_to, expires_at, consumed_at FROM oidc_flows WHERE state_hash = ?').get(stateHash) as FlowRow | undefined;
+        const row = db.prepare('SELECT nonce_hash, code_verifier, purpose, owner_id, session_hash, invite_id, return_to, expires_at, consumed_at FROM oidc_flows WHERE state_hash = ?').get(stateHash) as FlowRow | undefined;
         if (row === undefined) return { status: 'refused', reason: 'unknown' };
         if (row.consumed_at !== null) return { status: 'refused', reason: 'consumed' };
         if (row.expires_at <= iso(at)) return { status: 'refused', reason: 'expired' };
@@ -166,7 +189,7 @@ export function createOidcFlows(options: OidcFlowsOptions): OidcFlows {
         if (Number(spent.changes) !== 1) return { status: 'refused', reason: 'consumed' };
         return {
           status: 'ok',
-          flow: { purpose: row.purpose, ownerId: row.owner_id, sessionHash: row.session_hash, returnTo: row.return_to, nonceHash: row.nonce_hash, codeVerifier: row.code_verifier },
+          flow: { purpose: row.purpose, ownerId: row.owner_id, sessionHash: row.session_hash, inviteId: row.invite_id, returnTo: row.return_to, nonceHash: row.nonce_hash, codeVerifier: row.code_verifier },
         };
       });
     },

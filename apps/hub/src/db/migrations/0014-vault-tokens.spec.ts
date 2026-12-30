@@ -36,7 +36,7 @@ INSERT INTO devices(device_id, environment_id, display_name, platform, app_versi
     const upgraded = openHubDb(options);
     if (upgraded.status !== 'ready') throw new Error('expected ready');
     const { db } = upgraded.hub;
-    expect(getMeta(db, 'schema_version')).toBe('15');
+    expect(getMeta(db, 'schema_version')).toBe('16');
     expect(db.prepare('SELECT COUNT(*) AS n FROM devices').get()).toEqual({ n: 1 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM vault_tokens').get()).toEqual({ n: 0 });
     const insert = (hash: string, id: string, device: string, scope: string): void => {
