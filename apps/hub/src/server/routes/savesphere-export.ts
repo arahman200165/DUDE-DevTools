@@ -35,6 +35,8 @@ const DOWNLOAD_ERRORS = { ...ERRORS, 416: SaveSphereErrorEnvelope } as const;
 /** The closed failure map of the export service onto the Hub's error envelope. */
 export const EXPORT_FAILURES: Record<ExportErrorCode, { status: number; code: HubErrorCode; reason: SaveSphereErrorReason }> = {
   'in-progress': { status: 409, code: 'conflict', reason: 'export-in-progress' },
+  'notebook-not-found': { status: 404, code: 'not-found', reason: 'not-found' },
+  'scope-vault': { status: 400, code: 'bad-request', reason: 'invalid' },
   limit: { status: 409, code: 'conflict', reason: 'export-limit' },
   'passphrase-required': { status: 400, code: 'bad-request', reason: 'passphrase-required' },
   'passphrase-unexpected': { status: 400, code: 'bad-request', reason: 'invalid' },
@@ -97,7 +99,8 @@ export function registerSaveSphereExportRoutes(app: FastifyInstance, options: Sa
       { preHandler, schema: { body: SaveSphereExportPreviewRequest, response: { 200: SaveSphereExportPreview, ...ERRORS } } },
       async (request, reply) => withService(reply, (service) => {
         const includeVault = request.body.includeVault === true;
-        const result = service.preview({ includeVault });
+        const { notebookId } = request.body;
+        const result = service.preview({ includeVault, ...(notebookId === undefined ? {} : { notebookId }) });
         const at = options.now();
         const confirmToken = options.confirmations.issue({ action: SAVESPHERE_EXPORT_ACTION, digest: result.digest, bindingId: ownerOf(request).sessionHash, now: at });
         return reply.code(200).send({
@@ -111,7 +114,7 @@ export function registerSaveSphereExportRoutes(app: FastifyInstance, options: Sa
       HUB_SAVESPHERE_EXPORT_PATHS.create,
       { preHandler, schema: { body: SaveSphereExportRequest, response: { 202: SaveSphereExportJob, ...ERRORS } } },
       async (request, reply) => withService(reply, (service) => {
-        const { confirmToken, exportPassphrase } = request.body;
+        const { confirmToken, exportPassphrase, notebookId } = request.body;
         const includeVault = request.body.includeVault === true;
         if (includeVault) {
           // Step-up first: a session that cannot confirm the password learns nothing and spends no token.
@@ -125,11 +128,11 @@ export function registerSaveSphereExportRoutes(app: FastifyInstance, options: Sa
         }
         // The token is spent on every attempt that gets this far; one for another choice, another session, a changed vault, a spent or expired one starts nothing.
         const verdict = options.confirmations.consumeDetailed({
-          token: confirmToken, action: SAVESPHERE_EXPORT_ACTION, digest: service.digestFor(includeVault), bindingId: ownerOf(request).sessionHash, now: options.now(),
+          token: confirmToken, action: SAVESPHERE_EXPORT_ACTION, digest: service.digestFor(includeVault, notebookId), bindingId: ownerOf(request).sessionHash, now: options.now(),
         });
         if (verdict === 'invalid') return saveSphereFail(reply, 403, 'forbidden', 'The confirmation is missing, expired, already used or belongs to another export or session.', 'confirmation-required');
         if (verdict === 'digest-mismatch') return saveSphereFail(reply, 409, 'conflict', 'The vault changed since the preview. Preview the export again.', 'stale-plan');
-        const { job } = service.start({ includeVault, ...(exportPassphrase === undefined ? {} : { exportPassphrase }) }, callerOf(request));
+        const { job } = service.start({ includeVault, ...(notebookId === undefined ? {} : { notebookId }), ...(exportPassphrase === undefined ? {} : { exportPassphrase }) }, callerOf(request));
         return reply.code(202).send(job);
       }),
     );

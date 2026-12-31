@@ -12,6 +12,7 @@ import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.s
  *
  * - `POST   /export/preview`        counts, estimated bytes and the vault state; writes and audits nothing; issues a single-use 60-second token bound to the SESSION and to
  *                                   the choice (`includeVault`, and the vault item count when included).
+ *                                   With `notebookId` (Milestone 1087) it counts and exports that notebook only: 404 for an unknown one, 400 with `includeVault`.
  * - `POST   /export`                starts the export (202, status `running`): that token, `includeVault`, and with the vault an `exportPassphrase`. STEP-UP is required when
  *                                   `includeVault` is true. One export runs at a time (409 `export-in-progress`); at most `SAVESPHERE_EXPORT_MAX_RETAINED` finished
  *                                   packages are kept (409 `export-limit`: delete one first). Audit `savesphere.export-created` (counts and bytes, when it finishes) and, with
@@ -54,12 +55,17 @@ const Instant = Type.String({ minLength: 1, maxLength: 40 });
 const Count = Type.Integer({ minimum: 0 });
 const strEnum = <T extends string>(values: readonly T[]) => Type.Unsafe<T>({ type: 'string', enum: [...values] });
 
-export const SaveSphereExportPreviewRequest = Type.Object({ includeVault: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+/** A notebook export (Milestone 1087): only this collection and its subtree. Never with the vault. */
+const NotebookId = Type.Optional(Type.String({ pattern: SAVESPHERE_ID_PATTERN }));
+
+export const SaveSphereExportPreviewRequest = Type.Object({ includeVault: Type.Optional(Type.Boolean()), notebookId: NotebookId }, { additionalProperties: false });
 export type SaveSphereExportPreviewRequest = Static<typeof SaveSphereExportPreviewRequest>;
 
 export const SaveSphereExportRequest = Type.Object(
   {
     includeVault: Type.Optional(Type.Boolean()),
+    /** The same `notebookId` as the preview. */
+    notebookId: NotebookId,
     /** Required with `includeVault`; refused without it. Never stored, logged or audited. */
     exportPassphrase: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
     confirmToken: Type.String({ minLength: 1, maxLength: 256 }),

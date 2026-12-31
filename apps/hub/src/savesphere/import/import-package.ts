@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Readable } from 'node:stream';
 import * as Y from 'yjs';
 import {
-  ATTACHMENTS_PER_ITEM_MAX, COLLECTIONS_PER_ITEM_MAX, COLLECTION_DEPTH_MAX, EXPORT_MANIFEST_PATH, EXPORT_MAX_PARTS, EXPORT_STATES_DIR, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH,
+  ATTACHMENTS_PER_ITEM_MAX, COLLECTIONS_PER_ITEM_MAX, COLLECTION_DEPTH_MAX, EXPORT_AI_POLICIES, EXPORT_ANNOTATIONS_DIR, GUEST_VALUE_TARGETS, SHARING_LIMITS, canvasDocId, noteBodyDocId, parseCommentAnchor, pdfAnnotationsDocId, EXPORT_MANIFEST_PATH, EXPORT_MAX_PARTS, EXPORT_STATES_DIR, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH,
   LINKS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, EXPORT_EXCLUDED_ARTIFACT_KINDS, exportCollisionKey, isSafeExportPath, isValidCollectionName, isValidLinkLabel, isValidTitle, normalizeTagName, normalizeUrl, parseExportManifest,
   validateExportNoteState, validateExportStructure, verifyExportParts,
 } from '@dude-devtools/savesphere';
@@ -52,6 +52,8 @@ export interface VerifiedPackage {
   structure: ExportStructure;
   /** Item id to the spooled raw Yjs state (only when a work directory was given). */
   stateFiles: Map<string, string>;
+  /** Row of `records.annotationLayers` to its spooled raw Yjs state (only with a work directory). */
+  layerFiles: Map<number, string>;
   /** The spooled `vault.enc` (only when a work directory was given and the package holds the vault). */
   vaultFile: string | null;
   /** The distinct originals the attachments use, with the listed size and SHA-256 (what the apply streams into the blob store). */
@@ -61,6 +63,7 @@ export interface VerifiedPackage {
 
 const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const STATE_PATH = /^states\/([A-Za-z0-9_-]{1,64})\.json$/;
+const LAYER_PATH = /^annotations\/([0-9]{1,7})\.json$/;
 
 /** Which closed refusal a manifest problem is, most specific first. */
 const MANIFEST_REFUSAL: Record<ManifestProblem['code'], SaveSphereImportRefusal> = {
@@ -82,18 +85,20 @@ async function readWhole(body: AsyncIterable<Uint8Array>, size: number, max: num
   return Buffer.concat(parts);
 }
 
-interface StateVerdict { problem: 'state-invalid' | 'state-too-large' | null; state?: Uint8Array; docKind?: 'canvas' }
+interface StateVerdict { problem: 'state-invalid' | 'state-too-large' | null; state?: Uint8Array; docKind?: 'canvas' | 'pdf-annotations'; itemId?: string }
 
 /** A note state document: the format envelope, base64, the ceiling and a real Yjs update. */
-function judgeState(bytes: Buffer, itemId: string, limit: number): StateVerdict {
+function judgeState(bytes: Buffer, expected: string | null, limit: number): StateVerdict {
   let json: unknown;
   try { json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return { problem: 'state-invalid' }; }
+  // An annotation layer's part is found by its row, so its item is read from the envelope and checked against the row.
+  const itemId = expected ?? String((json as { itemId?: unknown } | null)?.itemId);
   if (!validateExportNoteState(json, itemId)) return { problem: 'state-invalid' };
   const state = new Uint8Array(Buffer.from(json.yjsStateBase64, 'base64'));
   if (state.byteLength > limit) return { problem: 'state-too-large' };
   const scratch = createNoteDoc();
   try { Y.applyUpdate(scratch, state); } catch { return { problem: 'state-invalid' }; } finally { scratch.destroy(); }
-  return { problem: null, state, ...(json.docKind === 'canvas' ? { docKind: 'canvas' as const } : {}) };
+  return { problem: null, state, itemId, ...(json.docKind === undefined ? {} : { docKind: json.docKind }) };
 }
 
 function spoolTo(file: string, bytes: Uint8Array): void {
@@ -122,6 +127,9 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
   const stateSeen = new Set<string>();
   /** The items whose state part is a canvas document (`docKind: 'canvas'`); every other state is a note body. */
   const canvasStates = new Set<string>();
+  const layerFiles = new Map<number, string>();
+  /** Annotation layer parts seen: row index to the item the part names. */
+  const layersSeen = new Map<number, string>();
   let manifestBytes: Buffer | undefined;
   let structureBytes: Buffer | undefined;
   let vaultFile: string | null = null;
@@ -145,13 +153,14 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
       const hash = createHash('sha256');
       let bytes = 0;
       const stateMatch = STATE_PATH.exec(entry.path);
+      const layerMatch = LAYER_PATH.exec(entry.path);
       let whole: Buffer | undefined;
       if (entry.path === EXPORT_STRUCTURE_PATH) {
         whole = await readWhole(entry.body, entry.size, limits.jsonBytes);
         structureBytes = whole;
         hash.update(whole);
         bytes = whole.length;
-      } else if (stateMatch !== null && entry.size <= stateEntryMax) {
+      } else if ((stateMatch !== null || layerMatch !== null) && entry.size <= stateEntryMax) {
         whole = await readWhole(entry.body, entry.size, stateEntryMax);
         hash.update(whole);
         bytes = whole.length;
@@ -171,7 +180,7 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
       } else {
         // Markdown copies, originals and everything else: hashed as they stream, never kept.
         for await (const chunk of entry.body) { hash.update(chunk); bytes += chunk.length; }
-        if (stateMatch !== null) deferred.set(entry.path, 'state-too-large');
+        if (stateMatch !== null || layerMatch !== null) deferred.set(entry.path, 'state-too-large');
       }
       actual.push({ path: entry.path, bytes, sha256: hash.digest('hex') });
 
@@ -186,6 +195,21 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
         }
         stateSeen.add(itemId);
         if (verdict.docKind === 'canvas') canvasStates.add(itemId);
+        if (verdict.docKind === 'pdf-annotations') deferred.set(entry.path, 'state-invalid');
+      }
+      if (layerMatch !== null && whole !== undefined) {
+        const row = Number(layerMatch[1]);
+        const verdict = judgeState(whole, null, limits.stateBytes);
+        if (verdict.problem !== null) deferred.set(entry.path, verdict.problem);
+        else if (verdict.docKind !== 'pdf-annotations') deferred.set(entry.path, 'state-invalid');
+        else {
+          layersSeen.set(row, verdict.itemId!);
+          if (workDir !== undefined) {
+            const file = path.join(workDir, 'states', `layer.${row}.bin`);
+            spoolTo(file, verdict.state!);
+            layerFiles.set(row, file);
+          }
+        }
       }
     }
   } catch (error) {
@@ -217,8 +241,9 @@ export async function verifyPackage(open: () => Promise<Readable>, options: { wo
   if (validateExportStructure(json, manifest.exportId).length > 0) throw new ImportRefusal('structure-invalid');
   const structure = json as ExportStructure;
   const originals = checkStructure(structure, manifest, stateSeen, canvasStates);
+  checkAdditions(structure, manifest, layersSeen);
   return {
-    manifest, structure, stateFiles, vaultFile, originals: originals.list, originalBytes: originals.bytes,
+    manifest, structure, stateFiles, layerFiles, vaultFile, originals: originals.list, originalBytes: originals.bytes,
   };
 }
 
@@ -335,4 +360,54 @@ function checkStructure(structure: ExportStructure, manifest: ExportManifest, st
   for (const row of derivedPassages) if (typeof row['ordinal'] !== 'number' || row['ordinal'] < DERIVED_ORDINAL_BASE || row['ordinal'] >= ANNOTATION_ORDINAL_BASE) bad();
   const list = [...distinct.values()];
   return { list, bytes: list.reduce((sum, original) => sum + original.bytes, 0) };
+}
+
+/**
+ * The annotation, comment and guest rows (Milestone 1087). The package is untrusted: every row must name only things the package itself brings, or a row could be written onto something this library already
+ * holds (a range of an existing document could lift its AI restriction).
+ */
+function checkAdditions(structure: ExportStructure, manifest: ExportManifest, layersSeen: ReadonlyMap<number, string>): void {
+  const bad = (): never => { throw new ImportRefusal('structure-invalid'); };
+  const { records } = structure;
+  const attachments = new Map(structure.attachments.map((a) => [a.id, a]));
+  const items = new Set(structure.items.map((item) => item.id));
+  const docsOf = new Map<string, string>();
+  for (const item of structure.items) for (const docId of [noteBodyDocId(item.id), canvasDocId(item.id)]) docsOf.set(docId, item.id);
+
+  records.annotationLayers.forEach((row) => {
+    const attachment = attachments.get(row['attachment_id'] as string);
+    if (attachment === undefined || attachment.itemId !== row['item_id'] || attachment.mediaType !== 'application/pdf' || !/^[0-9a-f]{64}$/.test(String(row['source_sha256']))) bad();
+    if (row['doc_id'] !== pdfAnnotationsDocId(attachment!.id, row['source_sha256'] as string) || docsOf.has(row['doc_id'] as string)) bad();
+    docsOf.set(row['doc_id'] as string, row['item_id'] as string);
+  });
+  for (const [index, itemId] of layersSeen) if (records.annotationLayers[index]?.['item_id'] !== itemId) bad();
+  for (const part of manifest.parts) if (part.path.startsWith(`${EXPORT_ANNOTATIONS_DIR}/`) && !layersSeen.has(Number(LAYER_PATH.exec(part.path)?.[1] ?? -1))) bad();
+
+  const threads = new Map<string, number>();
+  for (const row of records.commentThreads) {
+    let anchor: unknown;
+    try { anchor = JSON.parse(String(row['anchor'])); } catch { bad(); }
+    if (parseCommentAnchor(anchor)?.anchor.kind !== row['anchor_kind'] || typeof row['quote'] !== 'string' || threads.has(row['id'] as string)) bad();
+    threads.set(row['id'] as string, 0);
+  }
+  const perItem = new Map<string, number>();
+  for (const row of records.comments) {
+    const thread = records.commentThreads.find((t) => t['id'] === row['thread_id']);
+    const body = row['body'];
+    if (thread === undefined || typeof body !== 'string' || body.trim() === '' || body.length > SHARING_LIMITS.commentMaxLength || body.includes('\u0000')) bad();
+    const itemId = thread!['item_id'] as string;
+    perItem.set(itemId, (perItem.get(itemId) ?? 0) + 1);
+  }
+  for (const count of perItem.values()) if (count > SHARING_LIMITS.commentsPerItem) throw new ImportRefusal('limit-exceeded');
+
+  const policy = (value: unknown): boolean => (EXPORT_AI_POLICIES as readonly unknown[]).includes(value);
+  for (const row of records.guestRanges) {
+    if (!policy(row['ai_policy']) || docsOf.get(row['doc_id'] as string) !== row['item_id'] || !Number.isSafeInteger(row['client']) || !Number.isSafeInteger(row['clock_from']) || !Number.isSafeInteger(row['clock_to'])) bad();
+  }
+  for (const row of records.guestPrints) if (!policy(row['ai_policy']) || typeof row['hash'] !== 'string' || typeof row['doc_id'] !== 'string') bad();
+  const owners: Record<(typeof GUEST_VALUE_TARGETS)[number], ReadonlySet<unknown>> = {
+    title: items, property: items, tag: new Set(structure.tags.map((t) => t.id)), collection: new Set(structure.collections.map((c) => c.id)), attachment: new Set(attachments.keys()),
+    artifact: new Set(records.derivedArtifacts.map((r) => r['id'])),
+  };
+  for (const row of records.guestValues) if (!policy(row['ai_policy']) || !owners[row['target'] as keyof typeof owners]?.has(row['id'])) bad();
 }

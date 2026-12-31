@@ -86,7 +86,7 @@ export interface ImportServiceDeps {
   /** `storage/imports`: the private work area (created on first use, mode 0700). */
   importsDir: string;
   blobs: Pick<BlobStore, 'open' | 'put'>;
-  docs: Pick<DocStore, 'importDoc' | 'evict' | 'materializer' | 'canvasCards'>;
+  docs: Pick<DocStore, 'importDoc' | 'evict' | 'materializer' | 'canvasCards' | 'annotations'>;
   /** Absent: a package's vault part cannot be imported. */
   vault?: Pick<VaultService, 'status' | 'checkImportAllowed' | 'validateImportItem' | 'importItems' | 'lock'>;
   /** Runs after a committed import (the host recomputes what is derived from views). */
@@ -332,6 +332,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     // Tags: an existing tag with the name is reused (merge), never changed.
     const tagIds = new Map<string, string>();
     let tagsCreated = 0;
+    const createdTags = new Set<string>();
     const tagIdOf = (name: string, preferred: string | undefined): string => {
       const known = tagIds.get(name);
       if (known !== undefined) return known;
@@ -342,6 +343,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
       feed('tag', id, 0);
       tagIds.set(name, id);
       tagsCreated += 1;
+      createdTags.add(id);
       return id;
     };
     for (const tag of structure.tags) tagIdOf(tag.name, tag.id);
@@ -377,6 +379,8 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     // Types, properties, saved searches and views (format 2), with the ids of everything written so far.
     const idMap = new Map<string, string>([...collectionMap, ...itemMap]);
     for (const tag of structure.tags) idMap.set(tag.id, tagIds.get(tag.name)!);
+    const attachmentMap = new Map(structure.attachments.map((attachment) => [attachment.id, newOr(attachment.id)]));
+    for (const [from, to] of attachmentMap) idMap.set(from, to);
     const records = createRecordsWriter({ ctx, records: structure.records, remap, idMap, at });
     records.writeDefinitions();
 
@@ -398,7 +402,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
       `INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, trashed_at, revision, created_at, created_by_device) VALUES(?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL)`,
     );
     for (const attachment of structure.attachments) {
-      const id = newOr(attachment.id);
+      const id = attachmentMap.get(attachment.id)!;
       insertAttachment.run(id, itemMap.get(attachment.itemId)!, attachment.sha256, attachment.name, attachment.mediaType, attachment.size, attachment.role,
         attachment.trashedAt === null ? null : normalizedInstant(attachment.trashedAt), normalizedInstant(attachment.createdAt));
       addBlobRef(db, { sha256: attachment.sha256, ownerKind: 'attachment', ownerId: id, now: at });
@@ -426,6 +430,17 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     for (const id of canvasIds) deps.docs.canvasCards.run(id);
 
     records.writeItemData();
+
+    // PDF annotation layers: each row, then its exact state, then the passages rebuilt from it.
+    const annotated = new Set<string>();
+    records.writeLayers().forEach((layer, row) => {
+      const file = verified.layerFiles.get(row);
+      if (file === undefined) return;
+      deps.docs.importDoc(layer, new Uint8Array(readFileSync(file)), at);
+      annotated.add(layer.itemId);
+    });
+    for (const itemId of annotated) deps.docs.annotations.run(itemId);
+    records.writeCommentsAndGuestMarks([...itemMap.values()], createdTags);
 
     let vaultItems = 0;
     if (vaultReader !== undefined && deps.vault !== undefined) {
@@ -482,7 +497,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
         });
       } catch (error) {
         // The rows rolled back; the document cache and the vault's in-memory index may still hold what the transaction made.
-        for (const item of verified.structure.items) if (item.statePath !== null) deps.docs.evict(item.id);
+        for (const item of verified.structure.items) deps.docs.evict(item.id);
         if (vaultReader !== undefined && deps.vault !== undefined) { try { deps.vault.lock({ kind: 'owner', ...(caller.actor.id === undefined ? {} : { id: caller.actor.id }) }, 'manual'); } catch { /* already locked */ } }
         throw error;
       }

@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
+import * as Y from 'yjs';
 import {
-  EXPORT_FORMAT_VERSION, EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STATE_FORMAT_ID, EXPORT_STRUCTURE_FORMAT_ID, EXPORT_STRUCTURE_PATH,
-  EXPORT_VAULT_PATH, EXPORT_EXCLUDED_ARTIFACT_KINDS, EXPORT_RECORD_SECTIONS, EXPORT_RECORD_SECTION_NAMES, canvasDocId, createExportPathAllocator, isNoteLikeItemType, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
+  EXPORT_ANNOTATIONS_DIR, EXPORT_FORMAT_VERSION, EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STATE_FORMAT_ID, EXPORT_STRUCTURE_FORMAT_ID, EXPORT_STRUCTURE_PATH,
+  EXPORT_VAULT_PATH, canvasDocId, noteBodyDocId, createExportPathAllocator, isNoteLikeItemType, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
 } from '@dude-devtools/savesphere';
 import type {
-  ExportAttachmentRecord, ExportBlobRecord, ExportCollectionRecord, ExportRecords, ExportRow, ItemBaseKind, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure, ExportVaultItem,
+  ExportAttachmentRecord, ExportBlobRecord, ExportCollectionRecord, ItemBaseKind, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure, ExportVaultItem,
   ExportVaultRecord,
 } from '@dude-devtools/savesphere';
 import { inkSidecarsOfState, noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
@@ -24,12 +25,14 @@ import type { AttachmentsService } from '../attachments-service.js';
 import type { CollectionsService } from '../collections-service.js';
 import type { ItemView, ItemsService } from '../items-service.js';
 import type { LinksService } from '../links-service.js';
-import { ANNOTATION_ORDINAL_BASE, DERIVED_ORDINAL_BASE } from '../processing/derived-passages.js';
 import type { TagsService } from '../tags-service.js';
 import type { VaultService } from '../vault/vault-service.js';
 import { VaultError } from '../vault/vault-types.js';
 import type { VaultCaller } from '../vault/vault-types.js';
 import { collectionPathOf, renderItemMarkdown } from './export-render.js';
+import { guestCopy } from '../sharing/guest-copy.js';
+import { exportScopeOf, readRecords } from './export-records.js';
+import type { ExportScope } from './export-records.js';
 import { createPackageWriter } from './package-writer.js';
 import type { PackageWriter } from './package-writer.js';
 import { EXPORT_VAULT_KDF_DEFAULT, createVaultSealer, frameWriterFor } from './vault-part.js';
@@ -40,12 +43,15 @@ import type { DeriveExportKey } from './vault-part.js';
  * memory: every note is rendered and written one at a time, every original is streamed from the blob store (size and SHA-256 verified on the way), and the
  * manifest, which lists every part's size and SHA-256, is the last entry. The format is `@dude-devtools/savesphere` `export/`; the Markdown dialect is `@dude-devtools/savesphere-doc`
  * `markdown.ts`. The package holds every item type, collections, tags, typed links, attachments (live and trashed), trashed items WITH their `trashedAt` flag and the row sections of format 2 (types, properties,
- * views, saved searches, values, tasks, reminders, cards, reviews, bookmarks, derived text); it does not hold history (versions), the search index, vectors, sharing, summaries, Copilot threads, settings or
+ * views, saved searches, values, tasks, reminders, cards, reviews, bookmarks, derived text), PDF annotation layers, comments and which content guests wrote; it does not hold history (versions), the search index, vectors, sharing, summaries, Copilot threads, settings or
  * any replica state.
  *
  * Consistency. The metadata (items, collections, tags, links, attachments) is read in one synchronous pass at the start, so it is a single point in time; each
  * note's body is read when it is written, so an edit made during a long export may be newer than the metadata beside it (the bodies are never torn: a note's
  * state is one `Y.encodeStateAsUpdate`). An original purged mid-export fails the job (`blob-missing`); the blob store is content-addressed, so a blob never changes.
+ *
+ * A notebook export (Milestone 1087, `notebookId`) holds that notebook's subtree, the items in it (trashed ones too) and only what hangs off them: tags they carry, links between them, the types they use, no views,
+ * no saved searches and never the vault. A link or card to anything outside keeps only the target's ID, never its title or text (the documents are prepared as a guest's copy is).
  *
  * The vault (PD-138) is excluded unless `includeVault`: that needs the caller's step-up, an UNLOCKED vault and an export passphrase. The items are decrypted one at
  * a time inside `VaultService.readAllForExport` and sealed straight into `vault.enc` (`vault-part.ts`, Argon2id plus XChaCha20-Poly1305 frames bound to the export id);
@@ -55,7 +61,7 @@ import type { DeriveExportKey } from './vault-part.js';
  * `savesphere.export-created`, `savesphere.export-vault-included` and `savesphere.export-deleted` carry ids, counts and bytes only. A Hub that stops mid-export leaves a `running`
  * row and a `.part` file: the next start marks the row `failed` (`interrupted`) and removes the leftovers.
  */
-export type ExportErrorCode = 'in-progress' | 'limit' | 'passphrase-required' | 'passphrase-unexpected' | 'weak-passphrase' | 'not-found' | 'not-ready';
+export type ExportErrorCode = 'in-progress' | 'notebook-not-found' | 'scope-vault' | 'limit' | 'passphrase-required' | 'passphrase-unexpected' | 'weak-passphrase' | 'not-found' | 'not-ready';
 
 export class ExportError extends Error {
   constructor(readonly code: ExportErrorCode, message: string) {
@@ -95,6 +101,8 @@ export interface ExportServiceDeps {
 
 export interface ExportRequest {
   includeVault: boolean;
+  /** Only this notebook (a collection and its subtree). Never with the vault. */
+  notebookId?: string;
   /** Required with `includeVault`; never stored or logged. */
   exportPassphrase?: string;
 }
@@ -108,8 +116,8 @@ export interface ExportPreviewResult {
 export interface ExportDownload { file: string; size: number; sha256: string; fileName: string }
 
 export interface ExportService {
-  preview(options: { includeVault: boolean }): ExportPreviewResult;
-  digestFor(includeVault: boolean): string;
+  preview(options: { includeVault: boolean; notebookId?: string }): ExportPreviewResult;
+  digestFor(includeVault: boolean, notebookId?: string): string;
   /** Validates, creates the job row and starts the run. `done` resolves with the finished job (complete or failed) and never rejects. */
   start(request: ExportRequest, caller: VaultCaller): { job: SaveSphereExportJob; done: Promise<SaveSphereExportJob> };
   list(): SaveSphereExportJob[];
@@ -153,23 +161,6 @@ const count = (db: SaveSphereContext['db'], sql: string): number => Number((db.p
 const stamp = (ms: number): string => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
 const isNodeFsError = (error: unknown): boolean => typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string';
 
-const EXCLUDED_KINDS_SQL = EXPORT_EXCLUDED_ARTIFACT_KINDS.map((kind) => `'${kind}'`).join(', ');
-/** Which rows of a section's table travel. Every row unless named here. */
-const RECORD_FILTERS: Partial<Record<keyof typeof EXPORT_RECORD_SECTIONS, string>> = {
-  derivedArtifacts: `WHERE kind NOT IN (${EXCLUDED_KINDS_SQL})`,
-  recognitionPages: `WHERE artifact_id IN (SELECT id FROM derived_artifacts WHERE kind NOT IN (${EXCLUDED_KINDS_SQL}))`,
-  derivedPassages: `WHERE ordinal >= ${DERIVED_ORDINAL_BASE} AND ordinal < ${ANNOTATION_ORDINAL_BASE}`,
-};
-
-function readRecords(db: SaveSphereContext['db']): ExportRecords {
-  const records = {} as ExportRecords;
-  for (const name of EXPORT_RECORD_SECTION_NAMES) {
-    const { table, columns } = EXPORT_RECORD_SECTIONS[name];
-    records[name] = db.prepare(`SELECT ${columns.join(', ')} FROM ${table} ${RECORD_FILTERS[name] ?? ''}`).all().map((row) => ({ ...(row as object) })) as unknown as ExportRow[];
-  }
-  return records;
-}
-
 export function createExportService(ctx: SaveSphereContext, deps: ExportServiceDeps): ExportService {
   const { db } = ctx;
   const maxRetained = deps.maxRetained ?? SAVESPHERE_EXPORT_MAX_RETAINED;
@@ -211,26 +202,41 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
     return { state: status.state, items: status.items, trashed: status.trashed };
   }
 
-  const digestFor = (includeVault: boolean): string => {
+  const digestFor = (includeVault: boolean, notebookId?: string): string => {
     const vault = vaultCounts();
-    return `savesphere.export/v1|vault:${includeVault ? 1 : 0}|${includeVault ? vault.items + vault.trashed : 0}`;
+    return `savesphere.export/v1|vault:${includeVault ? 1 : 0}|${includeVault ? vault.items + vault.trashed : 0}|notebook:${notebookId ?? ''}`;
   };
 
-  function preview(options: { includeVault: boolean }): ExportPreviewResult {
+  /** The scope of a notebook export, or null for a complete one. */
+  function scopeFor(notebookId: string | undefined, includeVault: boolean): ExportScope | null {
+    if (notebookId === undefined) return null;
+    if (includeVault) throw new ExportError('scope-vault', 'A notebook export never holds the vault.');
+    const scope = exportScopeOf(db, notebookId);
+    if (scope === null) throw new ExportError('notebook-not-found', 'That notebook does not exist.');
+    return scope;
+  }
+
+  function preview(options: { includeVault: boolean; notebookId?: string }): ExportPreviewResult {
     sweepExpired();
-    const types = new Map((db.prepare('SELECT type, COUNT(*) AS n FROM items GROUP BY type').all() as unknown as Array<{ type: string; n: number }>).map((row) => [row.type, Number(row.n)]));
-    const originals = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(b.size), 0) AS bytes FROM (SELECT DISTINCT blob_sha256 FROM attachments) a JOIN blobs b ON b.sha256 = a.blob_sha256').get() as { n: number; bytes: number };
-    const stateBytes = count(db, 'SELECT COALESCE(SUM(state_bytes), 0) AS n FROM doc_state');
-    const items = count(db, 'SELECT COUNT(*) AS n FROM items');
+    const scope = scopeFor(options.notebookId, options.includeVault);
+    // A scoped preview counts the same rows through the scope; `json_each` keeps one statement whatever the size.
+    const within = (column: string, ids: ReadonlySet<string> | undefined): string => (ids === undefined ? '1' : `${column} IN (SELECT value FROM json_each('${JSON.stringify([...ids]).replaceAll("'", "''")}'))`);
+    const item = (column: string): string => within(column, scope?.itemIds);
+    const types = new Map((db.prepare(`SELECT type, COUNT(*) AS n FROM items WHERE ${item('id')} GROUP BY type`).all() as unknown as Array<{ type: string; n: number }>).map((row) => [row.type, Number(row.n)]));
+    const originals = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(b.size), 0) AS bytes FROM (SELECT DISTINCT blob_sha256 FROM attachments WHERE ${item('item_id')}) a JOIN blobs b ON b.sha256 = a.blob_sha256`).get() as { n: number; bytes: number };
+    const stateBytes = count(db, `SELECT COALESCE(SUM(state_bytes), 0) AS n FROM doc_state WHERE ${item('item_id')}`);
+    const items = count(db, `SELECT COUNT(*) AS n FROM items WHERE ${item('id')}`);
     const vault = vaultCounts();
     return {
-      digest: digestFor(options.includeVault),
+      digest: digestFor(options.includeVault, options.notebookId),
       summary: {
         includeVault: options.includeVault,
         items, notes: types.get('note') ?? 0, files: types.get('file') ?? 0,
-        trashedItems: count(db, 'SELECT COUNT(*) AS n FROM items WHERE trashed_at IS NOT NULL'),
-        collections: count(db, 'SELECT COUNT(*) AS n FROM collections'), tags: count(db, 'SELECT COUNT(*) AS n FROM tags'), links: count(db, 'SELECT COUNT(*) AS n FROM links'),
-        attachments: count(db, 'SELECT COUNT(*) AS n FROM attachments'),
+        trashedItems: count(db, `SELECT COUNT(*) AS n FROM items WHERE trashed_at IS NOT NULL AND ${item('id')}`),
+        collections: count(db, `SELECT COUNT(*) AS n FROM collections WHERE ${within('id', scope?.collectionIds)}`),
+        tags: count(db, scope === null ? 'SELECT COUNT(*) AS n FROM tags' : `SELECT COUNT(DISTINCT tag_id) AS n FROM item_tags WHERE ${item('item_id')}`),
+        links: count(db, `SELECT COUNT(*) AS n FROM links WHERE ${item('from_item_id')} AND (to_item_id IS NULL OR ${item('to_item_id')})`),
+        attachments: count(db, `SELECT COUNT(*) AS n FROM attachments WHERE ${item('item_id')}`),
         originals: Number(originals.n), originalBytes: Number(originals.bytes),
         // A note costs about its state twice over: the Markdown is a little under the state, and the exact copy is the state in base64. Plus a kilobyte of metadata per item.
         estimatedBytes: Math.round(stateBytes * 2) + items * 1024,
@@ -250,6 +256,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
     let spoolFd: number | undefined;
     try {
       mkdirSync(workDir, { recursive: true, mode: 0o700 });
+      const scope = scopeFor(request.notebookId, request.includeVault);
 
       // 1. Metadata: one synchronous pass, one point in time.
       const itemViews: ItemView[] = [];
@@ -259,9 +266,19 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         if (page.nextCursor === null) break;
         cursor = page.nextCursor;
       }
+      if (scope !== null) {
+        for (let i = itemViews.length - 1; i >= 0; i -= 1) {
+          const item = itemViews[i]!;
+          if (!scope.itemIds.has(item.id)) itemViews.splice(i, 1);
+          else itemViews[i] = { ...item, collectionIds: item.collectionIds.filter((c) => scope.collectionIds.has(c)), conflictOf: item.conflictOf !== null && scope.itemIds.has(item.conflictOf) ? item.conflictOf : null };
+        }
+      }
       itemViews.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
-      const collectionViews = deps.collections.list({ includeTrashed: true });
-      const tagViews = deps.tags.list();
+      const collectionViews = deps.collections.list({ includeTrashed: true })
+        .filter((c) => scope === null || scope.collectionIds.has(c.id))
+        .map((c) => (scope !== null && c.id === request.notebookId ? { ...c, parentId: null } : c));
+      const usedTags = scope === null ? null : new Set(itemViews.flatMap((item) => item.tags));
+      const tagViews = deps.tags.list().filter((t) => usedTags === null || usedTags.has(t.name));
       const titleById = new Map(itemViews.map((item) => [item.id, item.title]));
       const collectionById = new Map(collectionViews.map((c) => [c.id, c]));
       const links: ExportLinkRecord[] = [];
@@ -272,6 +289,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
       const originalPathBySha = new Map<string, string>();
       for (const item of itemViews) {
         for (const link of deps.links.listFrom(item.id)) {
+          if (scope !== null && link.toItemId !== null && !scope.itemIds.has(link.toItemId)) continue;
           links.push({
             id: link.id, kind: link.kind, source: link.source, fromItemId: link.fromItemId, fromBlockId: link.fromBlockId, toItemId: link.toItemId, toBlockId: link.toBlockId,
             targetText: link.targetText, label: link.label, createdAt: link.createdAt,
@@ -289,7 +307,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         }
         attachmentsOf.set(item.id, records);
       }
-      const rows = readRecords(db);
+      const rows = readRecords(db, scope, tagViews);
       const blobShas = new Set<string>();
       for (const row of rows.bookmarks) for (const sha of [row['icon_sha256'], row['image_sha256']]) if (typeof sha === 'string') blobShas.add(sha);
       for (const row of rows.derivedArtifacts) if (typeof row['output_sha256'] === 'string') blobShas.add(row['output_sha256']);
@@ -307,6 +325,16 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
       const withBody = new Set((db.prepare("SELECT item_id FROM doc_state WHERE kind = 'note-body'").all() as unknown as Array<{ item_id: string }>).map((row) => row.item_id));
       const statePathOf = new Map<string, string>();
       for (const item of itemViews) if (isNoteLikeItemType(item.type) || item.type === 'canvas' || withBody.has(item.id)) statePathOf.set(item.id, `${EXPORT_STATES_DIR}/${item.id}.json`);
+
+      /** A document's state as this export carries it: the stored copy, or in a notebook export a prepared one that names nothing outside by title. */
+      const carried = (itemId: string, kind: 'note-body' | 'canvas' | 'pdf-annotations', state: Uint8Array): Uint8Array => {
+        if (scope === null) return state;
+        const copy = guestCopy(state, kind, db, itemId);
+        if (copy === null) throw new RunError('failed');
+        try { return Y.encodeStateAsUpdate(copy); } finally { copy.destroy(); }
+      };
+      const statePart = (itemId: string, state: Uint8Array, docKind?: ExportNoteState['docKind']): Uint8Array =>
+        encoder.encode(JSON.stringify({ format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId, yjsStateBase64: Buffer.from(state).toString('base64'), ...(docKind === undefined ? {} : { docKind }) } satisfies ExportNoteState));
 
       // 2. The vault part, first, so a locked or lapsed vault fails before any large write. Ciphertext frames are spooled; plaintext is not.
       let vaultRecord: ExportVaultRecord = { present: false };
@@ -354,7 +382,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         let sidecars: InkSidecar[] = [];
         let inkDirPath = '';
         if (item.type !== 'canvas' && statePathOf.has(item.id)) {
-          const state = deps.docs.getState(item.id).state;
+          const state = carried(item.id, 'note-body', deps.docs.getState({ itemId: item.id, docId: noteBodyDocId(item.id) }).state);
           // Ink blocks and image overlays (Milestone 969, PD-223): one SVG per block in `items/<name>.ink/`, linked from the Markdown; an image links its original under `originals/`.
           sidecars = inkSidecarsOfState(state);
           if (sidecars.length > 0) inkDirPath = paths.claim(EXPORT_ITEMS_DIR, path.posix.basename(markdownPaths.get(item.id)!).replace(/\.md$/, ''), EXPORT_INK_DIR_SUFFIX);
@@ -364,14 +392,12 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
             imageHref: (sha) => { const original = originalPathBySha.get(sha); return original === undefined ? undefined : `../${original}`; },
           });
           statePath = `${EXPORT_STATES_DIR}/${item.id}.json`;
-          const doc: ExportNoteState = { format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId: item.id, yjsStateBase64: Buffer.from(state).toString('base64') };
-          stateJson = encoder.encode(JSON.stringify(doc));
+          stateJson = statePart(item.id, state);
         } else if (item.type === 'canvas') {
           // A canvas (Milestone 990, PD-218): the exact copy of its `canvas` document, in the same part and envelope as a note's, marked `docKind: 'canvas'`. Its Markdown copy is front matter only.
-          const state = deps.docs.getState({ itemId: item.id, docId: canvasDocId(item.id) }).state;
+          const state = carried(item.id, 'canvas', deps.docs.getState({ itemId: item.id, docId: canvasDocId(item.id) }).state);
           statePath = `${EXPORT_STATES_DIR}/${item.id}.json`;
-          const doc: ExportNoteState = { format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId: item.id, yjsStateBase64: Buffer.from(state).toString('base64'), docKind: 'canvas' };
-          stateJson = encoder.encode(JSON.stringify(doc));
+          stateJson = statePart(item.id, state, 'canvas');
         }
         const markdown = renderItemMarkdown({
           id: item.id, type: item.type as ItemBaseKind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived,
@@ -387,6 +413,14 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         if (statePath !== null && stateJson !== null) await add('structure', statePath, stateJson);
         index += 1;
         await deps.hooks?.afterItem?.(index);
+      }
+
+      // Annotation layers: the state of each that was ever written, at the index of its row.
+      for (const [i, row] of rows.annotationLayers.entries()) {
+        const stored = db.prepare('SELECT state FROM doc_state WHERE doc_id = ?').get(row['doc_id']!) as { state: Uint8Array } | undefined;
+        if (stored === undefined) continue;
+        const itemId = row['item_id'] as string;
+        await add('structure', `${EXPORT_ANNOTATIONS_DIR}/${i}.json`, statePart(itemId, carried(itemId, 'pdf-annotations', stored.state), 'pdf-annotations'));
       }
 
       for (const [sha, originalPath] of originalPathBySha) {
@@ -448,7 +482,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         ).run(iso(at), counts.items, counts.collections, counts.tags, counts.links, counts.attachments, parts.length, vaultItemCount, size, sha, fileName, id);
         auditEvent(ctx, {
           event: 'savesphere.export-created', actor: caller.actor, at, dedupeKey: `export.created:${id}`,
-          detail: { exportId: id, items: counts.items, collections: counts.collections, tags: counts.tags, links: counts.links, attachments: counts.attachments, parts: parts.length, bytes: size, includesVault: request.includeVault },
+          detail: { exportId: id, items: counts.items, collections: counts.collections, tags: counts.tags, links: counts.links, attachments: counts.attachments, parts: parts.length, bytes: size, includesVault: request.includeVault, ...(request.notebookId === undefined ? {} : { notebookId: request.notebookId }) },
         });
         if (request.includeVault) {
           auditEvent(ctx, {
@@ -479,6 +513,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
       sweepExpired();
       if (active !== null || runningRow()) throw new ExportError('in-progress', 'An export is already running. Wait for it to finish.');
       if (retained() >= maxRetained) throw new ExportError('limit', `Up to ${maxRetained} finished exports are kept. Download and delete one first.`);
+      scopeFor(request.notebookId, request.includeVault);
       if (request.includeVault) {
         if (request.exportPassphrase === undefined || request.exportPassphrase.length === 0) throw new ExportError('passphrase-required', 'Including the vault needs an export passphrase.');
         const weak = validateExportPassphrase(request.exportPassphrase);

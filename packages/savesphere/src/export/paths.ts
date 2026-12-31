@@ -1,4 +1,4 @@
-import { EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_NAME_MAX_BYTES, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH } from './format.js';
+import { EXPORT_ANNOTATIONS_DIR, EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_NAME_MAX_BYTES, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH } from './format.js';
 import type { ExportPartKind } from './format.js';
 import { collapseRuns, trimEndChars, trimStartChars } from '../string-trim.js';
 
@@ -14,8 +14,9 @@ const NAME_START = /^[\p{L}\p{N}_]/u;
 const NAME_BODY = /^[\p{L}\p{N}\p{M}._ ()-]+$/u;
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i;
 const STATE_NAME = /^[A-Za-z0-9_-]{1,64}\.json$/;
+const ANNOTATION_NAME = /^(0|[1-9][0-9]{0,6})\.json$/;
 const INK_SIDECAR_NAME = /^[A-Za-z0-9_-]{1,64}\.svg$/;
-const SHARED_DIRS: readonly string[] = [EXPORT_ITEMS_DIR, EXPORT_STATES_DIR, EXPORT_ORIGINALS_DIR];
+const SHARED_DIRS: readonly string[] = [EXPORT_ITEMS_DIR, EXPORT_STATES_DIR, EXPORT_ANNOTATIONS_DIR, EXPORT_ORIGINALS_DIR];
 const FIXED: readonly string[] = [EXPORT_MANIFEST_PATH, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH];
 
 const utf8Length = (text: string): number => encoder.encode(text).length;
@@ -40,6 +41,7 @@ export function isSafeExportPath(path: string): boolean {
   const [dir, name] = parts as [string, string];
   if (!SHARED_DIRS.includes(dir)) return false;
   if (dir === EXPORT_STATES_DIR) return STATE_NAME.test(name);
+  if (dir === EXPORT_ANNOTATIONS_DIR) return ANNOTATION_NAME.test(name);
   if (!isSafeExportName(name)) return false;
   return dir !== EXPORT_ITEMS_DIR || name.endsWith('.md');
 }
@@ -47,7 +49,7 @@ export function isSafeExportPath(path: string): boolean {
 /** The part kind a safe path implies (`structure` for `structure.json` and every state file), or null for `manifest.json` and an unsafe path. */
 export function exportKindOfPath(path: string): ExportPartKind | null {
   if (!isSafeExportPath(path) || path === EXPORT_MANIFEST_PATH) return null;
-  if (path === EXPORT_STRUCTURE_PATH || path.startsWith(`${EXPORT_STATES_DIR}/`)) return 'structure';
+  if (path === EXPORT_STRUCTURE_PATH || path.startsWith(`${EXPORT_STATES_DIR}/`) || path.startsWith(`${EXPORT_ANNOTATIONS_DIR}/`)) return 'structure';
   if (path === EXPORT_VAULT_PATH) return 'vault';
   if (path.split('/').length === 3) return 'item-ink';
   return path.startsWith(`${EXPORT_ITEMS_DIR}/`) ? 'item-markdown' : 'original';

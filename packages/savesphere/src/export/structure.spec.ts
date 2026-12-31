@@ -72,6 +72,6 @@ describe('export structure validation', () => {
   it('accepts a canvas state document and no other document kind (Milestone 990)', () => {
     const state = { format: EXPORT_STATE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, itemId: ITEM, yjsStateBase64: 'AAEC' };
     expect(validateExportNoteState({ ...state, docKind: 'canvas' }, ITEM)).toBe(true);
-    for (const docKind of ['note-body', 'pdf-annotations', 'Canvas', '', null, 1]) expect(validateExportNoteState({ ...state, docKind }, ITEM), String(docKind)).toBe(false);
+    for (const docKind of ['note-body', 'Canvas', '', null, 1]) expect(validateExportNoteState({ ...state, docKind }, ITEM), String(docKind)).toBe(false);
   });
 });

@@ -1003,3 +1003,11 @@ Found running the gate on a real domain (2026-12-31):
 - **Not exported:** vault plaintext (as before), history, vectors, AI proposals, summaries, Copilot threads, sharing, settings, and **guest provenance** (imported guest text loses its AI restriction; open).
 - **For 1087:** PDF annotation layers and documents, annotation passages, comment threads and comments (add attachment ids to the import id map), notebook export, desktop and Android screens.
 - Verified by targeted specs, `hub:compile` and lint on the changed folders only.
+
+### Milestone 1087
+
+- **Data side.** Export carries PDF annotation layers (`annotations/<row>.json`; passages rebuilt), comment threads and comments, and guest provenance. Format 2 changed again; packages from 1086 are not read.
+- **Notebook export.** `notebookId` on export preview and start: that subtree only, documents prepared as a guest copy (links keep IDs, not titles), no views or saved searches, never the vault. Types used by its items travel whole, option labels included.
+- **Guest restriction.** Marks travel as `full`, `read` or `excluded` and return as `imported:<policy>` shares; no guest ID or name leaves, and a guest comment reads "Guest". Import checks every mark names only what the package brings, so it cannot lift an existing restriction.
+- **Not carried.** `guest_typed_links` (after import, a guest-typed unresolved `[[Title]]` may resolve like the owner's) and who completed a task.
+- **Not built yet.** Desktop and Android export and import screens, and a notebook choice on the web screen.

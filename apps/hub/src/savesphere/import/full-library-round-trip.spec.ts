@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import { ITEM_BASE_KINDS } from '@dude-devtools/savesphere';
+import { captureUpdates } from '@dude-devtools/savesphere-doc';
+import { AnnotationLayer } from '@dude-devtools/savesphere-pdf/annotations';
 import { recordBlob, addBlobRef } from '../../blobs/registry.js';
 import type { UploadHub } from '../../server/uploads-test-helpers.js';
 import { replaceDerivedPassages } from '../processing/derived-passages.js';
@@ -84,6 +87,20 @@ async function populate(hub: UploadHub): Promise<Record<string, string>> {
     run(hub, "INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES(?, ?, ?, 'a.txt', 'text/plain', ?, ?, ?)", id, ids['file']!, put.sha256, put.size, role, AT);
     addBlobRef(hub.sdb.db, { sha256: put.sha256, ownerKind: 'attachment', ownerId: id, now: hub.clock.t });
   }
+  // A PDF with an annotation layer, a comment thread on the page and one on the item.
+  const pdf = await blob('%PDF-1.7 pages');
+  run(hub, "INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, created_at) VALUES('att-pdf', ?, ?, 'a.pdf', 'application/pdf', ?, 'attachment', ?)", ids['note']!, pdf.sha256, pdf.size, AT);
+  addBlobRef(hub.sdb.db, { sha256: pdf.sha256, ownerKind: 'attachment', ownerId: 'att-pdf', now: hub.clock.t });
+  const layer = ss.docs.ensurePdfAnnotationLayer(ids['note']!, 'att-pdf');
+  const doc = new Y.Doc();
+  const annotations = new AnnotationLayer(doc, { newId: () => 'c1' });
+  for (const update of captureUpdates(doc, () => annotations.addComment({ pageIndex: 3, target: { point: [10, 10] }, text: 'ask about the warranty' }))) {
+    ss.docs.applyUpdate({ itemId: ids['note']!, docId: layer.docId }, update, null);
+  }
+  ss.docs.annotations.run(ids['note']!);
+  const anchor = JSON.stringify({ kind: 'pdf', attachmentId: 'att-pdf', page: 3, quads: [[0, 12, 100, 12, 0, 0, 100, 0]] });
+  run(hub, "INSERT INTO comment_threads(id, item_id, anchor_kind, anchor, attachment_id, quote, created_at, updated_at) VALUES('thread-1', ?, 'pdf', ?, 'att-pdf', 'pages', ?, ?)", ids['note']!, anchor, AT, AT);
+  run(hub, "INSERT INTO comments(id, thread_id, author_kind, author_id, author_name, body, created_at) VALUES('comment-1', 'thread-1', 'owner', 'owner-1', 'Owner', 'worth a look', ?)", AT);
   return ids;
 }
 
@@ -103,6 +120,10 @@ const TABLES: ReadonlyArray<[string, string]> = [
   ['card_reviews', 'SELECT id, item_id, ordinal, kind, rating, reviewed_at, duration_ms, target_id FROM card_reviews ORDER BY id'],
   ['bookmarks', 'SELECT * FROM bookmarks ORDER BY item_id'],
   ['derived_artifacts', 'SELECT id, item_id, kind, processor, output_sha256 FROM derived_artifacts ORDER BY id'],
+  ['pdf_annotation_layers', 'SELECT doc_id, item_id, attachment_id, source_sha256, created_at FROM pdf_annotation_layers ORDER BY doc_id'],
+  ['annotation_states', "SELECT doc_id, state FROM doc_state WHERE kind = 'pdf-annotations' ORDER BY doc_id"],
+  ['comment_threads', 'SELECT id, item_id, anchor_kind, anchor, attachment_id, quote, orphaned, created_at FROM comment_threads ORDER BY id'],
+  ['comments', 'SELECT id, thread_id, author_kind, author_id, author_name, body, created_at FROM comments ORDER BY id'],
   ['attachments', 'SELECT id, item_id, blob_sha256, role FROM attachments ORDER BY id'],
   ['recognition_item_flags', 'SELECT * FROM recognition_item_flags ORDER BY item_id'],
   ['doc_blocks', 'SELECT item_id, block_id, kind, text FROM doc_blocks ORDER BY item_id, ordinal'],
@@ -139,7 +160,7 @@ describe('a library holding one of each round trips', () => {
     expect(count(dest, 'SELECT COUNT(*) AS n FROM blobs b WHERE NOT EXISTS (SELECT 1 FROM blob_refs r WHERE r.blob_sha256 = b.sha256)')).toBe(0);
     expect(dest.ss!.notes.search.search({ q: 'zanzibar', limit: 10 }).results.map((hit) => hit.item.id)).toEqual([ids['bookmark']]);
     expect(dest.ss!.notes.search.search({ q: '412', limit: 10 }).results.map((hit) => hit.item.id)).toEqual([ids['custom']]);
-    for (const kind of ['item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder', 'card-state', 'card-review', 'bookmark']) {
+    for (const kind of ['item-type', 'property-def', 'view', 'saved-search', 'item-property', 'task-completion', 'reminder', 'card-state', 'card-review', 'bookmark', 'comment-thread', 'comment']) {
       expect(count(dest, `SELECT COUNT(*) AS n FROM change_feed WHERE entity_kind = '${kind}'`), kind).toBeGreaterThan(0);
     }
   }, 120_000);
@@ -166,6 +187,13 @@ describe('a library holding one of each round trips', () => {
     const views = source.rows<{ source: string; visible_properties: string }>("SELECT source, visible_properties FROM views WHERE id <> 'view-1'")[0]!;
     expect(views.source).toContain(copy.type_id);
     expect(views.visible_properties).not.toContain('prop-pages');
+    const note = source.rows<{ id: string }>("SELECT id FROM items WHERE title = 'A note' AND id <> ?", ids['note']!)[0]!;
+    const pdfCopy = source.rows<{ id: string }>("SELECT id FROM attachments WHERE item_id = ? AND media_type = 'application/pdf'", note.id)[0]!;
+    expect(pdfCopy.id).not.toBe('att-pdf');
+    const thread = source.rows<{ anchor: string; attachment_id: string }>('SELECT anchor, attachment_id FROM comment_threads WHERE item_id = ?', note.id)[0]!;
+    expect([thread.attachment_id, JSON.parse(thread.anchor).attachmentId]).toEqual([pdfCopy.id, pdfCopy.id]);
+    expect(source.rows<{ doc_id: string }>('SELECT doc_id FROM pdf_annotation_layers WHERE item_id = ?', note.id)[0]!.doc_id).toContain(`pdf-annotations:${pdfCopy.id}:`);
+    expect(source.rows('SELECT text FROM doc_blocks WHERE item_id = ? AND kind = ?', note.id, 'annotation')).toEqual([{ text: 'ask about the warranty' }]);
     expect(count(source, "SELECT COUNT(*) AS n FROM links WHERE kind = 'property' AND target_text <> 'prop-rel'")).toBe(1);
   }, 120_000);
 });

@@ -231,10 +231,10 @@ export async function populateRichLibrary(hub: UploadHub, options: RichOptions =
 }
 
 /** Runs an export on `hub` (plain, or with the vault and a passphrase) and returns the package file. */
-export async function exportPackage(hub: UploadHub, options: { passphrase?: string } = {}): Promise<{ file: string; id: string; size: number }> {
+export async function exportPackage(hub: UploadHub, options: { passphrase?: string; notebookId?: string } = {}): Promise<{ file: string; id: string; size: number }> {
   const exports = hub.ss!.exports!;
   const { job, done } = exports.start(
-    options.passphrase === undefined ? { includeVault: false } : { includeVault: true, exportPassphrase: options.passphrase }, callerFor(hub),
+    options.passphrase === undefined ? { includeVault: false, ...(options.notebookId === undefined ? {} : { notebookId: options.notebookId }) } : { includeVault: true, exportPassphrase: options.passphrase }, callerFor(hub),
   );
   const finished = await done;
   if (finished.status !== 'complete') throw new Error(`export failed: ${finished.error}`);

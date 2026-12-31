@@ -88,10 +88,12 @@ export function validateExportStructure(json: unknown, exportId: string): Struct
       if (!Array.isArray(rows)) { bad(`records.${name}`, 'Must be a list.'); continue; }
       const columns: readonly string[] = EXPORT_RECORD_SECTIONS[name].columns;
       const itemColumn = columns.includes('item_id') ? 'item_id' : name === 'taskCompletions' ? 'task_id' : name === 'itemState' ? 'id' : undefined;
+      // A fingerprint of a tag or notebook name belongs to no item.
+      const itemOptional = name === 'guestPrints';
       rows.forEach((raw, i) => {
         const at = `records.${name}[${i}]`;
         if (!isRecord(raw) || Object.keys(raw).length !== columns.length || !columns.every((column) => isCell(raw[column])) || (columns[0] === 'id' && !isStr(raw['id']))) { bad(at, 'Malformed row.'); return; }
-        if (itemColumn !== undefined && !itemIds.has(raw[itemColumn] as string)) bad(at, 'Row of an unknown item.');
+        if (itemColumn !== undefined && !(itemOptional && raw[itemColumn] === null) && !itemIds.has(raw[itemColumn] as string)) bad(at, 'Row of an unknown item.');
         if (name === 'collectionState' && !collectionIds.has(raw['id'] as string)) bad(at, 'Row of an unknown collection.');
       });
     }
@@ -105,7 +107,7 @@ export function validateExportStructure(json: unknown, exportId: string): Struct
 /** Validates the parsed content of `states/<itemId>.json`. */
 export function validateExportNoteState(json: unknown, itemId: string): json is ExportNoteState {
   return isRecord(json) && json['format'] === EXPORT_STATE_FORMAT_ID && json['version'] === EXPORT_FORMAT_VERSION && json['itemId'] === itemId
-    && (json['docKind'] === undefined || json['docKind'] === 'canvas') && isStr(json['yjsStateBase64']) && /^[A-Za-z0-9+/]*={0,2}$/.test(json['yjsStateBase64']) && json['yjsStateBase64'].length % 4 === 0;
+    && (json['docKind'] === undefined || json['docKind'] === 'canvas' || json['docKind'] === 'pdf-annotations') && isStr(json['yjsStateBase64']) && /^[A-Za-z0-9+/]*={0,2}$/.test(json['yjsStateBase64']) && json['yjsStateBase64'].length % 4 === 0;
 }
 
 export type { ExportStructure };

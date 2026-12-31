@@ -1,37 +1,47 @@
-import { EXPORT_RECORD_SECTIONS, itemPropertyKey } from '@dude-devtools/savesphere';
+import { EXPORT_AI_POLICIES, EXPORT_RECORD_SECTIONS, itemPropertyKey } from '@dude-devtools/savesphere';
 import type { ExportRecordSection, ExportRecords, ExportRow } from '@dude-devtools/savesphere';
 import { addBlobRef } from '../../blobs/registry.js';
 import { appendFeed } from '../change-feed.js';
 import type { SaveSphereContext } from '../context.js';
 import { noteDerivedPassagesChanged } from '../replica-passages.js';
-import { classifyDerivedPassages } from '../sharing/provenance.js';
+import { classifyDerivedPassages, reclassifyItem } from '../sharing/provenance.js';
 import { rebuildPropertyPassages } from '../structure/property-index.js';
 
 /**
  * The row sections of an import (format 2, Milestone 1086, PD-286), written inside the import's one transaction. `into-empty` keeps every id and overwrites the seeded built-in types and properties with the
  * exported ones. `merge-as-copies` gives every row a new id, rewrites each reference to it (id columns and the JSON columns), leaves the built-ins of the receiving library alone and suffixes a type or property
  * name that is already taken.
+ *
+ * Guest marks (Milestone 1087) come back under fixed `imported:<policy>` shares, so the restriction stands without naming a guest. They are only ever added, and only onto what this import wrote
+ * (`import-package.ts` checks every reference), so a package cannot lift a restriction that already applies.
  */
 export interface RecordsWriter {
   /** Types, properties, saved searches and views. Call once the collections, tags and items exist, before the items' values. */
   writeDefinitions(): void;
   /** Everything that hangs off an item. Call after the items, their attachments and their documents are written. */
   writeItemData(): void;
+  /** Annotation layer rows, so that their documents can be written; returns each row's remapped item and document. Call after the attachments. */
+  writeLayers(): Array<{ itemId: string; docId: string }>;
+  /** Comments and guest marks, then every passage is classified again. Call last. */
+  writeCommentsAndGuestMarks(itemIds: readonly string[], createdTags: ReadonlySet<string>): void;
 }
+
+const IMPORTED_GUEST = 'imported';
+const importedShares = (policy: unknown): string => JSON.stringify([`imported:${String(policy)}`]);
 
 export interface RecordsWriterInput {
   ctx: SaveSphereContext;
   records: ExportRecords;
   remap: boolean;
-  /** Old id to new id of the collections, items and tags already written (identity when ids are kept). Extended here with the record ids. */
+  /** Old id to new id of the collections, items, tags and attachments (identity when ids are kept). Extended here with the record ids. */
   idMap: Map<string, string>;
   at: number;
 }
 
 /** The columns that hold JSON text which may name ids. */
-const JSON_COLUMNS = new Set(['source_meta', 'config', 'query', 'source', 'visible_properties', 'value_json', 'base', 'state_before']);
+const JSON_COLUMNS = new Set(['anchor', 'source_meta', 'config', 'query', 'source', 'visible_properties', 'value_json', 'base', 'state_before']);
 /** The columns that hold an id, or an id composed of ids (`rem:<item>:due:0`, `p3.<artifact>`). */
-const ID_COLUMNS = new Set(['id', 'item_id', 'task_id', 'type_id', 'property_id', 'artifact_id', 'target_id', 'default_notebook_id', 'smart_collection_of', 'conflict_of', 'block_id']);
+const ID_COLUMNS = new Set(['id', 'item_id', 'task_id', 'type_id', 'property_id', 'artifact_id', 'target_id', 'default_notebook_id', 'smart_collection_of', 'conflict_of', 'block_id', 'doc_id', 'attachment_id', 'thread_id']);
 
 export function createRecordsWriter({ ctx, records, remap, idMap, at }: RecordsWriterInput): RecordsWriter {
   const { db } = ctx;
@@ -48,7 +58,8 @@ export function createRecordsWriter({ ctx, records, remap, idMap, at }: RecordsW
     for (const [column, value] of Object.entries(row)) {
       if (typeof value !== 'string') out[column] = value;
       else if (ID_COLUMNS.has(column)) out[column] = composite(value);
-      else if (JSON_COLUMNS.has(column)) out[column] = JSON.stringify(deep(JSON.parse(value)));
+      // A guest range's `source` is a word, a view's is JSON.
+      else if (JSON_COLUMNS.has(column) && !(column === 'source' && 'clock_from' in row)) out[column] = JSON.stringify(deep(JSON.parse(value)));
       else out[column] = value;
     }
     return out;
@@ -176,6 +187,59 @@ export function createRecordsWriter({ ctx, records, remap, idMap, at }: RecordsW
         noteDerivedPassagesChanged(db, itemId, at);
       }
       for (const itemId of withValues) rebuildPropertyPassages(db, itemId);
+    },
+
+    writeLayers() {
+      return records.annotationLayers.map((source) => {
+        const row = translate(source);
+        insert('annotationLayers', row);
+        return { itemId: row['item_id'] as string, docId: row['doc_id'] as string };
+      });
+    },
+
+    writeCommentsAndGuestMarks(itemIds, createdTags) {
+      for (const section of ['commentThreads', 'comments'] as const) allocate(section);
+      for (const source of records.commentThreads) {
+        const row = translate(source);
+        insert('commentThreads', row);
+        feed('comment-thread', row['id'] as string, Number(row['revision']));
+      }
+      for (const source of records.comments) {
+        const row = translate(source);
+        insert('comments', row);
+        feed('comment', row['id'] as string, Number(row['revision']));
+      }
+
+      const { guestRanges, guestPrints, guestValues } = records;
+      if (guestRanges.length + guestPrints.length + guestValues.length === 0) return;
+      const policy = db.prepare('INSERT OR IGNORE INTO guest_share_policies(share_id, ai_policy) VALUES(?, ?)');
+      for (const name of EXPORT_AI_POLICIES) policy.run(`imported:${name}`, name);
+      const range = db.prepare('INSERT INTO guest_ranges(doc_id, item_id, client, clock_from, clock_to, guest_id, guest_shares, source) VALUES(?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const source of guestRanges) {
+        const row = translate(source);
+        range.run(row['doc_id']!, row['item_id']!, row['client']!, row['clock_from']!, row['clock_to']!, IMPORTED_GUEST, importedShares(row['ai_policy']), row['source']!);
+      }
+      const print = db.prepare('INSERT OR IGNORE INTO guest_prints(kind, hash, doc_id, item_id, guest_id, guest_shares) VALUES(?, ?, ?, ?, ?, ?)');
+      for (const source of guestPrints) {
+        const row = translate(source);
+        print.run(row['kind']!, row['hash']!, row['doc_id']!, row['item_id']!, IMPORTED_GUEST, importedShares(row['ai_policy']));
+      }
+      for (const source of guestValues) {
+        const row = translate(source);
+        const id = row['id'] as string;
+        const shares = importedShares(row['ai_policy']);
+        const mark = (table: string, column = 'guest'): void => { db.prepare(`UPDATE ${table} SET ${column}_id = ?, ${column}_shares = ? WHERE id = ?`).run(IMPORTED_GUEST, shares, id); };
+        switch (row['target']) {
+          case 'title': mark('items', 'title_guest'); break;
+          // A tag this library already had is its own: merging changes nothing that exists.
+          case 'tag': if (createdTags.has(id)) mark('tags'); break;
+          case 'collection': mark('collections'); break;
+          case 'attachment': mark('attachments'); break;
+          case 'artifact': mark('derived_artifacts'); break;
+          case 'property': db.prepare('UPDATE item_properties SET guest_id = ?, guest_shares = ? WHERE item_id = ? AND property_id = ?').run(IMPORTED_GUEST, shares, id, row['property_id']!); break;
+        }
+      }
+      for (const itemId of itemIds) reclassifyItem(db, itemId);
     },
   };
 }

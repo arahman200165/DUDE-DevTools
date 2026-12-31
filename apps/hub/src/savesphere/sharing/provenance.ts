@@ -28,6 +28,9 @@ export const AI_CLASS_GUEST_EXCLUDED = 2;
 export const aiClassSql = (sharesColumn: string): string =>
   `COALESCE((SELECT MAX(CASE COALESCE(p.ai_policy, 'excluded') WHEN 'excluded' THEN 2 WHEN 'read' THEN 1 ELSE 0 END) FROM json_each(${sharesColumn}) s LEFT JOIN guest_share_policies p ON p.share_id = s.value), 0)`;
 
+/** The same class as a policy name: what an export carries instead of the shares (Milestone 1087). */
+export const aiPolicySql = (sharesColumn: string): string => `CASE ${aiClassSql(sharesColumn)} WHEN 2 THEN 'excluded' WHEN 1 THEN 'read' ELSE 'full' END`;
+
 /** The guest a write is recorded for, and the shares it came through (all that reach what was written; the strictest decides). */
 export interface GuestAuthor {
   guestId: string;
@@ -253,6 +256,23 @@ function printMatcher(db: Db, itemId: string): PrintMatcher {
     },
     stroke: (bytes) => (any ? shares(window.all('stroke', JSON.stringify([sha(bytes)]))) : []),
   };
+}
+
+/**
+ * The fingerprint hashes that live content could match: the windows of its words and the bytes of its strokes. A scoped export (Milestone 1087) carries only these of the fingerprints recorded outside it, so
+ * that a copied guest phrase stays restricted while nothing is told about content it does not hold.
+ */
+export function contentPrintHashes(texts: readonly string[], docs: readonly Y.Doc[]): { text16: Set<string>; stroke: Set<string> } {
+  const text16 = new Set<string>();
+  const stroke = new Set<string>();
+  const words = [...texts];
+  for (const doc of docs) {
+    const segs = allSegments(doc);
+    for (const run of runsOf(segs, () => ({ guestId: '', shares: [] }))) words.push(run.text);
+    for (const seg of segs) if (seg.bytes !== undefined) stroke.add(sha(seg.bytes));
+  }
+  for (const raw of words) for (const window of windowsOf(norm(raw))) text16.add(sha(window));
+  return { text16, stroke };
 }
 
 // ---- recording a document write ---------------------------------------------------------------------------------------------------------------------------

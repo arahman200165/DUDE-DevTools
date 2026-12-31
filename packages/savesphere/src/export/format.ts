@@ -9,6 +9,7 @@ import type { ExportBlobRecord, ExportRecords } from './records.js';
  *   states/<itemId>.json    the EXACT copy of each note: the base64 Yjs state (kind `structure`). A canvas (32-SS4, Milestone 990, PD-218) has the same part with the same envelope and `docKind: 'canvas'`: the base64 Yjs
  *                           state of its `canvas` document, every element kind included (ink as the stroke blobs, text as its fragments, shapes, connectors with their bindings, images by SHA-256, cards by item ID,
  *                           frames). A canvas has an empty Markdown copy (front matter only).
+ *   annotations/<n>.json    (Milestone 1087) the exact Yjs state of a PDF annotation layer, row `n` of `records.annotationLayers` (kind `structure`)
  *   originals/<name>        every attachment and file original, byte for byte (kind `original`)
  *   items/<name>.ink/<blockId>.svg   (Milestone 969, PD-223) the flattened SVG of an ink block, or of an image's ink overlay, of a note (kind `item-ink`); the Markdown links the ink block ones
  *                           as `![ink](<name>.ink/<blockId>.svg)`. They are a readable copy: the exact ink is in the note's state part.
@@ -31,6 +32,8 @@ export const EXPORT_STRUCTURE_PATH = 'structure.json';
 export const EXPORT_VAULT_PATH = 'vault.enc';
 export const EXPORT_ITEMS_DIR = 'items';
 export const EXPORT_STATES_DIR = 'states';
+/** The Yjs states of PDF annotation layers (Milestone 1087): `annotations/<row of records.annotationLayers>.json`. */
+export const EXPORT_ANNOTATIONS_DIR = 'annotations';
 export const EXPORT_ORIGINALS_DIR = 'originals';
 
 export const EXPORT_PART_KINDS = ['item-markdown', 'structure', 'original', 'vault', 'item-ink'] as const;
@@ -201,6 +204,6 @@ export interface ExportNoteState {
   itemId: string;
   /** Standard base64 of `Y.encodeStateAsUpdate` of the note or canvas (the lossless copy; the Markdown is the readable one). */
   yjsStateBase64: string;
-  /** `canvas` for a canvas item's document (Milestone 990); absent for a note's body. */
-  docKind?: 'canvas';
+  /** `canvas` for a canvas item's document (Milestone 990), `pdf-annotations` for an annotation layer (Milestone 1087); absent for a note's body. */
+  docKind?: 'canvas' | 'pdf-annotations';
 }

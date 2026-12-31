@@ -1,6 +1,7 @@
 /**
  * The row sections of `structure.json` (format 2, Milestone 1086, PD-286): everything of the owner's structure that is not an item, collection, tag, link or attachment record. A section is a closed list of
  * columns of one Hub table, carried as stored (a JSON column stays its JSON text), so a new column is one word here. NEVER a vault table: vault content travels only as `vault.enc`.
+ * The guest sections carry only what restores the AI restriction on guest-written content (Milestone 1087): an `ai_policy` in place of the shares and no guest ID, name or contact detail.
  */
 export const EXPORT_RECORD_SECTIONS = {
   /** The item columns the item record does not name (applied to the imported item). */
@@ -21,7 +22,19 @@ export const EXPORT_RECORD_SECTIONS = {
   recognitionFlags: { table: 'recognition_item_flags', columns: ['item_id', 'never_cloud', 'updated_at'] },
   /** The searchable text read out of originals and recordings (the derived ordinal range of `doc_blocks`). Note, property and annotation passages are rebuilt, not carried. */
   derivedPassages: { table: 'doc_blocks', columns: ['item_id', 'ordinal', 'block_id', 'kind', 'text', 'hash'] },
+  /** PDF annotation layers. Row `i` has its Yjs state (if it was ever written) in `annotations/<i>.json`; the annotation passages are rebuilt from it. */
+  annotationLayers: { table: 'pdf_annotation_layers', columns: ['doc_id', 'item_id', 'attachment_id', 'source_sha256', 'created_at'] },
+  commentThreads: { table: 'comment_threads', columns: ['id', 'item_id', 'anchor_kind', 'anchor', 'attachment_id', 'quote', 'orphaned', 'resolved_at', 'resolved_by_kind', 'resolved_by_name', 'revision', 'created_at', 'updated_at'] },
+  /** A guest's comment is carried as written by "Guest". */
+  comments: { table: 'comments', columns: ['id', 'thread_id', 'author_kind', 'author_id', 'author_name', 'body', 'revision', 'created_at', 'edited_at'] },
+  guestRanges: { table: 'guest_ranges', columns: ['doc_id', 'item_id', 'client', 'clock_from', 'clock_to', 'ai_policy', 'source'] },
+  guestPrints: { table: 'guest_prints', columns: ['kind', 'hash', 'doc_id', 'item_id', 'ai_policy'] },
+  /** What is not a document: `target` says which column set (`GUEST_VALUE_TARGETS`), `property_id` is set for `property` only. */
+  guestValues: { table: '', columns: ['target', 'id', 'property_id', 'ai_policy'] },
 } as const;
+
+export const GUEST_VALUE_TARGETS = ['title', 'tag', 'collection', 'property', 'attachment', 'artifact'] as const;
+export const EXPORT_AI_POLICIES = ['full', 'read', 'excluded'] as const;
 
 export type ExportRecordSection = keyof typeof EXPORT_RECORD_SECTIONS;
 export const EXPORT_RECORD_SECTION_NAMES = Object.keys(EXPORT_RECORD_SECTIONS) as ExportRecordSection[];
