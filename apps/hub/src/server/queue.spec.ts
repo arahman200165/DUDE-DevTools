@@ -23,7 +23,7 @@ describe('GET /queue', () => {
     fixture.queue.complete(done, 'w', { summary: 'private result' });
     const dead = fixture.queue.enqueue({ kind: 'blobs.verify', maxAttempts: 1 }).id;
     fixture.queue.claim('w');
-    fixture.queue.fail(dead, 'w', new Error('open C:\\Users\\ada\\file failed'));
+    fixture.queue.fail(dead, 'w', new Error('open C:\\Users\\zeldatia\\file failed'));
     fixture.queue.enqueue({ kind: 'blobs.staging-sweep' });
     const res = await h.call('GET', '/queue', { cookie: owner.cookie });
     expect(res.status).toBe(200);
@@ -33,7 +33,7 @@ describe('GET /queue', () => {
     expect(res.json.recentFailures).toHaveLength(1);
     expect(res.json.recentFailures[0]).toMatchObject({ id: dead, kind: 'blobs.verify', state: 'dead' });
     expect(res.raw.body).not.toContain('private');
-    expect(res.raw.body).not.toContain('ada');
+    expect(res.raw.body).not.toContain('zeldatia'); // not hex, so a random job id can never match
   });
 
   it('is owner-only: anonymous is 401, a device token is refused, a bearer owner session works', async () => {
