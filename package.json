@@ -5,8 +5,8 @@
   "author": "arahman200165",
   "main": "dist/electron/main.js",
   "engines": {
-    "npm": "11.19.0",
-    "node": "^24.15.0"
+    "npm": "11.21.3",
+    "node": "^24.24.0"
   },
   "scripts": {
     "ng": "ng",
@@ -120,7 +120,7 @@
     "mobile:bundle": "npm run bundle --workspace=@dude-devtools/mobile && node scripts/check-mobile-bundle.mjs"
   },
   "private": true,
-  "packageManager": "npm@11.19.0",
+  "packageManager": "npm@11.21.3",
   "dependencies": {
     "@angular/cdk": "^22.3.3",
     "@angular/common": "^22.3.3",
@@ -195,9 +195,9 @@
     "mathjs": "^15.2.0",
     "metaphone": "^2.0.1",
     "nanoid": "^6.0.1",
-    "node-forge": "^1.4.0",
+    "node-forge": "^1.5.0",
     "node-sql-parser": "^5.4.0",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.2",
     "parse-duration": "^2.1.9",
     "picomatch": "^4.0.7",
     "pixelmatch": "^7.2.0",
@@ -224,7 +224,7 @@
     "ulid": "^3.0.2",
     "unicode-name": "^1.2.1",
     "uuid": "^14.0.2",
-    "ws": "^8.21.3",
+    "ws": "^8.23.4",
     "xmllint-wasm": "^5.3.0",
     "xxhash-wasm": "^1.1.0",
     "y-codemirror.next": "0.3.6",
@@ -287,6 +287,7 @@
     "packages/*"
   ],
   "overrides": {
+    "domutils": "^4.1.2",
     "app-builder-lib": {
       "semver@~7.7.3": "$semver"
     },

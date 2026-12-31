@@ -10,7 +10,7 @@
 
 FROM node:24-alpine AS build
 WORKDIR /app
-RUN npm install -g npm@11.19.0
+RUN npm install -g npm@11.21.3
 COPY package.json package-lock.json .npmrc ./
 COPY apps/collab-relay/package.json ./apps/collab-relay/package.json
 COPY apps/desktop/package.json ./apps/desktop/package.json

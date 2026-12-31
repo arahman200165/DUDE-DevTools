@@ -5,7 +5,7 @@
   "description": "Standalone BYO collaboration relay",
   "dependencies": {
     "@dude-devtools/collab-protocol": "*",
-    "ws": "^8.21.3"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/ws": "^8.18.1"
