@@ -1031,7 +1031,7 @@ Found running the gate on a real domain (2026-12-31):
 - A download streams into the picked file; a browser without a save picker collects the whole file in memory (the browser may page it to disk). Not run in a browser.
 - **Open.** Web file UI and its 64 KiB check, desktop and Android file screens. `vault-leak-track-c` and `ai-limits-exit` fail here only because the sqlite-vec library does not load under Vitest. Not run in a browser or on a device.
 
-- **Desktop files.** The desktop vault's open item lists, adds, downloads and deletes files with the same component, over new vault IPC and Agent ops (chunks as base64; files have their own rate window; the Agent raises its timeout and answer cap for chunk calls). A download goes straight to the file picked in main's dialog, with no `.partial`; a failure or lock removes it, so a failed overwrite loses the old file. A delete needs an unlock under five minutes old. A transfer stops when the 15-minute vault token ends. Desktop still has no move action. Not run in a real app.
+- **Desktop files.** The desktop vault's open item lists, adds, downloads and deletes files with the same component, over new vault IPC and Agent ops (chunks as base64; files have their own rate window; the Agent raises its timeout and answer cap for chunk calls). A download goes to a uniquely named `.partial` beside the file picked in main's dialog and is renamed over it only once whole; a failure, lock or cancel removes the partial and leaves an existing file as it was. A delete needs an unlock under five minutes old. A transfer stops when the 15-minute vault token ends. Desktop still has no move action. Not run in a real app.
 
 ### Milestone 1089
 

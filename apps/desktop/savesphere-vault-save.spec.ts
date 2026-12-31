@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -34,10 +34,38 @@ describe('saving a decrypted vault file', () => {
     const b = await save.open('b');
     await save.write(a!.handle, Buffer.from('secret'));
     await save.abort(a!.handle);
-    expect(existsSync(join(folder, 'a'))).toBe(false);
+    expect(readdirSync(folder)).toHaveLength(1);
     await save.abortAll();
-    expect(existsSync(join(folder, 'b'))).toBe(false);
+    expect(readdirSync(folder)).toEqual([]);
     await expect(save.close(b!.handle)).rejects.toThrow();
     expect(await createVaultSaveFiles(async () => null).open('x')).toBeNull();
+  });
+
+  it('leaves an existing file untouched until the save finishes, and after one that fails', async () => {
+    const folder = dir();
+    const target = join(folder, 'keep.txt');
+    writeFileSync(target, 'old');
+    const save = createVaultSaveFiles(async () => target);
+
+    const failed = await save.open('keep.txt');
+    await save.write(failed!.handle, Buffer.from('half'));
+    expect(readFileSync(target, 'utf-8')).toBe('old');
+    await save.abort(failed!.handle);
+    expect(readdirSync(folder)).toEqual(['keep.txt']);
+    expect(readFileSync(target, 'utf-8')).toBe('old');
+
+    const done = await save.open('keep.txt');
+    await save.write(done!.handle, Buffer.from('new'));
+    await save.close(done!.handle);
+    expect(readdirSync(folder)).toEqual(['keep.txt']);
+    expect(readFileSync(target, 'utf-8')).toBe('new');
+
+    // The rename itself failing (the destination is a folder) also removes the partial.
+    const blocked = join(folder, 'sub');
+    mkdirSync(join(blocked, 'inside'), { recursive: true });
+    const other = createVaultSaveFiles(async () => blocked);
+    const c = await other.open('sub');
+    await expect(other.close(c!.handle)).rejects.toThrow();
+    expect(readdirSync(folder).sort()).toEqual(['keep.txt', 'sub']);
   });
 });
