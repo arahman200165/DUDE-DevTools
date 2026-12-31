@@ -1027,6 +1027,8 @@ Found running the gate on a real domain (2026-12-31):
 - **Vault files (amendment of 2026-12-31).** Migration 51 (`vault_files`, `vault_file_chunks`): a key per file sealed by the vault key, 4 MiB chunks bound to file, index and last flag, name and type encrypted; 512 MiB a file, 100 an item. Routes under `/vault/items/:id/files` (same credentials as items; delete is preview/confirm with step-up). Trashed items keep their files.
 - **Move now.** Every file is encrypted, read back and checked against its blob before anything is removed; `moveFiles` is required. A blob another item holds stays there (preview `shared`). Replaces the deleted-files and 64 KiB bullets above: a secure note body holds 1 MiB (other fields 64 KiB).
 - **Export.** Vault part format 2 carries files as chunk frames; format 1 is refused.
+- **Hub web files screen.** The open item lists, adds, downloads and (preview, confirm, step-up) deletes files through `VaultFilesPort` (`core/savesphere/savesphere-vault-files.ts`, host-neutral for desktop). Closing the item, switching items or locking stops a transfer; an unfinished upload stays on the Hub, counted toward the 100, until the sweep a day later.
+- A download streams into the picked file; a browser without a save picker collects the whole file in memory (the browser may page it to disk). Not run in a browser.
 - **Open.** Web file UI and its 64 KiB check, desktop and Android file screens. `vault-leak-track-c` and `ai-limits-exit` fail here only because the sqlite-vec library does not load under Vitest. Not run in a browser or on a device.
 
 ### Milestone 1089
@@ -1036,5 +1038,3 @@ Found running the gate on a real domain (2026-12-31):
 - **Edit times.** Title, pinned and archived carry their own (per operation: folded offline edits share one). A property clear carries its own, which ends the 32-SS5 clear limitation.
 - **Attach.** The same bytes, name, role and author on an item answer the live attachment already there.
 - **Not done.** The owner `GET /savesphere/feed` (no client uses it) does not answer `cursor-expired`. Not run on a device or a real Hub.
-- **Hub web files screen.** The open item lists, adds, downloads and (preview, confirm, step-up) deletes files through `VaultFilesPort` (`core/savesphere/savesphere-vault-files.ts`, host-neutral for desktop). Closing the item, switching items or locking stops a transfer; an unfinished upload stays on the Hub, counted toward the 100, until the sweep a day later.
-- A download streams into the picked file; a browser without a save picker collects the whole file in memory (the browser may page it to disk). Not run in a browser.
