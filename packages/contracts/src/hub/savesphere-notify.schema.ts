@@ -7,18 +7,20 @@ import { HUB_SAVESPHERE_PATH } from './savesphere-notes.schema.js';
  * permission. **Nothing here carries item content**: a payload is a fixed sentence with a count and a path (`buildNotificationPayload`), and an audit event is a channel and a number.
  *
  * Credential, route by route: OWNER only (owner cookie plus CSRF in the browser, owner bearer on desktop); a device token is 403, anything else 401; none is in the gating allowlist. Every route answers `Cache-Control: no-store`.
- * (An Android client holds a device token, not the owner session: Milestone 1040 decides whether `permission-denied` also takes a device credential.)
+ * The one exception is `events` (32-SS6, Milestone 1090, PD-291): the owner, or a paired device whose SaveSphere category is on, records what only the client saw.
  *
  * - `GET  /notifications/preferences`        the owner's preferences (the defaults until they are saved).
  * - `PUT  /notifications/preferences`        replaces them (a full document, validated by the portable parser); audit `savesphere.settings-changed` with the names of the groups that changed.
  * - `POST /notifications/test`               a PREVIEW: the content-free payload a test count would produce on a channel, and whether the preferences would deliver it now. Sends nothing; audit `savesphere.notification-sent`
  *                                            with `{ channel, count, preview: true }` only.
- * - `POST /notifications/permission-denied`  `{ channel, count }`: a client reports its local counter of refused permission requests on foreground; audit `savesphere.notification-permission-denied` with the same two fields.
+ * - `POST /notifications/events`             `{ event, channel, consent?, count }`, owner OR device token: `notification-shown` (audit `savesphere.notification-sent`, `preview: false`), `permission-denied`
+ *                                            (audit `savesphere.notification-permission-denied`), `consent-granted` and `consent-withdrawn` of a closed consent name (audit `savesphere.notification-consent-changed`).
+ *                                            Ids, closed names and counts only; at most 60 reports an hour per caller.
  */
 export const HUB_SAVESPHERE_NOTIFICATIONS_PATH = `${HUB_SAVESPHERE_PATH}/notifications`;
 export const HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH = `${HUB_SAVESPHERE_NOTIFICATIONS_PATH}/preferences`;
 export const HUB_SAVESPHERE_NOTIFY_TEST_PATH = `${HUB_SAVESPHERE_NOTIFICATIONS_PATH}/test`;
-export const HUB_SAVESPHERE_NOTIFY_PERMISSION_DENIED_PATH = `${HUB_SAVESPHERE_NOTIFICATIONS_PATH}/permission-denied`;
+export const HUB_SAVESPHERE_NOTIFY_EVENTS_PATH = `${HUB_SAVESPHERE_NOTIFICATIONS_PATH}/events`;
 
 export const SAVESPHERE_NOTIFY_CHANNELS = ['in-app', 'desktop-toast', 'android-notification', 'email-digest'] as const;
 export const SAVESPHERE_NOTIFY_KINDS = ['reminder', 'task', 'cards', 'review'] as const;
@@ -77,12 +79,19 @@ export const SaveSphereNotifyTestResponse = Type.Object({
 }, { additionalProperties: false });
 export type SaveSphereNotifyTestResponse = Static<typeof SaveSphereNotifyTestResponse>;
 
-export const SaveSphereNotifyPermissionDeniedRequest = Type.Object({
+export const SAVESPHERE_NOTIFY_CLIENT_EVENTS = ['notification-shown', 'permission-denied', 'consent-granted', 'consent-withdrawn'] as const;
+/** What a device's user can turn on or off that the Hub cannot see. */
+export const SAVESPHERE_NOTIFY_CONSENTS = ['exact-alarms'] as const;
+
+export const SaveSphereNotifyClientEventRequest = Type.Object({
+  event: strEnum(SAVESPHERE_NOTIFY_CLIENT_EVENTS),
   channel: strEnum(SAVESPHERE_NOTIFY_PERMISSION_CHANNELS),
-  /** The client's local counter of refusals since its last report. */
+  /** Required for the two consent events, refused on the others. */
+  consent: Type.Optional(strEnum(SAVESPHERE_NOTIFY_CONSENTS)),
+  /** How many times it happened since the last report. */
   count: Type.Integer({ minimum: 1, maximum: 100000 }),
 }, { additionalProperties: false });
-export type SaveSphereNotifyPermissionDeniedRequest = Static<typeof SaveSphereNotifyPermissionDeniedRequest>;
+export type SaveSphereNotifyClientEventRequest = Static<typeof SaveSphereNotifyClientEventRequest>;
 
-export const SaveSphereNotifyPermissionDeniedResponse = Type.Object({ recorded: Type.Literal(true) }, { additionalProperties: false });
-export type SaveSphereNotifyPermissionDeniedResponse = Static<typeof SaveSphereNotifyPermissionDeniedResponse>;
+export const SaveSphereNotifyClientEventResponse = Type.Object({ recorded: Type.Literal(true) }, { additionalProperties: false });
+export type SaveSphereNotifyClientEventResponse = Static<typeof SaveSphereNotifyClientEventResponse>;

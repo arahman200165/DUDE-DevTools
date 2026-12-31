@@ -57,6 +57,32 @@ function editAndSnapshot(fx: Fixture, itemId: string, text: string): string {
   return fx.history.list(itemId).versions.find((v) => v.source === 'document')!.id;
 }
 
+describe('history service: named versions', () => {
+  it('saves the note as it is now under a name, keeps it through thinning and audits ids only', () => {
+    const fx = fixture();
+    const note = fx.items.create({ type: 'note', title: 'N' }, OWNER);
+    fx.edit(note.id, (f) => addParagraph(f, 'a', 'alpha'));
+    const named = fx.history.nameVersion(note.id, '  Before the rewrite  ', OWNER);
+    expect(named).toMatchObject({ kind: 'named', label: 'Before the rewrite', source: 'document' });
+    fx.advance(800 * MS_PER_DAY);
+    fx.history.thin();
+    expect(snapshotKinds(fx, note.id)).toEqual(['named']);
+    expect(JSON.stringify(audits(fx, 'version-named'))).not.toContain('rewrite');
+    expect(audits(fx, 'version-named')).toHaveLength(1);
+  });
+
+  it('refuses a blank name, a file item and a trashed item', () => {
+    const fx = fixture();
+    const note = fx.items.create({ type: 'note', title: 'N' }, OWNER);
+    const file = fx.items.create({ type: 'file', title: 'F' }, OWNER);
+    expect(() => fx.history.nameVersion(note.id, '   ', OWNER)).toThrow(expect.objectContaining({ code: 'invalid' }));
+    expect(() => fx.history.nameVersion(file.id, 'x', OWNER)).toThrow(expect.objectContaining({ code: 'not-found' }));
+    fx.items.trash(note.id, OWNER);
+    expect(() => fx.history.nameVersion(note.id, 'x', OWNER)).toThrow(expect.objectContaining({ code: 'not-found' }));
+    expect(audits(fx, 'version-named')).toEqual([]);
+  });
+});
+
 describe('history service: list', () => {
   it('lists document snapshots and metadata revisions together, newest first, and pages without a gap or a repeat', () => {
     const fx = fixture();

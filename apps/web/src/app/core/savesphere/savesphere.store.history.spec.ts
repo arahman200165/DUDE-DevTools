@@ -61,6 +61,16 @@ describe('SaveSphereStore history (Milestone 873, chunk B)', () => {
     expect(store.canLoadMoreHistory()).toBe(false);
   });
 
+  it('saves the open note under a name, reloads the list, and keeps quiet for a blank name', async () => {
+    const { port, store } = await opened();
+    await expect(store.nameCurrentVersion('   ')).resolves.toBe(false);
+    expect(port.nameVersion).not.toHaveBeenCalled();
+    await expect(store.nameCurrentVersion(' Draft one ')).resolves.toBe(true);
+    expect(port.nameVersion).toHaveBeenCalledWith('a', 'Draft one');
+    expect(port.history).toHaveBeenCalledTimes(2);
+    expect(store.historyNotice()?.kind).toBe('info');
+  });
+
   it('reports a failed list with the sentence of its kind and recovers on a retry', async () => {
     const history = vi.fn().mockRejectedValueOnce(new SaveSphereError('unreachable', 'down')).mockImplementation(page());
     const { store } = setup({ history });

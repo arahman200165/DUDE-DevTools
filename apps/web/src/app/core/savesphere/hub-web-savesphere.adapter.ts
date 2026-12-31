@@ -143,6 +143,7 @@ export function createHubWebSaveSphere(options: HubWebSaveSphereOptions): SaveSp
     getPdfExport: (itemId, attachmentId, jobId) => run((c) => c.saveSphereGetPdfExport(undefined, itemId, attachmentId, jobId)),
     history: (itemId, page) => run((c) => c.saveSphereListHistory(undefined, itemId, page)),
     compareVersions: (itemId, from, to) => run((c) => c.saveSphereCompareVersions(undefined, itemId, from, to)),
+    nameVersion: (itemId, label) => run((c) => c.saveSphereNameVersion(undefined, itemId, { label })),
     restoreVersion: (itemId, versionId) => run((c) => c.saveSphereRestoreVersion(undefined, itemId, versionId)),
     getHistorySettings: () => run((c) => c.saveSphereGetHistorySettings(undefined)),
     setHistorySettings: (body) => run((c) => c.saveSphereUpdateHistorySettings(undefined, body)),

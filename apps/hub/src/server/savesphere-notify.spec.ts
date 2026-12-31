@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
-import { HUB_AUDIT_EVENTS, SaveSphereNotifyPermissionDeniedResponse, SaveSphereNotifyPreferences, SaveSphereNotifyTestResponse } from '@dude-devtools/contracts/hub';
+import { HUB_AUDIT_EVENTS, SaveSphereNotifyClientEventResponse, SaveSphereNotifyPreferences, SaveSphereNotifyTestResponse } from '@dude-devtools/contracts/hub';
 import { defaultNotifyPreferences } from '@dude-devtools/savesphere';
+import { SYNC_WIRE_CATEGORY_IDS, wireCategoryFlags } from '@dude-devtools/contracts/hub';
 import { SETTING_DEFINITIONS } from '@dude-devtools/persistence';
 import { listAudit } from '../security/audit.js';
 import { startStructureHub } from './savesphere-structure-test-helpers.js';
@@ -20,12 +21,12 @@ afterAll(async () => { await t.close(); });
 const audit = (event: string): Array<{ detail: Record<string, unknown> }> => listAudit(t.h.hub.hub.db, { limit: 500 }).filter((r) => r.event === event) as never;
 const PREFS = '/savesphere/notifications/preferences';
 const TEST = '/savesphere/notifications/test';
-const DENIED = '/savesphere/notifications/permission-denied';
+const EVENTS = '/savesphere/notifications/events';
 
 describe('credentials', () => {
   it('refuses anonymous (401), a cookie without CSRF (403) and a device token (403) on every route', async () => {
     const routes: Array<[string, string, unknown?]> = [
-      ['GET', PREFS], ['PUT', PREFS, defaultNotifyPreferences()], ['POST', TEST, { channel: 'in-app' }], ['POST', DENIED, { channel: 'android-notification', count: 1 }],
+      ['GET', PREFS], ['PUT', PREFS, defaultNotifyPreferences()], ['POST', TEST, { channel: 'in-app' }], ['POST', EVENTS, { event: 'permission-denied', channel: 'android-notification', count: 1 }],
     ];
     for (const [method, path, body] of routes) {
       const options = body === undefined ? {} : { body };
@@ -140,11 +141,13 @@ describe('the test preview', () => {
   });
 });
 
-describe('the permission-denied report', () => {
+describe('the client event report', () => {
+  const denied = (count: number) => ({ event: 'permission-denied', channel: 'android-notification', count });
+
   it('records the channel and the count and nothing else', async () => {
-    const response = await t.call('POST', DENIED, { channel: 'android-notification', count: 3 });
+    const response = await t.call('POST', EVENTS, denied(3));
     expect(response.status).toBe(200);
-    expect(Value.Check(SaveSphereNotifyPermissionDeniedResponse, response.json)).toBe(true);
+    expect(Value.Check(SaveSphereNotifyClientEventResponse, response.json)).toBe(true);
     expect(response.raw.headers['cache-control']).toBe('no-store');
     const rows = audit('savesphere.notification-permission-denied');
     expect(rows).toHaveLength(1);
@@ -153,10 +156,31 @@ describe('the permission-denied report', () => {
     expect(HUB_AUDIT_EVENTS).toContain('savesphere.notification-permission-denied');
   });
 
+  it('takes a device with the SaveSphere category, and records a shown toast and a consent', async () => {
+    const flags = wireCategoryFlags({ ...Object.fromEntries(SYNC_WIRE_CATEGORY_IDS.map((id) => [id, false])), savesphere: true });
+    const state = await t.h.call('PUT', '/sync/state', { bearer: t.device, noOrigin: true, body: { cursor: 0, pending: 0, quarantined: 0, conflicts: 0, stranded: 0, categories: flags, lastSyncAt: null } });
+    expect(state.status).toBe(200);
+    const send = (body: unknown) => t.h.call('POST', EVENTS, { bearer: t.device, noOrigin: true, body });
+    expect((await send({ event: 'notification-shown', channel: 'desktop-toast', count: 2 })).status).toBe(200);
+    expect((await send({ event: 'consent-granted', channel: 'android-notification', consent: 'exact-alarms', count: 1 })).status).toBe(200);
+    expect(audit('savesphere.notification-sent').some((r) => r.detail.preview === false && r.detail.channel === 'desktop-toast')).toBe(true);
+    expect(audit('savesphere.notification-consent-changed')[0]!.detail).toMatchObject({ consent: 'exact-alarms', granted: true });
+    // A consent event names a consent, and only a consent event does.
+    expect((await send({ event: 'consent-withdrawn', channel: 'android-notification', count: 1 })).status).toBe(400);
+    expect((await send({ ...denied(1), consent: 'exact-alarms' })).status).toBe(400);
+  });
+
   it('refuses a channel that has no permission, a missing count and extra fields', async () => {
-    expect((await t.call('POST', DENIED, { channel: 'in-app', count: 1 })).status).toBe(400);
-    expect((await t.call('POST', DENIED, { channel: 'desktop-toast' })).status).toBe(400);
-    expect((await t.call('POST', DENIED, { channel: 'desktop-toast', count: 1, reason: SENTINEL })).status).toBe(400);
+    expect((await t.call('POST', EVENTS, { ...denied(1), channel: 'in-app' })).status).toBe(400);
+    expect((await t.call('POST', EVENTS, { event: 'permission-denied', channel: 'desktop-toast' })).status).toBe(400);
+    expect((await t.call('POST', EVENTS, { ...denied(1), reason: SENTINEL })).status).toBe(400);
     expect(audit('savesphere.notification-permission-denied')).toHaveLength(1);
+  });
+
+  it('stops a caller at 60 reports an hour so the audit log cannot be flooded', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 62; i += 1) statuses.push((await t.call('POST', EVENTS, denied(1))).status);
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThan(0);
+    expect(audit('savesphere.notification-permission-denied').length).toBeLessThanOrEqual(60);
   });
 });

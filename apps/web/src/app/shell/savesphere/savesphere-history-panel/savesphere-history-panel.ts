@@ -1,3 +1,4 @@
+import { isNoteLikeItemType } from '@dude-devtools/savesphere';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   METADATA_RESTORE_SENTENCE, RESTORE_SAFETY_SENTENCE, describeComparison, describeEnd, draftOf, groupVersionsByDay, toDiffRows,
@@ -34,6 +35,11 @@ export class SaveSphereHistoryPanel {
   protected readonly groups = computed(() => groupVersionsByDay(this.store.historyVersions(), Date.now()));
   protected readonly selected = computed(() => new Set(this.store.historySelection()));
   protected readonly canRestore = computed(() => this.store.detailEditable());
+  protected readonly canName = computed(() => {
+    const item = this.store.detailItem();
+    return item !== null && isNoteLikeItemType(item.type) && this.canRestore();
+  });
+  protected readonly nameDraft = signal('');
   protected readonly versionCount = computed(() => this.store.historyVersions().length);
   protected readonly comparison = computed(() => this.store.comparison());
   protected readonly diffRows = computed(() => toDiffRows(this.comparison()?.lines ?? []));
@@ -75,6 +81,11 @@ export class SaveSphereHistoryPanel {
       const id = this.confirmingId();
       if (id !== null && !this.store.historyVersions().some((version) => version.id === id)) untracked(() => this.confirmingId.set(null));
     });
+  }
+
+  protected async saveNamedVersion(event: Event): Promise<void> {
+    event.preventDefault();
+    if (await this.store.nameCurrentVersion(this.nameDraft())) this.nameDraft.set('');
   }
 
   protected askRestore(id: string): void {

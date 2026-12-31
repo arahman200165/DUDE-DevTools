@@ -32,7 +32,7 @@ export function useReminderAlarms(): void {
       preferences: async () => (toolSettings === undefined ? null : toolSettings.get('savesphere.notify', 'preferences')),
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = (delay: number) => { if (timer !== undefined) clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void alarms.rearm(); }, delay); };
+    const schedule = (delay: number) => { if (timer !== undefined) clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void alarms.rearm().then(async (result) => { if (result !== null) await saveSphere.reportNotifications(result.status); }); }, delay); };
     schedule(0);
     const stop = saveSphere.subscribe(() => schedule(REARM_DELAY_MS));
     const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') { try { native.clearNotification(); } catch { /* nothing to clear */ } schedule(0); } });

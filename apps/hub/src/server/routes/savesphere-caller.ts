@@ -39,7 +39,7 @@ export interface SaveSphereCallerOptions {
  * `category-disabled`, re-read on every request); everything else goes to `requireOwner`, whose refusals are unchanged (an anonymous request 401, an ingest token or a vault token
  * not accepted). A device credential alone never grants more than this route family: nothing else accepts it as an owner.
  */
-export function createRequireSaveSphereCaller(options: SaveSphereCallerOptions, surface: 'capture' | 'upload'): Preparer {
+export function createRequireSaveSphereCaller(options: SaveSphereCallerOptions, surface: 'capture' | 'upload' | 'notify'): Preparer {
   const { db, now } = options;
   const refusedAt = new Map<string, number>();
 

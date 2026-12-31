@@ -14,6 +14,7 @@ export type ParsedCommand =
   | { command: 'tls-proxy-pin'; action: 'add' | 'remove' | 'list' | 'activate'; value?: string; force?: boolean; confirm?: string; dataDir?: string; installDir?: string }
   | { command: 'security-blocks'; action: 'list' | 'clear'; ip?: string; dataDir?: string; installDir?: string }
   | { command: 'security-audit-ips'; mode?: 'full' | 'truncated'; dataDir?: string; installDir?: string }
+  | { command: 'blobs-cleanup'; confirm?: string; dataDir?: string; installDir?: string }
   | { command: 'standby'; action: 'list' | 'grant' | 'revoke'; deviceId?: string; confirm?: string; dataDir?: string; installDir?: string }
   | { command: 'power'; action: 'status' | 'apply' | 'revert'; confirm?: string; dataDir?: string; installDir?: string }
   | { command: 'tls-names'; action: 'list' | 'add' | 'remove'; name?: string; dataDir?: string; installDir?: string }
@@ -25,7 +26,7 @@ export type ParsedCommand =
   | { command: 'provision'; action: 'run' | 'status'; json?: boolean; dataDir?: string; installDir?: string; sessionPipe?: string }
   | { command: 'purge'; dataDir?: string; includeBackups?: boolean; confirm?: string; type?: string }
   | { command: 'backup'; action: BackupCliAction; folder?: string; file?: string; confirm?: string; forTransfer?: boolean; everyHours?: number; keep?: number; destination?: string; label?: string; backupId?: string; kind?: 'local-folder' | 's3' | 'drive' | 'onedrive'; clientId?: string; redirectOrigin?: string; reconnect?: string; endpoint?: string; region?: string; bucket?: string; prefix?: string; forcePathStyle?: boolean; allowPrivateNetwork?: boolean; credentialsStdin?: boolean; dataDir?: string; installDir?: string }
-  | { command: 'backup-restore'; file?: string; folder?: string; backupId?: string; confirm?: string; replace?: string; oldHubGone?: string; dataDir?: string; installDir?: string }
+  | { command: 'backup-restore'; file?: string; folder?: string; s3?: { endpoint: string; region: string; bucket: string; prefix?: string; forcePathStyle?: boolean; allowPrivateNetwork?: boolean }; backupId?: string; confirm?: string; replace?: string; oldHubGone?: string; dataDir?: string; installDir?: string }
   | { command: 'version' }
   | { command: 'help' };
 
@@ -63,6 +64,7 @@ Usage:
   dude-devtools-hub security blocks list [--data-dir <dir>] [--install-dir <dir>]   (addresses blocked after repeated failures; elevated, Hub running)
   dude-devtools-hub security blocks clear <address> [--data-dir <dir>] [--install-dir <dir>]
   dude-devtools-hub security audit-ips [full|truncated] [--data-dir <dir>] [--install-dir <dir>]   (show or set address privacy for NEW audit rows and sessions; existing rows are not rewritten; elevated, Hub running)
+  dude-devtools-hub blobs cleanup [--confirm <token>] [--data-dir <dir>] [--install-dir <dir>]   (two steps: permanently deletes stored files that nothing has used for 7 days; vault files are never touched; elevated, Hub running)
   dude-devtools-hub standby list [--data-dir <dir>] [--install-dir <dir>]   (devices granted warm-standby access to the encrypted backup repositories; elevated, Hub running)
   dude-devtools-hub standby grant|revoke <deviceId> [--confirm <token>] [--data-dir <dir>] [--install-dir <dir>]   (two steps: lets a paired desktop PULL the encrypted backup objects of the local-folder destinations, or stops it; the device never gets the passphrase; elevated, Hub running)
   dude-devtools-hub power status [--data-dir <dir>] [--install-dir <dir>]   (Windows: whether this computer sleeps or hibernates on AC power; Hub running)
@@ -89,7 +91,7 @@ Usage:
   dude-devtools-hub purge --data-dir <dir> [--include-backups] [--confirm <token> --type "DELETE HUB DATA"]
   dude-devtools-hub backup create [--for-transfer] [--folder <abs dir>] [--data-dir <dir>] [--install-dir <dir>] [--confirm <token>]   (two steps: the preview prints a one-time token, --confirm asks for the passphrase and writes the encrypted backup; --for-transfer then RETIRES this Hub until "backup reactivate"; elevated, Hub running)
   dude-devtools-hub backup reactivate [--data-dir <dir>] [--install-dir <dir>] [--confirm <token>]   (two steps: returns a retired (transferred) Hub to service with a new authority epoch; elevated, Hub running)
-  dude-devtools-hub backup restore --file <abs path> | --folder <abs repository dir> [--backup <backup id>] [--data-dir <dir>] [--install-dir <dir>] [--confirm <token>] [--replace "REPLACE HUB DATA"] [--old-hub-gone "THE OLD HUB IS GONE"]   (OFFLINE, Hub stopped; two steps: the preview decrypts the backup and prints a one-time token, --confirm restores the databases and every blob with a new Hub identity; every device must be paired again; elevated when the service is installed)
+  dude-devtools-hub backup restore --file <abs path> | --folder <abs repository dir> | --kind s3 --endpoint <https url> --region <region> --bucket <bucket> [--prefix <key prefix>] [--force-path-style | --virtual-hosted] [--allow-private-network] --credentials-stdin [--backup <backup id>] [--data-dir <dir>] [--install-dir <dir>] [--confirm <token>] [--replace "REPLACE HUB DATA"] [--old-hub-gone "THE OLD HUB IS GONE"]   (OFFLINE, Hub stopped; two steps: the preview decrypts the backup and prints a one-time token, --confirm restores the databases and every blob with a new Hub identity (a bucket is read directly, its keys and the passphrase being one JSON document on standard input); every device must be paired again; elevated when the service is installed)
   dude-devtools-hub backup list [--folder <abs dir>] [--data-dir <dir>] [--install-dir <dir>]
   dude-devtools-hub backup verify --file <abs path> [--data-dir <dir>] [--install-dir <dir>]   (decrypts a .dudebackup file with its passphrase, checks it end to end and prints what it contains; elevated)
   dude-devtools-hub backup destination add --folder <abs dir> [--label <text>] [--data-dir <dir>] [--install-dir <dir>]   (a backup v2 repository folder; asks for the passphrase; the Hub keeps a protected master key, never the passphrase; elevated)
@@ -260,14 +262,30 @@ function parseBackupRestore(flags: readonly string[]): ParsedCommand {
   if (flags.some((flag) => flag === '--passphrase' || flag.startsWith('--passphrase='))) {
     throw new UsageError('The backup passphrase is never accepted as a flag. Set DUDE_HUB_BACKUP_PASSPHRASE, pipe it on standard input, or type it at the prompt.');
   }
-  const values = parseFlags(flags, ['--file', '--folder', '--backup', '--confirm', '--replace', '--old-hub-gone', '--data-dir', '--install-dir'], []);
+  const s3Flags = ['--endpoint', '--region', '--bucket', '--prefix', '--force-path-style', '--virtual-hosted', '--allow-private-network', '--credentials-stdin'];
+  const values = parseFlags(flags, ['--file', '--folder', '--kind', ...s3Flags, '--backup', '--confirm', '--replace', '--old-hub-gone', '--data-dir', '--install-dir'], ['--force-path-style', '--virtual-hosted', '--allow-private-network', '--credentials-stdin']);
   const file = absolutePath(values, '--file');
   const folder = absolutePath(values, '--folder');
-  const usage = 'Usage: dude-devtools-hub backup restore --file <absolute path to a .dudebackup file> | --folder <absolute repository folder> [--backup <backup id>] [--confirm <token>].';
-  if ((file === undefined) === (folder === undefined)) throw new UsageError(usage);
-  if (values['--backup'] !== undefined && folder === undefined) throw new UsageError(usage);
+  const usage = 'Usage: dude-devtools-hub backup restore --file <absolute path to a .dudebackup file> | --folder <absolute repository folder> | --kind s3 --endpoint <https url> --region <region> --bucket <bucket> [--prefix <key prefix>] --credentials-stdin [--backup <backup id>] [--confirm <token>].';
+  let s3: Extract<ParsedCommand, { command: 'backup-restore' }>['s3'];
+  if (values['--kind'] !== undefined) {
+    const endpoint = values['--endpoint'];
+    const region = values['--region'];
+    const bucket = values['--bucket'];
+    if (values['--kind'] !== 's3' || file !== undefined || folder !== undefined || endpoint === undefined || region === undefined || bucket === undefined || values['--credentials-stdin'] === undefined) throw new UsageError(usage);
+    if (values['--force-path-style'] !== undefined && values['--virtual-hosted'] !== undefined) throw new UsageError('Use only one of --force-path-style and --virtual-hosted.');
+    s3 = {
+      endpoint, region, bucket, ...optional(values, '--prefix', 'prefix'),
+      ...(values['--force-path-style'] !== undefined ? { forcePathStyle: true } : {}), ...(values['--virtual-hosted'] !== undefined ? { forcePathStyle: false } : {}),
+      ...(values['--allow-private-network'] !== undefined ? { allowPrivateNetwork: true } : {}),
+    };
+  } else {
+    if (s3Flags.some((flag) => values[flag] !== undefined)) throw new UsageError(usage);
+    if ((file === undefined) === (folder === undefined)) throw new UsageError(usage);
+    if (values['--backup'] !== undefined && folder === undefined) throw new UsageError(usage);
+  }
   return {
-    command: 'backup-restore', ...(file !== undefined ? { file } : {}), ...(folder !== undefined ? { folder } : {}), ...optional(values, '--backup', 'backupId'),
+    command: 'backup-restore', ...(file !== undefined ? { file } : {}), ...(folder !== undefined ? { folder } : {}), ...(s3 !== undefined ? { s3 } : {}), ...optional(values, '--backup', 'backupId'),
     ...optional(values, '--confirm', 'confirm'), ...optional(values, '--replace', 'replace'), ...optional(values, '--old-hub-gone', 'oldHubGone'),
     ...optional(values, '--data-dir', 'dataDir'), ...optional(values, '--install-dir', 'installDir'),
   };
@@ -379,6 +397,11 @@ export function parseArgs(argv: readonly string[]): ParsedCommand {
       command: 'tls-proxy-pin', action, ...(value !== undefined ? { value } : {}), ...(values['--force'] !== undefined ? { force: true } : {}),
       ...optional(values, '--confirm', 'confirm'), ...optional(values, '--data-dir', 'dataDir'), ...optional(values, '--install-dir', 'installDir'),
     };
+  }
+  if (command === 'blobs') {
+    if (rest[0] !== 'cleanup') throw new UsageError('Usage: dude-devtools-hub blobs cleanup [--confirm <token>].');
+    const values = parseFlags(rest.slice(1), ['--confirm', '--data-dir', '--install-dir'], []);
+    return { command: 'blobs-cleanup', ...optional(values, '--confirm', 'confirm'), ...optional(values, '--data-dir', 'dataDir'), ...optional(values, '--install-dir', 'installDir') };
   }
   if (command === 'standby') {
     const action = rest[0];

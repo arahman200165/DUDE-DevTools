@@ -9,6 +9,7 @@ import type { RunBackupV2Options } from '../backup/run-backup-v2.js';
 import type { SaveSphereUnavailable } from '../queue/queue-runtime.js';
 import type { HubBackupDestinationConfig } from '../config/hub-config.js';
 import { buildBackupMethods } from './backup-methods.js';
+import { buildBlobMethods } from './blob-methods.js';
 import { buildProvisioningMethods } from './provisioning-methods.js';
 import { buildTunnelMethods } from './tunnel-methods.js';
 import { buildStandbyMethods } from './standby-methods.js';
@@ -236,6 +237,7 @@ export function buildAdminMethods(context: AdminMethodContext): Record<string, A
     ...buildStandbyMethods(context, { now, confirmations }),
     ...buildPowerMethods(context, { now, confirmations }),
     ...buildOidcMethods(context, { now }),
+    ...buildBlobMethods(context, { now, confirmations }),
     /** Automatic address blocks (31F): the elevated recovery path for an owner whose own address was blocked. */
     'security.blocks.list': () => ({ blocks: listBlocks(context.db, now()) }),
     'security.blocks.clear': (params) => {

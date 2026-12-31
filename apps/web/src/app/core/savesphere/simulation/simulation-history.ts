@@ -3,7 +3,7 @@ import { DEFAULT_TIER_SETTINGS, diffLines, TIER_LIMITS, validateTierSettings } f
 import { SaveSphereError, type SaveSpherePort } from '../savesphere.port';
 import { cursor, newId, now, page, requireRow, type SimulationState, type SimulationVersion } from './simulation-state';
 
-type SimulationHistoryPort = Pick<SaveSpherePort, 'history' | 'compareVersions' | 'restoreVersion' | 'getHistorySettings' | 'setHistorySettings'>;
+type SimulationHistoryPort = Pick<SaveSpherePort, 'history' | 'compareVersions' | 'restoreVersion' | 'nameVersion' | 'getHistorySettings' | 'setHistorySettings'>;
 
 export function createSimulationHistory(state: SimulationState): SimulationHistoryPort {
   const versions = (id: string): SimulationVersion[] => {
@@ -52,6 +52,15 @@ export function createSimulationHistory(state: SimulationState): SimulationHisto
         state.journal.versions[id] = [{ version, text, state: encoded }, ...list];
         return version.id;
       });
+    },
+    nameVersion: async (id, label) => {
+      await state.ready;
+      requireRow(state.items.get(id));
+      const text = currentText(id);
+      const version: SaveSphereHistoryVersion = { id: 'doc.' + newId(), source: 'document', kind: 'named', createdAt: now(), label, seq: null, revision: null, bytes: new TextEncoder().encode(text).byteLength };
+      state.journal.versions[id] = [{ version, text }, ...(state.journal.versions[id] ?? [])];
+      state.flush();
+      return version;
     },
     getHistorySettings: async () => { await state.ready; return settings(); },
     setHistorySettings: async request => {

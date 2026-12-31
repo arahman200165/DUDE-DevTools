@@ -7,7 +7,7 @@ import type {
   SaveSphereHistoryCompareResponse, SaveSphereHistoryContent, SaveSphereHistoryKind, SaveSphereHistoryResponse, SaveSphereHistoryRestoreResponse, SaveSphereHistorySettings,
   SaveSphereHistorySource, SaveSphereHistoryVersion,
 } from '@dude-devtools/contracts/hub';
-import { SAVESPHERE_HISTORY_DEFAULT_LIMIT, SAVESPHERE_HISTORY_MAX_LIMIT, SAVESPHERE_HISTORY_TEXT_MAX_BYTES, SAVESPHERE_HISTORY_TIERS_KEY } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_HISTORY_DEFAULT_LIMIT, SAVESPHERE_HISTORY_MAX_LIMIT, SAVESPHERE_HISTORY_TEXT_MAX_BYTES, SAVESPHERE_NAMED_VERSIONS_MAX, SAVESPHERE_HISTORY_TIERS_KEY } from '@dude-devtools/contracts/hub';
 import { SaveSphereError, auditEvent, clampLimit, commit, decodeCursor, encodeCursor, iso } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
 import type { DocStore } from './docs/doc-store.js';
@@ -45,6 +45,8 @@ export interface HistoryService {
   list(itemId: string, query?: HistoryListQuery): SaveSphereHistoryResponse;
   compare(itemId: string, from: string, to: string): SaveSphereHistoryCompareResponse;
   restore(itemId: string, versionId: string, actor: SaveSphereActor): SaveSphereHistoryRestoreResponse;
+  /** Saves the note body as it is now under `label` (kept for ever by thinning); `not-found` for an item without a note body. */
+  nameVersion(itemId: string, label: string, actor: SaveSphereActor): SaveSphereHistoryVersion;
   getSettings(): SaveSphereHistorySettings;
   /** Validates against the floors of PD-165 (`invalid` with every reason), stores the tiers and audits `settings-changed`. */
   updateSettings(input: unknown, actor: SaveSphereActor): SaveSphereHistorySettings;
@@ -201,6 +203,21 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     return { itemId, restoredVersionId: versionId, preRestoreVersionId, changed, seq };
   }
 
+  function nameVersion(itemId: string, label: string, actor: SaveSphereActor): SaveSphereHistoryVersion {
+    const item = requireItem(itemId);
+    if (!isNoteLikeItemType(item.type) || item.trashedAt !== null) throw new SaveSphereError('not-found', 'That item has no note to save a version of.');
+    const name = label.trim();
+    if (name === '') throw new SaveSphereError('invalid', 'Give the version a name.');
+    const named = db.prepare("SELECT COUNT(*) AS n FROM doc_snapshots WHERE doc_id = ? AND kind = 'named'").get(noteBodyDocId(itemId)) as { n: number };
+    if (Number(named.n) >= SAVESPHERE_NAMED_VERSIONS_MAX) throw new SaveSphereError('invalid', `An item keeps at most ${SAVESPHERE_NAMED_VERSIONS_MAX} named versions.`);
+    const snapshotId = commit(ctx, () => {
+      const id = docs.createSnapshot(itemId, 'named', { label: name });
+      auditEvent(ctx, { event: 'savesphere.version-named', actor, at: ctx.now(), dedupeKey: `version.named:${ctx.newId()}`, detail: { itemId, versionId: `doc.${id}` } });
+      return id;
+    });
+    return versionOfSnapshot(snapshotRow(itemId, snapshotId) as SnapshotRow);
+  }
+
   function getSettings(): SaveSphereHistorySettings {
     const row = db.prepare('SELECT value, updated_at FROM settings WHERE key = ?').get(SAVESPHERE_HISTORY_TIERS_KEY) as { value: string; updated_at: string } | undefined;
     let tiers: TierSettings = DEFAULT_TIER_SETTINGS;
@@ -273,5 +290,5 @@ export function createHistoryService(ctx: SaveSphereContext, deps: { items: Item
     return result;
   }
 
-  return { list, compare, restore, getSettings, updateSettings, thin };
+  return { list, compare, restore, nameVersion, getSettings, updateSettings, thin };
 }

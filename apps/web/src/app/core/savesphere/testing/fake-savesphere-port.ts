@@ -127,6 +127,9 @@ export function createFakeSaveSpherePort(overrides: Partial<Record<keyof SaveSph
     restoreVersion: vi.fn(async (itemId: string, versionId: string): Promise<SaveSphereHistoryRestoreResponse> => ({
       itemId, restoredVersionId: versionId, preRestoreVersionId: 'doc.pre', changed: true, seq: 5,
     })),
+    nameVersion: vi.fn(async (_itemId: string, label: string): Promise<SaveSphereHistoryVersion> => ({
+      id: 'doc.named', source: 'document', kind: 'named', createdAt: '2026-12-01T10:00:00.000Z', label, seq: 5, revision: null, bytes: 1,
+    })),
     getHistorySettings: vi.fn(async () => historySettings()),
     setHistorySettings: vi.fn(async (body: { keepAllDays: number; dailyUntilDays: number }) => historySettings({ tiers: body, updatedAt: '2026-12-06T10:00:00.000Z' })),
     trashSummary: vi.fn(async () => trashSummary()),

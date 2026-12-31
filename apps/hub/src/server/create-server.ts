@@ -630,7 +630,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   registerSaveSphereAiCopilotRoutes(app, { requireOwner: authOptions.requireOwner, copilot: () => options.saveSphereCopilot?.service });
   registerSaveSphereAiSummariesRoutes(app, { requireOwner: authOptions.requireOwner, summaries: () => options.saveSphereSummaries });
   registerSaveSphereResurfaceRoutes(app, { requireOwner: authOptions.requireOwner, resurface: () => options.saveSphereResurface?.service });
-  registerSaveSphereNotifyRoutes(app, { requireOwner: authOptions.requireOwner, notify: () => options.saveSphereNotify?.service });
+  registerSaveSphereNotifyRoutes(app, { requireOwner: authOptions.requireOwner, requireCaller: createRequireSaveSphereCaller(callerAuth, 'notify'), now, notify: () => options.saveSphereNotify?.service });
   registerSaveSphereNotifyDigestRoutes(app, { requireOwner: authOptions.requireOwner, digest: () => options.saveSphereNotifyDigest?.service, now });
   registerSaveSphereAiRoutes(app, { requireOwner: authOptions.requireOwner, ai: () => options.saveSphereAi?.ai, now, confirmations });
   // The device-credential replica routes (Milestone 876, PD-171): the same services, a device token plus the SaveSphere category gate instead of the owner session.

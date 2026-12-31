@@ -9,7 +9,7 @@ import { BACKUP_LAST_META, backupFailureCode, readBackupLast, writeBackupLast } 
 import { BACKUP_CONSEQUENCE_CLASS, BACKUP_REACTIVATE_CONSEQUENCE_CLASS, BACKUP_TRANSFER_CONSEQUENCE_CLASS } from '../backup/create-backup.js';
 import { createBackupExportFile, fileByteSource } from '../backup/create-export.js';
 import { destinationLockKey, tryLockDestination } from '../backup/destination-lock.js';
-import { DestinationError, MANIFEST_PREFIX, assertSafeLocalFolder, backupIdOfManifest, defaultDriveCredentialStore, defaultOneDriveCredentialStore, defaultS3CredentialStore, isDriveDefinition, isInsideFolder, isOneDriveDefinition, isS3Definition, openBackupDestination, validateS3Credentials } from '../backup/destinations/index.js';
+import { DestinationError, MANIFEST_PREFIX, assertSafeLocalFolder, backupIdOfManifest, defaultDriveCredentialStore, defaultOneDriveCredentialStore, defaultS3CredentialStore, isDriveDefinition, isInsideFolder, isOneDriveDefinition, isS3Definition, openBackupDestination, parseS3Location, validateS3Credentials } from '../backup/destinations/index.js';
 import type { BackupDestination, DriveBackupDestination, DriveCredentialStore, OneDriveBackupDestination, OneDriveCredentialStore, S3BackupDestination, S3CredentialStore } from '../backup/destinations/index.js';
 import { nodeBackupDeps, validateBackupPassphrase } from '../backup/kdf.js';
 import { defaultMasterKeyStore } from '../backup/master-key.js';
@@ -22,7 +22,7 @@ import type { RunBackupV2Result } from '../backup/run-backup-v2.js';
 import { clearScheduleKey, scheduleKeyExists } from '../backup/schedule-key.js';
 import { COUNTED_TABLES } from '../backup/snapshot.js';
 import {
-  BACKUP_DESTINATIONS_MAX, BACKUP_INTERVAL_HOURS_MAX, BACKUP_RETENTION_MAX, applyBackupConfigChange, loadOrCreateHubConfig, parseS3Endpoint, parseS3Prefix, writeHubConfig,
+  BACKUP_DESTINATIONS_MAX, BACKUP_INTERVAL_HOURS_MAX, BACKUP_RETENTION_MAX, applyBackupConfigChange, loadOrCreateHubConfig, writeHubConfig,
 } from '../config/hub-config.js';
 import type { HubBackupDestinationConfig, HubBackupS3Destination } from '../config/hub-config.js';
 import { getAuthorityEpoch, getAuthorityState, setAuthority } from '../hub/authority.js';
@@ -276,35 +276,19 @@ export function buildBackupMethods(context: AdminMethodContext, shared: { now: (
 
   const prepareS3 = (input: Record<string, unknown>): PreparedDestination => {
     validLabel(input['label']);
-    const flag = (name: 'forcePathStyle' | 'allowPrivateNetwork'): boolean | undefined => {
-      const value = input[name];
-      if (value === undefined) return undefined;
-      if (typeof value !== 'boolean') throw new AdminError('bad-request', `${name} must be true or false.`);
-      return value;
-    };
-    const forcePathStyle = flag('forcePathStyle');
-    const allowPrivateNetwork = flag('allowPrivateNetwork');
-    const endpoint = parseS3Endpoint(input['endpoint'], allowPrivateNetwork === true);
-    if ('error' in endpoint) throw new AdminError('bad-request', `endpoint ${endpoint.error}.`);
-    const region = input['region'];
-    if (typeof region !== 'string' || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(region)) throw new AdminError('bad-request', 'region must be 1 to 32 lower-case letters, digits or hyphens.');
-    const bucket = input['bucket'];
-    if (typeof bucket !== 'string' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new AdminError('bad-request', 'bucket must be 3 to 63 lower-case letters, digits, dots or hyphens.');
-    const prefix = parseS3Prefix(input['prefix']);
-    if ('error' in prefix) throw new AdminError('bad-request', `prefix ${prefix.error}.`);
+    const location = parseS3Location(input);
+    if (typeof location === 'string') throw new AdminError('bad-request', location);
+    const { endpoint, bucket, prefix } = location;
     const credentials = validateS3Credentials(input['credentials']);
     if (typeof credentials === 'string') throw new AdminError('bad-request', `${credentials}.`);
     const existing = destinationsOf();
-    const same = existing.find((d): d is HubBackupS3Destination => isS3Definition(d) && d.endpoint === endpoint.origin && d.bucket === bucket && (d.prefix ?? '') === (prefix.prefix ?? ''));
-    if (same === undefined && existing.some((d) => isS3Definition(d) && d.endpoint === endpoint.origin && d.bucket === bucket && prefixesOverlap(d.prefix, prefix.prefix))) {
+    const same = existing.find((d): d is HubBackupS3Destination => isS3Definition(d) && d.endpoint === endpoint && d.bucket === bucket && (d.prefix ?? '') === (prefix ?? ''));
+    if (same === undefined && existing.some((d) => isS3Definition(d) && d.endpoint === endpoint && d.bucket === bucket && prefixesOverlap(d.prefix, prefix))) {
       throw new AdminError('conflict', 'The bucket prefix overlaps another backup destination.');
     }
     const id = `d-${randomBytes(4).toString('hex')}`;
-    const label = typeof input['label'] === 'string' ? input['label'].trim() : `S3 ${bucket}${prefix.prefix !== undefined ? `/${prefix.prefix}` : ''}`;
-    const definition: HubBackupS3Destination = {
-      id, kind: 's3', label, endpoint: endpoint.origin, region, bucket,
-      ...(prefix.prefix !== undefined ? { prefix: prefix.prefix } : {}), ...(forcePathStyle !== undefined ? { forcePathStyle } : {}), ...(allowPrivateNetwork === true ? { allowPrivateNetwork: true } : {}),
-    };
+    const label = typeof input['label'] === 'string' ? input['label'].trim() : `S3 ${bucket}${prefix !== undefined ? `/${prefix}` : ''}`;
+    const definition: HubBackupS3Destination = { id, kind: 's3', label, ...location };
     return {
       definition, same, failureNoun: 'bucket',
       storeCredentials: { purpose: 'backup.s3.credentials', put: () => s3Credentials().put(id, credentials), discard: () => { s3Credentials().delete(id); } },

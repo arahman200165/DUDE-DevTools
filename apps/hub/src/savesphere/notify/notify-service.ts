@@ -1,6 +1,6 @@
 import { NOTIFY_CHANNELS, NOTIFY_SETTINGS_ROW, buildNotificationPayload, decideDelivery, decodeNotifyPreferences, defaultNotifyPreferences, encodeNotifyPreferences, hostTimeZone, parseNotifyPreferences } from '@dude-devtools/savesphere';
 import type { NotifyChannel, NotifyKind, NotifyPreferences } from '@dude-devtools/savesphere';
-import type { SaveSphereNotifyPayload, SaveSphereNotifyPermissionDeniedRequest, SaveSphereNotifyPermissionDeniedResponse, SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse } from '@dude-devtools/contracts/hub';
+import type { SaveSphereNotifyPayload, SaveSphereNotifyClientEventRequest, SaveSphereNotifyClientEventResponse, SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
@@ -12,14 +12,15 @@ import { readReminderSettings } from '../structure/reminder-settings.js';
  * (an unknown key is dropped on the way in and out). Reads are total; a write is a full document, validated by the route schema and then normalised by the parser.
  *
  * Nothing here sends anything. `test` builds the CONTENT-FREE payload a test count would produce (`buildNotificationPayload`: a fixed sentence, a count and a path) and says whether the saved preferences would deliver it
- * now (`decideDelivery`, quiet hours read in the owner's zone); it audits `savesphere.notification-sent` with `{ channel, count, preview: true }`. `permissionDenied` records a client's local counter of refused permission
- * requests. Audit details are channel names, counts and group names: never a title, a text or a payload.
+ * now (`decideDelivery`, quiet hours read in the owner's zone); it audits `savesphere.notification-sent` with `{ channel, count, preview: true }`. `clientEvent` records what only a client saw (a shown toast, a refused
+ * permission, a changed consent). Audit details are channel names, counts and group names: never a title, a text or a payload.
  */
 export interface NotifyService {
   preferences(): SaveSphereNotifyPreferences;
   updatePreferences(input: unknown, actor: SaveSphereActor): SaveSphereNotifyPreferences;
   test(request: SaveSphereNotifyTestRequest, actor: SaveSphereActor): SaveSphereNotifyTestResponse;
-  permissionDenied(request: SaveSphereNotifyPermissionDeniedRequest, actor: SaveSphereActor): SaveSphereNotifyPermissionDeniedResponse;
+  /** Records what only a client saw (PD-291): a toast shown, a permission refused, a consent changed. */
+  clientEvent(request: SaveSphereNotifyClientEventRequest, actor: SaveSphereActor): SaveSphereNotifyClientEventResponse;
 }
 
 export function readNotifyPreferences(db: Db): NotifyPreferences {
@@ -87,9 +88,17 @@ export function createNotifyService(deps: { ctx: SaveSphereContext }): NotifySer
       };
     },
 
-    permissionDenied(request, actor) {
+    clientEvent(request, actor) {
+      const { event, channel, consent, count } = request;
+      const isConsent = event === 'consent-granted' || event === 'consent-withdrawn';
+      if (isConsent !== (consent !== undefined)) throw new SaveSphereError('invalid', 'A consent event names the consent, and only a consent event does.');
+      const audited: { event: 'savesphere.notification-sent' | 'savesphere.notification-permission-denied' | 'savesphere.notification-consent-changed'; detail: Record<string, string | number | boolean> } = event === 'notification-shown'
+        ? { event: 'savesphere.notification-sent', detail: { channel, count, preview: false } }
+        : event === 'permission-denied'
+          ? { event: 'savesphere.notification-permission-denied', detail: { channel, count } }
+          : { event: 'savesphere.notification-consent-changed', detail: { channel, consent: consent!, granted: event === 'consent-granted', count } };
       commit(ctx, () => {
-        auditEvent(ctx, { event: 'savesphere.notification-permission-denied', actor, at: ctx.now(), dedupeKey: `notification.permission-denied:${ctx.newId()}`, detail: { channel: request.channel, count: request.count } });
+        auditEvent(ctx, { ...audited, actor, at: ctx.now(), dedupeKey: `notification.client-event:${ctx.newId()}` });
       });
       return { recorded: true };
     },

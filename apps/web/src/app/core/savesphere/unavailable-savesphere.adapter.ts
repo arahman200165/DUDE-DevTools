@@ -15,7 +15,7 @@ export function createUnavailableSaveSphere(kind: Exclude<SaveSphereHostKind, 'h
     listCollections: reject, createCollection: reject, updateCollection: reject, reorderCollections: reject, trashCollection: reject, restoreCollection: reject,
     renameTag: reject, mergeTags: reject, search: reject, createLink: reject, updateLinkLabel: reject, deleteLink: reject,
     uploadFile: reject, abortUpload: reject, addAttachment: reject, trashAttachment: reject, restoreAttachment: reject,
-    history: reject, compareVersions: reject, restoreVersion: reject, getHistorySettings: reject, setHistorySettings: reject,
+    history: reject, compareVersions: reject, restoreVersion: reject, nameVersion: reject, getHistorySettings: reject, setHistorySettings: reject,
     trashSummary: reject, previewPurge: reject, purge: reject,
     inboxList: reject, inboxCount: reject, inboxTriage: reject, inboxSnooze: reject, getBookmark: reject, refetchBookmark: reject, archiveBookmark: reject, capture: reject,
   };

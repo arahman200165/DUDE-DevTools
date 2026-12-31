@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import {
-  HUB_SAVESPHERE_HISTORY_SETTINGS_PATH, HUB_SAVESPHERE_PATHS, HUB_SAVESPHERE_PURGE_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_SEARCH_PATH, HUB_SAVESPHERE_TRASH_PATH, OkResponse,
+  HUB_SAVESPHERE_HISTORY_SETTINGS_PATH, SaveSphereHistoryVersion, SaveSphereNameVersionRequest, HUB_SAVESPHERE_PATHS, HUB_SAVESPHERE_PURGE_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_SEARCH_PATH, HUB_SAVESPHERE_TRASH_PATH, OkResponse,
   SAVESPHERE_PURGE_ACTION, SAVESPHERE_PURGE_CONSEQUENCE_CLASS, SaveSpherePurgePreview, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest, SaveSpherePurgeResponse, SaveSphereTrashSummary, SaveSphereHistoryCompareQuery, SaveSphereHistoryCompareResponse, SaveSphereHistoryParams,
   SaveSphereHistoryQuery, SaveSphereHistoryResponse, SaveSphereHistoryRestoreResponse, SaveSphereHistorySettings, SaveSphereHistorySettingsRequest, SAVESPHERE_DOC_PUSH_BODY_LIMIT, SaveSphereAttachment, SaveSphereAttachmentCreateRequest,
   SaveSphereAnnotationLayer, SaveSphereCanvasCreateRequest, SaveSphereAttachmentListQuery, SaveSphereAttachmentParams, SaveSphereAttachmentsResponse, SaveSphereBacklinksQuery, SaveSphereBacklinksResponse, SaveSphereBlobBytes,
@@ -559,6 +559,12 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
     `${ITEM}/history/compare`,
     { preHandler, schema: { params: IdParams, querystring: SaveSphereHistoryCompareQuery, response: { 200: SaveSphereHistoryCompareResponse, ...ERRORS } } },
     async (request, reply) => runHistory(reply, (history) => reply.code(200).send(history.compare(request.params.id, request.query.from, request.query.to))),
+  );
+
+  typed.post(
+    `${ITEM}/history/named`,
+    { preHandler, schema: { params: IdParams, body: SaveSphereNameVersionRequest, response: { 200: SaveSphereHistoryVersion, ...DOC_ERRORS } } },
+    async (request, reply) => runHistory(reply, (history) => reply.code(200).send(history.nameVersion(request.params.id, request.body.label, actorOf(request)))),
   );
 
   typed.post(

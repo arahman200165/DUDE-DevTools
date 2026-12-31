@@ -4,6 +4,7 @@ import type { SqlDatabase } from '../storage/sql';
 import type { BlobFileStore } from './file-store';
 import type { PdfLayerHub } from './pdf-host/controller';
 import { createMobileReplicaHubPort, type MobileDeviceCaller, type MobileReplicaHubPort } from './hub-port';
+import { reportNotifyEvents } from './notify-report';
 import { createMobileReplica, type MobileReplica } from './replica';
 import { expoVaultClipboard, globalVaultTimers } from './vault/clipboard';
 import { createVaultController, type VaultClipboard, type VaultController, type VaultTimers } from './vault/controller';
@@ -75,6 +76,8 @@ export interface SaveSphereSnapshot {
 }
 
 export interface SaveSphereRuntime {
+  /** Sends the alarm module's refusals and exact-alarm choice to the Hub's audit (Milestone 1090); quiet when it cannot, and retried next time. */
+  reportNotifications(status: { readonly deniedCount: number; readonly exactOptIn: boolean }): Promise<void>;
   /** The online-only vault session (Milestone 884, PD-177). It holds a short-lived token in memory and nothing on disk; the replica never sees it. */
   readonly vault: VaultController;
   /** The owner sign-in (Milestone 1082, PD-283): 15-minute owner tokens in memory, for sharing, comments and the Copilot. */
@@ -181,6 +184,13 @@ export function createSaveSphereRuntime(options: SaveSphereRuntimeOptions): Save
     },
     captureHub: () => (session === null || boundDeviceId === null ? null : { caller: session, deviceId: boundDeviceId }),
     categoryOn,
+    async reportNotifications(status) {
+      const current = session;
+      if (current === null || !(await categoryOn())) return;
+      try {
+        await reportNotifyEvents(status, meta, (event) => current.withToken((api, token) => api.saveSphereNotifyClientEvent(token, event), { authRetryOn403: false }));
+      } catch { /* offline or refused: nothing is marked reported, so the next foreground sends it again */ }
+    },
     async snapshot() {
       const [state, usage, save, counts] = await Promise.all([replica.state(), replica.usage(), replica.saveSummary(), replica.counts()]);
       return {

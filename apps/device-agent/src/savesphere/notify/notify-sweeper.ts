@@ -16,8 +16,8 @@ import type { NotifySnapshot } from './notify-snapshot.js';
  * - **Idempotent.** Each due thing has a key (reminder id and its due instant, task and due, card and due); a toast goes out only when a delivered kind has a key that was not announced before, and every key of the
  *   delivered kinds is then remembered (bounded). Nothing is ever dropped by quiet hours or the pause: those keys stay unannounced and are announced when allowed. The memory is the Agent process's: **after an Agent restart
  *   a due batch can be announced once more.** No store migration. With no desktop connected there is nobody to raise the toast, so nothing is remembered and the next sweep tries again.
- * - **Reports.** Main says what happened (`shown`, `denied` when the system could not show it, `resume`). A denial is counted locally; the count is reported to the Hub (`notification-permission-denied`) only when the
- *   Agent holds an owner session, since that Hub route is owner-only, and is otherwise shown by `savesphere.notify.status` for the settings screen to report while the owner session is foregrounded.
+ * - **Reports.** Main says what happened (`shown`, `denied` when the system could not show it, `resume`). Shown toasts and denials are counted and reported to the Hub's
+ *   audit (`notification-shown`, `permission-denied`) with the device credential, retried later while the Hub is unreachable; `savesphere.notify.status` shows the denials too.
  * - **With the Agent not running nothing fires** (there is no OS-level scheduler): the bell shows what is due the next time the app starts.
  */
 
@@ -48,7 +48,7 @@ export interface NotifySweeperDeps {
   /** Pushes one toast request to the connected desktops; true when at least one connection took it. */
   emit(toast: SaveSphereToastRequest): boolean;
   /** Records the count of refused toasts with the Hub; resolves true when recorded. Absent or false: the count stays local. */
-  reportDenied?(count: number): Promise<boolean>;
+  report?(event: 'notification-shown' | 'permission-denied', count: number): Promise<boolean>;
   timers?: NotifyTimers;
 }
 
@@ -88,7 +88,7 @@ export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
   let armedFor = Number.POSITIVE_INFINITY;
   let supported = true;
   let deniedCount = 0;
-  let unreported = 0;
+  const unreported = { 'notification-shown': 0, 'permission-denied': 0 };
   let lastReportTry = 0;
   let lastFiredAt: string | undefined;
   let reporting = false;
@@ -115,11 +115,12 @@ export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
   }
 
   function tryReport(nowMs: number): void {
-    if (reporting || unreported === 0 || deps.reportDenied === undefined || nowMs - lastReportTry < NOTIFY_REPORT_RETRY_MS) return;
+    const event = unreported['permission-denied'] > 0 ? 'permission-denied' : 'notification-shown';
+    if (reporting || unreported[event] === 0 || deps.report === undefined || nowMs - lastReportTry < NOTIFY_REPORT_RETRY_MS) return;
     lastReportTry = nowMs;
     reporting = true;
-    const count = unreported;
-    void deps.reportDenied(count).then((done) => { if (done) unreported = Math.max(0, unreported - count); }).catch(() => undefined).finally(() => { reporting = false; });
+    const count = unreported[event];
+    void deps.report(event, count).then((done) => { if (done) unreported[event] = Math.max(0, unreported[event] - count); }).catch(() => undefined).finally(() => { reporting = false; });
   }
 
   function sweep(): SweepResult {
@@ -185,10 +186,12 @@ export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
       if (event === 'shown') {
         supported = true;
         lastFiredAt = deps.now().toISOString();
+        unreported['notification-shown'] += 1;
+        tryReport(nowMs);
       } else if (event === 'denied') {
         supported = false;
         deniedCount += 1;
-        unreported += 1;
+        unreported['permission-denied'] += 1;
         lastReportTry = 0;
         tryReport(nowMs);
       } else {

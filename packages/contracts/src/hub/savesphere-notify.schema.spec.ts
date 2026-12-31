@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
 import { HUB_AUDIT_EVENTS } from './audit.js';
 import {
-  SaveSphereNotifyPayload, SaveSphereNotifyPermissionDeniedRequest, SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse,
+  SaveSphereNotifyPayload, SaveSphereNotifyClientEventRequest, SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse,
 } from './savesphere-notify.schema.js';
 
 const kinds = { reminder: true, task: true, cards: false, review: false };
@@ -34,9 +34,9 @@ describe('SaveSphere notification contract (Milestone 1039)', () => {
     expect(Value.Check(SaveSphereNotifyTestRequest, { channel: 'desktop-toast', count: 0 })).toBe(false);
     expect(Value.Check(SaveSphereNotifyTestRequest, { channel: 'desktop-toast', title: 'x' })).toBe(false);
     expect(Value.Check(SaveSphereNotifyTestRequest, { channel: 'sms' })).toBe(false);
-    expect(Value.Check(SaveSphereNotifyPermissionDeniedRequest, { channel: 'android-notification', count: 2 })).toBe(true);
-    expect(Value.Check(SaveSphereNotifyPermissionDeniedRequest, { channel: 'in-app', count: 2 })).toBe(false);
-    expect(Value.Check(SaveSphereNotifyPermissionDeniedRequest, { channel: 'android-notification', count: 0 })).toBe(false);
+    expect(Value.Check(SaveSphereNotifyClientEventRequest, { event: 'permission-denied', channel: 'android-notification', count: 2 })).toBe(true);
+    expect(Value.Check(SaveSphereNotifyClientEventRequest, { event: 'permission-denied', channel: 'in-app', count: 2 })).toBe(false);
+    expect(Value.Check(SaveSphereNotifyClientEventRequest, { event: 'permission-denied', channel: 'android-notification', count: 0 })).toBe(false);
   });
 
   it('a payload is generic: fixed title and public text, a sentence and a path, never a URL', () => {

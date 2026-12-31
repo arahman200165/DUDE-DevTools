@@ -12,7 +12,7 @@ export interface AlarmStatus {
   /** What a new alarm would use now. */
   readonly tier: 'inexact' | 'exact';
   readonly armedCount: number;
-  /** Notifications the system refused since the counter was last reset (a local counter: a background receiver cannot report to the Hub). */
+  /** Notifications the system refused since the counter was last reset (a local counter; the app reports it to the Hub while on screen). */
   readonly deniedCount: number;
 }
 

@@ -1184,6 +1184,24 @@ export class SaveSphereStore {
     }
   }
 
+  /** Saves the open note as it is now under a name (Milestone 1090). Answers whether it was saved; the notice says why not. */
+  async nameCurrentVersion(label: string): Promise<boolean> {
+    const item = this.confirmed;
+    const name = label.trim();
+    if (item === null || name === '' || !this.detailEditable()) return false;
+    this.historyNoticeState.set(null);
+    try {
+      await this.port.nameVersion(item.id, name);
+      if (this.confirmed?.id !== item.id) return true;
+      this.historyNoticeState.set({ kind: 'info', text: 'Saved this version with its name.' });
+      await this.loadHistory();
+      return true;
+    } catch (error) {
+      if (this.confirmed?.id === item.id) this.historyNoticeState.set({ kind: 'error', text: mapSaveSphereError(error).message });
+      return false;
+    }
+  }
+
   dismissHistoryNotice(): void {
     this.historyNoticeState.set(null);
   }

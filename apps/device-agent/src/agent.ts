@@ -162,10 +162,10 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
           for (const connection of targets) void connection.send({ type: 'event', event: 'savesphere.notify.toast', toast }).catch(() => undefined);
           return targets.length > 0;
         },
-        // The Hub route is owner-only: only an Agent that holds an owner session can record the count; otherwise it stays local and `savesphere.notify.status` shows it.
-        reportDenied: async (count) => {
+        // The Hub audits what only this machine saw (PD-291); the device credential is enough, so no owner session is needed.
+        report: async (event, count) => {
           try {
-            await hub.manager.owner.withOwner((api, token) => api.saveSphereNotifyPermissionDenied(token, { channel: 'desktop-toast', count }));
+            await hub.manager.deviceCall((api, token) => api.saveSphereNotifyClientEvent(token, { event, channel: 'desktop-toast', count }));
             return true;
           } catch { return false; }
         },

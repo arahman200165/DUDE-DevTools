@@ -1042,3 +1042,11 @@ Found running the gate on a real domain (2026-12-31):
 - **Edit times.** Title, pinned and archived carry their own (per operation: folded offline edits share one). A property clear carries its own, which ends the 32-SS5 clear limitation.
 - **Attach.** The same bytes, name, role and author on an item answer the live attachment already there.
 - **Not done.** The owner `GET /savesphere/feed` (no client uses it) does not answer `cursor-expired`. Not run on a device or a real Hub.
+
+### Milestone 1090
+
+- **Audit route.** `POST /savesphere/notifications/events` (owner or a device with SaveSphere on; 60 an hour a caller) replaces `permission-denied`. The desktop Agent sends shown and refused toasts; Android sends refusals and the exact-alarm choice (never "shown": the receiver counts none).
+- **Named versions.** `POST /savesphere/items/:id/history/named` and a form in the history panel (Hub web and sample data; desktop stays Hub-only). At most 200 per item; guests never see names.
+- **Blob cleanup.** `dude-devtools-hub blobs cleanup [--confirm]` (7-day grace). Vault files are database rows, so it cannot reach them.
+- **Restore from bucket.** `backup restore --kind s3 ... --credentials-stdin`, same preview, token and phrases; vault files come back with `savesphere.db`.
+- **Verified** by targeted specs, type checks and lint. Not run against a real bucket, service, browser or device.

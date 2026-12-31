@@ -41,12 +41,11 @@ export function createHubWebNotify(options: HubWebNotifyOptions): SaveSphereNoti
     preferences: () => run((c) => c.saveSphereNotifyPreferences(undefined)),
     updatePreferences: (prefs) => run((c) => c.saveSphereUpdateNotifyPreferences(undefined, prefs)),
     test: (request) => run((c) => c.saveSphereNotifyTest(undefined, request)),
-    permissionDenied: (request) => run((c) => c.saveSphereNotifyPermissionDenied(undefined, request)),
   };
 }
 
 /** Everywhere but Hub web: every call says it needs the Hub. Never reaches a network. */
 export function createUnavailableNotify(): SaveSphereNotifyPort {
   const reject = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', NOTIFY_NEEDS_HUB));
-  return { kind: 'unavailable', available: false, preferences: reject, updatePreferences: reject, test: reject, permissionDenied: reject };
+  return { kind: 'unavailable', available: false, preferences: reject, updatePreferences: reject, test: reject };
 }

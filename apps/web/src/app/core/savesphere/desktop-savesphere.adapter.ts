@@ -341,6 +341,7 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     history: needsHub,
     compareVersions: needsHub,
     restoreVersion: needsHub,
+    nameVersion: needsHub,
     getHistorySettings: needsHub,
     setHistorySettings: needsHub,
     // The trash summary and the purge go to the Hub through the Agent's owner session (Milestone 1044); without the preload methods they stay "needs the Hub".

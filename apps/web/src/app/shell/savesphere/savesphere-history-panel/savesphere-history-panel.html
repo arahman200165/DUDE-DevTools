@@ -17,6 +17,22 @@
         </p>
       }
 
+      @if (canName()) {
+        <form class="flex flex-wrap items-center gap-2" (submit)="saveNamedVersion($event)">
+          <input
+            type="text"
+            class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-ui text-text"
+            maxlength="120"
+            aria-label="Name for the current version"
+            placeholder="Name the current version"
+            data-testid="savesphere-history-name"
+            [value]="nameDraft()"
+            (input)="nameDraft.set(input($event))"
+          />
+          <button type="submit" class="dude-chip dude-chip-off" [disabled]="nameDraft().trim() === ''">Save version</button>
+        </form>
+      }
+
       @switch (store.historyStatus()) {
         @case ('error') {
           <app-savesphere-notice [error]="store.historyError()!" (retry)="store.loadHistory()" />

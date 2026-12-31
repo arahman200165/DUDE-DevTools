@@ -7,6 +7,7 @@ import { HUB_SAVESPHERE_PATH, HUB_SAVESPHERE_PATHS } from './savesphere-notes.sc
  *
  * - `GET  /api/v1/savesphere/items/:id/history`                       the item's versions, newest first (document snapshots and metadata revisions), keyset paged.
  * - `GET  /api/v1/savesphere/items/:id/history/compare?from=&to=`     both versions' plain text and a line diff; `current` names the live state.
+ * - `POST /api/v1/savesphere/items/:id/history/named`                save the note body as it is now as a named version, which thinning keeps; audit `savesphere.version-named` (ids only, never the name).
  * - `POST /api/v1/savesphere/items/:id/history/:versionId/restore`    restore a version as a forward edit (PD-166); audit `savesphere.version-restored`.
  * - `GET|PUT /api/v1/savesphere/settings/history`                     the tier settings of PD-165 with their floors; PUT audits `savesphere.settings-changed`.
  *
@@ -19,6 +20,7 @@ import { HUB_SAVESPHERE_PATH, HUB_SAVESPHERE_PATHS } from './savesphere-notes.sc
 export const HUB_SAVESPHERE_HISTORY_SETTINGS_PATH = `${HUB_SAVESPHERE_PATH}/settings/history`;
 const seg = encodeURIComponent;
 export const saveSphereItemHistoryPath = (id: string): string => `${HUB_SAVESPHERE_PATHS.items}/${seg(id)}/history`;
+export const saveSphereItemNamedVersionPath = (id: string): string => `${saveSphereItemHistoryPath(id)}/named`;
 export const saveSphereItemHistoryComparePath = (id: string): string => `${saveSphereItemHistoryPath(id)}/compare`;
 export const saveSphereItemVersionRestorePath = (id: string, versionId: string): string => `${saveSphereItemHistoryPath(id)}/${seg(versionId)}/restore`;
 
@@ -116,6 +118,11 @@ export const SaveSphereHistoryCompareResponse = Type.Object({
   approximate: Type.Boolean(),
 });
 export type SaveSphereHistoryCompareResponse = Static<typeof SaveSphereHistoryCompareResponse>;
+
+/** Named versions are kept for ever, so one item holds at most this many. */
+export const SAVESPHERE_NAMED_VERSIONS_MAX = 200;
+export const SaveSphereNameVersionRequest = Type.Object({ label: Type.String({ minLength: 1, maxLength: 120 }) }, { additionalProperties: false });
+export type SaveSphereNameVersionRequest = Static<typeof SaveSphereNameVersionRequest>;
 
 export const SaveSphereHistoryRestoreResponse = Type.Object({
   itemId: Type.String(),

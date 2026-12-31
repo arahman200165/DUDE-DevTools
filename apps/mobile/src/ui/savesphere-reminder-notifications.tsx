@@ -13,7 +13,7 @@ import { toneColor } from './savesphere-parts';
 /**
  * Settings > SaveSphere > Reminder notifications (32-SS5, Milestone 1040, PD-260, PD-263). Native, like every Android structure screen. It states which timing tier is active and how late the approximate one can be,
  * asks for POST_NOTIFICATIONS IN CONTEXT (the button below, never at launch), shows the in-app fallback when notifications are off (the bell and the overdue count), and offers the exact-timing choice, which opens the
- * system "Alarms & reminders" screen; the alarms are re-planned when the owner comes back. The refusal counter is local (a background receiver cannot report to the Hub) and is shown here, with a reset.
+ * system "Alarms & reminders" screen; the alarms are re-planned when the owner comes back. The refusal counter is kept by the phone (a background receiver cannot report to the Hub), shown here with a reset, and reported to the Hub's audit while the app is on screen.
  * Words are in `savesphere/notify/reminder-notify-model.ts`.
  */
 export function SaveSphereReminderNotifications() {

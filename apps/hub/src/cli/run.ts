@@ -69,6 +69,7 @@ import { runTlsCa } from '../service/tls-ca.js';
 import { canonicalSanName, computeSubjectAltNames, configuredDnsNames, missingSubjectAltNames, operatorCertificateNames } from '../tls/names.js';
 import { runSecurityBlocks } from '../service/security-blocks.js';
 import { runStandby } from '../service/standby.js';
+import { runBlobsCleanup } from '../service/blobs.js';
 import { runPower } from '../service/power.js';
 import { POWER_CHECK_MS, createPowerPolicy } from '../power/power-policy.js';
 import type { PowerPolicy } from '../power/power-policy.js';
@@ -186,6 +187,9 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   if (parsed.command === 'security-audit-ips') {
     return runSecurityAuditIps({ ...(parsed.mode !== undefined ? { mode: parsed.mode } : {}), ...(parsed.dataDir !== undefined ? { dataDir: parsed.dataDir } : {}), ...(parsed.installDir !== undefined ? { installDir: parsed.installDir } : {}) });
   }
+  if (parsed.command === 'blobs-cleanup') {
+    return runBlobsCleanup({ ...(parsed.confirm !== undefined ? { confirm: parsed.confirm } : {}), ...(parsed.dataDir !== undefined ? { dataDir: parsed.dataDir } : {}), ...(parsed.installDir !== undefined ? { installDir: parsed.installDir } : {}) });
+  }
   if (parsed.command === 'standby') {
     return runStandby({
       action: parsed.action, ...(parsed.deviceId !== undefined ? { deviceId: parsed.deviceId } : {}), ...(parsed.confirm !== undefined ? { confirm: parsed.confirm } : {}),
@@ -277,7 +281,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   if (parsed.command === 'backup-restore') {
     return runRestore({
       ...(parsed.file !== undefined ? { file: parsed.file } : {}), ...(parsed.folder !== undefined ? { folder: parsed.folder } : {}),
-      ...(parsed.backupId !== undefined ? { backupId: parsed.backupId } : {}),
+      ...(parsed.s3 !== undefined ? { s3: parsed.s3 } : {}), ...(parsed.backupId !== undefined ? { backupId: parsed.backupId } : {}),
       ...(parsed.confirm !== undefined ? { confirm: parsed.confirm } : {}), ...(parsed.replace !== undefined ? { replace: parsed.replace } : {}), ...(parsed.oldHubGone !== undefined ? { oldHubGone: parsed.oldHubGone } : {}),
       ...(parsed.dataDir !== undefined ? { dataDir: parsed.dataDir } : {}), ...(parsed.installDir !== undefined ? { installDir: parsed.installDir } : {}),
     });

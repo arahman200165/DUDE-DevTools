@@ -25,7 +25,7 @@ import {
   ImapCreateRequest, ImapSetFolderRequest, ImapConnection, ImapConnectionsResponse, ImapConnectionPollResponse, ImapConnectionRemoveResponse, ImapFoldersResponse,
   GmailConsentRequest, GmailConsentStart, GmailConsentStatus, MailConnection, MailConnectionsResponse, MailConnectionPollResponse, MailConnectionRemoveResponse,
   HUB_SAVESPHERE_HISTORY_SETTINGS_PATH, SaveSphereHistoryResponse, SaveSphereHistoryCompareResponse, SaveSphereHistoryRestoreResponse, SaveSphereHistorySettings,
-  saveSphereItemHistoryPath, saveSphereItemHistoryComparePath, saveSphereItemVersionRestorePath,
+  saveSphereItemHistoryPath, saveSphereItemHistoryComparePath, saveSphereItemVersionRestorePath, saveSphereItemNamedVersionPath, SaveSphereHistoryVersion, SaveSphereNameVersionRequest,
   HUB_SAVESPHERE_TRASH_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_PURGE_PATH, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse,
   HUB_SAVESPHERE_TYPES_PATH, HUB_SAVESPHERE_TYPES_REORDER_PATH, HUB_SAVESPHERE_PROPERTIES_PATH, HUB_SAVESPHERE_PROPERTIES_REORDER_PATH,
   saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSphereItemPropertiesPath, saveSphereItemPropertyPath,
@@ -85,7 +85,7 @@ import {
   SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
   HUB_SAVESPHERE_NOTIFY_DIGEST_CONSENT_PATH, HUB_SAVESPHERE_NOTIFY_DIGEST_PATH, HUB_SAVESPHERE_NOTIFY_DIGEST_REVOKE_PATH, HUB_SAVESPHERE_NOTIFY_DIGEST_TEST_PATH,
   SaveSphereDigestConsentRequest, SaveSphereDigestConsentStart, SaveSphereDigestRevokeRequest, SaveSphereDigestRevokeResponse, SaveSphereDigestState, SaveSphereDigestTestResponse, SaveSphereDigestUpdate,
-  HUB_SAVESPHERE_NOTIFY_PERMISSION_DENIED_PATH, HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH, HUB_SAVESPHERE_NOTIFY_TEST_PATH, SaveSphereNotifyPermissionDeniedRequest, SaveSphereNotifyPermissionDeniedResponse,
+  HUB_SAVESPHERE_NOTIFY_EVENTS_PATH, HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH, HUB_SAVESPHERE_NOTIFY_TEST_PATH, SaveSphereNotifyClientEventRequest, SaveSphereNotifyClientEventResponse,
   SaveSphereNotifyPreferences, SaveSphereNotifyTestRequest, SaveSphereNotifyTestResponse,
   HUB_SAVESPHERE_RESURFACE_PATH, HUB_SAVESPHERE_RESURFACE_SETTINGS_PATH, saveSphereItemResurfacePath, SaveSphereResurfaceResponse, SaveSphereResurfaceSettings, SaveSphereResurfaceActionResponse,
 } from '@dude-devtools/contracts/hub';
@@ -547,6 +547,7 @@ export interface HubClient {
   saveSphereListHistory(auth: Bearer, itemId: string, query?: { limit?: number; cursor?: string }): Promise<SaveSphereHistoryResponse>;
   saveSphereCompareVersions(auth: Bearer, itemId: string, from: string, to: string): Promise<SaveSphereHistoryCompareResponse>;
   saveSphereRestoreVersion(auth: Bearer, itemId: string, versionId: string): Promise<SaveSphereHistoryRestoreResponse>;
+  saveSphereNameVersion(auth: Bearer, itemId: string, body: SaveSphereNameVersionRequest): Promise<SaveSphereHistoryVersion>;
   saveSphereGetHistorySettings(auth: Bearer): Promise<SaveSphereHistorySettings>;
   saveSphereUpdateHistorySettings(auth: Bearer, body: SaveSphereHistorySettingsRequest): Promise<SaveSphereHistorySettings>;
   /**
@@ -886,13 +887,13 @@ export interface HubClient {
   /**
    * Notifications (32-SS5, Milestone 1039, PD-260; owner only, `no-store`). `saveSphereNotifyPreferences` and its update read and replace the owner's one preferences document (pause all, channel and kind switches, quiet
    * hours, the snooze default, the digest schedule; audited `savesphere.settings-changed`, group names only). `saveSphereNotifyTest` PREVIEWS the content-free payload (a fixed sentence, a count and a path) a test count would
-   * produce on a channel and whether the saved preferences would deliver it now; it sends nothing outside the Hub (audited `savesphere.notification-sent`, channel and count). `saveSphereNotifyPermissionDenied` records a
-   * client's local counter of refused notification permission (audited `savesphere.notification-permission-denied`, channel and count).
+   * produce on a channel and whether the saved preferences would deliver it now; it sends nothing outside the Hub (audited `savesphere.notification-sent`, channel and count). `saveSphereNotifyClientEvent` records what only
+   * a client saw (a shown toast, a refused permission, a changed consent); the owner or a device token may send it.
    */
   saveSphereNotifyPreferences(auth: Bearer): Promise<SaveSphereNotifyPreferences>;
   saveSphereUpdateNotifyPreferences(auth: Bearer, body: SaveSphereNotifyPreferences): Promise<SaveSphereNotifyPreferences>;
   saveSphereNotifyTest(auth: Bearer, body: SaveSphereNotifyTestRequest): Promise<SaveSphereNotifyTestResponse>;
-  saveSphereNotifyPermissionDenied(auth: Bearer, body: SaveSphereNotifyPermissionDeniedRequest): Promise<SaveSphereNotifyPermissionDeniedResponse>;
+  saveSphereNotifyClientEvent(auth: Bearer, body: SaveSphereNotifyClientEventRequest): Promise<SaveSphereNotifyClientEventResponse>;
   /**
    * The email digest (32-SS5, Milestone 1041, PD-260; owner only, `no-store`). `saveSphereNotifyDigest` reads the state (accounts, schedule, last and next send, last outcome as a closed code, the exact fixed text);
    * `saveSphereUpdateNotifyDigest` saves the schedule and the account (enabling needs a send-granted, non-IMAP account and a Hub address). `saveSphereNotifyDigestTest` (step-up) really sends the fixed template with example
@@ -1484,6 +1485,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereRestoreAttachment: (auth, itemId, attachmentId) => call(SaveSphereAttachment, { method: 'POST', path: saveSphereAttachmentRestorePath(itemId, attachmentId) }, auth),
     saveSphereListHistory: (auth, itemId, query) => call(SaveSphereHistoryResponse, { method: 'GET', path: `${saveSphereItemHistoryPath(itemId)}${queryOf({ limit: query?.limit, cursor: query?.cursor })}` }, auth),
     saveSphereCompareVersions: (auth, itemId, from, to) => call(SaveSphereHistoryCompareResponse, { method: 'GET', path: `${saveSphereItemHistoryComparePath(itemId)}${queryOf({ from, to })}` }, auth),
+    saveSphereNameVersion: (auth, itemId, body) => call(SaveSphereHistoryVersion, { method: 'POST', path: saveSphereItemNamedVersionPath(itemId), body }, auth),
     saveSphereRestoreVersion: (auth, itemId, versionId) => call(SaveSphereHistoryRestoreResponse, { method: 'POST', path: saveSphereItemVersionRestorePath(itemId, versionId) }, auth),
     saveSphereGetHistorySettings: (auth) => call(SaveSphereHistorySettings, { method: 'GET', path: HUB_SAVESPHERE_HISTORY_SETTINGS_PATH }, auth),
     saveSphereUpdateHistorySettings: (auth, body) => call(SaveSphereHistorySettings, { method: 'PUT', path: HUB_SAVESPHERE_HISTORY_SETTINGS_PATH, body }, auth),
@@ -1633,7 +1635,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereNotifyPreferences: (auth) => call(SaveSphereNotifyPreferences, { method: 'GET', path: HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH }, auth),
     saveSphereUpdateNotifyPreferences: (auth, body) => call(SaveSphereNotifyPreferences, { method: 'PUT', path: HUB_SAVESPHERE_NOTIFY_PREFERENCES_PATH, body }, auth),
     saveSphereNotifyTest: (auth, body) => call(SaveSphereNotifyTestResponse, { method: 'POST', path: HUB_SAVESPHERE_NOTIFY_TEST_PATH, body }, auth),
-    saveSphereNotifyPermissionDenied: (auth, body) => call(SaveSphereNotifyPermissionDeniedResponse, { method: 'POST', path: HUB_SAVESPHERE_NOTIFY_PERMISSION_DENIED_PATH, body }, auth),
+    saveSphereNotifyClientEvent: (auth, body) => call(SaveSphereNotifyClientEventResponse, { method: 'POST', path: HUB_SAVESPHERE_NOTIFY_EVENTS_PATH, body }, auth),
     saveSphereNotifyDigest: (auth) => call(SaveSphereDigestState, { method: 'GET', path: HUB_SAVESPHERE_NOTIFY_DIGEST_PATH }, auth),
     saveSphereUpdateNotifyDigest: (auth, body) => call(SaveSphereDigestState, { method: 'PUT', path: HUB_SAVESPHERE_NOTIFY_DIGEST_PATH, body }, auth),
     saveSphereNotifyDigestTest: (auth) => call(SaveSphereDigestTestResponse, { method: 'POST', path: HUB_SAVESPHERE_NOTIFY_DIGEST_TEST_PATH, body: {} }, auth),

@@ -20,7 +20,6 @@ export function createFakeNotifyPort(initial: SaveSphereNotifyPreferences = defa
     test: vi.fn(async (request: SaveSphereNotifyTestRequest): Promise<SaveSphereNotifyTestResponse> => ({
       payload: buildNotificationPayload({ channel: request.channel, counts: { [request.kind ?? 'reminder']: request.count ?? 2 } })!, deliver: true, reason: 'ok', preview: true,
     })),
-    permissionDenied: vi.fn(async (_request: unknown) => ({ recorded: true as const })),
   };
   return { ...defaults, ...overrides } as unknown as typeof defaults satisfies SaveSphereNotifyPort;
 }

@@ -48,7 +48,7 @@ const reminder = (itemId: string, at: string, over: Partial<Reminder> = {}): Rem
 const item = (id: string, over: Record<string, unknown> = {}) => ({ id, type: 'note', archived: false, trashedAt: null as string | null, ...over });
 const snap = (over: Partial<NotifySnapshot> = {}): NotifySnapshot => ({ items: [], reminders: [], tasks: [], cardState: [], nextCardDueMs: null, ...over });
 
-function harness(startIso: string, initial: NotifySnapshot | null, options: { tz?: string; prefs?: NotifyPreferences; connected?: boolean; reportDenied?: NotifySweeperDeps['reportDenied'] } = {}) {
+function harness(startIso: string, initial: NotifySnapshot | null, options: { tz?: string; prefs?: NotifyPreferences; connected?: boolean; report?: NotifySweeperDeps['report'] } = {}) {
   const clock = new Clock(startIso);
   const state = { snapshot: initial, prefs: options.prefs ?? defaultNotifyPreferences(), connected: options.connected ?? true };
   const toasts: Array<{ at: number; toast: SaveSphereToastRequest }> = [];
@@ -58,7 +58,7 @@ function harness(startIso: string, initial: NotifySnapshot | null, options: { tz
     now: clock.now,
     timeZone: () => options.tz ?? 'UTC',
     emit: (toast) => { if (!state.connected) return false; toasts.push({ at: clock.t, toast }); return true; },
-    ...(options.reportDenied === undefined ? {} : { reportDenied: options.reportDenied }),
+    ...(options.report === undefined ? {} : { report: options.report }),
     timers: clock.timersApi,
   });
   const sweeper = make();
@@ -243,7 +243,7 @@ describe('the denied path', () => {
   it('counts a refusal locally, reports it to the Hub when it can, and retries a failed report later', async () => {
     const reports: number[] = [];
     let ok = false;
-    const h = harness('2026-12-18T10:00:00Z', snap(), { reportDenied: async (count) => { reports.push(count); return ok; } });
+    const h = harness('2026-12-18T10:00:00Z', snap(), { report: async (event, count) => { if (event === 'permission-denied') reports.push(count); return ok; } });
     h.sweeper.start();
     expect(h.sweeper.status()).toEqual({ desktopToast: { supported: true, deniedCount: 0 } });
     h.sweeper.report('denied');
@@ -271,6 +271,14 @@ describe('the denied path', () => {
     h.sweeper.report('denied');
     h.sweeper.report('shown');
     expect(h.sweeper.status().desktopToast).toEqual({ supported: true, deniedCount: 1, lastFiredAt: '2026-12-18T10:00:00.000Z' });
+  });
+
+  it('reports shown toasts as their own count', async () => {
+    const reports: Array<[string, number]> = [];
+    const h = harness('2026-12-18T10:00:00Z', snap(), { report: async (event, count) => { reports.push([event, count]); return true; } });
+    h.sweeper.report('shown');
+    await Promise.resolve();
+    expect(reports).toEqual([['notification-shown', 1]]);
   });
 
   it('without a Hub report function the count only stays local', () => {

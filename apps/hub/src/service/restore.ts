@@ -1,6 +1,13 @@
 import { BackupError } from '@dude-devtools/hub-backup';
 import type { BackupDeps } from '@dude-devtools/hub-backup';
 import { nodeBackupDeps } from '../backup/kdf.js';
+import { DestinationError } from '../backup/destinations/destination.js';
+import { createS3Destination } from '../backup/destinations/s3/s3-destination.js';
+import type { S3DestinationOptions } from '../backup/destinations/s3/s3-destination.js';
+import { validateS3Credentials } from '../backup/destinations/s3/s3-credentials.js';
+import { parseS3Location } from '../backup/destinations/s3/s3-location.js';
+import type { S3Location } from '../backup/destinations/s3/s3-location.js';
+import { BACKUP_PASSPHRASE_ENV, readStdinDocument } from '../cli/passphrase.js';
 import { RESTORE_PHRASE_OLD_HUB_GONE, RESTORE_PHRASE_REPLACE, RestoreError, applyRestore, previewRestore } from '../backup/restore.js';
 import type { RestoreSummary } from '../backup/restore.js';
 import { readPassphrase } from '../cli/passphrase.js';
@@ -13,6 +20,8 @@ export interface RestoreCommandOptions {
   file?: string;
   /** A backup v2 repository folder (a `local-folder` destination), with `backupId` (default: the newest backup). */
   folder?: string;
+  /** A backup v2 repository in an S3-compatible bucket (`--kind s3`), its credentials document on standard input. */
+  s3?: { endpoint: string; region: string; bucket: string; prefix?: string; forcePathStyle?: boolean; allowPrivateNetwork?: boolean };
   backupId?: string;
   confirm?: string;
   /** The phrase the operator typed for `--replace` (validated exactly here). */
@@ -26,6 +35,10 @@ export interface RestoreCommandOptions {
 export interface RestoreCommandDeps extends ServiceDeps {
   /** Standard input for the passphrase (default: the process's). */
   stdin?: ReadPassphraseOptions['stdin'];
+  /** Replaces reading the S3 credentials document from standard input (tests). */
+  readCredentialsDocument?: () => Promise<string>;
+  /** Replaces the S3 destination's client seams (tests). */
+  s3Client?: S3DestinationOptions['client'];
   /** Replaces the whole passphrase source (tests). */
   readPassphrase?: (options: { prompt: string; confirm: boolean }) => Promise<string>;
   /** Replaces the running check (tests). */
@@ -118,8 +131,35 @@ function failure(d: ResolvedDeps, error: unknown): number {
     }
     return EXIT_FAILURE;
   }
+  if (error instanceof DestinationError) {
+    d.err(`The bucket could not be read (${error.code}): ${error.message} Nothing was changed.\n`);
+    return EXIT_FAILURE;
+  }
   d.err(`${WHAT} failed: ${error instanceof Error ? error.message : 'unexpected error'}. Check the data directory before trying again.\n`);
   return EXIT_FAILURE;
+}
+
+const CREDENTIALS_SHAPE = '{"accessKeyId","secretAccessKey","sessionToken"?,"passphrase"?}';
+
+interface BucketDocument { credentials: Exclude<ReturnType<typeof validateS3Credentials>, string>; passphrase: string | null }
+
+/** The S3 keys (and optionally the passphrase) from standard input. A string is the sentence that refuses them; it never echoes the input. */
+async function readS3Document(d: ResolvedDeps, deps: RestoreCommandDeps): Promise<BucketDocument | string> {
+  let parsed: unknown;
+  try {
+    const raw = deps.readCredentialsDocument !== undefined
+      ? await deps.readCredentialsDocument()
+      : await readStdinDocument({ stdin: deps.stdin ?? process.stdin }, 16 * 1024, 'S3 credentials document');
+    parsed = JSON.parse(raw);
+  } catch {
+    return `The S3 credentials document is read from standard input and must be a JSON object: ${CREDENTIALS_SHAPE}.`;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return `The S3 credentials document must be a JSON object: ${CREDENTIALS_SHAPE}.`;
+  const { passphrase, ...rest } = parsed as Record<string, unknown>;
+  const credentials = validateS3Credentials(rest);
+  if (typeof credentials === 'string') return `${credentials}.`;
+  const given = typeof passphrase === 'string' && passphrase.length > 0 ? passphrase : d.env[BACKUP_PASSPHRASE_ENV] ?? '';
+  return { credentials, passphrase: given.length > 0 ? given : null };
 }
 
 /**
@@ -157,14 +197,36 @@ export async function runRestore(options: RestoreCommandOptions, deps: RestoreCo
     return EXIT_FAILURE;
   }
 
+  // A bucket source (Milestone 1090): the location is checked first, then the keys and the passphrase arrive together on standard input.
+  let location: S3Location | null = null;
+  let document: BucketDocument | null = null;
+  if (options.s3 !== undefined) {
+    const parsed = parseS3Location(options.s3);
+    if (typeof parsed === 'string') {
+      d.err(`${parsed}\n`);
+      return EXIT_USAGE;
+    }
+    location = parsed;
+    const read = await readS3Document(d, deps);
+    if (typeof read === 'string') {
+      d.err(`${read}\n`);
+      return EXIT_USAGE;
+    }
+    document = read;
+    if (document.passphrase === null && deps.readPassphrase === undefined) {
+      d.err(`The passphrase is needed too: set ${BACKUP_PASSPHRASE_ENV} or add a "passphrase" field to the credentials document (standard input is used up by it).\n`);
+      return EXIT_FAILURE;
+    }
+  }
+
   let passphrase: string;
   try {
-    passphrase = deps.readPassphrase !== undefined
+    passphrase = document?.passphrase ?? (deps.readPassphrase !== undefined
       ? await deps.readPassphrase({ prompt: 'Backup passphrase: ', confirm: false })
       : await readPassphrase({
         env: d.env, stdin: deps.stdin ?? process.stdin, prompt: 'Backup passphrase: ', confirm: false,
         stderr: { write: (chunk: string | Uint8Array): boolean => { d.err(String(chunk)); return true; } },
-      });
+      }));
   } catch (error) {
     d.err(`${error instanceof Error ? error.message : 'The passphrase could not be read.'}\n`);
     return EXIT_FAILURE;
@@ -174,11 +236,17 @@ export async function runRestore(options: RestoreCommandOptions, deps: RestoreCo
   const source = {
     ...(options.file !== undefined ? { file: options.file } : {}), ...(options.folder !== undefined ? { folder: options.folder } : {}),
     ...(options.backupId !== undefined ? { backupId: options.backupId } : {}),
+    ...(location !== null ? {
+      destination: createS3Destination({
+        definition: { id: 'restore', kind: 's3', label: 'restore', ...location }, credentials: document!.credentials,
+        ...(deps.s3Client !== undefined ? { client: deps.s3Client } : {}),
+      }),
+    } : {}),
   };
   try {
     if (options.confirm === undefined) {
       const preview = await (deps.previewRestore ?? previewRestore)({ ...source, passphrase, dataRoot, deps: backupDeps, now: d.now });
-      d.err(previewLines(options.file ?? options.folder ?? '', dataRoot, preview.summary));
+      d.err(previewLines(location !== null ? `bucket ${location.bucket}${location.prefix !== undefined ? `/${location.prefix}` : ''} at ${location.endpoint}` : options.file ?? options.folder ?? '', dataRoot, preview.summary));
       d.out(`${JSON.stringify({ confirmToken: preview.confirmToken, expiresAt: preview.expiresAt })}\n`);
       const needed = [...(preview.summary.requiresReplacePhrase ? ['--replace'] : []), ...(preview.summary.requiresOldHubGonePhrase ? ['--old-hub-gone'] : [])];
       d.err(`Nothing has been changed. Re-run with --confirm <confirmToken> within 60 seconds${needed.length > 0 ? ` (adding ${needed.join(' and ')} as listed above)` : ''} to restore.\n`);

@@ -24,6 +24,8 @@ export { createS3Destination, S3_PART_BYTES } from './s3/s3-destination.js';
 export type { S3BackupDestination, S3ProbeReport } from './s3/s3-destination.js';
 export { S3_CREDENTIALS_PURPOSE, createS3CredentialStore, defaultS3CredentialStore, validateS3Credentials } from './s3/s3-credentials.js';
 export type { S3CredentialStore } from './s3/s3-credentials.js';
+export { parseS3Location } from './s3/s3-location.js';
+export type { S3Location } from './s3/s3-location.js';
 export { DRIVE_CHUNK_BYTES, createDriveDestination } from './drive/drive-destination.js';
 export type { DriveBackupDestination, DriveProbeReport } from './drive/drive-destination.js';
 export { DRIVE_CREDENTIALS_PURPOSE, createDriveCredentialStore, defaultDriveCredentialStore, validateDriveClientSecret, validateDriveCredentials } from './drive/drive-credentials.js';

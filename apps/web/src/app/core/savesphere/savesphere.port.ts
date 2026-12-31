@@ -17,7 +17,7 @@ import type {
   SaveSphereCollectionUpdateRequest,
   SaveSphereCollectionsResponse,
   SaveSphereHistoryCompareResponse,
-  SaveSphereHistoryResponse,
+  SaveSphereHistoryResponse, SaveSphereHistoryVersion,
   SaveSphereHistoryRestoreResponse,
   SaveSphereHistorySettings,
   SaveSphereHistorySettingsRequest,
@@ -275,6 +275,8 @@ export interface SaveSpherePort {
   history(itemId: string, page?: { limit?: number; cursor?: string }): Promise<SaveSphereHistoryResponse>;
   compareVersions(itemId: string, from: string, to: string): Promise<SaveSphereHistoryCompareResponse>;
   restoreVersion(itemId: string, versionId: string): Promise<SaveSphereHistoryRestoreResponse>;
+  /** Saves the note body as it is now as a named version, which thinning keeps (Milestone 1090). */
+  nameVersion(itemId: string, label: string): Promise<SaveSphereHistoryVersion>;
   getHistorySettings(): Promise<SaveSphereHistorySettings>;
   /** A value under a floor is refused (kind `rejected`, the Hub's sentence as the message). */
   setHistorySettings(body: SaveSphereHistorySettingsRequest): Promise<SaveSphereHistorySettings>;
