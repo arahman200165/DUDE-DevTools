@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, Injector, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { journalTitle, type JournalPeriod } from '@dude-devtools/savesphere';
@@ -24,6 +24,15 @@ export class SaveSphereJournalPage {
   protected readonly store = inject(SaveSphereJournalStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly editor = viewChild(SaveSphereEditor);
+  protected readonly inserting = signal(false);
+  protected readonly insertNotice = signal('');
+  /** "Insert today's tasks" is offered on today's day entry only. */
+  protected readonly canInsertTasks = computed(() => {
+    const target = this.store.target();
+    return target !== null && target.period === 'day' && target.date === this.store.today() && this.store.entry()?.trashedAt === null;
+  });
 
   /** The route did not name a real entry. */
   protected readonly invalidLink = signal(false);
@@ -39,9 +48,33 @@ export class SaveSphereJournalPage {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const target = resolveJournalRoute(params.get('period'), params.get('date'), this.store.today());
       this.invalidLink.set(target === null);
+      this.insertNotice.set('');
       if (target !== null) void this.store.open(target.period, target.date);
     });
     void this.store.loadOnThisDay();
+  }
+
+  /** Appends links to the open tasks due today, on request only (nothing is added by itself, PD-249). A link shows the task's current title. */
+  protected async insertTodaysTasks(): Promise<void> {
+    if (this.inserting()) return;
+    this.inserting.set(true);
+    this.insertNotice.set('');
+    const entryId = this.store.entry()?.id;
+    try {
+      const { todaysTaskIds } = await import('../journal-tasks');
+      const ids = await todaysTaskIds(this.injector, this.store.today());
+      if (this.store.entry()?.id !== entryId) return;
+      if (ids.length === 0) {
+        this.insertNotice.set('No open task is due today.');
+        return;
+      }
+      const added = this.editor()?.appendItemLinks(ids) ?? null;
+      this.insertNotice.set(added === null ? 'The entry cannot be edited yet. Try again in a moment.' : added === 0 ? 'Today’s tasks are already in this entry.' : `Added ${added} ${added === 1 ? 'task' : 'tasks'}.`);
+    } catch {
+      this.insertNotice.set('Today’s tasks could not be read. Nothing was added.');
+    } finally {
+      this.inserting.set(false);
+    }
   }
 
   protected go(target: JournalTarget | null): void {

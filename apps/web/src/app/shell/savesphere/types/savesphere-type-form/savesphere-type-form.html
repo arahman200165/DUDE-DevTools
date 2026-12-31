@@ -52,6 +52,9 @@
       aria-describedby="type-template-count" (input)="set('bodyTemplate', $event)"
     ></textarea>
     <p id="type-template-count" class="text-ui-xs text-text-muted">{{ draft().bodyTemplate.length }} of {{ templateMax }} characters.</p>
+    @if (type()?.id === 'builtin:journal') {
+      <p class="text-ui-xs text-text-muted" data-testid="savesphere-type-template-journal">A line reading &lt;!-- week --&gt; starts the weekly entry’s template; without it, days and weeks share one. {{ '{{date}}, {{weekday}} and {{week}}' }} are filled in.</p>
+    }
     @if (liveErrors().template; as message) {
       <p class="mt-0.5 text-ui-xs text-error">{{ message }}</p>
     }

@@ -15,7 +15,7 @@
     "agent-table": 62,
     "hub-table": 40,
     "mobile-table": 44,
-    "setting-definition": 8,
+    "setting-definition": 9,
     "policy-rule": 781,
     "entity-codec": 10
   },
@@ -358,7 +358,7 @@
     },
     {
       "source": "apps/hub/src/tunnel/tunnel-runtime.ts",
-      "line": 115,
+      "line": 123,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -854,7 +854,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 267,
+      "line": 283,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -862,7 +862,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 277,
+      "line": 293,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -3516,7 +3516,7 @@
     },
     {
       "source": "apps/hub/src/tunnel/tunnel-runtime.ts",
-      "line": 115,
+      "line": 123,
       "operation": "secrets.put(TUNNEL_SECRET_PURPOSE, token)",
       "namespace": null,
       "key": null,
@@ -5516,7 +5516,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 267,
+      "line": 283,
       "operation": "this.session.set(new SaveSphereDocSession({ itemId, doc, transport: this.transport }))",
       "namespace": null,
       "key": null,
@@ -5530,7 +5530,7 @@
     },
     {
       "source": "apps/web/src/app/shell/savesphere/editor/savesphere-editor.ts",
-      "line": 277,
+      "line": 293,
       "operation": "this.session.set(null)",
       "namespace": null,
       "key": null,
@@ -5564,6 +5564,20 @@
       "key": "saveSphereReminderZone",
       "storage": "PersistenceService",
       "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:__device__:saveSphereReminderZone",
+      "retention": "local",
+      "scope": "local-only",
+      "sensitivity": "non-sensitive",
+      "classificationBasis": "setting-definition",
+      "syncConsent": "not granted"
+    },
+    {
+      "source": "apps/web/src/app/shell/savesphere/views/views.store.ts",
+      "line": 91,
+      "operation": "inject(PersistenceService).signal<Readonly<Record<string, ColumnWidths>>>('__device__', 'saveSphereViewColumnWidths', 'local', {}, { writeDefault: false, decode: decodeViewWidths })",
+      "namespace": "__device__",
+      "key": "saveSphereViewColumnWidths",
+      "storage": "PersistenceService",
+      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:__device__:saveSphereViewColumnWidths",
       "retention": "local",
       "scope": "local-only",
       "sensitivity": "non-sensitive",

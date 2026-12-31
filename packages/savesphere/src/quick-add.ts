@@ -1,4 +1,5 @@
 import { QUICK_ADD_MAX_LENGTH } from './limits.js';
+import { parseRecurrencePhrase } from './recurrence.js';
 import { defaultLocalDateOf } from './task.js';
 import type { LocalDateOf, TaskPriority } from './task.js';
 
@@ -12,8 +13,8 @@ import type { LocalDateOf, TaskPriority } from './task.js';
  *   A month step clamps to the month's last day (Jan 31 + 1 month = Feb 28 or 29).
  * - Times: `5pm`, `5:30pm`, `5 pm`, `17:00`, `noon`, `midnight`, optionally after `at`. A time with no date means today.
  * - Priority: `!high` `!h` `!!!`, `!medium` `!med` `!m` `!!`, `!low` `!l`.
- * - Recurrence: `daily`, `weekly`, `monthly`, `yearly`, `every <weekday|day|weekday|week|month|year>`, `every other <unit>`, `every N <units>`. The raw phrase is captured as `recurrencePhrase` for Milestone 1016
- *   to compile; it is removed from the title and sets no due date.
+ * - Recurrence: every phrase `parseRecurrencePhrase` reads (`daily`, `every friday`, `every 2 weeks`, `monthly on the 15th`, `every last friday of the month`, `3 days after I finish it`). The raw phrase is
+ *   captured as `recurrencePhrase`; it is removed from the title and sets no due date.
  * - The first phrase of each kind wins; a later one stays in the title. Text that is not understood stays in the title.
  */
 
@@ -60,7 +61,7 @@ interface Match<T> {
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const MONTH_ABBREVIATIONS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
-const UNITS = ['day', 'week', 'month', 'year'];
+const RECURRENCE_STARTS = new Set(['daily', 'weekly', 'monthly', 'yearly', 'annually', 'every']);
 const DAY_MS = 86_400_000;
 
 const isDigits = (s: string): boolean => s.length > 0 && s.length <= 9 && [...s].every((c) => c >= '0' && c <= '9');
@@ -153,16 +154,16 @@ function matchPriority(key: string): TaskPriority | null {
   }
 }
 
+/** The longest recurrence phrase in words ("every 3 days after i finish it", "every last friday of the month"). */
+const RECURRENCE_PHRASE_MAX_WORDS = 8;
+
+/** The longest run of words from `i` that the recurrence engine reads, so quick add captures exactly what can be saved. */
 function matchRecurrence(words: Word[], i: number): Match<null> | null {
   const key = words[i]!.key;
-  if (key === 'daily' || key === 'weekly' || key === 'monthly' || key === 'yearly' || key === 'annually') return { n: 1, value: null };
-  if (key !== 'every') return null;
-  const a = words[i + 1]?.key;
-  if (a === undefined) return null;
-  const isUnit = (k: string | undefined): boolean => k !== undefined && (UNITS.includes(k) || (k.endsWith('s') && UNITS.includes(k.slice(0, -1))));
-  if (weekdayOf(a) >= 0 || a === 'weekday' || UNITS.includes(a)) return { n: 2, value: null };
-  if (a === 'other' && isUnit(words[i + 2]?.key)) return { n: 3, value: null };
-  if (isDigits(a) && Number(a) >= 1 && Number(a) <= 999 && isUnit(words[i + 2]?.key)) return { n: 3, value: null };
+  if (!RECURRENCE_STARTS.has(key) && !isDigits(key)) return null;
+  for (let n = Math.min(RECURRENCE_PHRASE_MAX_WORDS, words.length - i); n >= 1; n--) {
+    if (parseRecurrencePhrase(words.slice(i, i + n).map((w) => w.key).join(' ')) !== null) return { n, value: null };
+  }
   return null;
 }
 

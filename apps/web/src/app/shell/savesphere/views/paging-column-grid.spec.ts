@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { propertyDef, typeEntry } from '../types/testing/structure-fixtures';
-import { WIDTH_DEFAULT, WIDTH_MAX, WIDTH_MIN, clampWidth, columnsOf, gridWidth, nudgeColumn, resizeColumn, TITLE_WIDTH_DEFAULT } from './column-state';
+import { WIDTH_DEFAULT, WIDTH_MAX, WIDTH_MIN, clampWidth, columnsOf, decodeViewWidths, gridWidth, nudgeColumn, resizeColumn, TITLE_WIDTH_DEFAULT } from './column-state';
 import { HEADER_ROW, PAGE_ROWS, clampCell, nextCell } from './grid-nav';
 import { NO_VALUE_LABEL, appendPage, countText, emptyPage, groupLabel, pageFromResult, pageSummary, sectionsOf } from './paging-model';
 import { queryResult, queryRow, STATUS, TASK_TYPE } from './testing/views-fixtures';
@@ -12,6 +12,13 @@ const defs = [
   propertyDef('builtin:task:labels', TASK_TYPE, { name: 'Labels', kind: 'multi-select', position: 2 }),
 ];
 const choices = propertyChoices(defs, [typeEntry(TASK_TYPE, { name: 'Task' })]);
+
+describe('stored column widths', () => {
+  it('keeps numbers, clamped, and drops anything else', () => {
+    expect(decodeViewWidths({ v1: { title: 10, a: 'x', b: 200 }, v2: 5 })).toEqual({ v1: { title: WIDTH_MIN, b: 200 } });
+    expect(decodeViewWidths([])).toBeNull();
+  });
+});
 
 describe('paging', () => {
   it('appends the next page, keeps a repeated row once and merges a group that continues across pages', () => {

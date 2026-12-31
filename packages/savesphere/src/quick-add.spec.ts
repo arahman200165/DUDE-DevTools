@@ -140,6 +140,13 @@ describe('recurrence', () => {
     expect(parse(`task ${phrase} !low`)).toMatchObject({ title: 'task', recurrencePhrase: phrase, priority: 'low' });
   });
 
+  it.each([
+    'every 3 days after completion', '3 days after I finish it', 'every week after done', 'monthly on the 15th', 'every month on the 1st', 'every last friday', 'every first monday of the month',
+  ])('captures the whole of %s', (phrase) => {
+    expect(parse(`task ${phrase} !low`)).toMatchObject({ title: 'task', recurrencePhrase: phrase, priority: 'low' });
+    expect(parse(`task ${phrase}`).due).toBeUndefined();
+  });
+
   it('keeps a dangling every in the title', () => {
     expect(parse('every')).toMatchObject({ title: 'every' });
     expect(parse('every 0 days').recurrencePhrase).toBeUndefined();

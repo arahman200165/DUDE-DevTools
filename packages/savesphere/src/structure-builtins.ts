@@ -95,7 +95,7 @@ export function builtinRequiredOptionIds(id: string): string[] {
 /** The body a new item of a built-in type starts with when its type row has no template of its own (PD-243). Short Markdown the owner edits freely. */
 export const BUILTIN_BODY_TEMPLATES: Readonly<Record<string, string>> = {
   'builtin:task': '## Notes\n\n\n## Checklist\n\n- [ ] \n',
-  'builtin:journal': '## Today\n\n\n## Highlights\n\n- \n\n## Gratitude\n\n- \n',
+  'builtin:journal': '## Today\n\n\n## Highlights\n\n- \n\n## Gratitude\n\n- \n<!-- week -->\n## This week\n\n\n## Wins\n\n- \n\n## Next week\n\n- \n',
   'builtin:flashcard': '## Front\n\n\n## Back\n\n',
   'builtin:person': '## Notes\n\n\n## Contact history\n\n- \n',
   'builtin:event': '## Agenda\n\n- \n\n## Notes\n\n\n## Follow-ups\n\n- [ ] \n',

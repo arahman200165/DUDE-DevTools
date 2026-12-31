@@ -1,4 +1,5 @@
 import type { SaveSphereItemTypeEntry } from '@dude-devtools/contracts/hub';
+import { journalTemplateFor } from '@dude-devtools/savesphere';
 import { typeIconOf, type TypeIconName } from './type-model';
 
 /**
@@ -41,7 +42,9 @@ export interface NewItemPlan {
  * notebook is used only while it still exists (`knownCollectionIds`), so a trashed or removed notebook never fails the create. An all-whitespace template is no template.
  */
 export function planNewItem(type: Pick<SaveSphereItemTypeEntry, 'id' | 'baseKind' | 'builtin' | 'bodyTemplate' | 'defaultNotebookId'>, knownCollectionIds: ReadonlySet<string>): NewItemPlan {
-  const template = type.bodyTemplate !== null && type.bodyTemplate.trim() !== '' ? type.bodyTemplate : null;
+  // A journal template may carry a weekly part after its marker; an item made from the picker takes the day's.
+  const body = type.bodyTemplate !== null && type.baseKind === 'journal' ? journalTemplateFor(type.bodyTemplate, 'day') : type.bodyTemplate;
+  const template = body !== null && body.trim() !== '' ? body : null;
   const notebookId = type.defaultNotebookId !== null && knownCollectionIds.has(type.defaultNotebookId) ? type.defaultNotebookId : null;
   return { createType: type.baseKind, assignTypeId: type.builtin ? null : type.id, template, notebookId };
 }

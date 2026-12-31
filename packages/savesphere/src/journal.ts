@@ -298,6 +298,17 @@ function clipUtf8(text: string, maxBytes: number): string {
   return text.slice(0, end);
 }
 
+/** A line of exactly this in a journal template starts the weekly entry's template: the text above it is the day's. A template without it serves both. */
+export const JOURNAL_WEEK_MARKER = '<!-- week -->';
+
+/** The part of a journal template that applies to the period, without the marker line. */
+export function journalTemplateFor(template: string, period: JournalPeriod): string {
+  const lines = template.split('\n');
+  const at = lines.findIndex((line) => line.trim() === JOURNAL_WEEK_MARKER);
+  if (at < 0) return template;
+  return (period === 'week' ? lines.slice(at + 1) : lines.slice(0, at)).join('\n');
+}
+
 /**
  * Fills a journal template: `{{date}}` (`YYYY-MM-DD`; a week's Monday), `{{weekday}}` (the English weekday of that date), `{{week}}` (`YYYY-Www`) and `{{prop:<key>}}` (a plain text value of `properties`). Anything else,
  * including an unknown name or a missing property, is left exactly as written. It is one pass of fixed-pattern text replacement: a value that itself looks like a placeholder is never expanded again, nothing is
@@ -305,7 +316,7 @@ function clipUtf8(text: string, maxBytes: number): string {
  */
 export function applyJournalTemplate(template: string, input: JournalTemplateInput): string {
   const date = journalKeyDate(input.period, input.date);
-  const filled = template.replace(PLACEHOLDER_RE, (whole, name: string) => {
+  const filled = journalTemplateFor(template, input.period).replace(PLACEHOLDER_RE, (whole, name: string) => {
     if (name === 'date') return date;
     if (name === 'weekday') return weekdayNameOf(date);
     if (name === 'week') return isoWeekOf(date);

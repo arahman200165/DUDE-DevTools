@@ -65,6 +65,12 @@
             }
             @case ('ready') {
               @if (store.entry(); as entry) {
+                @if (canInsertTasks()) {
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-journal-insert-tasks" [disabled]="inserting()" (click)="insertTodaysTasks()">Insert today’s tasks</button>
+                    <span role="status" aria-live="polite" class="text-ui-xs text-text-muted" data-testid="savesphere-journal-insert-notice">{{ insertNotice() }}</span>
+                  </div>
+                }
                 @defer (on immediate) {
                   <app-savesphere-editor [itemId]="entry.id" [readOnly]="entry.trashedAt !== null" />
                 } @placeholder {

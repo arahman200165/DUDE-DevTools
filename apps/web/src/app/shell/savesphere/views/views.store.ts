@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { SaveSphereItem, SaveSphereView } from '@dude-devtools/contracts/hub';
 import { itemTypeRowId, validateQuery, type QueryIssue, type SavesphereQuery } from '@dude-devtools/savesphere';
+import { PersistenceService } from '../../../core/persistence/persistence.service';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { mapSaveSphereError } from '../../../core/savesphere/savesphere-errors';
 import { SaveSphereItemPropertiesStore } from '../properties/item-properties.store';
@@ -9,7 +10,7 @@ import { describeFailure, describeWrite, type WriteOutcome } from '../properties
 import { commitValue, isEditable, sameValue, type StoredValue } from '../properties/property-values';
 import { SaveSphereStructureStore } from '../types/structure.store';
 import { applyDone, applyFailed, beginApply, beginPreview, closeFlow, idleFlow, previewArrived, type TwoStepState } from '../types/confirm-flow';
-import { type ColumnWidths, resizeColumn } from './column-state';
+import { type ColumnWidths, decodeViewWidths, resizeColumn } from './column-state';
 import { appendPage, emptyPage, pageFromResult, sectionsOf, type PageState, type Row } from './paging-model';
 import {
   draftFromView, draftSignature, draftToRaw, draftsEqual, emptyDraft, isStaleIssue, pruneStale, storedFromDraft, type QueryDraft,
@@ -87,7 +88,7 @@ export class SaveSphereViewsStore {
   private readonly evalErrorState = signal<SaveSphereError | null>(null);
   private readonly loadingMoreState = signal(false);
   private readonly moreErrorState = signal<SaveSphereError | null>(null);
-  private readonly widthsState = signal<Readonly<Record<string, ColumnWidths>>>({});
+  private readonly widthsState = inject(PersistenceService).signal<Readonly<Record<string, ColumnWidths>>>('__device__', 'saveSphereViewColumnWidths', 'local', {}, { writeDefault: false, decode: decodeViewWidths });
   private readonly noticeState = signal<{ readonly kind: 'info' | 'error'; readonly text: string } | null>(null);
   private readonly busyState = signal<ReadonlySet<string>>(new Set());
   private readonly deleteFlowState = signal<DeleteFlow>(idleFlow());

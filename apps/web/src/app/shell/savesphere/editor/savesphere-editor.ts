@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsula
 import { Router, RouterLink } from '@angular/router';
 import { Editor } from '@tiptap/core';
 import type * as Y from 'yjs';
-import { BLOCK_ID_ATTR, IMAGE_NODE_NAME, INK_BLOCK_NODE_NAME, createNoteDoc, repairDuplicateBlockIds, type InkPaper } from '@dude-devtools/savesphere-doc';
+import { BLOCK_ID_ATTR, IMAGE_NODE_NAME, INK_BLOCK_NODE_NAME, WIKILINK_NODE_NAME, createNoteDoc, repairDuplicateBlockIds, type InkPaper } from '@dude-devtools/savesphere-doc';
 import {
   IMAGE_FILE_ACCEPT, InkAuthoringRegistry, UNRESOLVED_REASON_LABELS, createEditorCommands, createSaveSphereExtensions, describeLinkedImageScan, editorCompatibility, nextToolbarIndex, normalizeLinkHref,
   readToolbarState, revealBlock, recordSchemaVersion, rewriteLinkedImages, scanLinkedImages, toolbarView, wikilinkPickerControls,
@@ -257,6 +257,22 @@ export class SaveSphereEditor {
         window.removeEventListener('resize', follow);
       });
     });
+  }
+
+  /**
+   * Appends a bullet list of links to these items at the end of the body, skipping the ones the body already links. Returns how many were added, or null when the note is not editable now.
+   */
+  appendItemLinks(itemIds: readonly string[]): number | null {
+    const editor = this.editor();
+    if (editor === null || editor.isDestroyed || !this.editable()) return null;
+    const linked = new Set<unknown>();
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === WIKILINK_NODE_NAME) linked.add(node.attrs['targetItemId']);
+    });
+    const missing = itemIds.filter((id) => !linked.has(id));
+    if (missing.length === 0) return 0;
+    const content = missing.map((targetItemId) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: WIKILINK_NODE_NAME, attrs: { targetItemId } }] }] }));
+    return editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'bulletList', content }) ? missing.length : null;
   }
 
   // ---- Lifecycle ---------------------------------------------------------------------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import type { PropertyChoice } from './view-defs';
 
 /**
  * The columns of the table view (32-SS5, Milestone 1011; PD-246): the title first, then one per visible property in the saved order; a width per column (clamped), and the stale ones (a property that no longer
- * exists) flagged so the table says so instead of drawing a blank column. Order and visibility live in the saved view's `visibleProperties`; widths are kept for the session (the stored view has no width field).
+ * exists) flagged so the table says so instead of drawing a blank column. Order and visibility live in the saved view's `visibleProperties`; widths are kept per device (the stored view has no width field: they depend on the screen).
  * Pure: no signal, no Hub.
  */
 
@@ -48,6 +48,17 @@ export function columnsOf(visible: readonly string[], choices: readonly Property
 
 /** The widths after resizing a column (the title included). */
 export const resizeColumn = (widths: ColumnWidths, id: string, width: number): ColumnWidths => ({ ...widths, [id]: clampWidth(width) });
+
+/** How many views' widths a device keeps: every saved view and the scratch query. */
+export const WIDTH_VIEWS_MAX = 201;
+
+/** The stored widths, with anything that is not a number dropped and each width clamped; null when the value is not an object. */
+export function decodeViewWidths(raw: unknown): Readonly<Record<string, ColumnWidths>> | null {
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!isObject(raw)) return null;
+  const views = Object.entries(raw).filter((entry): entry is [string, Record<string, unknown>] => isObject(entry[1])).slice(-WIDTH_VIEWS_MAX);
+  return Object.fromEntries(views.map(([view, widths]) => [view, Object.fromEntries(Object.entries(widths).filter((w): w is [string, number] => typeof w[1] === 'number').map(([id, w]) => [id, clampWidth(w)]))]));
+}
 
 /** A keyboard resize: grow or shrink by one step. */
 export const nudgeColumn = (widths: ColumnWidths, id: string, current: number, direction: -1 | 1): ColumnWidths => resizeColumn(widths, id, current + direction * RESIZE_STEP);

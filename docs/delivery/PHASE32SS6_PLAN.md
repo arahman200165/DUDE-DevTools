@@ -1093,3 +1093,11 @@ Found running the gate on a real domain (2026-12-31):
 - TikTok: the import sweep and recovery queue a lost resolve job's next round, within the round cap.
 - Canvas: the Hub refuses (`doc-too-large`) a writer's update or import that grows a canvas past 10,000 elements; this replaces PD-233's "the Hub does not enforce it". A client whose offline edits pass the cap keeps them unsent.
 - Not verified: a real `yt-dlp`/`ffmpeg` download through the proxy, full suites, e2e, builds.
+
+### Milestone 1095
+
+- Part 1 of 2. **Column widths** are kept per device (`__device__:saveSphereViewColumnWidths`), not in the view: pixels depend on the screen, so no schema or replica change and they do not sync.
+- **Insert today's tasks** (journal, today's day entry): appends links to the open tasks due today (first 50), skipping ones already linked. A snapshot of links with live titles, not a live query block.
+- **Journal templates:** a `<!-- week -->` line in the journal type's template starts the weekly entry's part; the built-in one now has both.
+- **Quick-add recurrence:** captures every phrase the rule engine reads, including after-completion, "monthly on the 15th" and "every last friday".
+- Not verified: browser pass, lazy chunk budgets (CI); no spec drives the journal button or the editor append.

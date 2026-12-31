@@ -255,6 +255,12 @@ describe('applyJournalTemplate', () => {
     expect(applyJournalTemplate('# {{date}} ({{weekday}}), {{week}}', input)).toBe('# 2026-12-16 (Wednesday), 2026-W51');
   });
 
+  it('takes the part of a template for its period, split at the week marker', () => {
+    const template = 'Day {{date}}\n<!-- week -->\nWeek {{week}}';
+    expect(applyJournalTemplate(template, input)).toBe('Day 2026-12-16');
+    expect(applyJournalTemplate(template, { ...input, period: 'week' })).toBe('Week 2026-W51');
+  });
+
   it('keys a week template by its Monday', () => {
     expect(applyJournalTemplate('{{date}} {{weekday}} {{week}}', { date: '2026-12-16', period: 'week' })).toBe('2026-12-14 Monday 2026-W51');
   });
