@@ -55,7 +55,12 @@ export const DEFAULT_QUEUE_SCHEDULES: readonly QueueSchedule[] = [
   { kind: EMAIL_DIGEST_KIND, intervalMs: EMAIL_DIGEST_TICK_MS, payload: {} },
 ];
 
+/** Why an existing `savesphere.db` would not open. */
+export type SaveSphereUnavailable = 'upgrade-failed' | 'newer-database' | 'unreadable';
+
 export interface QueueRuntimeOptions {
+  /** Told when `savesphere.db` exists but will not open, so the Hub can say so (`status`, `service update`, `doctor`). */
+  onUnavailable?: (reason: SaveSphereUnavailable) => void;
   paths: HubPaths;
   /** Writes a drained outbox event into `dude-devtools.db`'s audit log. */
   hubDb: Db;
@@ -129,7 +134,9 @@ export function createQueueRuntime(options: QueueRuntimeOptions): QueueRuntime |
   if (!existsSync(options.paths.saveSphereDbPath)) return undefined;
   const opened = openSaveSphereDb(options.paths);
   if (opened.status !== 'ready') {
-    options.log?.('queue.unavailable', { reason: opened.status });
+    const reason: SaveSphereUnavailable = opened.status === 'incompatible' ? 'newer-database' : opened.upgradeFailed ? 'upgrade-failed' : 'unreadable';
+    options.log?.('queue.unavailable', { reason });
+    options.onUnavailable?.(reason);
     return undefined;
   }
   const store: SaveSphereDb = opened.store;

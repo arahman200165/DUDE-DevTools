@@ -990,5 +990,7 @@ Found running the gate on a real domain (2026-12-31):
 - **Fixed:** the desktop wizard turned the managed tunnel on but the Hub service did not restart, so the domain answered "Misdirected request". The tunnel and Google sign-in steps now restart a running service.
 - **Added:** every password field has a show/hide toggle (web, desktop, guest and Android). Not yet checked visually.
 - **Added (PD-025 amendment):** a desktop update never updated an installed Hub and nothing said so. Setup now offers "Update the Hub too" and the app shows a notice with **Update Hub**. Not yet run on a real install, and the installer script is compiled only by CI.
-- **Open:** a failed SaveSphere migration does not stop the Hub, so an update reports success; repeated restarts can prune the oldest pre-migration copy; the Hub update keeps no old binaries.
+- **Fixed:** repeated restarts after a half-applied upgrade copied the half-migrated database again and could prune the true pre-upgrade copy. Every store (Hub, SaveSphere, device, replica) now keeps the first copy until the upgrade finishes.
+- **Fixed:** a failed SaveSphere migration left the update reporting success. The Hub still runs without SaveSphere, but admin status, `doctor` and provisioning say so, and `service update` exits 4, which both installers and **Update Hub** report with the copy's location. [Restore steps](../WINDOWS_SETUP.md#restoring-a-pre-upgrade-copy). Not run on a real install; `service install` over existing data does not check.
+- **Open:** the Hub update keeps no old binaries.
 - **Open:** the Google console would not publish the OAuth app until Branding is complete; the site has no privacy policy page. The gate run uses Testing with a listed test user.

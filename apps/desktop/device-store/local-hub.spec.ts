@@ -162,6 +162,11 @@ describe('local hub handlers', () => {
     });
   });
 
+  it('maps exit 4 (Hub updated, SaveSphere unavailable) to its own error, not success', async () => {
+    setup({ probes: ['0.1.0'], bundled: '0.2.0', elevatedExit: 4 });
+    expect(await call('dude:hub:updateLocalHub', own)).toMatchObject({ ok: false, error: { code: 'update-storage-failed' } });
+  });
+
   it('maps an installer failure (exit 3) to update-failed', async () => {
     setup({ probes: ['0.1.0'], bundled: '0.2.0', elevatedExit: 3 });
     expect(await call('dude:hub:updateLocalHub', own)).toMatchObject({ ok: false, error: { code: 'update-failed' } });

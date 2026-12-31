@@ -13,6 +13,15 @@ describe('Hub installer script', () => {
   });
 });
 
+describe('Hub update that leaves SaveSphere unavailable', () => {
+  const desktop = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../build/installer.nsh'), 'utf8');
+
+  it('is reported with its own exit code by both installers, naming the copy', () => {
+    expect(script).toMatch(/\$\{If\} \$0 == "4"\s+SetErrorLevel 4\s+MessageBox [^\n]*pre-migration\\savesphere[^\n]*\/SD IDOK\s+\$\{ElseIf\} \$0 != "0"/);
+    expect(desktop).toMatch(/\$\{If\} \$1 == "4"\s+MessageBox [^\n]*and the Hub were updated[^\n]*pre-migration\\savesphere/);
+  });
+});
+
 describe('Desktop installer: Hub page (PD-025 amendment 2026-12-31)', () => {
   const desktop = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../build/installer.nsh'), 'utf8').replace(/\r\n/g, '\n');
   const body = (from: string, to: string): string => desktop.slice(desktop.indexOf(from), desktop.indexOf(to, desktop.indexOf(from)));

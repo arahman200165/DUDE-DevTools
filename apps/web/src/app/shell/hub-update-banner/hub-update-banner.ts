@@ -15,6 +15,9 @@ import { HUB_UPDATE_WARNING, updateErrorText, updateSummaryText } from '../setti
         @if (summary(); as done) {
           <p class="min-w-0 flex-1 text-success" role="status" data-testid="hub-update-done">{{ done }}</p>
           <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-text-muted hover:text-text" (click)="dismissed.set(true)">Dismiss</button>
+        } @else if (error() && !working() && hub.info()?.updateAvailable !== true) {
+          <p class="min-w-0 flex-1 text-error" role="alert" data-testid="hub-update-error">{{ error() }}</p>
+          <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-text-muted hover:text-text" (click)="dismissed.set(true)">Dismiss</button>
         } @else {
           <div class="min-w-0 flex-1">
             <p><strong class="font-semibold">Your Hub is older than the app.</strong> The Hub runs {{ hub.info()?.hubVersion }}; this app includes {{ hub.info()?.bundledHubVersion }}.</p>
@@ -38,7 +41,7 @@ export class HubUpdateBanner {
   protected readonly working = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly summary = signal<string | null>(null);
-  protected readonly visible = computed(() => !this.dismissed() && (this.summary() !== null || this.working() || this.hub.info()?.updateAvailable === true));
+  protected readonly visible = computed(() => !this.dismissed() && (this.summary() !== null || this.error() !== null || this.working() || this.hub.info()?.updateAvailable === true));
 
   constructor() {
     void this.hub.refresh();

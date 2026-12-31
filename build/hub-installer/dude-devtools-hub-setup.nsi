@@ -149,7 +149,11 @@ Section "Hub" SecHub
     ; The new build runs the update: Windows does not let a running program replace its own file.
     nsExec::ExecToLog '"$PLUGINSDIR\payload\dude-devtools-hub.exe" service update --source "$PLUGINSDIR\payload" --install-dir "$INSTDIR"'
     Pop $0
-    ${If} $0 != "0"
+    ; 4: the new Hub is installed and running but SaveSphere storage would not open, so finish registering it and say so.
+    ${If} $0 == "4"
+      SetErrorLevel 4
+      MessageBox MB_OK|MB_ICONEXCLAMATION "The Hub was updated and is running, but SaveSphere storage could not be opened, so SaveSphere is unavailable. Nothing was deleted. Any copy from before the upgrade is in %ProgramData%\DUDE-DevTools\Hub\data\pre-migration\savesphere: keep it. To go back, see Restoring a pre-upgrade copy in docs/WINDOWS_SETUP.md." /SD IDOK
+    ${ElseIf} $0 != "0"
       SetErrorLevel 3
       MessageBox MB_OK|MB_ICONSTOP "Updating the Hub failed (exit code $0). The previous version was started again where possible. See the details list." /SD IDOK
       Abort

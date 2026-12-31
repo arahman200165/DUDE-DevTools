@@ -25,7 +25,8 @@ export interface SaveSphereDb {
 export type OpenSaveSphereDbResult =
   | { status: 'ready'; store: SaveSphereDb }
   | { status: 'incompatible'; message: string; path: string }
-  | { status: 'corrupt'; message: string; path: string };
+  /** `upgradeFailed`: a migration did not apply; the copy from before it is in the pre-migration directory. */
+  | { status: 'corrupt'; message: string; path: string; upgradeFailed?: boolean };
 
 /**
  * Opens (creating if needed) `data/savesphere.db`: WAL, synchronous=FULL, foreign keys, busy timeout, quick-check, then its own
@@ -56,7 +57,7 @@ export function openSaveSphereDb(
     migrated = runMigrations(db, options.migrations ?? SAVESPHERE_MIGRATIONS, { backupDir: paths.saveSpherePreMigrationDir, now });
   } catch (error) {
     db.close();
-    return { status: 'corrupt', message: `The SaveSphere database could not be migrated: ${(error as Error).message}`, path: file };
+    return { status: 'corrupt', message: `The SaveSphere database could not be migrated: ${(error as Error).message}`, path: file, upgradeFailed: true };
   }
   if (migrated.status === 'incompatible') {
     db.close();

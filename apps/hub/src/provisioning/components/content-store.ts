@@ -21,6 +21,13 @@ export const contentStoreComponent: ProvisioningComponent = {
       case 'incompatible':
         return { state: 'needs-attention', detail: 'The content store was written by a newer Hub and this build will not open it.', nextAction: 'Install a DUDE-DevTools Hub version that supports this database.' };
       default:
+        if (store.upgradeFailed) {
+          return {
+            state: 'needs-attention',
+            detail: 'The content store could not be upgraded. Nothing was deleted; the copy from before is in data/pre-migration/savesphere.',
+            nextAction: 'Keep that copy. See "Restoring a pre-upgrade copy" in docs/WINDOWS_SETUP.md.',
+          };
+        }
         return {
           state: 'needs-attention',
           detail: existsSync(context.paths.saveSphereDbPath) ? 'The content store could not be opened or failed its integrity check.' : 'The content store could not be created.',

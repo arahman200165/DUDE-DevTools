@@ -76,6 +76,48 @@ describe('runMigrations', () => {
     db.close();
   });
 
+  it('keeps one pre-upgrade copy through repeated retries of a half-applied upgrade', () => {
+    const dir = tempDir();
+    const db = new DatabaseSync(path.join(dir, 's.db'));
+    const backups = () => readdirSync(path.join(dir, 'backups')).sort();
+    const prefixes = () => backups().map((f) => f.slice(0, 7));
+    let chain: Migration[] = [...MIGRATIONS];
+    runMigrations(db, chain, opts(dir));
+    // Two earlier upgrades, so the retained set is nearly full, then one whose second step fails.
+    for (let v = 2; v <= 3; v++) {
+      chain = [...chain, { version: v, name: `t${v}`, minReaderVersion: 1, sql: `CREATE TABLE t${v} (a INTEGER) STRICT;` }];
+      runMigrations(db, chain, opts(dir, v));
+    }
+    const ok: Migration = { version: 4, name: 'ok', minReaderVersion: 1, sql: 'CREATE TABLE ok (a INTEGER) STRICT;' };
+    const broken: Migration = { version: 5, name: 'broken', minReaderVersion: 1, sql: 'INSERT INTO nope VALUES (1);' };
+    for (let attempt = 0; attempt < 5; attempt++) expect(() => runMigrations(db, [...chain, ok, broken], opts(dir, 10 + attempt))).toThrow();
+    expect(version(db)).toBe('4');
+    expect(prefixes()).toEqual(['pre-v1-', 'pre-v2-', 'pre-v3-']);
+    const copy = new DatabaseSync(path.join(dir, 'backups', backups()[2]!), { readOnly: true });
+    expect(version(copy)).toBe('3');
+    copy.close();
+    // The fixed build finishes on the same copy, and the next upgrade takes a new one.
+    const fixed: Migration = { ...broken, sql: 'CREATE TABLE five (a INTEGER) STRICT;' };
+    const original = path.join(dir, 'backups', backups()[2]!);
+    expect(runMigrations(db, [...chain, ok, fixed], opts(dir, 20))).toMatchObject({ status: 'ready', from: 4, to: 5, backupPath: original });
+    expect(getMeta(db, 'upgrade_from_version')).toBeUndefined();
+    runMigrations(db, [...chain, ok, fixed, { version: 6, name: 'six', minReaderVersion: 1, sql: 'CREATE TABLE six (a INTEGER) STRICT;' }], opts(dir, 21));
+    expect(prefixes()).toEqual(['pre-v2-', 'pre-v3-', 'pre-v5-']);
+    db.close();
+  });
+
+  it('copies again once an older build has used the half-upgraded store', () => {
+    const dir = tempDir();
+    const db = new DatabaseSync(path.join(dir, 's.db'));
+    runMigrations(db, MIGRATIONS, opts(dir));
+    const broken: Migration = { version: 3, name: 'broken', minReaderVersion: 1, sql: 'INSERT INTO nope VALUES (1);' };
+    expect(() => runMigrations(db, [...MIGRATIONS, v2Ok, broken], opts(dir, 1))).toThrow();
+    runMigrations(db, [...MIGRATIONS, v2Ok], opts(dir, 2));
+    expect(() => runMigrations(db, [...MIGRATIONS, v2Ok, broken], opts(dir, 3))).toThrow();
+    expect(readdirSync(path.join(dir, 'backups')).map((f) => f.slice(0, 7)).sort()).toEqual(['pre-v1-', 'pre-v2-']);
+    db.close();
+  });
+
   it('keeps the highest reader floor when a later migration in the same run has a lower one', () => {
     const dir = tempDir();
     const db = new DatabaseSync(path.join(dir, 's.db'));

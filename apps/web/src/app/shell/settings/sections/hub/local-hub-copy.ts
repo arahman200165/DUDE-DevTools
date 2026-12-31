@@ -25,6 +25,8 @@ const UPDATE_COPY: Readonly<Record<string, string>> = {
   'elevation-cancelled': 'The administrator prompt was declined — nothing changed.',
   'update-failed': 'The Hub update failed. Check that the Hub is running, then try again.',
   'no-update': 'There is no Hub update to install.',
+  'update-storage-failed':
+    'The Hub was updated and is running, but SaveSphere storage could not be opened, so SaveSphere is unavailable. Nothing was deleted. Any copy from before the upgrade is in %ProgramData%\\DUDE-DevTools\\Hub\\data\\pre-migration\\savesphere: keep it. To go back, see "Restoring a pre-upgrade copy" in docs/WINDOWS_SETUP.md.',
   'unsupported-in-dev': 'Updating the Hub is only available in an installed DUDE-DevTools build, not a development build.',
   busy: 'Another Hub operation is running. Wait a moment, then try again.',
 };

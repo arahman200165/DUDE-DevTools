@@ -238,6 +238,29 @@ What the standby cannot do: it is only as fresh as its last successful pull (the
 
 The Hub is never updated without you choosing it. An interactive DUDE-DevTools install offers **Update the Hub too** (above). After a silent auto-update, the app shows **Your Hub is older than the app** with an **Update Hub** button (also in Settings › Environment & Hub). Updating restarts the Hub, so guests and devices are disconnected briefly. The button elevates the bundled `<DUDE-DevTools folder>\resources\DUDE-DevTools-Hub-Setup.exe /S /UPDATE` (stop, replace, start; data migrates when the service starts; only offered for a per-machine DUDE-DevTools install). You can also run the newer `DUDE-DevTools-Hub-Setup.exe` yourself.
 
+If the Hub updates but SaveSphere storage cannot be opened, the update says so (exit code 4) instead of reporting success. The Hub keeps running for everything else, `dude-devtools-hub provision status` and `doctor` show the problem, and nothing is deleted.
+
+#### Restoring a pre-upgrade copy
+
+Before it changes a database's layout, the Hub copies it: `data\pre-migration\savesphere\pre-v*.db` for SaveSphere (`savesphere.db`) and `data\pre-migration\pre-v*.db` for the Hub's own `dude-devtools.db`, both under `%ProgramData%\DUDE-DevTools\Hub`. Retrying a failed upgrade keeps the first copy. To go back to it:
+
+1. Get the installer of the Hub version you ran before (from its GitHub release). Without it, keep the copy and wait for a fixed version; installing a fixed Hub upgrades the data as it is.
+2. In an elevated PowerShell, stop the Hub, move the database aside and copy the newest `pre-v*.db` of that upgrade into its place:
+
+   ```powershell
+   & "$env:ProgramFiles\DUDE-DevTools Hub\dude-devtools-hub.exe" service stop
+   $data = "$env:ProgramData\DUDE-DevTools\Hub\data"
+   New-Item -ItemType Directory "$data\set-aside" | Out-Null
+   Move-Item "$data\savesphere.db*" "$data\set-aside"
+   $copy = Get-ChildItem "$data\pre-migration\savesphere\pre-v*.db" | Sort-Object LastWriteTime | Select-Object -Last 1
+   Copy-Item $copy.FullName "$data\savesphere.db"
+   ```
+
+3. Run the previous `DUDE-DevTools-Hub-Setup.exe`; it updates the installed Hub in place and starts it. Check with `dude-devtools-hub provision status`.
+4. If the previous Hub says `dude-devtools.db` was written by a newer Hub, do the same for that file (`Move-Item "$data\dude-devtools.db*" "$data\set-aside"`, then copy the newest `data\pre-migration\pre-v*.db` to `$data\dude-devtools.db`). Sign-ins, pairings and settings changed after that copy are lost.
+
+Keep `set-aside` until you have checked your notes. A copy holds the data as it was when the upgrade began.
+
 ### Uninstalling the Hub
 
 Uninstalling DUDE-DevTools never removes the Hub. Remove it from **Apps & Features → DUDE-DevTools Hub**. The uninstaller shows how many devices are registered ("they will lose their connection until you reinstall or move the Hub") and has a **Also delete all Hub data** checkbox, off by default; ticking it needs a second confirmation and then runs `dude-devtools-hub purge` (preview, then confirm with the typed phrase). By default the data stays in `%ProgramData%\DUDE-DevTools\Hub` and the path is shown. Backups are kept even when you purge.

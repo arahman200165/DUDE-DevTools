@@ -91,12 +91,14 @@ type UpdateStep = 'idle' | 'confirm' | 'working' | 'done';
     @if (updateVisible()) {
       <div data-setting class="flex flex-col gap-2" data-testid="local-hub-update" (keydown.escape)="cancelUpdate()">
         <h3 class="text-ui-sm font-semibold text-text">Update Hub</h3>
-        @if (updateStep() !== 'done') {
+        @if (updateStep() !== 'done' && info()?.updateAvailable === true) {
           <p class="text-ui text-text" data-testid="update-notice">The Hub on this computer runs {{ info()?.hubVersion ?? 'an unknown version' }}; this app includes {{ info()?.bundledHubVersion }}.</p>
         }
         @switch (updateStep()) {
           @case ('idle') {
-            <div><button type="button" class="rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10" (click)="startUpdate()">Update Hub…</button></div>
+            @if (info()?.updateAvailable === true) {
+              <div><button type="button" class="rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10" (click)="startUpdate()">Update Hub…</button></div>
+            }
           }
           @case ('confirm') {
             <div class="flex flex-col gap-2" role="alertdialog" aria-label="Confirm Hub update" data-testid="update-confirm">
@@ -161,7 +163,7 @@ export class LocalHubPanel {
   protected readonly deviceCount = signal<number | null>(null);
   protected readonly updateError = signal<string | null>(null);
   protected readonly updateResult = signal<LocalHubUpdateResult | null>(null);
-  protected readonly updateVisible = computed(() => this.updateStep() === 'done' || this.info()?.updateAvailable === true);
+  protected readonly updateVisible = computed(() => this.updateStep() === 'done' || this.updateError() !== null || this.info()?.updateAvailable === true);
   protected readonly updateSummary = computed(() => {
     const r = this.updateResult();
     return r === null ? '' : updateSummaryText(r);

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { hubPaths } from '../config/data-dir.js';
 import { HUB_DEFAULT_PORT } from '@dude-devtools/contracts/hub';
 import {
-  CLOUDFLARED_EXE, EXIT_FAILURE, EXIT_OK, EXIT_USAGE, HUB_EXE, ORT_NATIVE_DIR, PDF_CANVAS_DIR, RECOGNIZER_EXE, SERVICE_NAME, SQLITE_VEC_DLL, TRANSCRIBER_DIR, WRAPPER_EXE, WRAPPER_XML,
+  CLOUDFLARED_EXE, EXIT_FAILURE, EXIT_OK, EXIT_STORAGE, EXIT_USAGE, HUB_EXE, ORT_NATIVE_DIR, PDF_CANVAS_DIR, RECOGNIZER_EXE, SERVICE_NAME, SQLITE_VEC_DLL, TRANSCRIBER_DIR, WRAPPER_EXE, WRAPPER_XML,
   defaultInstallDir, deleteFirewallRule, firewallRuleExists, json, readConfigPort, requireElevated, resolveDeps, serviceDataDir, serviceState,
   tryAdminStatus, waitForHello,
 } from './common.js';
@@ -55,6 +55,18 @@ export async function copyWhenUnlocked(d: Pick<ResolvedDeps, 'now' | 'sleep'>, c
 }
 
 const deviceCountOf =(status: Record<string, unknown> | null): number | null => (typeof status?.['deviceCount'] === 'number' ? status['deviceCount'] : null);
+
+const RESTORE_DOC = 'see "Restoring a pre-upgrade copy" in docs/WINDOWS_SETUP.md';
+
+/** What to tell the owner when a running Hub's admin `status` says SaveSphere storage would not open; null when it did not say so. */
+export function saveSphereProblem(status: Record<string, unknown> | null): string | null {
+  const store = status?.['saveSphere'] as { state?: unknown; reason?: unknown; preMigrationDir?: unknown } | undefined;
+  if (store?.state !== 'unavailable') return null;
+  if (store.reason === 'newer-database') return 'SaveSphere is unavailable: its data was written by a newer Hub. Nothing was changed. Install that version or a newer one.';
+  const where = typeof store.preMigrationDir === 'string' ? store.preMigrationDir : 'data\\pre-migration\\savesphere';
+  const what = store.reason === 'upgrade-failed' ? 'its data could not be upgraded' : 'its data could not be opened';
+  return `SaveSphere is unavailable: ${what}. Nothing was deleted. Any copy from before an upgrade is the newest pre-v*.db file in ${where}; keep it. To go back, ${RESTORE_DOC}. Details: "dude-devtools-hub provision status".`;
+}
 
 /** `service start|stop|restart`. */
 export async function runServiceControl(action: 'start' | 'stop' | 'restart', options: LifecycleOptions, deps: ServiceDeps = {}): Promise<number> {
@@ -192,7 +204,17 @@ export async function runServiceUpdate(options: UpdateOptions, deps: ServiceDeps
   const start = await wrapper(d, installDir, 'start');
   if (start.code !== 0) { d.err(`The updated service did not start: ${failed(start)}\n`); return EXIT_FAILURE; }
   const after = await waitForHello(d, dataRoot, port);
-  if (!after) { d.err(`The updated Hub did not answer within ${Math.round(d.helloTimeoutMs / 1000)} seconds. Check "dude-devtools-hub doctor --data-dir ${dataRoot}".\n`); return EXIT_FAILURE; }
+  if (!after) {
+    d.err(`The updated Hub did not answer within ${Math.round(d.helloTimeoutMs / 1000)} seconds. Check "dude-devtools-hub doctor --data-dir ${dataRoot}". If a database upgrade failed, the copy from before it is in ${hubPaths(dataRoot).preMigrationDir}; keep it and ${RESTORE_DOC}.\n`);
+    return EXIT_FAILURE;
+  }
+  // The admin channel opens just after the listener, so hello can answer first.
+  let status = await tryAdminStatus(d, dataRoot);
+  for (let tries = 0; status === null && tries < 10; tries++) {
+    await d.sleep(500);
+    status = await tryAdminStatus(d, dataRoot);
+  }
+  const storageProblem = saveSphereProblem(status);
   d.out(json({
     updated: true,
     oldHubVersion: before?.hubVersion ?? null,
@@ -200,6 +222,10 @@ export async function runServiceUpdate(options: UpdateOptions, deps: ServiceDeps
     registeredDevices: devices,
     downtimeMs: d.now() - startedStopping,
     bootstrapped: after.bootstrapped,
+    saveSphere: status === null ? 'unknown' : storageProblem === null ? 'ok' : 'unavailable',
   }));
-  return EXIT_OK;
+  if (status === null) d.err('SaveSphere storage could not be checked. Run "dude-devtools-hub provision status".\n');
+  if (storageProblem === null) return EXIT_OK;
+  d.err(`The Hub was updated and is running, but ${storageProblem}\n`);
+  return EXIT_STORAGE;
 }

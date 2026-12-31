@@ -88,6 +88,7 @@ import { AdminCallError, callAdmin } from '../admin/admin-client.js';
 import { startAdminEndpoint } from '../admin/admin-endpoint.js';
 import { buildAdminMethods } from '../admin/methods.js';
 import { REALTIME_CLOSE_CODES } from '@dude-devtools/contracts/hub';
+import type { SaveSphereUnavailable } from '../queue/queue-runtime.js';
 import { ensureSetupToken } from '../auth/setup-token.js';
 import { audit } from '../security/audit.js';
 import { emitRevoked } from '../auth/hub-events.js';
@@ -341,7 +342,15 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   // 32-SS1: hand over audit events a crash left in savesphere.db's outbox (only when that store exists; never fatal).
   try { drainAuditOutboxAtStart(paths, hub.db, (input) => audit(hub.db, input)); } catch { /* retried by the next drain */ }
   // 32-SS1: the durable queue exists only once SaveSphere storage does (a store that cannot open never blocks start).
-  const queueRuntime = createQueueRuntime({ paths, hubDb: hub.db, auditWriter: (input) => audit(hub.db, input) });
+  // The Hub runs without SaveSphere when its store will not open; `status` reports it, so an update does not look like a success.
+  let saveSphereUnavailable: SaveSphereUnavailable | undefined;
+  const queueRuntime = createQueueRuntime({
+    paths, hubDb: hub.db, auditWriter: (input) => audit(hub.db, input),
+    onUnavailable: (reason) => {
+      saveSphereUnavailable = reason;
+      process.stderr.write(`SaveSphere is unavailable (${reason}). Run "dude-devtools-hub provision status".\n`);
+    },
+  });
   // 32-SS1 managed tunnel (Milestone 837): the supervised cloudflared and its connector token. Created always (cheap, nothing runs), started
   // below only when `exposure.tunnel.enabled`; the elevated `network tunnel on` also drives it through the admin pipe.
   let listeningPort = config.port;
@@ -632,6 +641,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
         hsts: createHstsPolicy({ db: hub.db, tlsDir: paths.tlsDir, proxy: config.exposure.proxy !== undefined }),
         caProtector, acmeProtector, paths, scheduleKeyProtector, masterKeyStore,
         saveSphereDb: () => queueRuntime?.db,
+        ...(saveSphereUnavailable === undefined ? {} : { saveSphereUnavailable }),
         queueRunning: () => queueRuntime !== undefined,
         tunnel: tunnelRuntime,
         power,

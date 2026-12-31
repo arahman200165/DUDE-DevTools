@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { Db } from './sqlite.js';
 import { transaction } from './sqlite.js';
@@ -24,11 +24,13 @@ export interface MigrationOptions {
   /** Directory for pre-upgrade VACUUM INTO backups; the caller chooses it (device store: `<dir>/backups`, Hub: `data/pre-migration`). */
   backupDir: string;
   now: () => Date;
-  /** Newest backups to retain (default 3). */
+  /** Newest backups to retain (default 3). The copy taken for the running upgrade is never pruned. */
   keepBackups?: number;
 }
 
 const BACKUP_RE = /^pre-v\d+-.*\.db$/;
+/** `meta` key holding the schema version an upgrade started from, from its copy until it finishes (or a build opens the store with nothing pending). */
+const UPGRADE_FROM = 'upgrade_from_version';
 
 function readMeta(db: Db, key: string): number {
   // `meta` does not exist on a fresh store.
@@ -56,16 +58,13 @@ export function runMigrations(db: Db, migrations: readonly Migration[], options:
   }
 
   const pending = sorted.filter((m) => m.version > current);
-  if (pending.length === 0) return { status: 'ready', from: current, to: current };
-
-  let backupPath: string | undefined;
-  if (current > 0) {
-    mkdirSync(options.backupDir, { recursive: true });
-    const stamp = options.now().toISOString().replace(/[:.]/g, '-');
-    backupPath = path.join(options.backupDir, `pre-v${current}-${stamp}.db`);
-    db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`);
-    pruneBackups(options.backupDir, keep);
+  if (pending.length === 0) {
+    // A build that is satisfied by the store will write to it, so an earlier unfinished upgrade's copy no longer stands for it.
+    if (readMeta(db, UPGRADE_FROM) > 0) db.prepare('DELETE FROM meta WHERE key = ?').run(UPGRADE_FROM);
+    return { status: 'ready', from: current, to: current };
   }
+
+  const backupPath = current > 0 ? backUpOnce(db, current, options, keep) : undefined;
 
   // The floor only ever rises: a later migration with a lower floor must not undo what an earlier one in this same run raised.
   let floor = minReader;
@@ -88,6 +87,7 @@ export function runMigrations(db: Db, migrations: readonly Migration[], options:
         const upsert = db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
         upsert.run('schema_version', String(m.version));
         upsert.run('min_reader_version', String(floor));
+        if (m === pending[pending.length - 1]) db.prepare('DELETE FROM meta WHERE key = ?').run(UPGRADE_FROM);
       });
     } finally {
       if (foreignKeysOff) db.exec('PRAGMA foreign_keys = ON');
@@ -98,7 +98,33 @@ export function runMigrations(db: Db, migrations: readonly Migration[], options:
 
 const stampOf = (name: string): string => name.replace(/^pre-v\d+-/, '');
 
-function pruneBackups(dir: string, keep: number): void {
-  const files = readdirSync(dir).filter((f) => BACKUP_RE.test(f)).sort((a, b) => stampOf(a).localeCompare(stampOf(b)));
-  for (const f of files.slice(0, Math.max(0, files.length - keep))) rmSync(path.join(dir, f), { force: true });
+const backupsIn = (dir: string): string[] => readdirSync(dir).filter((f) => BACKUP_RE.test(f)).sort((a, b) => stampOf(a).localeCompare(stampOf(b)));
+
+/**
+ * Copies the store before an upgrade, once per upgrade. A retry after a failed step (a service restarting) finds the store half
+ * migrated: copying that again would be worthless and would push the true pre-upgrade copy out of the retained set, so the first
+ * copy is returned instead. Nothing has written to the store since, because no build has opened it successfully.
+ */
+function backUpOnce(db: Db, current: number, options: MigrationOptions, keep: number): string {
+  mkdirSync(options.backupDir, { recursive: true });
+  const origin = readMeta(db, UPGRADE_FROM);
+  if (origin > 0) {
+    const earlier = backupsIn(options.backupDir).filter((f) => f.startsWith(`pre-v${origin}-`)).pop();
+    if (earlier !== undefined) return path.join(options.backupDir, earlier);
+  }
+  const stamp = options.now().toISOString().replace(/[:.]/g, '-');
+  const backupPath = path.join(options.backupDir, `pre-v${current}-${stamp}.db`);
+  // Written under another name first, so an interrupted copy (a full disk) is never counted or mistaken for a whole one.
+  const partial = `${backupPath}.partial`;
+  rmSync(partial, { force: true });
+  db.exec(`VACUUM INTO '${partial.replace(/'/g, "''")}'`);
+  renameSync(partial, backupPath);
+  db.prepare('INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(UPGRADE_FROM, String(current));
+  pruneBackups(options.backupDir, keep, path.basename(backupPath));
+  return backupPath;
+}
+
+function pruneBackups(dir: string, keep: number, taken: string): void {
+  const others = backupsIn(dir).filter((f) => f !== taken);
+  for (const f of others.slice(0, Math.max(0, others.length - Math.max(0, keep - 1)))) rmSync(path.join(dir, f), { force: true });
 }

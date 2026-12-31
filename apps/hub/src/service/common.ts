@@ -33,6 +33,8 @@ export const TRANSCRIBER_DIR = 'dude-transcriber';
 export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;
 export const EXIT_USAGE = 2;
+/** `service update` replaced the Hub and it is running, but SaveSphere storage would not open. The installers and the desktop app read this value. */
+export const EXIT_STORAGE = 4;
 
 export interface ExecResult { stdout: string; stderr: string; code: number }
 /** Runs an external program without a shell. Resolves with the exit code; rejects only when it cannot be spawned. */

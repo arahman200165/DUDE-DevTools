@@ -6,6 +6,7 @@ import type { BackupDestination, DriveAuthorizations, DriveCredentialStore, OneD
 import type { MasterKeyStore } from '../backup/master-key.js';
 import type { RestoreDrillServiceOptions } from '../backup/restore-drill.js';
 import type { RunBackupV2Options } from '../backup/run-backup-v2.js';
+import type { SaveSphereUnavailable } from '../queue/queue-runtime.js';
 import type { HubBackupDestinationConfig } from '../config/hub-config.js';
 import { buildBackupMethods } from './backup-methods.js';
 import { buildProvisioningMethods } from './provisioning-methods.js';
@@ -104,6 +105,8 @@ export interface AdminMethodContext {
   masterKeyStore?: MasterKeyStore;
   /** The Hub's live `savesphere.db` connection when it has one (backups take its blob lease and snapshot it). */
   saveSphereDb?: () => Db | undefined;
+  /** Set when `savesphere.db` existed at start and would not open: `status` reports it (the elevated admin channel only, never hello). */
+  saveSphereUnavailable?: SaveSphereUnavailable;
   /** Where `s3` destination credentials live (default: the secret store under `paths`, purpose `backup.s3.credentials`). TEST seam. */
   s3CredentialStore?: S3CredentialStore;
   /** TEST-ONLY: S3 client transport/clock/part-size seams used by the default opener. */
@@ -555,6 +558,9 @@ export function buildAdminMethods(context: AdminMethodContext): Record<string, A
         minReaderVersion: meta('min_reader_version'),
         migrations: applied.map((m) => ({ version: Number(m.version), name: m.name, appliedAt: m.applied_at })),
         pendingMigrations: HUB_MIGRATIONS.filter((m) => !appliedVersions.has(m.version)).map((m) => m.version),
+        saveSphere: context.saveSphereUnavailable === undefined
+          ? { state: context.saveSphereDb?.() === undefined ? 'not-running' : 'ready' }
+          : { state: 'unavailable', reason: context.saveSphereUnavailable, ...(context.paths ? { preMigrationDir: context.paths.saveSpherePreMigrationDir } : {}) },
       };
     },
   };

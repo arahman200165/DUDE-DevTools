@@ -44,6 +44,23 @@ describe('Hub update notice', () => {
     expect(port.updateLocalHub).not.toHaveBeenCalled();
   });
 
+  it('keeps the message when the Hub was updated but SaveSphere could not be opened', async () => {
+    let updated = false;
+    const info = { installed: true, installDir: 'x', found: true, bootstrapped: true, hubVersion: '0.0.1', bundledHubVersion: '0.0.44', updateAvailable: true };
+    const { fixture, el } = await mount('update-available', {
+      localHubInfo: async () => (updated ? { ...info, hubVersion: '0.0.44', updateAvailable: false } : info),
+      updateLocalHub: async () => {
+        updated = true;
+        throw new HubAdminError('update-storage-failed', 'raw');
+      },
+    });
+    buttonWithText(el, 'Update Hub').click();
+    await settle(fixture);
+    expect(byId(el, 'hub-update-error')?.textContent).toContain('SaveSphere is unavailable');
+    expect(byId(el, 'hub-update-error')?.textContent).toContain('pre-migration\\savesphere');
+    expect(byId(el, 'hub-update-banner')?.textContent).not.toContain('older than the app');
+  });
+
   it('reports a failure and keeps the button', async () => {
     const { fixture, el } = await mount('update-available', {
       updateLocalHub: async () => {

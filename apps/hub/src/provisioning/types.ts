@@ -31,7 +31,7 @@ export interface ComponentOutcome {
 export type StoreHandle =
   | { state: 'absent' }
   | { state: 'ready'; db: Db; schemaVersion: number; createdNow: boolean }
-  | { state: 'incompatible' | 'corrupt' };
+  | { state: 'incompatible' | 'corrupt'; upgradeFailed?: boolean };
 
 /** Environment probes, injectable so specs never spawn a process or load a library. */
 export interface ProvisioningProbes {

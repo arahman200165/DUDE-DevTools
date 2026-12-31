@@ -132,6 +132,25 @@ describe('Environment & Hub local Hub setup', () => {
 });
 
 describe('Environment & Hub local Hub update', () => {
+  it('keeps the SaveSphere failure on screen once the updated Hub is no longer offered an update', async () => {
+    let updated = false;
+    const info = { installed: true, installDir: 'x', found: true, bootstrapped: true, hubVersion: '0.0.1', bundledHubVersion: '0.0.44', updateAvailable: true };
+    const { fixture, el } = await mount('update-available', {
+      localHubInfo: async () => (updated ? { ...info, hubVersion: '0.0.44', updateAvailable: false } : info),
+      updateLocalHub: async () => {
+        updated = true;
+        throw new HubAdminError('update-storage-failed', 'raw');
+      },
+    });
+    buttonWithText(el, 'Update Hub…').click();
+    await settle(fixture);
+    buttonWithText(el, 'Confirm update').click();
+    await settle(fixture);
+    expect(text(el, 'update-error')).toContain('SaveSphere is unavailable');
+    expect(byId(el, 'update-notice')).toBeNull();
+    expect(byId(el, 'local-hub-update')?.querySelector('button')).toBeNull();
+  });
+
   afterEach(() => document.body.replaceChildren());
 
   it('explains the interruption, then updates on Confirm', async () => {

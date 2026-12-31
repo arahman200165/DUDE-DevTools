@@ -23,12 +23,20 @@ import type { DeviceStoreHost } from './agent-host';
 
 export const LOCAL_HUB_ERRORS = {
   unsupportedPlatform: 'unsupported-platform', busy: 'busy', notInstalled: 'not-installed', elevationCancelled: 'elevation-cancelled',
-  elevationFailed: 'elevation-failed', setupTokenFailed: 'setup-token-failed', unsupportedInDev: 'unsupported-in-dev', noUpdate: 'no-update', updateFailed: 'update-failed',
+  elevationFailed: 'elevation-failed', setupTokenFailed: 'setup-token-failed', unsupportedInDev: 'unsupported-in-dev', noUpdate: 'no-update', updateFailed: 'update-failed', updateStorageFailed: 'update-storage-failed',
 } as const;
 
 /** Exit codes the elevation wrapper uses for "the user declined UAC" (ERROR_CANCELLED) and "could not start". */
 export const ELEVATION_CANCELLED_EXIT = 1223;
 export const ELEVATION_FAILED_EXIT = 9009;
+/** The Hub installer's exit code when the Hub was updated but SaveSphere storage would not open (the Hub CLI's `EXIT_STORAGE`). */
+export const HUB_STORAGE_EXIT = 4;
+
+export class ElevatedExitError extends DeviceStoreError {
+  constructor(readonly exitCode: number) {
+    super('command-failed', `The elevated command failed (exit ${exitCode}).`);
+  }
+}
 
 /**
  * The wrapper script is a CONSTANT: the file and arguments reach it only through environment variables, never by string
@@ -117,7 +125,7 @@ export async function runElevated(exec: ExecFn, file: string, args: readonly str
   }
   if (result.code === ELEVATION_CANCELLED_EXIT) throw new DeviceStoreError(LOCAL_HUB_ERRORS.elevationCancelled, 'The administrator prompt was declined.');
   if (result.code === ELEVATION_FAILED_EXIT) throw new DeviceStoreError(LOCAL_HUB_ERRORS.elevationFailed, 'The elevated command could not be started.');
-  if (result.code !== 0) throw new DeviceStoreError('command-failed', `The elevated command failed (exit ${result.code}).`);
+  if (result.code !== 0) throw new ElevatedExitError(result.code);
 }
 
 function programFilesRoots(env: Record<string, string | undefined>): string[] {
@@ -272,6 +280,9 @@ export function registerLocalHubHandlers(window: BrowserWindow, host: () => Devi
         // The Hub installer's /UPDATE mode stops, replaces and starts the service (exit 0 ok, 3 install/update failure).
         await runElevated(d.exec, installer, ['/S', '/UPDATE']);
       } catch (error) {
+        if (error instanceof ElevatedExitError && error.exitCode === HUB_STORAGE_EXIT) {
+          throw new DeviceStoreError(LOCAL_HUB_ERRORS.updateStorageFailed, 'The Hub was updated, but SaveSphere storage could not be opened. Run "dude-devtools-hub provision status".');
+        }
         if (error instanceof DeviceStoreError && error.code === 'command-failed') throw new DeviceStoreError(LOCAL_HUB_ERRORS.updateFailed, 'The Hub update did not complete. Check "dude-devtools-hub doctor".');
         throw error;
       }

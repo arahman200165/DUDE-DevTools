@@ -69,7 +69,10 @@ function openStore(paths: HubPaths, create: boolean): { handle: StoreHandle; clo
   const existed = existsSync(paths.saveSphereDbPath);
   if (!existed && !create) return { handle: { state: 'absent' }, close: () => undefined };
   const opened = openSaveSphereDb(paths);
-  if (opened.status !== 'ready') return { handle: { state: opened.status }, close: () => undefined };
+  if (opened.status !== 'ready') {
+    const upgradeFailed = opened.status === 'corrupt' && opened.upgradeFailed === true;
+    return { handle: { state: opened.status, ...(upgradeFailed ? { upgradeFailed } : {}) }, close: () => undefined };
+  }
   const row = opened.store.db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number | bigint | null } | undefined;
   return { handle: { state: 'ready', db: opened.store.db, schemaVersion: Number(row?.v ?? 0), createdNow: !existed }, close: () => opened.store.close() };
 }

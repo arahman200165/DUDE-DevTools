@@ -13,6 +13,7 @@ import type { DiagnosticsHostFacts } from '../diagnostics/engine.js';
 import { gatherOfflineDeps } from '../diagnostics/gather.js';
 import { EXIT_OK, EXIT_USAGE, defaultInstallDir, firewallRuleExists, json, readConfigPort, resolveDeps, serviceDataDir, serviceState, tryAdminStatus } from './common.js';
 import type { ServiceDeps } from './common.js';
+import { saveSphereProblem } from './lifecycle.js';
 import { gatherPublicFirewallFact } from './firewall.js';
 import { auditNativeListeners } from './listeners.js';
 
@@ -138,7 +139,8 @@ export async function runDoctor(options: DoctorOptions, deps: ServiceDeps = {}):
     lanFirewallRule,
     logTail: tailLines(path.join(paths.logsDir, 'hub.log'), LOG_LINES),
   };
-  d.out(`${formatChecks(diagnostics)}
+  const storageProblem = saveSphereProblem(status);
+  d.out(`${storageProblem === null ? '' : `[FAIL] ${storageProblem}\n`}${formatChecks(diagnostics)}
 
 --- details ---
 ${json({ ...report, diagnostics })}`);

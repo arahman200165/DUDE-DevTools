@@ -1192,7 +1192,9 @@ Function DudeUpdateHub
   DetailPrint "Updating the DUDE-DevTools Hub..."
   ClearErrors
   ExecWait '"$INSTDIR\resources\DUDE-DevTools-Hub-Setup.exe" /S /UPDATE' $1
-  ${If} ${Errors}
+  ${If} $1 == "4"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "DUDE-DevTools and the Hub were updated, but SaveSphere storage on the Hub could not be opened, so SaveSphere is unavailable. Nothing was deleted. Any copy from before the upgrade is in %ProgramData%\DUDE-DevTools\Hub\data\pre-migration\savesphere: keep it. To go back, see Restoring a pre-upgrade copy in docs/WINDOWS_SETUP.md."
+  ${ElseIf} ${Errors}
   ${OrIf} $1 != "0"
     MessageBox MB_OK|MB_ICONEXCLAMATION "DUDE-DevTools is installed, but the DUDE-DevTools Hub was not updated (exit code $1). Open DUDE-DevTools and choose Update Hub, or run resources\DUDE-DevTools-Hub-Setup.exe from the DUDE-DevTools folder."
   ${EndIf}

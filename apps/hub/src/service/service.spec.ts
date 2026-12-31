@@ -260,6 +260,32 @@ describe('service lifecycle', () => {
     expect(other).toBe(1);
   });
 
+  it('update fails, naming the copy and what to do, when the new Hub cannot open SaveSphere storage', async () => {
+    const f = fixture();
+    await runServiceInstall({ installDir: f.installDir, dataDir: f.dataDir }, f.deps);
+    const dir = path.join(f.dataDir, 'data', 'pre-migration', 'savesphere');
+    let asked = 0;
+    // The admin channel opens just after hello answers: the first calls find nothing.
+    const call = async (): Promise<unknown> => {
+      asked += 1;
+      if (asked < 4) throw new Error('not yet');
+      return { saveSphere: { state: 'unavailable', reason: 'upgrade-failed', preMigrationDir: dir } };
+    };
+    const options = { installDir: f.installDir, dataDir: f.dataDir, source: f.sourceDir };
+    f.out.length = 0;
+    expect(await runServiceUpdate(options, { ...f.deps, call })).toBe(4);
+    expect(JSON.parse(f.out.join(''))).toMatchObject({ updated: true, saveSphere: 'unavailable' });
+    expect(f.err.join('')).toContain('could not be upgraded. Nothing was deleted.');
+    expect(f.err.join('')).toContain(dir);
+    expect(f.err.join('')).toContain('Restoring a pre-upgrade copy');
+    // The new Hub stays installed and running: everything but SaveSphere works.
+    expect(f.system.state).toBe('running');
+
+    f.out.length = 0;
+    expect(await runServiceUpdate(options, { ...f.deps, call: async () => ({ saveSphere: { state: 'ready' } }) })).toBe(0);
+    expect(JSON.parse(f.out.join(''))).toMatchObject({ saveSphere: 'ok' });
+  });
+
   it('update validates its source', async () => {
     const f = fixture({ state: 'running' });
     expect(await runServiceUpdate({ installDir: f.installDir, dataDir: f.dataDir }, f.deps)).toBe(2);
@@ -420,6 +446,13 @@ describe('doctor', () => {
     expect(typeof report['freeDiskBytes']).toBe('number');
     expect(report['logTail']).toHaveLength(50);
     expect(text).not.toContain('secret-');
+  });
+
+  it('leads with a failure line when the running Hub cannot open SaveSphere storage', async () => {
+    const f = fixture({ state: 'running' });
+    const call = async (_d: string, method: string): Promise<unknown> => (method === 'status' ? { saveSphere: { state: 'unavailable', reason: 'upgrade-failed', preMigrationDir: 'D:\\copies' } } : {});
+    await runDoctor({ hubVersion: '1', dataDir: f.dataDir }, { ...f.deps, call });
+    expect(f.out.join('')).toMatch(/^\[FAIL\] SaveSphere is unavailable.*D:\\copies/);
   });
 
   it('includes the admin status when the Hub answers', async () => {
