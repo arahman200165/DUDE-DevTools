@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { canvasDocId, createUuidv7Generator, docKindOfId, noteBodyDocId, pdfAnnotationsDocId, shouldSnapshot, isNoteLikeItemType } from '@dude-devtools/savesphere';
+import { CANVAS_LIMITS, ELEMENTS_MAP } from '@dude-devtools/savesphere-canvas';
 import type { DocKind } from '@dude-devtools/savesphere';
 import { DOC_STATE_CEILING_BYTES, DOC_UPDATE_CEILING_BYTES, RESTORE_ORIGIN, RESTORE_TRANSACTION_BYTES, collectOrphanedInk, createNoteDoc, repairDuplicateBlockIds, restoreAsBatchedForwardEdit } from '@dude-devtools/savesphere-doc';
 import { recordGuestWrite, copyGuestRecords } from '../sharing/guest-records.js';
@@ -175,6 +176,8 @@ export interface DocLimits {
   stateBytes: number;
   updateBytes: number;
   batchBytes: number;
+  /** Elements one canvas document holds (PD-233, enforced on the Hub since Milestone 1094). */
+  canvasElements: number;
 }
 
 export interface DocStoreOptions {
@@ -304,7 +307,9 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 export function createDocStore(options: DocStoreOptions): DocStore {
   const { db } = options;
   const now = options.now ?? Date.now;
-  const limits: DocLimits = { stateBytes: DOC_STATE_CEILING_BYTES, updateBytes: DOC_UPDATE_CEILING_BYTES, batchBytes: DOC_BATCH_CEILING_BYTES, ...options.limits };
+  const limits: DocLimits = { stateBytes: DOC_STATE_CEILING_BYTES, updateBytes: DOC_UPDATE_CEILING_BYTES, batchBytes: DOC_BATCH_CEILING_BYTES, canvasElements: CANVAS_LIMITS.maxElements, ...options.limits };
+  const elementsOf = (doc: Y.Doc): number => doc.getMap(ELEMENTS_MAP).size;
+  const tooManyElements = (elements: number): DocError => new DocError('doc-too-large', `The change would put more than ${limits.canvasElements} elements on the canvas.`, elements, limits.canvasElements);
   const cacheSize = options.cacheSize ?? DOC_CACHE_SIZE;
   const newId = options.newId ?? createUuidv7Generator(now, (length) => randomBytes(length));
   /** Decoded documents, by `doc_id`. */
@@ -559,6 +564,8 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     const entry = load(d, false);
     // Who wrote what (Milestone 1076): what was there before, so guest content is recorded with the update that stores it.
     const capture = captureGuestWrite(db, d.docId, entry.doc, guest !== undefined);
+    // A restore or a Hub repair rewrites content that was already accepted; only a writer's update can be refused for the element cap.
+    const elementsBefore = d.kind === 'canvas' && origin === 'client' ? elementsOf(entry.doc) : undefined;
     let changed = false;
     const mark = (): void => { changed = true; };
     entry.doc.on('update', mark);
@@ -575,6 +582,14 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     if (state.byteLength > limits.stateBytes) {
       if (guest === undefined) audit('savesphere.doc-refused', 'denied', deviceOf, detailOf(d, { reason: 'doc-too-large', bytes: state.byteLength, limit: limits.stateBytes }), `${d.docId}:state`);
       throw new DocError('doc-too-large', 'The change would make the note larger than a note may be.', state.byteLength, limits.stateBytes);
+    }
+    if (elementsBefore !== undefined) {
+      // Only growth is refused, so a canvas that is already over the cap can still be edited and trimmed.
+      const elements = elementsOf(entry.doc);
+      if (elements > limits.canvasElements && elements > elementsBefore) {
+        if (guest === undefined) audit('savesphere.doc-refused', 'denied', deviceOf, detailOf(d, { reason: 'too-many-elements', limit: limits.canvasElements }), `${d.docId}:elements`);
+        throw tooManyElements(elements);
+      }
     }
     entry.seq = persist(d, update, state, origin, deviceId, now(), guest);
     if (capture !== null) recordGuestContent(db, { itemId: d.itemId, docId: d.docId, doc: entry.doc, capture, update, author: guest });
@@ -646,7 +661,9 @@ export function createDocStore(options: DocStoreOptions): DocStore {
     const scratch = createNoteDoc();
     try {
       Y.applyUpdate(scratch, state, REMOTE_ORIGIN);
-    } catch {
+      if (docKindOfId(typeof ref === 'string' ? noteBodyDocId(ref) : ref.docId) === 'canvas' && elementsOf(scratch) > limits.canvasElements) throw tooManyElements(elementsOf(scratch));
+    } catch (error) {
+      if (error instanceof DocError) throw error;
       throw new DocError('invalid-update', 'The note state could not be read.');
     } finally {
       scratch.destroy();

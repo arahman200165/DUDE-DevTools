@@ -248,6 +248,27 @@ describe('refusals and backoff', () => {
 });
 
 describe('cap and resume', () => {
+  it('the sweep queues a lost job again, leaves a live one alone, and closes the run once the rounds are used up (Milestone 1094)', async () => {
+    const h = await start(shorts(2), { maxRounds: 2 });
+    const rounds = (): number[] => h.w.queued.filter((q) => q.kind === IMPORT_RESOLVE_LINKS_KIND).map((q) => (q.payload as { round: number }).round);
+    const job = (round: number, state: string): void => {
+      h.w.fx.db.prepare('INSERT INTO jobs(id, kind, payload_json, idempotency_key, state, max_attempts, priority, run_after, created_at, updated_at) VALUES(?, ?, ?, ?, ?, 2, -1, 0, 0, 0)')
+        .run(`job-${round}`, IMPORT_RESOLVE_LINKS_KIND, '{}', `${IMPORT_RESOLVE_LINKS_KIND}:${h.runId}:${round}`, state);
+    };
+    job(0, 'queued');
+    await h.w.service.sweep();
+    expect(rounds()).toEqual([0]);
+    h.w.fx.db.prepare("UPDATE jobs SET state = 'dead'").run();
+    await h.w.service.sweep();
+    expect(rounds()).toEqual([0, 1]);
+    job(1, 'dead');
+    await h.w.service.sweep();
+    expect(rounds()).toEqual([0, 1]);
+    expect(warningCodes(h)).toEqual([['short-link-unresolved', 2]]);
+    await h.w.service.sweep();
+    expect(rounds()).toEqual([0, 1]);
+  });
+
   it('a round resolves at most perJob links and queues the next; the run stops at maxRounds, so the cap is perJob x maxRounds and the rest is counted unresolved', async () => {
     const h = await start(shorts(7), { perJob: 2, maxRounds: 3 });
     shorts(7).forEach((url, i) => h.routes.set(url, { finalUrl: canonical(i) }));

@@ -7,7 +7,7 @@ import type { ResolveAll } from '../../net/safe-fetch/index.js';
 import { hostAllowed, hostNeedsJsRuntime } from './archive-hosts.js';
 import { fakeLauncher, writeFakeYtDlp } from './archive-fixture.js';
 import type { FakeMode, FakeOptions } from './archive-fixture.js';
-import { buildArgs, checkArchiveTarget, detectYtDlpVersion, killProcessTree, runArchive, scrubbedEnv, spawnGroupOptions } from './archive-runner.js';
+import { buildArgs, checkArchiveTarget, detectYtDlpVersion, killProcessTree, runArchive, scrubbedEnv, spawnGroupOptions, WEB_ONLY } from './archive-runner.js';
 import type { ArchiveRunOptions } from './archive-runner.js';
 
 /**
@@ -126,10 +126,23 @@ describe('what the child sees', () => {
     expect(dump.argv[dd + 1]).toBe(new URL(hostile).href); // the whole normalised URL is one element
     expect(dump.argv.slice(0, dd).some((arg) => /calc|pwn/.test(arg))).toBe(false); // nothing from the URL leaked into the options
     const names = Object.keys(dump.env).map((name) => name.toUpperCase());
-    for (const secret of SECRETS) expect(names, `${secret} leaked into the child environment`).not.toContain(secret);
+    const proxyNames = ['HTTP_PROXY', 'HTTPS_PROXY'];
+    for (const secret of SECRETS.filter((name) => !proxyNames.includes(name))) expect(names, `${secret} leaked into the child environment`).not.toContain(secret);
+    // The only proxy the child knows is the job's own pinning proxy, never the owner's.
+    const pinned = dump.argv[dump.argv.indexOf('--proxy') + 1]!;
+    expect(pinned).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    const proxies = Object.entries(dump.env).filter(([name]) => proxyNames.includes(name.toUpperCase())).map(([, value]) => value);
+    expect(proxies.length).toBeGreaterThan(0);
+    expect(new Set(proxies)).toEqual(new Set([pinned]));
     expect(JSON.stringify(dump.env)).not.toContain('value-of-');
     expect(path.resolve(dump.cwd).toLowerCase()).toBe(path.resolve(dir).toLowerCase());
     for (const name of ['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME']) expect(under(dump.env[name]!, dir), name).toBe(true);
+  });
+
+  it('closes the job\'s proxy when the run ends', async () => {
+    let closed = 0;
+    const { result } = await run('ok', YT, {}, {}, { startProxy: async () => ({ url: 'http://127.0.0.1:1', close: async () => { closed += 1; } }) });
+    expect([result.outcome, closed]).toEqual(['completed', 1]);
   });
 
   it('passes the sandbox flags: both `--ignore-config` and `--no-plugin-dirs`, no cookies, no exec, no update, no remote components', async () => {
@@ -144,14 +157,15 @@ describe('what the child sees', () => {
 
   it('builds the runtime and ffmpeg arguments from the owner-set paths, and the single progressive format without ffmpeg', () => {
     const base = { maxBytes: 5, stagingDir: path.join(os.tmpdir(), 's') };
-    const plain = buildArgs(base, 'https://vimeo.com/1');
+    const plain = buildArgs(base, 'https://vimeo.com/1', 'http://127.0.0.1:1');
+    expect(plain[plain.indexOf('--proxy') + 1]).toBe('http://127.0.0.1:1');
     expect(plain).not.toContain('--js-runtimes');
     expect(plain).not.toContain('--ffmpeg-location');
-    expect(plain.slice(plain.indexOf('-f'), plain.indexOf('-f') + 2)).toEqual(['-f', 'b']);
-    const full = buildArgs({ ...base, jsRuntimePath: '/opt/deno/Deno', ffmpegPath: '/opt/ff/ffmpeg' }, 'https://vimeo.com/1');
+    expect(plain.slice(plain.indexOf('-f'), plain.indexOf('-f') + 2)).toEqual(['-f', `b${WEB_ONLY}`]);
+    const full = buildArgs({ ...base, jsRuntimePath: '/opt/deno/Deno', ffmpegPath: '/opt/ff/ffmpeg' }, 'https://vimeo.com/1', 'http://127.0.0.1:1');
     expect(full[full.indexOf('--js-runtimes') + 1]).toBe('deno:/opt/deno/Deno');
     expect(full[full.indexOf('--ffmpeg-location') + 1]).toBe('/opt/ff/ffmpeg');
-    expect(full[full.indexOf('-f') + 1]).toBe('bv*+ba/b');
+    expect(full[full.indexOf('-f') + 1]).toBe(`bv*${WEB_ONLY}+ba${WEB_ONLY}/b${WEB_ONLY}`);
     expect(full[full.indexOf('--merge-output-format') + 1]).toBe('mp4/mkv');
   });
 

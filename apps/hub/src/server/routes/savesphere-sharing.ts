@@ -13,6 +13,7 @@ import {
 import { shareState } from '@dude-devtools/savesphere';
 import type { GuestStore } from '../../auth/guest/guest-store.js';
 import type { OwnerContext } from '../../auth/owner-auth.js';
+import { afterValidation } from '../../security/auth-order.js';
 import { PasswordNeeded, createRequireRecentPassword, passwordConfirmation, refuseWithoutPassword } from '../../auth/step-up.js';
 import { SaveSphereError, auditEvent, commit } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
@@ -170,7 +171,7 @@ export function registerSaveSphereSharingRoutes(app: FastifyInstance, options: S
     HUB_SAVESPHERE_INVITE_MAIL_PATH,
     {
       // Allowing needs the password again; withdrawing never does.
-      preHandler: [preHandler, async (request: FastifyRequest, reply: FastifyReply) => ((request.body as SaveSphereInviteMailUpdate).accountId === null ? undefined : requireRecentPassword(request, reply))],
+      preHandler: [preHandler, afterValidation(async (request: FastifyRequest, reply: FastifyReply) => ((request.body as SaveSphereInviteMailUpdate).accountId === null ? undefined : requireRecentPassword(request, reply)))],
       schema: { body: SaveSphereInviteMailUpdate, response: { 200: SaveSphereInviteMailState, ...ERRORS } },
     },
     async (request, reply) => run(reply, () => {

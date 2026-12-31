@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { SaveSphereArchiveErrorCode } from '@dude-devtools/contracts/hub';
 import { isPublicAddress } from '../../net/safe-fetch/address.js';
 import { systemResolveAll } from '../../net/safe-fetch/fetcher-core.js';
+import { startPinningProxy } from '../../net/safe-fetch/pinning-proxy.js';
+import type { PinningProxy } from '../../net/safe-fetch/pinning-proxy.js';
 import type { ResolveAll } from '../../net/safe-fetch/index.js';
 import { hostAllowed, hostNeedsJsRuntime } from './archive-hosts.js';
 
@@ -14,8 +16,10 @@ import { hostAllowed, hostNeedsJsRuntime } from './archive-hosts.js';
  * Before anything starts (no process, no directory):
  * - the URL must parse, be `https:` with no user info and no port, and its host must be on the closed list (`archive-hosts.ts`);
  * - a platform that needs a JavaScript runtime (YouTube) is refused without one (`needs-js-runtime`);
- * - the entry host is resolved and EVERY address must be public (`isPublicAddress`, the guard of the safe fetcher). `yt-dlp` resolves the name again itself, so this is a check of the
- *   entry host (defence in depth), not a pin: the closed host list is what keeps the process on known sites.
+ * - the entry host is resolved and EVERY address must be public (`isPublicAddress`, the guard of the safe fetcher). This is an early refusal; the pin is the proxy below.
+ *
+ * The network: `yt-dlp` and its `ffmpeg` are given a per-run loopback proxy (`net/safe-fetch/pinning-proxy.ts`, PD-291) that resolves each name once, refuses anything that is not a public
+ * address on port 80 or 443, and connects to the address it checked, so neither DNS rebinding nor a redirect reaches a private network. Formats on protocols a proxy cannot carry are not selected.
  *
  * The process: no shell and a fixed argument list. `--ignore-config` AND `--no-plugin-dirs` (`--ignore-config` does not stop plugins; a poisoned plugin ran with it alone), no cookies of
  * any kind, `--no-exec`, `--no-update`, `--no-remote-components` (it would fetch and run code from GitHub), `--no-playlist`, `--max-downloads 1`. The normalised URL is ONE argument after `--`.
@@ -78,6 +82,8 @@ export interface ArchiveRunDeps {
   launch?: Launcher;
   /** Replaces the system resolver of the entry host's address check (specs). */
   resolveAll?: ResolveAll;
+  /** Replaces the pinning proxy (specs). */
+  startProxy?: () => Promise<PinningProxy>;
   /** Specs run the Linux branch of the tree kill on any host through this. */
   platform?: NodeJS.Platform;
   killTree?: (pid: number) => boolean;
@@ -89,7 +95,7 @@ const VERSION_RE = /^\d{4}\.\d{2}\.\d{2}/;
 const PARTIAL_RE = /\.(part|ytdl|temp|tmp)$/i;
 
 /** The job-owned private home: no user configuration, cache or plugin directory is ever visible to the process. */
-export function scrubbedEnv(jobHome: string, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+export function scrubbedEnv(jobHome: string, platform: NodeJS.Platform = process.platform, proxyUrl?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     TEMP: path.join(jobHome, 'tmp'), TMP: path.join(jobHome, 'tmp'), TMPDIR: path.join(jobHome, 'tmp'),
     USERPROFILE: jobHome, HOME: jobHome, APPDATA: path.join(jobHome, 'appdata'), LOCALAPPDATA: path.join(jobHome, 'localappdata'),
@@ -105,7 +111,11 @@ export function scrubbedEnv(jobHome: string, platform: NodeJS.Platform = process
     // A `#!/usr/bin/env python3` yt-dlp needs to find its interpreter; nothing else of the owner's PATH is visible.
     env['PATH'] = '/usr/bin:/bin';
   }
-  // Never forwarded: proxy variables (the owner's proxy is not the job's business), every DUDE_*, tokens, cookies, NODE_OPTIONS.
+  // The only proxy is the job's own pinning proxy (`ffmpeg` reads it from here). Never forwarded: the owner's proxy variables, every DUDE_*, tokens, cookies, NODE_OPTIONS.
+  if (proxyUrl !== undefined) {
+    env['http_proxy'] = proxyUrl;
+    env['https_proxy'] = proxyUrl;
+  }
   return env;
 }
 
@@ -142,18 +152,21 @@ export function detectYtDlpVersion(ytDlpPath: string, jobHome: string, launch: L
   });
 }
 
+/** Excludes the streaming protocols whose downloaders ignore an HTTP proxy (they would leave the pin). */
+export const WEB_ONLY = '[protocol!^=rtmp][protocol!^=rtsp][protocol!^=mms]';
+
 /** The fixed argument list. Exported for the spec that asserts the flags. */
-export function buildArgs(options: Pick<ArchiveRunOptions, 'maxBytes' | 'stagingDir' | 'jsRuntimePath' | 'ffmpegPath'>, target: string): string[] {
+export function buildArgs(options: Pick<ArchiveRunOptions, 'maxBytes' | 'stagingDir' | 'jsRuntimePath' | 'ffmpegPath'>, target: string, proxyUrl: string): string[] {
   const { stagingDir } = options;
   const withFfmpeg = options.ffmpegPath !== undefined;
   return [
-    '--ignore-config', '--no-plugin-dirs',
+    '--ignore-config', '--no-plugin-dirs', '--proxy', proxyUrl,
     '--no-cookies-from-browser', '--no-cookies', '--no-playlist', '--playlist-items', '1', '--max-downloads', '1',
     '--max-filesize', String(options.maxBytes),
     '--no-mtime', '--restrict-filenames', '--no-exec', '--no-update', '--no-remote-components', '--no-warnings', '--no-progress', '--no-write-comments',
     '--socket-timeout', '20', '--retries', '2', '--fragment-retries', '2', '--no-cache-dir',
     // Without ffmpeg the best quality is the single progressive format (PD-191); with it the best video and audio are merged.
-    '-f', withFfmpeg ? 'bv*+ba/b' : 'b', ...(withFfmpeg ? ['--merge-output-format', 'mp4/mkv', '--ffmpeg-location', options.ffmpegPath as string] : []),
+    '-f', withFfmpeg ? `bv*${WEB_ONLY}+ba${WEB_ONLY}/b${WEB_ONLY}` : `b${WEB_ONLY}`, ...(withFfmpeg ? ['--merge-output-format', 'mp4/mkv', '--ffmpeg-location', options.ffmpegPath as string] : []),
     '-P', path.join(stagingDir, 'out'), '-P', `temp:${path.join(stagingDir, 'dl-tmp')}`, '-o', '%(id)s.%(ext)s',
     ...(options.jsRuntimePath === undefined ? [] : ['--js-runtimes', `${path.basename(options.jsRuntimePath, path.extname(options.jsRuntimePath)).toLowerCase()}:${options.jsRuntimePath}`]),
     '--', target,
@@ -240,11 +253,12 @@ export async function runArchive(options: ArchiveRunOptions, deps: ArchiveRunDep
   mkdirSync(outDir, { recursive: true });
   mkdirSync(tmpDir, { recursive: true });
 
-  // 3. Start the process.
-  const argv = buildArgs(options, url.href); // the NORMALISED URL (percent-encoded, no raw spaces), after `--`
+  // 3. Start the process, behind its pinning proxy.
+  const proxy = await (deps.startProxy ?? (() => startPinningProxy(deps.resolveAll === undefined ? {} : { resolveAll: deps.resolveAll })))();
+  const argv = buildArgs(options, url.href, proxy.url); // the NORMALISED URL (percent-encoded, no raw spaces), after `--`
   const launched = launch(options.ytDlpPath, argv);
   const child = spawn(launched.command, launched.args, {
-    shell: false, windowsHide: true, cwd: options.stagingDir, env: scrubbedEnv(jobHome, platform), stdio: ['ignore', 'pipe', 'pipe'], ...spawnGroupOptions(platform),
+    shell: false, windowsHide: true, cwd: options.stagingDir, env: scrubbedEnv(jobHome, platform, proxy.url), stdio: ['ignore', 'pipe', 'pipe'], ...spawnGroupOptions(platform),
   });
   let stderrTail = '';
   const keep = (chunk: Buffer): void => { stderrTail = (stderrTail + chunk.toString('utf8')).slice(-4096); };
@@ -268,6 +282,7 @@ export async function runArchive(options: ArchiveRunOptions, deps: ArchiveRunDep
   clearTimeout(timer);
   clearInterval(watcher);
   options.signal?.removeEventListener('abort', onAbort);
+  await proxy.close();
 
   // 4. Count what is left, whatever ended the run.
   const outFiles = directoryFiles(outDir);

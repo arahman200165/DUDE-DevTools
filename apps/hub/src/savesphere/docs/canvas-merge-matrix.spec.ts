@@ -221,7 +221,7 @@ describe('Hub canvas caps and the sync limits under merge', () => {
     expect(passages(f, 'c1')).toHaveLength(100);
   });
 
-  it('two clients that each fill a canvas to exactly the 10,000 cap merge on the Hub to 10,100 elements: the Hub accepts it (it enforces the 4 MiB PD-161 ceiling, not the element cap), a client reads it as over the limit, and the indexers still finish', () => {
+  it('two clients that each fill a canvas to exactly the 10,000 cap merge on the Hub to 10,100 elements: the Hub refuses the writer that would pass the cap, keeps what it had, and still takes edits and removals', () => {
     const f = fixture();
     f.item('c1', 'canvas');
     f.item('n1');
@@ -241,13 +241,30 @@ describe('Hub canvas caps and the sync limits under merge', () => {
         for (const batch of chunkElements([...shapes(prefix, 99), card(`${prefix}card`, 'n1')])) s.addMany(batch);
       });
     };
-    for (const u of [...make(1101, 'a'), ...make(2202, 'c')]) f.docs.applyUpdate(REF('c1'), u, 'dev');
+    for (const u of make(1101, 'a')) f.docs.applyUpdate(REF('c1'), u, 'dev');
+    // The second writer is hostile to the cap: its paste would make 10,100.
+    expect(() => { for (const u of make(2202, 'c')) f.docs.applyUpdate(REF('c1'), u, 'dev'); }).toThrow(expect.objectContaining({ code: 'doc-too-large', limit: CANVAS_LIMITS.maxElements }));
     f.tick();
     const merged = hubStore(f, 'c1');
-    expect(merged.size).toBe(10_100);
-    expect(merged.status()).toMatchObject({ overLimit: true, full: true });
+    expect(merged.size).toBe(10_000);
+    expect(merged.status()).toMatchObject({ overLimit: false, full: true });
     expect(merged.encodedSize()).toBeLessThan(CANVAS_LIMITS.maxDocBytes);
+    const trimmer = new Y.Doc();
+    Y.applyUpdate(trimmer, f.docs.getState(REF('c1')).state);
+    for (const u of captureUpdates(trimmer, () => new CanvasStore(trimmer).remove(['b00000']))) f.docs.applyUpdate(REF('c1'), u, 'dev');
+    expect(hubStore(f, 'c1').size).toBe(9_999);
     expect(targets(f, 'c1')).toEqual(['n1']);
     expect(() => merged.addMany([shape('x', 1)])).toThrow(expect.objectContaining({ code: 'too-many-elements' }));
+  }, 120_000);
+
+  it('refuses an imported canvas document that holds more than the cap', () => {
+    const f = fixture();
+    f.item('c2', 'canvas');
+    const writer = new CanvasStore();
+    for (const batch of chunkElements(Array.from({ length: 300 }, (_, i) => shape(`s${i}`, i * 10)))) writer.addMany(batch);
+    const elements = writer.doc.getMap('elements');
+    const sample = elements.get('s0') as Y.Map<unknown>;
+    writer.doc.transact(() => { for (let i = 0; i < CANVAS_LIMITS.maxElements; i += 1) elements.set(`x${i}`, sample.clone()); });
+    expect(() => f.docs.importDoc(REF('c2'), Y.encodeStateAsUpdate(writer.doc), 0)).toThrow(expect.objectContaining({ code: 'doc-too-large' }));
   }, 120_000);
 });

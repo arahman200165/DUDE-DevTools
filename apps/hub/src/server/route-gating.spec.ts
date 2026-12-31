@@ -222,6 +222,25 @@ describe.each(['full', 'tunnel'] as const)('route gating, %s Hub', (variant) => 
     expect(failures, `ungated or leaking routes:\n${failures.join('\n')}`).toEqual([]);
   });
 
+  it('refuses an anonymous caller before reading its input: a hostile body, params or query never earns a 400 that describes the schema (PD-291)', async () => {
+    const failures: string[] = [];
+    let probed = 0;
+    for (const route of fx.routes) {
+      if (route.websocket || covered(route) !== undefined) continue;
+      const pathName = `${route.url.replace(/:[A-Za-z]+/g, '%00%27')}?limit=-1&__unknown=1`;
+      const bodies = MUTATING.has(route.method) ? ['5', '{"__unknown":{"deep":[]}}', '{not json'] : [undefined];
+      for (const body of bodies) {
+        const headers: Record<string, string> = { host: fx.target.host };
+        if (body !== undefined) { headers['content-type'] = 'application/json'; headers['content-length'] = String(Buffer.byteLength(body)); }
+        const res = await request(fx.target.port, fx.target.ca, pathName, { method: route.method, headers, ...(body === undefined ? {} : { body }) });
+        probed += 1;
+        if (!gated(res) || !leaksNothing(res)) failures.push(`${route.method} ${route.url} ${body ?? ''} -> ${res.status} ${res.body.slice(0, 80)}`);
+      }
+    }
+    expect(probed).toBeGreaterThan(100);
+    expect(failures, `routes that answer before authenticating:\n${failures.join('\n')}`).toEqual([]);
+  }, 60_000);
+
   it('every allowlist entry is a registered route (no stale entries), and each prefix covers one', () => {
     const registered = new Set(fx.routes.map((r) => key(r.method, r.url)));
     for (const entry of ANONYMOUS_SESSION_ALLOWLIST) {

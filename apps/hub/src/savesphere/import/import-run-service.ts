@@ -604,6 +604,8 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       const quiet = new Set((db.prepare("SELECT id FROM import_runs WHERE state = 'staged' AND updated_at < ?").all(iso(now - IMPORT_REQUEUE_AFTER_MS)) as unknown as Array<{ id: string }>).map((r) => r.id));
       for (const id of graphEngine.movingRuns()) if (quiet.has(id)) graphEngine.kick(id);
     }
+    // A TikTok run whose short-link job was lost.
+    shortLinks?.resume();
     // Finished runs keep no staging: anything left (an interrupted cleanup) is dropped.
     const leftovers = db.prepare("SELECT DISTINCT s.run_id AS id FROM import_staged_items s JOIN import_runs r ON r.id = s.run_id WHERE r.state IN ('committed', 'cancelled', 'failed')").all() as unknown as Array<{ id: string }>;
     for (const { id } of leftovers) { commit(ctx, () => dropStaging(id)); dropped += 1; }
@@ -651,6 +653,7 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       const present = db.prepare('SELECT COUNT(*) AS n FROM import_staged_items WHERE run_id = ?').get(run.id) as { n: number };
       if (Number(present.n) < run.staged_items) failRun(run.id, 'staging-lost', 'commit');
     }
+    shortLinks?.resume();
     return queued;
   }
 

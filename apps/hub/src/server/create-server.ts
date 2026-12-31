@@ -204,6 +204,7 @@ import { registerTransferFence } from '../security/transfer-fence.js';
 import { trustProxyFor } from '../security/trusted-proxy.js';
 import type { RateLimiterOptions } from '../security/rate-limit.js';
 import { registerRequestGuard } from '../security/request-guard.js';
+import { registerAuthBeforeValidation } from '../security/auth-order.js';
 import type { CsrfVerifier } from '../security/request-guard.js';
 
 export const HUB_BODY_LIMIT = 64 * 1024;
@@ -429,6 +430,8 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   });
 
   app.setErrorHandler(hubErrorHandler);
+  // Every route guard runs before its body is read or its schema is checked (PD-291). Hooked before the first route registers.
+  registerAuthBeforeValidation(app);
   app.decorate('hubEvents', new HubEvents());
 
   // Order: rate limit, host guard, request guard, routes. Headers are added to every response.

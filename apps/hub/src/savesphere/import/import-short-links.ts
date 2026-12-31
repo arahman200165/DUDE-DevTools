@@ -63,6 +63,11 @@ export interface ShortLinkDeps {
 export interface ShortLinkResolver {
   /** Queues the first round for a committed run (idempotent: one job per run and round). */
   enqueue(runId: string): void;
+  /**
+   * The sweep's re-queue (32-SS6, Milestone 1094): a committed run still waiting on short links with no queued or running job (the enqueue failed, or the job died) gets its next round;
+   * past the last round the run is closed with what is left unresolved. Returns the jobs queued.
+   */
+  resume(): number;
   /** One `import.resolve-links` job. */
   run(payload: unknown, attempt: number, signal?: AbortSignal): Promise<JobResult>;
 }
@@ -250,5 +255,20 @@ export function createShortLinkResolver(ctx: SaveSphereContext, deps: ShortLinkD
     return { summary, data: { round, requests, resolved, folded, refused, remaining, unresolved, paused } };
   }
 
-  return { enqueue: (runId) => queue(runId, 0), run };
+  function resume(): number {
+    const waiting = db.prepare("SELECT id FROM import_runs WHERE source_kind = ? AND state = 'committed' AND warnings_json LIKE '%short-link-pending%'").all(TIKTOK_IMPORT_KIND) as unknown as Array<{ id: string }>;
+    let queued = 0;
+    for (const { id } of waiting) {
+      const prefix = `${IMPORT_RESOLVE_LINKS_KIND}:${id}:`;
+      const jobs = db.prepare('SELECT idempotency_key AS key, state FROM jobs WHERE substr(idempotency_key, 1, length(?)) = ?').all(prefix, prefix) as unknown as Array<{ key: string; state: string }>;
+      if (jobs.some((job) => job.state === 'queued' || job.state === 'running')) continue;
+      const round = jobs.reduce((next, job) => Math.max(next, (Number(job.key.slice(prefix.length)) || 0) + 1), 0);
+      if (round >= maxRounds) { finish(id); continue; }
+      queue(id, round);
+      queued += 1;
+    }
+    return queued;
+  }
+
+  return { enqueue: (runId) => queue(runId, 0), resume, run };
 }

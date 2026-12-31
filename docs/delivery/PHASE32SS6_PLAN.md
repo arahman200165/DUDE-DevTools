@@ -1085,3 +1085,11 @@ Found running the gate on a real domain (2026-12-31):
 - Orphan `cloudflared`: swept at every Hub start and on service stop, upgrade and uninstall; only the recorded pid running the Hub's own binary and created before the record. No Job Object, so a killed Hub still leaves it until one of those.
 - The Hub web backup commands are the v2 ones.
 - Not verified: a real tunnel, bucket or installed service; `cli.spec.ts` and the gate suites are left to CI.
+
+### Milestone 1094
+
+- Auth order: `security/auth-order.ts` moves every route's `preHandler` guards to `onRequest`, so 401/403 comes before body parsing and schema validation; a guard that reads the body is wrapped in `afterValidation` (only the invite-mail one). The route-gating spec probes every gated route with hostile input.
+- DNS pin: `yt-dlp` and `ffmpeg` run behind a per-run loopback proxy (`net/safe-fetch/pinning-proxy.ts`) that resolves once, requires public addresses on 80/443 and connects to the checked one; rtmp, rtsp and mms formats are not selected. Other outbound fetches were already pinned or go to fixed provider or owner-set hosts.
+- TikTok: the import sweep and recovery queue a lost resolve job's next round, within the round cap.
+- Canvas: the Hub refuses (`doc-too-large`) a writer's update or import that grows a canvas past 10,000 elements; this replaces PD-233's "the Hub does not enforce it". A client whose offline edits pass the cap keeps them unsent.
+- Not verified: a real `yt-dlp`/`ffmpeg` download through the proxy, full suites, e2e, builds.
