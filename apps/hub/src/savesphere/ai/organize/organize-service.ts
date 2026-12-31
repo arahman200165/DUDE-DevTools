@@ -41,6 +41,8 @@ export interface OrganizeService {
   reject(proposalId: string, input: RejectInput, actor: SaveSphereActor): Promise<RejectOutcome>;
   undo(proposalId: string, actor: SaveSphereActor): UndoOutcome;
   setPins(itemId: string, pins: Pins, actor: SaveSphereActor): { itemId: string; pins: Pins; revision: number };
+  /** Takes one pin off (Milestone 1088, PD-287). */
+  removePin(itemId: string, field: keyof Pins, actor: SaveSphereActor): { itemId: string; pins: Pins; revision: number };
   request(itemId: string): SaveSphereOrganizeRequestResponse;
   nearDuplicates(itemId: string): SaveSphereNearDuplicatesResponse;
 }
@@ -123,6 +125,17 @@ export function createOrganizeService(deps: OrganizeServiceDeps): OrganizeServic
         const at = ctx.now();
         if (result.changed) {
           auditEvent(ctx, { event: 'savesphere.ai-pin-set', actor, at, dedupeKey: `ai.pin-set:${itemId}:${result.item.revision}`, detail: { itemId, pins: Object.keys(wanted).length } });
+        }
+        return { itemId, pins: readPins(ctx, itemId), revision: result.item.revision };
+      });
+    },
+
+    removePin(itemId, field, actor) {
+      if (items.get(itemId) === undefined) throw new SaveSphereError('not-found', 'That item does not exist.');
+      return commit(ctx, () => {
+        const result = items.unsetPins(itemId, [field], actor);
+        if (result.changed) {
+          auditEvent(ctx, { event: 'savesphere.ai-pin-removed', actor, at: ctx.now(), dedupeKey: `ai.pin-removed:${itemId}:${result.item.revision}`, detail: { itemId, field } });
         }
         return { itemId, pins: readPins(ctx, itemId), revision: result.item.revision };
       });

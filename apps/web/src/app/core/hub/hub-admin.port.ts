@@ -12,7 +12,7 @@ import type {
   SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudResponse, SaveSphereAiUsageResponse,
   SaveSphereAiSettings, SaveSphereAiSettingsUpdate, SaveSphereAiProviderCreate, SaveSphereAiProviderAddResponse, SaveSphereAiProviderRemoveResponse, SaveSphereAiProvider, SaveSphereAiProviderModelsUpdate,
   SaveSphereAiKeyResponse, SaveSphereAiCapResponse, SaveSphereAiLedgerResponse, SaveSphereAiDisclosureResponse, SaveSphereEmbeddingModelStatus, SaveSphereEmbeddingsStatus, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
-  SaveSphereUndoProposalResponse, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
+  SaveSphereUndoProposalResponse, SaveSpherePinField, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse,
   SaveSphereCopilotAskRequest, SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewRequest, SaveSphereCopilotPreviewResponse, SaveSphereCopilotThreadsResponse, SaveSphereCopilotThread, SaveSphereCopilotDeleteResponse,
   SaveSphereSummaryTarget, SaveSphereSummarizeResponse, SaveSphereSummaryPreviewResponse, SaveSphereSummaryGetResponse, SaveSphereSummaryDeleteResponse, SaveSphereRelatedResponse,
   MailAllowlistResponse, MailSettingsResponse, MailWorkerDeployRequest, MailWorkerDeployResponse,
@@ -303,6 +303,7 @@ export interface HubAdminPort {
   rejectProposal?(proposalId: string, body?: SaveSphereRejectProposalRequest): Promise<SaveSphereRejectProposalResponse>;
   undoProposal?(proposalId: string): Promise<SaveSphereUndoProposalResponse>;
   setItemPins?(itemId: string, body: SaveSpherePinsRequest): Promise<SaveSpherePinsResponse>;
+  removeItemPin?(itemId: string, field: SaveSpherePinField): Promise<SaveSpherePinsResponse>;
   organizeItem?(itemId: string): Promise<SaveSphereOrganizeRequestResponse>;
   /**
    * The Copilot (32-SS5, Milestone 1036, PD-258), Hub-served web build only, owner-session calls, no step-up. `previewCopilot` runs the retrieval and prompt WITHOUT a provider call (which items and how many passages would

@@ -40,6 +40,12 @@ export function createFakeVaultPort(overrides: Partial<Record<keyof SaveSphereVa
       confirmToken: 'destroy-token-1', expiresAt: '2026-12-06T10:01:00.000Z',
     })),
     destroy: vi.fn(async (_token: string) => ({ items: 2, revisions: 1 })),
+    previewMove: vi.fn(async (itemId: string) => ({
+      action: 'savesphere.vault-move' as const, consequenceClass: ['database-write', 'filesystem-write'], itemId, title: 'Note', textBytes: 12, files: [{ name: 'a.pdf', size: 10 }],
+      versions: 1, comments: 0, shares: 0, publicLinks: 0, copilotThreads: 0, exportPackages: 0, relatedCopies: 0, warnings: ['Older backups still hold the plain text.'],
+      confirmToken: 'move-token-1', expiresAt: '2026-12-06T10:01:00.000Z',
+    })),
+    move: vi.fn(async (_request: { itemId: string; confirmToken: string; deleteFiles?: boolean }) => ({ vaultItemId: 'v1', cleanupPending: false })),
     ...overrides,
   };
   return port as unknown as SaveSphereVaultPort & typeof port;

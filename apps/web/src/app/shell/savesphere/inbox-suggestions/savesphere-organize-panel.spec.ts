@@ -13,6 +13,7 @@ async function setup(extra: Record<string, unknown> = {}, inputs: Record<string,
     getItemNearDuplicates: vi.fn(async (itemId: string) => ({ itemId, duplicates: [], mergeHint: { flow: 'merge-by-hand' as const, copy: 'c' } })),
     organizeItem: vi.fn(async (itemId: string) => ({ itemId, queued: true })),
     setItemPins: vi.fn(async (itemId: string, body: { pins: object }) => ({ itemId, pins: body.pins, revision: 3 })),
+    removeItemPin: vi.fn(async (itemId: string) => ({ itemId, pins: { title: true as const }, revision: 4 })),
     ...extra,
   });
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: HUB_ADMIN, useValue: admin }] });
@@ -44,18 +45,21 @@ describe('SaveSphereOrganizePanel', () => {
     expect(byId(el, 'savesphere-organize-link')?.textContent).toContain(link);
   });
 
-  it('pins one field at a time with the explanation, and a pinned toggle is locked (a pin cannot be taken off)', async () => {
+  it('pins one field at a time with the explanation, and takes one pin off', async () => {
     const { el, fixture, admin } = await setup({}, { pins: { tags: true } });
     expect(el.textContent).toContain('AI will not change this.');
     const tags = byId(el, 'savesphere-pin-tags') as HTMLInputElement;
     expect(tags.checked).toBe(true);
-    expect(tags.disabled).toBe(true);
+    expect(tags.disabled).toBe(false);
     const title = byId(el, 'savesphere-pin-title') as HTMLInputElement;
     title.click();
     await settle(fixture);
     expect(admin.setItemPins).toHaveBeenCalledExactlyOnceWith('item-1', { pins: { tags: true, title: true } });
     expect(title.checked).toBe(true);
-    expect(title.disabled).toBe(true);
+    tags.click();
+    await settle(fixture);
+    expect(admin.removeItemPin).toHaveBeenCalledExactlyOnceWith('item-1', 'tags');
+    expect(tags.checked).toBe(false);
   });
 
   it('a failed pin puts the toggle back off and says why', async () => {

@@ -39,6 +39,7 @@ import { SaveSphereAskItemPanel } from '../ask/savesphere-ask-item-panel';
 import { SaveSphereRelatedPanel } from '../summaries/savesphere-related-panel';
 import { SaveSphereSummaryPanel } from '../summaries/savesphere-summary-panel';
 import { SaveSphereShareButton } from '../sharing/savesphere-share-button';
+import { SaveSphereMoveToVault } from '../vault/savesphere-move-to-vault';
 import type { ShareSubject } from '../sharing/share-model';
 import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
 import { SaveSphereShareMarks } from '../sharing/savesphere-share-marks';
@@ -53,7 +54,7 @@ const TITLE_DEBOUNCE_MS = 800;
  */
 @Component({
   selector: 'app-savesphere-detail',
-  imports: [SaveSphereShareMarks, SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel, ItemCommentsPanel],
+  imports: [SaveSphereMoveToVault, SaveSphereShareMarks, SaveSphereShareButton, RouterLink, StatusGlyph, SaveSphereNotice, SaveSphereStateChip, SaveSphereEditor, SaveSphereTagInput, SaveSphereLinksPanel, SaveSphereAttachmentsPanel, SaveSphereFilePreview, SaveSphereHistoryPanel, SaveSphereBookmarkPanel, SaveSphereExternalEditor, SaveSpherePropertyPanel, SaveSphereTaskPanel, SaveSphereRemindersPanel, SaveSphereMakeCardsPanel, SaveSphereLocalGraph, SaveSphereDerivedData, SaveSphereTranscriptPanel, SaveSphereCloudRecognitionPanel, SaveSphereOrganizePanel, SaveSphereAskItemPanel, SaveSphereSummaryPanel, SaveSphereRelatedPanel, ItemCommentsPanel],
   templateUrl: './savesphere-detail.html',
 })
 export class SaveSphereDetail {

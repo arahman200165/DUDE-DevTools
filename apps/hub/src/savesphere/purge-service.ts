@@ -69,6 +69,13 @@ export interface PurgeService {
   markExpired(options?: { retentionMs?: number }): MarkExpiredResult;
   plan(selection: PurgeSelection): PurgePlan;
   apply(plan: PurgePlan, actor: SaveSphereActor, options?: PurgeApplyOptions): Promise<SaveSpherePurgeResponse>;
+  /**
+   * The same removal for one item that need not be in the trash (32-SS6, Milestone 1088, the vault move). Runs inside the caller's transaction; returns the blob
+   * hashes it released, for `sweepBlobs` after the commit.
+   */
+  removeForMove(itemId: string, actor: SaveSphereActor): string[];
+  /** Deletes now the files among `hashes` that nothing references any more. */
+  sweepBlobs(hashes: readonly string[], actor: SaveSphereActor): Promise<{ deleted: number; bytes: number; deferred: number }>;
 }
 
 export interface PurgeServiceDeps {
@@ -275,6 +282,13 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
     },
 
     plan: planFrom,
+
+    removeForMove(itemId, actor) {
+      const measured = measure([itemId]);
+      return removeItems({ mode: 'items', itemIds: [itemId], digest: '', releasedHashes: measured.hashes, summary: { mode: 'items', items: 1, attachments: measured.attachments.length, docBytes: measured.docBytes, blobCount: measured.blobs.length, blobBytes: 0, blobs: [], linksDemoted: measured.demoted.length, linksRemoved: measured.removed.length, eligibleTotal: 0, truncated: false } }, actor, {}).released;
+    },
+
+    sweepBlobs: sweep,
 
     async apply(plan, actor, options = {}) {
       const empty: SaveSpherePurgeResponse = { purged: 0, attachments: 0, linksDemoted: 0, linksRemoved: 0, blobsDeleted: 0, bytesFreed: 0, blobsDeferred: 0 };

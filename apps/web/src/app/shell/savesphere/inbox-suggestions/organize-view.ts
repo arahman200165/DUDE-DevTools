@@ -25,7 +25,7 @@ export const PIN_FOR_FIELD: Readonly<Partial<Record<Kind, SaveSpherePinField>>> 
 export const PIN_FIELDS_ORDER: readonly SaveSpherePinField[] = ['title', 'type', 'tags', 'destination'];
 export const PIN_LABELS: Readonly<Record<SaveSpherePinField, string>> = { title: 'Title', type: 'Type', tags: 'Tags', destination: 'Notebook' };
 export const PIN_EXPLANATION = 'AI will not change this.';
-export const PIN_PERMANENT_NOTE = 'A pin is permanent: it stays until the item is deleted, so the AI never overwrites what you chose.';
+export const PIN_NOTE = 'A pin stays until you remove it.';
 
 /** The most tags an edit may name and the longest one (the Hub's `SAVESPHERE_ORGANIZE_LIMITS`). */
 export const EDIT_TAGS_MAX = 12;
@@ -216,10 +216,7 @@ export function rejectRequest(kinds: readonly Kind[], never: readonly string[]):
 
 export const isPinned = (pins: SaveSpherePins | undefined, field: SaveSpherePinField): boolean => pins?.[field] === true;
 
-/**
- * The request that pins `field` in addition to the pins already set, or null when it is already pinned. A pin cannot be taken off (the Hub keeps pins as a union so two devices cannot disagree), so there is no
- * "unpin" request to build: a toggle that is on stays on.
- */
+/** The request that pins `field` in addition to the pins already set, or null when it is already pinned. A pin is taken off by its own request, one field at a time (PD-287). */
 export function pinRequest(pins: SaveSpherePins | undefined, field: SaveSpherePinField): SaveSpherePinsRequest | null {
   if (isPinned(pins, field)) return null;
   return { pins: { ...(pins ?? {}), [field]: true } };

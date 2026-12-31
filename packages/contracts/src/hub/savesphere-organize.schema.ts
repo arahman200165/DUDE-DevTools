@@ -21,7 +21,8 @@ import { SaveSpherePropertyValue } from './savesphere-structure.schema.js';
  *                                     (never sent to a provider) and, for each name in `neverSuggestTags`, blocks that tag from future suggestions.
  * - `POST /ai/proposals/:id/undo`     takes an applied proposal's change back in one step (the title, type, tags, notebook, links and properties the apply made, each only while it still has the value the apply gave
  *                                     it, so a later edit of the owner's is never overwritten). It is the owner's rejection of what was applied: those fields are pinned and counted in the prior. Audit `savesphere.ai-proposal-undone`.
- * - `PUT  /items/:id/pins`            `{ pins }`: the owner sets the pinned fields explicitly (a pin is permanent in this milestone: a union cannot express an unpin across replicas). Audit `savesphere.ai-pin-set`.
+ * - `PUT  /items/:id/pins`            `{ pins }`: the owner sets the pinned fields explicitly. Audit `savesphere.ai-pin-set`.
+ * - `DELETE /items/:id/pins/:field`   removes one pin (Milestone 1088). Audit `savesphere.ai-pin-removed`.
  * - `POST /items/:id/organize`        asks for a fresh proposal for any item the owner can see: it ONLY queues the `ai.organize` job (409 `unavailable` while the task is off or has no engine). The vault is 404.
  * - `GET  /items/:id/near-duplicates` the near-duplicate suggestions from the vectors (no model call; empty with a `reason` when vectors are unavailable). The AI never merges: `mergeHint` names the existing merge-by-hand flow.
  */
@@ -32,6 +33,8 @@ export const saveSphereAiProposalRejectPath = (id: string): string => `${HUB_SAV
 export const saveSphereAiProposalUndoPath = (id: string): string => `${HUB_SAVESPHERE_AI_PROPOSALS_PATH}/${encodeURIComponent(id)}/undo`;
 export const saveSphereItemProposalPath = (itemId: string): string => `${HUB_SAVESPHERE_PATH}/items/${encodeURIComponent(itemId)}/proposal`;
 export const saveSphereItemPinsPath = (itemId: string): string => `${HUB_SAVESPHERE_PATH}/items/${encodeURIComponent(itemId)}/pins`;
+/** Removes one pin (32-SS6, Milestone 1088, PD-287). Audit `savesphere.ai-pin-removed`. */
+export const saveSphereItemPinPath = (itemId: string, field: string): string => `${saveSphereItemPinsPath(itemId)}/${encodeURIComponent(field)}`;
 export const saveSphereItemOrganizePath = (itemId: string): string => `${HUB_SAVESPHERE_PATH}/items/${encodeURIComponent(itemId)}/organize`;
 export const saveSphereItemNearDuplicatesPath = (itemId: string): string => `${HUB_SAVESPHERE_PATH}/items/${encodeURIComponent(itemId)}/near-duplicates`;
 
@@ -242,6 +245,7 @@ export type SaveSphereUndoProposalResponse = Static<typeof SaveSphereUndoProposa
 
 export const SaveSpherePinsRequest = Type.Object({ pins: SaveSpherePins }, { additionalProperties: false });
 export type SaveSpherePinsRequest = Static<typeof SaveSpherePinsRequest>;
+export const SaveSpherePinParams = Type.Object({ id: Id, field: Type.Unsafe<'title' | 'type' | 'tags' | 'destination'>({ type: 'string', enum: ['title', 'type', 'tags', 'destination'] }) });
 export const SaveSpherePinsResponse = Type.Object({ itemId: Id, pins: SaveSpherePins, revision: Type.Integer({ minimum: 1 }) }, { additionalProperties: false });
 export type SaveSpherePinsResponse = Static<typeof SaveSpherePinsResponse>;
 

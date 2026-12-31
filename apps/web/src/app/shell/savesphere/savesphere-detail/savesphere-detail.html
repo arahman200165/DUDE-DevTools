@@ -96,6 +96,9 @@
               @if (item.trashedAt === null) {
                 <button type="button" class="dude-chip dude-chip-off" [disabled]="!settled() || store.busyIds().has(item.id)" (click)="store.trashOpen()">Move to trash</button>
               }
+              @if (hubWeb) {
+                <app-savesphere-move-to-vault [itemId]="item.id" [disabled]="!settled()" />
+              }
               @if (shareSubject(); as subject) {
                 <app-savesphere-share-button [subject]="subject" />
               }

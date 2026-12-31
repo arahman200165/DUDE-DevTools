@@ -1,5 +1,5 @@
 import type {
-  SaveSphereVaultCopyResponse, SaveSphereVaultCreateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest,
+  SaveSphereVaultCopyResponse, SaveSphereVaultCreateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultMovePreview, SaveSphereVaultMoveRequest, SaveSphereVaultMoveResponse, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest,
   SaveSphereVaultItemSummary, SaveSphereVaultItemUpdateRequest, SaveSphereVaultListResponse, SaveSphereVaultLockResponse, SaveSphereVaultRevisionsResponse,
   SaveSphereVaultRotateResponse, SaveSphereVaultStatus, SaveSphereVaultUpdateResponse,
 } from '@dude-devtools/contracts/hub';
@@ -36,6 +36,9 @@ export interface SaveSphereVaultPort {
   /** Changes nothing; the answer holds the single-use 60-second confirm token. */
   previewDestroy(): Promise<SaveSphereVaultDestroyPreview>;
   destroy(confirmToken: string): Promise<SaveSphereVaultDestroyResponse>;
+  /** Changes nothing; what moving a library item into the vault keeps and deletes, with a single-use 60-second confirm token (PD-287). */
+  previewMove(itemId: string): Promise<SaveSphereVaultMovePreview>;
+  move(request: SaveSphereVaultMoveRequest): Promise<SaveSphereVaultMoveResponse>;
 }
 
 /** The one sentence every host without the Hub gives for the vault. */

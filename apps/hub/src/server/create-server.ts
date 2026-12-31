@@ -180,6 +180,7 @@ import { TRASH_MARK_INTERVAL_MS, startTrashMarking } from '../savesphere/trash-j
 import type { PurgeService } from '../savesphere/purge-service.js';
 import type { VaultService } from '../savesphere/vault/vault-service.js';
 import { registerSaveSphereVaultRoutes } from './routes/savesphere-vault.js';
+import type { VaultMoveService } from '../savesphere/vault/move-service.js';
 import { registerSaveSphereExportRoutes } from './routes/savesphere-export.js';
 import type { ExportService } from '../savesphere/export/export-service.js';
 import { registerSaveSphereImportRoutes } from './routes/savesphere-import.js';
@@ -348,6 +349,8 @@ export interface CreateHubServerOptions {
   /**
    * The embeddings service (32-SS5, Milestone 1028): the status, drift-check and rebuild routes over the vector component (`data/vectors.db`). The routes are always registered; they answer 409 `unavailable` without it.
    */
+  /** Moving a library item into the vault (32-SS6, Milestone 1088). */
+  saveSphereVaultMove?: { service: VaultMoveService };
   saveSphereEmbeddings?: { service: EmbeddingsService; /** The local model's install and status (Milestone 1028). */ engine?: EmbedEngine };
   /** The transcription controller (32-SS5, Milestone 1030): the status, model install and choice, and the per-item transcribe request. The routes are always registered; they answer 409 `unavailable` without it. */
   saveSphereTranscription?: { service: TranscriptionService };
@@ -640,7 +643,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   };
   registerSaveSphereReplicaRoutes(app, { db: options.hub.db, now, requireDevice, notes: () => options.saveSphereNotes?.services, docs: () => options.saveSphereDocs?.store, blobs: () => options.saveSphereNotes?.blobs, replicas, commentsChanged: (itemId) => itemComments.emit(itemId) });
   // The vault routes (Milestone 883, PD-177): the owner session, or the Android vault token on the routes that accept it; a device token only mints that token.
-  registerSaveSphereVaultRoutes(app, { db: options.hub.db, now, requireOwner: authOptions.requireOwner, requireDevice, limiter, vault: () => options.saveSphereVault?.service });
+  registerSaveSphereVaultRoutes(app, { db: options.hub.db, now, requireOwner: authOptions.requireOwner, requireDevice, limiter, vault: () => options.saveSphereVault?.service, move: () => options.saveSphereVaultMove?.service });
   registerSaveSphereExportRoutes(app, { requireOwner: authOptions.requireOwner, exports: () => options.saveSphereExport?.service, confirmations, now });
   registerSaveSphereImportRoutes(app, { requireOwner: authOptions.requireOwner, imports: () => options.saveSphereImport?.service, confirmations, now });
   registerSaveSphereImportsRoutes(app, { requireOwner: authOptions.requireOwner, imports: () => options.saveSphereImportRuns?.service, now });

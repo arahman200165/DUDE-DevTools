@@ -54,7 +54,7 @@ import {
   SaveSphereImportSourcesResponse, SaveSphereImportRun, SaveSphereImportRunsResponse, SaveSphereImportRunPreview, SaveSphereImportReport,
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
   type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
-  SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse,
+  SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse, SaveSphereVaultMovePreview, SaveSphereVaultMoveRequest, SaveSphereVaultMoveResponse,
   HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, HUB_GUEST_CONTENT_PATHS, guestNotebookPath, guestNotebookItemsPath, guestNestedNotebooksPath, guestItemTrashPath, guestItemRestorePath, guestShareTrashPath, guestItemMovePath, guestItemTagsPath, guestItemTagRemovePath, guestItemPropertiesPath, guestItemTaskPath, guestItemTaskCompletePath, SaveSphereGuestTaskWriteResponse, HUB_GUEST_UPLOADS_PATH, guestUploadPath, guestUploadChunkPath, guestUploadCompletePath, SaveSphereGuestItemWriteResponse, SaveSphereGuestNotebookWriteResponse, SaveSphereGuestTagsResponse, SaveSphereGuestEditablePropertiesResponse, SaveSphereGuestPropertyResponse, SaveSphereGuestAttachResponse, SaveSphereGuestAnnotationLayerResponse, guestAnnotationLayerPath, guestAttachmentsPath, guestAttachmentPath, guestItemExportPath, guestShareExportPath, guestHistoryPath, guestVersionPath, SaveSphereGuestSearchResponse, SaveSphereGuestAttachmentsResponse, SaveSphereGuestHistoryResponse, SaveSphereGuestVersionResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
   BootstrapResponse, TlsCertificatesResponse, AuditListResponse, SecurityAlertsResponse, PresenceResponse, HUB_PRESENCE_PATH, HubJobsResponse, HUB_JOBS_PATH, HubQueueStatusResponse, HUB_QUEUE_PATH, HubProvisioningResponse, HUB_PROVISIONING_PATH, HubTunnelStatusResponse, HUB_TUNNEL_PATH, HubNotificationsResponse, HUB_NOTIFICATIONS_PATH, CollabRoom, CollabRoomsResponse, HUB_COLLAB_ROOMS_PATH, KeepCollabRoomResponse, CollabDocumentsResponse, HUB_COLLAB_DOCUMENTS_PATH, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, HUB_COLLAB_HISTORY_PATH, HubDiagnosticsReport, ReachabilityEchoResponse, BackupStatusResponse,
   EnrollResponse, DeviceChallengeResponse, DeviceRecoveryChallengeResponse, DeviceTokenResponse, DeviceInfo, DeviceListResponse, OwnerBearerResponse, PairingCodeResponse,
@@ -74,7 +74,7 @@ import {
   SaveSphereTranscribeRequest, SaveSphereTranscribeResponse, SaveSphereTranscriptionModelRequest, SaveSphereTranscriptionStatus,
   saveSphereItemRecognizeCloudPath, saveSphereItemNeverCloudPath, SaveSphereRecognizeCloudRequest, SaveSphereRecognizeCloudResponse, SaveSphereNeverCloudRequest, SaveSphereNeverCloudResponse,
   SaveSphereEmbeddingsDriftRequest, SaveSphereEmbeddingsRebuildRequest, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_PATH, HUB_SAVESPHERE_AI_EMBEDDINGS_MODEL_INSTALL_PATH, SaveSphereEmbeddingModelStatus,
-  HUB_SAVESPHERE_AI_PROPOSALS_PATH, saveSphereAiProposalAcceptPath, saveSphereAiProposalRejectPath, saveSphereItemProposalPath, saveSphereItemPinsPath, saveSphereItemOrganizePath, saveSphereItemNearDuplicatesPath,
+  HUB_SAVESPHERE_AI_PROPOSALS_PATH, saveSphereAiProposalAcceptPath, saveSphereAiProposalRejectPath, saveSphereItemProposalPath, saveSphereItemPinsPath, saveSphereItemPinPath, saveSphereItemOrganizePath, saveSphereItemNearDuplicatesPath,
   SaveSphereProposalsResponse, saveSphereAiProposalUndoPath, SaveSphereUndoProposalResponse, SaveSphereItemProposalResponse, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse,
   SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereOrganizeRequestResponse, SaveSphereNearDuplicatesResponse, SaveSphereProposalsQuery,
   HUB_SAVESPHERE_COPILOT_ASK_PATH, HUB_SAVESPHERE_COPILOT_PREVIEW_PATH, HUB_SAVESPHERE_COPILOT_THREADS_PATH, saveSphereCopilotThreadPath, SaveSphereCopilotAskResponse, SaveSphereCopilotPreviewResponse,
@@ -845,6 +845,7 @@ export interface HubClient {
   saveSphereRejectProposal(auth: Bearer, proposalId: string, body?: SaveSphereRejectProposalRequest): Promise<SaveSphereRejectProposalResponse>;
   saveSphereUndoProposal(auth: Bearer, proposalId: string): Promise<SaveSphereUndoProposalResponse>;
   saveSphereSetItemPins(auth: Bearer, itemId: string, body: SaveSpherePinsRequest): Promise<SaveSpherePinsResponse>;
+  saveSphereRemoveItemPin(auth: Bearer, itemId: string, field: 'title' | 'type' | 'tags' | 'destination'): Promise<SaveSpherePinsResponse>;
   saveSphereOrganizeItem(auth: Bearer, itemId: string): Promise<SaveSphereOrganizeRequestResponse>;
   saveSphereItemNearDuplicates(auth: Bearer, itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
   /**
@@ -1059,6 +1060,10 @@ export interface HubClient {
   saveSphereVaultDestroyPreview(auth: Bearer): Promise<SaveSphereVaultDestroyPreview>;
   /** Owner, step-up, the preview's token: permanently deletes the vault and its machine key. */
   saveSphereVaultDestroy(auth: Bearer, confirmToken: string): Promise<SaveSphereVaultDestroyResponse>;
+  /** Owner, step-up, unlocked vault: changes nothing; what moving an item into the vault keeps and deletes, and a single-use 60-second `confirmToken`. */
+  saveSphereVaultMovePreview(auth: Bearer, itemId: string): Promise<SaveSphereVaultMovePreview>;
+  /** Owner, step-up, unlocked vault and that token: moves the item. `deleteFiles` must be true when it has files. */
+  saveSphereVaultMove(auth: Bearer, body: SaveSphereVaultMoveRequest): Promise<SaveSphereVaultMoveResponse>;
 
   // Synchronization (Phase 31D). Device token required, except summary and the environment clear (owner).
   syncPush(auth: Bearer, ops: readonly SyncOp[], options?: SyncPushOptions): Promise<SyncPushResponse>;
@@ -1578,6 +1583,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereRejectProposal: (auth, proposalId, body) => call(SaveSphereRejectProposalResponse, { method: 'POST', path: saveSphereAiProposalRejectPath(proposalId), body: body ?? {} }, auth),
     saveSphereUndoProposal: (auth, proposalId) => call(SaveSphereUndoProposalResponse, { method: 'POST', path: saveSphereAiProposalUndoPath(proposalId), body: {} }, auth),
     saveSphereSetItemPins: (auth, itemId, body) => call(SaveSpherePinsResponse, { method: 'PUT', path: saveSphereItemPinsPath(itemId), body }, auth),
+    saveSphereRemoveItemPin: (auth, itemId, field) => call(SaveSpherePinsResponse, { method: 'DELETE', path: saveSphereItemPinPath(itemId, field) }, auth),
     saveSphereOrganizeItem: (auth, itemId) => call(SaveSphereOrganizeRequestResponse, { method: 'POST', path: saveSphereItemOrganizePath(itemId), body: {} }, auth),
     saveSphereItemNearDuplicates: (auth, itemId) => call(SaveSphereNearDuplicatesResponse, { method: 'GET', path: saveSphereItemNearDuplicatesPath(itemId) }, auth),
     saveSphereCopilotAsk: (auth, body) => call(SaveSphereCopilotAskResponse, { method: 'POST', path: HUB_SAVESPHERE_COPILOT_ASK_PATH, body }, auth),
@@ -1709,6 +1715,8 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereVaultRotate: (auth) => call(SaveSphereVaultRotateResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.rotate, body: {} }, auth),
     saveSphereVaultDestroyPreview: (auth) => call(SaveSphereVaultDestroyPreview, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.destroyPreview, body: {} }, auth),
     saveSphereVaultDestroy: (auth, confirmToken) => call(SaveSphereVaultDestroyResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.destroy, body: { confirmToken } }, auth),
+    saveSphereVaultMovePreview: (auth, itemId) => call(SaveSphereVaultMovePreview, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.movePreview, body: { itemId } }, auth),
+    saveSphereVaultMove: (auth, body) => call(SaveSphereVaultMoveResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.move, body }, auth),
 
     syncPush: (auth, ops, options) => call(SyncPushResponse, { method: 'POST', path: `${P}${SYNC_PATHS.push}`, body: pushBody(ops, options) }, auth),
     syncChanges: async (auth, after, limit, categories) => {

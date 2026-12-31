@@ -284,6 +284,7 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     rejectProposal: (proposalId, body): Promise<SaveSphereRejectProposalResponse> => viaClient((c) => c.saveSphereRejectProposal(undefined, proposalId, body)),
     undoProposal: (proposalId): Promise<SaveSphereUndoProposalResponse> => viaClient((c) => c.saveSphereUndoProposal(undefined, proposalId)),
     setItemPins: (itemId, body): Promise<SaveSpherePinsResponse> => viaClient((c) => c.saveSphereSetItemPins(undefined, itemId, body)),
+    removeItemPin: (itemId, field): Promise<SaveSpherePinsResponse> => viaClient((c) => c.saveSphereRemoveItemPin(undefined, itemId, field)),
     organizeItem: (itemId): Promise<SaveSphereOrganizeRequestResponse> => viaClient((c) => c.saveSphereOrganizeItem(undefined, itemId)),
     askCopilot: (body): Promise<SaveSphereCopilotAskResponse> => copilotCall((c) => c.saveSphereCopilotAsk(undefined, body)),
     previewCopilot: (body): Promise<SaveSphereCopilotPreviewResponse> => copilotCall((c) => c.saveSphereCopilotPreview(undefined, body)),

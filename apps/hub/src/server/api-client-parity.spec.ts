@@ -306,6 +306,9 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereRejectProposal: ['t', ID, { fields: ['tags'], neverSuggestTags: ['x'] }],
   saveSphereUndoProposal: ['t', ID],
   saveSphereSetItemPins: ['t', ID, { pins: { title: true } }],
+  saveSphereRemoveItemPin: ['t', ID, 'title'],
+  saveSphereVaultMovePreview: ['t', ID],
+  saveSphereVaultMove: ['t', { itemId: ID, confirmToken: 'c' }],
   saveSphereOrganizeItem: ['t', ID],
   saveSphereItemNearDuplicates: ['t', ID],
   // 32-SS5 (Milestone 1035): the Copilot (ask, preview, threads).
@@ -514,7 +517,7 @@ const NOT_REQUESTS = new Set(['compatibility']);
 
 const normaliseTemplate = (url: string): string => url.replace(/:[^/]+/g, ':p').replace(/\/+$/, '');
 const normaliseClientPath = (path: string): string =>
-  (path.split('?')[0] ?? '').split('/').map((s, i, all) => (s === ID || (all[i - 1] === 'chunks' && /^[0-9]+$/.test(s)) || (all[i - 1] === 'history' && /^(doc|meta)\./.test(s)) || (all[i - 1] === 'revisions' && /^[0-9]+$/.test(s)) || (all[i - 1] === ID && /^[0-9]+$/.test(s)) ? ':p' : s)).join('/').replace(/\/+$/, '');
+  (path.split('?')[0] ?? '').split('/').map((s, i, all) => (s === ID || (all[i - 1] === 'chunks' && /^[0-9]+$/.test(s)) || (all[i - 1] === 'history' && /^(doc|meta)\./.test(s)) || (all[i - 1] === 'revisions' && /^[0-9]+$/.test(s)) || (all[i - 1] === ID && /^[0-9]+$/.test(s)) || (all[i - 1] === 'pins' && /^(title|type|tags|destination)$/.test(s)) ? ':p' : s)).join('/').replace(/\/+$/, '');
 
 describe('api-client / Hub route parity', () => {
   let hub: TestHub;

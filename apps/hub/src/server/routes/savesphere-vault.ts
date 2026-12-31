@@ -4,7 +4,7 @@ import type { Db } from '@dude-devtools/sqlite-store';
 import {
   HUB_SAVESPHERE_VAULT_PATHS, SAVESPHERE_VAULT_BODY_LIMIT, SAVESPHERE_VAULT_DESTROY_ACTION, SAVESPHERE_VAULT_DESTROY_CONSEQUENCE_CLASS, SAVESPHERE_VAULT_TOKEN_SCOPE,
   SaveSphereErrorEnvelope, SaveSphereVaultCopyRequest, SaveSphereVaultCopyResponse, SaveSphereVaultCreateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyRequest,
-  SaveSphereVaultDestroyResponse, SaveSphereVaultEmptyRequest, SaveSphereVaultIdParams, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemSummary,
+  SaveSphereVaultDestroyResponse, SaveSphereVaultMovePreview, SaveSphereVaultMovePreviewRequest, SaveSphereVaultMoveRequest, SaveSphereVaultMoveResponse, SaveSphereVaultEmptyRequest, SaveSphereVaultIdParams, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemSummary,
   SaveSphereVaultItemUpdateRequest, SaveSphereVaultListQuery, SaveSphereVaultListResponse, SaveSphereVaultLockRequest, SaveSphereVaultLockResponse, SaveSphereVaultRevisionParams,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultRotateResponse, SaveSphereVaultSearchRequest, SaveSphereVaultStatus, SaveSphereVaultTokenRequest, SaveSphereVaultTokenResponse,
   SaveSphereVaultUnlockRecoveryRequest, SaveSphereVaultUnlockRequest, SaveSphereVaultUpdateResponse, VAULT_TOKEN_PREFIX,
@@ -16,7 +16,9 @@ import { STEP_UP_WINDOW_MS, isSteppedUp } from '../../auth/sessions.js';
 import { mintVaultToken, resolveVaultToken } from '../../auth/vault-tokens.js';
 import { getDevice } from '../../devices/registry.js';
 import type { SaveSphereActor } from '../../savesphere/context.js';
+import type { VaultMoveService } from '../../savesphere/vault/move-service.js';
 import type { VaultService } from '../../savesphere/vault/vault-service.js';
+import { SaveSphereError } from '../../savesphere/context.js';
 import { VaultError } from '../../savesphere/vault/vault-types.js';
 import type { VaultCaller, VaultErrorCode } from '../../savesphere/vault/vault-types.js';
 import { audit } from '../../security/audit.js';
@@ -24,7 +26,7 @@ import { classifyCredential } from '../../security/request-guard.js';
 import { withPrincipalLimit } from '../../security/rate-limit.js';
 import type { RateLimiter } from '../../security/rate-limit.js';
 import { checkThrottleKeys, lockedReply, recordFailureKeys, recordSuccessKeys, throttleKeys } from '../../security/throttle.js';
-import { SAVESPHERE_UNAVAILABLE_MESSAGE, saveSphereFail } from './savesphere-route-support.js';
+import { SAVESPHERE_UNAVAILABLE_MESSAGE, saveSphereFail, saveSphereRefuse } from './savesphere-route-support.js';
 
 type Preparer = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | undefined>;
 
@@ -39,6 +41,8 @@ export interface SaveSphereVaultRouteOptions {
   limiter: RateLimiter;
   /** The vault service, supplied by `run` once `savesphere.db` is open and a machine key store exists; without it every route answers 409 `unavailable`. */
   vault: () => VaultService | undefined;
+  /** Moving a library item into the vault (Milestone 1088); owner only. */
+  move?: () => VaultMoveService | undefined;
 }
 
 /** Who a vault request acts as, after authentication (`request.vaultAccess`). */
@@ -174,6 +178,19 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
     }
   };
 
+  const runMove = async (reply: FastifyReply, work: (move: VaultMoveService) => Promise<FastifyReply>): Promise<FastifyReply> => {
+    const move = options.move?.();
+    if (move === undefined) return unavailable(reply);
+    try {
+      return await work(move);
+    } catch (error) {
+      if (error instanceof SaveSphereError) return saveSphereRefuse(reply, error);
+      if (!(error instanceof VaultError)) throw error;
+      const failure = VAULT_FAILURES[error.code];
+      return sendError(reply, failure.status, failure.code, error.message, failure.reason);
+    }
+  };
+
   const callerOf = (request: FastifyRequest): VaultCaller => (request.vaultAccess as VaultAccess).caller;
   const actorOf = (request: FastifyRequest): SaveSphereActor => callerOf(request).actor;
   const ipOf = (request: FastifyRequest): string => request.ip || 'unknown';
@@ -185,6 +202,22 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
       return payload;
     });
     const typed = scope.withTypeProvider<TypeBoxTypeProvider>();
+
+    typed.post(
+      HUB_SAVESPHERE_VAULT_PATHS.movePreview,
+      { preHandler: ownerOnly, schema: { body: SaveSphereVaultMovePreviewRequest, response: { 200: SaveSphereVaultMovePreview, ...ERRORS } } },
+      async (request, reply) => runMove(reply, async (move) => reply.code(200).send(await move.preview(callerOf(request), request.body.itemId))),
+    );
+
+    typed.post(
+      HUB_SAVESPHERE_VAULT_PATHS.move,
+      { preHandler: ownerOnly, schema: { body: SaveSphereVaultMoveRequest, response: { 200: SaveSphereVaultMoveResponse, ...ERRORS } } },
+      async (request, reply) => runMove(reply, async (move) => {
+        const moved = await move.apply(callerOf(request), request.body);
+        app.saveSphereDocSockets?.endItem(request.body.itemId);
+        return reply.code(200).send(moved);
+      }),
+    );
 
     // ---- state ---------------------------------------------------------------------------------------------------------------------------------------
 

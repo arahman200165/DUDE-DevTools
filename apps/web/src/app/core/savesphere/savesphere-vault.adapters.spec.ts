@@ -26,7 +26,7 @@ describe('the vault ports by host', () => {
         await expect(call()).rejects.toMatchObject({ kind: 'unavailable', message: VAULT_NEEDS_HUB });
       }
     }
-    expect(Object.values(createUnavailableSaveSphereVault()).filter((value) => typeof value === 'function')).toHaveLength(18);
+    expect(Object.values(createUnavailableSaveSphereVault()).filter((value) => typeof value === 'function')).toHaveLength(20);
   });
 });
 

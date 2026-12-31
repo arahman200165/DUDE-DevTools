@@ -1013,3 +1013,12 @@ Found running the gate on a real domain (2026-12-31):
 - **Desktop and notebook choice (part 2a).** The web export screen offers one notebook. Desktop Settings > SaveSphere shows the same export and import panels behind the owner sign-in: owner bridge ops `export.*` and `import.*` (same preview token; step-up through the password dialog; vault and passphrases included), closed refusal reasons only. Files: `window.dude.saveSpherePackage` (main dialogs, no path in the renderer) moves pieces through the Agent; a download is checked against the package SHA-256 before it gets its name.
 - **Limits.** An import preview or completing upload can hold the desktop's Agent pipe for minutes. Stopping an upload then uploading again resumes only for the same picked file. Not run in a real desktop app.
 - **Android (part 2b): no export or import screens; blocked.** The routes take the owner cookie or bearer only; the device, vault and `dpt_` owner tokens are refused, the last by the PD-283 allowlist. Widening it needs an owner decision. Settings > SaveSphere says so and, for a public-certificate Hub, opens Hub web `/settings/savesphere` in the browser. PD-286's Android half is open. Not run on a device.
+
+### Milestone 1088
+
+- **Move.** `POST /vault/move/preview` then `/vault/move` (owner, step-up, unlocked vault, single-use token). One transaction writes a vault secure note (title, body, canvas and annotation text, tags, values, comments) and removes the item; vectors, blobs, export and deck packages, other proposals naming it and free database pages follow from a pending marker, retried at the next move and at Hub start.
+- **Deleted, not kept.** Files (the vault holds none; the preview lists them and `deleteFiles` is required), history, formatting, ink, layout, shares. Over 64 KiB of text is refused. All notebook and collection summaries go.
+- **Cannot reach.** Older backups and pre-upgrade copies (the preview says so), offline devices until they sync, downloads, titles typed into other notes, conflict and annotated copies, tag and saved-search names, a Copilot answer that rewords it without citing it, import report notes and uploaded import packages.
+- **Unpin.** `DELETE /items/:id/pins/:field` and the item page toggles.
+- **Client parity.** The move is Hub web only; desktop and Android have neither it nor an unpin control (their `pins.unset` op exists).
+- **Verified** by targeted specs, type checks and lint. Not run in a browser.

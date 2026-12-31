@@ -96,5 +96,7 @@ export function createHubWebSaveSphereVault(options: HubWebSaveSphereVaultOption
     rotate: () => stepped((c) => c.saveSphereVaultRotate(undefined)),
     previewDestroy: () => stepped((c) => c.saveSphereVaultDestroyPreview(undefined)),
     destroy: (confirmToken) => stepped((c) => c.saveSphereVaultDestroy(undefined, confirmToken)),
+    previewMove: (itemId) => stepped((c) => c.saveSphereVaultMovePreview(undefined, itemId)),
+    move: (request) => stepped((c) => c.saveSphereVaultMove(undefined, request)),
   };
 }

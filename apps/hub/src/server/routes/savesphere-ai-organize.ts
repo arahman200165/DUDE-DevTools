@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   HUB_SAVESPHERE_AI_PROPOSALS_PATH, HUB_SAVESPHERE_PATH, SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereErrorEnvelope, SaveSphereItemProposalResponse, SaveSphereNearDuplicatesResponse,
-  SaveSphereOrganizeItemParams, SaveSphereOrganizeRequestBody, SaveSphereOrganizeRequestResponse, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereProposalParams, SaveSphereProposalsQuery, SaveSphereProposalsResponse,
+  SaveSphereOrganizeItemParams, SaveSphereOrganizeRequestBody, SaveSphereOrganizeRequestResponse, SaveSpherePinParams, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereProposalParams, SaveSphereProposalsQuery, SaveSphereProposalsResponse,
   SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse, SaveSphereUndoProposalResponse,
 } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
@@ -62,6 +62,9 @@ export function registerSaveSphereAiOrganizeRoutes(app: FastifyInstance, options
 
   typed.put(`${HUB_SAVESPHERE_PATH}/items/:id/pins`, { preHandler, schema: { params: SaveSphereOrganizeItemParams, body: SaveSpherePinsRequest, response: { 200: SaveSpherePinsResponse, ...ERRORS } } },
     async (request, reply) => run(reply, request.params.id, (service) => reply.code(200).send(service.setPins(request.params.id, request.body.pins, actorOf(request)))));
+
+  typed.delete(`${HUB_SAVESPHERE_PATH}/items/:id/pins/:field`, { preHandler, schema: { params: SaveSpherePinParams, response: { 200: SaveSpherePinsResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, request.params.id, (service) => reply.code(200).send(service.removePin(request.params.id, request.params.field, actorOf(request)))));
 
   typed.post(`${HUB_SAVESPHERE_PATH}/items/:id/organize`, { preHandler, schema: { params: SaveSphereOrganizeItemParams, body: SaveSphereOrganizeRequestBody, response: { 200: SaveSphereOrganizeRequestResponse, ...ERRORS } } },
     async (request, reply) => run(reply, request.params.id, (service) => reply.code(200).send(service.request(request.params.id))));

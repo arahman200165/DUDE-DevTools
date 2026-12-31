@@ -3,14 +3,13 @@ import { Router, RouterLink } from '@angular/router';
 import type { SaveSpherePinField, SaveSpherePins } from '@dude-devtools/contracts/hub';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { describeHubError } from '../../hub/hub-utils';
-import { PIN_EXPLANATION, PIN_FIELDS_ORDER, PIN_LABELS, PIN_PERMANENT_NOTE, isPinned, organizeOutcome, pinRequest, type OrganizeOutcome } from './organize-view';
+import { PIN_EXPLANATION, PIN_FIELDS_ORDER, PIN_LABELS, PIN_NOTE, isPinned, organizeOutcome, pinRequest, type OrganizeOutcome } from './organize-view';
 import { SaveSphereInboxSuggestions } from './savesphere-inbox-suggestions';
 
 /**
  * "AI organization" on the item page (32-SS5, Milestone 1032, PD-257; Hub web only, lazy behind `@defer`). "Organize with AI" asks the Hub for a fresh proposal (it only QUEUES the job; the answer says in words when nothing
  * could be queued: the task is off, processing is paused or no provider is set up) and the proposal appears below, in the same suggestions list the inbox uses, where nothing is applied without a click. The pins
- * editor holds the four fields the AI never changes on this item (title, type, tags, notebook): a pin is permanent (the Hub keeps pins as a union so two devices never disagree), so a pinned toggle is shown checked and
- * locked. `openToken` (Ctrl+K "Organize this item with AI") runs the request once per token and then removes the token from the address.
+ * editor holds the four fields the AI never changes on this item (title, type, tags, notebook); each can be taken off again. `openToken` (Ctrl+K "Organize this item with AI") runs the request once per token and then removes the token from the address.
  */
 @Component({
   selector: 'app-savesphere-organize-panel',
@@ -36,11 +35,11 @@ import { SaveSphereInboxSuggestions } from './savesphere-inbox-suggestions';
 
         <fieldset class="flex flex-col gap-1" data-testid="savesphere-pins">
           <legend class="text-ui-xs font-semibold text-text-muted">Pinned fields</legend>
-          <p class="text-ui-xs text-text-muted">{{ explanation }} {{ permanent }}</p>
+          <p class="text-ui-xs text-text-muted">{{ explanation }} {{ note }}</p>
           <div class="flex flex-wrap gap-x-3 gap-y-1">
             @for (field of fields; track field) {
               <label class="flex items-center gap-1 text-ui text-text">
-                <input type="checkbox" [checked]="isOn(field)" [disabled]="isOn(field) || busy() || !editable()" [attr.data-testid]="'savesphere-pin-' + field" (change)="pin(field, $event)" />
+                <input type="checkbox" [checked]="isOn(field)" [disabled]="busy() || !editable()" [attr.data-testid]="'savesphere-pin-' + field" (change)="toggle(field, $event)" />
                 {{ label(field) }}
                 @if (isOn(field)) { <span class="text-ui-xs text-text-muted">(pinned: {{ explanation }})</span> }
               </label>
@@ -70,7 +69,7 @@ export class SaveSphereOrganizePanel {
   protected readonly available = this.admin.organizeItem !== undefined;
   protected readonly fields = PIN_FIELDS_ORDER;
   protected readonly explanation = PIN_EXPLANATION;
-  protected readonly permanent = PIN_PERMANENT_NOTE;
+  protected readonly note = PIN_NOTE;
   protected readonly label = (field: SaveSpherePinField): string => PIN_LABELS[field];
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -83,7 +82,7 @@ export class SaveSphereOrganizePanel {
   constructor() {
     effect(() => {
       const pins = this.pins();
-      untracked(() => this.pinState.update((current) => ({ ...(current ?? {}), ...(pins ?? {}) })));
+      untracked(() => this.pinState.set(pins));
     });
     effect(() => {
       const token = this.openToken();
@@ -104,6 +103,26 @@ export class SaveSphereOrganizePanel {
       this.outcome.set(organizeOutcome(await this.admin.organizeItem(this.itemId())));
     } catch (e) {
       this.outcome.set(null);
+      this.error.set(describeHubError(e).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async toggle(field: SaveSpherePinField, event: Event): Promise<void> {
+    const box = event.target as HTMLInputElement;
+    if (box.checked) return this.pin(field, event);
+    if (this.busy() || this.admin.removeItemPin === undefined) {
+      box.checked = this.isOn(field);
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      this.pinState.set((await this.admin.removeItemPin(this.itemId(), field)).pins);
+      this.outcome.set({ text: `Unpinned the ${PIN_LABELS[field].toLowerCase()}.`, link: null });
+    } catch (e) {
+      box.checked = true;
       this.error.set(describeHubError(e).message);
     } finally {
       this.busy.set(false);

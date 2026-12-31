@@ -55,6 +55,8 @@ export const HUB_SAVESPHERE_VAULT_PATHS = {
   rotate: `${HUB_SAVESPHERE_VAULT_PATH}/rotate`,
   destroyPreview: `${HUB_SAVESPHERE_VAULT_PATH}/destroy/preview`,
   destroy: `${HUB_SAVESPHERE_VAULT_PATH}/destroy`,
+  movePreview: `${HUB_SAVESPHERE_VAULT_PATH}/move/preview`,
+  move: `${HUB_SAVESPHERE_VAULT_PATH}/move`,
 } as const;
 
 const seg = encodeURIComponent;
@@ -229,6 +231,46 @@ export const SaveSphereVaultDestroyRequest = Type.Object({ confirmToken: Type.St
 export type SaveSphereVaultDestroyRequest = Static<typeof SaveSphereVaultDestroyRequest>;
 export const SaveSphereVaultDestroyResponse = Type.Object({ items: Count, revisions: Count });
 export type SaveSphereVaultDestroyResponse = Static<typeof SaveSphereVaultDestroyResponse>;
+
+/**
+ * Moving a library item into the vault (32-SS6, Milestone 1088, PD-287). Owner only, step-up, an unlocked vault. `move/preview` changes nothing and returns what the
+ * move keeps, deletes and cannot reach, plus a single-use 60-second token bound to the session and to the item's exact state; `move` needs that token (and
+ * `deleteFiles: true` when the item has files, which the vault cannot hold). Audit `savesphere.item-moved-to-vault` (ids and counts).
+ */
+export const SAVESPHERE_VAULT_MOVE_ACTION = 'savesphere.vault-move';
+export const SaveSphereVaultMovePreviewRequest = Type.Object({ itemId: Id }, { additionalProperties: false });
+export type SaveSphereVaultMovePreviewRequest = Static<typeof SaveSphereVaultMovePreviewRequest>;
+export const SaveSphereVaultMovePreview = Type.Object({
+  action: Type.Literal(SAVESPHERE_VAULT_MOVE_ACTION),
+  consequenceClass: Type.Array(Type.String()),
+  itemId: Id,
+  title: Type.String(),
+  /** UTF-8 size of the text the vault item will hold. */
+  textBytes: Count,
+  /** The files the vault cannot hold: they are deleted. */
+  files: Type.Array(Type.Object({ name: Type.String(), size: Count })),
+  versions: Count,
+  comments: Count,
+  shares: Count,
+  publicLinks: Count,
+  copilotThreads: Count,
+  exportPackages: Count,
+  /** Other items that keep a copy of its content (conflict copies, annotated PDF copies) and are not moved. */
+  relatedCopies: Count,
+  /** What the move cannot keep or cannot reach, in sentences, the older-backups one first. */
+  warnings: Type.Array(Type.String()),
+  confirmToken: Type.String(),
+  expiresAt: Instant,
+});
+export type SaveSphereVaultMovePreview = Static<typeof SaveSphereVaultMovePreview>;
+export const SaveSphereVaultMoveRequest = Type.Object({ itemId: Id, confirmToken: Type.String({ minLength: 1, maxLength: 256 }), deleteFiles: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+export type SaveSphereVaultMoveRequest = Static<typeof SaveSphereVaultMoveRequest>;
+export const SaveSphereVaultMoveResponse = Type.Object({
+  vaultItemId: Id,
+  /** True when some plain copy could not be removed yet; the Hub retries at the next move and at its next start. */
+  cleanupPending: Type.Boolean(),
+});
+export type SaveSphereVaultMoveResponse = Static<typeof SaveSphereVaultMoveResponse>;
 
 /** `POST /vault/token`: the owner password, re-entered on the phone just now, and an optional lifetime (default 10 minutes, at most 15). */
 export const SaveSphereVaultTokenRequest = Type.Object(

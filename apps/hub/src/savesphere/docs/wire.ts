@@ -8,8 +8,11 @@ import { createNotesServices } from '../index.js';
 import type { NotesServices } from '../index.js';
 import type { LinksService } from '../links-service.js';
 import { createHistoryService } from '../history-service.js';
+import path from 'node:path';
 import { createPurgeService } from '../purge-service.js';
 import { createVaultService } from '../vault/vault-service.js';
+import { createVaultMoveService } from '../vault/move-service.js';
+import type { VaultMoveService } from '../vault/move-service.js';
 import type { VaultService } from '../vault/vault-service.js';
 import type { VaultMachineKeyStore } from '../vault/machine-key.js';
 import type { PurgeService } from '../purge-service.js';
@@ -197,6 +200,8 @@ export interface HubSaveSphere {
   history: HistoryService;
   /** Trash expiry marking and the previewed permanent purge (Milestone 874, PD-167). */
   purge: PurgeService;
+  /** Absent without a vault (Milestone 1088). */
+  vaultMove: VaultMoveService | undefined;
   /** The one capture entry of every channel (Milestone 894, PD-184); the capture routes of Milestone 895 call it. */
   capture: CaptureService;
   /** Bookmark link metadata (Milestone 896): the fetch job's logic, the owner's refetch and the link-fetch setting. */
@@ -298,6 +303,9 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     });
     exports.recover();
   }
+  const vaultMove = vault === undefined ? undefined : createVaultMoveService(notes.ctx, {
+    vault, purge, docs, computed: notes.structure.computed, ...(exports === undefined ? {} : { exports }), ...(exportOptions === undefined ? {} : { blobs: exportOptions.blobs, scratchDirs: [path.join(exportOptions.dir, 'decks')] }),
+  });
   let imports: ImportService | undefined;
   if (importOptions !== undefined) {
     const { dir, blobs: importBlobs, ...seams } = importOptions;
@@ -359,5 +367,5 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
     ...(pdfExportOptions.enqueue === undefined ? {} : { enqueue: pdfExportOptions.enqueue }),
     ...(pdfExportOptions.export === undefined ? {} : { export: pdfExportOptions.export }),
   });
-  return { notes, docs, history, purge, capture, linkFetch, readableText, extractText, archive, vault, exports, imports, mail, mailIngest, gmail, graph, imap, importRuns, recognition, recognitionFramework, recognitionSweep, pdfExport };
+  return { notes, docs, history, purge, capture, linkFetch, readableText, extractText, archive, vault, vaultMove, exports, imports, mail, mailIngest, gmail, graph, imap, importRuns, recognition, recognitionFramework, recognitionSweep, pdfExport };
 }
