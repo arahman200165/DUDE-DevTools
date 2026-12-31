@@ -987,5 +987,6 @@ Found on the first upgrade of an installed Hub (2026-12-30): the Hub installer r
 Found running the gate on a real domain (2026-12-31):
 
 - **Google sign-in failed in a browser that already had the Hub web app.** The service worker forwards the callback navigation with `Sec-Fetch-Dest: empty`, which the cross-site guard refused. Fixed in `security/cross-site-get.ts`; `navigate` mode is still required.
-- **Open:** the desktop wizard turned the managed tunnel on but the Hub service did not restart, so the domain answered "Misdirected request" until a manual restart.
+- **Fixed:** the desktop wizard turned the managed tunnel on but the Hub service did not restart, so the domain answered "Misdirected request". The tunnel and Google sign-in steps now restart a running service.
+- **Added:** every password field has a show/hide toggle (web, desktop, guest and Android). Not yet checked visually.
 - **Open:** the Google console would not publish the OAuth app until Branding is complete; the site has no privacy policy page. The gate run uses Testing with a listed test user.
