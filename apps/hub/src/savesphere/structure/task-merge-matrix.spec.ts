@@ -66,7 +66,7 @@ function serviceWrite(m: Model, prop: Prop, value: string | null, device: string
   if (cell.value === value) return;
   cell.rev += 1;
   cell.value = value;
-  cell.updatedAt = value === null ? '' : iso(cell.updatedAt === '' ? HUB_NOW : Math.max(Date.parse(cell.updatedAt), HUB_NOW));
+  cell.updatedAt = value === null ? iso(HUB_NOW) : iso(cell.updatedAt === '' ? HUB_NOW : Math.max(Date.parse(cell.updatedAt), HUB_NOW));
   cell.device = value === null ? null : device;
 }
 

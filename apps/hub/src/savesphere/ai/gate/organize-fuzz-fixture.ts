@@ -30,7 +30,7 @@ export const APPLY_MAY_WRITE: ReadonlySet<string> = new Set([
   'doc_link_text', 'doc_link_text_fts', 'doc_link_text_fts_data', 'doc_link_text_fts_idx', 'doc_link_text_fts_docsize', 'doc_link_text_fts_config',
 ]);
 /** The columns of `items` an applied proposal may change (title, the owner type, the revision counter, the update time, and the pins and owner-edited flag that the owner's own edit sets). */
-export const ITEM_COLUMNS_MAY_CHANGE: ReadonlySet<string> = new Set(['title', 'type_id', 'revision', 'updated_at', 'pins', 'owner_edited']);
+export const ITEM_COLUMNS_MAY_CHANGE: ReadonlySet<string> = new Set(['title', 'type_id', 'revision', 'updated_at', 'pins', 'owner_edited', 'field_times']);
 
 export type Rand = () => number;
 export function mulberry32(seed: number): Rand {

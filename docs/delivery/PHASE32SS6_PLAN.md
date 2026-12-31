@@ -1022,3 +1022,11 @@ Found running the gate on a real domain (2026-12-31):
 - **Unpin.** `DELETE /items/:id/pins/:field` and the item page toggles.
 - **Client parity.** The move is Hub web only; desktop and Android have neither it nor an unpin control (their `pins.unset` op exists).
 - **Verified** by targeted specs, type checks and lint. Not run in a browser.
+
+### Milestone 1089
+
+- **Compaction.** The `sync-compaction` job also compacts the replica feed at the same retention: superseded rows go, old `delete` rows and tombstones go (an `item-property` tombstone stays while its item exists). Migration 50.
+- **`cursor-expired`** (410). The Hub remembers the floor each device last read under, so a read from 0 pages on. Desktop and Android push unsent operations, ask the Hub about everything held, remove what is `missing`, then read from 0.
+- **Edit times.** Title, pinned and archived carry their own (per operation: folded offline edits share one). A property clear carries its own, which ends the 32-SS5 clear limitation.
+- **Attach.** The same bytes, name, role and author on an item answer the live attachment already there.
+- **Not done.** The owner `GET /savesphere/feed` (no client uses it) does not answer `cursor-expired`. Not run on a device or a real Hub.

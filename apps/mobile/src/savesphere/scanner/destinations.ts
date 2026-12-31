@@ -149,7 +149,7 @@ let tail: Promise<unknown> = Promise.resolve();
 /**
  * Uploads every waiting page of the recorded scans (or of one scan) as an attachment of its note through the Milestone 972 path. One pass at a time per process (a pass asked for while another runs waits for it). A page the Hub refuses (a 4xx) is
  * marked `refused` and never retried by itself; a transient failure (offline, a timeout) ends the pass and leaves the rest waiting. A page's file goes only after the Hub took it, and a scan's
- * directory only when every page is uploaded. Attaching the same upload twice makes a second attachment row (the Milestone 972 gap), so a response lost after the Hub took a page can duplicate it.
+ * directory only when every page is uploaded. A page sent again after a lost response answers the attachment already there (the same bytes and name, Milestone 1089).
  */
 export function drainPendingScanPages(deps: { readonly fs: ScanFs; readonly attach: Pick<NoteAttachDeps, 'upload' | 'addAttachment'>; readonly now: () => number }, only?: string): Promise<DrainResult> {
   const next = tail.then(() => drainNow(deps, only));

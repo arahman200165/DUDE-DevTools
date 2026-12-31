@@ -10,7 +10,7 @@ import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { bumpItem } from '../memberships.js';
 import { rebuildPropertyPassages } from './property-index.js';
 import { syncPropertyLinks } from './relations.js';
-import { clearedRevision, deleteValueRow, feedItemProperty, itemRow, loadLiveDefs, putValueRow, readStoredValue, typeRowOfItem } from './store.js';
+import { clearedAt, clearedRevision, stampCleared, deleteValueRow, feedItemProperty, itemRow, loadLiveDefs, putValueRow, readStoredValue, typeRowOfItem } from './store.js';
 
 /**
  * One item's property values (32-SS5, Milestone 1007, PD-244). The write path every client uses: a value is validated with `validatePropertyValue` (the ONE validator of the Hub route, the replica apply, an import and
@@ -156,7 +156,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
           }
           const outcome = mergePropertyValue(
             kind, base,
-            { value: stored?.value ?? null, updatedAt: stored?.updatedAt ?? '', revision: currentRevision, ...(stored?.deviceId == null ? {} : { deviceId: stored.deviceId }) },
+            { value: stored?.value ?? null, updatedAt: stored?.updatedAt ?? clearedAt(db, itemId, def.id), revision: currentRevision, ...(stored?.deviceId == null ? {} : { deviceId: stored.deviceId }) },
             { value: incoming, updatedAt: iso(editedAt), revision: change.basedOnRevision, ...(deviceId === null ? {} : { deviceId }) },
           );
           if (outcome.kind === 'needs-hub-merge') {
@@ -183,6 +183,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
         if (target === null) {
           deleteValueRow(db, itemId, def.id);
           feedItemProperty(db, itemId, def.id, 'delete', revision, now, deviceId);
+          stampCleared(db, itemId, def.id, stamp);
           results.push({ propertyId: def.id, status: 'cleared', value: null, revision: 0, updatedAt: null, conflict });
         } else {
           putValueRow(db, { itemId, propertyId: def.id, kind, value: target, revision, base: target, updatedAt: stamp, deviceId });

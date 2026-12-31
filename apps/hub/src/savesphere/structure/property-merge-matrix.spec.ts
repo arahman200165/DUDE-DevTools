@@ -12,10 +12,6 @@ import { DEVICE_A, DEVICE_B, fail, openStructureFixture } from './structure-fixt
  * - no lost add in an add-wins set;
  * - a scalar conflict is FLAGGED (exactly one result names the value that lost), never silently dropped, and a non-conflict carries no marker;
  * - revisions never repeat in the `item-property` feed of a value (a clear and a re-set continue the sequence).
- *
- * One documented exception (`KNOWN LIMITATION` below): a CLEAR keeps only its revision (the tombstone has no edit time), so a scalar clear that is the LATER edit but arrives FIRST loses to the earlier set.
- * The spec pins that as-built behaviour so a fix has to update it on purpose. Text goes through the Hub merge (`mergeText3`); the cases that are not symmetric by design are asserted as deterministic and typed,
- * not as order independent.
  */
 
 const OPTIONS = { options: ['todo', 'done', 'wip', 'blocked'].map((id) => ({ id, name: id.toUpperCase(), color: null })) };
@@ -117,16 +113,6 @@ function pairings(c: KindCase): Array<[string, Value, Value]> {
   return list;
 }
 
-/** A scalar clear that is the later edit but arrives first (see the header). */
-const isKnownLimitation = (kind: PropertyDefKind, base: Value, a: Value, b: Value, aLater: boolean, order: 'AB' | 'BA'): boolean => {
-  if (isSetKind(kind) || base === null) return false;
-  if ((a === null) === (b === null)) return false;
-  const clearIsA = a === null;
-  const clearLater = clearIsA === aLater;
-  const clearFirst = (order === 'AB') === clearIsA;
-  return clearLater && clearFirst;
-};
-
 describe('every property kind x every concurrent pairing, in both arrival orders', () => {
   let total = 0;
   for (const c0 of CASES()) {
@@ -140,29 +126,24 @@ describe('every property kind x every concurrent pairing, in both arrival orders
             const ab = race(c, a, b, aLater, 'AB');
             const ba = race(c, a, b, aLater, 'BA');
             total += 2;
-            const exempt = (['AB', 'BA'] as const).some((o) => isKnownLimitation(c.kind, c.base, a, b, aLater, o));
             // Text edits to different lines merge on the Hub to both edits.
             const bothText = c.kind === 'text' && typeof a === 'string' && typeof b === 'string' && !sameValue(a, b);
             const expected = bothText ? 'L1\nl2\nl3\nL4' : oracle(c.kind, c.base, a, b, aLater);
             const norm = (v: Value): Value => (isSetKind(c.kind) && Array.isArray(v) ? [...(v as string[])].sort() : v);
-            if (!exempt) {
-              expect(norm(ab.final), `${c.kind} ${label} aLater=${aLater} AB`).toEqual(norm(expected));
-              expect(norm(ba.final), `${c.kind} ${label} aLater=${aLater} BA`).toEqual(norm(expected));
-              expect(norm(ab.final)).toEqual(norm(ba.final));
-              // No lost add: every element a side added to the base is in the final set.
-              if (isSetKind(c.kind)) for (const side of [a, b]) for (const m of members(side)) if (!members(c.base).includes(m)) expect(members(ab.final)).toContain(m);
-            }
+            expect(norm(ab.final), `${c.kind} ${label} aLater=${aLater} AB`).toEqual(norm(expected));
+            expect(norm(ba.final), `${c.kind} ${label} aLater=${aLater} BA`).toEqual(norm(expected));
+            expect(norm(ab.final)).toEqual(norm(ba.final));
+            // No lost add: every element a side added to the base is in the final set.
+            if (isSetKind(c.kind)) for (const side of [a, b]) for (const m of members(side)) if (!members(c.base).includes(m)) expect(members(ab.final)).toContain(m);
             // The conflict marker: a real scalar conflict names the loser exactly once; everything else carries none.
-            if (!exempt) {
-              for (const run of [ab, ba]) {
-                const flagged = run.results.filter((r) => r.conflict !== null);
-                if (isRealConflict(c.kind, c.base, a, b) && !bothText) {
-                  expect(flagged).toHaveLength(1);
-                  expect(flagged[0]!.conflict).toMatchObject({ reason: 'concurrent-edit' });
-                  const loser = aLater ? b : a;
-                  expect(flagged[0]!.conflict!.lost ?? null).toEqual(loser);
-                } else expect(flagged).toEqual([]);
-              }
+            for (const run of [ab, ba]) {
+              const flagged = run.results.filter((r) => r.conflict !== null);
+              if (isRealConflict(c.kind, c.base, a, b) && !bothText) {
+                expect(flagged).toHaveLength(1);
+                expect(flagged[0]!.conflict).toMatchObject({ reason: 'concurrent-edit' });
+                const loser = aLater ? b : a;
+                expect(flagged[0]!.conflict!.lost ?? null).toEqual(loser);
+              } else expect(flagged).toEqual([]);
             }
           }
         });
@@ -176,17 +157,14 @@ describe('every property kind x every concurrent pairing, in both arrival orders
   });
 });
 
-describe('KNOWN LIMITATION: a clear keeps no edit time', () => {
-  it('a scalar clear that is the later edit but arrives first loses to the earlier set; the same pair converges the other way round', () => {
+describe('a clear carries its edit time (Milestone 1089)', () => {
+  it('a scalar clear that is the later edit wins whichever arrives first', () => {
     const c = CASES().find((x) => x.kind === 'number')!;
-    // B (clear) edited LATER. Set arrives first: the clear wins (later edit). Clear arrives first: the stale earlier set resurrects the value.
-    const setFirst = race(c, 7, null, false, 'AB');
-    const clearFirst = race(c, 7, null, false, 'BA');
-    expect(setFirst.final).toBeNull();
-    expect(clearFirst.final).toBe(7);
-    // The clear is the EARLIER edit: both orders keep the set.
-    expect(race(c, 7, null, true, 'AB').final).toBe(7);
-    expect(race(c, 7, null, true, 'BA').final).toBe(7);
+    for (const order of ['AB', 'BA'] as const) {
+      // B (clear) edited later, then earlier.
+      expect(race(c, 7, null, false, order).final).toBeNull();
+      expect(race(c, 7, null, true, order).final).toBe(7);
+    }
   });
 });
 

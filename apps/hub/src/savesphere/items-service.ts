@@ -297,6 +297,9 @@ function planInbox(current: InboxState, patch: ItemMetaPatch, implicitLeave: boo
   return next.inboxAt === current.inboxAt && next.inboxReason === current.inboxReason && next.snoozedUntil === current.snoozedUntil ? undefined : next;
 }
 
+const TIMED_ITEM_FIELDS = ['title', 'pinned', 'archived'] as const;
+type TimedItemField = (typeof TIMED_ITEM_FIELDS)[number];
+
 export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () => ItemDocs | undefined } = {}): ItemsService {
   const { db } = ctx;
   const selectRow = db.prepare(`SELECT ${COLUMNS} FROM items i WHERE i.id = ?`);
@@ -502,6 +505,10 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       const row = requireRow(id);
       if (input.basedOnRevision > row.revision) throw new SaveSphereError('invalid', 'basedOnRevision is newer than the item.');
       const current = metaOf(row);
+      // When each last-writer-wins field was set (Milestone 1089): a later body edit must not make an older title look newer than it is.
+      const stamps = db.prepare('SELECT field_times, created_at FROM items WHERE id = ?').get(id) as { field_times: string | null; created_at: string };
+      const held = JSON.parse(stamps.field_times ?? '{}') as Partial<Record<TimedItemField, string>>;
+      const fieldTimes = Object.fromEntries(TIMED_ITEM_FIELDS.map((field) => [field, held[field] ?? stamps.created_at])) as Record<TimedItemField, string>;
       const apply = (meta: Pick<ItemMeta, 'title' | 'pinned' | 'archived' | 'tags' | 'collectionIds'> & { pins?: Pins }): ItemMeta => ({
         ...current,
         ...(meta.pins === undefined && input.patch.pins === undefined ? {} : { pins: pinsMerge(meta.pins, input.patch.pins) }),
@@ -523,7 +530,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         const outcome = mergeItemMeta(
           input.base ?? null,
           { meta: { ...local, trashedAt: current.trashedAt, needsReview: current.needsReview }, updatedAt: iso(editedAt), deviceId: deviceId ?? '' },
-          { meta: current, updatedAt: row.updated_at, deviceId: row.created_by_device ?? '' },
+          { meta: current, updatedAt: row.updated_at, deviceId: row.created_by_device ?? '', fieldTimes },
         );
         if (outcome.kind === 'rejected') throw new SaveSphereError('type-immutable', 'The item type cannot change.');
         wanted = outcome.meta;
@@ -533,6 +540,15 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
           status = 'conflict-copied';
         }
       }
+
+      // What a device set, and when (never later than now): stamped even when the value already stands, so a third, older edit cannot undo it.
+      const asserted = input.at === undefined ? [] : TIMED_ITEM_FIELDS.filter((field) => input.patch[field] !== undefined && input.patch[field] !== (input.base ?? current)[field] && wanted[field] === input.patch[field]);
+      const stampFields = (): void => {
+        for (const field of asserted) {
+          const at = iso(Math.min(editedAt, ctx.now()));
+          db.prepare('UPDATE items SET field_times = json_set(COALESCE(field_times, \'{}\'), ?, ?) WHERE id = ?').run(`$.${field}`, held[field] !== undefined && held[field] > at ? held[field] : at, id);
+        }
+      };
 
       const tags = tagDiff(ctx, id, wanted.tags);
       const collections = memberDiff(ctx, id, wanted.collectionIds);
@@ -551,7 +567,10 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
       const changed = [wanted.title !== row.title, wanted.pinned !== (row.pinned === 1), wanted.archived !== (row.archived === 1), tags.add.length + tags.remove.length > 0, collections.add.length + collections.remove.length > 0, inboxNext !== undefined]
         .filter(Boolean).length;
       // A pin the edit added is a side effect of the edit (it is not counted in the audit's `changed`); a change of pins alone still moves the revision.
-      if (changed === 0 && !pinsChanged && copyOf === undefined) return { status: 'unchanged', item: viewOf(id) };
+      if (changed === 0 && !pinsChanged && copyOf === undefined) {
+        stampFields();
+        return { status: 'unchanged', item: viewOf(id) };
+      }
 
       const at = ctx.now();
       let revision = row.revision;
@@ -566,6 +585,7 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         // item already says); otherwise the first operation to reach the Hub would stamp the Hub's receipt time and win every later same-field conflict, whichever
         // edit was actually later.
         if (input.at !== undefined) db.prepare('UPDATE items SET updated_at = ? WHERE id = ?').run(iso(Math.max(Date.parse(row.updated_at), Math.min(editedAt, at))), id);
+        stampFields();
         if (!isEmptyDiff(tags)) writeTagChanges(ctx, id, tags, revision, at, deviceId);
         if (!isEmptyDiff(collections)) writeMemberChanges(ctx, id, collections, revision, at, deviceId);
         appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId });

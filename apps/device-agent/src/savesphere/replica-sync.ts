@@ -29,7 +29,7 @@ export interface SaveSphereHubPort {
    * The current rows of the entities a feed page names (`POST /replica/entities`: the feed is pointers only and the owner read routes refuse a device token).
    * The managed port always has it; a port without one (a test double) makes the driver report `entities-unavailable` instead of guessing.
    */
-  readEntities?(refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities>;
+  readEntities?(refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities & { missing?: ReplicaEntityRef[] }>;
   pushOps(ops: readonly SaveSphereReplicaOpEnvelope[]): Promise<SaveSphereReplicaOpsResponse>;
   /**
    * The three document calls address a document by its owning item (the route's `:id`) and, for every kind except `note-body`, its `docId` (PD-218; the item-keyed form with no `docId` is the
@@ -260,7 +260,15 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
     for (let page = 0; page < maxPages; page++) {
       if (page > 0 && overTime()) { status.moreToDo = true; return; }
       const cursor = replica.feedCursor();
-      const response = await hub.readFeed({ afterSeq: cursor, limit: limits.feedPageSize });
+      let response: SaveSphereReplicaFeedResponse;
+      try {
+        response = await hub.readFeed({ afterSeq: cursor, limit: limits.feedPageSize });
+      } catch (error) {
+        if (!(error instanceof HubApiError) || error.reason !== 'cursor-expired') throw error;
+        if (await resync(status, overTime)) continue;
+        status.moreToDo = true;
+        return;
+      }
       if (response.hasMore && response.nextSeq <= cursor) throw new SyncStop('protocol', 'The Hub reported more feed rows without moving the cursor.');
       const refs = replica.feedRefs(response.entries);
       const entities = await fetchEntities(refs);
@@ -272,6 +280,25 @@ export function createReplicaSyncDriver(options: ReplicaSyncDriverOptions): Repl
       if (!response.hasMore) return;
     }
     status.moreToDo = true;
+  }
+
+  /**
+   * The cursor expired (Milestone 1089). Unsent operations go first, so that what this device made is known to the Hub before it is asked about; then everything held is checked and what is gone is removed.
+   * False when the operations did not all go in this run: nothing is removed yet, and the next run is answered `cursor-expired` again.
+   */
+  async function resync(status: ReplicaSyncStatus, overTime: () => boolean): Promise<boolean> {
+    const before = status.moreToDo;
+    status.moreToDo = false;
+    await pushOps(status, overTime);
+    const unsent = status.moreToDo;
+    status.moreToDo ||= before;
+    if (unsent || overTime()) return false;
+    const refs = replica.heldRefs();
+    if (refs.length > 0 && hub.readEntities === undefined) throw new SyncStop('entities-unavailable', 'This Hub connection cannot say what it still holds, so this replica cannot resynchronize.', 'entities-unavailable', false);
+    const gone: ReplicaEntityRef[] = [];
+    for (let at = 0; at < refs.length; at += REF_CHUNK) gone.push(...((await hub.readEntities!(refs.slice(at, at + REF_CHUNK))).missing ?? []));
+    replica.resync(gone);
+    return true;
   }
 
   // ---- metadata operations -------------------------------------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@ import type {
   SaveSphereBookmark, SaveSphereItemPatch, SaveSphereItemProperty, SaveSphereItemTypeDef, SaveSphereMetadataOp, SaveSpherePropertyDef, SaveSphereReplicaMark, SaveSphereReplicaMarkKind, SaveSphereSavedSearch, SaveSphereView,
 } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan, ReminderSettings } from '@dude-devtools/savesphere';
+import { REPLICA_HELD_REFS_SQL, resyncDeletes } from '@dude-devtools/savesphere';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import type { ReplicaBlobStore } from './blob-store.js';
@@ -69,6 +70,10 @@ export interface SaveSphereReplica {
   setOwnerKey(ownerKey: string): void;
   // -- feed
   feedCursor(): number;
+  /** Everything held that the Hub should know, to ask it about after an expired cursor (Milestone 1089). */
+  heldRefs(): ReplicaEntityRef[];
+  /** Removes what the Hub no longer has (`gone`) as its delete rows would, then reads the feed from 0 again. Unsent changes stay. */
+  resync(gone: readonly ReplicaEntityRef[]): void;
   feedRefs(entries: readonly ReplicaFeedEntry[]): ReplicaEntityRef[];
   applyFeedPage(page: { entries: readonly ReplicaFeedEntry[]; nextSeq: number; headSeq: number }, entities: ReplicaEntities): ApplyFeedResult;
   // -- metadata edits and the outbox
@@ -273,6 +278,13 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
       ctx.emit({ kind: 'state' });
     },
     feedCursor: () => stateRow().feed_seq,
+    heldRefs: () => db.prepare(REPLICA_HELD_REFS_SQL).all() as unknown as ReplicaEntityRef[],
+    resync(gone) {
+      const cursor = stateRow().feed_seq;
+      // The cursor moves to 0 only after the removals: a crash between the two asks again.
+      feed.applyFeedPage(ctx, { entries: resyncDeletes(gone, cursor), nextSeq: cursor, headSeq: 0 }, {});
+      db.prepare('UPDATE replica_state SET feed_seq = 0 WHERE id = 1').run();
+    },
     feedRefs: (entries) => feed.feedRefs(entries, stateRow().feed_seq),
     applyFeedPage: (page, entities) => feed.applyFeedPage(ctx, page, entities),
     createItem: (input) => outbox.createItem(ctx, input),

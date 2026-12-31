@@ -24,6 +24,8 @@ export interface MetaSide {
   /** ISO-8601 UTC text of the last metadata change on this side. */
   updatedAt: string;
   deviceId: string;
+  /** When a scalar field was last set, where the side knows it better than `updatedAt` (Milestone 1089). */
+  fieldTimes?: Partial<Record<ScalarField, string>>;
 }
 
 export interface ConflictCopy {
@@ -60,7 +62,8 @@ function lww<K extends ScalarField>(field: K, base: ItemMeta | null, local: Meta
     if (base[field] === l) return r;
     if (base[field] === r) return l;
   }
-  return compareWriters(local, remote, (side) => JSON.stringify(side.meta[field])) >= 0 ? l : r;
+  const timed = (side: MetaSide): MetaSide => ({ ...side, updatedAt: side.fieldTimes?.[field] ?? side.updatedAt });
+  return compareWriters(timed(local), timed(remote), (side) => JSON.stringify(side.meta[field])) >= 0 ? l : r;
 }
 
 function addWins(base: readonly string[] | null, local: readonly string[], remote: readonly string[]): string[] {

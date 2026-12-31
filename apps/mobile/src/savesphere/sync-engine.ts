@@ -355,7 +355,15 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
       guard();
       if (page > 0 && overTime()) { status.moreToDo = true; return; }
       const cursor = await replica.feedCursor();
-      const response = await hub.readFeed({ afterSeq: cursor, limit: limits.feedPageSize });
+      let response: Awaited<ReturnType<MobileReplicaHubPort['readFeed']>>;
+      try {
+        response = await hub.readFeed({ afterSeq: cursor, limit: limits.feedPageSize });
+      } catch (error) {
+        if (!(error instanceof HubApiError) || error.reason !== 'cursor-expired') throw error;
+        if (await resync({ status, guard, overTime })) continue;
+        status.moreToDo = true;
+        return;
+      }
       if (response.hasMore && response.nextSeq <= cursor) throw new SyncStop('protocol', 'The Hub reported more feed rows without moving the cursor.');
       const refs = await replica.feedRefs(response.entries);
       const entities = await fetchEntities(refs);
@@ -368,6 +376,29 @@ export function createMobileReplicaEngine(options: MobileReplicaEngineOptions): 
       if (!response.hasMore) return;
     }
     status.moreToDo = true;
+  }
+
+  /**
+   * The cursor expired (Milestone 1089). Unsent operations go first, so that what this device made is known to the Hub before it is asked about; then everything held is checked and what is gone is removed.
+   * False when the operations did not all go in this run: nothing is removed yet, and the next run is answered `cursor-expired` again.
+   */
+  async function resync(env: RunEnv): Promise<boolean> {
+    const { status, guard, overTime } = env;
+    const before = status.moreToDo;
+    status.moreToDo = false;
+    await pushOps(env);
+    const unsent = status.moreToDo;
+    status.moreToDo ||= before;
+    if (unsent || overTime()) return false;
+    const refs = await replica.heldRefs();
+    const gone: ReplicaEntityRef[] = [];
+    for (let at = 0; at < refs.length; at += REF_CHUNK) {
+      guard();
+      gone.push(...((await hub.readEntities(refs.slice(at, at + REF_CHUNK))).missing ?? []));
+    }
+    guard();
+    await replica.resync(gone);
+    return true;
   }
 
   // ---- metadata operations -------------------------------------------------------------------------------------------------------------------

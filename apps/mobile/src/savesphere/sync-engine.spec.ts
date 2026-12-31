@@ -88,7 +88,13 @@ class FakeHub implements MobileReplicaHubPort {
   failWith: Error | undefined;
   blobTamper: ((sha: string, piece: Uint8Array) => Uint8Array) | undefined;
   private seq = 0;
+  private floor = 0;
+  private floorSeen = 0;
 
+  /** Removes every delete row, as the Hub's compaction does, and raises the floor (Milestone 1089). */
+  compactFeed(): void {
+    for (let i = this.feed.length - 1; i >= 0; i--) if (this.feed[i]!.op === 'delete') { this.floor = Math.max(this.floor, this.feed[i]!.seq); this.feed.splice(i, 1); }
+  }
   private touch(entityKind: ReplicaFeedEntry['entityKind'], entityId: string, op: 'upsert' | 'delete' = 'upsert', revision = 1): number {
     this.feed.push({ seq: ++this.seq, entityKind, entityId, op, revision });
     return this.seq;
@@ -116,6 +122,8 @@ class FakeHub implements MobileReplicaHubPort {
   }
   async readFeed(query: { afterSeq: number; limit: number }): Promise<SaveSphereReplicaFeedResponse> {
     this.gate('readFeed');
+    if (query.afterSeq > 0 && query.afterSeq < this.floor && this.floorSeen < this.floor) throw new HubApiError(410, 'conflict', 'Resynchronize.', 'cursor-expired');
+    this.floorSeen = this.floor;
     const after = this.feed.filter(e => e.seq > query.afterSeq);
     const entries = after.slice(0, query.limit);
     return { entries, nextSeq: entries.at(-1)?.seq ?? query.afterSeq, hasMore: after.length > entries.length, headSeq: this.seq };
@@ -144,6 +152,7 @@ class FakeHub implements MobileReplicaHubPort {
         this.putItem(next);
         results.push({ opId: env.opId, status: 'applied', appliedSeq: this.seq, outcome: { type: 'item.update', status: 'applied' } });
       } else {
+        if (op.type === 'item.create') this.putItem(hubItem(op.id, { title: op.title ?? '' }));
         results.push({ opId: env.opId, status: 'applied', appliedSeq: null, outcome: { type: op.type } } as SaveSphereReplicaOpResult);
       }
     }
@@ -396,6 +405,34 @@ describe('tombstones', () => {
     expect(await f.replica.listAttachments('a')).toEqual([]);
     expect(f.files.finals.size).toBe(0);
     expect(f.files.deleted).toContain(sha256Hex(content));
+  });
+});
+
+describe('an expired cursor (32-SS6, Milestone 1089)', () => {
+  it('removes what the Hub no longer has and keeps unsent and refused local changes', async () => {
+    const f = await setup();
+    const content = pattern(300, 3);
+    for (const id of ['purged', 'vaulted', 'kept']) f.hub.putItem(hubItem(id));
+    f.hub.putAttachment(attachment('att1', 'kept', content), content);
+    f.hub.putItem(hubItem('later'));
+    await f.engine.sync(f.run);
+    f.hub.removeItem('purged');
+    f.hub.removeItem('vaulted');
+    f.hub.removeAttachment('att1');
+    f.hub.compactFeed();
+    await f.replica.editItem('kept', { title: 'Edited offline' });
+    const made = await f.replica.createItem({ type: 'note', title: 'Made offline' });
+    const refused = await f.replica.createItem({ type: 'note', title: 'Refused' });
+    f.hub.opOverride = (env) => (env.op.type === 'item.create' && env.op.id === refused.id ? { opId: env.opId, status: 'rejected', reason: 'invalid', message: 'No.' } : undefined);
+    expect(await f.engine.syncOnce(f.run)).toMatchObject({ outcome: 'ok' });
+    expect(await f.replica.getItem('purged')).toBeNull();
+    expect(await f.replica.getItem('vaulted')).toBeNull();
+    expect(await f.replica.listAttachments('kept')).toEqual([]);
+    expect(f.files.finals.size).toBe(0);
+    expect(f.hub.ops.some((o) => o.op.type === 'item.update')).toBe(true);
+    expect(await f.replica.getItem(made.id)).not.toBeNull();
+    expect(await f.replica.getItem(refused.id)).not.toBeNull();
+    expect(await f.replica.feedCursor()).toBeGreaterThan(0);
   });
 });
 

@@ -123,6 +123,33 @@ export function latestFeedSeq(db: Db): number {
   return row.seq ?? 0;
 }
 
+/** The highest `seq` of a removed `delete` row (0 before the first compaction). A cursor below it may have missed a deletion. */
+export function feedFloor(db: Db): number {
+  return (db.prepare('SELECT floor FROM feed_compaction WHERE id = 1').get() as { floor: number } | undefined)?.floor ?? 0;
+}
+
+export interface FeedCompaction { floor: number; changeFeed: number; tombstones: number }
+
+/**
+ * Compacts what is older than `cutoffIso` (32-SS6, Milestone 1089, PD-286). A row a later row of the same entity supersedes goes without a trace: the later one carries the state. A `delete` row goes too, and raises the floor,
+ * so a replica behind it is answered `cursor-expired` and resynchronizes. The newest row of every live entity stays, so reading from 0 still yields the whole library. An `item-property` tombstone stays while its item
+ * exists: it holds the revision and the edit time of a cleared value.
+ */
+export function compactFeed(db: Db, cutoffIso: string): FeedCompaction {
+  return transaction(db, () => {
+    const superseded = Number(db.prepare(
+      `DELETE FROM change_feed WHERE at < ? AND seq < (SELECT MAX(f.seq) FROM change_feed f WHERE f.entity_kind = change_feed.entity_kind AND f.entity_id = change_feed.entity_id)`,
+    ).run(cutoffIso).changes);
+    const removed = (db.prepare("SELECT MAX(seq) AS seq FROM change_feed WHERE at < ? AND op = 'delete'").get(cutoffIso) as { seq: number | null }).seq ?? 0;
+    const deletes = Number(db.prepare("DELETE FROM change_feed WHERE at < ? AND op = 'delete'").run(cutoffIso).changes);
+    db.prepare('UPDATE feed_compaction SET floor = MAX(floor, ?) WHERE id = 1').run(removed);
+    const tombstones = Number(db.prepare(
+      `DELETE FROM tombstones WHERE deleted_at < ? AND (entity_kind <> 'item-property' OR substr(entity_id, 1, instr(entity_id, ':') - 1) NOT IN (SELECT id FROM items))`,
+    ).run(cutoffIso).changes);
+    return { floor: feedFloor(db), changeFeed: superseded + deletes, tombstones };
+  });
+}
+
 export type AppliedOutcome<T> =
   | { replayed: false; value: T; appliedSeq: number | null }
   /** The operation was applied before: nothing ran, and `appliedSeq` is the feed row the first application produced (null when it changed nothing). */

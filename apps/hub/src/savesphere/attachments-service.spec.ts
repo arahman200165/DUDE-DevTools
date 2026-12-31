@@ -51,6 +51,20 @@ describe('attachments service: adding a file', () => {
     expect(audit[0]!.payload_json).not.toContain('hello.txt'); // ids and the size only
   });
 
+  it('answers the attachment already there when the same file is attached again (Milestone 1089)', async () => {
+    const fx = start();
+    const note = fx.items.create({ type: 'note' }, OWNER);
+    const first = fx.attachments.add(note.id, { uploadId: await fx.upload(bytes('same'), { name: 'page.jpg' }) }, OWNER, OWNER_PRINCIPAL);
+    const again = await fx.upload(bytes('same'), { name: 'page.jpg' });
+    expect(fx.attachments.add(note.id, { uploadId: again }, OWNER, OWNER_PRINCIPAL)).toEqual(first);
+    expect(fx.attachments.list(note.id)).toHaveLength(1);
+    expect(owners(fx, sha256Of(bytes('same')))).toEqual([`attachment:${first.id}`]);
+    // Another name is another attachment, and so is the same file after the first was removed.
+    fx.attachments.add(note.id, { uploadId: await fx.upload(bytes('same'), { name: 'copy.jpg' }) }, OWNER, OWNER_PRINCIPAL);
+    fx.attachments.trash(note.id, first.id, OWNER);
+    expect(fx.attachments.add(note.id, { uploadId: await fx.upload(bytes('same'), { name: 'page.jpg' }) }, OWNER, OWNER_PRINCIPAL).id).not.toBe(first.id);
+  });
+
   it('takes the name and the media type from the upload, lets the caller override them, and normalizes both', async () => {
     const fx = start();
     const note = fx.items.create({ type: 'note' }, OWNER);

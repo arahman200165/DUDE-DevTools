@@ -87,6 +87,14 @@ export class FakeHub implements SaveSphereHubPort {
   snapshotOf: (itemId: string, doc: { entries: Array<{ seq: number; bytes: Uint8Array }>; lastSeq: number }) => Uint8Array = (_id, doc) => Buffer.concat(doc.entries.map((e) => e.bytes));
   budgetReports: number[] = [];
   private seq = 0;
+  /** The compaction floor, and the one the last served page was read under (the Hub's rule, Milestone 1089). */
+  private floor = 0;
+  private floorSeen = 0;
+
+  /** Removes every delete row, as the Hub's compaction does, and raises the floor. */
+  compactFeed(): void {
+    for (let i = this.feed.length - 1; i >= 0; i--) if (this.feed[i]!.op === 'delete') { this.floor = Math.max(this.floor, this.feed[i]!.seq); this.feed.splice(i, 1); }
+  }
 
   failNext(method: string, error: unknown): void { this.failures.push({ method, error }); }
 
@@ -206,6 +214,8 @@ export class FakeHub implements SaveSphereHubPort {
 
   async readFeed(query: { afterSeq: number; limit: number }): Promise<{ entries: Array<ReplicaFeedEntry & { at: string; deviceId: null }>; nextSeq: number; hasMore: boolean; headSeq: number }> {
     this.enter('readFeed');
+    if (query.afterSeq > 0 && query.afterSeq < this.floor && this.floorSeen < this.floor) throw new HubApiError(410, 'conflict', 'Resynchronize.', 'cursor-expired');
+    this.floorSeen = this.floor;
     const all = this.feed.filter((e) => e.seq > query.afterSeq);
     const entries = all.slice(0, query.limit);
     return { entries, nextSeq: entries.length > 0 ? entries[entries.length - 1].seq : query.afterSeq, hasMore: all.length > entries.length, headSeq: this.seq };
@@ -213,14 +223,17 @@ export class FakeHub implements SaveSphereHubPort {
 
   get readEntities(): SaveSphereHubPort['readEntities'] {
     if (!this.entitiesEnabled) return undefined;
-    return async (refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities> => {
+    return async (refs: readonly ReplicaEntityRef[]): Promise<ReplicaEntities & { missing: ReplicaEntityRef[] }> => {
       this.enter('readEntities');
       this.readEntitiesSizes.push(refs.length);
       const out: Required<ReplicaEntities> = {
         items: [], collections: [], tags: [], links: [], attachments: [], bookmarks: [], passages: [], itemTypes: [], propertyDefs: [], itemProperties: [], views: [], savedSearches: [], taskCompletions: [], reminders: [], cardReviews: [], cardStates: [],
         commentThreads: [], comments: [], marks: [],
       };
+      const missing: ReplicaEntityRef[] = [];
+      const answered = (): number => Object.values(out).reduce((n, list) => n + list.length, 0);
       for (const ref of refs) {
+        const before = answered();
         if (ref.kind === 'item') { const v = this.items.get(ref.id); if (v) (out.items as SaveSphereItem[]).push(v); }
         if (ref.kind === 'collection') { const v = this.collections.get(ref.id); if (v) (out.collections as SaveSphereCollection[]).push(v); }
         if (ref.kind === 'link') { const v = this.links.get(ref.id); if (v) (out.links as SaveSphereLink[]).push(v); }
@@ -230,8 +243,9 @@ export class FakeHub implements SaveSphereHubPort {
         if (ref.kind === 'comment') { const v = this.comments.get(ref.id); if (v) (out.comments as SaveSphereReplicaComment[]).push(v); }
         if (ref.kind === 'mark') { const v = this.marks.get(ref.id); if (v) (out.marks as SaveSphereReplicaMark[]).push(v); }
         if (ref.kind === 'attachment') { const v = this.attachments.get(ref.id); if (v) (out.attachments as SaveSphereAttachment[]).push(v); }
+        if (answered() === before) missing.push(ref);
       }
-      return out;
+      return { ...out, missing };
     };
   }
 

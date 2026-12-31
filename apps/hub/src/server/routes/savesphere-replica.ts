@@ -20,7 +20,7 @@ import { createReplicaMarks } from '../../savesphere/replica-marks.js';
 import type { ReplicaMarks } from '../../savesphere/replica-marks.js';
 import { createCommentService } from '../../savesphere/sharing/comment-service.js';
 import { loadBookmarks } from '../../savesphere/capture/bookmark-rows.js';
-import { readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
+import { feedFloor, readFeed, latestFeedSeq } from '../../savesphere/change-feed.js';
 import { loadReplicaPassages } from '../../savesphere/replica-passages.js';
 import { loadReminders, loadStructureEntities, loadTaskCompletions } from '../../savesphere/structure/replica-entities.js';
 import { loadCardReviews, loadCardStates } from '../../savesphere/srs/replica-cards.js';
@@ -233,7 +233,7 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
 
   typed.get(
     HUB_SAVESPHERE_REPLICA_PATHS.feed,
-    { preHandler: gate('confirmed'), schema: { querystring: SaveSphereReplicaFeedQuery, response: { 200: SaveSphereReplicaFeedResponse, ...ERRORS } } },
+    { preHandler: gate('confirmed'), schema: { querystring: SaveSphereReplicaFeedQuery, response: { 200: SaveSphereReplicaFeedResponse, 410: SaveSphereErrorEnvelope, ...ERRORS } } },
     async (request, reply) => guarded(reply, () => {
       const notes = options.notes();
       if (notes === undefined) return fail(reply, 409, 'conflict', SAVESPHERE_UNAVAILABLE_MESSAGE, 'unavailable');
@@ -241,9 +241,12 @@ export function registerSaveSphereReplicaRoutes(app: FastifyInstance, options: S
       const limit = request.query.limit === undefined ? undefined : Number(request.query.limit);
       // An older replica would pass the kinds it does not know and lose them, so it is refused with its cursor and data untouched (Milestone 1080).
       if (Number(request.query.feedVersion ?? '1') < SAVESPHERE_REPLICA_FEED_VERSION) return fail(reply, 409, 'conflict', 'Update DUDE on this device to keep SaveSphere in sync.', 'replica-outdated');
+      // Deletions behind this cursor were compacted (Milestone 1089): the replica resynchronizes before it reads on.
+      const floor = feedFloor(notes.ctx.db);
+      if (replicasOf().cursorExpired(request.device!.deviceId, afterSeq, floor)) return fail(reply, 410, 'conflict', 'This device has been away too long to catch up change by change. It is checking what it holds against the Hub.', 'cursor-expired');
       // The cursor the device acknowledges is the one it asked after: it has applied everything up to it. A cursor ahead of the head (a restored Hub) is clamped.
       // The marks are brought up to date first, so this page can carry them.
-      marksOf(notes).refresh(() => replicasOf().noteFeedPull(request.device!.deviceId, Math.min(afterSeq, latestFeedSeq(notes.ctx.db))));
+      marksOf(notes).refresh(() => replicasOf().noteFeedPull(request.device!.deviceId, Math.min(afterSeq, latestFeedSeq(notes.ctx.db)), floor));
       const page = readFeed(notes.ctx.db, afterSeq, limit);
       return reply.code(200).send({ ...page, headSeq: latestFeedSeq(notes.ctx.db) });
     }),

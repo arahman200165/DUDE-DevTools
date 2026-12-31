@@ -172,6 +172,17 @@ export function createAttachmentsService(ctx: SaveSphereContext, deps: { items: 
     return { name, mediaType: mediaType ?? 'application/octet-stream' };
   }
 
+  function attach(uploadId: string, attachmentId: string, at: number, principal: AttachmentPrincipal): { sha256: string; size: number } {
+    try {
+      return attachUploadBlob(db, uploadId, 'attachment', attachmentId, at, principal);
+    } catch (error) {
+      if (!(error instanceof UploadAttachError)) throw error;
+      // Another principal's upload is indistinguishable from none: the answer never confirms that an upload exists.
+      if (error.code === 'not-complete') throw new SaveSphereError('upload-not-complete', 'That upload has not finished.');
+      throw new SaveSphereError('not-found', 'That upload does not exist.');
+    }
+  }
+
   function adopt(
     item: Pick<ItemView, 'id' | 'type'>, source: Omit<AddAttachmentInput, 'role'>, wanted: AttachmentRole | undefined,
     actor: SaveSphereActor, principal: AttachmentPrincipal, touch: boolean,
@@ -180,24 +191,26 @@ export function createAttachmentsService(ctx: SaveSphereContext, deps: { items: 
     const role: AttachmentRole = wanted ?? (item.type === 'file' ? 'original' : 'attachment');
     if (item.type === 'file' && role !== 'original') throw new SaveSphereError('invalid', 'A file item holds only its own file.');
     if (item.type === 'note' && role !== 'attachment') throw new SaveSphereError('invalid', 'A note holds attachments, not an original file.');
-    if (role === 'original' && (db.prepare("SELECT 1 FROM attachments WHERE item_id = ? AND role = 'original'").get(item.id) !== undefined)) {
-      throw new SaveSphereError('exists', 'That file item already has its file.');
+    const { name, mediaType } = describeSource(source);
+    // Attaching the same bytes under the same name again (Milestone 1089) answers the attachment already there: a client whose answer was lost uploads and attaches once more. A guest and the owner never share one.
+    const same = db.prepare(
+      `SELECT a.id AS id FROM attachments a JOIN uploads u ON u.id = ? AND u.blob_sha256 = a.blob_sha256
+       WHERE a.item_id = ? AND a.role = ? AND a.name = ? AND a.trashed_at IS NULL
+         AND (SELECT g.guest_id FROM guest_attachments g WHERE g.attachment_id = a.id) IS ?`,
+    ).get(source.uploadId, item.id, role, name, actor.kind === 'guest' ? actor.id ?? '' : null) as { id: string } | undefined;
+    if (same !== undefined) {
+      attach(source.uploadId, same.id, ctx.now(), principal);
+      return toRecord(rowOf(same.id)!);
     }
     const held = Number((db.prepare('SELECT COUNT(*) AS n FROM attachments WHERE item_id = ?').get(item.id) as { n: number }).n);
     if (held >= ATTACHMENTS_PER_ITEM_MAX) throw new SaveSphereError('limit-exceeded', 'The item already holds the most files it may.');
-    const { name, mediaType } = describeSource(source);
+    if (role === 'original' && (db.prepare("SELECT 1 FROM attachments WHERE item_id = ? AND role = 'original'").get(item.id) !== undefined)) {
+      throw new SaveSphereError('exists', 'That file item already has its file.');
+    }
 
     const id = ctx.newId();
     const at = ctx.now();
-    let adopted: { sha256: string; size: number };
-    try {
-      adopted = attachUploadBlob(db, source.uploadId, 'attachment', id, at, principal);
-    } catch (error) {
-      if (!(error instanceof UploadAttachError)) throw error;
-      // Another principal's upload is indistinguishable from none: the answer never confirms that an upload exists.
-      if (error.code === 'not-complete') throw new SaveSphereError('upload-not-complete', 'That upload has not finished.');
-      throw new SaveSphereError('not-found', 'That upload does not exist.');
-    }
+    const adopted = attach(source.uploadId, id, at, principal);
     db.prepare(
       `INSERT INTO attachments(id, item_id, blob_sha256, name, media_type, size, role, revision, created_at, created_by_device)
        VALUES(?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,

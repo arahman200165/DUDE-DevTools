@@ -42,6 +42,7 @@ export * from './recurrence.js';
 export * from './reminder.js';
 export * from './journal.js';
 export * from './replica-structure-ops.js';
+export * from './replica-resync.js';
 export * from './graph/index.js';
 export * from './organize/index.js';
 export * from './resurface/index.js';

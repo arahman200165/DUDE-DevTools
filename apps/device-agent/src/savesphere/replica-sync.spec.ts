@@ -132,6 +132,51 @@ describe('syncOnce: the desktop purge (32-SS5, Milestone 1044, PD-261)', () => {
   });
 });
 
+describe('syncOnce: an expired cursor (32-SS6, Milestone 1089)', () => {
+  async function behind(limits?: Partial<SyncLimits>) {
+    const made = setup({ limits });
+    const { driver, hub, replica } = made;
+    const blob = bytesOf(4, 5, 6);
+    for (const id of ['purged', 'vaulted', 'kept']) hub.addItem(hubItem(id));
+    hub.addAttachment(hubAttachment('att1', 'kept', blob), blob);
+    hub.addItem(hubItem('later'));
+    await driver.syncOnce();
+    // While this device is away: two items and a file go, and the Hub compacts their delete rows.
+    hub.purgeItem('purged');
+    hub.purgeItem('vaulted');
+    hub.attachments.delete('att1');
+    hub.compactFeed();
+    replica.editItem('kept', { title: 'Edited offline' });
+    const created = replica.createItem({ type: 'note', title: 'Made offline' });
+    return { ...made, created: created.id };
+  }
+
+  it('removes what the Hub no longer has, keeps and sends unsent changes, and reads the feed again', async () => {
+    const { driver, hub, replica, blobs, created } = await behind();
+    expect(await driver.syncOnce()).toMatchObject({ outcome: 'ok' });
+    expect(replica.getItem('purged')).toBeNull();
+    expect(replica.getItem('vaulted')).toBeNull();
+    expect(replica.listAttachments('kept')).toEqual([]);
+    expect(blobs.keys()).toEqual([]);
+    expect(replica.getItem('kept')).toMatchObject({ title: 'Edited offline' });
+    expect(hub.items.get('kept')).toMatchObject({ title: 'Edited offline' });
+    expect(replica.getItem(created)).toMatchObject({ title: 'Made offline' });
+    expect(hub.items.has(created)).toBe(true);
+    expect(replica.feedCursor()).toBe(hub.headSeq());
+    // Nothing is asked about twice: the next run reads on from the head.
+    const asked = hub.calls.filter((c) => c === 'readEntities').length;
+    await driver.syncOnce();
+    expect(hub.calls.filter((c) => c === 'readEntities').length).toBe(asked);
+  });
+
+  it('removes nothing while its own operations have not all gone', async () => {
+    const { driver, replica, created } = await behind({ opBatches: 0 });
+    expect(await driver.syncOnce()).toMatchObject({ outcome: 'partial' });
+    expect(replica.getItem('purged')).not.toBeNull();
+    expect(replica.getItem(created)).not.toBeNull();
+  });
+});
+
 describe('syncOnce: stop on error, back-off hints and resumable cursors', () => {
   it('stops at the failing phase, releases claimed work, keeps the cursor and doubles the back-off', async () => {
     const { driver, hub, replica } = setup();

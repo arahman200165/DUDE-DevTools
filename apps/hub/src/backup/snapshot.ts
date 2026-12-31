@@ -114,6 +114,7 @@ export const SAVESPHERE_KEPT_TABLES = [
   'item_former_titles',
   'guest_doc_clients', 'guest_typed_links', 'guest_attachments', 'guest_activity', 'comment_threads', 'comments',
   'guest_ranges', 'guest_prints', 'guest_share_policies', 'guest_doc_usage',
+  'feed_compaction',
 ] as const;
 
 /**

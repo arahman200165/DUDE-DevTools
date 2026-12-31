@@ -155,6 +155,24 @@ describe('items service: metadata edits and revisions', () => {
     }
   });
 
+  it('dates a field by when it was set, not by the item\'s later body edit (Milestone 1089)', () => {
+    fx = openNotesFixture();
+    const item = fx.items.create({ type: 'note', title: 'Base' }, OWNER);
+    fx.advance();
+    const base: ItemMeta = { type: 'note', title: 'Base', pinned: false, archived: false, needsReview: false, trashedAt: null, collectionIds: [], tags: [] };
+    fx.items.update(item.id, { basedOnRevision: 1, patch: { title: 'Server title' } }, DEVICE_A);
+    fx.advance();
+    const offline = new Date(fx.now()).toISOString();
+    fx.advance();
+    fx.items.touchContent(item.id, DEVICE_A, new Date(fx.now()).toISOString());
+    expect(fx.items.update(item.id, { basedOnRevision: 1, base, patch: { title: 'Offline title' }, at: offline }, DEVICE_B).item.title).toBe('Offline title');
+    // An edit older than the one that stands still loses, and a repeat of the standing value raises its date.
+    expect(fx.items.update(item.id, { basedOnRevision: 1, base, patch: { title: 'Older' }, at: '2026-10-30T00:00:00.000Z' }, DEVICE_A).item.title).toBe('Offline title');
+    fx.advance(10_000);
+    fx.items.update(item.id, { basedOnRevision: 1, base, patch: { title: 'Offline title' }, at: new Date(fx.now()).toISOString() }, DEVICE_A);
+    expect(fx.items.update(item.id, { basedOnRevision: 1, base, patch: { title: 'Between' }, at: new Date(fx.now() - 1000).toISOString() }, DEVICE_B).item.title).toBe('Offline title');
+  });
+
   it('keeps additions from both sides when the base is unknown', () => {
     fx = openNotesFixture();
     const item = fx.items.create({ type: 'note', tags: ['a'] }, OWNER);

@@ -164,6 +164,17 @@ export function clearedRevision(db: Db, itemId: string, propertyId: string): num
   return row?.revision ?? 0;
 }
 
+/** When the value was cleared, as the owner did it (`''` when there is no tombstone). */
+export function clearedAt(db: Db, itemId: string, propertyId: string): string {
+  const row = db.prepare("SELECT deleted_at FROM tombstones WHERE entity_kind = 'item-property' AND entity_id = ?").get(itemPropertyKey(itemId, propertyId)) as { deleted_at: string } | undefined;
+  return row?.deleted_at ?? '';
+}
+
+/** A clear carries its own edit time on the tombstone (the feed stamps the Hub's receipt time). Call after the `delete` feed row. */
+export function stampCleared(db: Db, itemId: string, propertyId: string, editedAt: string): void {
+  db.prepare("UPDATE tombstones SET deleted_at = ? WHERE entity_kind = 'item-property' AND entity_id = ?").run(editedAt, itemPropertyKey(itemId, propertyId));
+}
+
 export const canonicalValueJson = (value: ItemPropertyValue): string => JSON.stringify(value);
 
 export interface ValueWrite {

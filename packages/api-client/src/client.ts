@@ -996,6 +996,7 @@ export interface HubClient {
   saveSphereReplicaGetBudget(auth: Bearer): Promise<SaveSphereReplicaBudget>;
   saveSphereReplicaSetBudget(auth: Bearer, body: SaveSphereReplicaBudgetRequest): Promise<SaveSphereReplicaBudget>;
   saveSphereReplicaDisable(auth: Bearer): Promise<SaveSphereReplicaState>;
+  /** A cursor behind compacted deletions rejects with `HubApiError` status 410, reason `cursor-expired`: resynchronize. */
   saveSphereReplicaReadFeed(auth: Bearer, query?: { afterSeq?: number; limit?: number; feedVersion?: number }): Promise<SaveSphereReplicaFeedResponse>;
   /** The current bodies of at most 100 entities a feed page named (`SAVESPHERE_REPLICA_ENTITIES_MAX`); what the replica may not hold, or that is gone, is in `missing`. */
   saveSphereReplicaReadEntities(auth: Bearer, refs: readonly SaveSphereReplicaEntityRef[]): Promise<SaveSphereReplicaEntitiesResponse>;

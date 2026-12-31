@@ -56,8 +56,10 @@ export interface ReplicaService {
   setBudget(deviceId: string, change: { budgetBytes?: number; usedBytes?: number }): ReplicaView;
   /** Leaves the replica (idempotent; undefined when the device never enabled one). */
   disable(deviceId: string): ReplicaView | undefined;
-  /** The device pulled the feed after `afterSeq`: that is its acknowledged cursor. */
-  noteFeedPull(deviceId: string, afterSeq: number): void;
+  /** The device pulled the feed after `afterSeq`: that is its acknowledged cursor. `floor` is the compaction floor the page was served under. */
+  noteFeedPull(deviceId: string, afterSeq: number, floor: number): void;
+  /** Whether the cursor may have missed a compacted deletion: behind `floor`, and the device was not already reading under it (a read from 0 never is). */
+  cursorExpired(deviceId: string, afterSeq: number, floor: number): boolean;
 }
 
 /** What metadata costs on a replica, per row: an estimate for the preview only (the replica reports the real `usedBytes`). */
@@ -212,9 +214,15 @@ export function createReplicaService(ctx: SaveSphereContext): ReplicaService {
       });
     },
 
-    noteFeedPull(deviceId, afterSeq) {
+    noteFeedPull(deviceId, afterSeq, floor) {
       const at = iso(ctx.now());
-      ctx.db.prepare('UPDATE replicas SET last_seq = ?, last_synced_at = ? WHERE device_id = ? AND enabled = 1').run(afterSeq, at, deviceId);
+      ctx.db.prepare('UPDATE replicas SET last_seq = ?, last_synced_at = ?, feed_floor = ? WHERE device_id = ? AND enabled = 1').run(afterSeq, at, floor, deviceId);
+    },
+
+    cursorExpired(deviceId, afterSeq, floor) {
+      if (afterSeq === 0 || afterSeq >= floor) return false;
+      const row = ctx.db.prepare('SELECT feed_floor FROM replicas WHERE device_id = ?').get(deviceId) as { feed_floor: number } | undefined;
+      return (row?.feed_floor ?? 0) < floor;
     },
   };
 }

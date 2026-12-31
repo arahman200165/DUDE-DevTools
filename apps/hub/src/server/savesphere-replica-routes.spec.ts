@@ -1014,7 +1014,7 @@ describe('attaching a device upload to an item (Milestone 972)', () => {
     expect(asDevice.status).toBe(400);
   });
 
-  it('attaches the same upload again like the owner route: a new attachment row for the same blob, never a second copy of the bytes', async () => {
+  it('attaches the same upload again like the owner route: the attachment already there, never a second copy of the bytes (Milestone 1089)', async () => {
     const dev = await confirmed();
     const item = await newNote('Twice');
     const payload = Buffer.from('the same bytes, attached twice');
@@ -1023,13 +1023,14 @@ describe('attaching a device upload to an item (Milestone 972)', () => {
     const again = await dev.call('POST', A(item.id), { uploadId });
     expect([first.status, again.status]).toEqual([201, 201]);
     expect(again.json.sha256).toBe(first.json.sha256);
-    expect(again.json.id).not.toBe(first.json.id);
+    expect(again.json.id).toBe(first.json.id);
     expect(count('SELECT COUNT(*) AS n FROM blobs WHERE sha256 = ?', sha256Hex(payload))).toBe(1);
-    // A second upload of identical bytes (a retried pick) is also one blob with its own attachment row.
+    // A second upload of identical bytes under the same name (a retried pick) answers it too.
     const third = await dev.call('POST', A(item.id), { uploadId: await deviceUploaded(dev, payload, { name: 'same.txt', mime: 'text/plain' }) });
     expect([third.status, third.json.sha256]).toEqual([201, first.json.sha256]);
     expect(count('SELECT COUNT(*) AS n FROM blobs WHERE sha256 = ?', sha256Hex(payload))).toBe(1);
-    expect(attachmentRows(item.id)).toBe(3);
+    expect(third.json.id).toBe(first.json.id);
+    expect(attachmentRows(item.id)).toBe(1);
   });
 });
 
@@ -1309,5 +1310,40 @@ describe('comments, marks and owner operations on the replica wire (32-SS6, Mile
     const gone = await feedAfter(dev, after);
     expect(gone.entries.filter((e: any) => e.entityKind === 'mark')).toMatchObject([{ entityId: `item:${item.id}`, op: 'delete' }]);
     expect((await bodies(dev, [{ kind: 'mark', id: `item:${item.id}` }])).missing).toHaveLength(1);
+  });
+});
+
+describe('feed compaction (32-SS6, Milestone 1089)', () => {
+  const RETIRED = '2020-01-01T00:00:00.000Z';
+  const feed = (dev: Dev, afterSeq: number, limit = 1000): Promise<ApiResult> => dev.call('GET', `${R}/feed?feedVersion=${SAVESPHERE_REPLICA_FEED_VERSION}&afterSeq=${afterSeq}&limit=${limit}`);
+
+  it('drops superseded and old delete rows, answers a cursor behind them cursor-expired once, and keeps every live entity readable from 0', async () => {
+    const dev = await confirmed();
+    const kept = await newNote('Kept');
+    await ownerOk('PATCH', `${B}/items/${kept.id}`, { basedOnRevision: 1, patch: { title: 'Kept twice' } });
+    const gone = await newNote('Gone', { tags: ['compaction'] });
+    const head = ((await feed(dev, 0)).json as { headSeq: number }).headSeq;
+    await ownerOk('PATCH', `${B}/items/${gone.id}`, { basedOnRevision: 1, patch: { tags: [] } });
+    hub.sdb.db.prepare('UPDATE change_feed SET at = ?').run(RETIRED);
+    hub.sdb.db.prepare('UPDATE tombstones SET deleted_at = ?').run(RETIRED);
+    hub.hub.app.syncCompaction.run();
+
+    expect(count("SELECT COUNT(*) AS n FROM change_feed WHERE op = 'delete'")).toBe(0);
+    expect(count("SELECT COUNT(*) AS n FROM tombstones WHERE entity_kind <> 'item-property'")).toBe(0);
+    expect(count('SELECT COUNT(*) AS n FROM change_feed WHERE entity_kind = \'item\' AND entity_id = ?', kept.id)).toBe(1);
+    const expired = await feed(dev, head);
+    expect(expired.status).toBe(410);
+    expect(reasonOf(expired)).toBe('cursor-expired');
+
+    // Reading from 0 is served in pages, although the cursor is behind the floor until the end.
+    const first = await feed(dev, 0, 1);
+    expect(first.status).toBe(200);
+    const next = (first.json as { nextSeq: number }).nextSeq;
+    const rest = await feed(dev, next);
+    expect(rest.status, rest.raw.body).toBe(200);
+    const ids = [...(first.json as { entries: Array<{ entityId: string }> }).entries, ...(rest.json as { entries: Array<{ entityId: string }> }).entries].map((e) => e.entityId);
+    expect(ids).toEqual(expect.arrayContaining([kept.id, gone.id]));
+    // A device that never read under this floor is still refused.
+    expect((await feed(await confirmed(), head)).status).toBe(410);
   });
 });

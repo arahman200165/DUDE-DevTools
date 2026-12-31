@@ -1,6 +1,7 @@
 import type { SaveSphereItemPatch, SaveSphereMetadataOp, SaveSphereReplicaMark, SaveSphereReplicaMarkKind } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan } from '@dude-devtools/savesphere/budget';
 import { createUuidv7Generator } from '@dude-devtools/savesphere/ids';
+import { REPLICA_HELD_REFS_SQL, resyncDeletes } from '@dude-devtools/savesphere/replica-resync';
 import type { ReminderSettings } from '@dude-devtools/savesphere/reminder';
 import { BUILTIN_ITEM_TYPES, BUILTIN_ITEM_TYPE_SEEDED_AT } from '@dude-devtools/savesphere/structure';
 import type { ItemPropertyRecord, ItemTypeRecord, PropertyDefRecord, SavedSearchRecord, ViewRecord } from '@dude-devtools/savesphere/structure';
@@ -71,6 +72,10 @@ export interface MobileReplica {
   setOwnerKey(ownerKey: string): Promise<void>;
   // -- feed
   feedCursor(): Promise<number>;
+  /** Everything held that the Hub should know, to ask it about after an expired cursor (Milestone 1089). */
+  heldRefs(): Promise<ReplicaEntityRef[]>;
+  /** Removes what the Hub no longer has (`gone`) as its delete rows would, then reads the feed from 0 again. Unsent changes stay. */
+  resync(gone: readonly ReplicaEntityRef[]): Promise<void>;
   /** Which entities to fetch for a page of feed entries (those above the cursor, collapsed to the last entry per entity). */
   feedRefs(entries: readonly ReplicaFeedEntry[]): Promise<ReplicaEntityRef[]>;
   /** Applies one feed page plus the fetched entities and the cursor in ONE transaction; a replay is harmless. Tombstones remove every trace, outbox records included. */
@@ -274,6 +279,13 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
       ctx.emit({ kind: 'state' });
     },
     feedCursor: async () => (await stateRow()).feed_seq,
+    heldRefs: () => db.all<ReplicaEntityRef>(REPLICA_HELD_REFS_SQL),
+    async resync(gone) {
+      const cursor = (await stateRow()).feed_seq;
+      // The cursor moves to 0 only after the removals: a crash between the two asks again.
+      await feed.applyFeedPage(ctx, { entries: resyncDeletes(gone, cursor), nextSeq: cursor, headSeq: 0 }, {});
+      await db.run('UPDATE replica_state SET feed_seq = 0 WHERE id = 1');
+    },
     feedRefs: async (entries) => feed.feedRefs(entries, (await stateRow()).feed_seq),
     applyFeedPage: (page, entities) => feed.applyFeedPage(ctx, page, entities),
     createItem: (input) => outbox.createItem(ctx, input),
