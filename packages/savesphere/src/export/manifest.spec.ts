@@ -85,7 +85,7 @@ describe('export manifest', () => {
     expect(verifyExportBytes(swapped, sha).problems).toEqual([expect.objectContaining({ code: 'self-hash-mismatch' })]);
     expect(parseExportManifest(enc('not json'), sha).problems[0]).toMatchObject({ code: 'not-json' });
     expect(parseExportManifest(enc('{"format":"zip"}'), sha).problems[0]).toMatchObject({ code: 'wrong-format' });
-    expect(parseExportManifest(enc(JSON.stringify({ ...manifest, version: 2 })), sha).problems[0]).toMatchObject({ code: 'unsupported-version' });
+    expect(parseExportManifest(enc(JSON.stringify({ ...manifest, version: 1 })), sha).problems[0]).toMatchObject({ code: 'unsupported-version' });
   });
 
   it('refuses unsafe, duplicate and mismatched part records even when the self-hash is valid', () => {

@@ -59,7 +59,7 @@ export function parseExportManifest(bytes: Uint8Array, sha256Hex: Sha256Hex): { 
   let json: unknown;
   try { json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return { manifest: null, problems: [{ code: 'not-json', message: 'The manifest is not valid JSON.' }] }; }
   if (!isRecord(json) || json['format'] !== EXPORT_FORMAT_ID) return { manifest: null, problems: [{ code: 'wrong-format', message: 'This is not a DUDE-DevTools SaveSphere export.' }] };
-  if (json['version'] !== EXPORT_FORMAT_VERSION) return { manifest: null, problems: [{ code: 'unsupported-version', message: 'This export was made by a newer version.' }] };
+  if (json['version'] !== EXPORT_FORMAT_VERSION) return { manifest: null, problems: [{ code: 'unsupported-version', message: 'This export uses a format this version does not read.' }] };
   if (typeof json['exportId'] !== 'string' || json['exportId'].length === 0 || typeof json['createdAt'] !== 'string' || Number.isNaN(Date.parse(json['createdAt']))) problems.push({ code: 'malformed', message: 'The export id or date is missing.' });
   const counts = json['counts'];
   if (!isRecord(counts) || COUNT_KEYS.some((key) => !isCount(counts[key])) || (counts['canvases'] !== undefined && !isCount(counts['canvases']))) problems.push({ code: 'malformed', message: 'The counts are not valid.' });

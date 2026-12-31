@@ -20,6 +20,7 @@ import type { DocStore } from '../docs/doc-store.js';
 import { VaultPartError, deriveExportVaultKey } from '../export/vault-part.js';
 import type { DeriveExportKey } from '../export/vault-part.js';
 import { readPackage } from '../export/package-reader.js';
+import { OWN_DEFINITIONS_SQL, createRecordsWriter } from './import-records.js';
 import { VaultError } from '../vault/vault-types.js';
 import type { VaultCaller } from '../vault/vault-types.js';
 import type { VaultService } from '../vault/vault-service.js';
@@ -59,7 +60,7 @@ export class ImportError extends Error {
 
 export const IMPORT_REFUSAL_MESSAGES: Record<SaveSphereImportRefusal, string> = {
   'not-a-package': 'This is not a DUDE-DevTools SaveSphere export package.',
-  'unsupported-version': 'This export was made by a newer version of DUDE-DevTools.',
+  'unsupported-version': 'This export uses a format this version of DUDE-DevTools does not read.',
   'manifest-invalid': 'The package manifest is not valid.',
   'manifest-tampered': 'The package manifest was changed after it was written.',
   'unsafe-path': 'The package holds a file with an unsafe path.',
@@ -88,6 +89,8 @@ export interface ImportServiceDeps {
   docs: Pick<DocStore, 'importDoc' | 'evict' | 'materializer' | 'canvasCards'>;
   /** Absent: a package's vault part cannot be imported. */
   vault?: Pick<VaultService, 'status' | 'checkImportAllowed' | 'validateImportItem' | 'importItems' | 'lock'>;
+  /** Runs after a committed import (the host recomputes what is derived from views). */
+  afterImport?: () => void;
   /** Spec seams. */
   deriveKey?: DeriveExportKey;
   limits?: Partial<PackageLimits>;
@@ -149,6 +152,8 @@ export function classifyImportFailure(error: unknown): SaveSphereImportRefusal {
   if (error instanceof VaultError) return error.code === 'limit-exceeded' ? 'vault-full' : error.code === 'invalid' ? 'vault-part-invalid' : 'vault-unavailable';
   if (error instanceof BlobHashMismatchError || error instanceof BlobTooLargeError) return 'blob-corrupt';
   if (error instanceof DocError) return error.code === 'doc-too-large' ? 'state-too-large' : error.code === 'invalid-update' ? 'state-invalid' : 'failed';
+  // A row the database's own constraints refuse (SQLITE_CONSTRAINT) is a malformed package, not a disk fault.
+  if (typeof error === 'object' && error !== null && (Number((error as { errcode?: unknown }).errcode) & 0xff) === 19) return 'structure-invalid';
   if (isNodeFsError(error)) return 'write-failed';
   return 'failed';
 }
@@ -216,7 +221,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
   const libraryCounts = (): { items: number; collections: number; tags: number } => ({
     items: count(db, 'SELECT COUNT(*) AS n FROM items'), collections: count(db, 'SELECT COUNT(*) AS n FROM collections'), tags: count(db, 'SELECT COUNT(*) AS n FROM tags'),
   });
-  const libraryEmpty = (): boolean => { const c = libraryCounts(); return c.items === 0 && c.collections === 0 && c.tags === 0; };
+  const libraryEmpty = (): boolean => { const c = libraryCounts(); return c.items === 0 && c.collections === 0 && c.tags === 0 && count(db, OWN_DEFINITIONS_SQL) === 0; };
 
   function existingIds(table: 'items' | 'collections' | 'attachments' | 'links', ids: readonly string[]): number {
     let found = 0;
@@ -249,7 +254,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     const { manifest, structure } = verified;
     const c = manifest.counts;
     const library = libraryCounts();
-    const empty = library.items === 0 && library.collections === 0 && library.tags === 0;
+    const empty = libraryEmpty();
     return {
       exportId: manifest.exportId, createdAt: manifest.createdAt, formatVersion: manifest.version, packageBytes: size, packageSha256: sha256,
       items: c.items, notes: c.notes, files: c.files, trashedItems: c.trashedItems, collections: c.collections, tags: c.tags, links: c.links, attachments: c.attachments,
@@ -369,13 +374,21 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
       if (item.conflictOf !== null) db.prepare('UPDATE items SET conflict_of = ? WHERE id = ?').run(itemMap.get(item.conflictOf)!, itemMap.get(item.id)!);
     }
 
+    // Types, properties, saved searches and views (format 2), with the ids of everything written so far.
+    const idMap = new Map<string, string>([...collectionMap, ...itemMap]);
+    for (const tag of structure.tags) idMap.set(tag.id, tagIds.get(tag.name)!);
+    const records = createRecordsWriter({ ctx, records: structure.records, remap, idMap, at });
+    records.writeDefinitions();
+
     // Links (before the documents, so the materializer finds each wikilink's row and keeps it).
     const insertLink = db.prepare(
       'INSERT INTO links(id, from_item_id, from_block_id, to_item_id, to_block_id, target_text, kind, label, source, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
     for (const link of structure.links) {
       const id = newOr(link.id);
-      insertLink.run(id, itemMap.get(link.fromItemId)!, link.fromBlockId, link.toItemId === null ? null : itemMap.get(link.toItemId)!, link.toBlockId, link.targetText, link.kind, link.label, link.source,
+      // A relation link names its property in `target_text`.
+      const targetText = link.kind === 'property' && link.targetText !== null ? idMap.get(link.targetText) ?? link.targetText : link.targetText;
+      insertLink.run(id, itemMap.get(link.fromItemId)!, link.fromBlockId, link.toItemId === null ? null : itemMap.get(link.toItemId)!, link.toBlockId, targetText, link.kind, link.label, link.source,
         normalizedInstant(link.createdAt));
       feed('link', id, 0);
     }
@@ -395,7 +408,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     // The notes' exact states, then the passages, links and full-text index they derive.
     const canvasIds: string[] = [];
     for (const item of structure.items) {
-      if (item.type !== 'note' && item.type !== 'canvas') continue;
+      if (item.statePath === null) continue;
       const id = itemMap.get(item.id)!;
       let state: Uint8Array = new Uint8Array(readFileSync(verified.stateFiles.get(item.id) as string));
       if (item.type === 'canvas') {
@@ -411,6 +424,8 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     }
     // The card links of the imported canvases (Milestone 993, PD-234), once every item exists: the exported card links are kept, and a card whose target did not come over makes none.
     for (const id of canvasIds) deps.docs.canvasCards.run(id);
+
+    records.writeItemData();
 
     let vaultItems = 0;
     if (vaultReader !== undefined && deps.vault !== undefined) {
@@ -467,10 +482,11 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
         });
       } catch (error) {
         // The rows rolled back; the document cache and the vault's in-memory index may still hold what the transaction made.
-        for (const item of verified.structure.items) if (item.type === 'note' || item.type === 'canvas') deps.docs.evict(item.id);
+        for (const item of verified.structure.items) if (item.statePath !== null) deps.docs.evict(item.id);
         if (vaultReader !== undefined && deps.vault !== undefined) { try { deps.vault.lock({ kind: 'owner', ...(caller.actor.id === undefined ? {} : { id: caller.actor.id }) }, 'manual'); } catch { /* already locked */ } }
         throw error;
       }
+      try { deps.afterImport?.(); } catch { /* the import is committed; the derived values are recomputed by their own job */ }
     } catch (error) {
       const reason = classifyImportFailure(error);
       db.prepare("UPDATE import_jobs SET status = 'failed', finished_at = ?, error = ? WHERE id = ? AND status = 'running'").run(iso(ctx.now()), reason, id);

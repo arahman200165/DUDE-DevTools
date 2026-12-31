@@ -1,6 +1,6 @@
 # Phase 32-SS6 implementation decisions: Sharing and SaveSphere wrap-up
 
-Status: **IN PROGRESS. Half 1, sharing (Milestones 1048 to 1085), is built; its gate is NOT passed, because the owner's OWED-SHARE-OUTSIDE pass has not been run. Half 2 is not built.** Setup: [Turning sharing on](../savesphere/SHARING_SETUP.md). Evidence and owed passes: [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
+Status: **IN PROGRESS. Half 1, sharing (Milestones 1048 to 1085), is built; its gate is NOT passed: one step of the owner's OWED-SHARE-OUTSIDE pass, the 1-day link expiry check (run after 1 January 2027), is left. Half 2 started on the owner's go-ahead of 2026-12-31; Milestone 1086 (export format 2) is built.** Setup: [Turning sharing on](../savesphere/SHARING_SETUP.md). Evidence and owed passes: [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
 
 32-SS6 is the last SaveSphere phase. It has two halves:
 
@@ -994,3 +994,12 @@ Found running the gate on a real domain (2026-12-31):
 - **Fixed:** a failed SaveSphere migration left the update reporting success. The Hub still runs without SaveSphere, but admin status, `doctor` and provisioning say so, and `service update` exits 4, which both installers and **Update Hub** report with the copy's location. [Restore steps](../WINDOWS_SETUP.md#restoring-a-pre-upgrade-copy). Not run on a real install; `service install` over existing data does not check.
 - **Open:** the Hub update keeps no old binaries.
 - **Open:** the Google console would not publish the OAuth app until Branding is complete; the site has no privacy policy page. The gate run uses Testing with a listed test user.
+
+### Milestone 1086
+
+- **Export format 2** ([PD-286](#pd-286--export-and-data-integrity)): every item type; types, properties, views, saved searches, values, tasks, reminders, cards and reviews, bookmarks, derived text and their blobs, carried as closed column lists (`export/records.ts`). Format 1 is refused.
+- The suspected bug was real: a package holding newer types was refused as `structure-invalid`. So was one holding a file with an earlier version.
+- `into-empty` now also needs no owner types, properties, views or saved searches, and overwrites built-in definitions. `merge-as-copies` leaves built-ins alone, suffixes clashing type and property names, and drops a clashing card key.
+- **Not exported:** vault plaintext (as before), history, vectors, AI proposals, summaries, Copilot threads, sharing, settings, and **guest provenance** (imported guest text loses its AI restriction; open).
+- **For 1087:** PDF annotation layers and documents, annotation passages, comment threads and comments (add attachment ids to the import id map), notebook export, desktop and Android screens.
+- Verified by targeted specs, `hub:compile` and lint on the changed folders only.

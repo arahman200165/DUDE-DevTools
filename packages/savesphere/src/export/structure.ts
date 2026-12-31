@@ -1,8 +1,9 @@
 import { isBlockId, isItemId, isSha256Hex } from '../ids.js';
 import { isAttachmentRole } from '../attachment.js';
-import { isLinkKind } from '../item.js';
+import { isItemBaseKind, isLinkKind, isNoteLikeItemType } from '../item.js';
 import { EXPORT_STATE_FORMAT_ID, EXPORT_STRUCTURE_FORMAT_ID, EXPORT_FORMAT_VERSION } from './format.js';
 import type { ExportNoteState, ExportStructure } from './format.js';
+import { EXPORT_RECORD_SECTIONS, EXPORT_RECORD_SECTION_NAMES } from './records.js';
 import { isSafeExportPath } from './paths.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -11,6 +12,7 @@ const isNullableStr = (value: unknown): value is string | null => value === null
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean';
 const isInstant = (value: unknown): value is string => isStr(value) && !Number.isNaN(Date.parse(value));
 const isNullableInstant = (value: unknown): value is string | null => value === null || isInstant(value);
+const isCell = (value: unknown): boolean => value === null || typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
 const isId = (value: unknown): value is string => isStr(value) && value.length > 0 && value.length <= 64 && /^[A-Za-z0-9_-]+$/.test(value);
 const isNullableId = (value: unknown): value is string | null => value === null || isId(value);
 
@@ -49,14 +51,14 @@ export function validateExportStructure(json: unknown, exportId: string): Struct
   items.forEach((raw, i) => {
     const at = `items[${i}]`;
     if (!isRecord(raw)) { bad(at, 'Malformed item.'); return; }
-    const ok = isItemId(raw['id']) && (raw['type'] === 'note' || raw['type'] === 'file' || raw['type'] === 'canvas') && isStr(raw['title']) && isInstant(raw['createdAt']) && isInstant(raw['updatedAt'])
+    const ok = isItemId(raw['id']) && isItemBaseKind(raw['type']) && isStr(raw['title']) && isInstant(raw['createdAt']) && isInstant(raw['updatedAt'])
       && isBool(raw['pinned']) && isBool(raw['archived']) && isNullableInstant(raw['trashedAt']) && isBool(raw['needsReview']) && isBool(raw['deletedEdit']) && isNullableId(raw['conflictOf'])
       && Array.isArray(raw['tags']) && raw['tags'].every(isStr) && Array.isArray(raw['collectionIds']) && raw['collectionIds'].every(isId)
       && isStr(raw['markdownPath']) && isSafeExportPath(raw['markdownPath']) && (raw['statePath'] === null || (isStr(raw['statePath']) && isSafeExportPath(raw['statePath'])));
     if (!ok) { bad(at, 'Malformed item.'); return; }
     if (itemIds.has(raw['id'] as string)) bad(at, 'Duplicate item id.');
     itemIds.add(raw['id'] as string);
-    if ((raw['type'] === 'note' || raw['type'] === 'canvas') !== (raw['statePath'] !== null)) bad(at, 'Only a note or a canvas has a state part.');
+    if ((isNoteLikeItemType(raw['type']) || raw['type'] === 'canvas') && raw['statePath'] === null) bad(at, 'A note or a canvas needs its state part.');
   });
   items.forEach((raw, i) => {
     if (!isRecord(raw)) return;
@@ -76,6 +78,26 @@ export function validateExportStructure(json: unknown, exportId: string): Struct
     if (!isRecord(raw) || !isId(raw['id']) || !isId(raw['itemId']) || !isStr(raw['name']) || !isStr(raw['mediaType']) || typeof raw['size'] !== 'number' || raw['size'] < 0 || !isAttachmentRole(raw['role'])
       || !isSha256Hex(raw['sha256']) || !isNullableInstant(raw['trashedAt']) || !isInstant(raw['createdAt']) || !isStr(raw['path']) || !isSafeExportPath(raw['path']) || !(raw['path'] as string).startsWith('originals/')) { bad(at, 'Malformed attachment.'); return; }
     if (!itemIds.has(raw['itemId'] as string)) bad(at, 'Attachment of an unknown item.');
+  });
+  const records = json['records'];
+  if (!isRecord(records)) bad('records', 'Missing.');
+  else {
+    for (const key of Object.keys(records)) if (!(EXPORT_RECORD_SECTION_NAMES as string[]).includes(key)) bad(`records.${key}`, 'Unknown section.');
+    for (const name of EXPORT_RECORD_SECTION_NAMES) {
+      const rows = records[name];
+      if (!Array.isArray(rows)) { bad(`records.${name}`, 'Must be a list.'); continue; }
+      const columns: readonly string[] = EXPORT_RECORD_SECTIONS[name].columns;
+      const itemColumn = columns.includes('item_id') ? 'item_id' : name === 'taskCompletions' ? 'task_id' : name === 'itemState' ? 'id' : undefined;
+      rows.forEach((raw, i) => {
+        const at = `records.${name}[${i}]`;
+        if (!isRecord(raw) || Object.keys(raw).length !== columns.length || !columns.every((column) => isCell(raw[column])) || (columns[0] === 'id' && !isStr(raw['id']))) { bad(at, 'Malformed row.'); return; }
+        if (itemColumn !== undefined && !itemIds.has(raw[itemColumn] as string)) bad(at, 'Row of an unknown item.');
+        if (name === 'collectionState' && !collectionIds.has(raw['id'] as string)) bad(at, 'Row of an unknown collection.');
+      });
+    }
+  }
+  list('blobs').forEach((raw, i) => {
+    if (!isRecord(raw) || !isSha256Hex(raw['sha256']) || typeof raw['size'] !== 'number' || raw['size'] < 0 || !isStr(raw['path']) || !isSafeExportPath(raw['path']) || !raw['path'].startsWith('originals/')) bad(`blobs[${i}]`, 'Malformed blob.');
   });
   return problems;
 }

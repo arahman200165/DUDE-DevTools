@@ -5,13 +5,14 @@ import type { Readable } from 'node:stream';
 import * as Y from 'yjs';
 import {
   ATTACHMENTS_PER_ITEM_MAX, COLLECTIONS_PER_ITEM_MAX, COLLECTION_DEPTH_MAX, EXPORT_MANIFEST_PATH, EXPORT_MAX_PARTS, EXPORT_STATES_DIR, EXPORT_STRUCTURE_PATH, EXPORT_VAULT_PATH,
-  LINKS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, exportCollisionKey, isSafeExportPath, isValidCollectionName, isValidLinkLabel, isValidTitle, normalizeTagName, parseExportManifest,
+  LINKS_PER_ITEM_MAX, TAGS_PER_ITEM_MAX, EXPORT_EXCLUDED_ARTIFACT_KINDS, exportCollisionKey, isSafeExportPath, isValidCollectionName, isValidLinkLabel, isValidTitle, normalizeTagName, normalizeUrl, parseExportManifest,
   validateExportNoteState, validateExportStructure, verifyExportParts,
 } from '@dude-devtools/savesphere';
 import type { ActualPart, ExportManifest, ExportStructure, ManifestProblem } from '@dude-devtools/savesphere';
 import { DOC_STATE_CEILING_BYTES, createNoteDoc } from '@dude-devtools/savesphere-doc';
 import type { SaveSphereImportRefusal } from '@dude-devtools/contracts/hub';
 import { PackageFormatError, readPackage } from '../export/package-reader.js';
+import { ANNOTATION_ORDINAL_BASE, DERIVED_ORDINAL_BASE } from '../processing/derived-passages.js';
 
 /**
  * The verification half of the SaveSphere import (32-SS2, Milestone 886, PD-178, PD-179): ONE streaming pass over an export package that touches nothing but a private work
@@ -258,7 +259,7 @@ function checkStructure(structure: ExportStructure, manifest: ExportManifest, st
     if (item.conflictOf === item.id) bad();
     const markdown = partByPath.get(item.markdownPath);
     if (markdown === undefined || markdown.kind !== 'item-markdown') bad();
-    if (item.type === 'note' || item.type === 'canvas') {
+    if (item.statePath !== null) {
       if (item.statePath !== `${EXPORT_STATES_DIR}/${item.id}.json` || !stateSeen.has(item.id) || partByPath.get(item.statePath)?.kind !== 'structure') bad();
       // A canvas's state part says it is one, and a note's does not: a canvas document is never placed as a note body or the other way round.
       if ((item.type === 'canvas') !== canvasStates.has(item.id)) bad();
@@ -293,7 +294,8 @@ function checkStructure(structure: ExportStructure, manifest: ExportManifest, st
     if (item === undefined) bad();
     perItem.set(attachment.itemId, (perItem.get(attachment.itemId) ?? 0) + 1);
     if (attachment.name.length < 1 || attachment.name.length > 255 || attachment.mediaType.length < 3 || attachment.mediaType.length > 127) bad();
-    if ((item!.type === 'file') !== (attachment.role === 'original')) bad();
+    // A file's own file and a bookmark's archived media are `original`; a file keeps its earlier versions as attachments.
+    if (attachment.role === 'original' && item!.type !== 'file' && item!.type !== 'bookmark') bad();
     if (attachment.role === 'original') {
       originalsOfItem.set(attachment.itemId, (originalsOfItem.get(attachment.itemId) ?? 0) + 1);
       if (attachment.trashedAt !== null) bad();
@@ -309,11 +311,28 @@ function checkStructure(structure: ExportStructure, manifest: ExportManifest, st
   const c = manifest.counts;
   const notes = structure.items.filter((item) => item.type === 'note').length;
   const canvases = structure.items.filter((item) => item.type === 'canvas').length;
-  const matches = c.items === structure.items.length && c.notes === notes && c.files === structure.items.length - notes - canvases && (c.canvases ?? 0) === canvases
+  const matches = c.items === structure.items.length && c.notes === notes && c.files === structure.items.filter((item) => item.type === 'file').length && (c.canvases ?? 0) === canvases
     && c.trashedItems === structure.items.filter((item) => item.trashedAt !== null).length && c.collections === structure.collections.length && c.tags === structure.tags.length
     && c.links === structure.links.length && c.attachments === structure.attachments.length && c.originals === manifest.parts.filter((part) => part.kind === 'original').length
     && c.vaultItems === (manifest.vault.present ? manifest.vault.items : 0);
   if (!matches) bad();
+  for (const blob of structure.blobs) {
+    const part = partByPath.get(blob.path);
+    if (part === undefined || part.kind !== 'original' || part.sha256 !== blob.sha256 || part.bytes !== blob.size) bad();
+    distinct.set(blob.sha256, { path: blob.path, sha256: blob.sha256, bytes: blob.size });
+  }
+  // A record may only name a blob the package itself carries, never one that merely happens to be on the receiving Hub.
+  const carried = new Set(structure.blobs.map((blob) => blob.sha256));
+  const { bookmarks, derivedArtifacts, derivedPassages } = structure.records;
+  for (const row of bookmarks) {
+    for (const sha of [row['icon_sha256'], row['image_sha256']]) if (sha !== null && !carried.has(sha as string)) bad();
+    if (typeof row['url'] !== 'string' || normalizeUrl(row['url']) === null) bad();
+  }
+  for (const row of derivedArtifacts) {
+    if ((EXPORT_EXCLUDED_ARTIFACT_KINDS as readonly string[]).includes(row['kind'] as string)) bad();
+    if (row['output_sha256'] !== null && !carried.has(row['output_sha256'] as string)) bad();
+  }
+  for (const row of derivedPassages) if (typeof row['ordinal'] !== 'number' || row['ordinal'] < DERIVED_ORDINAL_BASE || row['ordinal'] >= ANNOTATION_ORDINAL_BASE) bad();
   const list = [...distinct.values()];
   return { list, bytes: list.reduce((sum, original) => sum + original.bytes, 0) };
 }

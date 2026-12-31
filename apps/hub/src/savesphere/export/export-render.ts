@@ -3,11 +3,13 @@
  * id, type, title, timestamps, tags, notebook path and flags, then the note body (`noteStateToMarkdown`), then a list of its attachments with relative links
  * to the originals. Pure; no host access. A note's exact content is the Yjs state part, not this text.
  */
+import type { ItemBaseKind } from '@dude-devtools/savesphere';
+
 export interface RenderAttachment { name: string; path: string; trashed: boolean }
 
 export interface RenderItemInput {
   id: string;
-  type: 'note' | 'file' | 'canvas';
+  type: ItemBaseKind;
   title: string;
   createdAt: string;
   updatedAt: string;

@@ -253,7 +253,7 @@ Rules that apply to every importer:
 - **Resumable and cancellable.** An interrupted import resumes from its last committed batch. Cancelling during staging discards the staging set; cancelling during commit stops after the current batch and reports what was committed.
 - **Nothing before commit.** Staging data is not searchable, not synced, not exported and not sent to AI until it is committed.
 - **Hostile archives are bounded.** Decompressed size, entry count and path depth are capped, and zip-slip and absolute paths are refused.
-- **Screens.** The import and export screens are on Hub web under Settings > SaveSphere > Import and export, and include the DUDE-format export and import screens that 32-SS2 did not build. **Planned (32-SS6, [PD-286](../delivery/PHASE32SS6_PLAN.md#pd-286--export-and-data-integrity)):** export format 2 (every item type and structure; format 1 dropped), notebook-scoped export, and export and import screens on desktop and Android.
+- **Screens.** The import and export screens are on Hub web under Settings > SaveSphere > Import and export, and include the DUDE-format export and import screens that 32-SS2 did not build. **Planned (32-SS6, [PD-286](../delivery/PHASE32SS6_PLAN.md#pd-286--export-and-data-integrity)):** annotations and comments in export format 2 (the format itself is built, Milestone 1086), notebook-scoped export, and export and import screens on desktop and Android.
 
 ## Deduplication
 

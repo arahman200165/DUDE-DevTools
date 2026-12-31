@@ -1,5 +1,6 @@
 import type { AttachmentRole } from '../attachment.js';
-import type { ItemType, LinkKind } from '../item.js';
+import type { ItemBaseKind, LinkKind } from '../item.js';
+import type { ExportBlobRecord, ExportRecords } from './records.js';
 
 /**
  * The SaveSphere complete-export package (32-SS2, Milestone 885, PD-178, PD-179). One `.tar.gz` holds, in this order:
@@ -7,12 +8,12 @@ import type { ItemType, LinkKind } from '../item.js';
  *   items/<name>.md         one Markdown copy per item (open, human-readable; kind `item-markdown`)
  *   states/<itemId>.json    the EXACT copy of each note: the base64 Yjs state (kind `structure`). A canvas (32-SS4, Milestone 990, PD-218) has the same part with the same envelope and `docKind: 'canvas'`: the base64 Yjs
  *                           state of its `canvas` document, every element kind included (ink as the stroke blobs, text as its fragments, shapes, connectors with their bindings, images by SHA-256, cards by item ID,
- *                           frames). A canvas has an empty Markdown copy (front matter only). A package without a canvas has neither, so the format version stays 1; a reader that predates canvases refuses one.
+ *                           frames). A canvas has an empty Markdown copy (front matter only).
  *   originals/<name>        every attachment and file original, byte for byte (kind `original`)
  *   items/<name>.ink/<blockId>.svg   (Milestone 969, PD-223) the flattened SVG of an ink block, or of an image's ink overlay, of a note (kind `item-ink`); the Markdown links the ink block ones
- *                           as `![ink](<name>.ink/<blockId>.svg)`. They are a readable copy: the exact ink is in the note's state part. A package without ink has none, and a reader that predates the kind refuses
- *                           a package that has one (its path is not one it knows), so the format version stays 1.
- *   structure.json          items, collections, tags, links, attachments (kind `structure`)
+ *                           as `![ink](<name>.ink/<blockId>.svg)`. They are a readable copy: the exact ink is in the note's state part.
+ *   structure.json          items, collections, tags, links, attachments, the row sections of `records.ts` (types, properties, views, saved searches, values, tasks, reminders, cards and reviews,
+ *                           bookmarks, derived text) and the blobs they name (kind `structure`). Format 2 (Milestone 1086, PD-286); format 1 is not read.
  *   vault.enc               only when the owner included the vault: passphrase-encrypted frames (kind `vault`)
  *   manifest.json           LAST: format id, counts, every part's path, size and SHA-256, the vault record, a self-hash
  *
@@ -21,7 +22,7 @@ import type { ItemType, LinkKind } from '../item.js';
  * and every path BEFORE it commits anything, and is refused when any of it fails.
  */
 export const EXPORT_FORMAT_ID = 'dude-savesphere-export';
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
 export const EXPORT_STRUCTURE_FORMAT_ID = 'dude-savesphere-structure';
 export const EXPORT_STATE_FORMAT_ID = 'dude-savesphere-note-state';
 
@@ -115,7 +116,7 @@ export interface ExportManifest {
 
 export interface ExportItemRecord {
   id: string;
-  type: Extract<ItemType, 'note' | 'file' | 'canvas'>;
+  type: ItemBaseKind;
   title: string;
   createdAt: string;
   updatedAt: string;
@@ -132,7 +133,7 @@ export interface ExportItemRecord {
   collectionIds: string[];
   /** The Markdown part of this item. */
   markdownPath: string;
-  /** The exact Yjs state part (`states/<id>.json`) of a note or a canvas; null for a file item. */
+  /** The exact Yjs state part (`states/<id>.json`): always for a note-like item or a canvas, for a bookmark or file only when it has a body, else null. */
   statePath: string | null;
 }
 
@@ -188,6 +189,9 @@ export interface ExportStructure {
   tags: ExportTagRecord[];
   links: ExportLinkRecord[];
   attachments: ExportAttachmentRecord[];
+  records: ExportRecords;
+  /** Blobs the records refer to (each also an `original` part). */
+  blobs: ExportBlobRecord[];
 }
 
 /** The content of `states/<itemId>.json`. */

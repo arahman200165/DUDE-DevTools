@@ -1,11 +1,11 @@
 # Phase 32-SS6: where to pick up
 
-State on 2026-12-30. Delete this file once the Milestone 1085 sharing gate has passed and the owner steps below are done.
+State on 2026-12-31. Delete this file once the Milestone 1085 sharing gate has passed and the owner steps below are done.
 
 ## Where it stands
 
 - Sharing (Milestones 1048 to 1085) is built and committed on `master`. It was not pushed when this was written.
-- The [1085 sharing gate](PHASE32SS6_ACCEPTANCE.md) is **not passed**: the outside-network test OWED-SHARE-OUTSIDE has not been run.
+- The [1085 sharing gate](PHASE32SS6_ACCEPTANCE.md) is **not passed**: of the outside-network test OWED-SHARE-OUTSIDE, the 1-day link expiry check (run after 1 January 2027) is left.
 - The first development PC has the Hub and desktop app installed as a local 2.0.1452 build, SaveSphere storage set up and the Hub reporting Ready. It has no owner account, no tunnel, no Google sign-in, and sharing is not switched on.
 
 ## Owner steps, in order
@@ -32,7 +32,7 @@ The installed Hub, its data and the owner account do not move with the repositor
 ## Decisions to keep
 
 - Widening access through sharing asks for the owner password. Filing, tagging or restoring an item into something already shared does not.
-- Half 2 (Milestone 1086 on, export format 2 first) starts only after the outside test passes ([plan](PHASE32SS6_PLAN.md)). Ask the owner before starting it.
+- Half 2 started on the owner's go-ahead of 2026-12-31, ahead of the sharing gate. Milestone 1086 (export format 2) is built; 1087 is next ([plan](PHASE32SS6_PLAN.md)).
 
 ## Working pattern
 

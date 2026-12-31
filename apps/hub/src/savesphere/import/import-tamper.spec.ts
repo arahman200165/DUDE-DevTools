@@ -63,7 +63,7 @@ const structureOf = (entries: PackageEntryBytes[]): ExportStructure => JSON.pars
 const withStructure = (entries: PackageEntryBytes[], change: (structure: ExportStructure) => void): PackageEntryBytes[] =>
   changePart(entries, EXPORT_STRUCTURE_PATH, (bytes) => { const s = JSON.parse(bytes.toString('utf8')) as ExportStructure; change(s); return Buffer.from(JSON.stringify(s)); }, true);
 const firstOf = (entries: PackageEntryBytes[], prefix: string): string => entries.find((e) => e.path.startsWith(prefix))!.path;
-const stateDoc = (itemId: string, base64: string): Buffer => Buffer.from(JSON.stringify({ format: EXPORT_STATE_FORMAT_ID, version: 1, itemId, yjsStateBase64: base64 }));
+const stateDoc = (itemId: string, base64: string): Buffer => Buffer.from(JSON.stringify({ format: EXPORT_STATE_FORMAT_ID, version: 2, itemId, yjsStateBase64: base64 }));
 const stateItemId = (entries: PackageEntryBytes[]): string => firstOf(entries, 'states/').replace(/^states\//, '').replace(/\.json$/, '');
 const manifestWith = (entries: PackageEntryBytes[], change: (m: Record<string, unknown>) => void) => tamperManifest(entries, (m) => { const copy = JSON.parse(JSON.stringify(m)) as Record<string, unknown>; change(copy); return copy as never; });
 
@@ -77,7 +77,7 @@ const cases: Case[] = [
   { name: 'a flipped byte in the vault part', entries: () => changePart(beforeVault, EXPORT_VAULT_PATH, flipByte, false), reason: 'part-damaged', request: { exportPassphrase: EXPORT_PASSPHRASE }, previewRefuses: VERIFY_PREVIEW },
   { name: 'an edited manifest count (self-hash no longer matches)', entries: () => manifestWith(before, (m) => { (m['counts'] as Record<string, number>)['items'] += 1; }), reason: 'manifest-tampered', previewRefuses: VERIFY_PREVIEW },
   { name: 'an edited part checksum in the manifest', entries: () => manifestWith(before, (m) => { (m['parts'] as Array<{ sha256: string }>)[0]!.sha256 = 'a'.repeat(64); }), reason: 'manifest-tampered', previewRefuses: VERIFY_PREVIEW },
-  { name: 'a manifest from a newer version', entries: () => manifestWith(before, (m) => { m['version'] = 2; }), reason: 'unsupported-version', previewRefuses: VERIFY_PREVIEW },
+  { name: 'a manifest from a newer version', entries: () => manifestWith(before, (m) => { m['version'] = 3; }), reason: 'unsupported-version', previewRefuses: VERIFY_PREVIEW },
   { name: 'a manifest of another format', entries: () => manifestWith(before, (m) => { m['format'] = 'something-else'; }), reason: 'not-a-package', previewRefuses: VERIFY_PREVIEW },
   { name: 'a manifest part that points outside the package (re-sealed)', entries: () => changeManifest(before, (m) => ({ ...m, parts: [{ ...m.parts[0]!, path: '../evil.md' }, ...m.parts.slice(1)] })), reason: 'unsafe-path', previewRefuses: VERIFY_PREVIEW },
   { name: 'a missing manifest', entries: () => before.filter((e) => e.path !== 'manifest.json'), reason: 'manifest-invalid', previewRefuses: VERIFY_PREVIEW },

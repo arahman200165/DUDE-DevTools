@@ -301,7 +301,7 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   let imports: ImportService | undefined;
   if (importOptions !== undefined) {
     const { dir, blobs: importBlobs, ...seams } = importOptions;
-    imports = createImportService(notes.ctx, { importsDir: dir, blobs: importBlobs, docs, ...(vault === undefined ? {} : { vault }), ...seams });
+    imports = createImportService(notes.ctx, { importsDir: dir, blobs: importBlobs, docs, ...(vault === undefined ? {} : { vault }), afterImport: () => { notes.structure.computed.reconcile(); notes.structure.computed.flush(); }, ...seams });
     imports.recover();
   }
   const mail = mailOptions === undefined ? undefined : createMailCaptureService(notes.ctx, {

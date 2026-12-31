@@ -3,10 +3,10 @@ import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSy
 import path from 'node:path';
 import {
   EXPORT_FORMAT_VERSION, EXPORT_INK_DIR_SUFFIX, EXPORT_ITEMS_DIR, EXPORT_MANIFEST_PATH, EXPORT_ORIGINALS_DIR, EXPORT_STATES_DIR, EXPORT_STATE_FORMAT_ID, EXPORT_STRUCTURE_FORMAT_ID, EXPORT_STRUCTURE_PATH,
-  EXPORT_VAULT_PATH, canvasDocId, createExportPathAllocator, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
+  EXPORT_VAULT_PATH, EXPORT_EXCLUDED_ARTIFACT_KINDS, EXPORT_RECORD_SECTIONS, EXPORT_RECORD_SECTION_NAMES, canvasDocId, createExportPathAllocator, isNoteLikeItemType, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
 } from '@dude-devtools/savesphere';
 import type {
-  ExportAttachmentRecord, ExportCollectionRecord, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure, ExportVaultItem,
+  ExportAttachmentRecord, ExportBlobRecord, ExportCollectionRecord, ExportRecords, ExportRow, ItemBaseKind, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure, ExportVaultItem,
   ExportVaultRecord,
 } from '@dude-devtools/savesphere';
 import { inkSidecarsOfState, noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
@@ -24,6 +24,7 @@ import type { AttachmentsService } from '../attachments-service.js';
 import type { CollectionsService } from '../collections-service.js';
 import type { ItemView, ItemsService } from '../items-service.js';
 import type { LinksService } from '../links-service.js';
+import { ANNOTATION_ORDINAL_BASE, DERIVED_ORDINAL_BASE } from '../processing/derived-passages.js';
 import type { TagsService } from '../tags-service.js';
 import type { VaultService } from '../vault/vault-service.js';
 import { VaultError } from '../vault/vault-types.js';
@@ -38,8 +39,9 @@ import type { DeriveExportKey } from './vault-part.js';
  * The complete export (32-SS2, Milestone 885, PD-138, PD-178, PD-179). One owner-started job writes ONE package file, `storage/exports/<name>.tar.gz`, with bounded
  * memory: every note is rendered and written one at a time, every original is streamed from the blob store (size and SHA-256 verified on the way), and the
  * manifest, which lists every part's size and SHA-256, is the last entry. The format is `@dude-devtools/savesphere` `export/`; the Markdown dialect is `@dude-devtools/savesphere-doc`
- * `markdown.ts`. The package holds notes, files, collections, tags, typed links, attachments (live and trashed) and trashed items WITH their `trashedAt` flag; it
- * does not hold history (versions), the search index, derived passages or any replica state.
+ * `markdown.ts`. The package holds every item type, collections, tags, typed links, attachments (live and trashed), trashed items WITH their `trashedAt` flag and the row sections of format 2 (types, properties,
+ * views, saved searches, values, tasks, reminders, cards, reviews, bookmarks, derived text); it does not hold history (versions), the search index, vectors, sharing, summaries, Copilot threads, settings or
+ * any replica state.
  *
  * Consistency. The metadata (items, collections, tags, links, attachments) is read in one synchronous pass at the start, so it is a single point in time; each
  * note's body is read when it is written, so an edit made during a long export may be newer than the metadata beside it (the bodies are never torn: a note's
@@ -150,6 +152,23 @@ const encoder = new TextEncoder();
 const count = (db: SaveSphereContext['db'], sql: string): number => Number((db.prepare(sql).get() as { n: number | bigint }).n);
 const stamp = (ms: number): string => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
 const isNodeFsError = (error: unknown): boolean => typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string';
+
+const EXCLUDED_KINDS_SQL = EXPORT_EXCLUDED_ARTIFACT_KINDS.map((kind) => `'${kind}'`).join(', ');
+/** Which rows of a section's table travel. Every row unless named here. */
+const RECORD_FILTERS: Partial<Record<keyof typeof EXPORT_RECORD_SECTIONS, string>> = {
+  derivedArtifacts: `WHERE kind NOT IN (${EXCLUDED_KINDS_SQL})`,
+  recognitionPages: `WHERE artifact_id IN (SELECT id FROM derived_artifacts WHERE kind NOT IN (${EXCLUDED_KINDS_SQL}))`,
+  derivedPassages: `WHERE ordinal >= ${DERIVED_ORDINAL_BASE} AND ordinal < ${ANNOTATION_ORDINAL_BASE}`,
+};
+
+function readRecords(db: SaveSphereContext['db']): ExportRecords {
+  const records = {} as ExportRecords;
+  for (const name of EXPORT_RECORD_SECTION_NAMES) {
+    const { table, columns } = EXPORT_RECORD_SECTIONS[name];
+    records[name] = db.prepare(`SELECT ${columns.join(', ')} FROM ${table} ${RECORD_FILTERS[name] ?? ''}`).all().map((row) => ({ ...(row as object) })) as unknown as ExportRow[];
+  }
+  return records;
+}
 
 export function createExportService(ctx: SaveSphereContext, deps: ExportServiceDeps): ExportService {
   const { db } = ctx;
@@ -270,6 +289,24 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         }
         attachmentsOf.set(item.id, records);
       }
+      const rows = readRecords(db);
+      const blobShas = new Set<string>();
+      for (const row of rows.bookmarks) for (const sha of [row['icon_sha256'], row['image_sha256']]) if (typeof sha === 'string') blobShas.add(sha);
+      for (const row of rows.derivedArtifacts) if (typeof row['output_sha256'] === 'string') blobShas.add(row['output_sha256']);
+      const blobRecords: ExportBlobRecord[] = [];
+      for (const sha of blobShas) {
+        const blob = getBlobRow(db, sha);
+        if (blob === undefined || blob.state !== 'ok') throw new RunError('blob-missing');
+        let blobPath = originalPathBySha.get(sha);
+        if (blobPath === undefined) {
+          blobPath = paths.claim(EXPORT_ORIGINALS_DIR, sha.slice(0, 32), '.bin');
+          originalPathBySha.set(sha, blobPath);
+        }
+        blobRecords.push({ sha256: sha, size: Number(blob.size), path: blobPath });
+      }
+      const withBody = new Set((db.prepare("SELECT item_id FROM doc_state WHERE kind = 'note-body'").all() as unknown as Array<{ item_id: string }>).map((row) => row.item_id));
+      const statePathOf = new Map<string, string>();
+      for (const item of itemViews) if (isNoteLikeItemType(item.type) || item.type === 'canvas' || withBody.has(item.id)) statePathOf.set(item.id, `${EXPORT_STATES_DIR}/${item.id}.json`);
 
       // 2. The vault part, first, so a locked or lapsed vault fails before any large write. Ciphertext frames are spooled; plaintext is not.
       let vaultRecord: ExportVaultRecord = { present: false };
@@ -316,7 +353,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         let stateJson: Uint8Array | null = null;
         let sidecars: InkSidecar[] = [];
         let inkDirPath = '';
-        if (item.type === 'note') {
+        if (item.type !== 'canvas' && statePathOf.has(item.id)) {
           const state = deps.docs.getState(item.id).state;
           // Ink blocks and image overlays (Milestone 969, PD-223): one SVG per block in `items/<name>.ink/`, linked from the Markdown; an image links its original under `originals/`.
           sidecars = inkSidecarsOfState(state);
@@ -337,7 +374,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
           stateJson = encoder.encode(JSON.stringify(doc));
         }
         const markdown = renderItemMarkdown({
-          id: item.id, type: item.type as 'note' | 'file' | 'canvas', title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived,
+          id: item.id, type: item.type as ItemBaseKind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived,
           trashedAt: item.trashedAt, needsReview: item.needsReview, conflictOf: item.conflictOf, tags: item.tags,
           collections: item.collectionIds.map((cid) => collectionPathOf(cid, collectionById)).filter((p) => p.length > 0), body,
           attachments: records.map((r) => ({ name: r.name, path: r.path, trashed: r.trashedAt !== null })),
@@ -369,9 +406,9 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
       }
 
       const itemRecords: ExportItemRecord[] = itemViews.map((item) => ({
-        id: item.id, type: item.type as 'note' | 'file' | 'canvas', title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived, trashedAt: item.trashedAt,
+        id: item.id, type: item.type as ItemBaseKind, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt, pinned: item.pinned, archived: item.archived, trashedAt: item.trashedAt,
         needsReview: item.needsReview, deletedEdit: item.deletedEdit, conflictOf: item.conflictOf, tags: [...item.tags], collectionIds: [...item.collectionIds],
-        markdownPath: markdownPaths.get(item.id)!, statePath: item.type === 'note' || item.type === 'canvas' ? `${EXPORT_STATES_DIR}/${item.id}.json` : null,
+        markdownPath: markdownPaths.get(item.id)!, statePath: statePathOf.get(item.id) ?? null,
       }));
       const collectionRecords: ExportCollectionRecord[] = collectionViews.map((c) => ({
         id: c.id, name: c.name, parentId: c.parentId, sort: c.sort, trashedAt: c.trashedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
@@ -379,7 +416,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
       const attachmentRecords = [...attachmentsOf.values()].flat();
       const structure: ExportStructure = {
         format: EXPORT_STRUCTURE_FORMAT_ID, version: EXPORT_FORMAT_VERSION, exportId: id, items: itemRecords, collections: collectionRecords,
-        tags: tagViews.map((t) => ({ id: t.id, name: t.name })), links, attachments: attachmentRecords,
+        tags: tagViews.map((t) => ({ id: t.id, name: t.name })), links, attachments: attachmentRecords, records: rows, blobs: blobRecords,
       };
       await add('structure', EXPORT_STRUCTURE_PATH, encoder.encode(JSON.stringify(structure)));
 

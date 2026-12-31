@@ -84,7 +84,7 @@ describe('what the export carries', () => {
 
   it('carries the exact state of the canvas document: every element kind, and the bytes the Hub holds', () => {
     const part = JSON.parse(decode(source.entries.find((e) => e.path === `states/${source.canvasId}.json`)!.bytes)) as ExportNoteState;
-    expect(part).toMatchObject({ format: EXPORT_STATE_FORMAT_ID, version: 1, itemId: source.canvasId, docKind: 'canvas' });
+    expect(part).toMatchObject({ format: EXPORT_STATE_FORMAT_ID, version: 2, itemId: source.canvasId, docKind: 'canvas' });
     const state = new Uint8Array(Buffer.from(part.yjsStateBase64, 'base64'));
     expect(Buffer.from(state).equals(Buffer.from(canvasStateOf(source.hub, source.canvasId)))).toBe(true);
     const store = storeOf(state);

@@ -60,7 +60,7 @@ describe('export then import into an empty Hub', () => {
 
   it('previews what the package holds and that the library is empty', () => {
     expect(preview.summary).toMatchObject({
-      formatVersion: 1, items: 14, notes: 12, files: 2, library: { empty: true, items: 0, collections: 0, tags: 0 },
+      formatVersion: 2, items: 14, notes: 12, files: 2, library: { empty: true, items: 0, collections: 0, tags: 0 },
       conflicts: { items: 0, collections: 0, attachments: 0, links: 0 }, modes: { intoEmpty: true, mergeAsCopies: true }, vault: { present: false, items: 0, passphraseRequired: false }, running: false,
     });
     expect(preview.summary.collections).toBe(4);
