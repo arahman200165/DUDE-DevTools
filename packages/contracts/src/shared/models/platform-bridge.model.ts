@@ -958,6 +958,8 @@ export interface PlatformBridge {
   readonly savesphere?: DesktopSaveSphereBridge;
   /** Absent on builds that predate the desktop owner bridge (32-SS6, Milestone 1081). */
   readonly owner?: DesktopOwnerBridge;
+  /** Absent on builds that predate the desktop export and import screen (32-SS6, Milestone 1087). */
+  readonly saveSpherePackage?: DesktopSaveSpherePackageBridge;
   /** Absent until the Electron main/preload implementation of Hub administration ships. */
   readonly hub?: DesktopHubBridge;
   /** Absent until the Electron main/preload implementation of sync ships. */
@@ -1351,3 +1353,16 @@ export interface AiProviderConfig { readonly baseUrl: string; readonly model: st
 export interface AiProviderConfigView extends AiProviderConfig { readonly apiKey: SecretStatusView }
 export type SecretVoidResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 export type VoidResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
+
+/**
+ * The files of the desktop export and import screen (32-SS6, Milestone 1087, PD-286). Main shows the file dialog and keeps the path; the renderer holds an opaque handle and moves one piece per call.
+ * `null` from a pick means the owner cancelled. Error codes are the owner bridge's, plus `file-error` and `bad-request`.
+ */
+export interface DesktopSaveSpherePackageBridge {
+  pickImport(): Promise<DesktopHubResult<{ readonly handle: string; readonly name: string; readonly size: number } | null>>;
+  /** `uploadId` is null until the upload is complete. */
+  uploadImportPiece(handle: string): Promise<DesktopHubResult<{ readonly receivedBytes: number; readonly totalBytes: number; readonly uploadId: string | null }>>;
+  pickExportDestination(jobId: string): Promise<DesktopHubResult<{ readonly handle: string; readonly name: string } | null>>;
+  saveExportPiece(handle: string): Promise<DesktopHubResult<{ readonly receivedBytes: number; readonly totalBytes: number; readonly done: boolean }>>;
+  release(handle: string): Promise<DesktopHubResult<null>>;
+}

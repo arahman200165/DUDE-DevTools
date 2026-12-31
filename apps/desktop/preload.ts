@@ -105,6 +105,13 @@ const bridge: PlatformBridge = {
     stopAgent: () => ipcRenderer.invoke('dude:device:stopAgent'),
     startAgent: () => ipcRenderer.invoke('dude:device:startAgent'),
   },
+  saveSpherePackage: {
+    pickImport: () => ipcRenderer.invoke('dude:saveSpherePackage:pickImport'),
+    uploadImportPiece: (handle) => ipcRenderer.invoke('dude:saveSpherePackage:uploadImportPiece', handle),
+    pickExportDestination: (jobId) => ipcRenderer.invoke('dude:saveSpherePackage:pickExportDestination', jobId),
+    saveExportPiece: (handle) => ipcRenderer.invoke('dude:saveSpherePackage:saveExportPiece', handle),
+    release: (handle) => ipcRenderer.invoke('dude:saveSpherePackage:release', handle),
+  },
   owner: {
     call: (op, params) => ipcRenderer.invoke('dude:owner:call', op, params),
     stepUp: (password) => ipcRenderer.invoke('dude:owner:stepUp', password),

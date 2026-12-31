@@ -12,7 +12,7 @@ vi.mock('@dude-devtools/api-client', async (importOriginal) => ({
   }),
 }));
 
-import { StageImportError, checkStageParams, stageImportFile } from './stage-import-file';
+import { StageImportError, checkStageParams, stageImportFile, uploadPackagePiece } from './stage-import-file';
 
 const dir = mkdtempSync(join(tmpdir(), 'dude-stage-import-'));
 const archive = join(dir, 'a.zip');
@@ -56,5 +56,27 @@ describe('stageImportFile', () => {
       expect((error as StageImportError).message).not.toContain(dir);
     }
     expect(uploaded.calls).toHaveLength(0);
+  });
+});
+
+describe('uploadPackagePiece', () => {
+  const pkg = join(dir, 'p.tar.gz');
+  writeFileSync(pkg, Buffer.alloc(30));
+
+  it('stops after the budget with the session to resume, and finishes on the last step', async () => {
+    const { uploadFileResumable } = await import('@dude-devtools/api-client');
+    vi.mocked(uploadFileResumable).mockImplementationOnce(async (_c, _s, options) => {
+      options.onSession?.({ uploadId: 'up_9' } as never);
+      for (const receivedBytes of [0, 10, 20]) options.onProgress?.({ uploadId: 'up_9', receivedBytes, totalBytes: 30 } as never);
+      if (options.signal?.aborted) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+      throw new Error('should have stopped');
+    });
+    expect(await uploadPackagePiece(api() as never, 't', pkg, null, 10)).toEqual({ uploadId: 'up_9', receivedBytes: 20, totalBytes: 30, done: false });
+    expect(await uploadPackagePiece(api() as never, 't', pkg, 'up_9', 10)).toEqual({ uploadId: 'up_1', receivedBytes: 30, totalBytes: 30, done: true });
+    expect(uploaded.calls.at(-1)!.options).toMatchObject({ uploadId: 'up_9', mime: 'application/gzip' });
+  });
+
+  it('takes only an absolute .gz or .tgz path', async () => {
+    for (const path of ['p.tar.gz', archive]) await expect(uploadPackagePiece(api() as never, 't', path, null)).rejects.toMatchObject({ code: 'invalid-params' });
   });
 });

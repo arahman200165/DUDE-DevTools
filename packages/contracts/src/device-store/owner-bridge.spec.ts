@@ -16,6 +16,7 @@ const ALLOWED = [
   'views.evaluate', 'savedSearches.evaluate',
   'links.candidates', 'links.list', 'links.get', 'links.create', 'links.update', 'links.revoke', 'links.access',
   'comments.threads', 'comments.create', 'comments.reply', 'comments.setResolved', 'comments.edit', 'comments.delete',
+  'export.preview', 'export.start', 'export.jobs', 'export.job', 'export.delete', 'import.preview', 'import.start', 'import.jobs', 'import.job',
 ];
 
 describe('the desktop owner bridge allowlist', () => {
@@ -23,6 +24,8 @@ describe('the desktop owner bridge allowlist', () => {
     expect(Object.keys(OWNER_BRIDGE_OPS)).toEqual(ALLOWED);
     expect(AGENT_METHODS).toContain('hub.owner.call');
     expect(AGENT_METHODS).toContain('hub.owner.stepUp');
+    expect(AGENT_METHODS).toContain('hub.owner.exportPiece');
+    expect(AGENT_METHODS).toContain('hub.owner.importUploadPiece');
   });
 
   it('takes a closed object for every op (no extra key gets through)', () => {
@@ -49,6 +52,15 @@ describe('the desktop owner bridge allowlist', () => {
     expect(ownerResultProblem('sharing.state', { enabled: true, paused: false, aiGuestDefault: 'read' })).toBeNull();
     expect(ownerResultProblem('sharing.state', { enabled: true, paused: false, aiGuestDefault: 'read', token: 'x' })).toBe('failed');
     expect(ownerResultProblem('sharing.state', null)).toBe('failed');
+  });
+
+  it('answers a refused export or import as a closed reason only', () => {
+    expect(ownerResultProblem('export.start', { refused: 'export-limit' })).toBeNull();
+    expect(ownerResultProblem('import.preview', { refused: 'manifest-tampered' })).toBeNull();
+    expect(ownerResultProblem('export.start', { refused: 'anything else' })).toBe('failed');
+    expect(ownerResultProblem('export.start', { refused: 'export-limit', detail: 'x' })).toBe('failed');
+    expect(parseOwnerCall('export.preview', { body: { notebookId: ID } })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('export.start', { body: {} })).toEqual({ ok: false, code: 'invalid' });
   });
 
   it('has a fixed sentence and a round-tripping RPC code for every failure', () => {

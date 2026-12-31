@@ -50,6 +50,7 @@ import { registerStandbyHandlers } from './device-store/standby-bridge';
 import { registerSaveSphereHandlers } from './device-store/savesphere-bridge';
 import { registerCaptureHandlers } from './device-store/capture-bridge';
 import { registerFolderImportHandlers } from './savesphere-import/folder-import-bridge';
+import { registerPackageHandlers } from './savesphere-package/package-bridge';
 import { registerMirrorHandlers } from './savesphere-mirror/mirror-bridge';
 import { registerEditorHandlers } from './savesphere-editor/editor-bridge';
 import { destroyQuickCapture, prewarmQuickCapture, registerQuickCaptureHandlers, registerQuickCaptureHotkey, summonQuickCapture, unregisterQuickCaptureHotkey } from './quick-capture/quick-capture';
@@ -167,6 +168,7 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   registerQuickCaptureHandlers(window, getDeviceStoreHost, () => { window.show(); window.focus(); sendMenuAction('savesphere:inbox'); });
   // Folder import (32-SS3, Milestone 913): preview and start over a folder the native picker granted; read-only on the source.
   registerFolderImportHandlers();
+  registerPackageHandlers();
   // Markdown mirror (32-SS3, Milestone 919, PD-195): a previewed standing folder grant and the outgoing writer; never overwrites, never deletes (Recycle Bin only).
   registerMirrorHandlers(window);
   // External-editor round-trip (32-SS3, Milestone 921, PD-196): a Markdown copy in a DUDE-DevTools-owned temp folder, opened in the default app; each save comes back through the mirror's merge.

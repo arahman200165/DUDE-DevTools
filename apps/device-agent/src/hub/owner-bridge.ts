@@ -1,9 +1,13 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
-import { OWNER_BRIDGE_OPS, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, ownerResultProblem, ownerRpcCode, parseOwnerCall } from '@dude-devtools/contracts';
-import type { OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult } from '@dude-devtools/contracts';
+import {
+  OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, OWNER_TRANSFER_REFUSALS, ownerResultProblem, ownerRpcCode, parseOwnerCall,
+} from '@dude-devtools/contracts';
+import type { OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerTransferRefusal } from '@dude-devtools/contracts';
 import { HubManagerError } from './errors.js';
 import type { OwnerSession } from './owner-session.js';
+import { uploadPackagePiece } from '../savesphere/import/stage-import-file.js';
+import type { PackagePieceResult } from '../savesphere/import/stage-import-file.js';
 import { HubTransportError } from './pinned-transport.js';
 
 /**
@@ -57,7 +61,30 @@ export const OWNER_OP_RUNNERS: Runners = {
   'comments.setResolved': (api, t, p) => api.saveSphereResolveCommentThread(t, p.itemId, p.threadId, p.resolved),
   'comments.edit': (api, t, p) => api.saveSphereEditComment(t, p.itemId, p.commentId, p.text),
   'comments.delete': (api, t, p) => api.saveSphereDeleteComment(t, p.itemId, p.commentId),
+  'export.preview': (api, t, p) => refusable(() => api.saveSphereExportPreview(t, p.body)),
+  'export.start': (api, t, p) => refusable(() => api.saveSphereExportStart(t, p.body)),
+  'export.jobs': (api, t) => api.saveSphereExportJobs(t),
+  'export.job': (api, t, p) => api.saveSphereExportJob(t, p.id),
+  'export.delete': (api, t, p) => api.saveSphereExportDelete(t, p.id),
+  'import.preview': (api, t, p) => refusable(() => api.saveSphereImportPreview(t, p.body)),
+  'import.start': (api, t, p) => refusable(() => api.saveSphereImportStart(t, p.body)),
+  'import.jobs': (api, t) => api.saveSphereImportJobs(t),
+  'import.job': (api, t, p) => api.saveSphereImportJob(t, p.id),
 };
+
+/** A Hub refusal with a closed reason the screens word becomes data; only the reason crosses, never the Hub's text. An import refusal names its cause as "(reason)" at the end. */
+async function refusable<T>(work: () => Promise<T>): Promise<T | OwnerTransferRefusal> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof HubApiError && error.status !== 403) {
+      const detail = /\(([a-z][a-z-]{1,40})\)\s*$/.exec(error.message)?.[1];
+      const reason = [detail, error.reason].find((r): r is string => r !== undefined && OWNER_TRANSFER_REFUSALS.includes(r));
+      if (reason !== undefined) return { refused: reason };
+    }
+    throw error;
+  }
+}
 
 /** The closed failure of anything that went wrong. `stepUp` marks the one call whose 403 means a wrong password. */
 export function ownerFailureOf(error: unknown, stepUp = false): OwnerFailureCode {
@@ -107,10 +134,13 @@ export class OwnerBridgeError extends Error {
 }
 
 const refuse = (code: OwnerFailureCode): OwnerBridgeError => new OwnerBridgeError(code);
+const PIECE_TIMEOUT_MS = 60_000;
 
 export interface OwnerBridge {
   call(params: unknown): Promise<unknown>;
   stepUp(params: unknown): Promise<{ ok: true; until: string }>;
+  exportPiece(params: unknown): Promise<{ bytes: Uint8Array; size: number }>;
+  importUploadPiece(params: unknown): Promise<PackagePieceResult>;
 }
 
 /** `session` is read per call, so nothing outlives it; a throw from it (no Hub runtime) is `unavailable`. */
@@ -149,6 +179,19 @@ export function createOwnerBridge(session: () => Pick<OwnerSession, 'withOwner'>
       if (typeof password !== 'string' || password.length < 1 || password.length > OWNER_PASSWORD_MAX) throw refuse('invalid');
       const answer = await withOwner((api, token) => api.stepUp(token, password), true);
       return { ok: true, until: answer.steppedUpUntil };
+    },
+    async exportPiece(raw) {
+      const { id, offset } = (raw ?? {}) as { id?: unknown; offset?: unknown };
+      if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !Number.isSafeInteger(offset) || (offset as number) < 0) throw refuse('invalid');
+      const start = offset as number;
+      const piece = await withOwner((api, token) => api.saveSphereExportDownload(token, id, { range: { start, end: start + OWNER_EXPORT_PIECE_BYTES - 1 } }), false, PIECE_TIMEOUT_MS);
+      if (piece.start !== start) throw refuse('failed');
+      return { bytes: piece.bytes, size: piece.size };
+    },
+    async importUploadPiece(raw) {
+      const { path, uploadId } = (raw ?? {}) as { path?: unknown; uploadId?: unknown };
+      if (typeof path !== 'string' || (uploadId !== null && (typeof uploadId !== 'string' || uploadId.length < 1 || uploadId.length > 128))) throw refuse('invalid');
+      return withOwner((api, token) => uploadPackagePiece(api, token, path, uploadId), false, PIECE_TIMEOUT_MS);
     },
   };
 }

@@ -409,6 +409,13 @@ export interface HubAdminPort {
   startDudeImport?(body: SaveSphereImportRequest): Promise<SaveSphereImportJob>;
   listDudeImports?(): Promise<SaveSphereImportJobsResponse>;
   getDudeImport?(id: string): Promise<SaveSphereImportJob>;
+  /**
+   * Desktop only (32-SS6, Milestone 1087): the package files. `pickImportPackage` shows the file dialog (null when cancelled) and `uploadPickedImportPackage` sends the picked file (repeating it resumes);
+   * `saveDudeExport` shows the save dialog and writes a finished package to it (null when cancelled). The renderer never sees a path.
+   */
+  pickImportPackage?(): Promise<{ readonly handle: string; readonly name: string; readonly size: number } | null>;
+  uploadPickedImportPackage?(handle: string, options?: HubImportUploadOptions): Promise<{ readonly uploadId: string }>;
+  saveDudeExport?(id: string, options?: HubImportUploadOptions): Promise<{ readonly fileName: string } | null>;
 
   /**
    * Platform status (32-SS1, Milestone 852), Hub-served web build only (absent on desktop and the standalone web build, where Settings does not

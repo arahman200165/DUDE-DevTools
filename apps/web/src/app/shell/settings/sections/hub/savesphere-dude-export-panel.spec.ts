@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { exportJob, exportPreview } from '../../../../core/savesphere/savesphere-import.spec-helper';
+import { SAVESPHERE } from '../../../../core/savesphere/savesphere.token';
 import { SaveSphereDudeExportPanel } from './savesphere-dude-export-panel';
 import { allById, byId, provideImportAdmin, settle, sleep } from './savesphere-import.spec-helper';
 
@@ -31,9 +32,9 @@ describe('DUDE-DevTools export panel', () => {
     expect(byId(fixture.nativeElement, 'dude-export')).toBeNull();
   });
 
-  it('says the Hub exports everything, lists packages with state words and a download link to the route', async () => {
+  it('lists packages with state words and a download link to the route', async () => {
     const { el } = await setup();
-    expect(el.textContent).toContain('no export of a single notebook or collection');
+    expect(el.textContent).toContain('or one notebook');
     const row = byId(el, 'dude-export-row')!;
     expect(row.querySelector('[data-testid="connection-state"]')?.textContent).toContain('Ready to download');
     const link = byId(row, 'dude-export-download') as HTMLAnchorElement;
@@ -140,5 +141,30 @@ describe('DUDE-DevTools export panel', () => {
     expect(admin.deleteDudeExport).toHaveBeenCalledTimes(1);
     expect(admin.deleteDudeExport).toHaveBeenCalledWith('exp_1');
     expect(allById(el, 'dude-export-row')).toHaveLength(0);
+  });
+});
+
+describe('DUDE-DevTools export panel, desktop saving and notebooks', () => {
+  it('saves through the port instead of a link where the port can', async () => {
+    const saveDudeExport = vi.fn(async () => ({ fileName: 'x.tar.gz' }));
+    const { el, fixture } = await setup({ saveDudeExport });
+    expect(byId(el, 'dude-export-download')).toBeNull();
+    await click(fixture, el, 'dude-export-save');
+    expect(saveDudeExport).toHaveBeenCalledWith('exp_1', expect.anything());
+    expect(el.textContent).toContain('The package was saved.');
+  });
+
+  it('sends the chosen notebook with both the preview and the start, never with the vault', async () => {
+    TestBed.overrideProvider(SAVESPHERE, { useValue: { available: true, listCollections: async () => ({ collections: [{ id: 'n1', kind: 'notebook', name: 'Work', trashedAt: null }] }) } });
+    const { el, fixture, admin } = await setup();
+    const select = byId(el, 'dude-export-notebook') as HTMLSelectElement;
+    select.value = 'n1';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    expect((byId(el, 'dude-export-vault') as HTMLInputElement).disabled).toBe(true);
+    await click(fixture, el, 'dude-export-review');
+    expect(admin.previewDudeExport).toHaveBeenCalledWith({ notebookId: 'n1' });
+    await click(fixture, el, 'dude-export-start');
+    expect(admin.startDudeExport).toHaveBeenCalledWith({ confirmToken: exportPreview().confirmToken, notebookId: 'n1' });
   });
 });

@@ -3,6 +3,12 @@ import type { Static, TObject, TProperties, TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { OkResponse } from '../hub/auth.schema.js';
 import {
+  SaveSphereExportDeleteResponse, SaveSphereExportJob, SaveSphereExportJobParams, SaveSphereExportJobsResponse, SaveSphereExportPreview, SaveSphereExportPreviewRequest, SaveSphereExportRequest,
+} from '../hub/savesphere-export.schema.js';
+import {
+  SAVESPHERE_IMPORT_REFUSALS, SaveSphereImportJob, SaveSphereImportJobParams, SaveSphereImportJobsResponse, SaveSphereImportPreview, SaveSphereImportPreviewRequest, SaveSphereImportRequest,
+} from '../hub/savesphere-import.schema.js';
+import {
   SaveSphereCommentBodyRequest, SaveSphereCommentCreateRequest, SaveSphereCommentDeleteResponse, SaveSphereCommentItemParams, SaveSphereCommentParams, SaveSphereCommentThreadParams,
   SaveSphereCommentThreadResponse, SaveSphereCommentThreadsResponse,
 } from '../hub/savesphere-comments.schema.js';
@@ -44,6 +50,19 @@ export interface OwnerOpDef<P extends TSchema = TSchema, R extends TSchema = TSc
   readonly hubTimeoutMs?: number;
 }
 const op = <P extends TSchema, R extends TSchema>(params: P, result: R, limits?: { readonly timeoutMs: number; readonly hubTimeoutMs: number }): OwnerOpDef<P, R> => ({ params, result, ...limits });
+
+/** The closed Hub refusal reasons of export and import that the desktop screens word; answered as data, never as the Hub's text. */
+export const OWNER_TRANSFER_REFUSALS: readonly string[] = [
+  ...new Set([
+    'export-in-progress', 'export-limit', 'confirmation-required', 'stale-plan', 'weak-passphrase', 'passphrase-required', 'vault-locked', 'import-in-progress', 'library-not-empty', 'upload-not-complete',
+    ...SAVESPHERE_IMPORT_REFUSALS,
+  ]),
+];
+export const OwnerTransferRefusal = Type.Object({ refused: Type.String({ enum: [...OWNER_TRANSFER_REFUSALS] }) }, { additionalProperties: false });
+export type OwnerTransferRefusal = Static<typeof OwnerTransferRefusal>;
+const orRefused = <R extends TSchema>(result: R) => Type.Union([result, OwnerTransferRefusal]);
+/** An import preview verifies the whole package inside the request. */
+const SLOW_TRANSFER = { timeoutMs: 310_000, hubTimeoutMs: 300_000 } as const;
 
 const itemId = SaveSphereCommentItemParams.properties.itemId;
 const queryId = Type.String({ pattern: '^[A-Za-z0-9_:-]{1,64}$' });
@@ -106,7 +125,21 @@ export const OWNER_BRIDGE_OPS = {
   'comments.setResolved': op(object({ ...threadParams, resolved: Type.Boolean() }), SaveSphereCommentThreadResponse),
   'comments.edit': op(object({ ...commentParams, text: commentText }), SaveSphereCommentThreadResponse),
   'comments.delete': op(SaveSphereCommentParams, SaveSphereCommentDeleteResponse),
+  // The complete export and import (32-SS6, Milestone 1087, PD-286). The files themselves travel by `hub.owner.exportPiece` and `hub.owner.importUploadPiece`, which only main can call.
+  'export.preview': op(object({ body: SaveSphereExportPreviewRequest }), orRefused(SaveSphereExportPreview), SLOW_TRANSFER),
+  'export.start': op(object({ body: SaveSphereExportRequest }), orRefused(SaveSphereExportJob), SLOW_TRANSFER),
+  'export.jobs': op(none, SaveSphereExportJobsResponse),
+  'export.job': op(SaveSphereExportJobParams, SaveSphereExportJob),
+  'export.delete': op(SaveSphereExportJobParams, SaveSphereExportDeleteResponse),
+  'import.preview': op(object({ body: SaveSphereImportPreviewRequest }), orRefused(SaveSphereImportPreview), SLOW_TRANSFER),
+  'import.start': op(object({ body: SaveSphereImportRequest }), orRefused(SaveSphereImportJob), SLOW_TRANSFER),
+  'import.jobs': op(none, SaveSphereImportJobsResponse),
+  'import.job': op(SaveSphereImportJobParams, SaveSphereImportJob),
 };
+
+/** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */
+export const OWNER_EXPORT_PIECE_BYTES = 768 * 1024;
+export const OWNER_UPLOAD_PIECE_BYTES = 16 * 1024 * 1024;
 
 export type OwnerOp = keyof typeof OWNER_BRIDGE_OPS;
 export type OwnerOpParams<O extends OwnerOp> = Static<(typeof OWNER_BRIDGE_OPS)[O]['params']>;
@@ -208,5 +241,9 @@ export interface OwnerAgentMethodMap {
   'hub.owner.call': { params: { op: OwnerOp; params: unknown }; result: unknown };
   /** A fresh password entry on the owner session, for the actions that need one in the last 5 minutes. The password is only a parameter. */
   'hub.owner.stepUp': { params: { password: string }; result: { ok: true; until: string } };
+  /** Main only (32-SS6, Milestone 1087): the bytes of a finished export from `offset`; main writes them to the file the owner chose. */
+  'hub.owner.exportPiece': { params: { id: string; offset: number }; result: { bytes: Uint8Array; size: number } };
+  /** Main only: sends the next part of the package at `path` (a file the owner picked) through the resumable upload; `uploadId` resumes. */
+  'hub.owner.importUploadPiece': { params: { path: string; uploadId: string | null }; result: { uploadId: string; receivedBytes: number; totalBytes: number; done: boolean } };
 }
-export const OWNER_AGENT_METHODS = ['hub.owner.call', 'hub.owner.stepUp'] as const satisfies readonly (keyof OwnerAgentMethodMap)[];
+export const OWNER_AGENT_METHODS = ['hub.owner.call', 'hub.owner.stepUp', 'hub.owner.exportPiece', 'hub.owner.importUploadPiece'] as const satisfies readonly (keyof OwnerAgentMethodMap)[];

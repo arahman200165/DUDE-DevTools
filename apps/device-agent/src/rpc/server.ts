@@ -688,6 +688,8 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     // The desktop owner bridge (32-SS6, Milestone 1081): the allowlisted owner calls, with the bearer this Agent holds. It re-parses every request and checks every answer.
     'hub.owner.call': (p) => ownerBridge((bridge) => bridge.call(p)),
     'hub.owner.stepUp': (p) => ownerBridge((bridge) => bridge.stepUp(p)),
+    'hub.owner.exportPiece': (p) => ownerBridge((bridge) => bridge.exportPiece(p)),
+    'hub.owner.importUploadPiece': (p) => ownerBridge((bridge) => bridge.importUploadPiece(p)),
     // Desktop toasts (32-SS5, Milestone 1040): main-only; what main did with a toast, or that the machine resumed. Re-parsed here with the same grammar main applied.
     'notify.report': (p) => {
       const parsed = NOTIFY_METHODS['notify.report'].parse(p);

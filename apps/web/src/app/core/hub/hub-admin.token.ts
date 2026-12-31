@@ -1,4 +1,4 @@
-import { InjectionToken, inject } from '@angular/core';
+import { EnvironmentInjector, InjectionToken, inject, runInInjectionContext } from '@angular/core';
 import { PLATFORM_BRIDGE } from '../platform/platform-bridge.adapter';
 import { PlatformService } from '../platform/platform.service';
 import { createDesktopHubAdmin } from './desktop-hub-admin.adapter';
@@ -11,6 +11,12 @@ import { wipeSaveSphereReplica } from '../savesphere/savesphere-replica-wipe';
 import { HubWebPresence } from '../hub-web/hub-web-presence';
 import { HubWebNotificationEvents } from '../hub-web/hub-web-notification-events';
 
+/** The password dialog is loaded on the first use, so it stays out of the initial bundle. */
+const desktopStepUp = (injector: EnvironmentInjector) => async (message?: string): Promise<string | null> => {
+  const { injectDesktopStepUp } = await import('../../shared/components/hub-step-up-dialog/desktop-step-up');
+  return runInInjectionContext(injector, () => injectDesktopStepUp())(message);
+};
+
 /**
  * Hub administration for the current host: the main-process bridge on desktop, the Hub's own origin in the
  * Hub-served web build, and a port that rejects everything with `unavailable` on the standalone web build.
@@ -21,8 +27,14 @@ export const HUB_ADMIN = new InjectionToken<HubAdminPort>('DUDE-DevTools Hub adm
     const platform = inject(PlatformService);
     const bridge = inject(PLATFORM_BRIDGE);
     switch (platform.hostKind) {
-      case 'desktop':
-        return createDesktopHubAdmin(() => bridge.get()?.hub, { wipeReplica: (discard) => wipeSaveSphereReplica(() => bridge.get()?.savesphere, { discardPending: discard }) });
+      case 'desktop': {
+        const transfer = bridge.get()?.owner === undefined || bridge.get()?.saveSpherePackage === undefined ? undefined : {
+          owner: () => bridge.get()?.owner,
+          files: () => bridge.get()?.saveSpherePackage,
+          requestStepUp: desktopStepUp(inject(EnvironmentInjector)),
+        };
+        return createDesktopHubAdmin(() => bridge.get()?.hub, { wipeReplica: (discard) => wipeSaveSphereReplica(() => bridge.get()?.savesphere, { discardPending: discard }), ...(transfer === undefined ? {} : { transfer }) });
+      }
       case 'hub-web':
       {
         const stepUp = inject(HubStepUpService);

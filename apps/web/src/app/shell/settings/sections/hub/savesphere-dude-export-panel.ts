@@ -2,6 +2,8 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { SAVESPHERE_EXPORT_ACTION, SAVESPHERE_EXPORT_CONSEQUENCE_CLASS, SAVESPHERE_EXPORT_PASSPHRASE_MAX, SAVESPHERE_EXPORT_VAULT_CONSEQUENCE_CLASS, type SaveSphereExportJob } from '@dude-devtools/contracts/hub';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
+import { DESKTOP_OWNER_ERROR } from '../../../../core/hub/desktop-savesphere-transfer';
+import { SAVESPHERE } from '../../../../core/savesphere/savesphere.token';
 import {
   DUDE_PREVIEW_TTL_MS, EXPORT_HISTORY_NOTE, EXPORT_NOTHING_YET, EXPORT_PASSPHRASE_WARNING, EXPORT_REFUSAL_WORDS, checkExportPassphrase, sortByNewest, toExportJobView, toExportPreviewView, type ExportPreviewView,
 } from '../../../../core/savesphere/savesphere-dude-format';
@@ -10,8 +12,8 @@ import { SAVESPHERE_POLL_MS } from './savesphere-poll';
 import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 /**
- * Settings > SaveSphere > Import and export > Export to the DUDE-DevTools format (32-SS3, Milestone 913; PD-203: the screen 32-SS2 did not build, over the Milestone 885 routes). The Hub exports the WHOLE library
- * (Markdown per item, the exact note states, every original file, a structure document, a checksummed manifest), so this screen offers "everything" and says so. Two steps (the Destructive-Action
+ * Settings > SaveSphere > Import and export > Export to the DUDE-DevTools format (32-SS3, Milestone 913; PD-203: the screen 32-SS2 did not build, over the Milestone 885 routes). The Hub exports the whole library
+ * or one notebook (Milestone 1087; never with the vault). On a desktop the same screen runs over the owner bridge and saves the package through a native dialog. Two steps (the Destructive-Action
  * Contract, classes `database-write` and `filesystem-write`, plus `secret-management` with the vault): "Review the export" only asks the Hub for counts and a single-use 60-second token; only "Build the
  * package" in that review starts it, once, with that token and the SAME choice. Including the vault needs an unlocked vault, a passphrase typed twice and the owner's password (the adapter prompts). The
  * passphrase is never in a signal: only a valid/invalid flag is, the value is read from the inputs at the confirm click and the inputs are cleared at once. The package is downloaded by the browser itself.
@@ -23,14 +25,24 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
     @if (supported) {
       <section data-setting class="flex flex-col gap-3" data-testid="dude-export" aria-labelledby="dude-export-h">
         <h3 id="dude-export-h" class="text-ui-sm font-semibold text-text">Export to the DUDE-DevTools format</h3>
-        <p class="text-ui text-text-muted">Download your whole library as one package: a Markdown file per item, every note's exact state, every original file and a checksummed manifest. The Hub exports everything; there is no export of a single notebook or collection. {{ historyNote }}</p>
+        <p class="text-ui text-text-muted">Download your whole library, or one notebook, as a package: a Markdown file per item, every note's exact state, every original file and a checksummed manifest. {{ historyNote }}</p>
         <div role="status" aria-live="polite" class="text-ui text-text" data-testid="dude-export-live">{{ announce() }}</div>
         @if (error()) { <p class="text-ui text-error" role="alert" data-testid="dude-export-error">{{ error() }}</p> }
 
         @if (!preview()) {
           <div class="flex flex-col gap-1">
+            @if (notebooks().length > 0) {
+              <label class="flex flex-wrap items-center gap-2 text-ui text-text">
+                What to export
+                <select class="rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-export-notebook" [disabled]="busy()" (change)="setNotebook($any($event.target).value)">
+                  <option value="" [selected]="notebookId() === ''">Whole library</option>
+                  @for (n of notebooks(); track n.id) { <option [value]="n.id" [selected]="notebookId() === n.id">Notebook: {{ n.name }}</option> }
+                </select>
+              </label>
+            }
+            @if (notebookId()) { <p class="text-ui-sm text-text-muted" data-testid="dude-export-notebook-note">A notebook export holds that notebook only: no views or saved searches, and never the vault.</p> }
             <label class="flex items-center gap-2 text-ui text-text">
-              <input type="checkbox" data-testid="dude-export-vault" [checked]="includeVault()" [disabled]="busy()" (change)="setIncludeVault($any($event.target).checked)" />
+              <input type="checkbox" data-testid="dude-export-vault" [checked]="includeVault()" [disabled]="busy() || notebookId() !== ''" (change)="setIncludeVault($any($event.target).checked)" />
               Include the vault (sealed with a passphrase you choose)
             </label>
             <div><button type="button" class="rounded-sm border border-accent px-3 py-1 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" data-testid="dude-export-review" [disabled]="busy()" (click)="review()">Review the export</button></div>
@@ -39,6 +51,7 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
           @if (preview(); as pv) {
             <div class="flex flex-col gap-2 rounded-sm border border-border bg-panel p-2" data-testid="dude-export-preview">
               <h4 class="text-ui font-semibold text-text">What will be exported</h4>
+              @if (notebookName()) { <p class="text-ui text-text" data-testid="dude-export-scope">Only the notebook "{{ notebookName() }}".</p> }
               <p class="text-ui text-text-muted" data-testid="dude-export-nothing">{{ nothingYet }}</p>
               <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-ui">
                 @for (row of pv.counts; track row.key) { <dt class="text-text-muted">{{ row.label }}</dt><dd class="text-text" [attr.data-testid]="'dude-export-count-' + row.key">{{ row.value }}</dd> }
@@ -95,7 +108,17 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
                 @if (job.error) { <span class="text-ui-sm text-error" role="alert"><span aria-hidden="true">x </span>{{ job.error }}</span> }
                 @if (job.sha256) { <span class="break-all text-ui-sm text-text-muted">SHA-256 <code class="font-mono">{{ job.sha256 }}</code></span> }
                 <div class="flex flex-wrap gap-2">
-                  @if (job.downloadHref) { <a class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated" data-testid="dude-export-download" [href]="job.downloadHref" [attr.download]="job.fileName || null">Download</a> }
+                  @if (job.downloadHref) {
+                    @if (savesToDisk) {
+                      <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated disabled:opacity-50" data-testid="dude-export-save" [disabled]="saving() !== null" (click)="savePackage(job.id)">Save to this PC...</button>
+                    } @else {
+                      <a class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated" data-testid="dude-export-download" [href]="job.downloadHref" [attr.download]="job.fileName || null">Download</a>
+                    }
+                  }
+                  @if (saving() === job.id) {
+                    <progress class="h-2 w-48 max-w-full self-center accent-accent" max="100" [attr.value]="savePct()" aria-label="Saving the package" data-testid="dude-export-progress"></progress>
+                    <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated" data-testid="dude-export-save-stop" (click)="stopSaving()">Stop saving</button>
+                  }
                   @if (job.canDelete && deleting() !== job.id) { <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated" data-testid="dude-export-delete" (click)="deleting.set(job.id)">Delete...</button> }
                 </div>
                 @if (deleting() === job.id) {
@@ -117,6 +140,14 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
 })
 export class SaveSphereDudeExportPanel {
   private readonly admin = inject(HUB_ADMIN);
+  private readonly saveSphere = inject(SAVESPHERE);
+  protected readonly savesToDisk = this.admin.saveDudeExport !== undefined;
+  protected readonly notebooks = signal<readonly { readonly id: string; readonly name: string }[]>([]);
+  protected readonly notebookId = signal('');
+  protected readonly notebookName = computed(() => this.notebooks().find((n) => n.id === this.notebookId())?.name ?? '');
+  protected readonly saving = signal<string | null>(null);
+  protected readonly savePct = signal(0);
+  private saveAbort: AbortController | null = null;
   private readonly pollMs = inject(SAVESPHERE_POLL_MS);
 
   protected readonly supported = this.admin.previewDudeExport !== undefined && this.admin.startDudeExport !== undefined && this.admin.listDudeExports !== undefined;
@@ -156,10 +187,53 @@ export class SaveSphereDudeExportPanel {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      this.saveAbort?.abort();
       if (this.pollTimer !== null) clearTimeout(this.pollTimer);
       if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
     });
-    if (this.supported) void this.load();
+    if (this.supported) {
+      void this.load();
+      void this.loadNotebooks();
+    }
+  }
+
+  /** Without the list (no replica on this desktop, Hub unreachable) only the whole library is offered. */
+  private async loadNotebooks(): Promise<void> {
+    try {
+      if (!this.saveSphere.available) return;
+      const { collections } = await this.saveSphere.listCollections();
+      this.notebooks.set(collections.filter((c) => c.kind === 'notebook' && c.trashedAt === null).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)));
+    } catch {
+      this.notebooks.set([]);
+    }
+  }
+
+  protected setNotebook(id: string): void {
+    this.notebookId.set(id);
+    if (id !== '') this.includeVault.set(false);
+    this.preview.set(null);
+    this.token = null;
+  }
+
+  protected stopSaving(): void { this.saveAbort?.abort(); }
+
+  protected async savePackage(id: string): Promise<void> {
+    if (this.saving() !== null || this.admin.saveDudeExport === undefined) return;
+    const abort = new AbortController();
+    this.saveAbort = abort;
+    this.saving.set(id);
+    this.savePct.set(0);
+    this.error.set('');
+    try {
+      const saved = await this.admin.saveDudeExport(id, { signal: abort.signal, onProgress: (p) => this.savePct.set(p.totalBytes > 0 ? Math.floor((p.receivedBytes / p.totalBytes) * 100) : 0) });
+      if (saved !== null) this.announce.set('The package was saved.');
+    } catch (e) {
+      if (abort.signal.aborted) this.announce.set('Stopped. Nothing was saved.');
+      else this.error.set(this.words(e));
+    } finally {
+      this.saveAbort = null;
+      this.saving.set(null);
+    }
   }
 
   private async load(): Promise<void> {
@@ -205,7 +279,8 @@ export class SaveSphereDudeExportPanel {
     this.busy.set(true);
     this.error.set('');
     try {
-      const response = await this.admin.previewDudeExport(this.includeVault() ? { includeVault: true } : undefined);
+      const choice = this.choice();
+      const response = await this.admin.previewDudeExport(Object.keys(choice).length > 0 ? choice : undefined);
       this.token = response.confirmToken;
       this.expired.set(false);
       this.preview.set(toExportPreviewView(response));
@@ -219,6 +294,11 @@ export class SaveSphereDudeExportPanel {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** The one choice the preview and the start both send. */
+  private choice(): { includeVault?: boolean; notebookId?: string } {
+    return { ...(this.includeVault() ? { includeVault: true } : {}), ...(this.notebookId() !== '' ? { notebookId: this.notebookId() } : {}) };
   }
 
   protected onPassphrase(passphrase: string, confirmation: string): void {
@@ -250,7 +330,7 @@ export class SaveSphereDudeExportPanel {
     this.token = null;
     this.passphraseOk.set(false);
     try {
-      const job = await this.admin.startDudeExport({ confirmToken: token, ...(includeVault ? { includeVault: true, exportPassphrase: passphrase } : {}) });
+      const job = await this.admin.startDudeExport({ confirmToken: token, ...this.choice(), ...(includeVault ? { exportPassphrase: passphrase } : {}) });
       this.preview.set(null);
       this.jobList.update((list) => [job, ...list.filter((entry) => entry.id !== job.id)]);
       if (this.pollTimer === null && job.status === 'running') this.pollTimer = setTimeout(() => void this.poll(job.id), this.pollMs);
@@ -280,6 +360,7 @@ export class SaveSphereDudeExportPanel {
 
   private words(e: unknown): string {
     if (!(e instanceof HubAdminError)) return 'Something went wrong. Nothing was changed.';
+    if (e.code === DESKTOP_OWNER_ERROR) return e.message;
     return EXPORT_REFUSAL_WORDS[e.code] ?? (e.code === 'conflict' ? 'An export is already running, or you keep the most packages allowed.' : 'The Hub refused that request. Nothing was changed.');
   }
 }

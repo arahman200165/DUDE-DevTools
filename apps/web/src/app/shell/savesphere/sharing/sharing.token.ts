@@ -4,7 +4,7 @@ import { HubStepUpService } from '../../../core/hub/hub-step-up.service';
 import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
 import { PlatformService } from '../../../core/platform/platform.service';
 import { createDesktopSharing } from './desktop-sharing.adapter';
-import { injectDesktopStepUp } from './desktop-step-up';
+import { injectDesktopStepUp } from '../../../shared/components/hub-step-up-dialog/desktop-step-up';
 import { createHubWebSharing } from './sharing.adapter';
 import type { SharingGateway } from './sharing.port';
 

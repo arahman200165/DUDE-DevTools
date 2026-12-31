@@ -56,9 +56,9 @@ export {
   VAULT_AGENT_OPS, VAULT_AGENT_TOKEN_RE, VAULT_PASSWORD_MAX, VAULT_ITEM_ID_RE, VAULT_TITLE_MAX, VAULT_FIELD_MAX_CHARS, VAULT_ITEM_MAX_CHARS, VAULT_FAILURE_CODES, VAULT_FAILURE_MESSAGES, VAULT_OP_PARSERS, VAULT_METHODS, VAULT_AGENT_METHODS,
   isVaultFailureCode, vaultRpcCode, vaultFailureOfRpcCode, isVaultAgentMethod,
 } from "./device-store/savesphere-vault-agent.js";
-export type { OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerFailureCode, OwnerCallParsed, OwnerAgentMethodMap } from "./device-store/owner-bridge.js";
+export type { OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerFailureCode, OwnerCallParsed, OwnerAgentMethodMap, OwnerTransferRefusal } from "./device-store/owner-bridge.js";
 export {
-  OWNER_BRIDGE_OPS, OWNER_AGENT_METHODS, OWNER_CALL_TIMEOUT_MS, OWNER_PARAMS_MAX_BYTES, OWNER_RESULT_MAX_BYTES, OWNER_PASSWORD_MAX, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES,
+  OWNER_BRIDGE_OPS, OWNER_TRANSFER_REFUSALS, OWNER_EXPORT_PIECE_BYTES, OWNER_UPLOAD_PIECE_BYTES, OWNER_AGENT_METHODS, OWNER_CALL_TIMEOUT_MS, OWNER_PARAMS_MAX_BYTES, OWNER_RESULT_MAX_BYTES, OWNER_PASSWORD_MAX, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES,
   isOwnerOp, isOwnerFailureCode, ownerRpcCode, ownerFailureOfRpcCode, parseOwnerCall, ownerResultProblem,
 } from "./device-store/owner-bridge.js";
 export {

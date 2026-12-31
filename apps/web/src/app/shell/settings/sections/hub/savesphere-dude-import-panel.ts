@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, signal, viewChild, type Elemen
 import { SAVESPHERE_IMPORT_ACTION, SAVESPHERE_IMPORT_CONSEQUENCE_CLASS, SAVESPHERE_IMPORT_VAULT_CONSEQUENCE_CLASS, type SaveSphereImportJob, type SaveSphereImportMode } from '@dude-devtools/contracts/hub';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
+import { DESKTOP_OWNER_ERROR } from '../../../../core/hub/desktop-savesphere-transfer';
 import { UPLOAD_MAX_SIZE } from '../../../../core/savesphere/savesphere-upload';
 import {
   DUDE_PREVIEW_TTL_MS, checkDudeImportChoice, dudeImportFailureWords, sortByNewest, toDudeImportPreviewView, toImportJobView, type DudeImportPreviewView,
@@ -31,12 +32,19 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
 
         @if (!preview()) {
           <div class="flex flex-col gap-1">
-            <label class="flex flex-col gap-1 text-ui text-text" for="dude-import-file">Package file
-              <input id="dude-import-file" type="file" class="text-ui text-text" data-testid="dude-import-file" accept=".gz,.tgz" [disabled]="busy()" (change)="onFile($any($event.target).files?.[0] ?? null)" />
-            </label>
+            @if (picksNatively) {
+              <div class="flex flex-wrap items-center gap-2 text-ui text-text">
+                <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated disabled:opacity-50" data-testid="dude-import-pick" [disabled]="busy()" (click)="pick()">Choose package file...</button>
+                @if (picked(); as p) { <span class="break-all text-text-muted" data-testid="dude-import-picked">{{ p.name }}</span> }
+              </div>
+            } @else {
+              <label class="flex flex-col gap-1 text-ui text-text" for="dude-import-file">Package file
+                <input id="dude-import-file" type="file" class="text-ui text-text" data-testid="dude-import-file" accept=".gz,.tgz" [disabled]="busy()" (change)="onFile($any($event.target).files?.[0] ?? null)" />
+              </label>
+            }
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" class="rounded-sm border border-accent px-3 py-1 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" data-testid="dude-import-review" [disabled]="busy() || (file() === null && !uploadId())" (click)="review()">
-                {{ uploadId() && file() === null ? 'Review again' : 'Upload and review' }}
+              <button type="button" class="rounded-sm border border-accent px-3 py-1 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" data-testid="dude-import-review" [disabled]="busy() || (file() === null && picked() === null && !uploadId())" (click)="review()">
+                {{ uploadId() && file() === null && picked() === null ? 'Review again' : 'Upload and review' }}
               </button>
               @if (busy() && uploading()) { <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text hover:bg-panel-elevated" data-testid="dude-import-stop" (click)="stopUpload()">Stop uploading</button> }
             </div>
@@ -113,7 +121,10 @@ export class SaveSphereDudeImportPanel {
   private readonly admin = inject(HUB_ADMIN);
   private readonly pollMs = inject(SAVESPHERE_POLL_MS);
 
-  protected readonly supported = this.admin.previewDudeImport !== undefined && this.admin.startDudeImport !== undefined && this.admin.uploadImportArchive !== undefined && this.admin.listDudeImports !== undefined;
+  protected readonly picksNatively = this.admin.pickImportPackage !== undefined && this.admin.uploadPickedImportPackage !== undefined;
+  protected readonly supported = this.admin.previewDudeImport !== undefined && this.admin.startDudeImport !== undefined && (this.picksNatively || this.admin.uploadImportArchive !== undefined) && this.admin.listDudeImports !== undefined;
+  /** Desktop: the file main holds for us. */
+  protected readonly picked = signal<{ readonly handle: string; readonly name: string; readonly size: number } | null>(null);
   protected readonly action = SAVESPHERE_IMPORT_ACTION;
   protected readonly classes = SAVESPHERE_IMPORT_CONSEQUENCE_CLASS;
   protected readonly vaultClasses = SAVESPHERE_IMPORT_VAULT_CONSEQUENCE_CLASS;
@@ -195,23 +206,40 @@ export class SaveSphereDudeImportPanel {
 
   protected stopUpload(): void { this.abort?.abort(); }
 
+  protected async pick(): Promise<void> {
+    if (this.busy() || this.admin.pickImportPackage === undefined) return;
+    this.error.set('');
+    try {
+      const chosen = await this.admin.pickImportPackage();
+      if (chosen === null) return;
+      this.picked.set(chosen);
+      this.uploadId.set(null);
+    } catch (e) {
+      this.error.set(this.words(e));
+    }
+  }
+
   /** Step one: upload (resumable), then verify. Sends nothing into the library. */
   protected async review(): Promise<void> {
-    if (this.busy() || this.admin.uploadImportArchive === undefined || this.admin.previewDudeImport === undefined) return;
+    if (this.busy() || this.admin.previewDudeImport === undefined) return;
     const file = this.file();
-    if (file === null && this.uploadId() === null) return;
+    const picked = this.picked();
+    if (file === null && picked === null && this.uploadId() === null) return;
     this.busy.set(true);
     this.error.set('');
     try {
       let id = this.uploadId();
-      if (file !== null) {
+      if (file !== null || picked !== null) {
         this.uploading.set(true);
-        this.uploadProgress.set({ receivedBytes: 0, totalBytes: file.size });
+        this.uploadProgress.set({ receivedBytes: 0, totalBytes: file?.size ?? picked!.size });
         this.abort = new AbortController();
         this.announce.set('Uploading the package.');
-        id = (await this.admin.uploadImportArchive(file, { signal: this.abort.signal, onProgress: (progress) => this.uploadProgress.set({ ...progress }) })).uploadId;
+        const options = { signal: this.abort.signal, onProgress: (progress: { receivedBytes: number; totalBytes: number }) => this.uploadProgress.set({ ...progress }) };
+        const uploaded = picked !== null ? await this.admin.uploadPickedImportPackage!(picked.handle, options) : await this.admin.uploadImportArchive!(file!, options);
+        id = uploaded.uploadId;
         this.uploadId.set(id);
         this.file.set(null);
+        this.picked.set(null);
         this.uploading.set(false);
       }
       if (id === null) return;
@@ -229,7 +257,7 @@ export class SaveSphereDudeImportPanel {
       this.announce.set('The package passed its checks. Review it below. Nothing has been imported yet.');
     } catch (e) {
       this.uploading.set(false);
-      if (this.abort?.signal.aborted) this.announce.set('Stopped. Choosing the package again resumes the upload.');
+      if (this.abort?.signal.aborted) this.announce.set(this.picksNatively ? 'Stopped. Upload and review again to continue.' : 'Stopped. Choosing the package again resumes the upload.');
       else this.error.set(this.words(e));
     } finally {
       this.uploadProgress.set(null);
@@ -242,6 +270,7 @@ export class SaveSphereDudeImportPanel {
     this.preview.set(null);
     this.token = null;
     this.file.set(null);
+    this.picked.set(null);
     this.uploadId.set(null);
     this.expired.set(false);
     this.passEntered.set(false);
@@ -279,6 +308,7 @@ export class SaveSphereDudeImportPanel {
 
   private words(e: unknown): string {
     if (!(e instanceof HubAdminError)) return 'Something went wrong. Nothing was imported.';
+    if (e.code === DESKTOP_OWNER_ERROR) return e.message;
     return dudeImportFailureWords(e.code, e.message);
   }
 }

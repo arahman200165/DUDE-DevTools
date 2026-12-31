@@ -9,8 +9,8 @@ import { formatBytes } from './savesphere-view-model';
 /**
  * The pure rules of the DUDE-DevTools-format export and import screens (32-SS3, Milestone 913; PD-197, PD-203; the routes are the 32-SS2 ones, Milestones 885 and 886): what a preview says, which choices the Hub
  * allows, whether the vault passphrase is acceptable, and the words of every job and refusal. No signal, no network. Every sentence is fixed text; the export passphrase is not modelled here at all
- * (it lives only in a password input and is read at the confirm click, like the Cloudflare token of the mail setup). The Hub only exports the WHOLE library (there is no per-notebook or per-collection
- * export route), so this screen offers "everything" and says so.
+ * (it lives only in a password input and is read at the confirm click, like the Cloudflare token of the mail setup). The Hub exports the whole library or one
+ * notebook (Milestone 1087).
  */
 
 // ---- Export -----------------------------------------------------------------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { ApplicationRef, EnvironmentInjector, createComponent, inject } from '@angular/core';
-import { HubStepUpDialog } from '../../../shared/components/hub-step-up-dialog/hub-step-up-dialog';
+import { HubStepUpDialog } from './hub-step-up-dialog';
 
 /**
  * The owner password prompt on a desktop, where no overlay draws `HubStepUpService`: the same dialog, mounted for one question. Call it in an injection context; the answer is null when cancelled.

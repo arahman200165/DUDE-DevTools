@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
-import { OWNER_BRIDGE_OPS } from '@dude-devtools/contracts';
+import { OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES } from '@dude-devtools/contracts';
 import { createRpcServer } from '../rpc/server.js';
 import { cleanupTemp, openReady, tempDir } from '../testing/test-utils.js';
 import { HubManagerError } from './errors.js';
@@ -108,5 +108,29 @@ describe('owner bridge on the Agent', () => {
     expect(ownerFailureOf(new HubProtocolError('x'))).toBe('failed');
     const source = readFileSync(new URL('./owner-bridge.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/console\.|node:fs|\.prepare\(|writeFile/);
+  });
+});
+
+describe('export and import over the owner bridge', () => {
+  it('answers a closed refusal reason as data and never the Hub text', async () => {
+    const saveSphereImportPreview = vi.fn(async () => { throw new HubApiError(400, 'bad-request', 'secret detail (manifest-tampered)', 'import-refused'); });
+    const saveSphereExportStart = vi.fn(async () => { throw new HubApiError(409, 'conflict', 'secret detail', 'export-limit'); });
+    const { call } = server({ saveSphereImportPreview, saveSphereExportStart });
+    expect(await call('hub.owner.call', { op: 'import.preview', params: { body: { uploadId: ID } } })).toMatchObject({ ok: true, result: { refused: 'manifest-tampered' } });
+    expect(await call('hub.owner.call', { op: 'export.start', params: { body: { confirmToken: 'x' } } })).toMatchObject({ ok: true, result: { refused: 'export-limit' } });
+  });
+
+  it('keeps a step-up refusal a bridge failure, so the renderer can ask for the password', async () => {
+    const saveSphereImportStart = vi.fn(async () => { throw new HubApiError(403, 'step-up-required', 'no', 'step-up-required'); });
+    const { call } = server({ saveSphereImportStart });
+    expect(await call('hub.owner.call', { op: 'import.start', params: { body: { uploadId: ID, mode: 'into-empty', confirmToken: 'x' } } })).toMatchObject({ ok: false, error: { code: 'owner-bridge-step-up-required' } });
+  });
+
+  it('reads one bounded range of an export with the owner bearer, and refuses a bad request', async () => {
+    const saveSphereExportDownload = vi.fn(async () => ({ status: 206 as const, bytes: new Uint8Array([1, 2]), start: 4, end: 5, size: 6 }));
+    const { call } = server({ saveSphereExportDownload });
+    expect(await call('hub.owner.exportPiece', { id: 'exp_1', offset: 4 })).toMatchObject({ ok: true, result: { size: 6 } });
+    expect(saveSphereExportDownload).toHaveBeenCalledWith('owner-token', 'exp_1', { range: { start: 4, end: 4 + OWNER_EXPORT_PIECE_BYTES - 1 } });
+    for (const params of [{ id: '../x', offset: 0 }, { id: 'exp_1', offset: -1 }]) expect(await call('hub.owner.exportPiece', params)).toMatchObject({ ok: false, error: { code: 'owner-bridge-invalid' } });
   });
 });
