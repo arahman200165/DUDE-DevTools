@@ -99,6 +99,9 @@ export const SAVESPHERE_VAULT_FILE_MAX_BYTES = 512 * 1024 * 1024;
 export const SAVESPHERE_VAULT_FILES_PER_ITEM = 100;
 export const SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS = 255;
 export const SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS = 127;
+/** A file name is one path segment without control characters; a media type has no control characters. The Hub refuses the rest, and so does the desktop grammar before it sends. */
+export const SAVESPHERE_VAULT_FILE_NAME_FORBIDDEN = /[\u0000-\u001f\u007f\\/]/;
+export const SAVESPHERE_VAULT_FILE_TYPE_FORBIDDEN = /[\u0000-\u001f\u007f]/;
 const CHUNK_BASE64_MAX = Math.ceil(SAVESPHERE_VAULT_FILE_CHUNK_BYTES / 3) * 4;
 export const SAVESPHERE_VAULT_FILE_CHUNK_BODY_LIMIT = CHUNK_BASE64_MAX + 1024;
 export const SAVESPHERE_VAULT_FILE_DELETE_ACTION = 'savesphere.vault-file-delete';

@@ -22,15 +22,52 @@ describe('the Android capture sources have no road to the vault', () => {
     }
   });
 
+  /*
+   * Milestone 1088 let the vault SCREENS carry their token through the hub module's JSON bridge, so that module is no longer vault-free as a whole. The capture and upload code still is: the vault route
+   * policy lives in one file of its own, only the foreground `request` of the transport selects it, and the background run (`RunSession`, all the worker has) is built with the device-only policy.
+   * `JsonBearerTest` proves the last point on the JVM; these scans keep the shape that makes it true.
+   */
+  const HUB = 'modules/dude-devtools-hub/android/src/main';
+  const POLICY = 'VaultBridgePolicy.kt';
+  const TRANSPORT = 'PinnedHubTransport.kt';
+  const hubKotlin = (): string[] => list(HUB, /\.kt$/);
+  const named = (name: string): string => read(hubKotlin().find((file) => path.basename(file) === name)!);
+
   it('the capture Kotlin (the intake module and the dude-devtools-hub upload worker) never mentions the vault, its endpoints or its token', () => {
-    const files = [...list('modules/dude-devtools-savesphere-capture/android/src/main', /\.kt$/), ...list('modules/dude-devtools-hub/android/src/main', /\.kt$/)];
+    const files = [...list('modules/dude-devtools-savesphere-capture/android/src/main', /\.kt$/), ...hubKotlin()];
     expect(files.length).toBeGreaterThan(15);
-    for (const file of files) expect(/vault|\bdvt_|savesphere\/replica/i.test(read(file)), `${file} names the vault or the replica`).toBe(false);
+    for (const file of files) {
+      if (path.basename(file) === POLICY) continue;
+      // The transport may name the policy object it hands to the screens' bridge, and nothing else of the vault.
+      const source = path.basename(file) === TRANSPORT ? read(file).replace(/\bVaultBridgePolicy\b/g, '') : read(file);
+      expect(/vault|\bdvt_|savesphere\/replica/i.test(source), file + ' names the vault or the replica').toBe(false);
+    }
+  });
+
+  it('only the foreground bridge request selects the vault policy; the background run and the file ranges use the device-only one', () => {
+    const users = hubKotlin().filter((file) => /\bVaultBridgePolicy\b/.test(read(file))).map((file) => path.basename(file)).sort();
+    expect(users).toEqual([TRANSPORT, POLICY].sort());
+    const code = named(TRANSPORT).split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join('\n');
+    expect(code.match(/\bVaultBridgePolicy\b/g)).toHaveLength(1);
+    const bridge = code.slice(code.indexOf('fun request(origin: String'), code.indexOf('fun putFileRange(origin: String'));
+    expect(bridge).toContain('val policy = VaultBridgePolicy');
+    const runSession = code.slice(code.indexOf('inner class RunSession'), code.indexOf('fun runSession('));
+    expect(runSession).toContain('jsonRequest(DeviceJsonPolicy,');
+    expect(runSession).toContain('execute(call, trust, DeviceJsonPolicy)');
+    // The capture and upload sources build their calls on a run session, never on the bridge.
+    for (const file of hubKotlin().filter((f) => /^(Capture|Uploader)/.test(path.basename(f)))) {
+      expect(read(file), file + ' calls the foreground bridge').not.toMatch(/\btransport\.request\(|PinnedHubTransport\s*(\([^)]*\)|\{[^}]*\})\s*\.request\(/);
+    }
+  });
+
+  it('the vault policy makes no call of its own', () => {
+    expect(named(POLICY)).not.toMatch(/OkHttp|Request\.Builder|newCall|transport\./);
   });
 
   it('the worker reaches the Hub only through the uploads and capture routes (plus the device sign-in it needs for a token)', () => {
     const paths = new Set<string>();
-    for (const file of list('modules/dude-devtools-hub/android/src/main', /\.kt$/)) {
+    for (const file of hubKotlin()) {
+      if (path.basename(file) === POLICY) continue; // route patterns that bound the screens' token; the test above shows it makes no call
       for (const match of read(file).matchAll(/"(\/api\/v1\/[A-Za-z0-9_/$.{}-]*)"/g)) paths.add(match[1]!.replace(/\$[A-Za-z]+/g, ':id'));
     }
     const forbidden = [...paths].filter((p) => /vault|replica|sync|savesphere\/(items|export|import|search)/.test(p));

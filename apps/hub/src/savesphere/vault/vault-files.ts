@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  SAVESPHERE_VAULT_FILE_CHUNK_BYTES, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS, saveSphereVaultFileChunkCount,
+  SAVESPHERE_VAULT_FILE_CHUNK_BYTES, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS, SAVESPHERE_VAULT_FILE_NAME_FORBIDDEN, SAVESPHERE_VAULT_FILE_TYPE_FORBIDDEN, saveSphereVaultFileChunkCount,
 } from '@dude-devtools/contracts/hub';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { VaultCryptoError, aadFor, generateDataKey, open, seal, zero } from './crypto.js';
@@ -27,8 +27,8 @@ const decoder = new TextDecoder('utf-8', { fatal: true });
 
 export function checkFileMeta(meta: VaultFileMeta): VaultFileMeta {
   const { name, type, size } = meta;
-  if (typeof name !== 'string' || name.length === 0 || name.length > SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS || /[\u0000-\u001f\u007f\\/]/.test(name)) throw new VaultError('invalid', 'The file name is not valid.');
-  if (typeof type !== 'string' || type.length > SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS || /[\u0000-\u001f\u007f]/.test(type)) throw new VaultError('invalid', 'The file type is not valid.');
+  if (typeof name !== 'string' || name.length === 0 || name.length > SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS || SAVESPHERE_VAULT_FILE_NAME_FORBIDDEN.test(name)) throw new VaultError('invalid', 'The file name is not valid.');
+  if (typeof type !== 'string' || type.length > SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS || SAVESPHERE_VAULT_FILE_TYPE_FORBIDDEN.test(type)) throw new VaultError('invalid', 'The file type is not valid.');
   if (!Number.isSafeInteger(size) || size < 0) throw new VaultError('invalid', 'The file size is not valid.');
   if (size > SAVESPHERE_VAULT_FILE_MAX_BYTES) throw new VaultError('limit-exceeded', `A vault file is at most ${SAVESPHERE_VAULT_FILE_MAX_BYTES} bytes.`);
   return { name, type, size };

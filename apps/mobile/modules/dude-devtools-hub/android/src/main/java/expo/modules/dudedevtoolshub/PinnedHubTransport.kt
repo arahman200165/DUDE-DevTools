@@ -79,25 +79,33 @@ internal class PublicCaTestSeam(val sslSocketFactory: SSLSocketFactory? = null, 
   init { require((sslSocketFactory == null) == (trustManager == null)) }
 }
 
+/** What one JSON call may send and take: its size cap in bytes (both ways), the bearer values its path accepts, and whether it gets the long transfer window. */
+internal interface JsonPolicy {
+  fun limit(path: String): Int
+  fun bearerAllowed(path: String, value: String): Boolean
+  fun longRunning(path: String): Boolean
+}
+
+/**
+ * The default policy, and the only one a [PinnedHubTransport.RunSession] (the background uploader and capture worker) and a file range ever use: 4 MiB of JSON, and only the device token and the
+ * phone's owner token (PD-283) as a bearer. Anything wider is chosen by the foreground JSON bridge ([PinnedHubTransport.request]) alone.
+ */
+internal object DeviceJsonPolicy : JsonPolicy {
+  private val BEARER = Regex("^Bearer (ddt|dpt)_[A-Za-z0-9_-]{43}$")
+  override fun limit(path: String): Int = PinnedHubTransport.MAX_JSON_BYTES
+  override fun bearerAllowed(path: String, value: String): Boolean = BEARER.matches(value)
+  override fun longRunning(path: String): Boolean = false
+}
+
 internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam? = null, private val emit: (Map<String, Any>) -> Unit) {
   companion object {
     const val MAX_JSON_BYTES = 4 * 1024 * 1024
     const val MAX_REALTIME_BYTES = 16 * 1024
-    /** A vault item holds 1 MiB of text (JSON escaping grows it) and a vault file chunk is 4 MiB as base64 (Milestone 1088): the vault item routes take this much. */
-    const val MAX_VAULT_JSON_BYTES = 8 * 1024 * 1024
-    private val VAULT_ITEM_PATH = Regex("^/api/v1/savesphere/vault/items([/?].*)?$")
-    private val VAULT_CHUNK_PATH = Regex("^/api/v1/savesphere/vault/items/[A-Za-z0-9_-]{1,64}/files/[A-Za-z0-9_-]{1,64}/chunks/[0-9]{1,9}$")
-    /** The vault token (PD-177) goes to the vault routes and nowhere else. */
-    private val VAULT_BEARER = Regex("^Bearer dvt_[A-Za-z0-9_-]{43}$")
-    private const val VAULT_PATH_PREFIX = "/api/v1/savesphere/vault/"
-    fun jsonLimit(path: String): Int = if (VAULT_ITEM_PATH.matches(path)) MAX_VAULT_JSON_BYTES else MAX_JSON_BYTES
-    fun jsonBearerAllowed(path: String, value: String): Boolean = JSON_BEARER.matches(value) || (path.startsWith(VAULT_PATH_PREFIX) && VAULT_BEARER.matches(value))
     /** The Hub's largest negotiable upload chunk (UPLOAD_CHUNK_SIZE_MAX, 32 MiB): the most a file range may span. */
     const val MAX_CHUNK_BYTES = 32L * 1024 * 1024
     private const val RANGE_BUFFER_BYTES = 64 * 1024
     private val CHUNK_PATH = Regex("^/api/v1/(ingest/)?uploads/[A-Za-z0-9_-]{1,64}/chunks/[0-9]{1,9}$")
     private val DEVICE_TOKEN = Regex("^ddt_[A-Za-z0-9_-]{43}$")
-    private val JSON_BEARER = Regex("^Bearer (ddt|dpt)_[A-Za-z0-9_-]{43}$")
     private val HEX_SHA256 = Regex("^[0-9a-f]{64}$")
     fun client(pins: List<String>): OkHttpClient = client(HubTrust.Pinned(pins), null)
     fun client(trust: HubTrust, seam: PublicCaTestSeam?): OkHttpClient {
@@ -140,7 +148,7 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     require(url.scheme == "https" && url.host == base.host && url.port == base.port) { "Hub origin changed" }
     return Request.Builder().url(url).header("Accept", "application/json")
   }
-  /** The bounded JSON answer of one call (shared by [request] and [putFileRange]): the media type must be JSON and the body at most [limit] bytes (4 MiB; 8 MiB for vault items). */
+  /** The bounded JSON answer of one call (shared by [request] and [putFileRange]): the media type must be JSON and the body at most [limit] bytes (the call's [JsonPolicy]). */
   private fun jsonResult(response: Response, limit: Int): Map<String, Any> {
     val responseBody = response.body ?: throw IOException("Missing JSON response")
     val mime = responseBody.contentType()
@@ -154,15 +162,15 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     return mapOf("status" to response.code, "headers" to mapOf("content-type" to (response.header("Content-Type") ?: "")), "body" to text)
   }
   /** The validated JSON request of one call (shared by [request] and [RunSession.request]): nothing is sent here, every check runs before a socket exists. */
-  private fun jsonRequest(trust: HubTrust, origin: String, method: String, path: String, headers: Map<String, String>, body: String?): Request {
+  private fun jsonRequest(policy: JsonPolicy, trust: HubTrust, origin: String, method: String, path: String, headers: Map<String, String>, body: String?): Request {
     require(method in listOf("GET", "POST", "PUT", "PATCH", "DELETE")) { "Invalid method" }
-    require(body == null || body.toByteArray(Charsets.UTF_8).size <= jsonLimit(path)) { "Request too large" }
+    require(body == null || body.toByteArray(Charsets.UTF_8).size <= policy.limit(path)) { "Request too large" }
     val builder = requestBuilder(origin, path, trust)
-    // The resolved path, so an encoded dot segment cannot carry a vault token out of the vault routes.
+    // The resolved path, so an encoded dot segment cannot carry a route-bound token to another route.
     val resolved = builder.build().url.encodedPath
     headers.forEach { (name, value) ->
-      // The device token, the phone's owner token (PD-283) and, on vault routes only, the vault token; never an owner session.
-      require(name.lowercase(java.util.Locale.ROOT) == "authorization" && jsonBearerAllowed(resolved, value)) { "Invalid Hub header" }
+      // Only what the policy accepts for this path; never an owner session.
+      require(name.lowercase(java.util.Locale.ROOT) == "authorization" && policy.bearerAllowed(resolved, value)) { "Invalid Hub header" }
       builder.header(name, value)
     }
     val requestBody = if (body != null) body.toRequestBody("application/json".toMediaType()) else if (method in listOf("POST", "PUT", "PATCH")) "".toRequestBody("application/json".toMediaType()) else null
@@ -197,10 +205,10 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     return builder.put(body).build()
   }
   /** One blocking call: redirects are refused, the answer is the bounded JSON of [jsonResult], and a public-CA TLS failure is named for the JS layer. */
-  private fun execute(call: Call, trust: HubTrust): Map<String, Any> = try {
+  private fun execute(call: Call, trust: HubTrust, policy: JsonPolicy): Map<String, Any> = try {
     call.execute().use { response ->
       if (response.code in 300..399) throw IOException("Hub redirects are refused")
-      jsonResult(response, jsonLimit(call.request().url.encodedPath))
+      jsonResult(response, policy.limit(call.request().url.encodedPath))
     }
   } catch (error: SSLException) {
     // A public-CA failure (untrusted chain, expired, wrong host) carries no pin message of its own; name it for the JS layer.
@@ -211,10 +219,11 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
   /** [publicCaDomain] null is the pinned mode (the pre-839 call shape); non-null verifies the public CA chain and host name for exactly that domain. */
   fun request(origin: String, pins: List<String>, method: String, path: String, headers: Map<String, String>, body: String?, publicCaDomain: String? = null): Map<String, Any> {
     val trust = HubTrust.of(pins, publicCaDomain)
-    val request = jsonRequest(trust, origin, method, path, headers, body)
-    // A vault file chunk gets the same long window as an upload chunk.
-    val client = client(trust, publicCaTestSeam).let { if (VAULT_CHUNK_PATH.matches(path)) rangeClientOf(it) else it }
-    try { return execute(client.newCall(request), trust) } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
+    // The foreground JSON bridge (the screens' calls through the Expo module) is the one caller that gets the wider route policy.
+    val policy = VaultBridgePolicy
+    val request = jsonRequest(policy, trust, origin, method, path, headers, body)
+    val client = client(trust, publicCaTestSeam).let { if (policy.longRunning(path)) rangeClientOf(it) else it }
+    try { return execute(client.newCall(request), trust, policy) } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
   }
   /**
    * Streams ONE byte range of an app-private file as a raw `application/octet-stream` PUT (32-SS3, Milestone 902, PD-186). JavaScript passes a path, an offset and a length and never bytes;
@@ -227,12 +236,12 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     val trust = HubTrust.of(pins, publicCaDomain)
     val request = rangeRequest(trust, origin, path, token, file, offset, length, sha256)
     val client = rangeClientOf(client(trust, publicCaTestSeam))
-    try { return execute(client.newCall(request), trust) } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
+    try { return execute(client.newCall(request), trust, DeviceJsonPolicy) } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
   }
   /**
    * ONE HTTP client (one TLS setup, one connection pool) for a whole background upload run (32-SS3, Milestone 903, PD-186): a call made through [request] and [putFileRange] pays no new
    * handshake and no new client, and [cancel] aborts whatever call is blocking RIGHT NOW (WorkManager stopped the worker) instead of waiting for it to time out. The validation is the same
-   * code as the per-call methods, so a run session can send exactly what they can. After [cancel] or [close] every call throws before a socket is touched.
+   * code as the per-call methods under [DeviceJsonPolicy], so a run session can never send more than that. After [cancel] or [close] every call throws before a socket is touched.
    */
   inner class RunSession(private val origin: String, pins: List<String>, publicCaDomain: String?) : AutoCloseable {
     private val trust = HubTrust.of(pins, publicCaDomain)
@@ -244,7 +253,7 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     init { requestBuilder(origin, "/api/v1/hello", trust) } // a refused origin leaves nothing behind
     fun request(method: String, path: String, headers: Map<String, String>, body: String?): Map<String, Any> {
       if (ended) throw IOException("Canceled")
-      return run(jsonClient, jsonRequest(trust, origin, method, path, headers, body))
+      return run(jsonClient, jsonRequest(DeviceJsonPolicy, trust, origin, method, path, headers, body))
     }
     fun putFileRange(path: String, token: String, file: File, offset: Long, length: Long, sha256: String?): Map<String, Any> {
       if (ended) throw IOException("Canceled")
@@ -256,7 +265,7 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
       try {
         // A cancel that arrived between the check and the registration must still stop this call.
         if (ended) call.cancel()
-        return execute(call, trust)
+        return execute(call, trust, DeviceJsonPolicy)
       } finally { active.remove(call) }
     }
     fun sha256Range(file: File, offset: Long, length: Long): String = this@PinnedHubTransport.sha256Range(file, offset, length)

@@ -1065,3 +1065,11 @@ Found running the gate on a real domain (2026-12-31):
 - **Worker thread:** inline source, library path passed from the main thread, so no bundle change. `self-test` now scans in it (`vector-worker`); the Windows service and Docker smoke jobs assert it.
 - Fixed two stale rows in the vault-leak route table left by 1090.
 - **Not verified:** no real browser decode, packaged Hub or image; `summaries.spec.ts` needs sqlite-vec, absent here (CI runs it).
+
+### Milestone 1092
+
+- Fixes for the 1092 track gate (CI on c2703a69).
+- The desktop vault file ops have hostile corpus cases. The device grammar now refuses what the Hub refuses in a file name or media type (one shared pattern), and an empty chunk.
+- Android: the vault route policy moved to `VaultBridgePolicy.kt`, chosen only by the foreground bridge. `RunSession` (capture and upload) now refuses the `dvt_` token; 1088 had let it through. The capture guard pins this.
+- The desktop vault page loads its files component and transport with `@defer`; the chunk ceiling is unchanged and the new chunk has no ceiling of its own.
+- **Not verified:** the Kotlin (JVM tests run in CI), the production chunk sizes, and every step after each job's first failure that needs a build or a full suite.

@@ -21,6 +21,13 @@ class JsonBearerTest {
     assertThrows(IllegalArgumentException::class.java) { send(value, "/api/v1/savesphere/items") }
   }
 
+  @Test fun aRunSessionNeverCarriesTheVaultToken() {
+    transport.runSession("https://127.0.0.1:1/", listOf("A".repeat(43))).use { run ->
+      val headers = mapOf("authorization" to "Bearer dvt_${"a".repeat(43)}")
+      assertThrows(IllegalArgumentException::class.java) { run.request("GET", "/api/v1/savesphere/vault/status", headers, null) }
+    }
+  }
+
   @Test fun refusesAnyOtherCredential() {
     for (value in listOf("Bearer dob_${"a".repeat(43)}", "Bearer dpc_${"a".repeat(43)}", "Bearer dpt_short", "Basic abc")) assertThrows(IllegalArgumentException::class.java) { send(value) }
   }

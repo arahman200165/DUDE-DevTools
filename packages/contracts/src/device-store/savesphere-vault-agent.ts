@@ -1,5 +1,6 @@
 import { SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS, SAVESPHERE_VAULT_ITEM_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES, SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_ITEM_TYPES,
-  SAVESPHERE_VAULT_FILE_CHUNK_BYTES, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS, saveSphereVaultFileChunkCount } from '../hub/savesphere-vault.schema.js';
+  SAVESPHERE_VAULT_FILE_CHUNK_BYTES, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS, saveSphereVaultFileChunkCount,
+  SAVESPHERE_VAULT_FILE_NAME_FORBIDDEN, SAVESPHERE_VAULT_FILE_TYPE_FORBIDDEN } from '../hub/savesphere-vault.schema.js';
 import type {
   SaveSphereVaultCopyResponse, SaveSphereVaultDesktopLockReason, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType, SaveSphereVaultListResponse, SaveSphereVaultLockResponse,
   SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse, SaveSphereVaultFile, SaveSphereVaultFileBeginResponse, SaveSphereVaultFileChunk, SaveSphereVaultFileChunkAck,
@@ -141,9 +142,9 @@ function parseFields(value: unknown, type: SaveSphereVaultItemType | null): Reco
 const parseId = (v: unknown): string | null => (typeof v === 'string' && VAULT_ITEM_ID_RE.test(v) ? v : null);
 const parseTitle = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 && v.length <= VAULT_TITLE_MAX ? v : null);
 
-/** One chunk as padded base64, at most `SAVESPHERE_VAULT_FILE_CHUNK_BYTES` long. */
+/** One chunk as padded base64, at most `SAVESPHERE_VAULT_FILE_CHUNK_BYTES` long. Never empty: a file of no bytes has no chunk. */
 export const VAULT_FILE_CHUNK_BASE64_MAX = Math.ceil(SAVESPHERE_VAULT_FILE_CHUNK_BYTES / 3) * 4;
-export const isVaultChunkData = (v: unknown): v is string => typeof v === 'string' && v.length <= VAULT_FILE_CHUNK_BASE64_MAX && v.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
+export const isVaultChunkData = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= VAULT_FILE_CHUNK_BASE64_MAX && v.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
 const VAULT_FILE_CHUNKS_MAX = saveSphereVaultFileChunkCount(SAVESPHERE_VAULT_FILE_MAX_BYTES);
 const CONFIRM_TOKEN_RE = /^[A-Za-z0-9_-]{1,256}$/;
 
@@ -229,7 +230,7 @@ export const VAULT_OP_PARSERS: { readonly [O in VaultAgentOp]: (value: unknown) 
   beginFile: (v) => {
     const p = idsAnd(v, ['id', 'name', 'type', 'size']);
     const { name, type, size } = p ?? {};
-    return p === null || typeof name !== 'string' || name.length < 1 || name.length > SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS || typeof type !== 'string' || type.length > SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS
+    return p === null || typeof name !== 'string' || name.length < 1 || name.length > SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS || SAVESPHERE_VAULT_FILE_NAME_FORBIDDEN.test(name) || typeof type !== 'string' || type.length > SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS || SAVESPHERE_VAULT_FILE_TYPE_FORBIDDEN.test(type)
       || typeof size !== 'number' || !Number.isInteger(size) || size < 0 || size > SAVESPHERE_VAULT_FILE_MAX_BYTES
       ? bad('Expected { id, name, type, size } within the file limits.')
       : { ok: true, params: { id: p['id'] as string, name, type, size } };
