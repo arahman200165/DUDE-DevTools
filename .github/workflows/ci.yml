@@ -40,6 +40,11 @@ permissions:
   pages: write
   id-token: write
 
+env:
+  # onnxruntime-node's install script fetches CUDA libraries on Linux x64 from NuGet. The Hub runs embeddings on the CPU
+  # only (bundled in the npm package), so the download is never used and only lets a network timeout fail `npm ci`.
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 # A new push to a pull request cancels its superseded run. Each master push gets its own group, because a shared group would
 # leave at most one master run queued and cancel the rest, and every master commit gets its own release version.
 concurrency:

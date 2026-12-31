@@ -88,8 +88,20 @@ describe('the purge is named only by the pinned files', () => {
   });
 });
 
-describe('the Hub purge service has exactly one destructive caller', () => {
+describe('the Hub purge service has exactly two destructive callers: the owner purge and the move into the vault', () => {
   const hub = sources('apps/hub');
+
+  it('only the move into the vault removes an item without a purge plan, and only behind step-up and a single-use token (Milestone 1088, PD-287)', () => {
+    expect(matching(hub, /\.removeForMove\(/)).toEqual(['apps/hub/src/savesphere/vault/move-service.ts']);
+    const move = text('apps/hub/src/savesphere/vault/move-service.ts');
+    const apply = move.slice(move.indexOf('async apply('));
+    const confirmed = apply.indexOf('confirmations.consumeDetailed(');
+    expect(confirmed).toBeGreaterThan(-1);
+    expect(apply.indexOf('.removeForMove(')).toBeGreaterThan(confirmed);
+    expect(apply).toMatch(/bindingId: \(caller\.stepUp as/);
+    expect(apply).toMatch(/if \(outcome === 'invalid'\) throw/);
+    expect(apply).toMatch(/if \(outcome === 'digest-mismatch'\) throw/);
+  });
 
   it('only the owner route applies a plan (PurgeService.apply), only the wiring builds the service, only the daily job marks', () => {
     expect(matching(hub, /\bpurge\.apply\(/)).toEqual(['apps/hub/src/server/routes/savesphere.ts']);
@@ -105,9 +117,12 @@ describe('the Hub purge service has exactly one destructive caller', () => {
     expect(importers).toEqual([
       'apps/hub/src/savesphere/docs/wire.ts',
       'apps/hub/src/savesphere/trash-job.ts',
+      'apps/hub/src/savesphere/vault/move-service.ts',
       'apps/hub/src/server/create-server.ts',
       'apps/hub/src/server/routes/savesphere.ts',
     ]);
+    // The move takes the two removal methods and nothing else from the service.
+    expect(text('apps/hub/src/savesphere/vault/move-service.ts')).toMatch(/Pick<PurgeService, 'removeForMove' \| 'sweepBlobs'>/);
     expect(matching(hub, /\bsaveSpherePurge\??:/).filter((file) => !/test-helpers\.ts$/.test(file))).toEqual(['apps/hub/src/cli/run.ts', 'apps/hub/src/server/create-server.ts']);
   });
 
