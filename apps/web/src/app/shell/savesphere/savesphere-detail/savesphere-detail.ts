@@ -129,6 +129,8 @@ export class SaveSphereDetail {
   constructor() {
     // Which collections are smart (nothing is read where the host has no Hub).
     this.searches.ensureLoaded();
+    // The notebook and tag pickers: the page may be opened by its address, without the list having loaded them.
+    this.store.ensureFacetsLoaded();
     effect(() => {
       const id = this.itemId();
       if (id !== null) untracked(() => void this.store.openItem(id));
@@ -184,6 +186,8 @@ export class SaveSphereDetail {
   }
 
   protected collectionName(id: string): string {
+    // Until the collections are here an unknown id is not a trashed one.
+    if (this.store.collectionsStatus() !== 'loaded' && !this.store.collections().some((option) => option.id === id)) return 'Collection';
     return collectionLabel(this.store.collections(), id);
   }
 

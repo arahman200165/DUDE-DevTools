@@ -135,7 +135,7 @@
         }
       </li>
     } @empty {
-      <li class="px-1 py-0.5 text-ui-xs text-text-muted">{{ store.facetsStatus() === 'error' ? 'Notebooks could not be loaded.' : 'No notebooks yet. Create one to group your notes.' }}</li>
+      <li class="px-1 py-0.5 text-ui-xs text-text-muted">{{ store.collectionsStatus() === 'loaded' ? 'No notebooks yet. Create one to group your notes.' : store.collectionsStatus() === 'error' ? 'Notebooks could not be loaded.' : 'Loading notebooks…' }}</li>
     }
   </ul>
 

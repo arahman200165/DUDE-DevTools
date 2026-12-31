@@ -295,7 +295,7 @@
                 }
               </ul>
               @if (store.collections().length === 0) {
-                <p class="mt-1 text-ui-xs text-text-muted">{{ store.facetsStatus() === 'error' ? 'Collections could not be loaded.' : 'No notebooks yet. Create one on the SaveSphere page.' }}</p>
+                <p class="mt-1 text-ui-xs text-text-muted">{{ store.collectionsStatus() === 'loaded' ? 'No notebooks yet. Create one on the SaveSphere page.' : store.collectionsStatus() === 'error' ? 'Collections could not be loaded.' : 'Loading collections…' }}</p>
               } @else {
                 <div class="mt-1">
                   <label for="savesphere-add-collection" class="sr-only">Add this item to a collection</label>

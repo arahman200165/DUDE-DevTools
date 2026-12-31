@@ -170,6 +170,11 @@ export class SaveSphereStore {
   private readonly trashedCollectionsState = signal<Section<SaveSphereCollection>>(emptySection());
   private readonly tagsState = signal<readonly SaveSphereTag[]>([]);
   private readonly facetsStatusState = signal<LoadStatus>('idle');
+  private readonly collectionsStatusState = signal<LoadStatus>('idle');
+  private readonly tagsStatusState = signal<LoadStatus>('idle');
+  /** Whether an empty `collections` or `tags` means "there are none": only when `loaded`. */
+  readonly collectionsStatus = this.collectionsStatusState.asReadonly();
+  readonly tagsStatus = this.tagsStatusState.asReadonly();
   readonly collections = this.collectionsState.asReadonly();
   /** The live notebook and collection tree (children in the Hub's order). */
   readonly collectionTree = this.collectionTreeState.asReadonly();
@@ -517,11 +522,23 @@ export class SaveSphereStore {
     }
   }
 
+  /** For a screen that can be opened by its address, without the list: loads the collections and tags unless they are already here. */
+  ensureFacetsLoaded(): void {
+    const missing = (status: LoadStatus): boolean => status === 'idle' || status === 'error';
+    if (missing(this.collectionsStatusState()) || missing(this.tagsStatusState())) void this.loadFacets();
+  }
+
   async loadFacets(options: { readonly silent?: boolean } = {}): Promise<void> {
-    if (options.silent !== true) this.facetsStatusState.set('loading');
+    const silent = options.silent === true;
+    if (!silent) {
+      this.facetsStatusState.set('loading');
+      for (const state of [this.collectionsStatusState, this.tagsStatusState]) if (state() !== 'loaded') state.set('loading');
+    }
     const [tree, tags] = await Promise.allSettled([this.port.collectionTree(), this.port.listTags()]);
     if (tree.status === 'fulfilled') this.applyTree(tree.value.collections);
-    if (tags.status === 'fulfilled') this.tagsState.set(tags.value.tags);
+    else if (!silent || this.collectionsStatusState() !== 'loaded') this.collectionsStatusState.set('error');
+    if (tags.status === 'fulfilled') this.applyTags(tags.value.tags);
+    else if (!silent || this.tagsStatusState() !== 'loaded') this.tagsStatusState.set('error');
     // Filters and pickers degrade to "none yet" when this fails; the list itself reports its own error.
     this.facetsStatusState.set(tree.status === 'rejected' && tags.status === 'rejected' ? 'error' : 'loaded');
   }
@@ -709,6 +726,7 @@ export class SaveSphereStore {
   private applyTree(tree: readonly SaveSphereCollectionNode[]): void {
     this.collectionTreeState.set(tree);
     this.collectionsState.set(flattenCollections(tree));
+    this.collectionsStatusState.set('loaded');
   }
 
   // ---- Tags (Milestone 872) --------------------------------------------------------------------------------------------------------------------------
@@ -742,7 +760,12 @@ export class SaveSphereStore {
   }
 
   private async reloadTags(): Promise<void> {
-    this.tagsState.set((await this.port.listTags()).tags);
+    this.applyTags((await this.port.listTags()).tags);
+  }
+
+  private applyTags(tags: readonly SaveSphereTag[]): void {
+    this.tagsState.set(tags);
+    this.tagsStatusState.set('loaded');
   }
 
   // ---- Item picker (links, wikilinks) ----------------------------------------------------------------------------------------------------------------

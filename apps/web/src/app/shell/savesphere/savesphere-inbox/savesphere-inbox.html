@@ -80,7 +80,7 @@
       <form class="flex items-center gap-1" (submit)="fileInto($event, fileSelect)">
         <label for="savesphere-inbox-file" class="sr-only">File the selected items into a notebook</label>
         <select #fileSelect id="savesphere-inbox-file" class="dude-input max-w-48" [disabled]="store.busy() || library.collections().length === 0">
-          <option value="">{{ library.collections().length === 0 ? 'No notebooks yet' : 'File into…' }}</option>
+          <option value="">{{ library.collections().length > 0 ? 'File into…' : library.collectionsStatus() === 'loaded' ? 'No notebooks yet' : library.collectionsStatus() === 'error' ? 'Notebooks could not be loaded' : 'Loading notebooks…' }}</option>
           @for (collection of library.collections(); track collection.id) {
             <option [value]="collection.id">{{ collection.path }}</option>
           }

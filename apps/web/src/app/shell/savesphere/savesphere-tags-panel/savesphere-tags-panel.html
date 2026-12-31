@@ -83,7 +83,7 @@
         }
       </li>
     } @empty {
-      <li class="px-1 py-0.5 text-ui-xs text-text-muted">{{ store.tags().length === 0 ? (store.facetsStatus() === 'error' ? 'Tags could not be loaded.' : 'No tags yet. Add one from an item.') : 'No tag matches that.' }}</li>
+      <li class="px-1 py-0.5 text-ui-xs text-text-muted">{{ store.tags().length > 0 ? 'No tag matches that.' : store.tagsStatus() === 'loaded' ? 'No tags yet. Add one from an item.' : store.tagsStatus() === 'error' ? 'Tags could not be loaded.' : 'Loading tags…' }}</li>
     }
   </ul>
 </section>
