@@ -1,5 +1,5 @@
 import type { SaveSphereVaultDestroyPreview, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType } from '@dude-devtools/contracts/hub';
-import { SAVESPHERE_VAULT_FIELDS } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_FIELD_MAX_BYTES, SAVESPHERE_VAULT_ITEM_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES } from '@dude-devtools/contracts/hub';
 import type { SaveSphereError } from './savesphere.port';
 
 /**
@@ -51,8 +51,6 @@ export const VAULT_FIELD_SPECS: Readonly<Record<SaveSphereVaultItemType, readonl
 };
 
 export const VAULT_TITLE_MAX_CHARS = 200;
-export const VAULT_FIELD_MAX_BYTES = 64 * 1024;
-export const VAULT_ITEM_MAX_BYTES = 128 * 1024;
 
 export interface VaultDraft {
   readonly title: string;
@@ -76,10 +74,11 @@ export function validateDraft(type: SaveSphereVaultItemType, draft: VaultDraft):
   let total = 0;
   for (const spec of VAULT_FIELD_SPECS[type]) {
     const size = byteLength(draft.fields[spec.name] ?? '');
-    if (size > VAULT_FIELD_MAX_BYTES) return `${spec.label} is too large (64 KiB at most).`;
+    const note = type === 'secure-note' && spec.name === 'body';
+    if (size > (note ? SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES : SAVESPHERE_VAULT_FIELD_MAX_BYTES)) return `${spec.label} is too large (${note ? '1 MiB' : '64 KiB'} at most).`;
     total += size;
   }
-  return total > VAULT_ITEM_MAX_BYTES ? 'This item is too large (128 KiB at most).' : null;
+  return total > SAVESPHERE_VAULT_ITEM_MAX_BYTES ? 'This item is too large.' : null;
 }
 
 /** The request fields of a draft: every field of the type (an emptied one is sent empty, so it is cleared on an update) and no other name. */
@@ -259,7 +258,7 @@ export interface DestroyFlow {
   readonly phase: DestroyPhase;
   /** The single-use token of the preview. It is set only in `ready` and is gone (null) once the apply has begun, so it can be sent once. */
   readonly token: string | null;
-  readonly counts: { readonly items: number; readonly trashed: number; readonly revisions: number } | null;
+  readonly counts: { readonly items: number; readonly trashed: number; readonly revisions: number; readonly files: number } | null;
   readonly previewedAt: number;
   readonly phrase: string;
   readonly result: { readonly items: number; readonly revisions: number } | null;
@@ -270,7 +269,7 @@ export const DESTROY_CLOSED: DestroyFlow = { phase: 'closed', token: null, count
 
 export type DestroyEvent =
   | { readonly kind: 'open' }
-  | { readonly kind: 'previewed'; readonly preview: Pick<SaveSphereVaultDestroyPreview, 'confirmToken' | 'items' | 'trashed' | 'revisions'>; readonly now: number }
+  | { readonly kind: 'previewed'; readonly preview: Pick<SaveSphereVaultDestroyPreview, 'confirmToken' | 'items' | 'trashed' | 'revisions' | 'files'>; readonly now: number }
   | { readonly kind: 'preview-failed'; readonly error: SaveSphereError }
   | { readonly kind: 'phrase'; readonly text: string }
   | { readonly kind: 'applied'; readonly result: { readonly items: number; readonly revisions: number } }
@@ -283,7 +282,7 @@ export function reduceDestroy(state: DestroyFlow, event: DestroyEvent): DestroyF
       return state.phase === 'applying' ? state : { ...DESTROY_CLOSED, phase: 'previewing' };
     case 'previewed':
       return state.phase === 'previewing'
-        ? { ...DESTROY_CLOSED, phase: 'ready', token: event.preview.confirmToken, counts: { items: event.preview.items, trashed: event.preview.trashed, revisions: event.preview.revisions }, previewedAt: event.now }
+        ? { ...DESTROY_CLOSED, phase: 'ready', token: event.preview.confirmToken, counts: { items: event.preview.items, trashed: event.preview.trashed, revisions: event.preview.revisions, files: event.preview.files }, previewedAt: event.now }
         : state;
     case 'preview-failed':
       return state.phase === 'previewing' ? { ...DESTROY_CLOSED, phase: 'failed', error: event.error } : state;
@@ -317,7 +316,7 @@ export function beginDestroyApply(state: DestroyFlow, now: number): { readonly n
 
 export const DESTROY_SENTENCES = {
   title: 'Destroy the vault',
-  permanent: 'Destroying the vault permanently deletes every item, every revision and the vault key from the Hub. It cannot be undone, and without the recovery key no copy can be opened.',
+  permanent: 'Destroying the vault permanently deletes every item, every revision, every file and the vault key from the Hub. It cannot be undone, and without the recovery key no copy can be opened.',
   backups: 'Backups of the Hub keep the encrypted vault until they pass their own retention; they can be opened only with the recovery key.',
   stepUp: 'You may be asked for your owner password again before anything is deleted.',
   expired: 'The preview is older than 60 seconds, so nothing was sent. Preview again.',
@@ -325,11 +324,12 @@ export const DESTROY_SENTENCES = {
 
 const plural = (count: number, one: string, many: string): string => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
 
-export function destroyCountRows(counts: { readonly items: number; readonly trashed: number; readonly revisions: number }): readonly { readonly label: string; readonly value: string }[] {
+export function destroyCountRows(counts: NonNullable<DestroyFlow['counts']>): readonly { readonly label: string; readonly value: string }[] {
   return [
     { label: 'Items deleted', value: counts.items.toLocaleString('en-US') },
     { label: 'Items in the vault trash deleted', value: counts.trashed.toLocaleString('en-US') },
     { label: 'Stored earlier revisions deleted', value: counts.revisions.toLocaleString('en-US') },
+    { label: 'Encrypted files deleted', value: counts.files.toLocaleString('en-US') },
   ];
 }
 

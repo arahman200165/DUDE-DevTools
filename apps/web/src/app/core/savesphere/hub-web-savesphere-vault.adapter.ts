@@ -28,10 +28,12 @@ const isHubCode = (error: unknown, code: string): boolean =>
 export function createHubWebSaveSphereVault(options: HubWebSaveSphereVaultOptions): SaveSphereVaultPort {
   const transport = createFetchHubTransport({ fetch: options.fetch, csrfToken: () => hubCsrf.get() });
   let clientPromise: Promise<HubClient> | undefined;
+  // The chunk loops of files are functions of the module, not methods of the client.
+  let api: ApiClientModule | undefined;
 
   const load = (): Promise<HubClient> =>
     (clientPromise ??= options.loadApiClient().then(
-      (module) => module.createHubClient(transport, { clientProtocol: 1, minHubProtocol: 1 }),
+      (module) => (api = module).createHubClient(transport, { clientProtocol: 1, minHubProtocol: 1 }),
       (error: unknown) => {
         clientPromise = undefined;
         throw error;
@@ -98,5 +100,10 @@ export function createHubWebSaveSphereVault(options: HubWebSaveSphereVaultOption
     destroy: (confirmToken) => stepped((c) => c.saveSphereVaultDestroy(undefined, confirmToken)),
     previewMove: (itemId) => stepped((c) => c.saveSphereVaultMovePreview(undefined, itemId)),
     move: (request) => stepped((c) => c.saveSphereVaultMove(undefined, request)),
+    listFiles: (itemId) => run(async (c) => (await c.saveSphereVaultListFiles(undefined, itemId)).files),
+    uploadFile: (itemId, file, onProgress) => run((c) => api!.uploadVaultFile(c, undefined, itemId, file, onProgress)),
+    downloadFile: (itemId, file, write) => run((c) => api!.downloadVaultFile(c, undefined, itemId, file, write)),
+    previewFileDelete: (itemId, fileId) => stepped((c) => c.saveSphereVaultDeleteFilePreview(undefined, itemId, fileId)),
+    deleteFile: (itemId, fileId, confirmToken) => stepped((c) => c.saveSphereVaultDeleteFile(undefined, itemId, fileId, confirmToken)),
   };
 }

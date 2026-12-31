@@ -8,5 +8,6 @@ export function createUnavailableSaveSphereVault(kind: Exclude<SaveSphereHostKin
     kind, available: false,
     status: reject, create: reject, unlock: reject, unlockWithRecovery: reject, lock: reject, listItems: reject, getItem: reject, createItem: reject, updateItem: reject,
     trashItem: reject, restoreItem: reject, listRevisions: reject, getRevision: reject, search: reject, copyField: reject, rotate: reject, previewDestroy: reject, destroy: reject, previewMove: reject, move: reject,
+    listFiles: reject, uploadFile: reject, downloadFile: reject, previewFileDelete: reject, deleteFile: reject,
   };
 }

@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultStatus } from '@dude-devtools/contracts/hub';
+import type { SaveSphereVaultFile, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultStatus } from '@dude-devtools/contracts/hub';
 import type { SaveSphereVaultPort } from '../savesphere-vault.port';
 
 export const vaultStatus = (overrides: Partial<SaveSphereVaultStatus> = {}): SaveSphereVaultStatus => ({
@@ -12,6 +12,10 @@ export const vaultSummary = (id: string, overrides: Partial<SaveSphereVaultItemS
 
 export const vaultItem = (id: string, overrides: Partial<SaveSphereVaultItem> = {}): SaveSphereVaultItem => ({
   ...vaultSummary(id), fields: { username: 'alice', password: 'hunter2-secret', url: 'https://example.test', notes: '' }, ...overrides,
+});
+
+export const vaultFile = (id: string, overrides: Partial<SaveSphereVaultFile> = {}): SaveSphereVaultFile => ({
+  id, name: 'scan.pdf', type: 'application/pdf', size: 3, chunkCount: 1, createdAt: '2026-12-01T10:00:00.000Z', ...overrides,
 });
 
 /** A scriptable `SaveSphereVaultPort`: an unlocked vault with two items by default. */
@@ -36,7 +40,7 @@ export function createFakeVaultPort(overrides: Partial<Record<keyof SaveSphereVa
     copyField: vi.fn(async (_id: string, _field: string) => ({ value: 'hunter2-secret' })),
     rotate: vi.fn(async () => ({ recoveryKey: 'NEW-RECOVERY-KEY-9999', items: 2, revisions: 1 })),
     previewDestroy: vi.fn(async () => ({
-      action: 'savesphere.vault-destroy' as const, consequenceClass: ['database-write', 'filesystem-write'], items: 2, trashed: 0, revisions: 1, state: 'unlocked' as const,
+      action: 'savesphere.vault-destroy' as const, consequenceClass: ['database-write', 'filesystem-write'], items: 2, trashed: 0, revisions: 1, files: 0, state: 'unlocked' as const,
       confirmToken: 'destroy-token-1', expiresAt: '2026-12-06T10:01:00.000Z',
     })),
     destroy: vi.fn(async (_token: string) => ({ items: 2, revisions: 1 })),
@@ -46,6 +50,20 @@ export function createFakeVaultPort(overrides: Partial<Record<keyof SaveSphereVa
       confirmToken: 'move-token-1', expiresAt: '2026-12-06T10:01:00.000Z',
     })),
     move: vi.fn(async (_request: { itemId: string; confirmToken: string; moveFiles?: boolean }) => ({ vaultItemId: 'v1', cleanupPending: false })),
+    listFiles: vi.fn(async (_itemId: string) => [vaultFile('f1')]),
+    uploadFile: vi.fn(async (_itemId: string, file: { name: string; type: string; size: number; slice: (start: number, end: number) => Promise<Uint8Array> }, onProgress: (sent: number, total: number) => void) => {
+      await file.slice(0, file.size);
+      onProgress(file.size, file.size);
+      return vaultFile('new', { name: file.name, size: file.size });
+    }),
+    downloadFile: vi.fn(async (_itemId: string, _file: unknown, write: (chunk: Uint8Array) => void | Promise<void>) => {
+      await write(new Uint8Array([1, 2]));
+      await write(new Uint8Array([3]));
+    }),
+    previewFileDelete: vi.fn(async (itemId: string, fileId: string) => ({
+      action: 'savesphere.vault-file-delete' as const, consequenceClass: ['database-write'], itemId, fileId, name: 'scan.pdf', size: 3, confirmToken: 'file-token-1', expiresAt: '2026-12-06T10:01:00.000Z',
+    })),
+    deleteFile: vi.fn(async (_itemId: string, _fileId: string, _token: string) => ({ deleted: true })),
     ...overrides,
   };
   return port as unknown as SaveSphereVaultPort & typeof port;

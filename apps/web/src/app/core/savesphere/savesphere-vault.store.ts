@@ -526,6 +526,18 @@ export class SaveSphereVaultStore {
     }
   }
 
+  // ---- Files (their state lives in `createVaultFiles`, inside the open item) --------------------------------------------------------------------------
+
+  /** A file chunk went through: the Hub restarted its idle clock, so this page does too. */
+  noteActivity(): void {
+    this.touch();
+  }
+
+  /** A refusal from the files panel: only a locked vault or a gone session concerns the store. */
+  noteFileFailure(error: SaveSphereError): void {
+    if (isVaultLocked(error) || isSessionGone(error)) this.handleFailure(error);
+  }
+
   closeDestroy(): void {
     this.destroyState.update((flow) => reduceDestroy(flow, { kind: 'close' }));
   }

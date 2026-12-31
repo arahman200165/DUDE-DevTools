@@ -1,0 +1,67 @@
+<section class="flex flex-col gap-1.5 border-t border-border pt-2" aria-labelledby="vault-files-title" data-testid="vault-files" [attr.aria-busy]="vault.busy()">
+  <h3 id="vault-files-title" class="text-ui font-semibold text-text">Files</h3>
+  <p class="text-ui-xs text-text-muted">{{ sentences.explain }}</p>
+
+  @if (vault.load() === 'loading') {
+    <p class="text-ui-xs text-text-muted" role="status">Loading the files…</p>
+  } @else if (vault.load() === 'loaded' && vault.files().length === 0) {
+    <p class="text-ui-xs text-text-muted" data-testid="vault-files-empty">No files.</p>
+  } @else {
+    <ul class="flex flex-col gap-1" aria-label="Files of this item">
+      @for (file of vault.files(); track file.id) {
+        <li class="flex flex-wrap items-center gap-2 text-ui" [attr.data-testid]="'vault-file-' + file.id">
+          <span class="min-w-0 break-all text-text">{{ file.name }}</span>
+          <span class="text-ui-xs text-text-muted">{{ size(file.size) }}</span>
+          <button type="button" class="dude-chip dude-chip-on" [attr.data-testid]="'vault-file-download-' + file.id" [disabled]="vault.busy()" (click)="vault.download(file)">
+            Download<span class="sr-only"> {{ file.name }}</span>
+          </button>
+          @if (!readOnly()) {
+            <button type="button" class="dude-chip dude-chip-off" [attr.data-testid]="'vault-file-delete-' + file.id" [disabled]="vault.busy()" (click)="vault.previewDelete(file.id)">
+              Delete…<span class="sr-only"> {{ file.name }}</span>
+            </button>
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (vault.pendingDelete(); as pending) {
+    <div class="rounded-sm border border-error bg-panel p-2 text-ui" data-testid="vault-file-delete-confirm-box">
+      <p class="flex items-start gap-1.5 text-text">
+        <app-status-glyph class="mt-0.5" kind="warning" />
+        <span>Delete "{{ pending.preview.name }}" ({{ size(pending.preview.size) }})? {{ sentences.deletePermanent }}</span>
+      </p>
+      <div class="mt-1.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="rounded-sm border border-error px-2 py-1 text-ui font-semibold text-error hover:bg-panel-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-50"
+          data-testid="vault-file-delete-apply"
+          [disabled]="vault.busy()"
+          (click)="vault.confirmDelete()"
+        >
+          Delete the file permanently
+        </button>
+        <button type="button" class="dude-chip dude-chip-off" [disabled]="vault.busy()" (click)="vault.cancelDelete()">Cancel</button>
+      </div>
+    </div>
+  }
+
+  @if (vault.progress(); as progress) {
+    <div class="flex flex-wrap items-center gap-2 text-ui-xs text-text-muted" data-testid="vault-file-progress">
+      <span>{{ progress.kind === 'upload' ? 'Adding' : 'Downloading' }} {{ progress.name }}: {{ size(progress.done) }} of {{ size(progress.total) }}</span>
+      <progress [value]="progress.done" [max]="progress.total || 1" [attr.aria-label]="(progress.kind === 'upload' ? 'Adding ' : 'Downloading ') + progress.name"></progress>
+    </div>
+  }
+  <div class="text-ui-xs text-text-muted" role="status" aria-live="polite" data-testid="vault-files-notice">{{ vault.notice() }}</div>
+  @if (vault.error(); as message) {
+    <p class="flex items-start gap-1.5 text-ui text-error" role="alert" data-testid="vault-files-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ message }}</span></p>
+  }
+
+  @if (!readOnly()) {
+    <label class="flex flex-wrap items-center gap-2 text-ui text-text">
+      <span>Add files</span>
+      <input type="file" multiple class="text-ui-xs text-text-muted" data-testid="vault-file-input" [disabled]="vault.busy() || vault.load() !== 'loaded'" (change)="pick($event)" />
+    </label>
+    <p class="text-ui-xs text-text-muted">Up to 100 files, 512 MiB each. Keep this item open while a file transfers.</p>
+  }
+</section>

@@ -7,7 +7,7 @@ import {
 } from './savesphere-vault';
 import { SaveSphereError } from './savesphere.port';
 
-const preview = { confirmToken: 'tok', items: 3, trashed: 1, revisions: 4 };
+const preview = { confirmToken: 'tok', items: 3, trashed: 1, revisions: 4, files: 2 };
 const ready = (now = 1_000): DestroyFlow =>
   [{ kind: 'open' } as const, { kind: 'previewed', preview, now } as const].reduce((state: DestroyFlow, event) => reduceDestroy(state, event), DESTROY_CLOSED);
 const withPhrase = (flow: DestroyFlow, text = DESTROY_PHRASE): DestroyFlow => reduceDestroy(flow, { kind: 'phrase', text });
@@ -40,7 +40,9 @@ describe('vault drafts', () => {
     expect(validateDraft('secure-note', emptyDraft('secure-note'))).toMatch(/title/i);
     expect(validateDraft('secure-note', { title: '   ', fields: {} })).toMatch(/title/i);
     expect(validateDraft('secure-note', { title: 'x'.repeat(201), fields: {} })).toMatch(/200/);
-    expect(validateDraft('secure-note', { title: 'ok', fields: { body: 'a'.repeat(64 * 1024 + 1) } })).toMatch(/too large/);
+    expect(validateDraft('secure-note', { title: 'ok', fields: { body: 'a'.repeat(1024 * 1024 + 1) } })).toMatch(/1 MiB/);
+    expect(validateDraft('secure-note', { title: 'ok', fields: { body: 'a'.repeat(1024 * 1024) } })).toBeNull();
+    expect(validateDraft('credential', { title: 'ok', fields: { notes: 'a'.repeat(64 * 1024 + 1) } })).toMatch(/64 KiB/);
     expect(validateDraft('secure-note', { title: 'ok', fields: { body: 'fine' } })).toBeNull();
     expect(draftsEqual('secure-note', { title: 'a', fields: { body: 'b' } }, { title: 'a', fields: { body: 'b' } })).toBe(true);
     expect(draftsEqual('secure-note', { title: 'a', fields: { body: 'b' } }, { title: 'a', fields: { body: 'c' } })).toBe(false);
@@ -176,7 +178,7 @@ describe('the destroy flow reducer (the confirmation boundary)', () => {
     expect(previewing.token).toBeNull();
     const flow = ready();
     expect(flow).toMatchObject({ phase: 'ready', token: 'tok', counts: { items: 3, trashed: 1, revisions: 4 } });
-    expect(destroyCountRows(flow.counts!).map((row) => row.value)).toEqual(['3', '1', '4']);
+    expect(destroyCountRows(flow.counts!).map((row) => row.value)).toEqual(['3', '1', '4', '2']);
   });
 
   it('cannot apply without a preview, without the phrase, with a wrong phrase or with a stale preview', () => {

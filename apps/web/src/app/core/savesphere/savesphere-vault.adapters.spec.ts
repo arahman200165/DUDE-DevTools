@@ -22,11 +22,11 @@ describe('the vault ports by host', () => {
     for (const host of ['desktop', 'web-standalone'] as const) {
       const port = selectSaveSphereVaultPort(host, () => real);
       expect(port.available).toBe(false);
-      for (const call of [() => port.status(), () => port.create(), () => port.unlock(), () => port.listItems(), () => port.getItem('a'), () => port.copyField('a', 'password'), () => port.destroy('t')]) {
+      for (const call of [() => port.status(), () => port.create(), () => port.unlock(), () => port.listItems(), () => port.getItem('a'), () => port.copyField('a', 'password'), () => port.destroy('t'), () => port.listFiles('a'), () => port.deleteFile('a', 'f', 't')]) {
         await expect(call()).rejects.toMatchObject({ kind: 'unavailable', message: VAULT_NEEDS_HUB });
       }
     }
-    expect(Object.values(createUnavailableSaveSphereVault()).filter((value) => typeof value === 'function')).toHaveLength(20);
+    expect(Object.values(createUnavailableSaveSphereVault()).filter((value) => typeof value === 'function')).toHaveLength(25);
   });
 });
 
@@ -89,5 +89,23 @@ describe('the Hub-web vault adapter step-up', () => {
     expect(error).toBeInstanceOf(SaveSphereError);
     expect(error).toMatchObject({ reason: 'vault-locked' });
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Hub-web vault adapter files', () => {
+  it('sends the chunk loops through the api-client helpers and asks step-up only for a delete', async () => {
+    const uploadVaultFile = vi.fn(async () => ({ id: 'f1' }));
+    const preview = vi.fn().mockRejectedValue(new FakeHubApiError(403, 'step-up-required', 'x'));
+    const ask = vi.fn(async () => null);
+    const client = { saveSphereVaultListFiles: vi.fn(async () => ({ files: [] })), saveSphereVaultDeleteFilePreview: preview };
+    const port = createHubWebSaveSphereVault({ loadApiClient: async () => ({ createHubClient: () => client, uploadVaultFile }) as never, fetch: vi.fn() as never, requestStepUp: ask });
+    const source = { name: 'a', type: '', size: 0, slice: async () => new Uint8Array() };
+    const progress = vi.fn();
+    await expect(port.uploadFile('i', source, progress)).resolves.toEqual({ id: 'f1' });
+    expect(uploadVaultFile).toHaveBeenCalledWith(client, undefined, 'i', source, progress);
+    await expect(port.listFiles('i')).resolves.toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
+    await expect(port.previewFileDelete('i', 'f1')).rejects.toMatchObject({ reason: 'step-up-required' });
+    expect(ask).toHaveBeenCalledOnce();
   });
 });

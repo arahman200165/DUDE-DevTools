@@ -53,10 +53,19 @@
       </p>
     }
 
+    <app-savesphere-vault-files
+      #files
+      [port]="port"
+      [itemId]="it.id"
+      [readOnly]="trashed()"
+      (activity)="store.noteActivity()"
+      (failed)="store.noteFileFailure($event)"
+    />
+
     <div class="flex flex-wrap items-center gap-2 border-t border-border pt-2">
       @if (!trashed()) {
-        <button type="button" class="dude-chip dude-chip-on" data-testid="vault-edit" [disabled]="store.busy() !== null" (click)="store.startEdit()">Edit</button>
-        <button type="button" class="dude-chip dude-chip-off" data-testid="vault-trash" [disabled]="store.busy() !== null" (click)="store.trashSelected()">Move to vault trash</button>
+        <button type="button" class="dude-chip dude-chip-on" data-testid="vault-edit" [disabled]="store.busy() !== null || files.busy()" (click)="store.startEdit()">Edit</button>
+        <button type="button" class="dude-chip dude-chip-off" data-testid="vault-trash" [disabled]="store.busy() !== null || files.busy()" (click)="store.trashSelected()">Move to vault trash</button>
       } @else {
         <button type="button" class="dude-chip dude-chip-on" data-testid="vault-restore" [disabled]="store.busy() !== null" (click)="store.restoreSelected()">Restore</button>
       }

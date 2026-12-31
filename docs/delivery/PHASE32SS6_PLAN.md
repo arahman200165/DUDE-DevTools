@@ -1036,3 +1036,5 @@ Found running the gate on a real domain (2026-12-31):
 - **Edit times.** Title, pinned and archived carry their own (per operation: folded offline edits share one). A property clear carries its own, which ends the 32-SS5 clear limitation.
 - **Attach.** The same bytes, name, role and author on an item answer the live attachment already there.
 - **Not done.** The owner `GET /savesphere/feed` (no client uses it) does not answer `cursor-expired`. Not run on a device or a real Hub.
+- **Hub web files screen.** The open item lists, adds, downloads and (preview, confirm, step-up) deletes files through `VaultFilesPort` (`core/savesphere/savesphere-vault-files.ts`, host-neutral for desktop). Closing the item, switching items or locking stops a transfer; an unfinished upload stays on the Hub, counted toward the 100, until the sweep a day later.
+- A download streams into the picked file; a browser without a save picker collects the whole file in memory (the browser may page it to disk). Not run in a browser.

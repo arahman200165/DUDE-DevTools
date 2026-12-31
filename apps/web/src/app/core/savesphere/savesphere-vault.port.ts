@@ -4,6 +4,7 @@ import type {
   SaveSphereVaultRotateResponse, SaveSphereVaultStatus, SaveSphereVaultUpdateResponse,
 } from '@dude-devtools/contracts/hub';
 import type { SaveSphereHostKind } from './savesphere.port';
+import type { VaultFilesPort } from './savesphere-vault-files';
 
 /**
  * The vault, seen by the web app (32-SS2, Milestone 883, chunk B2; PD-156, PD-175, PD-176). A sibling of `SaveSpherePort`, chosen the same way by host: only
@@ -12,7 +13,7 @@ import type { SaveSphereHostKind } from './savesphere.port';
  * adapter itself (`create`, `unlock`, `unlockWithRecovery`, `rotate`, `previewDestroy`, `destroy`). Every method rejects with a `SaveSphereError`.
  * Plaintext (titles, fields, keys) lives only in the answers of these methods and, afterwards, only in `SaveSphereVaultStore`'s memory.
  */
-export interface SaveSphereVaultPort {
+export interface SaveSphereVaultPort extends VaultFilesPort {
   readonly kind: SaveSphereHostKind;
   readonly available: boolean;
   status(): Promise<SaveSphereVaultStatus>;
