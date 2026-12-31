@@ -8,6 +8,7 @@ import {
   validateImapUsername, type ImapLinkForm, type ImapPasswordShape,
 } from '../../../../core/savesphere/savesphere-mail-connections';
 import { SaveSphereConnectionState } from './savesphere-connection-state';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 interface FolderEdit {
   readonly id: string;
@@ -36,7 +37,7 @@ type Details = Omit<ImapCreateRequest, 'password'>;
  */
 @Component({
   selector: 'app-savesphere-imap-panel',
-  imports: [SaveSphereConnectionState],
+  imports: [PasswordField, SaveSphereConnectionState],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-2" data-testid="imap" aria-labelledby="imap-h">
@@ -143,10 +144,13 @@ type Details = Omit<ImapCreateRequest, 'password'>;
               [value]="form().username" [attr.aria-invalid]="usernameProblem() ? 'true' : null" (input)="setField('username', $any($event.target).value)" />
           </label>
           @if (usernameProblem(); as problem) { <p class="text-ui-sm text-text-muted" data-testid="imap-username-problem">{{ problem }}</p> }
-          <label class="flex flex-col gap-1 text-ui text-text" for="imap-password">App password
-            <input #password id="imap-password" type="password" class="rounded-sm border border-border bg-bg px-2 py-1 font-mono text-text" data-testid="imap-password" autocomplete="off" spellcheck="false" autocapitalize="off"
-              [attr.aria-invalid]="passwordShape() === 'invalid' ? 'true' : null" aria-describedby="imap-password-help" (input)="onPasswordInput()" />
-          </label>
+          <div class="flex flex-col gap-1 text-ui text-text">
+            <label for="imap-password">App password</label>
+            <app-password-field label="app password">
+              <input #password id="imap-password" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 font-mono text-text" data-testid="imap-password" autocomplete="off" spellcheck="false" autocapitalize="off"
+                [attr.aria-invalid]="passwordShape() === 'invalid' ? 'true' : null" aria-describedby="imap-password-help" (input)="onPasswordInput()" />
+            </app-password-field>
+          </div>
           <p id="imap-password-help" class="text-ui-sm text-text-muted">{{ appPasswordNote }} {{ passwordClearedNote }}</p>
           @if (passwordShape() === 'invalid') { <p class="text-ui-sm text-text-muted" data-testid="imap-password-problem">{{ passwordMessage }}</p> }
           <label class="flex flex-col gap-1 text-ui text-text" for="imap-link-folder">Folder (optional; leave empty to watch your Inbox)

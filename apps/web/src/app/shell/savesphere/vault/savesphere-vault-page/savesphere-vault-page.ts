@@ -10,6 +10,7 @@ import { SaveSphereVaultDestroyPanel } from '../savesphere-vault-destroy-panel/s
 import { SaveSphereVaultItemForm } from '../savesphere-vault-item-form/savesphere-vault-item-form';
 import { SaveSphereVaultItemView } from '../savesphere-vault-item-view/savesphere-vault-item-view';
 import { SaveSphereVaultRecoveryPanel } from '../savesphere-vault-recovery-panel/savesphere-vault-recovery-panel';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 /**
  * `/savesphere/vault` -- the vault section of the SaveSphere destination (Milestone 883, chunk B2; PD-156, PD-175, PD-176; no new shell destination). Hub web
@@ -20,7 +21,7 @@ import { SaveSphereVaultRecoveryPanel } from '../savesphere-vault-recovery-panel
  */
 @Component({
   selector: 'app-savesphere-vault-page',
-  imports: [RouterLink, Disclosure, StatusGlyph, SaveSphereNotice, SaveSphereVaultRecoveryPanel, SaveSphereVaultDestroyPanel, SaveSphereVaultItemForm, SaveSphereVaultItemView],
+  imports: [PasswordField, RouterLink, Disclosure, StatusGlyph, SaveSphereNotice, SaveSphereVaultRecoveryPanel, SaveSphereVaultDestroyPanel, SaveSphereVaultItemForm, SaveSphereVaultItemView],
   templateUrl: './savesphere-vault-page.html',
 })
 export class SaveSphereVaultPage {

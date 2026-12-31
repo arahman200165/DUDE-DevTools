@@ -3,6 +3,7 @@ import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
 import { HUB_ADMIN_UNAVAILABLE, HubAdminError, type LocalHubInfo, type LocalHubUpdateResult } from '../../../../core/hub/hub-admin.port';
 import { RecoveryCodesDisplay } from '../../../hub/recovery-codes-display';
 import { MIN_PASSWORD_LENGTH, setupErrorText, updateErrorText } from './local-hub-copy';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 type SetupStep = 'idle' | 'intro' | 'form' | 'working' | 'codes' | 'follow-up' | 'done';
 type UpdateStep = 'idle' | 'confirm' | 'working' | 'done';
@@ -14,7 +15,7 @@ type UpdateStep = 'idle' | 'confirm' | 'working' | 'done';
  */
 @Component({
   selector: 'app-local-hub-panel',
-  imports: [RecoveryCodesDisplay],
+  imports: [PasswordField, RecoveryCodesDisplay],
   template: `
     @if (setupVisible()) {
       <div data-setting class="flex flex-col gap-2" data-testid="local-hub-setup" (keydown.escape)="onSetupEscape()">
@@ -41,10 +42,14 @@ type UpdateStep = 'idle' | 'confirm' | 'working' | 'done';
               <label class="text-ui text-text-muted" for="setup-owner">Your name</label>
               <input id="setup-owner" type="text" autocomplete="name" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="ownerName()" (input)="ownerName.set($any($event.target).value)" />
               <label class="text-ui text-text-muted" for="setup-password">Owner password</label>
-              <input id="setup-password" type="password" autocomplete="new-password" aria-describedby="setup-password-hint" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="password()" (input)="password.set($any($event.target).value)" />
+              <app-password-field>
+                <input id="setup-password" type="password" autocomplete="new-password" aria-describedby="setup-password-hint" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="password()" (input)="password.set($any($event.target).value)" />
+              </app-password-field>
               <p id="setup-password-hint" class="text-ui" data-testid="setup-password-hint" [class.text-text-muted]="password() === '' || longEnough()" [class.text-error]="password() !== '' && !longEnough()">Use at least {{ minLength }} characters. A few unrelated words make a strong, memorable password.</p>
               <label class="text-ui text-text-muted" for="setup-confirm">Confirm password</label>
-              <input id="setup-confirm" type="password" autocomplete="new-password" [attr.aria-invalid]="mismatch() ? 'true' : null" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+              <app-password-field label="confirmation password">
+                <input id="setup-confirm" type="password" autocomplete="new-password" [attr.aria-invalid]="mismatch() ? 'true' : null" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+              </app-password-field>
               @if (mismatch()) { <p class="text-ui text-error" data-testid="setup-mismatch">The two passwords do not match.</p> }
               <div class="flex gap-2">
                 <button type="submit" class="rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" [disabled]="!formValid()">Create the Hub</button>

@@ -10,6 +10,7 @@ import { MIN_PASSWORD_LENGTH, RetryCountdown, describeHubError } from '../../hub
 import { RecoveryCodesDisplay } from '../../hub/recovery-codes-display';
 import { GoogleAccountsPanel } from './hub/google-accounts-panel';
 import { HubOwnerSession } from './hub/hub-owner-session.service';
+import { PasswordField } from '../../../shared/components/password-field/password-field';
 
 /** Human names for the closed `HUB_AUDIT_EVENTS` list; an unknown (newer) event falls back to its raw name. */
 export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
@@ -331,7 +332,7 @@ type CodesState =
  */
 @Component({
   selector: 'app-security-settings',
-  imports: [RecoveryCodesDisplay, GoogleAccountsPanel],
+  imports: [PasswordField, RecoveryCodesDisplay, GoogleAccountsPanel],
   templateUrl: './security-settings.html',
 })
 export class SecuritySettings {

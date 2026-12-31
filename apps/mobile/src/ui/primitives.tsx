@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, type T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useWorkbench } from '../state/workbench-provider';
 import type { ActionResult } from '../state/workbench-model';
+import { EyeToggle, useReveal } from './eye-toggle';
 
 export function Label({ muted, mono, ...props }: TextProps & { readonly muted?: boolean; readonly mono?: boolean }) {
   const { theme } = useWorkbench();
@@ -44,12 +45,18 @@ export function ActionButton({ title, onPress, disabled, selected }: { readonly 
     {error && <Label accessibilityRole="alert" style={{ color: theme.status.error }}>! {error}</Label>}
   </View>;
 }
+/** A labelled text input. With `secureTextEntry` it is masked and gets the show/hide eye; the testID of the eye is `<testID>-toggle`. */
 export function Field({ label, ...props }: TextInputProps & { readonly label: string }) {
   const { theme } = useWorkbench();
   const [focused, setFocused] = useState(false);
-  return <View style={{ gap: theme.metrics.spaceMicro }}><Label>{label}</Label><TextInput {...props} accessibilityLabel={label} allowFontScaling placeholderTextColor={theme.colors.textMuted} selectionColor={theme.colors.accent} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }} style={[{
+  const secret = props.secureTextEntry === true;
+  const reveal = useReveal(props.value);
+  const input = <TextInput {...props} secureTextEntry={secret && !reveal.shown} accessibilityLabel={label} allowFontScaling placeholderTextColor={theme.colors.textMuted} selectionColor={theme.colors.accent} onFocus={event => { setFocused(true); props.onFocus?.(event); }} onBlur={event => { setFocused(false); props.onBlur?.(event); }} onSubmitEditing={event => { reveal.hide(); props.onSubmitEditing?.(event); }} style={[{
     color: theme.colors.text, backgroundColor: theme.colors.panel, borderColor: focused ? theme.colors.accent : theme.colors.border,
     borderWidth: focused ? theme.metrics.focusWidth : 1, borderRadius: theme.metrics.radius, minHeight: theme.metrics.controlHeight,
     padding: theme.metrics.spaceNormal, fontSize: theme.metrics.textUi, fontFamily: theme.fonts.uiFamily,
-  }, props.style]} /></View>;
+  }, secret && { flex: 1 }, props.style]} />;
+  return <View style={{ gap: theme.metrics.spaceMicro }}><Label>{label}</Label>{secret
+    ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.metrics.spaceMicro }}>{input}<EyeToggle testID={props.testID && `${props.testID}-toggle`} label={label} shown={reveal.shown} onPress={reveal.toggle} /></View>
+    : input}</View>;
 }

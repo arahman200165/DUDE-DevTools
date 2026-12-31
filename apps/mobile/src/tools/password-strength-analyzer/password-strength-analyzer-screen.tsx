@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { KeyValueList, SecretField, StatusPill, ToolScreen, useToolPreference } from '../../kit';
+import { KeyValueList, SecretField, StatusPill, ToolScreen } from '../../kit';
 import { useToolInput } from '../../tools-host/use-tool-input';
 import { useWorkbench } from '../../state/workbench-provider';
 import { Label } from '../../ui/primitives';
@@ -10,13 +10,13 @@ const TOOL_ID = 'password-strength-analyzer';
 
 /**
  * The password is held only in the in-memory tool input (never persisted, never synced; wiped after a long background).
- * The only stored preference is the web tool's `showPassword` display toggle.
+ * Nothing is stored; whether the password is shown lasts only as long as the screen.
  */
 export default function PasswordStrengthAnalyzerScreen() {
   const { theme } = useWorkbench();
   const [stored, update] = useToolInput(TOOL_ID, { input: '' });
   const password = typeof stored.input === 'string' ? stored.input : '';
-  const [show, setShow] = useToolPreference<boolean>(TOOL_ID, 'showPassword', false, { decode: raw => typeof raw === 'boolean' ? raw : null });
+  const [show, setShow] = useState(false);
   const view = useMemo(() => strengthView(password), [password]);
 
   return <ToolScreen

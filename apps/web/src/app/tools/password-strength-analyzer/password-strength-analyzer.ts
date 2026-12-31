@@ -1,8 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ToolShell } from '../../shared/components/tool-shell/tool-shell';
-import { PersistenceService } from '../../core/persistence/persistence.service';
 import { analyzePassword, StrengthVerdict } from "@dude-devtools/tool-engine/tools/password-strength-analyzer/password-strength-logic";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 const VERDICT_LABELS: Record<StrengthVerdict, string> = {
   'very-weak': 'Very weak',
@@ -33,19 +33,16 @@ const VERDICT_BAR_WIDTH: Record<StrengthVerdict, string> = {
  * policy — a password being analyzed is as sensitive as one being generated
  * or decoded elsewhere in Security (see `jwt.ts`'s and HMAC Generator's key
  * field for the same convention), so it lives in a bare in-memory signal.
- * Only the "show password" display toggle is a non-sensitive UI preference
- * and uses `PersistenceService` with `'local'`.
+ * Nothing is persisted; revealing the password (`app-password-field`) lasts only as long as the field.
  */
 @Component({
   selector: 'app-password-strength-analyzer',
-  imports: [ToolShell, DecimalPipe],
+  imports: [PasswordField, ToolShell, DecimalPipe],
   templateUrl: './password-strength-analyzer.html',
 })
 export class PasswordStrengthAnalyzer {
-  private readonly persistence = inject(PersistenceService);
 
   protected readonly password = signal('');
-  protected readonly showPassword = this.persistence.signal('password-strength-analyzer', 'showPassword', 'local', false);
 
   protected readonly analysis = computed(() => analyzePassword(this.password()));
 
@@ -55,10 +52,6 @@ export class PasswordStrengthAnalyzer {
 
   protected onPasswordInput(event: Event): void {
     this.password.set((event.target as HTMLInputElement).value);
-  }
-
-  protected toggleShowPassword(): void {
-    this.showPassword.set(!this.showPassword());
   }
 
   protected clear(): void {

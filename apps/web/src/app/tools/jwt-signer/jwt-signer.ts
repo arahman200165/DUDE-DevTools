@@ -13,6 +13,7 @@ import {
   PrivateKeyFormat,
   signJwt,
 } from "@dude-devtools/tool-engine/tools/jwt-signer/jwt-signer-logic";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 const ALGORITHMS_BY_MODE: Record<JwtSignMode, readonly string[]> = {
   hmac: ['HS256', 'HS384', 'HS512'],
@@ -30,7 +31,7 @@ const DEFAULT_CLAIMS = JSON.stringify({ sub: 'user-id', iat: Math.floor(Date.now
  */
 @Component({
   selector: 'app-jwt-signer',
-  imports: [ToolShell, ErrorPanel, CopyButton],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton],
   templateUrl: './jwt-signer.html',
 })
 export class JwtSigner {

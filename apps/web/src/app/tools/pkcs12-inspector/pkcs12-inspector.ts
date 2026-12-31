@@ -6,6 +6,7 @@ import { CopyButton } from '../../shared/components/copy-button/copy-button';
 import { FileDrop } from '../../shared/components/file-drop/file-drop';
 import { InspectPkcs12Result, inspectPkcs12 } from "@dude-devtools/tool-engine/tools/pkcs12-inspector/pkcs12-logic";
 import { X509NameField } from "@dude-devtools/tool-engine/shared/utils/x509-fields";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 /**
  * The PKCS#12 password is the single most sensitive input in this phase —
@@ -15,14 +16,13 @@ import { X509NameField } from "@dude-devtools/tool-engine/shared/utils/x509-fiel
  */
 @Component({
   selector: 'app-pkcs12-inspector',
-  imports: [ToolShell, ErrorPanel, CopyButton, FileDrop],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton, FileDrop],
   templateUrl: './pkcs12-inspector.html',
 })
 export class Pkcs12Inspector {
   protected readonly fileName = signal<string | null>(null);
   private readonly fileBytes = signal<Uint8Array | null>(null);
   protected readonly password = signal('');
-  protected readonly showPassword = signal(false);
 
   protected readonly result = signal<InspectPkcs12Result | null>(null);
   protected readonly rejection = signal<string | null>(null);
@@ -40,10 +40,6 @@ export class Pkcs12Inspector {
 
   protected onPasswordInput(event: Event): void {
     this.password.set((event.target as HTMLInputElement).value);
-  }
-
-  protected toggleShowPassword(): void {
-    this.showPassword.update((v) => !v);
   }
 
   protected inspect(): void {

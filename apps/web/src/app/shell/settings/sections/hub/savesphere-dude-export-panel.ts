@@ -7,6 +7,7 @@ import {
 } from '../../../../core/savesphere/savesphere-dude-format';
 import { SaveSphereConnectionState } from './savesphere-connection-state';
 import { SAVESPHERE_POLL_MS } from './savesphere-poll';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 /**
  * Settings > SaveSphere > Import and export > Export to the DUDE-DevTools format (32-SS3, Milestone 913; PD-203: the screen 32-SS2 did not build, over the Milestone 885 routes). The Hub exports the WHOLE library
@@ -17,7 +18,7 @@ import { SAVESPHERE_POLL_MS } from './savesphere-poll';
  */
 @Component({
   selector: 'app-savesphere-dude-export-panel',
-  imports: [SaveSphereConnectionState],
+  imports: [PasswordField, SaveSphereConnectionState],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-3" data-testid="dude-export" aria-labelledby="dude-export-h">
@@ -48,12 +49,18 @@ import { SAVESPHERE_POLL_MS } from './savesphere-poll';
               @if (includeVault() && pv.vaultChoice !== 'available') { <p class="text-ui text-warning" role="status" data-testid="dude-export-vault-unavailable"><span aria-hidden="true">! </span>The vault cannot be included now. Change your choice, or unlock it and review again.</p> }
               @if (includeVault() && pv.vaultChoice === 'available') {
                 <div class="flex flex-col gap-1" data-testid="dude-export-passphrase-box">
-                  <label class="flex flex-col gap-1 text-ui text-text" for="dude-export-pass">Passphrase for the vault
-                    <input #pass id="dude-export-pass" type="password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-export-pass" autocomplete="off" [attr.maxlength]="passMax" (input)="onPassphrase(pass.value, again.value)" />
-                  </label>
-                  <label class="flex flex-col gap-1 text-ui text-text" for="dude-export-pass2">Type it again
-                    <input #again id="dude-export-pass2" type="password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-export-pass2" autocomplete="off" [attr.maxlength]="passMax" (input)="onPassphrase(pass.value, again.value)" />
-                  </label>
+                  <div class="flex flex-col gap-1 text-ui text-text">
+                    <label for="dude-export-pass">Passphrase for the vault</label>
+                    <app-password-field label="passphrase">
+                      <input #pass id="dude-export-pass" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-export-pass" autocomplete="off" [attr.maxlength]="passMax" (input)="onPassphrase(pass.value, again.value)" />
+                    </app-password-field>
+                  </div>
+                  <div class="flex flex-col gap-1 text-ui text-text">
+                    <label for="dude-export-pass2">Type it again</label>
+                    <app-password-field label="confirmation passphrase">
+                      <input #again id="dude-export-pass2" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-export-pass2" autocomplete="off" [attr.maxlength]="passMax" (input)="onPassphrase(pass.value, again.value)" />
+                    </app-password-field>
+                  </div>
                   <p class="text-ui-sm text-text-muted">{{ passphraseWarning }}</p>
                   @if (passphraseProblem()) { <p class="text-ui-sm text-text-muted" data-testid="dude-export-pass-problem">{{ passphraseProblem() }}</p> }
                   <div class="flex flex-wrap gap-2">

@@ -9,6 +9,7 @@ import {
 import { uploadPercent } from '../../../../core/savesphere/savesphere-import';
 import { SaveSphereConnectionState } from './savesphere-connection-state';
 import { SAVESPHERE_POLL_MS } from './savesphere-poll';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 /**
  * Settings > SaveSphere > Import and export > Import a DUDE-DevTools package (32-SS3, Milestone 913; PD-203: the screen 32-SS2 did not build, over the Milestone 886 routes). The owner uploads a package made by the export
@@ -19,7 +20,7 @@ import { SAVESPHERE_POLL_MS } from './savesphere-poll';
  */
 @Component({
   selector: 'app-savesphere-dude-import-panel',
-  imports: [SaveSphereConnectionState],
+  imports: [PasswordField, SaveSphereConnectionState],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-3" data-testid="dude-import" aria-labelledby="dude-import-h">
@@ -72,9 +73,12 @@ import { SAVESPHERE_POLL_MS } from './savesphere-poll';
                   <label class="flex items-center gap-2 text-ui text-text"><input type="radio" name="dude-import-vault" [checked]="vault() === 'skip'" (change)="vault.set('skip')" data-testid="dude-import-vault-skip" /> Leave the vault out</label>
                   <label class="flex items-center gap-2 text-ui text-text"><input type="radio" name="dude-import-vault" [checked]="vault() === 'include'" (change)="vault.set('include')" data-testid="dude-import-vault-include" /> Import it with its passphrase</label>
                   @if (vault() === 'include') {
-                    <label class="flex flex-col gap-1 text-ui text-text" for="dude-import-pass">Passphrase it was exported with
-                      <input #pass id="dude-import-pass" type="password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-import-pass" autocomplete="off" maxlength="1024" (input)="passEntered.set(pass.value.length > 0)" />
-                    </label>
+                    <div class="flex flex-col gap-1 text-ui text-text">
+                      <label for="dude-import-pass">Passphrase it was exported with</label>
+                      <app-password-field label="passphrase">
+                        <input #pass id="dude-import-pass" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" data-testid="dude-import-pass" autocomplete="off" maxlength="1024" (input)="passEntered.set(pass.value.length > 0)" />
+                      </app-password-field>
+                    </div>
                   }
                 </fieldset>
               }

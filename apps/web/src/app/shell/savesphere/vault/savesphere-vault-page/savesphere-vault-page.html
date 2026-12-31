@@ -85,7 +85,9 @@
             @if (useRecovery()) {
               <form class="mt-2 flex flex-col gap-1" (submit)="submitRecovery($event)" data-testid="vault-recovery-form">
                 <label for="vault-recovery-input" class="text-ui text-text">Recovery key</label>
-                <input id="vault-recovery-input" type="password" autocomplete="off" spellcheck="false" class="dude-input block w-full max-w-md font-mono" [value]="recoveryInput()" (input)="onRecoveryInput($event)" />
+                <app-password-field label="recovery key">
+                  <input id="vault-recovery-input" type="password" autocomplete="off" spellcheck="false" class="dude-input block w-full max-w-md font-mono" [value]="recoveryInput()" (input)="onRecoveryInput($event)" />
+                </app-password-field>
                 <div><button type="submit" class="dude-chip dude-chip-on" [disabled]="store.busy() !== null || recoveryInput().trim() === ''">Unlock with recovery key</button></div>
               </form>
             }
@@ -103,7 +105,9 @@
             }
             <form class="mt-2 flex flex-col gap-1" (submit)="submitRecovery($event)" data-testid="vault-recovery-form">
               <label for="vault-recovery-input" class="text-ui text-text">Recovery key</label>
-              <input id="vault-recovery-input" type="password" autocomplete="off" spellcheck="false" class="dude-input block w-full max-w-md font-mono" [value]="recoveryInput()" (input)="onRecoveryInput($event)" />
+              <app-password-field label="recovery key">
+                <input id="vault-recovery-input" type="password" autocomplete="off" spellcheck="false" class="dude-input block w-full max-w-md font-mono" [value]="recoveryInput()" (input)="onRecoveryInput($event)" />
+              </app-password-field>
               <div><button type="submit" class="dude-chip dude-chip-on" [disabled]="store.busy() !== null || recoveryInput().trim() === ''">Unlock with recovery key</button></div>
             </form>
             <div class="mt-2"><button type="button" class="dude-chip dude-chip-off" data-testid="vault-destroy-open" [disabled]="store.busy() !== null || store.destroy().phase !== 'closed'" (click)="store.startDestroy()">Destroy the vault…</button></div>

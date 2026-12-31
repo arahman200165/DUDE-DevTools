@@ -10,6 +10,7 @@ import type { ClientIdentity, NetworkRequest, StartTlsProtocol } from "@dude-dev
 import { STARTTLS_PROTOCOLS } from "@dude-devtools/contracts/core/platform/network-types";
 import type { Http3View, TlsEnumerationView, TlsInspectView } from "@dude-devtools/contracts/core/platform/network-live-types";
 import type { TimelineMarkerInput } from "@dude-devtools/tool-engine/shared/components/timeline/timeline-layout";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type Tab = 'connection' | 'chain' | 'timeline' | 'weaknesses' | 'http3';
 
@@ -20,7 +21,7 @@ type Tab = 'connection' | 'chain' | 'timeline' | 'weaknesses' | 'http3';
  */
 @Component({
   selector: 'app-tls-inspector',
-  imports: [NetworkWorkbench, DesktopOnlyControl, FindingsList, CertChainView, Timeline],
+  imports: [PasswordField, NetworkWorkbench, DesktopOnlyControl, FindingsList, CertChainView, Timeline],
   templateUrl: './tls-inspector.html',
 })
 export class TlsInspectorTool {

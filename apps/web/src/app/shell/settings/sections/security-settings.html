@@ -88,19 +88,28 @@
   <section data-setting class="flex flex-col gap-2" data-testid="password" aria-labelledby="password-h">
     <h3 id="password-h" class="text-ui-sm font-semibold text-text">Change password</h3>
     <form class="flex max-w-sm flex-col gap-2" (submit)="$event.preventDefault(); changePassword()">
-      <label class="flex flex-col gap-1 text-ui text-text">Current password
-        <input type="password" name="current-password" class="rounded-sm border border-border bg-panel px-2 py-1 text-text" autocomplete="current-password"
-          [value]="currentPassword()" (input)="currentPassword.set($any($event.target).value)" />
-      </label>
-      <label class="flex flex-col gap-1 text-ui text-text">New password
-        <input type="password" name="new-password" class="rounded-sm border border-border bg-panel px-2 py-1 text-text" autocomplete="new-password" aria-describedby="sec-pw-hint"
-          [value]="newPassword()" (input)="newPassword.set($any($event.target).value)" />
-      </label>
+      <div class="flex flex-col gap-1 text-ui text-text">
+        <label for="sec-current-password">Current password</label>
+        <app-password-field label="current password">
+          <input id="sec-current-password" type="password" name="current-password" class="min-w-0 flex-1 rounded-sm border border-border bg-panel px-2 py-1 text-text" autocomplete="current-password"
+            [value]="currentPassword()" (input)="currentPassword.set($any($event.target).value)" />
+        </app-password-field>
+      </div>
+      <div class="flex flex-col gap-1 text-ui text-text">
+        <label for="sec-new-password">New password</label>
+        <app-password-field label="new password">
+          <input id="sec-new-password" type="password" name="new-password" class="min-w-0 flex-1 rounded-sm border border-border bg-panel px-2 py-1 text-text" autocomplete="new-password" aria-describedby="sec-pw-hint"
+            [value]="newPassword()" (input)="newPassword.set($any($event.target).value)" />
+        </app-password-field>
+      </div>
       <p id="sec-pw-hint" class="text-ui-sm" [class.text-text-muted]="newPassword().length >= minPassword" [class.text-warning]="newPassword().length < minPassword">At least {{ minPassword }} characters.</p>
-      <label class="flex flex-col gap-1 text-ui text-text">Confirm new password
-        <input type="password" name="confirm-password" class="rounded-sm border border-border bg-panel px-2 py-1 text-text" autocomplete="new-password"
-          [value]="confirmPassword()" (input)="confirmPassword.set($any($event.target).value)" />
-      </label>
+      <div class="flex flex-col gap-1 text-ui text-text">
+        <label for="sec-confirm-password">Confirm new password</label>
+        <app-password-field label="confirmation password">
+          <input id="sec-confirm-password" type="password" name="confirm-password" class="min-w-0 flex-1 rounded-sm border border-border bg-panel px-2 py-1 text-text" autocomplete="new-password"
+            [value]="confirmPassword()" (input)="confirmPassword.set($any($event.target).value)" />
+        </app-password-field>
+      </div>
       @if (confirmPassword() !== '' && confirmPassword() !== newPassword()) { <p class="text-ui-sm text-warning">The passwords do not match.</p> }
       <div aria-live="assertive" role="alert" data-testid="password-error">
         @if (passwordError()) { <p class="text-ui text-error">{{ passwordError() }}@if (passwordCountdown.seconds() > 0) { Try again in {{ passwordCountdown.seconds() }} s. }</p> }

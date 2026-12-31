@@ -11,12 +11,13 @@ import {
   buildSignedRequest,
   inspectSignedRequest,
 } from "@dude-devtools/tool-engine/tools/aws-sigv4-inspector/aws-sigv4-inspector-logic";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type Mode = 'build' | 'inspect';
 
 @Component({
   selector: 'app-aws-sigv4-inspector',
-  imports: [ToolShell, ErrorPanel, CopyButton, KeyValueEditor],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton, KeyValueEditor],
   templateUrl: './aws-sigv4-inspector.html',
 })
 export class AwsSigv4Inspector {

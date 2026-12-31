@@ -5,13 +5,14 @@ import { HUB_APP_ENTRY } from '../../core/hub/hub-app-entry';
 import { HubCard } from './hub-card';
 import { MIN_PASSWORD_LENGTH, PASSWORD_HINT, RetryCountdown, describeHubError } from './hub-utils';
 import { RecoveryCodesDisplay } from './recovery-codes-display';
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type Mode = 'code' | 'reset';
 
 /** `/hub/recover`: regain access with a recovery code, or with a reset token printed by `dude-devtools-hub owner reset`. */
 @Component({
   selector: 'app-hub-recover-page',
-  imports: [HubCard, RecoveryCodesDisplay, RouterLink],
+  imports: [PasswordField, HubCard, RecoveryCodesDisplay, RouterLink],
   template: `
     <app-hub-card heading="Recover owner access">
       @if (newCodes().length > 0) {
@@ -43,10 +44,13 @@ type Mode = 'code' | 'reset';
                 [value]="secret()" (input)="secret.set($any($event.target).value)" />
             </label>
           }
-          <label class="flex flex-col gap-1 text-ui text-text">New password
-            <input type="password" name="new-password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="new-password" aria-describedby="pw-hint"
-              [value]="password()" (input)="password.set($any($event.target).value)" />
-          </label>
+          <div class="flex flex-col gap-1 text-ui text-text">
+            <label for="hub-recover-password">New password</label>
+            <app-password-field label="new password">
+              <input id="hub-recover-password" type="password" name="new-password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="new-password" aria-describedby="pw-hint"
+                [value]="password()" (input)="password.set($any($event.target).value)" />
+            </app-password-field>
+          </div>
           <p id="pw-hint" class="text-ui-sm" [class.text-text-muted]="longEnough()" [class.text-warning]="!longEnough()">{{ passwordHint }}</p>
           <div aria-live="assertive" role="alert" data-testid="error">
             @if (error()) { <p class="text-ui text-error">{{ error() }}@if (countdown.seconds() > 0) { Try again in {{ countdown.seconds() }} s. }</p> }

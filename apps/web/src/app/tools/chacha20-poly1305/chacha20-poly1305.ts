@@ -8,6 +8,7 @@ import { WorkerClientService } from '../../core/workers/worker-client.service';
 import { WorkerJob } from '../../core/workers/worker-job';
 import { ChachaVariant, decryptChaCha, DEFAULT_PBKDF2_ITERATIONS, encryptChaCha } from "@dude-devtools/tool-engine/tools/chacha20-poly1305/chacha-cipher";
 import { ChachaWorkerPayload, ChachaWorkerResult } from "@dude-devtools/tool-engine/tools/chacha20-poly1305/chacha-cipher-payload";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type OpMode = 'encrypt' | 'decrypt';
 
@@ -24,7 +25,7 @@ const WORKER_THRESHOLD = 50_000;
  */
 @Component({
   selector: 'app-chacha20-poly1305',
-  imports: [ToolShell, BusyIndicator, ErrorPanel, CopyButton],
+  imports: [PasswordField, ToolShell, BusyIndicator, ErrorPanel, CopyButton],
   templateUrl: './chacha20-poly1305.html',
 })
 export class Chacha20Poly1305 {
@@ -43,12 +44,6 @@ export class Chacha20Poly1305 {
     'iterations',
     'local',
     DEFAULT_PBKDF2_ITERATIONS,
-  );
-  protected readonly showPassphrase = this.persistence.signal<boolean>(
-    'chacha20-poly1305',
-    'showPassphrase',
-    'local',
-    false,
   );
 
   protected readonly passphrase = signal('');
@@ -110,10 +105,6 @@ export class Chacha20Poly1305 {
   protected onIterationsInput(event: Event): void {
     const value = Number((event.target as HTMLInputElement).value);
     if (Number.isFinite(value) && value > 0) this.iterations.set(Math.floor(value));
-  }
-
-  protected toggleShowPassphrase(): void {
-    this.showPassphrase.update((v) => !v);
   }
 
   protected async run(): Promise<void> {

@@ -162,7 +162,9 @@
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <label class="text-ui text-text-muted" for="trust-password">Owner password</label>
-            <input #trustField id="trust-password" type="password" autocomplete="current-password" class="w-64 rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="trustPassword()" (input)="trustPassword.set($any($event.target).value)" />
+            <app-password-field>
+              <input #trustField id="trust-password" type="password" autocomplete="current-password" class="w-64 rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="trustPassword()" (input)="trustPassword.set($any($event.target).value)" />
+            </app-password-field>
             <button type="submit" class="rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" [disabled]="trustPassword() === '' || busy()">{{ t.trusted ? 'Trust this device' : 'Remove trust' }}</button>
             <button type="button" class="rounded-sm border border-border px-2 py-0.5 text-ui text-text-muted hover:bg-panel-elevated" (click)="cancelTrust()">Cancel</button>
           </div>

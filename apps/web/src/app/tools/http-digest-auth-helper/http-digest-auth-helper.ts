@@ -11,11 +11,12 @@ import {
   computeDigestResponse,
   parseWwwAuthenticateChallenge,
 } from "@dude-devtools/tool-engine/tools/http-digest-auth-helper/http-digest-auth-helper-logic";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 
 @Component({
   selector: 'app-http-digest-auth-helper',
-  imports: [ToolShell, ErrorPanel, CopyButton],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton],
   templateUrl: './http-digest-auth-helper.html',
 })
 export class HttpDigestAuthHelper {

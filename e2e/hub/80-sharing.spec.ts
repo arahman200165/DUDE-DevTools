@@ -330,12 +330,12 @@ test('a public link opens with its password, shows only what is shared, and stop
   await page.goto(url);
   await expect(page.getByRole('heading', { name: 'This link needs a password' })).toBeVisible();
   expect(page.url()).not.toContain('#');
-  await page.getByLabel('Password').fill('not the password');
+  await page.getByLabel('Password', { exact: true }).fill('not the password');
   await page.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByRole('status').filter({ hasText: /password/i })).toBeVisible();
   await expectClean(seen, 'a wrong link password', [refusal('401|403')]);
 
-  await page.getByLabel('Password').fill(LINK_PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(LINK_PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByRole('heading', { name: 'Shared plan' })).toBeVisible({ timeout: 30_000 });
   await expect(editorOf(page)).toContainText('Added by the guest.');

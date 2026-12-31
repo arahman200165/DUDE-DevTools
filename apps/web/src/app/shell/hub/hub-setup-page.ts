@@ -7,6 +7,7 @@ import { HUB_APP_ENTRY } from '../../core/hub/hub-app-entry';
 import { HubCard } from './hub-card';
 import { MIN_PASSWORD_LENGTH, PASSWORD_HINT, RetryCountdown, describeHubError } from './hub-utils';
 import { RecoveryCodesDisplay } from './recovery-codes-display';
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 const SETUP_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -22,7 +23,7 @@ function takeFragmentToken(): string {
 /** `/hub/setup`: first-run bootstrap of the Hub's owner. The setup token is single-use and never stored. */
 @Component({
   selector: 'app-hub-setup-page',
-  imports: [HubCard, RecoveryCodesDisplay, RouterLink],
+  imports: [PasswordField, HubCard, RecoveryCodesDisplay, RouterLink],
   template: `
     <app-hub-card heading="Set up this Hub" [subtitle]="step() === 'form' ? 'Create the owner account for this environment. This only happens once.' : ''">
       @if (step() === 'form') {
@@ -42,15 +43,21 @@ function takeFragmentToken(): string {
             <input type="text" name="owner-name" maxlength="64" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="name"
               [value]="ownerName()" (input)="ownerName.set($any($event.target).value)" />
           </label>
-          <label class="flex flex-col gap-1 text-ui text-text">Password
-            <input type="password" name="new-password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="new-password" aria-describedby="pw-hint"
-              [value]="password()" (input)="password.set($any($event.target).value)" />
-          </label>
+          <div class="flex flex-col gap-1 text-ui text-text">
+            <label for="hub-setup-password">Password</label>
+            <app-password-field>
+              <input id="hub-setup-password" type="password" name="new-password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="new-password" aria-describedby="pw-hint"
+                [value]="password()" (input)="password.set($any($event.target).value)" />
+            </app-password-field>
+          </div>
           <p id="pw-hint" class="text-ui-sm" [class.text-text-muted]="passwordLongEnough()" [class.text-warning]="!passwordLongEnough()">{{ passwordHint }}</p>
-          <label class="flex flex-col gap-1 text-ui text-text">Confirm password
-            <input type="password" name="confirm-password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="new-password"
-              [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
-          </label>
+          <div class="flex flex-col gap-1 text-ui text-text">
+            <label for="hub-setup-confirm">Confirm password</label>
+            <app-password-field label="confirmation password">
+              <input id="hub-setup-confirm" type="password" name="confirm-password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="new-password"
+                [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+            </app-password-field>
+          </div>
           @if (confirm() !== '' && !passwordsMatch()) { <p class="text-ui-sm text-warning">The passwords do not match.</p> }
           <div aria-live="assertive" role="alert" data-testid="error">
             @if (error()) {

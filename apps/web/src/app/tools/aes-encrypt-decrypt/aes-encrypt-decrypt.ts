@@ -4,6 +4,7 @@ import { ErrorPanel } from '../../shared/components/error-panel/error-panel';
 import { CopyButton } from '../../shared/components/copy-button/copy-button';
 import { PersistenceService } from '../../core/persistence/persistence.service';
 import { AesMode, decryptAes, DEFAULT_PBKDF2_ITERATIONS, encryptAes } from "@dude-devtools/tool-engine/tools/aes-encrypt-decrypt/aes-cipher";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type OpMode = 'encrypt' | 'decrypt';
 
@@ -15,7 +16,7 @@ type OpMode = 'encrypt' | 'decrypt';
  */
 @Component({
   selector: 'app-aes-encrypt-decrypt',
-  imports: [ToolShell, ErrorPanel, CopyButton],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton],
   templateUrl: './aes-encrypt-decrypt.html',
 })
 export class AesEncryptDecrypt {
@@ -28,12 +29,6 @@ export class AesEncryptDecrypt {
     'iterations',
     'local',
     DEFAULT_PBKDF2_ITERATIONS,
-  );
-  protected readonly showPassphrase = this.persistence.signal<boolean>(
-    'aes-encrypt-decrypt',
-    'showPassphrase',
-    'local',
-    false,
   );
 
   protected readonly passphrase = signal('');
@@ -67,10 +62,6 @@ export class AesEncryptDecrypt {
   protected onIterationsInput(event: Event): void {
     const value = Number((event.target as HTMLInputElement).value);
     if (Number.isFinite(value) && value > 0) this.iterations.set(Math.floor(value));
-  }
-
-  protected toggleShowPassphrase(): void {
-    this.showPassphrase.update((v) => !v);
   }
 
   protected async run(): Promise<void> {

@@ -64,20 +64,15 @@
     <div class="flex flex-col gap-1">
       <span class="text-ui text-text-muted">Passphrase</span>
       <div class="flex items-center gap-2">
-        <input
-          [type]="showPassphrase() ? 'text' : 'password'"
-          class="w-full rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent"
-          placeholder="Passphrase used to derive the key…"
-          [value]="passphrase()"
-          (input)="onPassphraseInput($event)"
-        />
-        <button
-          type="button"
-          class="rounded-sm border border-border px-2 py-1 text-ui text-text-muted hover:bg-panel-elevated"
-          (click)="toggleShowPassphrase()"
-        >
-          {{ showPassphrase() ? 'Hide' : 'Show' }}
-        </button>
+        <app-password-field label="passphrase" class="flex-1">
+          <input
+            type="password"
+            class="w-full rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent"
+            placeholder="Passphrase used to derive the key…"
+            [value]="passphrase()"
+            (input)="onPassphraseInput($event)"
+          />
+        </app-password-field>
       </div>
     </div>
 

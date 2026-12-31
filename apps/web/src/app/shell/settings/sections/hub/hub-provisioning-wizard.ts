@@ -17,6 +17,7 @@ import {
   BACKUP_INTERVALS, DEFAULT_BACKUP_INTERVAL_HOURS, MIN_BACKUP_PASSPHRASE_LENGTH, canApplyTunnel, finishOutcome, isAlreadySet, isPreviewGone, passphraseProblem,
   provisionErrorText, redirectOriginFor, sessionClosedText, stepStateFor, stepsFor, type StepOutcome, type WizardStepId,
 } from './hub-provisioning-wizard-state';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 type Phase = 'idle' | 'opening' | 'running';
 
@@ -33,7 +34,7 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
  */
 @Component({
   selector: 'app-hub-provisioning-wizard',
-  imports: [StatusGlyph],
+  imports: [PasswordField, StatusGlyph],
   template: `
     @if (visible()) {
       <section data-setting class="flex flex-col gap-2" data-testid="hub-provisioning" aria-labelledby="provision-heading" (keydown.escape)="onEscape()">
@@ -93,7 +94,9 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                       @for (w of p.warnings; track w.id) { <p class="text-ui text-warning" data-testid="tunnel-warning">{{ w.reason }} {{ w.fix }}</p> }
                       @if (p.needsConnectorToken) {
                         <label class="text-ui text-text-muted" for="tunnel-token">Cloudflare connector token</label>
-                        <input id="tunnel-token" #firstControl type="password" autocomplete="off" spellcheck="false" [class]="inputClass" [value]="connectorToken()" (input)="connectorToken.set($any($event.target).value)" />
+                        <app-password-field label="connector token">
+                          <input id="tunnel-token" #firstControl type="password" autocomplete="off" spellcheck="false" [class]="inputClass" [value]="connectorToken()" (input)="connectorToken.set($any($event.target).value)" />
+                        </app-password-field>
                       }
                       <p class="text-ui text-warning">{{ copy.tunnelPhraseIntro }}</p>
                       <p class="font-mono text-ui text-text" data-testid="required-phrase">{{ p.requiredPhrase }}</p>
@@ -132,7 +135,9 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                       <label class="text-ui text-text-muted" for="google-client-id">Client ID</label>
                       <input id="google-client-id" #firstControl type="text" autocomplete="off" spellcheck="false" [class]="inputClass" [value]="clientId()" (input)="clientId.set($any($event.target).value)" />
                       <label class="text-ui text-text-muted" for="google-client-secret">Client secret</label>
-                      <input id="google-client-secret" type="password" autocomplete="off" spellcheck="false" [class]="inputClass" [value]="clientSecret()" (input)="clientSecret.set($any($event.target).value)" />
+                      <app-password-field label="client secret">
+                        <input id="google-client-secret" type="password" autocomplete="off" spellcheck="false" [class]="inputClass" [value]="clientSecret()" (input)="clientSecret.set($any($event.target).value)" />
+                      </app-password-field>
                       <label class="text-ui text-text-muted" for="google-origin">Redirect origin</label>
                       <input id="google-origin" type="text" autocomplete="off" spellcheck="false" placeholder="https://hub.example.com" [class]="inputClass" [value]="redirectOrigin()" (input)="redirectOrigin.set($any($event.target).value)" />
                       <div><button type="submit" [class]="button" data-testid="google-save" [disabled]="busy() || !googleValid()">Save Google sign-in</button></div>
@@ -151,10 +156,14 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                         <span class="break-all text-ui text-text" data-testid="backup-folder">{{ backupFolder() ?? 'No folder chosen yet.' }}</span>
                       </div>
                       <label class="text-ui text-text-muted" for="backup-passphrase">Backup passphrase</label>
-                      <input id="backup-passphrase" type="password" autocomplete="new-password" aria-describedby="backup-passphrase-hint" [class]="inputClass" [value]="passphrase()" (input)="passphrase.set($any($event.target).value)" />
+                      <app-password-field label="backup passphrase">
+                        <input id="backup-passphrase" type="password" autocomplete="new-password" aria-describedby="backup-passphrase-hint" [class]="inputClass" [value]="passphrase()" (input)="passphrase.set($any($event.target).value)" />
+                      </app-password-field>
                       <p id="backup-passphrase-hint" class="text-ui" data-testid="backup-hint" [class.text-text-muted]="passphrase() === '' || passphrase().length >= minPassphrase" [class.text-error]="passphrase() !== '' && passphrase().length < minPassphrase">Use at least {{ minPassphrase }} characters.</p>
                       <label class="text-ui text-text-muted" for="backup-confirm">Confirm passphrase</label>
-                      <input id="backup-confirm" type="password" autocomplete="new-password" [attr.aria-invalid]="passphraseMismatch() ? 'true' : null" [class]="inputClass" [value]="passphraseConfirm()" (input)="passphraseConfirm.set($any($event.target).value)" />
+                      <app-password-field label="confirmation passphrase">
+                        <input id="backup-confirm" type="password" autocomplete="new-password" [attr.aria-invalid]="passphraseMismatch() ? 'true' : null" [class]="inputClass" [value]="passphraseConfirm()" (input)="passphraseConfirm.set($any($event.target).value)" />
+                      </app-password-field>
                       @if (passphraseMismatch()) { <p class="text-ui text-error" data-testid="backup-mismatch">The two passphrases do not match.</p> }
                       <p class="text-ui text-warning" data-testid="backup-warning">{{ copy.backupWarning }}</p>
                       <label class="text-ui text-text-muted" for="backup-interval">How often</label>

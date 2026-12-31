@@ -7,6 +7,7 @@ import { ConnectivityService } from '../../core/connectivity/connectivity.servic
 import { decodeJwt } from "@dude-devtools/tool-engine/tools/jwt/jwt-decode";
 import { JwtVerifyMode, JwtVerifyResult, PublicKeyFormat, verifyJwt } from "@dude-devtools/tool-engine/tools/jwt-verify/jwt-verify-logic";
 import { fetchJwksUriFromDiscovery, OIDC_PRESETS, type OidcPreset } from "@dude-devtools/tool-engine/tools/jwt-verify/jwt-oidc-presets";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 const ALGORITHMS_BY_MODE: Record<JwtVerifyMode, readonly string[]> = {
   hmac: ['HS256', 'HS384', 'HS512'],
@@ -22,7 +23,7 @@ const ALGORITHMS_BY_MODE: Record<JwtVerifyMode, readonly string[]> = {
  */
 @Component({
   selector: 'app-jwt-verify',
-  imports: [ToolShell, ErrorPanel],
+  imports: [PasswordField, ToolShell, ErrorPanel],
   templateUrl: './jwt-verify.html',
 })
 export class JwtVerify {

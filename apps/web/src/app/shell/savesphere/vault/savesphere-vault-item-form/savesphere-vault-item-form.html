@@ -34,29 +34,18 @@
           ></textarea>
         }
         @case ('secret') {
-          <div class="mt-0.5 flex items-center gap-2">
+          <app-password-field class="mt-0.5" [label]="spec.label.toLowerCase()" [hideOnBlur]="true" [revealMs]="revealMs" [buttonTestId]="'vault-show-' + spec.name">
             <input
               [id]="'vault-field-' + spec.name"
               class="dude-input block w-full max-w-md font-mono"
-              [type]="shown() === spec.name ? 'text' : 'password'"
+              type="password"
               autocomplete="new-password"
               spellcheck="false"
               [attr.data-testid]="'vault-field-' + spec.name"
               [value]="value(spec.name)"
               (input)="setField(spec.name, $event)"
-              (blur)="hide()"
             />
-            <button
-              type="button"
-              class="dude-chip dude-chip-off"
-              [attr.aria-pressed]="shown() === spec.name"
-              [attr.data-testid]="'vault-show-' + spec.name"
-              (mousedown)="$event.preventDefault()"
-              (click)="toggleShow(spec.name)"
-            >
-              {{ shown() === spec.name ? 'Hide' : 'Show' }}<span class="sr-only"> {{ spec.label.toLowerCase() }}</span>
-            </button>
-          </div>
+          </app-password-field>
         }
         @default {
           <input

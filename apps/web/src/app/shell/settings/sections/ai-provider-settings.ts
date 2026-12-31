@@ -4,6 +4,7 @@ import { SecretsService } from '../../../core/persistence/secrets.service';
 import { AiProviderConfigService } from '../../../core/persistence/ai-provider-config.service';
 import type { SecretStatusView } from "@dude-devtools/contracts/shared/models/platform-bridge.model";
 import { SettingsUnsavedChanges } from '../settings-unsaved-changes';
+import { PasswordField } from '../../../shared/components/password-field/password-field';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 interface ProviderFields {
@@ -28,7 +29,7 @@ const ERROR_TEXT: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-ai-provider-settings',
-  imports: [ErrorPanel],
+  imports: [PasswordField, ErrorPanel],
   templateUrl: './ai-provider-settings.html',
 })
 export class AiProviderSettings {

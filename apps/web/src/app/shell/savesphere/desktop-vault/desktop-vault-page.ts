@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { DESKTOP_VAULT_UNAVAILABLE_SENTENCES, DESKTOP_VAULT_UNAVAILABLE_TEXT, DesktopVaultStore } from '../../../core/savesphere/desktop-vault/desktop-vault.store';
 import { VAULT_FIELD_SPECS, VAULT_TYPE_LABELS, idleNote, itemRowText } from '../../../core/savesphere/savesphere-vault';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
+import { PasswordField } from '../../../shared/components/password-field/password-field';
 
 /**
  * `/savesphere/vault` on the desktop app (32-SS5, Milestone 1043, PD-261, PD-264): a small lazy page over `window.dude.savesphereVault`. Unlock with the owner password (never persisted: the field is cleared at submit),
@@ -12,7 +13,7 @@ import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyp
  */
 @Component({
   selector: 'app-desktop-vault-page',
-  imports: [RouterLink, StatusGlyph],
+  imports: [PasswordField, RouterLink, StatusGlyph],
   template: `
     <section class="flex h-full flex-col" aria-labelledby="dvault-title" data-testid="desktop-vault">
       <header class="border-b-2 border-border px-3 py-2">
@@ -48,8 +49,10 @@ import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyp
           <form class="m-3 max-w-md" (submit)="submitPassword($event, passwordInput)" data-testid="dvault-unlock-form">
             <h2 class="text-sm font-semibold text-text">Unlock the vault</h2>
             <label class="mt-2 block text-ui-sm text-text-muted" for="dvault-password">Owner password</label>
-            <input #passwordInput id="dvault-password" type="password" autocomplete="off" spellcheck="false" data-testid="dvault-password"
-              class="mt-1 w-full rounded-sm border border-border bg-bg px-2 py-1 text-ui text-text" />
+            <app-password-field class="mt-1">
+              <input #passwordInput id="dvault-password" type="password" autocomplete="off" spellcheck="false" data-testid="dvault-password"
+                class="w-full rounded-sm border border-border bg-bg px-2 py-1 text-ui text-text" />
+            </app-password-field>
             @if (store.error(); as error) {
               <p class="mt-1 flex items-start gap-1.5 text-ui text-error" role="alert" data-testid="dvault-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ error.message }}</span></p>
             }

@@ -12,6 +12,7 @@ import { ToolRegistryService } from '../../core/registry/tool-registry.service';
 import { AppearanceService } from '../../core/appearance/appearance.service';
 import { APPEARANCE_AXES, SYSTEM, type AppearancePrefs } from "@dude-devtools/domain/core/appearance/appearance.model";
 import { ContributedSectionHost } from '../settings/contributed-section-host/contributed-section-host';
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type PageId = 'welcome' | 'appearance' | 'workspace' | 'updates' | 'hotkeys' | 'ai' | 'tool-settings' | 'review';
 
@@ -45,7 +46,7 @@ const capitalize = (value: string): string => value.charAt(0).toUpperCase() + va
 
 @Component({
   selector: 'app-onboarding',
-  imports: [ContributedSectionHost],
+  imports: [PasswordField, ContributedSectionHost],
   templateUrl: './onboarding.html',
 })
 export class Onboarding {

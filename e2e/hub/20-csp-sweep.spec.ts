@@ -32,7 +32,7 @@ const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 
 test('sign in as the owner', async () => {
   await page.goto('/hub/sign-in');
-  await page.getByLabel('Password').fill(NEW_PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
   await expect(page.getByTestId('submit')).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId('submit').click();
   await expect(page).not.toHaveURL(/\/hub\/sign-in/);

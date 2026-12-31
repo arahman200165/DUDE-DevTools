@@ -1,5 +1,6 @@
 import { Component, input, output, signal } from '@angular/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { PasswordField } from '../password-field/password-field';
 
 /**
  * Password re-confirmation prompt for guarded Hub actions (owner step-up). Presentational: the host supplies an optional
@@ -7,7 +8,7 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
  */
 @Component({
   selector: 'app-hub-step-up-dialog',
-  imports: [CdkTrapFocus],
+  imports: [PasswordField, CdkTrapFocus],
   template: `
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-bg/70" (keydown.escape)="cancelled.emit()">
       <form cdkTrapFocus cdkTrapFocusAutoCapture role="alertdialog" aria-modal="true" aria-labelledby="hub-step-up-title" aria-describedby="hub-step-up-body"
@@ -15,8 +16,10 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
         <h2 id="hub-step-up-title" class="text-sm font-semibold">Confirm your password</h2>
         <p id="hub-step-up-body" class="mt-1 text-ui-sm text-text-muted">This action needs the owner password again, even though you are signed in.</p>
         <label class="mt-3 block text-ui-sm text-text-muted" for="hub-step-up-password">Owner password</label>
-        <input id="hub-step-up-password" data-testid="step-up-password" type="password" autocomplete="current-password" cdkFocusInitial
-          class="mt-1 w-full rounded-sm border border-border bg-bg px-2 py-1 text-ui text-text" [value]="password()" (input)="password.set($any($event.target).value)" />
+        <app-password-field class="mt-1">
+          <input id="hub-step-up-password" data-testid="step-up-password" type="password" autocomplete="current-password" cdkFocusInitial
+            class="w-full rounded-sm border border-border bg-bg px-2 py-1 text-ui text-text" [value]="password()" (input)="password.set($any($event.target).value)" />
+        </app-password-field>
         @if (message()) {
           <p class="mt-2 text-ui-sm text-error" role="alert" data-testid="step-up-error">{{ message() }}</p>
         }

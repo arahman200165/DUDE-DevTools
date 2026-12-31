@@ -7,6 +7,7 @@ import {
   CLOUDFLARE_DISCLOSURE, CLOUDFLARE_ONE_TIME_STEP, CLOUDFLARE_TOKEN_NOTE, CLOUDFLARE_TOKEN_PERMISSIONS, EMPTY_MAIL_DEPLOY_FORM, TOKEN_SHAPE_MESSAGE, defaultHubUrl, describeDeployPreview, toDeployDetails,
   toDeployResultView, tokenShape, validateDeployForm, validateDomain, validateForwardTo, validateHubUrl, type DeployPreview, type DeployResultView, type MailDeployForm, type TokenShape,
 } from '../../../../core/savesphere/savesphere-mail';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 type Phase = 'edit' | 'preview' | 'working';
 type Details = Omit<MailWorkerDeployRequest, 'apiToken'>;
@@ -25,6 +26,7 @@ type Details = Omit<MailWorkerDeployRequest, 'apiToken'>;
  */
 @Component({
   selector: 'app-savesphere-mail-setup-panel',
+  imports: [PasswordField],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-2" data-testid="mail-setup" aria-labelledby="mail-setup-h">
@@ -68,11 +70,14 @@ type Details = Omit<MailWorkerDeployRequest, 'apiToken'>;
           </label>
           <p id="mail-forward-help" class="text-ui-sm text-text-muted">Must be a destination address you have already verified in Cloudflare Email Routing. Leave empty and the sender is asked to retry later instead.</p>
           @if (forwardProblem(); as problem) { <p id="mail-forward-problem" class="text-ui-sm text-text-muted" data-testid="mail-forward-problem">{{ problem }}</p> }
-          <label class="flex flex-col gap-1 text-ui text-text" for="mail-setup-api-token">Cloudflare API token
-            <input #apiToken id="mail-setup-api-token" type="password" class="rounded-sm border border-border bg-bg px-2 py-1 font-mono text-text read-only:opacity-70" data-testid="mail-api-token" autocomplete="off" spellcheck="false" autocapitalize="off"
-              [readOnly]="phase() !== 'edit'" [attr.aria-invalid]="token() === 'invalid' ? 'true' : null" [attr.aria-describedby]="token() === 'invalid' ? 'mail-token-problem' : 'mail-token-help'"
-              (input)="onTokenInput()" />
-          </label>
+          <div class="flex flex-col gap-1 text-ui text-text">
+            <label for="mail-setup-api-token">Cloudflare API token</label>
+            <app-password-field label="API token">
+              <input #apiToken id="mail-setup-api-token" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 font-mono text-text read-only:opacity-70" data-testid="mail-api-token" autocomplete="off" spellcheck="false" autocapitalize="off"
+                [readOnly]="phase() !== 'edit'" [attr.aria-invalid]="token() === 'invalid' ? 'true' : null" [attr.aria-describedby]="token() === 'invalid' ? 'mail-token-problem' : 'mail-token-help'"
+                (input)="onTokenInput()" />
+            </app-password-field>
+          </div>
           <p id="mail-token-help" class="text-ui-sm text-text-muted">Used once and forgotten. It is cleared from this box as soon as you set up, so you paste it again for every run.</p>
           @if (token() === 'invalid') { <p id="mail-token-problem" class="text-ui-sm text-text-muted" data-testid="mail-token-problem">{{ tokenMessage }}</p> }
 

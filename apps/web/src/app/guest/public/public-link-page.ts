@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DOCUMENT, DestroyRef, effect, injec
 import { Router, RouterOutlet } from '@angular/router';
 import { takeGuestLaunch } from '../guest-launch';
 import { PublicLink } from './public-link.service';
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 /**
  * A public link's page (32-SS6, Milestone 1065, PD-277): `/s/` opens the token the address carried, `/s/<linkId>` picks up that visit again. It says why a link cannot be read, asks the password, and
@@ -9,7 +10,7 @@ import { PublicLink } from './public-link.service';
  */
 @Component({
   selector: 'guest-public-link-page',
-  imports: [RouterOutlet],
+  imports: [PasswordField, RouterOutlet],
   templateUrl: './public-link-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

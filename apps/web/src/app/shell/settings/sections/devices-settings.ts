@@ -11,6 +11,7 @@ import { activityText, hubErrorText, platformLabel, relativeTime } from './hub/h
 import { HubOwnerSession } from './hub/hub-owner-session.service';
 import { OwnerGate } from './hub/owner-gate';
 import { PairingCodePanel } from './hub/pairing-code-panel';
+import { PasswordField } from '../../../shared/components/password-field/password-field';
 
 interface RevokeFlow {
   readonly device: DeviceInfo;
@@ -30,7 +31,7 @@ interface TrustFlow {
  */
 @Component({
   selector: 'app-devices-settings',
-  imports: [DeviceSyncStats, OwnerGate, PairingCodePanel, StatusGlyph],
+  imports: [PasswordField, DeviceSyncStats, OwnerGate, PairingCodePanel, StatusGlyph],
   templateUrl: './devices-settings.html',
 })
 export class DevicesSettings {

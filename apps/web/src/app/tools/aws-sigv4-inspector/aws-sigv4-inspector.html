@@ -38,10 +38,12 @@
           Access key
           <input class="rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent" [value]="accessKey()" (input)="onAccessKeyInput($event)" />
         </label>
-        <label class="flex flex-col gap-1 text-ui text-text-muted">
-          Secret key
-          <input type="password" class="rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent" [value]="secretKey()" (input)="onSecretKeyInput($event)" />
-        </label>
+        <div class="flex flex-col gap-1 text-ui text-text-muted">
+          <label for="sigv4-secret-key">Secret key</label>
+          <app-password-field label="secret key">
+            <input id="sigv4-secret-key" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent" [value]="secretKey()" (input)="onSecretKeyInput($event)" />
+          </app-password-field>
+        </div>
         <label class="flex flex-col gap-1 text-ui text-text-muted">
           Region
           <input class="rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent" [value]="region()" (input)="onRegionInput($event)" />
@@ -61,10 +63,12 @@
         <app-key-value-editor [pairs]="headerPairs()" (pairsChange)="onHeaderPairsChange($event)" keyPlaceholder="header" valuePlaceholder="value" addLabel="Add header" />
       </div>
     } @else {
-      <label class="flex flex-col gap-1 text-ui text-text-muted">
-        Secret key
-        <input type="password" class="rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent" [value]="inspectSecretKey()" (input)="onInspectSecretKeyInput($event)" />
-      </label>
+      <div class="flex flex-col gap-1 text-ui text-text-muted">
+        <label for="sigv4-inspect-secret-key">Secret key</label>
+        <app-password-field label="secret key">
+          <input id="sigv4-inspect-secret-key" type="password" class="min-w-0 flex-1 rounded-sm border border-border bg-panel px-2 py-1 font-mono text-xs text-text focus:outline-none focus:ring-1 focus:ring-accent" [value]="inspectSecretKey()" (input)="onInspectSecretKeyInput($event)" />
+        </app-password-field>
+      </div>
 
       <div class="flex flex-col gap-1">
         <span class="text-ui text-text-muted">Request headers as sent (must include host, x-amz-date, and Authorization)</span>

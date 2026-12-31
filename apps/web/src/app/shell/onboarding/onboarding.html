@@ -98,7 +98,10 @@
                     <button type="button" class="rounded border border-border px-3 py-1" (click)="replacingKey.set(true)">Replace</button>
                   </div>
                 } @else {
-                  <label class="grid gap-1">API key<input type="password" autocomplete="off" class="rounded border border-border bg-panel p-2" [value]="apiKey()" (input)="apiKey.set($any($event.target).value)" /></label>
+                  <div class="grid gap-1">
+                    <label for="onboarding-api-key">API key</label>
+                    <app-password-field label="API key"><input id="onboarding-api-key" type="password" autocomplete="off" class="min-w-0 flex-1 rounded border border-border bg-panel p-2" [value]="apiKey()" (input)="apiKey.set($any($event.target).value)" /></app-password-field>
+                  </div>
                 }
                 <button type="button" class="w-fit rounded border border-accent px-3 py-2 text-accent" [disabled]="saving()" (click)="saveAi()">Save AI configuration</button>
               </div>

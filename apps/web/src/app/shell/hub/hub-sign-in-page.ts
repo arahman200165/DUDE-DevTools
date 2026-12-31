@@ -9,6 +9,7 @@ import { CAPTURE_SIGN_IN_NOTICE_DETAIL, describeSignInNotice } from '../../core/
 import { Disclosure } from '../../shared/components/disclosure/disclosure';
 import { HubCard } from './hub-card';
 import { HUB_NAVIGATE_EXTERNAL, RetryCountdown, describeHubError, safeReturnUrl } from './hub-utils';
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 /** What the Hub's callback may put in `?oidc=`; every refusal is the same generic text so nothing says whether an account exists. */
 const GOOGLE_NOTICES: Readonly<Record<string, string>> = {
@@ -24,7 +25,7 @@ const GOOGLE_NOTICES: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-hub-sign-in-page',
-  imports: [HubCard, RouterLink, NgTemplateOutlet, Disclosure],
+  imports: [PasswordField, HubCard, RouterLink, NgTemplateOutlet, Disclosure],
   template: `
     <app-hub-card heading="Sign in to this Hub" [subtitle]="google() ? 'Continue with Google, or use your password.' : 'Enter the owner password.'">
       @if (waitingCaptures() > 0) {
@@ -46,10 +47,13 @@ const GOOGLE_NOTICES: Readonly<Record<string, string>> = {
 
     <ng-template #passwordForm>
       <form class="flex flex-col gap-2" (submit)="$event.preventDefault(); submit()">
-        <label class="flex flex-col gap-1 text-ui text-text">Password
-          <input type="password" name="password" class="rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="current-password"
-            [value]="password()" (input)="password.set($any($event.target).value)" />
-        </label>
+        <div class="flex flex-col gap-1 text-ui text-text">
+          <label for="hub-sign-in-password">Password</label>
+          <app-password-field>
+            <input id="hub-sign-in-password" type="password" name="password" class="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2 py-1 text-text" autocomplete="current-password"
+              [value]="password()" (input)="password.set($any($event.target).value)" />
+          </app-password-field>
+        </div>
         <div aria-live="assertive" role="alert" data-testid="error">
           @if (error()) { <p class="text-ui text-error">{{ error() }}@if (countdown.seconds() > 0) { Try again in {{ countdown.seconds() }} s. }</p> }
         </div>

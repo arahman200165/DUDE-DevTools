@@ -16,6 +16,7 @@ import {
   inspectDeviceAuthorizationResponse,
   inspectTokenResponse,
 } from "@dude-devtools/tool-engine/tools/oauth-playground/oauth-playground-logic";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type SubMode = 'build' | 'inspect';
 
@@ -31,7 +32,7 @@ const GRANT_LABELS: Record<GrantType, string> = {
 
 @Component({
   selector: 'app-oauth-playground',
-  imports: [ToolShell, ErrorPanel, CopyButton],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton],
   templateUrl: './oauth-playground.html',
 })
 export class OAuthPlayground {

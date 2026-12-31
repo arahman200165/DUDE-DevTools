@@ -4,12 +4,13 @@ import { ErrorPanel } from '../../shared/components/error-panel/error-panel';
 import { CopyButton } from '../../shared/components/copy-button/copy-button';
 import { PersistenceService } from '../../core/persistence/persistence.service';
 import { buildBasicAuthHeader, decodeBasicAuthHeader } from "@dude-devtools/tool-engine/tools/basic-auth-generator/basic-auth-generator-logic";
+import { PasswordField } from '../../shared/components/password-field/password-field';
 
 type Mode = 'encode' | 'decode';
 
 @Component({
   selector: 'app-basic-auth-generator',
-  imports: [ToolShell, ErrorPanel, CopyButton],
+  imports: [PasswordField, ToolShell, ErrorPanel, CopyButton],
   templateUrl: './basic-auth-generator.html',
 })
 export class BasicAuthGenerator {

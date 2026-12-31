@@ -158,12 +158,12 @@ test.describe('e. sign-out, sign-in and recovery', () => {
     await signOut(page);
     await expect(page.getByRole('heading', { name: 'Sign in to this Hub' })).toBeVisible();
 
-    await page.getByLabel('Password').fill('definitely not the password');
+    await page.getByLabel('Password', { exact: true }).fill('definitely not the password');
     await page.getByTestId('submit').click();
     await expect(page.getByTestId('error')).toContainText('not correct');
     // Reload so the stale error text cannot be mistaken for the next attempt's outcome.
     await page.goto('/hub/sign-in');
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await submitWithRetry(page, /\/hub\/sign-in/, PASSWORD);
     await page.goto('/settings/devices');
     await expect(page.getByTestId('owner-signed-in')).toBeVisible();
@@ -172,20 +172,20 @@ test.describe('e. sign-out, sign-in and recovery', () => {
     await page.goto('/hub/recover');
     // The regenerated codes replaced the ones shown at setup, which no longer work.
     await page.getByLabel('Recovery code').fill(setupCodes[0]!);
-    await page.getByLabel('New password').fill(NEW_PASSWORD);
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
     await page.getByTestId('submit').click();
     await expect(page.getByTestId('error')).toContainText('not valid');
 
     await page.goto('/hub/recover');
     await page.getByLabel('Recovery code').fill(currentCodes[0]!);
-    await page.getByLabel('New password').fill(NEW_PASSWORD);
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
     await submitWithRetry(page, /\/hub\/recover/);
 
     // The recovered session is signed in; the new password then works for a fresh sign-in.
     await page.goto('/settings/devices');
     await expect(page.getByTestId('owner-signed-in')).toBeVisible();
     await signOut(page);
-    await page.getByLabel('Password').fill(NEW_PASSWORD);
+    await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
     await submitWithRetry(page, /\/hub\/sign-in/, NEW_PASSWORD);
     expect(await hubClient().hello()).toMatchObject({ bootstrapped: true });
   });

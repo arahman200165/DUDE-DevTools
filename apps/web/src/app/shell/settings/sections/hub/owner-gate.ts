@@ -1,5 +1,6 @@
 import { Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { HubOwnerSession } from './hub-owner-session.service';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 /**
  * The owner gate shared by Devices and Security: the sign-in form while there is no owner session, and the
@@ -8,6 +9,7 @@ import { HubOwnerSession } from './hub-owner-session.service';
  */
 @Component({
   selector: 'app-owner-gate',
+  imports: [PasswordField],
   template: `
     @if (!session.checked()) {
       <p class="text-ui text-text-muted" role="status" data-testid="owner-checking">Checking the owner session…</p>
@@ -23,16 +25,18 @@ import { HubOwnerSession } from './hub-owner-session.service';
         <p class="text-ui text-text-muted">Managing devices and sessions needs the owner password you chose when the Hub was set up. It is sent to the Hub only and never stored on this device.</p>
         <div class="flex flex-wrap items-center gap-2">
           <label class="text-ui text-text-muted" for="owner-gate-password">Owner password</label>
-          <input
-            #password
-            id="owner-gate-password"
-            type="password"
-            autocomplete="current-password"
-            class="w-64 rounded-sm border border-border bg-panel px-2 py-0.5 text-text"
-            [attr.aria-invalid]="session.error() ? 'true' : null"
-            [value]="draft()"
-            (input)="draft.set($any($event.target).value)"
-          />
+          <app-password-field>
+            <input
+              #password
+              id="owner-gate-password"
+              type="password"
+              autocomplete="current-password"
+              class="w-64 rounded-sm border border-border bg-panel px-2 py-0.5 text-text"
+              [attr.aria-invalid]="session.error() ? 'true' : null"
+              [value]="draft()"
+              (input)="draft.set($any($event.target).value)"
+            />
+          </app-password-field>
           <button type="submit" class="rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10 disabled:opacity-50" [disabled]="session.busy() || draft() === ''">Sign in</button>
         </div>
       </form>

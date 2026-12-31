@@ -3,6 +3,7 @@ import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
 import { HUB_ADMIN_UNAVAILABLE, HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HubOwnerSession } from './hub-owner-session.service';
 import { MIN_PASSWORD_LENGTH, recoverErrorText } from './local-hub-copy';
+import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 type RecoverStep = 'idle' | 'explain' | 'password' | 'working';
 
@@ -13,6 +14,7 @@ type RecoverStep = 'idle' | 'explain' | 'password' | 'working';
  */
 @Component({
   selector: 'app-owner-recovery-panel',
+  imports: [PasswordField],
   template: `
     <details data-setting data-testid="owner-recovery" (toggle)="onToggle($event)" (keydown.escape)="cancel()">
       <summary class="cursor-pointer text-ui-sm font-semibold text-text">Forgot the owner password?</summary>
@@ -35,10 +37,14 @@ type RecoverStep = 'idle' | 'explain' | 'password' | 'working';
           @case ('password') {
             <form class="flex flex-col gap-2" role="alertdialog" aria-label="Choose a new owner password" data-testid="recover-form" (submit)="$event.preventDefault()">
               <label class="text-ui text-text-muted" for="recover-password">New owner password</label>
-              <input id="recover-password" #focusTarget type="password" autocomplete="new-password" aria-describedby="recover-hint" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="password()" (input)="password.set($any($event.target).value)" />
+              <app-password-field label="new password">
+                <input id="recover-password" #focusTarget type="password" autocomplete="new-password" aria-describedby="recover-hint" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="password()" (input)="password.set($any($event.target).value)" />
+              </app-password-field>
               <p id="recover-hint" class="text-ui text-text-muted">Use at least {{ minLength }} characters.</p>
               <label class="text-ui text-text-muted" for="recover-confirm">Confirm new password</label>
-              <input id="recover-confirm" type="password" autocomplete="new-password" [attr.aria-invalid]="mismatch() ? 'true' : null" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+              <app-password-field label="confirmation password">
+                <input id="recover-confirm" type="password" autocomplete="new-password" [attr.aria-invalid]="mismatch() ? 'true' : null" class="w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-0.5 text-text" [value]="confirm()" (input)="confirm.set($any($event.target).value)" />
+              </app-password-field>
               @if (mismatch()) { <p class="text-ui text-error" data-testid="recover-mismatch">The two passwords do not match.</p> }
               <div class="flex gap-2">
                 <button type="button" class="rounded-sm border border-error px-2 py-0.5 text-ui text-error hover:bg-error/10 disabled:opacity-50" [disabled]="!valid()" (click)="confirmRecover()">Confirm reset</button>

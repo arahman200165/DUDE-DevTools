@@ -16,7 +16,7 @@
     "hub-table": 40,
     "mobile-table": 44,
     "setting-definition": 8,
-    "policy-rule": 784,
+    "policy-rule": 781,
     "entity-codec": 10
   },
   "reviewFlags": [
@@ -838,7 +838,7 @@
     },
     {
       "source": "apps/web/src/app/shell/onboarding/onboarding.ts",
-      "line": 139,
+      "line": 140,
       "namespace": null,
       "key": "ai.llmApiKey",
       "heuristicScope": "local-only",
@@ -870,7 +870,7 @@
     },
     {
       "source": "apps/web/src/app/shell/settings/sections/ai-provider-settings.ts",
-      "line": 111,
+      "line": 112,
       "namespace": null,
       "key": "ai.llmApiKey",
       "heuristicScope": "local-only",
@@ -5488,7 +5488,7 @@
     },
     {
       "source": "apps/web/src/app/shell/onboarding/onboarding.ts",
-      "line": 139,
+      "line": 140,
       "operation": "this.secrets.set('ai.llmApiKey', key)",
       "namespace": null,
       "key": "ai.llmApiKey",
@@ -5572,7 +5572,7 @@
     },
     {
       "source": "apps/web/src/app/shell/settings/sections/ai-provider-settings.ts",
-      "line": 111,
+      "line": 112,
       "operation": "this.secrets.set(API_KEY_PURPOSE, key)",
       "namespace": null,
       "key": "ai.llmApiKey",
@@ -5782,7 +5782,7 @@
     },
     {
       "source": "apps/web/src/app/tools/aes-encrypt-decrypt/aes-encrypt-decrypt.ts",
-      "line": 25,
+      "line": 26,
       "operation": "this.persistence.signal<AesMode>('aes-encrypt-decrypt', 'cipherMode', 'local', 'AES-GCM')",
       "namespace": "aes-encrypt-decrypt",
       "key": "cipherMode",
@@ -5796,21 +5796,7 @@
     },
     {
       "source": "apps/web/src/app/tools/aes-encrypt-decrypt/aes-encrypt-decrypt.ts",
-      "line": 32,
-      "operation": "this.persistence.signal<boolean>(\n    'aes-encrypt-decrypt',\n    'showPassphrase',\n    'local',\n    false,\n  )",
-      "namespace": "aes-encrypt-decrypt",
-      "key": "showPassphrase",
-      "storage": "PersistenceService",
-      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:aes-encrypt-decrypt:showPassphrase",
-      "retention": "local",
-      "scope": "environment",
-      "sensitivity": "non-sensitive",
-      "classificationBasis": "policy-rule",
-      "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
-    },
-    {
-      "source": "apps/web/src/app/tools/aes-encrypt-decrypt/aes-encrypt-decrypt.ts",
-      "line": 26,
+      "line": 27,
       "operation": "this.persistence.signal<number>(\n    'aes-encrypt-decrypt',\n    'iterations',\n    'local',\n    DEFAULT_PBKDF2_ITERATIONS,\n  )",
       "namespace": "aes-encrypt-decrypt",
       "key": "iterations",
@@ -6034,7 +6020,7 @@
     },
     {
       "source": "apps/web/src/app/tools/aws-sigv4-inspector/aws-sigv4-inspector.ts",
-      "line": 26,
+      "line": 27,
       "operation": "this.persistence.signal('aws-sigv4-inspector', 'region', 'local', 'us-east-1')",
       "namespace": "aws-sigv4-inspector",
       "key": "region",
@@ -6048,7 +6034,7 @@
     },
     {
       "source": "apps/web/src/app/tools/aws-sigv4-inspector/aws-sigv4-inspector.ts",
-      "line": 27,
+      "line": 28,
       "operation": "this.persistence.signal('aws-sigv4-inspector', 'service', 'local', 'execute-api')",
       "namespace": "aws-sigv4-inspector",
       "key": "service",
@@ -6062,7 +6048,7 @@
     },
     {
       "source": "apps/web/src/app/tools/aws-sigv4-inspector/aws-sigv4-inspector.ts",
-      "line": 25,
+      "line": 26,
       "operation": "this.persistence.signal<Mode>('aws-sigv4-inspector', 'mode', 'local', 'build')",
       "namespace": "aws-sigv4-inspector",
       "key": "mode",
@@ -6244,7 +6230,7 @@
     },
     {
       "source": "apps/web/src/app/tools/basic-auth-generator/basic-auth-generator.ts",
-      "line": 18,
+      "line": 19,
       "operation": "this.persistence.signal<Mode>('basic-auth-generator', 'mode', 'local', 'encode')",
       "namespace": "basic-auth-generator",
       "key": "mode",
@@ -6636,21 +6622,7 @@
     },
     {
       "source": "apps/web/src/app/tools/chacha20-poly1305/chacha20-poly1305.ts",
-      "line": 47,
-      "operation": "this.persistence.signal<boolean>(\n    'chacha20-poly1305',\n    'showPassphrase',\n    'local',\n    false,\n  )",
-      "namespace": "chacha20-poly1305",
-      "key": "showPassphrase",
-      "storage": "PersistenceService",
-      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:chacha20-poly1305:showPassphrase",
-      "retention": "local",
-      "scope": "environment",
-      "sensitivity": "non-sensitive",
-      "classificationBasis": "policy-rule",
-      "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
-    },
-    {
-      "source": "apps/web/src/app/tools/chacha20-poly1305/chacha20-poly1305.ts",
-      "line": 35,
+      "line": 36,
       "operation": "this.persistence.signal<ChachaVariant>(\n    'chacha20-poly1305',\n    'variant',\n    'local',\n    'xchacha20poly1305',\n  )",
       "namespace": "chacha20-poly1305",
       "key": "variant",
@@ -6664,7 +6636,7 @@
     },
     {
       "source": "apps/web/src/app/tools/chacha20-poly1305/chacha20-poly1305.ts",
-      "line": 41,
+      "line": 42,
       "operation": "this.persistence.signal<number>(\n    'chacha20-poly1305',\n    'iterations',\n    'local',\n    DEFAULT_PBKDF2_ITERATIONS,\n  )",
       "namespace": "chacha20-poly1305",
       "key": "iterations",
@@ -9898,7 +9870,7 @@
     },
     {
       "source": "apps/web/src/app/tools/http-digest-auth-helper/http-digest-auth-helper.ts",
-      "line": 29,
+      "line": 30,
       "operation": "this.persistence.signal('http-digest-auth-helper', 'method', 'local', 'GET')",
       "namespace": "http-digest-auth-helper",
       "key": "method",
@@ -9912,7 +9884,7 @@
     },
     {
       "source": "apps/web/src/app/tools/http-digest-auth-helper/http-digest-auth-helper.ts",
-      "line": 33,
+      "line": 34,
       "operation": "this.persistence.signal('http-digest-auth-helper', 'nc', 'local', '00000001')",
       "namespace": "http-digest-auth-helper",
       "key": "nc",
@@ -9926,7 +9898,7 @@
     },
     {
       "source": "apps/web/src/app/tools/http-digest-auth-helper/http-digest-auth-helper.ts",
-      "line": 36,
+      "line": 37,
       "operation": "this.persistence.signal<DigestAlgorithm>('http-digest-auth-helper', 'algorithm', 'local', 'MD5')",
       "namespace": "http-digest-auth-helper",
       "key": "algorithm",
@@ -9940,7 +9912,7 @@
     },
     {
       "source": "apps/web/src/app/tools/http-digest-auth-helper/http-digest-auth-helper.ts",
-      "line": 35,
+      "line": 36,
       "operation": "this.persistence.signal<DigestQop | 'none'>('http-digest-auth-helper', 'qop', 'local', 'auth')",
       "namespace": "http-digest-auth-helper",
       "key": "qop",
@@ -10864,7 +10836,7 @@
     },
     {
       "source": "apps/web/src/app/tools/jwt-signer/jwt-signer.ts",
-      "line": 39,
+      "line": 40,
       "operation": "this.persistence.signal<JwtSignMode>('jwt-signer', 'mode', 'local', 'hmac')",
       "namespace": "jwt-signer",
       "key": "mode",
@@ -10878,7 +10850,7 @@
     },
     {
       "source": "apps/web/src/app/tools/jwt-signer/jwt-signer.ts",
-      "line": 40,
+      "line": 41,
       "operation": "this.persistence.signal<PrivateKeyFormat>('jwt-signer', 'keyFormat', 'local', 'pem')",
       "namespace": "jwt-signer",
       "key": "keyFormat",
@@ -10892,7 +10864,7 @@
     },
     {
       "source": "apps/web/src/app/tools/jwt-verify/jwt-verify.ts",
-      "line": 52,
+      "line": 53,
       "operation": "this.persistence.signal('jwt-verify', 'presetInput', 'local', '')",
       "namespace": "jwt-verify",
       "key": "presetInput",
@@ -10906,7 +10878,7 @@
     },
     {
       "source": "apps/web/src/app/tools/jwt-verify/jwt-verify.ts",
-      "line": 32,
+      "line": 33,
       "operation": "this.persistence.signal<JwtVerifyMode>('jwt-verify', 'mode', 'local', 'hmac')",
       "namespace": "jwt-verify",
       "key": "mode",
@@ -10920,7 +10892,7 @@
     },
     {
       "source": "apps/web/src/app/tools/jwt-verify/jwt-verify.ts",
-      "line": 51,
+      "line": 52,
       "operation": "this.persistence.signal<OidcPreset | 'none'>('jwt-verify', 'preset', 'local', 'none')",
       "namespace": "jwt-verify",
       "key": "preset",
@@ -10934,7 +10906,7 @@
     },
     {
       "source": "apps/web/src/app/tools/jwt-verify/jwt-verify.ts",
-      "line": 33,
+      "line": 34,
       "operation": "this.persistence.signal<PublicKeyFormat>('jwt-verify', 'keyFormat', 'local', 'pem')",
       "namespace": "jwt-verify",
       "key": "keyFormat",
@@ -12082,7 +12054,7 @@
     },
     {
       "source": "apps/web/src/app/tools/oauth-playground/oauth-playground.ts",
-      "line": 43,
+      "line": 44,
       "operation": "this.persistence.signal<GrantType>('oauth-playground', 'grantType', 'local', 'authorization_code')",
       "namespace": "oauth-playground",
       "key": "grantType",
@@ -12096,7 +12068,7 @@
     },
     {
       "source": "apps/web/src/app/tools/oauth-playground/oauth-playground.ts",
-      "line": 44,
+      "line": 45,
       "operation": "this.persistence.signal<SubMode>('oauth-playground', 'subMode', 'local', 'build')",
       "namespace": "oauth-playground",
       "key": "subMode",
@@ -12382,20 +12354,6 @@
       "key": "mode",
       "storage": "PersistenceService",
       "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:password-generator:mode",
-      "retention": "local",
-      "scope": "environment",
-      "sensitivity": "non-sensitive",
-      "classificationBasis": "policy-rule",
-      "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
-    },
-    {
-      "source": "apps/web/src/app/tools/password-strength-analyzer/password-strength-analyzer.ts",
-      "line": 48,
-      "operation": "this.persistence.signal('password-strength-analyzer', 'showPassword', 'local', false)",
-      "namespace": "password-strength-analyzer",
-      "key": "showPassword",
-      "storage": "PersistenceService",
-      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:password-strength-analyzer:showPassword",
       "retention": "local",
       "scope": "environment",
       "sensitivity": "non-sensitive",
