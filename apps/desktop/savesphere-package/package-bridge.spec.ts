@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -22,6 +22,7 @@ function setup(save: string | null, open: string | null = null, sha = sha256) {
   return { files, call };
 }
 
+const partials = (): string[] => readdirSync(dir).filter((name) => name.endsWith('.partial'));
 const value = <T>(r: { ok: boolean; result?: T }): T => { expect(r.ok).toBe(true); return r.result as T; };
 
 describe('desktop package files', () => {
@@ -35,7 +36,7 @@ describe('desktop package files', () => {
     value(await files.saveExportPiece(picked.handle));
     expect(value(await files.saveExportPiece(picked.handle))).toMatchObject({ done: true });
     expect(readFileSync(target)).toEqual(data);
-    expect(existsSync(`${target}.partial`)).toBe(false);
+    expect(partials()).toEqual([]);
   });
 
   it('deletes a download whose checksum does not match, and a released partial file', async () => {
@@ -46,11 +47,25 @@ describe('desktop package files', () => {
     await files.saveExportPiece(picked.handle);
     expect(await files.saveExportPiece(picked.handle)).toMatchObject({ ok: false, error: { code: 'file-error' } });
     expect(existsSync(bad)).toBe(false);
-    expect(existsSync(`${bad}.partial`)).toBe(false);
+    expect(partials()).toEqual([]);
     const again = value(await files.pickExportDestination('exp_1'))!;
     await files.saveExportPiece(again.handle);
+    expect(partials()).toHaveLength(1);
     await files.release(again.handle);
-    expect(existsSync(`${bad}.partial`)).toBe(false);
+    expect(partials()).toEqual([]);
+  });
+
+  it('leaves a file of the owner named .partial alone, and removes its own when the first piece fails', async () => {
+    const target = join(dir, 'mine.tar.gz');
+    writeFileSync(`${target}.partial`, 'keep me');
+    const { files, call } = setup(target);
+    const picked = value(await files.pickExportDestination('exp_1'))!;
+    // The piece cannot be written, after the partial was created.
+    call.mockImplementationOnce(async () => ({ bytes: { length: 3 } as never, size: data.length }));
+    expect(await files.saveExportPiece(picked.handle)).toMatchObject({ ok: false });
+    expect(partials()).toEqual(['mine.tar.gz.partial']);
+    expect(readFileSync(`${target}.partial`, 'utf8')).toBe('keep me');
+    expect(existsSync(target)).toBe(false);
   });
 
   it('uploads a picked package, resuming with the same session, and never gives the path to the renderer', async () => {

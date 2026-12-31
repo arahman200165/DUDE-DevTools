@@ -2,7 +2,7 @@ import { dialog, ipcMain, BrowserWindow } from 'electron';
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open, rename, rm, stat } from 'node:fs/promises';
-import { basename, isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { OWNER_FAILURE_MESSAGES, ownerFailureOfRpcCode } from '@dude-devtools/contracts';
 import type { DesktopHubResult, DesktopSaveSpherePackageBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { DeviceStoreError } from '../device-store/agent-host';
@@ -12,8 +12,8 @@ import { isTrustedSender } from '../ipc-sender';
 
 /**
  * `window.dude.saveSpherePackage` (32-SS6, Milestone 1087, PD-286): the files of the desktop export and import screen. The renderer asks main to show a file dialog and gets back an opaque handle and a
- * file name, never a path; it then moves the file one piece at a time (the Device Agent holds the owner bearer). A download is written beside the chosen name as `.partial`, checked against the
- * package's SHA-256 and only then renamed. The preview and confirmation of the export and import themselves go through the owner bridge (`export.*`, `import.*`).
+ * file name, never a path; it then moves the file one piece at a time (the Device Agent holds the owner bearer). A download is written to a uniquely named `.partial` beside the chosen name, checked against the
+ * package's SHA-256 and only then renamed; any failure removes it. The preview and confirmation of the export and import themselves go through the owner bridge (`export.*`, `import.*`).
  */
 export const PACKAGE_CHANNELS = {
   pickImport: 'dude:saveSpherePackage:pickImport',
@@ -25,7 +25,7 @@ export const PACKAGE_CHANNELS = {
 
 type Picked =
   | { readonly kind: 'import'; readonly path: string; uploadId: string | null; busy: boolean }
-  | { readonly kind: 'export'; readonly path: string; readonly jobId: string; readonly sha256: string | null; offset: number; busy: boolean };
+  | { readonly kind: 'export'; readonly path: string; readonly jobId: string; readonly sha256: string | null; readonly partial: string; offset: number; busy: boolean };
 
 /** At most this many picked files are remembered; the oldest is forgotten. */
 const MAX_PICKED = 8;
@@ -69,10 +69,15 @@ export function createPackageFiles(host: () => DeviceStoreHost | null = getDevic
     if (h === null) throw new PackageError('unavailable', OWNER_FAILURE_MESSAGES.unavailable);
     return h;
   };
+  const discard = (partial: string): Promise<void> => rm(partial, { force: true }).catch(() => undefined);
   const remember = (entry: Picked): string => {
     const handle = randomBytes(16).toString('hex');
     picked.set(handle, entry);
-    while (picked.size > MAX_PICKED) picked.delete(picked.keys().next().value as string);
+    while (picked.size > MAX_PICKED) {
+      const [oldest, forgotten] = picked.entries().next().value as [string, Picked];
+      picked.delete(oldest);
+      if (forgotten.kind === 'export') void discard(forgotten.partial);
+    }
     return handle;
   };
   const failure = (error: unknown): DesktopHubResult<never> => {
@@ -125,35 +130,41 @@ export function createPackageFiles(host: () => DeviceStoreHost | null = getDevic
       const path = await dialogs.save(basename(job.fileName ?? `dude-savesphere-export-${job.createdAt.slice(0, 10)}.tar.gz`));
       if (path === null) return null;
       if (!isAbsolute(path)) throw new PackageError('file-error', FILE_ERROR);
-      return { handle: remember({ kind: 'export', path, jobId, sha256: job.sha256, offset: 0, busy: false }), name: basename(path) };
+      const partial = join(dirname(path), `.dude-package-${randomBytes(8).toString('hex')}.partial`);
+      return { handle: remember({ kind: 'export', path, jobId, sha256: job.sha256, partial, offset: 0, busy: false }), name: basename(path) };
     }),
     saveExportPiece: (handle) => withPicked(handle, 'export', async (entry, id) => {
-      const piece = await agent().call('hub.owner.exportPiece', { id: entry.jobId, offset: entry.offset }, { timeoutMs: PIECE_TIMEOUT_MS });
-      if (piece.bytes.length === 0 && entry.offset < piece.size) throw new PackageError('file-error', 'The download stopped early.');
-      const partial = `${entry.path}.partial`;
-      const file = await open(partial, entry.offset === 0 ? 'w' : 'r+');
       try {
-        await file.write(piece.bytes, 0, piece.bytes.length, entry.offset);
-      } finally {
-        await file.close();
-      }
-      entry.offset += piece.bytes.length;
-      const done = entry.offset >= piece.size;
-      if (done) {
-        picked.delete(id);
-        if (entry.sha256 !== null && (await sha256Of(partial)) !== entry.sha256) {
-          await rm(partial, { force: true });
-          throw new PackageError('file-error', 'The downloaded file did not match the package. It was deleted; save it again.');
+        const piece = await agent().call('hub.owner.exportPiece', { id: entry.jobId, offset: entry.offset }, { timeoutMs: PIECE_TIMEOUT_MS });
+        if (piece.bytes.length === 0 && entry.offset < piece.size) throw new PackageError('file-error', 'The download stopped early.');
+        // 'wx' first: never onto a file that is already there.
+        const file = await open(entry.partial, entry.offset === 0 ? 'wx' : 'r+');
+        try {
+          await file.write(piece.bytes, 0, piece.bytes.length, entry.offset);
+        } finally {
+          await file.close();
         }
-        await rename(partial, entry.path);
+        entry.offset += piece.bytes.length;
+        const done = entry.offset >= piece.size;
+        if (done) {
+          if (entry.sha256 !== null && (await sha256Of(entry.partial)) !== entry.sha256) {
+            throw new PackageError('file-error', 'The downloaded file did not match the package. It was deleted; save it again.');
+          }
+          await rename(entry.partial, entry.path);
+          picked.delete(id);
+        }
+        return { receivedBytes: entry.offset, totalBytes: piece.size, done };
+      } catch (error) {
+        picked.delete(id);
+        await discard(entry.partial);
+        throw error;
       }
-      return { receivedBytes: entry.offset, totalBytes: piece.size, done };
     }),
     release: (handle) => wrap(async () => {
       const entry = typeof handle === 'string' ? picked.get(handle) : undefined;
       if (entry === undefined) return null;
       picked.delete(handle);
-      if (entry.kind === 'export' && entry.offset > 0) await rm(`${entry.path}.partial`, { force: true });
+      if (entry.kind === 'export') await discard(entry.partial);
       return null;
     }),
   };
