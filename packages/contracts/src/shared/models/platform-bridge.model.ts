@@ -196,7 +196,7 @@ export interface DesktopProvisionResultMap {
   readonly status: DesktopProvisionStatus;
   readonly provision: { readonly report: HubProvisioningResponse; readonly created: readonly string[]; readonly restartRequired: boolean; readonly failed: readonly string[] };
   readonly 'tunnel-preview': DesktopProvisionTunnelPreview;
-  readonly 'tunnel-apply': { readonly hostname: string; readonly warnings: readonly string[]; readonly restartRequired: true };
+  readonly 'tunnel-apply': { readonly hostname: string; readonly warnings: readonly string[]; readonly restartRequired: boolean };
   readonly oidc: { readonly configured: boolean; readonly redirectOrigin: string | null; readonly restartRequired: boolean };
   readonly 'power-preview': DesktopProvisionPowerPreview;
   readonly 'power-apply': { readonly verdict: string | null; readonly commands: readonly string[] };

@@ -79,7 +79,7 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
 
                 @case ('tunnel') {
                   @if (tunnelResult(); as r) {
-                    <p class="text-ui text-success" role="status" data-testid="tunnel-done">The tunnel is set up for {{ r.hostname }}. Restart the Hub to bring it up; whether it is reachable can only be checked after the restart.</p>
+                    <p class="text-ui text-success" role="status" data-testid="tunnel-done">The tunnel is set up for {{ r.hostname }}. {{ r.restartRequired ? 'Restart the Hub to bring it up; whether it is reachable can only be checked after the restart.' : 'The Hub was restarted to apply it. Check from outside your network that the address opens.' }}</p>
                     @for (w of r.warnings; track w) { <p class="text-ui text-warning">{{ w }}</p> }
                   } @else if (tunnelPreview(); as p) {
                     <div class="flex flex-col gap-2" role="group" aria-label="Tunnel preview" data-testid="tunnel-preview">
@@ -565,7 +565,7 @@ export class HubProvisioningWizard implements OnDestroy {
         const result = await this.step(preview.needsConnectorToken ? { ...base, connectorToken: token } : base);
         this.tunnelResult.set(result);
         this.tunnelPreview.set(null);
-        this.restartRequired.set(true);
+        if (result.restartRequired) this.restartRequired.set(true);
         this.mark('tunnel', 'done');
       } catch (error) {
         // A spent or expired preview cannot be applied again: back to the form, with the message, to preview again.

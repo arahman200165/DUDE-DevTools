@@ -5,7 +5,7 @@ import type { HubTunnelDashboard } from '@dude-devtools/contracts/hub';
 import { AdminCallError, HUB_NOT_RUNNING } from '../admin/admin-client.js';
 import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE, defaultInstallDir, deleteFirewallRule, requireElevated, resolveDeps, serviceDataDir, serviceState, tryAdminStatus } from './common.js';
 import type { ResolvedDeps, ServiceDeps } from './common.js';
-import { runServiceControl } from './lifecycle.js';
+import { restartIfRunning, runServiceControl } from './lifecycle.js';
 import { auditNativeListeners } from './listeners.js';
 
 /**
@@ -21,7 +21,8 @@ import { auditNativeListeners } from './listeners.js';
  * check, and maps each to fixed admin methods; an unknown operation or parameter is refused without echoing it. The exposure-widening operation is
  * the same two steps the CLI has: `tunnel-preview` changes nothing and returns a single-use confirmation, and `tunnel-apply` needs that confirmation and
  * the exact typed phrase (checked here and again in the Hub). Nothing here decides for the owner: a refusal or a missing phrase is an error, never a
- * default. Errors carry the Hub's own value-free message and code; any other failure is a fixed sentence, so no parameter value can come back. Nothing
+ * default. The Hub reads the tunnel and Google sign-in configuration at start, so `tunnel-apply` and `oidc` restart a running service themselves,
+ * as `network tunnel on` does; `restartRequired` in their answers is true only when that did not happen. Errors carry the Hub's own value-free message and code; any other failure is a fixed sentence, so no parameter value can come back. Nothing
  * is logged by this module, and the session ends when the pipe closes (or after `idleMs` with no request).
  */
 export const PROVISION_SESSION_OPS = [
@@ -101,6 +102,10 @@ async function tolerant(c: ProvisionSessionContext, method: string): Promise<Rec
 const confirmation = (preview: Record<string, unknown>): { confirmToken: unknown; expiresAt: unknown; consequenceClass: unknown } =>
   ({ confirmToken: preview['confirmToken'], expiresAt: preview['expiresAt'], consequenceClass: preview['consequenceClass'] });
 
+/** Deps for the service commands: their output would go to a console nobody sees. */
+const quiet = (c: ProvisionSessionContext): ServiceDeps => ({ ...c.deps, stdout: () => undefined, stderr: () => undefined });
+const restartToApply = (c: ProvisionSessionContext): Promise<boolean> => restartIfRunning({ dataDir: c.dataRoot, installDir: c.installDir }, quiet(c));
+
 type Handler = (c: ProvisionSessionContext, params: unknown) => Promise<unknown>;
 
 const HANDLERS: Record<ProvisionSessionOp, Handler> = {
@@ -155,13 +160,14 @@ const HANDLERS: Record<ProvisionSessionOp, Handler> = {
     // The Hub listens on loopback only now; an absent LAN rule is fine (the same follow-up `dude-devtools-hub network tunnel on` makes).
     if (state !== 'not-installed' && state !== 'unknown') await deleteFirewallRule(c.d.exec).catch(() => undefined);
     const warnings = Array.isArray(result['warnings']) ? (result['warnings'] as unknown[]).filter((w) => typeof w === 'string' && w !== 'tunnel-edge-tls') : [];
-    return { hostname, warnings, restartRequired: true };
+    return { hostname, warnings, restartRequired: !(await restartToApply(c)) };
   },
 
   async oidc(c, params) {
     const input = exactly(params, ['clientId', 'clientSecret', 'redirectOrigin']);
     const result = asRecord(await call(c, 'oidc.configure', { clientId: text(input['clientId'], 1, 256), clientSecret: text(input['clientSecret'], 1, 1024), redirectOrigin: text(input['redirectOrigin'], 1, 256) }));
-    return { configured: result['configured'] === true, redirectOrigin: result['redirectOrigin'] ?? null, restartRequired: result['restartRequired'] === true };
+    const restartRequired = result['restartRequired'] === true && !(await restartToApply(c));
+    return { configured: result['configured'] === true, redirectOrigin: result['redirectOrigin'] ?? null, restartRequired };
   },
 
   async 'power-preview'(c, params) {
@@ -202,8 +208,7 @@ const HANDLERS: Record<ProvisionSessionOp, Handler> = {
 
   async restart(c, params) {
     exactly(params, []);
-    const quiet: ServiceDeps = { ...c.deps, stdout: () => undefined, stderr: () => undefined };
-    const code = await runServiceControl('restart', { dataDir: c.dataRoot, installDir: c.installDir }, quiet);
+    const code = await runServiceControl('restart', { dataDir: c.dataRoot, installDir: c.installDir }, quiet(c));
     return { restarted: code === EXIT_OK };
   },
 };

@@ -84,6 +84,24 @@ export async function runServiceControl(action: 'start' | 'stop' | 'restart', op
   return EXIT_OK;
 }
 
+/**
+ * Restarts a running installed service so it applies the parts of `hub.json` it reads only at start (the tunnel and its host guard, Google sign-in).
+ * False when there is no running service to restart or the restart failed: the caller then tells the owner to restart. The change is already
+ * saved, so this never throws. Shared by `network tunnel on|off` and the desktop wizard's session.
+ */
+export async function restartIfRunning(options: LifecycleOptions, deps: ServiceDeps = {}): Promise<boolean> {
+  const d = resolveDeps(deps);
+  try {
+    if ((await serviceState(d)) !== 'running') return false;
+    const code = await runServiceControl('restart', options, deps);
+    if (code !== EXIT_OK) d.err('The service did not restart cleanly; restart it yourself ("dude-devtools-hub service restart").\n');
+    return code === EXIT_OK;
+  } catch {
+    d.err('The service did not restart cleanly; restart it yourself ("dude-devtools-hub service restart").\n');
+    return false;
+  }
+}
+
 /** `service status`: SCM state, hello reachability and admin `status` when running. */
 export async function runServiceStatus(options: LifecycleOptions, deps: ServiceDeps = {}): Promise<number> {
   const d = resolveDeps(deps);

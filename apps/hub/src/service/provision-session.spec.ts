@@ -29,6 +29,26 @@ describe('provision session (elevated, driven by the desktop wizard)', () => {
     expect(PROVISION_SESSION_PIPE.test(SESSION_PIPE)).toBe(true);
   });
 
+  it('restarts a running service after turning on the tunnel and after saving Google sign-in, since the Hub reads both at start', async () => {
+    const h = sessionHarness();
+    const restarts = (): number => h.f.system.calls.filter((c) => /DudeDevToolsHub\.exe start$/.test(c)).length;
+    const tunnel = await h.ask('tunnel-apply', { hostname: SESSION_HOST, confirmToken: 'tok-on', acknowledgement: HUB_TUNNEL_PHRASE, acceptUnverifiedReachability: false, connectorToken: SESSION_TOKEN });
+    expect(tunnel.result).toMatchObject({ restartRequired: false });
+    expect(restarts()).toBe(1);
+    const oidc = await h.ask('oidc', { clientId: '1.apps.googleusercontent.com', clientSecret: CLIENT_SECRET, redirectOrigin: 'https://notes.example.com' });
+    expect(oidc.result).toMatchObject({ configured: true, restartRequired: false });
+    expect(restarts()).toBe(2);
+    await h.close();
+  });
+
+  it('still says a restart is needed when the service could not be restarted', async () => {
+    const h = sessionHarness();
+    h.f.system.override = (file, args) => (file.endsWith('DudeDevToolsHub.exe') && args[0] === 'start' ? { stdout: '', stderr: 'no', code: 1 } : undefined);
+    const oidc = await h.ask('oidc', { clientId: '1.apps.googleusercontent.com', clientSecret: CLIENT_SECRET, redirectOrigin: 'https://notes.example.com' });
+    expect(oidc).toMatchObject({ ok: true, result: { configured: true, restartRequired: true } });
+    await h.close();
+  });
+
   it('reads the status of every part in one operation, tolerating a part that cannot be read', async () => {
     const h = sessionHarness({ script: (m) => (m === 'power.status' ? new AdminCallError('unavailable', 'no') : undefined) });
     const answer = await h.ask('status');
@@ -69,7 +89,7 @@ describe('provision session (elevated, driven by the desktop wizard)', () => {
   it('runs provision, the Google client, the backup and the standby grant as one fixed admin call each, with the secrets only in the call parameters', async () => {
     const h = sessionHarness();
     expect((await h.ask('provision')).result).toMatchObject({ created: ['storage'], restartRequired: false });
-    expect((await h.ask('oidc', { clientId: '1.apps.googleusercontent.com', clientSecret: CLIENT_SECRET, redirectOrigin: 'https://notes.example.com' })).result).toEqual({ configured: true, redirectOrigin: 'https://notes.example.com', restartRequired: true });
+    expect((await h.ask('oidc', { clientId: '1.apps.googleusercontent.com', clientSecret: CLIENT_SECRET, redirectOrigin: 'https://notes.example.com' })).result).toEqual({ configured: true, redirectOrigin: 'https://notes.example.com', restartRequired: false });
     const backup = await h.ask('backup', { folder: 'D:\\Backups', passphrase: PASSPHRASE, intervalHours: 24 });
     expect(backup.result).toEqual({ configured: true, intervalHours: 24, destinations: 1, destinationAdded: true });
     const preview = await h.ask('standby-preview', { deviceId: SESSION_DEVICE });

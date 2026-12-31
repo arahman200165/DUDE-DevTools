@@ -38,7 +38,7 @@ export const PROVISION_CONFIRMATION_MS = 60_000;
 export const PROVISION_CONNECT_MS = 5 * 60_000;
 /** An elevated session may outlive the 10-minute default of one-shot elevated commands; the Hub closes an idle one itself. */
 export const PROVISION_SESSION_MS = 4 * 60 * 60_000;
-const REQUEST_TIMEOUT_MS: Partial<Record<DesktopProvisionStepId, number>> = { provision: 150_000, 'tunnel-apply': 200_000, 'power-apply': 200_000, backup: 200_000, restart: 150_000 };
+const REQUEST_TIMEOUT_MS: Partial<Record<DesktopProvisionStepId, number>> = { provision: 150_000, 'tunnel-apply': 330_000, oidc: 150_000, 'power-apply': 200_000, backup: 200_000, restart: 150_000 };
 const DEFAULT_REQUEST_TIMEOUT_MS = 90_000;
 const PIPE_NAME = /^dude-devtools-hub-provision-[A-Za-z0-9_-]{32}$/;
 
@@ -406,7 +406,7 @@ export function createProvisionController(
             ...(req.connectorToken !== undefined ? { connectorToken: req.connectorToken } : {}),
           }));
           spend('tunnel');
-          return { hostname: str(r['hostname'], req.hostname), warnings: strings(r['warnings']), restartRequired: true };
+          return { hostname: str(r['hostname'], req.hostname), warnings: strings(r['warnings']), restartRequired: r['restartRequired'] !== false };
         } catch (error) {
           // The Hub spends the confirmation once past its cheap checks; keep the preview only for the errors it raises before that.
           if (!(error instanceof DeviceStoreError) || (error.code !== PROVISION_ERRORS.refused && error.code !== PROVISION_ERRORS.badRequest)) spend('tunnel');

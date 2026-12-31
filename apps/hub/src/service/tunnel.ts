@@ -11,7 +11,7 @@ import {
   EXIT_FAILURE, EXIT_OK, EXIT_USAGE, defaultInstallDir, deleteFirewallRule, json, requireElevated, resolveDeps, serviceDataDir, serviceState, tryAdminStatus,
 } from './common.js';
 import type { ResolvedDeps, ServiceDeps } from './common.js';
-import { runServiceControl } from './lifecycle.js';
+import { restartIfRunning } from './lifecycle.js';
 import { auditNativeListeners } from './listeners.js';
 
 export type TunnelAction = 'on' | 'off' | 'status';
@@ -163,7 +163,7 @@ export async function runTunnel(options: TunnelCommandOptions, deps: TunnelComma
         return EXIT_OK;
       }
       const result = (await d.call(dataRoot, 'network.tunnel.apply', { action: 'off', confirmToken: options.confirm, ...(options.forgetToken === true ? { forgetToken: true } : {}) }, APPLY_CALL_MS)) as Record<string, unknown>;
-      const restarted = await restartIfRunning(d, deps, { dataRoot, installDir, installed, state });
+      const restarted = await restartIfRunning({ dataDir: dataRoot, installDir }, deps);
       d.err('The tunnel connector was stopped and the tunnel configuration removed. Also delete the public hostname (or the tunnel) in the Cloudflare dashboard so the domain no longer routes to this machine.\n');
       d.out(json({ ...result, restarted }));
       return EXIT_OK;
@@ -207,7 +207,7 @@ export async function runTunnel(options: TunnelCommandOptions, deps: TunnelComma
       action: 'on', confirmToken: options.confirm, acknowledgement: options.type, ...shared, ...(connectorToken !== undefined ? { connectorToken } : {}),
     }, APPLY_CALL_MS)) as Record<string, unknown>;
     if (installed) void (await deleteFirewallRule(d.exec)); // the Hub listens on loopback only now; an absent rule is fine
-    const restarted = await restartIfRunning(d, deps, { dataRoot, installDir, installed, state });
+    const restarted = await restartIfRunning({ dataDir: dataRoot, installDir }, deps);
     const warnings = Array.isArray(result['warnings']) ? (result['warnings'] as string[]).filter((w) => w !== 'tunnel-edge-tls') : [];
     if (warnings.length > 0) d.err(`Published with warnings: ${warnings.join(', ')}. Run "dude-devtools-hub doctor" for details.\n`);
     d.err(`${restarted ? 'The service was restarted to apply it.' : 'Restart the Hub to apply it ("dude-devtools-hub service restart").'} Then verify from outside your network (a phone on cellular data) in the Hub web Settings > Endpoint, and keep the Cloudflare dashboard values from the preview.\n`);
@@ -217,13 +217,4 @@ export async function runTunnel(options: TunnelCommandOptions, deps: TunnelComma
   } catch (error) {
     return failure(d, error, what);
   }
-}
-
-async function restartIfRunning(
-  d: ResolvedDeps, deps: ServiceDeps, context: { dataRoot: string; installDir: string; installed: boolean; state: Awaited<ReturnType<typeof serviceState>> },
-): Promise<boolean> {
-  if (!context.installed || context.state !== 'running') return false;
-  const code = await runServiceControl('restart', { dataDir: context.dataRoot, installDir: context.installDir }, deps);
-  if (code !== EXIT_OK) d.err('The service did not restart cleanly; restart it yourself ("dude-devtools-hub service restart").\n');
-  return code === EXIT_OK;
 }

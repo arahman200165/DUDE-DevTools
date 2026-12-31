@@ -39,7 +39,7 @@ describe('provision session confirmation boundary', () => {
     expect((await h.ask('tunnel-apply', { ...APPLY, confirmToken: '' })).error.code).toBe('bad-request');
     expect(h.adminCalls()).toEqual([]);
     const done = await h.ask('tunnel-apply', APPLY);
-    expect(done).toMatchObject({ ok: true, result: { hostname: SESSION_HOST, warnings: ['other'], restartRequired: true } });
+    expect(done).toMatchObject({ ok: true, result: { hostname: SESSION_HOST, warnings: ['other'], restartRequired: false } });
     expect(JSON.stringify(done)).not.toContain(SESSION_TOKEN);
     const apply = h.adminCalls().find((c) => c.method === 'network.tunnel.apply')!;
     expect(apply.params).toMatchObject({ action: 'on', confirmToken: 'tok-on', acknowledgement: HUB_TUNNEL_PHRASE, connectorToken: SESSION_TOKEN });
