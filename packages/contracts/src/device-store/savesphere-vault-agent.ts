@@ -1,4 +1,4 @@
-import { SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS, SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_ITEM_TYPES } from '../hub/savesphere-vault.schema.js';
+import { SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS, SAVESPHERE_VAULT_ITEM_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES, SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_ITEM_TYPES } from '../hub/savesphere-vault.schema.js';
 import type {
   SaveSphereVaultCopyResponse, SaveSphereVaultDesktopLockReason, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType, SaveSphereVaultListResponse, SaveSphereVaultLockResponse,
   SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse,
@@ -30,9 +30,9 @@ export const VAULT_PASSWORD_MAX = 1024;
 /** A Hub id (`SAVESPHERE_ID_PATTERN`) of a vault item, which is a UUID the Hub made: this side accepts only that shape. */
 export const VAULT_ITEM_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const VAULT_TITLE_MAX = 200;
-/** One field value and a whole item, in characters (the Hub applies the exact byte limits again: 64 KiB a field, 128 KiB an item). */
-export const VAULT_FIELD_MAX_CHARS = 64 * 1024;
-export const VAULT_ITEM_MAX_CHARS = 128 * 1024;
+/** One field value (a note body is the long one) and a whole item, in characters (the Hub applies the exact byte limits again, per field). */
+export const VAULT_FIELD_MAX_CHARS = SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES;
+export const VAULT_ITEM_MAX_CHARS = SAVESPHERE_VAULT_ITEM_MAX_BYTES;
 
 export type VaultOpParams = {
   status: Record<string, never>;

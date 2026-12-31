@@ -133,9 +133,9 @@ const TRACK_C_EVENTS = [
 function auditAuditEvents(): void {
   const events: readonly string[] = HUB_AUDIT_EVENTS;
   for (const event of TRACK_C_EVENTS) expect(events, event).toContain(event);
-  // The AI family in the closed list is exactly the PD-263 list plus the recorded as-built additions (undo, transcription model); a new member must be reviewed here.
+  // The AI family in the closed list is exactly the PD-263 list plus the recorded as-built additions (undo, transcription model, pin removal of 32-SS6); a new member must be reviewed here.
   const family = events.filter((e) => /^savesphere\.(ai-|embedding|transcription)/.test(e)).sort();
-  expect(family).toEqual([...TRACK_C_EVENTS, 'savesphere.ai-proposal-undone', 'savesphere.transcription-model-set'].sort());
+  expect(family).toEqual([...TRACK_C_EVENTS, 'savesphere.ai-proposal-undone', 'savesphere.transcription-model-set', 'savesphere.ai-pin-removed'].sort());
   // Each has a human label in the web audit view; content-free by construction (labels never interpolate).
   const labels = read('apps/web/src/app/shell/settings/sections/security-settings.ts');
   for (const event of family) expect(labels, `label for ${event}`).toContain(`'${event}':`);
@@ -206,6 +206,7 @@ const TRACK_C_ROUTES: Readonly<Record<string, string>> = {
   'post `${HUB_SAVESPHERE_AI_PROPOSALS_PATH}/:id/reject`': 'saveSphereAiProposalRejectPath',
   'post `${HUB_SAVESPHERE_AI_PROPOSALS_PATH}/:id/undo`': 'saveSphereAiProposalUndoPath',
   'put `${HUB_SAVESPHERE_PATH}/items/:id/pins`': 'saveSphereItemPinsPath',
+  'delete `${HUB_SAVESPHERE_PATH}/items/:id/pins/:field`': 'saveSphereItemPinPath',
   'post `${HUB_SAVESPHERE_PATH}/items/:id/organize`': 'saveSphereItemOrganizePath',
   'get `${HUB_SAVESPHERE_PATH}/items/:id/near-duplicates`': 'saveSphereItemNearDuplicatesPath',
   'get HUB_SAVESPHERE_AI_PROCESSING_PATH': 'HUB_SAVESPHERE_AI_PROCESSING_PATH',

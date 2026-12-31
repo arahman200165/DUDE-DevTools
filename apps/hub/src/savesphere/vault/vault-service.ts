@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { setImmediate as yieldToHub } from 'node:timers/promises';
+import { SAVESPHERE_VAULT_FILES_PER_ITEM, SAVESPHERE_VAULT_FILE_CHUNK_BYTES, SAVESPHERE_VAULT_FILE_DELETE_ACTION, saveSphereVaultFileChunkCount } from '@dude-devtools/contracts/hub';
 import { STEP_UP_WINDOW_MS } from '../../auth/sessions.js';
 import { ConfirmationStore } from '../../security/confirmation-store.js';
 import { auditEvent, commit, iso } from '../context.js';
@@ -7,13 +9,15 @@ import {
   VaultCryptoError, VAULT_FORMAT_VERSION, aadFor, deriveRecoveryWrapKey, generateDataKey, generateMachineKey, generateRecoveryKey, generateSalt, makeKeyCheck, open,
   parseRecoveryKey, seal, unwrapKey, verifyKeyCheck, wrapKey, zero,
 } from './crypto.js';
+import { checkFileMeta, insertFile, openFile, readChunk, readChunks, rewrapFileKeys, sha256Of, writeChunk } from './vault-files.js';
+import type { VaultFileRow } from './vault-files.js';
 import type { VaultMachineKeyStore } from './machine-key.js';
 import {
-  VAULT_DEFAULT_IDLE_MS, VAULT_DESTROY_ACTION, VAULT_DESTROY_CONSEQUENCE_CLASS, VAULT_FIELDS, VAULT_FIELD_MAX_BYTES, VAULT_ITEM_MAX_BYTES, VAULT_ITEM_TYPES, VAULT_MAX_ITEMS,
+  VAULT_DEFAULT_IDLE_MS, VAULT_DESTROY_ACTION, VAULT_DESTROY_CONSEQUENCE_CLASS, VAULT_FIELDS, VAULT_FIELD_MAX_BYTES, VAULT_ITEM_MAX_BYTES, VAULT_ITEM_TYPES, VAULT_MAX_ITEMS, VAULT_NOTE_BODY_MAX_BYTES,
   VAULT_REVISION_LIMIT, VAULT_SEARCHABLE_FIELDS, VAULT_SEARCH_LIMIT, VAULT_TITLE_MAX_CHARS, VaultError,
 } from './vault-types.js';
 import type {
-  VaultCaller, VaultCreated, VaultDestroyPreview, VaultDestroyed, VaultImportItem, VaultItem, VaultItemInput, VaultItemSummary, VaultItemType, VaultItemUpdate, VaultRevisionSummary,
+  VaultCaller, VaultCreated, VaultDestroyPreview, VaultDestroyed, VaultExportedItem, VaultFileMeta, VaultFileSource, VaultFileSummary, VaultImportItem, VaultItem, VaultItemInput, VaultItemSummary, VaultItemType, VaultItemUpdate, VaultRevisionSummary,
   VaultRotated, VaultState, VaultStatus, VaultStepUpProof, VaultUpdateResult,
 } from './vault-types.js';
 
@@ -72,7 +76,7 @@ export interface VaultService {
    * passphrase before it returns, so a plaintext item is never held beyond one call and never written anywhere. Needs step-up AND an unlocked vault, checked before the
    * first item is read, and refuses (`invalid`) an item that cannot be decrypted rather than skipping it. Audits nothing itself: the export service records the export.
    */
-  readAllForExport(caller: VaultCaller, visit: (item: VaultItem) => void): { items: number };
+  readAllForExport(caller: VaultCaller, visit: (item: VaultExportedItem) => void): { items: number };
   /** The precondition of `readAllForExport` without reading anything: step-up, then an unlocked vault (`locked`, `no-vault`). Returns how many items (live and trashed) it would hand over. */
   checkExportAllowed(caller: VaultCaller): { items: number };
   /** The precondition of `importItems`: step-up, an unlocked vault and room for `count` more items (`limit-exceeded`). Reads and writes nothing. Returns how many items the vault holds now. */
@@ -93,6 +97,25 @@ export interface VaultService {
   listRevisions(id: string): VaultRevisionSummary[];
   /** One earlier state of an item, decrypted. */
   getRevision(actor: SaveSphereActor, id: string, revision: number): VaultItem;
+  /**
+   * Encrypted files of an item (Milestone 1088). All need an unlocked vault. A file is begun, sent chunk by chunk and completed; only a completed file is listed or read.
+   * Deleting is permanent: a preview issues a single-use token and both steps need step-up.
+   */
+  beginFile(actor: SaveSphereActor, itemId: string, meta: VaultFileMeta): { fileId: string; chunkBytes: number; chunkCount: number };
+  putFileChunk(actor: SaveSphereActor, itemId: string, fileId: string, index: number, bytes: Uint8Array): void;
+  completeFile(actor: SaveSphereActor, itemId: string, fileId: string): VaultFileSummary;
+  listFiles(itemId: string): VaultFileSummary[];
+  getFileChunk(actor: SaveSphereActor, itemId: string, fileId: string, index: number): Uint8Array;
+  previewFileDelete(caller: VaultCaller, itemId: string, fileId: string): { fileId: string; name: string; size: number; confirmToken: string; expiresAt: string };
+  applyFileDelete(caller: VaultCaller, itemId: string, fileId: string, confirmToken: string): void;
+  /**
+   * The move into the vault: encrypts a file for an item that does not exist yet, reads it all back and returns the SHA-256 of what was read. It is not the item's until
+   * `attachStaged`, which runs inside the move's transaction; `discardStaged` removes it, `sweepStaged` removes what an interrupted move left.
+   */
+  stageFile(caller: VaultCaller, itemId: string, meta: VaultFileMeta, source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<{ id: string; sha256: string }>;
+  attachStaged(itemId: string, fileIds: readonly string[]): void;
+  discardStaged(fileIds: readonly string[]): void;
+  sweepStaged(): void;
   /** Substring search over titles and non-secret fields, in memory, live items only unless `trashed`. */
   search(query: string, options?: { trashed?: boolean; limit?: number }): VaultItemSummary[];
   /** The value of one named field, for the owner's clipboard. Audits the item id and the field NAME. */
@@ -171,6 +194,39 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
   const primaryWrap = (): Uint8Array | undefined => (db.prepare('SELECT wrap FROM vault_primary_wrap WHERE id = 1').get() as { wrap: Uint8Array } | undefined)?.wrap;
   const countOf = (sql: string): number => Number((db.prepare(sql).get() as { n: number | bigint }).n);
   const itemRow = (id: string): ItemRow | undefined => db.prepare('SELECT * FROM vault_items WHERE id = ?').get(id) as unknown as ItemRow | undefined;
+  const fileRows = (itemId: string): VaultFileRow[] => db.prepare("SELECT * FROM vault_files WHERE item_id = ? AND state = 'ready' ORDER BY created_at, id").all(itemId) as unknown as VaultFileRow[];
+  /** Files being encrypted for a move now: the sweep leaves them alone. */
+  const staging = new Set<string>();
+
+  /** An item's file row in the given state, or `not-found`. */
+  function fileRow(itemId: string, fileId: string, state: VaultFileRow['state']): VaultFileRow {
+    const row = db.prepare('SELECT * FROM vault_files WHERE id = ? AND item_id = ? AND state = ?').get(fileId, itemId, state) as unknown as VaultFileRow | undefined;
+    if (row === undefined) throw new VaultError('not-found', 'That vault file does not exist.');
+    return row;
+  }
+
+  const fileSummary = (row: VaultFileRow, meta: VaultFileMeta): VaultFileSummary => ({ id: row.id, ...meta, chunkCount: saveSphereVaultFileChunkCount(meta.size), createdAt: row.created_at });
+
+  /** The item's files as lazy plaintext, for the export. */
+  function fileSources(key: Uint8Array, itemId: string): VaultFileSource[] {
+    return fileRows(itemId).map((row) => {
+      const { fileKey, meta } = openFile(key, row, itemId);
+      return { ...meta, chunks: { [Symbol.iterator]: () => readChunks(db, fileKey, row.id, meta.size) } };
+    });
+  }
+
+  /** Stores an imported item's files, inside the caller's transaction. */
+  function importFiles(key: Uint8Array, itemId: string, files: readonly VaultFileSource[]): void {
+    if (files.length > SAVESPHERE_VAULT_FILES_PER_ITEM) throw new VaultError('limit-exceeded', `A vault item holds at most ${SAVESPHERE_VAULT_FILES_PER_ITEM} files.`);
+    for (const file of files) {
+      const id = ctx.newId();
+      const fileKey = insertFile(db, key, { id, aadItemId: itemId, rowItemId: itemId, state: 'ready', meta: file, at: iso(ctx.now()) });
+      let index = 0;
+      for (const chunk of file.chunks) writeChunk(db, fileKey, id, file.size, index++, chunk);
+      zero(fileKey);
+      if (index !== saveSphereVaultFileChunkCount(file.size)) throw new VaultError('invalid', 'A file of the item is incomplete.');
+    }
+  }
 
   const stateOf = (): VaultState => {
     if (headerRow() === undefined) return 'none';
@@ -238,7 +294,8 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
       if (!allowed.includes(name)) throw new VaultError('invalid', `This item type has no field named "${name.slice(0, 40)}".`);
       if (typeof value !== 'string') throw new VaultError('invalid', `The field "${name}" must be text.`);
       const bytes = encoder.encode(value).length;
-      if (bytes > VAULT_FIELD_MAX_BYTES) throw new VaultError('limit-exceeded', `The field "${name}" is longer than ${VAULT_FIELD_MAX_BYTES} bytes.`);
+      const max = type === 'secure-note' && name === 'body' ? VAULT_NOTE_BODY_MAX_BYTES : VAULT_FIELD_MAX_BYTES;
+      if (bytes > max) throw new VaultError('limit-exceeded', `The field "${name}" is longer than ${max} bytes.`);
       total += bytes;
       out[name] = value;
     }
@@ -542,6 +599,8 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
       if (!VAULT_ITEM_TYPES.includes(item.type)) throw new VaultError('invalid', 'The item type is not a vault type.');
       checkTitle(item.title);
       checkFields(item.type, item.fields);
+      if ((item.files?.length ?? 0) > SAVESPHERE_VAULT_FILES_PER_ITEM) throw new VaultError('limit-exceeded', `A vault item holds at most ${SAVESPHERE_VAULT_FILES_PER_ITEM} files.`);
+      for (const file of item.files ?? []) checkFileMeta(file);
       for (const stamp of [item.createdAt, item.updatedAt, item.trashedAt]) {
         if (stamp !== null && (typeof stamp !== 'string' || Number.isNaN(Date.parse(stamp)))) throw new VaultError('invalid', 'An item date is not valid.');
       }
@@ -566,6 +625,7 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
           const trashed = item.trashedAt === null ? null : iso(Date.parse(item.trashedAt));
           const sealed = encryptRecord(s.key, id, 1, title, fields);
           insert.run(id, item.type, sealed.titleNonce, sealed.titleCiphertext, sealed.nonce, sealed.ciphertext, created, updated, trashed);
+          importFiles(s.key, id, item.files ?? []);
           s.index.set(id, indexEntry(itemRow(id)!, title, fields));
           ids.push(id);
         }
@@ -579,7 +639,8 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
       const s = unlocked();
       let items = 0;
       for (const row of db.prepare('SELECT * FROM vault_items ORDER BY created_at, id').all() as unknown as ItemRow[]) {
-        visit(viewOf(row, s.key));
+        const files = fileSources(s.key, row.id);
+        visit({ ...viewOf(row, s.key), ...(files.length === 0 ? {} : { files }) });
         items += 1;
       }
       touch();
@@ -641,6 +702,181 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
       }
       touch();
       return { id, type: item.type, title: decrypted.title, revision: Number(row.revision), createdAt: item.created_at, updatedAt: row.created_at, trashedAt: null, fields: decrypted.fields };
+    },
+
+    beginFile(_actor, itemId, meta) {
+      const s = unlocked();
+      const item = itemRow(itemId);
+      if (item === undefined) throw new VaultError('not-found', 'That vault item does not exist.');
+      if (item.trashed_at !== null) throw new VaultError('invalid', 'Restore the item from the trash before adding files.');
+      const id = ctx.newId();
+      const size = checkFileMeta(meta).size;
+      commit(ctx, () => {
+        // Uploads nobody finished do not stay.
+        db.prepare("DELETE FROM vault_files WHERE state = 'uploading' AND item_id IS NOT NULL AND created_at < ?").run(iso(ctx.now() - 24 * 60 * 60_000));
+        if (Number((db.prepare('SELECT COUNT(*) AS n FROM vault_files WHERE item_id = ?').get(itemId) as { n: number }).n) >= SAVESPHERE_VAULT_FILES_PER_ITEM) {
+          throw new VaultError('limit-exceeded', `A vault item holds at most ${SAVESPHERE_VAULT_FILES_PER_ITEM} files.`);
+        }
+        zero(insertFile(db, s.key, { id, aadItemId: itemId, rowItemId: itemId, state: 'uploading', meta, at: iso(ctx.now()) }));
+      });
+      touch();
+      return { fileId: id, chunkBytes: SAVESPHERE_VAULT_FILE_CHUNK_BYTES, chunkCount: saveSphereVaultFileChunkCount(size) };
+    },
+
+    putFileChunk(_actor, itemId, fileId, index, bytes) {
+      const s = unlocked();
+      const { fileKey, meta } = openFile(s.key, fileRow(itemId, fileId, 'uploading'), itemId);
+      try {
+        commit(ctx, () => { writeChunk(db, fileKey, fileId, meta.size, index, bytes); });
+      } finally {
+        zero(fileKey);
+      }
+      touch();
+    },
+
+    completeFile(actor, itemId, fileId) {
+      const s = unlocked();
+      const row = fileRow(itemId, fileId, 'uploading');
+      const { fileKey, meta } = openFile(s.key, row, itemId);
+      try {
+        for (const chunk of readChunks(db, fileKey, fileId, meta.size)) zero(chunk);
+      } finally {
+        zero(fileKey);
+      }
+      commit(ctx, () => {
+        db.prepare("UPDATE vault_files SET state = 'ready' WHERE id = ?").run(fileId);
+        auditEvent(ctx, { event: 'savesphere.vault-file-added', actor, at: ctx.now(), dedupeKey: `vault.file-added:${fileId}`, detail: { itemId, fileId, bytes: meta.size } });
+      });
+      touch();
+      return fileSummary(row, meta);
+    },
+
+    listFiles(itemId) {
+      const s = unlocked();
+      if (itemRow(itemId) === undefined) throw new VaultError('not-found', 'That vault item does not exist.');
+      const files = fileRows(itemId).map((row) => {
+        const { fileKey, meta } = openFile(s.key, row, itemId);
+        zero(fileKey);
+        return fileSummary(row, meta);
+      });
+      touch();
+      return files;
+    },
+
+    getFileChunk(actor, itemId, fileId, index) {
+      const s = unlocked();
+      const { fileKey, meta } = openFile(s.key, fileRow(itemId, fileId, 'ready'), itemId);
+      let plain: Uint8Array;
+      try {
+        plain = readChunk(db, fileKey, fileId, meta.size, index);
+      } finally {
+        zero(fileKey);
+      }
+      // One audit row per download: the first chunk.
+      if (index === 0) {
+        commit(ctx, () => auditEvent(ctx, { event: 'savesphere.vault-file-read', actor, at: ctx.now(), dedupeKey: `vault.file-read:${ctx.newId()}`, detail: { itemId, fileId } }));
+      }
+      touch();
+      return plain;
+    },
+
+    previewFileDelete(caller, itemId, fileId) {
+      const proof = requireStepUp(caller);
+      const s = unlocked();
+      const { fileKey, meta } = openFile(s.key, fileRow(itemId, fileId, 'ready'), itemId);
+      zero(fileKey);
+      const now = ctx.now();
+      const confirmToken = confirmations.issue({ action: SAVESPHERE_VAULT_FILE_DELETE_ACTION, digest: `${itemId}:${fileId}`, bindingId: proof.bindingId, now });
+      touch();
+      return { fileId, name: meta.name, size: meta.size, confirmToken, expiresAt: ConfirmationStore.expiresAt(now) };
+    },
+
+    applyFileDelete(caller, itemId, fileId, confirmToken) {
+      const proof = requireStepUp(caller);
+      unlocked();
+      fileRow(itemId, fileId, 'ready');
+      const outcome = confirmations.consumeDetailed({ token: confirmToken, action: SAVESPHERE_VAULT_FILE_DELETE_ACTION, digest: `${itemId}:${fileId}`, bindingId: proof.bindingId, now: ctx.now() });
+      if (outcome === 'invalid') throw new VaultError('confirmation-required', 'Preview the deletion first and confirm with its token.');
+      if (outcome === 'digest-mismatch') throw new VaultError('stale-plan', 'That token was made for another file. Preview the deletion again.');
+      commit(ctx, () => {
+        db.prepare('DELETE FROM vault_files WHERE id = ?').run(fileId);
+        auditEvent(ctx, { event: 'savesphere.vault-file-deleted', actor: caller.actor, at: ctx.now(), dedupeKey: `vault.file-deleted:${fileId}`, detail: { itemId, fileId } });
+      });
+      touch();
+    },
+
+    async stageFile(caller, itemId, meta, source) {
+      requireStepUp(caller);
+      const s = unlocked();
+      const id = ctx.newId();
+      const { size } = checkFileMeta(meta);
+      staging.add(id);
+      let fileKey: Uint8Array | undefined;
+      try {
+        fileKey = insertFile(db, s.key, { id, aadItemId: itemId, rowItemId: null, state: 'uploading', meta, at: iso(ctx.now()) });
+        const buffer = new Uint8Array(Math.min(size, SAVESPHERE_VAULT_FILE_CHUNK_BYTES));
+        const hash = createHash('sha256');
+        let filled = 0;
+        let index = 0;
+        let total = 0;
+        const flush = async (): Promise<void> => {
+          unlocked();
+          const chunk = buffer.subarray(0, filled);
+          hash.update(chunk);
+          writeChunk(db, fileKey!, id, size, index, chunk);
+          index += 1;
+          filled = 0;
+          touch();
+          await yieldToHub();
+        };
+        for await (const piece of source) {
+          total += piece.length;
+          if (total > size) throw new VaultError('invalid', 'A file is longer than its recorded size.');
+          let at = 0;
+          while (at < piece.length) {
+            const take = Math.min(buffer.length - filled, piece.length - at);
+            buffer.set(piece.subarray(at, at + take), filled);
+            filled += take;
+            at += take;
+            if (filled === buffer.length) await flush();
+          }
+        }
+        if (total !== size) throw new VaultError('invalid', 'A file is shorter than its recorded size.');
+        if (filled > 0) await flush();
+        zero(buffer);
+        // Read it all back before anyone relies on it.
+        unlocked();
+        const sha256 = hash.digest('hex');
+        if (sha256Of(readChunks(db, fileKey, id, size)) !== sha256) throw new VaultError('invalid', 'A file could not be encrypted correctly.');
+        return { id, sha256 };
+      } catch (error) {
+        db.prepare('DELETE FROM vault_files WHERE id = ?').run(id);
+        staging.delete(id);
+        throw error;
+      } finally {
+        zero(fileKey);
+      }
+    },
+
+    attachStaged(itemId, fileIds) {
+      const attach = db.prepare("UPDATE vault_files SET item_id = ?, state = 'ready' WHERE id = ? AND item_id IS NULL");
+      for (const id of fileIds) {
+        if (Number(attach.run(itemId, id).changes) !== 1) throw new VaultError('stale-plan', 'An encrypted file is gone. Preview the move again.');
+        staging.delete(id);
+      }
+    },
+
+    discardStaged(fileIds) {
+      for (const id of fileIds) {
+        db.prepare('DELETE FROM vault_files WHERE id = ? AND item_id IS NULL').run(id);
+        staging.delete(id);
+      }
+    },
+
+    sweepStaged() {
+      for (const row of db.prepare('SELECT id FROM vault_files WHERE item_id IS NULL').all() as unknown as Array<{ id: string }>) {
+        if (!staging.has(row.id)) db.prepare('DELETE FROM vault_files WHERE id = ?').run(row.id);
+      }
     },
 
     search(query, options = {}) {
@@ -707,6 +943,7 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
             const sealed = reseal(row, row.item_id, Number(row.revision));
             db.prepare('UPDATE vault_revisions SET title_nonce = ?, title_ciphertext = ?, nonce = ?, ciphertext = ? WHERE item_id = ? AND revision = ?').run(sealed.titleNonce, sealed.titleCiphertext, sealed.nonce, sealed.ciphertext, row.item_id, row.revision);
           }
+          rewrapFileKeys(db, s.key, newKey);
           db.prepare('UPDATE vault_header SET recovery_salt = ?, recovery_wrap = ?, key_check = ?, rotated_at = ? WHERE id = 1').run(salt, recoveryWrap, keyCheck, iso(at));
           writePrimaryWrap(newKey, machineKey!);
           auditEvent(ctx, { event: 'savesphere.vault-rotated', actor: caller.actor, at, dedupeKey: `vault.rotated:${ctx.newId()}`, detail: { items: items.length, revisions: revisions.length } });
@@ -732,7 +969,7 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
       const now = ctx.now();
       const confirmToken = confirmations.issue({ action: VAULT_DESTROY_ACTION, digest: measured.digest, bindingId: proof.bindingId, now });
       return {
-        action: VAULT_DESTROY_ACTION, consequenceClass: VAULT_DESTROY_CONSEQUENCE_CLASS, items: measured.items, trashed: measured.trashed, revisions: measured.revisions,
+        action: VAULT_DESTROY_ACTION, consequenceClass: VAULT_DESTROY_CONSEQUENCE_CLASS, items: measured.items, trashed: measured.trashed, revisions: measured.revisions, files: measured.files,
         state: stateOf(), confirmToken, expiresAt: ConfirmationStore.expiresAt(now),
       };
     },
@@ -748,6 +985,9 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
       if (outcome === 'invalid') throw new VaultError('confirmation-required', 'Preview the destruction first and confirm with its token.');
       if (outcome === 'digest-mismatch') throw new VaultError('stale-plan', 'The vault changed since the preview. Preview the destruction again.');
       commit(ctx, () => {
+        db.exec('PRAGMA secure_delete = ON');
+        db.prepare('DELETE FROM vault_file_chunks').run();
+        db.prepare('DELETE FROM vault_files').run();
         db.prepare('DELETE FROM vault_items').run(); // revisions cascade
         db.prepare('DELETE FROM vault_revisions').run();
         db.prepare('DELETE FROM vault_primary_wrap').run();
@@ -785,15 +1025,18 @@ export function createVaultService(ctx: SaveSphereContext, deps: VaultServiceDep
   }
 
   /** Counts and a digest over the exact contents (every id, revision and trash state), so any change since a preview is a different digest. */
-  function measureDestroy(): { items: number; trashed: number; revisions: number; digest: string } {
+  function measureDestroy(): { items: number; trashed: number; revisions: number; files: number; digest: string } {
     const header = headerRow()!;
     const rows = db.prepare('SELECT id, revision, trashed_at FROM vault_items ORDER BY id').all() as unknown as Array<{ id: string; revision: number; trashed_at: string | null }>;
     const hash = createHash('sha256').update(`${DESTROY_DIGEST_VERSION}\n${header.created_at}\n${header.rotated_at ?? ''}\n`);
     for (const row of rows) hash.update(`${row.id}:${String(row.revision)}:${row.trashed_at === null ? 0 : 1}\n`);
+    const files = db.prepare("SELECT id FROM vault_files WHERE state = 'ready' AND item_id IS NOT NULL ORDER BY id").all() as unknown as Array<{ id: string }>;
+    for (const file of files) hash.update(`f:${file.id}\n`);
     return {
       items: rows.filter((r) => r.trashed_at === null).length,
       trashed: rows.filter((r) => r.trashed_at !== null).length,
       revisions: countOf('SELECT COUNT(*) AS n FROM vault_revisions'),
+      files: files.length,
       digest: hash.digest('hex'),
     };
   }

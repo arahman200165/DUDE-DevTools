@@ -1,3 +1,4 @@
+import { SAVESPHERE_VAULT_FIELD_MAX_BYTES, SAVESPHERE_VAULT_ITEM_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES } from '@dude-devtools/contracts/hub';
 import type { SaveSphereActor } from '../context.js';
 
 /**
@@ -21,8 +22,10 @@ export const VAULT_SEARCHABLE_FIELDS: Readonly<Record<VaultItemType, readonly st
 };
 
 export const VAULT_TITLE_MAX_CHARS = 200;
-export const VAULT_FIELD_MAX_BYTES = 64 * 1024;
-export const VAULT_ITEM_MAX_BYTES = 128 * 1024;
+export const VAULT_FIELD_MAX_BYTES = SAVESPHERE_VAULT_FIELD_MAX_BYTES;
+/** The one long field: a secure note's text. */
+export const VAULT_NOTE_BODY_MAX_BYTES = SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES;
+export const VAULT_ITEM_MAX_BYTES = SAVESPHERE_VAULT_ITEM_MAX_BYTES;
 export const VAULT_MAX_ITEMS = 10_000;
 /** Previous states kept per item (PD-176: about ten). */
 export const VAULT_REVISION_LIMIT = 10;
@@ -116,6 +119,29 @@ export interface VaultImportItem {
   createdAt: string;
   updatedAt: string;
   trashedAt: string | null;
+  /** The item's files, read lazily: consume each file's chunks before moving to the next item. */
+  files?: VaultFileSource[];
+}
+
+export interface VaultFileMeta {
+  name: string;
+  type: string;
+  size: number;
+}
+
+/** A file's content as plaintext chunks of `SAVESPHERE_VAULT_FILE_CHUNK_BYTES` (the last one shorter), in memory one at a time. */
+export interface VaultFileSource extends VaultFileMeta {
+  chunks: Iterable<Uint8Array>;
+}
+
+export interface VaultFileSummary extends VaultFileMeta {
+  id: string;
+  chunkCount: number;
+  createdAt: string;
+}
+
+export interface VaultExportedItem extends VaultItem {
+  files?: VaultFileSource[];
 }
 
 export interface VaultItemUpdate {
@@ -154,6 +180,7 @@ export interface VaultDestroyPreview {
   items: number;
   trashed: number;
   revisions: number;
+  files: number;
   state: VaultState;
   /** Single use, 60 seconds, bound to the session and to the exact vault contents (every item id and revision). */
   confirmToken: string;

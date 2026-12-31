@@ -40,6 +40,9 @@ import { HUB_SAVESPHERE_PATH, SAVESPHERE_ID_PATTERN } from './savesphere-notes.s
  * - `POST /vault/rotate`            step-up; new data key, every record re-encrypted, a new recovery key (once). Owner only, unlocked.
  * - `POST /vault/destroy/preview`   step-up; changes nothing; says what a destroy removes and issues a single-use 60-second token bound to the session and the exact contents.
  * - `POST /vault/destroy`           step-up and that token; deletes every vault row and the machine key (Destructive-Action Contract; consequence class database-write and filesystem-write).
+ * - `POST` and `GET /vault/items/:id/files`, `PUT` and `GET /vault/items/:id/files/:fileId/chunks/:index`, `POST .../complete`: encrypted files of an item (32-SS6, Milestone 1088).
+ *   A file is announced (name, media type, size), sent as `SAVESPHERE_VAULT_FILE_CHUNK_BYTES` chunks of base64 in JSON and completed; reads are chunk by chunk.
+ * - `POST .../files/:fileId/delete/preview` and `/delete`: step-up and a single-use token (Destructive-Action Contract; database-write).
  * - `POST /vault/token`             DEVICE token plus the owner password in the body; mints a short-lived vault-scoped bearer (default 10 minutes, at most 15), returned once.
  */
 export const HUB_SAVESPHERE_VAULT_PATH = `${HUB_SAVESPHERE_PATH}/vault`;
@@ -66,6 +69,12 @@ export const saveSphereVaultItemRestorePath = (id: string): string => `${saveSph
 export const saveSphereVaultItemCopyPath = (id: string): string => `${saveSphereVaultItemPath(id)}/copy`;
 export const saveSphereVaultRevisionsPath = (id: string): string => `${saveSphereVaultItemPath(id)}/revisions`;
 export const saveSphereVaultRevisionPath = (id: string, revision: number): string => `${saveSphereVaultRevisionsPath(id)}/${String(revision)}`;
+export const saveSphereVaultFilesPath = (id: string): string => `${saveSphereVaultItemPath(id)}/files`;
+export const saveSphereVaultFilePath = (id: string, fileId: string): string => `${saveSphereVaultFilesPath(id)}/${seg(fileId)}`;
+export const saveSphereVaultFileChunkPath = (id: string, fileId: string, index: number): string => `${saveSphereVaultFilePath(id, fileId)}/chunks/${String(index)}`;
+export const saveSphereVaultFileCompletePath = (id: string, fileId: string): string => `${saveSphereVaultFilePath(id, fileId)}/complete`;
+export const saveSphereVaultFileDeletePreviewPath = (id: string, fileId: string): string => `${saveSphereVaultFilePath(id, fileId)}/delete/preview`;
+export const saveSphereVaultFileDeletePath = (id: string, fileId: string): string => `${saveSphereVaultFilePath(id, fileId)}/delete`;
 
 /** The vault item types and their closed field sets (a mirror of the vault service's own tables, pinned equal by a Hub spec). */
 export const SAVESPHERE_VAULT_ITEM_TYPES = ['secure-note', 'credential', 'id-record'] as const;
@@ -78,8 +87,22 @@ export const SAVESPHERE_VAULT_FIELDS: Readonly<Record<SaveSphereVaultItemType, r
 export const SAVESPHERE_VAULT_STATES = ['none', 'locked', 'unlocked', 'recovery-required'] as const;
 export type SaveSphereVaultState = (typeof SAVESPHERE_VAULT_STATES)[number];
 
-/** A vault item is at most 128 KiB of plaintext; JSON escaping can multiply it, so the item routes take up to this many body bytes. */
-export const SAVESPHERE_VAULT_BODY_LIMIT = 512 * 1024;
+/** Plaintext limits in UTF-8 bytes: a secure note's `body`, every other field, and a whole item. */
+export const SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES = 1024 * 1024;
+export const SAVESPHERE_VAULT_FIELD_MAX_BYTES = 64 * 1024;
+export const SAVESPHERE_VAULT_ITEM_MAX_BYTES = SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES + SAVESPHERE_VAULT_FIELD_MAX_BYTES;
+/** JSON escaping can multiply an item's text by six, so the item routes take up to this many body bytes. */
+export const SAVESPHERE_VAULT_BODY_LIMIT = 8 * 1024 * 1024;
+/** A vault file is stored and moved in chunks of this many plaintext bytes (every chunk but the last is exactly this long). */
+export const SAVESPHERE_VAULT_FILE_CHUNK_BYTES = 4 * 1024 * 1024;
+export const SAVESPHERE_VAULT_FILE_MAX_BYTES = 512 * 1024 * 1024;
+export const SAVESPHERE_VAULT_FILES_PER_ITEM = 100;
+export const SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS = 255;
+export const SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS = 127;
+const CHUNK_BASE64_MAX = Math.ceil(SAVESPHERE_VAULT_FILE_CHUNK_BYTES / 3) * 4;
+export const SAVESPHERE_VAULT_FILE_CHUNK_BODY_LIMIT = CHUNK_BASE64_MAX + 1024;
+export const SAVESPHERE_VAULT_FILE_DELETE_ACTION = 'savesphere.vault-file-delete';
+export const saveSphereVaultFileChunkCount = (size: number): number => Math.ceil(size / SAVESPHERE_VAULT_FILE_CHUNK_BYTES);
 /** The vault search returns at most this many hits (the service's own cap). */
 export const SAVESPHERE_VAULT_SEARCH_LIMIT = 50;
 
@@ -220,6 +243,8 @@ export const SaveSphereVaultDestroyPreview = Type.Object({
   items: Count,
   trashed: Count,
   revisions: Count,
+  /** Encrypted files the destroy removes. */
+  files: Count,
   state: strEnum(SAVESPHERE_VAULT_STATES),
   /** Single use, 60 seconds, bound to the session and to the exact vault contents (every item id and revision). */
   confirmToken: Type.String(),
@@ -235,7 +260,7 @@ export type SaveSphereVaultDestroyResponse = Static<typeof SaveSphereVaultDestro
 /**
  * Moving a library item into the vault (32-SS6, Milestone 1088, PD-287). Owner only, step-up, an unlocked vault. `move/preview` changes nothing and returns what the
  * move keeps, deletes and cannot reach, plus a single-use 60-second token bound to the session and to the item's exact state; `move` needs that token (and
- * `deleteFiles: true` when the item has files, which the vault cannot hold). Audit `savesphere.item-moved-to-vault` (ids and counts).
+ * `moveFiles: true` when the item has files: they are encrypted into the vault and their plain copies deleted). Audit `savesphere.item-moved-to-vault` (ids and counts).
  */
 export const SAVESPHERE_VAULT_MOVE_ACTION = 'savesphere.vault-move';
 export const SaveSphereVaultMovePreviewRequest = Type.Object({ itemId: Id }, { additionalProperties: false });
@@ -247,8 +272,8 @@ export const SaveSphereVaultMovePreview = Type.Object({
   title: Type.String(),
   /** UTF-8 size of the text the vault item will hold. */
   textBytes: Count,
-  /** The files the vault cannot hold: they are deleted. */
-  files: Type.Array(Type.Object({ name: Type.String(), size: Count })),
+  /** The files that move into the vault, encrypted. `shared`: another item holds the same file, so its plain copy stays there. */
+  files: Type.Array(Type.Object({ name: Type.String(), size: Count, shared: Type.Boolean() })),
   versions: Count,
   comments: Count,
   shares: Count,
@@ -263,7 +288,7 @@ export const SaveSphereVaultMovePreview = Type.Object({
   expiresAt: Instant,
 });
 export type SaveSphereVaultMovePreview = Static<typeof SaveSphereVaultMovePreview>;
-export const SaveSphereVaultMoveRequest = Type.Object({ itemId: Id, confirmToken: Type.String({ minLength: 1, maxLength: 256 }), deleteFiles: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+export const SaveSphereVaultMoveRequest = Type.Object({ itemId: Id, confirmToken: Type.String({ minLength: 1, maxLength: 256 }), moveFiles: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
 export type SaveSphereVaultMoveRequest = Static<typeof SaveSphereVaultMoveRequest>;
 export const SaveSphereVaultMoveResponse = Type.Object({
   vaultItemId: Id,
@@ -271,6 +296,46 @@ export const SaveSphereVaultMoveResponse = Type.Object({
   cleanupPending: Type.Boolean(),
 });
 export type SaveSphereVaultMoveResponse = Static<typeof SaveSphereVaultMoveResponse>;
+
+const Index = Type.String({ pattern: '^(0|[1-9][0-9]{0,6})$' });
+export const SaveSphereVaultFileParams = Type.Object({ id: Id, fileId: Id });
+export type SaveSphereVaultFileParams = Static<typeof SaveSphereVaultFileParams>;
+export const SaveSphereVaultFileChunkParams = Type.Object({ id: Id, fileId: Id, index: Index });
+export type SaveSphereVaultFileChunkParams = Static<typeof SaveSphereVaultFileChunkParams>;
+/** Announces a file. Name and type are stored encrypted with the content. */
+export const SaveSphereVaultFileBeginRequest = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS }),
+    type: Type.String({ maxLength: SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS }),
+    size: Type.Integer({ minimum: 0, maximum: SAVESPHERE_VAULT_FILE_MAX_BYTES }),
+  },
+  { additionalProperties: false },
+);
+export type SaveSphereVaultFileBeginRequest = Static<typeof SaveSphereVaultFileBeginRequest>;
+export const SaveSphereVaultFileBeginResponse = Type.Object({ fileId: Id, chunkBytes: Type.Integer({ minimum: 1 }), chunkCount: Count });
+export type SaveSphereVaultFileBeginResponse = Static<typeof SaveSphereVaultFileBeginResponse>;
+/** One chunk, base64. Chunks may be sent again; the last one sent wins. */
+export const SaveSphereVaultFileChunk = Type.Object({ data: Type.String({ maxLength: CHUNK_BASE64_MAX }) }, { additionalProperties: false });
+export type SaveSphereVaultFileChunk = Static<typeof SaveSphereVaultFileChunk>;
+export const SaveSphereVaultFileChunkAck = Type.Object({ index: Count });
+export type SaveSphereVaultFileChunkAck = Static<typeof SaveSphereVaultFileChunkAck>;
+export const SaveSphereVaultFile = Type.Object({ id: Id, name: Type.String(), type: Type.String(), size: Count, chunkCount: Count, createdAt: Instant });
+export type SaveSphereVaultFile = Static<typeof SaveSphereVaultFile>;
+export const SaveSphereVaultFileListResponse = Type.Object({ files: Type.Array(SaveSphereVaultFile) });
+export type SaveSphereVaultFileListResponse = Static<typeof SaveSphereVaultFileListResponse>;
+export const SaveSphereVaultFileDeletePreview = Type.Object({
+  action: Type.Literal(SAVESPHERE_VAULT_FILE_DELETE_ACTION),
+  consequenceClass: Type.Array(Type.String()),
+  fileId: Id,
+  name: Type.String(),
+  size: Count,
+  /** Single use, 60 seconds, bound to the session and to this file. */
+  confirmToken: Type.String(),
+  expiresAt: Instant,
+});
+export type SaveSphereVaultFileDeletePreview = Static<typeof SaveSphereVaultFileDeletePreview>;
+export const SaveSphereVaultFileDeleteResponse = Type.Object({ deleted: Type.Boolean() });
+export type SaveSphereVaultFileDeleteResponse = Static<typeof SaveSphereVaultFileDeleteResponse>;
 
 /** `POST /vault/token`: the owner password, re-entered on the phone just now, and an optional lifetime (default 10 minutes, at most 15). */
 export const SaveSphereVaultTokenRequest = Type.Object(

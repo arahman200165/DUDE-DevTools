@@ -30,8 +30,8 @@ import type { VaultAvailability, VaultSession, VaultSessionHub } from './savesph
 
 export const VAULT_CHANNEL_PREFIX = 'dude:savesphereVault:';
 export const VAULT_STATE_CHANNEL = `${VAULT_CHANNEL_PREFIX}stateChanged`;
-export const VAULT_REQUEST_MAX_BYTES = 600 * 1024;
-export const VAULT_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
+export const VAULT_REQUEST_MAX_BYTES = 8 * 1024 * 1024;
+export const VAULT_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 export const VAULT_RATE_MAX = 40;
 export const VAULT_RATE_WINDOW_MS = 10_000;
 

@@ -309,6 +309,13 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereRemoveItemPin: ['t', ID, 'title'],
   saveSphereVaultMovePreview: ['t', ID],
   saveSphereVaultMove: ['t', { itemId: ID, confirmToken: 'c' }],
+  saveSphereVaultListFiles: ['t', ID],
+  saveSphereVaultBeginFile: ['t', ID, { name: 'f', type: '', size: 1 }],
+  saveSphereVaultPutFileChunk: ['t', ID, ID, 0, new Uint8Array([1])],
+  saveSphereVaultCompleteFile: ['t', ID, ID],
+  saveSphereVaultGetFileChunk: ['t', ID, ID, 0],
+  saveSphereVaultDeleteFilePreview: ['t', ID, ID],
+  saveSphereVaultDeleteFile: ['t', ID, ID, 'c'],
   saveSphereOrganizeItem: ['t', ID],
   saveSphereItemNearDuplicates: ['t', ID],
   // 32-SS5 (Milestone 1035): the Copilot (ask, preview, threads).

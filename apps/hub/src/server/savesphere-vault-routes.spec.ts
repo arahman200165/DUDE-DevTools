@@ -203,7 +203,7 @@ describe('vault routes: the owner flow', () => {
       ['POST', `${V}/items`, { type: 'secure-note', title: 'T', extra: 1 }, 400],
       ['POST', `${V}/items`, { type: 'secure-note', title: 'T', fields: { password: 'x' } }, 400, 'invalid'],
       ['POST', `${V}/items`, { type: 'secure-note', title: 'T', fields: { body: 5 } }, 400],
-      ['POST', `${V}/items`, { type: 'secure-note', title: 'T', fields: { body: 'x'.repeat(70 * 1024) } }, 400, 'limit-exceeded'],
+      ['POST', `${V}/items`, { type: 'secure-note', title: 'T', fields: { body: 'x'.repeat(1024 * 1024 + 1) } }, 400, 'limit-exceeded'],
       ['PATCH', `${V}/items/${note.id}`, {}, 400],
       ['PATCH', `${V}/items/${note.id}`, { basedOnRevision: 0 }, 400],
       ['POST', `${V}/search`, { q: '' }, 400],

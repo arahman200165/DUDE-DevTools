@@ -123,7 +123,7 @@ describe('backup scrub classification covers every table of both databases', () 
   });
 
   it('keeps the vault as ciphertext (header with the recovery wrap, items, revisions) and scrubs the machine-bound primary wrap (PD-175)', () => {
-    for (const table of ['vault_header', 'vault_items', 'vault_revisions']) {
+    for (const table of ['vault_header', 'vault_items', 'vault_revisions', 'vault_files', 'vault_file_chunks']) {
       expect(SAVESPHERE_KEPT_TABLES).toContain(table);
       expect(SAVESPHERE_SCRUBBED_TABLES).not.toContain(table);
     }

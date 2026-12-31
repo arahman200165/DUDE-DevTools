@@ -3,4 +3,5 @@ export { HUB_TRANSFERRED_CODE, HUB_TRANSFERRED_STATUS, HubApiError, HubProtocolE
 export { createHubClient } from './client.js';
 export type { HubClient, HubClientOptions, Bearer, SyncPushOptions, StandbyObjectPiece } from './client.js';
 export { guestUploads, ingestUploads, uploadFileResumable, bytesSource, blobSource, missingChunks, isTransientUploadError, webCryptoSha256, UploadAbandonedError } from './upload-file.js';
+export { uploadVaultFile, downloadVaultFile } from './vault-files.js';
 export type { UploadSource, UploadProgress, ResumableUploadOptions } from './upload-file.js';

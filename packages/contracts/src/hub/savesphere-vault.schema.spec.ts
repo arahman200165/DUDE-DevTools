@@ -53,7 +53,7 @@ describe('SaveSphere vault contract', () => {
     expect(Value.Check(SaveSphereVaultStatus, { state: 'locked', version: 1, createdAt: T, rotatedAt: null, items: 1, trashed: 0, revisions: 0, idleTimeoutMs: 300_000, autoLockAt: null })).toBe(true);
     expect(Value.Check(SaveSphereVaultStatus, { state: 'open', version: 1, createdAt: T, rotatedAt: null, items: 1, trashed: 0, revisions: 0, idleTimeoutMs: 300_000, autoLockAt: null })).toBe(false);
     expect(Value.Check(SaveSphereVaultItem, { id: ID, type: 'credential', title: 'Bank', revision: 1, createdAt: T, updatedAt: T, trashedAt: null, fields: { password: 'x' } })).toBe(true);
-    const preview = { action: SAVESPHERE_VAULT_DESTROY_ACTION, consequenceClass: ['database-write'], items: 1, trashed: 0, revisions: 0, state: 'unlocked', confirmToken: 'x', expiresAt: T };
+    const preview = { action: SAVESPHERE_VAULT_DESTROY_ACTION, consequenceClass: ['database-write'], items: 1, trashed: 0, revisions: 0, files: 2, state: 'unlocked', confirmToken: 'x', expiresAt: T };
     expect(Value.Check(SaveSphereVaultDestroyPreview, preview)).toBe(true);
     expect(Value.Check(SaveSphereVaultDestroyPreview, { ...preview, action: 'savesphere.purge' })).toBe(false);
   });

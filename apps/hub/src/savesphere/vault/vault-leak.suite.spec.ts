@@ -159,7 +159,7 @@ function dumpTables(db: DatabaseSync, skip: ReadonlySet<string> = new Set()): Ma
   }
   return out;
 }
-const VAULT_TABLES = new Set(['vault_header', 'vault_items', 'vault_revisions', 'vault_primary_wrap']);
+const VAULT_TABLES = new Set(['vault_header', 'vault_items', 'vault_revisions', 'vault_primary_wrap', 'vault_files', 'vault_file_chunks']);
 
 // ---- the probes can see ----------------------------------------------------------------------------------------------------------------------------------------------
 

@@ -199,6 +199,13 @@ describe('export then import with the vault', () => {
     expect([...types].sort()).toEqual(['credential', 'id-record', 'secure-note']);
     expect(decrypt(dest, source.vault.ids[2]!).trashedAt).not.toBeNull();
     expect(JSON.stringify(decrypt(dest, source.vault.ids[1]!))).toContain(VAULT_MARKER);
+    const filesOf = (hub: UploadHub) => hub.ss!.vault!.listFiles(source.vault.ids[0]!).map((file) => ({
+      name: file.name, type: file.type, size: file.size,
+      data: Buffer.concat(Array.from({ length: file.chunkCount }, (_, i) => hub.ss!.vault!.getFileChunk(OWNER_ACTOR, source.vault.ids[0]!, file.id, i))).toString('base64'),
+    })).sort((a, b) => a.name.localeCompare(b.name));
+    expect(filesOf(dest).map((f) => f.size)).toEqual(filesOf(source.hub).map((f) => f.size));
+    expect(filesOf(dest)).toEqual(filesOf(source.hub));
+    expect(filesOf(dest)).toHaveLength(2);
 
     // Library content came along too, and the vault never entered the feed or the search index.
     expect(structureOf(dest)).toEqual(structureOf(source.hub));

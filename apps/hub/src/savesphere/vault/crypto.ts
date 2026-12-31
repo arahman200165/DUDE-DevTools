@@ -37,7 +37,7 @@ export class VaultCryptoError extends Error {
   }
 }
 
-export type AadKind = 'title' | 'body' | 'wrap-primary' | 'wrap-recovery' | 'key-check';
+export type AadKind = 'title' | 'body' | 'wrap-primary' | 'wrap-recovery' | 'key-check' | 'file-key' | 'file-meta' | 'file-chunk';
 
 /** The associated data of a record. `id` and `revision` are empty and 0 for the wraps and the key check. */
 export function aadFor(kind: AadKind, id = '', revision = 0): Uint8Array {

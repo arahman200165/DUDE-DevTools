@@ -8,6 +8,8 @@ import {
   SaveSphereVaultItemUpdateRequest, SaveSphereVaultListQuery, SaveSphereVaultListResponse, SaveSphereVaultLockRequest, SaveSphereVaultLockResponse, SaveSphereVaultRevisionParams,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultRotateResponse, SaveSphereVaultSearchRequest, SaveSphereVaultStatus, SaveSphereVaultTokenRequest, SaveSphereVaultTokenResponse,
   SaveSphereVaultUnlockRecoveryRequest, SaveSphereVaultUnlockRequest, SaveSphereVaultUpdateResponse, VAULT_TOKEN_PREFIX,
+  SAVESPHERE_VAULT_FILE_CHUNK_BODY_LIMIT, SAVESPHERE_VAULT_FILE_DELETE_ACTION, SaveSphereVaultFile, SaveSphereVaultFileBeginRequest, SaveSphereVaultFileBeginResponse, SaveSphereVaultFileChunk,
+  SaveSphereVaultFileChunkAck, SaveSphereVaultFileChunkParams, SaveSphereVaultFileDeletePreview, SaveSphereVaultFileDeleteResponse, SaveSphereVaultFileListResponse, SaveSphereVaultFileParams,
 } from '@dude-devtools/contracts/hub';
 import type { HubErrorCode, SaveSphereErrorReason } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
@@ -360,6 +362,63 @@ export function registerSaveSphereVaultRoutes(app: FastifyInstance, options: Sav
       `${HUB_SAVESPHERE_VAULT_PATHS.items}/:id/copy`,
       { preHandler: anyCaller, schema: { params: SaveSphereVaultIdParams, body: SaveSphereVaultCopyRequest, response: { 200: SaveSphereVaultCopyResponse, ...ERRORS } } },
       async (request, reply) => run(reply, (vault) => reply.code(200).send(vault.copySecret(actorOf(request), request.params.id, request.body.field))),
+    );
+
+    // ---- files (Milestone 1088): the same credentials as the items ------------------------------------------------------------------------------------------
+
+    const files = `${HUB_SAVESPHERE_VAULT_PATHS.items}/:id/files`;
+
+    typed.post(
+      files,
+      { preHandler: anyCaller, schema: { params: SaveSphereVaultIdParams, body: SaveSphereVaultFileBeginRequest, response: { 201: SaveSphereVaultFileBeginResponse, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => reply.code(201).send(vault.beginFile(actorOf(request), request.params.id, request.body))),
+    );
+
+    typed.get(
+      files,
+      { preHandler: anyCaller, schema: { params: SaveSphereVaultIdParams, response: { 200: SaveSphereVaultFileListResponse, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => reply.code(200).send({ files: vault.listFiles(request.params.id) })),
+    );
+
+    typed.put(
+      `${files}/:fileId/chunks/:index`,
+      { preHandler: anyCaller, bodyLimit: SAVESPHERE_VAULT_FILE_CHUNK_BODY_LIMIT, schema: { params: SaveSphereVaultFileChunkParams, body: SaveSphereVaultFileChunk, response: { 200: SaveSphereVaultFileChunkAck, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => {
+        const index = Number(request.params.index);
+        vault.putFileChunk(actorOf(request), request.params.id, request.params.fileId, index, Buffer.from(request.body.data, 'base64'));
+        return reply.code(200).send({ index });
+      }),
+    );
+
+    typed.get(
+      `${files}/:fileId/chunks/:index`,
+      { preHandler: anyCaller, schema: { params: SaveSphereVaultFileChunkParams, response: { 200: SaveSphereVaultFileChunk, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => reply.code(200).send({
+        data: Buffer.from(vault.getFileChunk(actorOf(request), request.params.id, request.params.fileId, Number(request.params.index))).toString('base64'),
+      })),
+    );
+
+    typed.post(
+      `${files}/:fileId/complete`,
+      { preHandler: anyCaller, schema: { params: SaveSphereVaultFileParams, body: SaveSphereVaultEmptyRequest, response: { 200: SaveSphereVaultFile, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => reply.code(200).send(vault.completeFile(actorOf(request), request.params.id, request.params.fileId))),
+    );
+
+    typed.post(
+      `${files}/:fileId/delete/preview`,
+      { preHandler: anyCaller, schema: { params: SaveSphereVaultFileParams, body: SaveSphereVaultEmptyRequest, response: { 200: SaveSphereVaultFileDeletePreview, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => reply.code(200).send({
+        ...vault.previewFileDelete(callerOf(request), request.params.id, request.params.fileId), action: SAVESPHERE_VAULT_FILE_DELETE_ACTION, consequenceClass: ['database-write'],
+      })),
+    );
+
+    typed.post(
+      `${files}/:fileId/delete`,
+      { preHandler: anyCaller, schema: { params: SaveSphereVaultFileParams, body: SaveSphereVaultDestroyRequest, response: { 200: SaveSphereVaultFileDeleteResponse, ...ERRORS } } },
+      async (request, reply) => run(reply, (vault) => {
+        vault.applyFileDelete(callerOf(request), request.params.id, request.params.fileId, request.body.confirmToken);
+        return reply.code(200).send({ deleted: true });
+      }),
     );
 
     // ---- key management and destroy (owner only) -----------------------------------------------------------------------------------------------------

@@ -4,7 +4,8 @@ import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import {
   EXPORT_VAULT_FORMAT_ID, EXPORT_VAULT_FORMAT_VERSION, EXPORT_VAULT_KDF_SALT_BYTES, EXPORT_VAULT_KEY_BYTES, EXPORT_VAULT_NONCE_BYTES, exportVaultFrameAad, frameBytes, splitVaultFrames,
 } from '@dude-devtools/savesphere';
-import type { ExportVaultHeader, ExportVaultItem, ExportVaultKdf } from '@dude-devtools/savesphere';
+import { saveSphereVaultFileChunkCount } from '@dude-devtools/contracts/hub';
+import type { ExportVaultFile, ExportVaultHeader, ExportVaultItem, ExportVaultKdf } from '@dude-devtools/savesphere';
 
 /**
  * The encrypted vault part (`vault.enc`, Milestone 885, PD-178). The format is `@dude-devtools/savesphere` `export/vault-frame.ts`; this is its Node implementation:
@@ -46,11 +47,14 @@ function sealFrame(key: Uint8Array, plaintext: Uint8Array, exportId: string, ind
   return frameBytes(out);
 }
 
+/** An item to seal: each file brings its plaintext chunks, read one at a time. */
+export type ExportVaultSource = Omit<ExportVaultItem, 'files'> & { files?: Array<ExportVaultFile & { chunks: Iterable<Uint8Array> }> };
+
 export interface VaultSealer {
   kdf: ExportVaultKdf;
   /** Seals the header frame for exactly `count` items; `writeFrame` receives the length-prefixed ciphertext frames in order, then one per added item. */
   begin(count: number): void;
-  add(item: ExportVaultItem): void;
+  add(item: ExportVaultSource): void;
   /** Zeroes the key; throws unless exactly the announced number of items was added. */
   end(): void;
 }
@@ -65,8 +69,8 @@ export async function createVaultSealer(options: {
   let index = 0;
   let added = 0;
   let expected = -1;
-  const emit = (json: unknown, final: boolean): void => {
-    const plain = encoder.encode(JSON.stringify(json));
+  const emit = (json: unknown, final: boolean): void => { emitBytes(encoder.encode(JSON.stringify(json)), final); };
+  const emitBytes = (plain: Uint8Array, final: boolean): void => {
     try { options.writeFrame(sealFrame(key, plain, options.exportId, index, final)); } finally { plain.fill(0); }
     index += 1;
   };
@@ -80,7 +84,18 @@ export async function createVaultSealer(options: {
     add(item) {
       if (expected < 0 || added >= expected) throw new Error('export-vault-count-mismatch');
       added += 1;
-      emit(item, added === expected);
+      const files = item.files ?? [];
+      let left = files.reduce((sum, file) => sum + saveSphereVaultFileChunkCount(file.size), 0);
+      const last = added === expected;
+      const meta = files.map(({ name, type, size }) => ({ name, type, size }));
+      emit({ ...item, ...(files.length === 0 ? {} : { files: meta }) }, last && left === 0);
+      for (const file of files) {
+        for (const chunk of file.chunks) {
+          left -= 1;
+          emitBytes(chunk, last && left === 0);
+        }
+      }
+      if (left !== 0) throw new Error('export-vault-file-mismatch');
     },
     end() {
       key.fill(0);
@@ -98,12 +113,12 @@ export const frameWriterFor = (fd: number): ((frame: Uint8Array) => void) => (fr
 /** Opens a `vault.enc` with the passphrase: every frame is authenticated against the export id, its index and the final flag; a missing, extra, reordered or truncated frame fails. */
 export async function openVaultPart(options: {
   bytes: Uint8Array; exportId: string; passphrase: string; kdf: Pick<ExportVaultKdf, 'm' | 't' | 'p'> & { salt: string }; derive?: DeriveExportKey;
-}): Promise<{ header: ExportVaultHeader; items: ExportVaultItem[] }> {
+}): Promise<{ header: ExportVaultHeader; items: ExportVaultItem[]; files: Uint8Array[][] }> {
   const frames = splitVaultFrames(options.bytes);
   if (frames === null) throw new VaultPartError('malformed');
   const key = await (options.derive ?? deriveExportVaultKey)(options.passphrase, new Uint8Array(Buffer.from(options.kdf.salt, 'base64')), options.kdf);
   try {
-    const open = (frame: Uint8Array, index: number): unknown => {
+    const openBytes = (frame: Uint8Array, index: number): Uint8Array => {
       const final = index === frames.length - 1;
       let plain: Uint8Array;
       try {
@@ -111,11 +126,27 @@ export async function openVaultPart(options: {
       } catch {
         throw new VaultPartError('wrong-passphrase-or-damaged');
       }
+      return plain;
+    };
+    const open = (frame: Uint8Array, index: number): unknown => {
+      const plain = openBytes(frame, index);
       try { return JSON.parse(decoder.decode(plain)) as unknown; } catch { throw new VaultPartError('malformed'); } finally { plain.fill(0); }
     };
     const header = open(frames[0]!, 0) as ExportVaultHeader;
-    if (header.format !== EXPORT_VAULT_FORMAT_ID || header.version !== EXPORT_VAULT_FORMAT_VERSION || header.items !== frames.length - 1) throw new VaultPartError('malformed');
-    return { header, items: frames.slice(1).map((frame, i) => open(frame, i + 1) as ExportVaultItem) };
+    if (header.format !== EXPORT_VAULT_FORMAT_ID || header.version !== EXPORT_VAULT_FORMAT_VERSION) throw new VaultPartError('malformed');
+    const items: ExportVaultItem[] = [];
+    const files: Uint8Array[][] = [];
+    let at = 1;
+    const next = (): number => { if (at >= frames.length) throw new VaultPartError('malformed'); return at++; };
+    while (at < frames.length) {
+      const item = open(frames[at]!, at++) as ExportVaultItem;
+      items.push(item);
+      for (const file of item.files ?? []) {
+        files.push(Array.from({ length: saveSphereVaultFileChunkCount(file.size) }, () => { const i = next(); return openBytes(frames[i]!, i); }));
+      }
+    }
+    if (header.items !== items.length) throw new VaultPartError('malformed');
+    return { header, items, files };
   } finally {
     key.fill(0);
   }

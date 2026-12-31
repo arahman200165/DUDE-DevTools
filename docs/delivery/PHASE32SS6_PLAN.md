@@ -257,6 +257,7 @@ As built the phone has a device credential only, plus the vault's password-minte
 
 - Export format 2 covers every item type, types and properties, views, tasks and completions, reviews, PDF annotations and comments, with a round-trip spec over a library holding one of each. Format 1 is dropped.
 - Scoped (notebook) export and export/import screens on desktop and Android.
+- *Amended 2026-12-31 (owner):* the Android export and import screens are waived. The link from Android Settings to Hub web stands.
 - Replica feed tombstone compaction with `cursor-expired`, per-field edit times, and idempotent attachment attach.
 
 ### PD-287 — Vault move and unpin
@@ -264,6 +265,7 @@ As built the phone has a device credential only, plus the vault's password-minte
 - Moving an item into the vault encrypts it and scrubs documents, search, vectors, history, derived text, blobs, comments, shares and replicas.
 - It follows the [Destructive-Action Contract](../architecture/SECURITY_ARCHITECTURE.md#destructive-action-contract). The preview states that **older backups still hold the plain text**.
 - Organization pins can be removed one field at a time.
+- *Amended 2026-12-31 (owner, PD-140; still Milestone 1088):* the vault carries **encrypted files**. A move takes the item's files into the vault instead of deleting them. Files are chunked, encrypted and authenticated under the vault key, stored apart from blobs and never deduplicated with them, readable only while unlocked, and carried by backup and by the optional vault part of export. The vault stays out of search, AI, replicas and guests.
 
 ### PD-288 — Copilot on desktop and Android
 
@@ -1022,6 +1024,10 @@ Found running the gate on a real domain (2026-12-31):
 - **Unpin.** `DELETE /items/:id/pins/:field` and the item page toggles.
 - **Client parity.** The move is Hub web only; desktop and Android have neither it nor an unpin control (their `pins.unset` op exists).
 - **Verified** by targeted specs, type checks and lint. Not run in a browser.
+- **Vault files (amendment of 2026-12-31).** Migration 51 (`vault_files`, `vault_file_chunks`): a key per file sealed by the vault key, 4 MiB chunks bound to file, index and last flag, name and type encrypted; 512 MiB a file, 100 an item. Routes under `/vault/items/:id/files` (same credentials as items; delete is preview/confirm with step-up). Trashed items keep their files.
+- **Move now.** Every file is encrypted, read back and checked against its blob before anything is removed; `moveFiles` is required. A blob another item holds stays there (preview `shared`). Replaces the deleted-files and 64 KiB bullets above: a secure note body holds 1 MiB (other fields 64 KiB).
+- **Export.** Vault part format 2 carries files as chunk frames; format 1 is refused.
+- **Open.** Web file UI and its 64 KiB check, desktop and Android file screens. `vault-leak-track-c` and `ai-limits-exit` fail here only because the sqlite-vec library does not load under Vitest. Not run in a browser or on a device.
 
 ### Milestone 1089
 

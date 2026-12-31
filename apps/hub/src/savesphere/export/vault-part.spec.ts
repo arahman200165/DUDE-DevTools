@@ -6,11 +6,11 @@ import { VaultPartError, createVaultSealer, deriveExportVaultKey, openVaultPart 
 /** The vault part's crypto in isolation: Argon2id then XChaCha20-Poly1305 frames bound to the export id, the frame index and a final flag. */
 const KDF = { m: 8, t: 1, p: 1 };
 const PASSPHRASE = 'correct horse battery staple';
-const items: ExportVaultItem[] = [0, 1, 2].map((i) => ({
+const items: Array<Omit<ExportVaultItem, 'files'>> = [0, 1, 2].map((i) => ({
   id: `item-${i}`, type: 'credential', title: `Title ${i}`, fields: { password: `secret-${i}`, note: 'ünïcödé ✓' }, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', trashedAt: i === 2 ? '2026-12-02T00:00:00.000Z' : null,
 }));
 
-async function seal(list: ExportVaultItem[], exportId = 'export-1', passphrase = PASSPHRASE): Promise<{ bytes: Uint8Array; kdf: ReturnType<typeof kdfOf> }> {
+async function seal(list: typeof items, exportId = 'export-1', passphrase = PASSPHRASE): Promise<{ bytes: Uint8Array; kdf: ReturnType<typeof kdfOf> }> {
   const frames: Uint8Array[] = [];
   const sealer = await createVaultSealer({ exportId, passphrase, kdf: KDF, writeFrame: (frame) => { frames.push(frame); } });
   sealer.begin(list.length);
@@ -73,6 +73,25 @@ describe('vault part', () => {
     expect(await reason(open(sealed, { bytes: join([...frames, frames[3]!]) }))).toBeDefined(); // a frame repeated
     expect(await reason(open(sealed, { bytes: join([frames[0]!, frames[2]!, frames[1]!, frames[3]!]) }))).toBeDefined(); // reordered
     expect(await reason(open(sealed, { bytes: new Uint8Array(0) }))).toBe('malformed');
+  });
+
+  it('carries files as chunk frames after their item, and refuses a dropped chunk frame', async () => {
+    const data = new Uint8Array(4 * 1024 * 1024 + 7).fill(3);
+    const frames: Uint8Array[] = [];
+    const sealer = await createVaultSealer({ exportId: 'export-1', passphrase: PASSPHRASE, kdf: KDF, writeFrame: (frame) => { frames.push(frame); } });
+    sealer.begin(2);
+    sealer.add({ ...items[0]!, files: [{ name: 'a.bin', type: 'x/y', size: data.length, chunks: [data.subarray(0, 4 * 1024 * 1024), data.subarray(4 * 1024 * 1024)] }] });
+    sealer.add(items[1]!);
+    sealer.end();
+    expect(frames).toHaveLength(5);
+    const kdf = kdfOf(sealer.kdf);
+    const opened = await openVaultPart({ bytes: Buffer.concat(frames), exportId: 'export-1', passphrase: PASSPHRASE, kdf });
+    expect(opened.items[0]!.files).toEqual([{ name: 'a.bin', type: 'x/y', size: data.length }]);
+    // The sealer zeroes each chunk after sealing it.
+    expect(Buffer.concat(opened.files[0]!).equals(Buffer.alloc(4 * 1024 * 1024 + 7, 3))).toBe(true);
+    for (const drop of [2, 4]) {
+      expect(await reason(openVaultPart({ bytes: Buffer.concat(frames.filter((_, i) => i !== drop)), exportId: 'export-1', passphrase: PASSPHRASE, kdf }))).toBe('wrong-passphrase-or-damaged');
+    }
   });
 
   it('refuses a seal that does not add exactly the announced count', async () => {

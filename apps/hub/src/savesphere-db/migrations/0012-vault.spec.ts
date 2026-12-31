@@ -80,7 +80,7 @@ describe('savesphere.db migration 0012 vault', () => {
     db.prepare("DELETE FROM vault_items WHERE id = 'a'").run();
     expect((db.prepare('SELECT COUNT(*) AS n FROM vault_revisions').get() as { n: number }).n).toBe(0);
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'vault_%'").all() as Array<{ name: string }>).map((r) => r.name).sort();
-    expect(tables).toEqual(['vault_header', 'vault_items', 'vault_primary_wrap', 'vault_revisions']);
+    expect(tables).toEqual(['vault_file_chunks', 'vault_files', 'vault_header', 'vault_items', 'vault_primary_wrap', 'vault_revisions']);
     expect((db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger' AND tbl_name LIKE 'vault_%'").get() as { n: number }).n).toBe(0);
     expect((db.prepare('SELECT COUNT(*) AS n FROM change_feed').get() as { n: number }).n).toBe(0);
     close();

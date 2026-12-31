@@ -1,17 +1,18 @@
 /**
  * The framing of `vault.enc` (Milestone 885, PD-178). The part is a sequence of frames: `[u32 big-endian length N][24-byte nonce][N - 24 bytes ciphertext]`
  * where N counts the nonce and the ciphertext (XChaCha20-Poly1305: the ciphertext ends in its 16-byte tag). Frame 0 seals a JSON header
- * `{"format":"dude-savesphere-vault","version":1,"items":<count>}`; each later frame seals the JSON of ONE vault item (`ExportVaultItem`). Every frame is
+ * `{"format":"dude-savesphere-vault","version":2,"items":<count>}`; then each vault item is one frame of JSON (`ExportVaultItem`) followed, for each of its `files` in
+ * order, by that file's content as raw chunk frames (`ceil(size / SAVESPHERE_VAULT_FILE_CHUNK_BYTES)` of them, none for an empty file). Every frame is
  * authenticated with `exportVaultFrameAad(exportId, index, final)`, so a frame cannot be dropped, reordered, duplicated, truncated (the last frame carries
  * `final = 1`) or moved to another export. The key is Argon2id of the owner's export passphrase with the manifest's salt and parameters. The encryption
  * itself lives in the Hub (`@noble/ciphers`); this module holds the shared format so the importer reads exactly what the exporter wrote.
  */
 export const EXPORT_VAULT_FORMAT_ID = 'dude-savesphere-vault';
-export const EXPORT_VAULT_FORMAT_VERSION = 1;
+export const EXPORT_VAULT_FORMAT_VERSION = 2;
 export const EXPORT_VAULT_NONCE_BYTES = 24;
 export const EXPORT_VAULT_TAG_BYTES = 16;
-/** Largest frame an importer accepts (one vault item is at most 128 KiB of fields plus a title; this leaves room for JSON escaping). */
-export const EXPORT_VAULT_FRAME_MAX_BYTES = 1024 * 1024;
+/** Largest frame an importer accepts (one vault item is about 1 MiB of text, up to six times that once JSON escaped; a file chunk is 4 MiB). */
+export const EXPORT_VAULT_FRAME_MAX_BYTES = 8 * 1024 * 1024;
 export const EXPORT_VAULT_KDF_SALT_BYTES = 16;
 export const EXPORT_VAULT_KEY_BYTES = 32;
 
@@ -36,6 +37,14 @@ export interface ExportVaultItem {
   createdAt: string;
   updatedAt: string;
   trashedAt: string | null;
+  /** The item's files; their bytes are the chunk frames after the item's frame. */
+  files?: ExportVaultFile[];
+}
+
+export interface ExportVaultFile {
+  name: string;
+  type: string;
+  size: number;
 }
 
 /** Prefixes `nonceAndCiphertext` with its 4-byte big-endian length. */

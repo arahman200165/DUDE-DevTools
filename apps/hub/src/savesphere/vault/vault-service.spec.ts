@@ -170,8 +170,11 @@ describe('vault lifecycle', () => {
     expect(bad({ type: 'secure-note', title: 'x'.repeat(201), fields: {} })).toBe('invalid');
     expect(bad({ type: 'secure-note', title: 'x', fields: { password: 'nope' } })).toBe('invalid');
     expect(bad({ type: 'secure-note', title: 'x', fields: { body: 5 as never } })).toBe('invalid');
-    expect(bad({ type: 'secure-note', title: 'x', fields: { body: 'y'.repeat(64 * 1024 + 1) } })).toBe('limit-exceeded');
-    expect(bad({ type: 'id-record', title: 'x', fields: { notes: 'a'.repeat(60_000), holder: 'b'.repeat(60_000), number: 'c'.repeat(60_000) } })).toBe('limit-exceeded');
+    expect(bad({ type: 'secure-note', title: 'x', fields: { body: 'y'.repeat(1024 * 1024 + 1) } })).toBe('limit-exceeded');
+    const longest = f.vault.createItem(OWNER, { type: 'secure-note', title: 'long', fields: { body: 'y'.repeat(1024 * 1024) } });
+    expect(f.vault.getItem(OWNER, longest.id).fields['body']).toHaveLength(1024 * 1024);
+    expect(bad({ type: 'credential', title: 'x', fields: { notes: 'n'.repeat(64 * 1024 + 1) } })).toBe('limit-exceeded');
+    expect(bad({ type: 'id-record', title: 'x', fields: { notes: 'a'.repeat(60_000), holder: 'b'.repeat(64 * 1024 + 1), number: 'c'.repeat(60_000) } })).toBe('limit-exceeded');
     const ok = f.vault.createItem(OWNER, { type: 'id-record', title: ' Passport ', fields: { number: 'X123' } });
     expect(ok).toMatchObject({ title: 'Passport', fields: { number: 'X123', holder: '', kind: '' } });
     expect(code(() => f.vault.getItem(OWNER, 'missing'))).toBe('not-found');

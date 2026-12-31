@@ -45,6 +45,7 @@ export const HUB_AUDIT_EVENTS = [
   'savesphere.replica-enabled', 'savesphere.replica-confirmed', 'savesphere.replica-disabled', 'savesphere.replica-refused',
   'savesphere.vault-created', 'savesphere.vault-unlocked', 'savesphere.vault-locked', 'savesphere.vault-unlock-failed',
   'savesphere.vault-recovery-used', 'savesphere.vault-secret-copied', 'savesphere.vault-rotated', 'savesphere.vault-destroyed', 'savesphere.item-moved-to-vault',
+  'savesphere.vault-file-added', 'savesphere.vault-file-read', 'savesphere.vault-file-deleted',
   'savesphere.vault-token-minted', 'savesphere.vault-token-denied',
   'savesphere.vault-desktop-unlock', 'savesphere.vault-desktop-lock',
   'savesphere.export-created', 'savesphere.export-vault-included', 'savesphere.export-deleted',

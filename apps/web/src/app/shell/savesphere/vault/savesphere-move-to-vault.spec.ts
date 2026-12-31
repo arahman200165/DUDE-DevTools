@@ -31,7 +31,7 @@ describe('Move to vault: the confirmation boundary', () => {
     await settle();
     byId('savesphere-move-confirm').click();
     await settle();
-    expect(port.move).toHaveBeenCalledExactlyOnceWith({ itemId: 'item-1', confirmToken: 'move-token-1', deleteFiles: true });
+    expect(port.move).toHaveBeenCalledExactlyOnceWith({ itemId: 'item-1', confirmToken: 'move-token-1', moveFiles: true });
     expect(cache.clearNow).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith(['/savesphere/vault']);
   });

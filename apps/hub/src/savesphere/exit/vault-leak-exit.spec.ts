@@ -164,6 +164,15 @@ const TABLE: Record<Posture, string[]> = {
     POST /vault/destroy/preview
     POST /vault/destroy
     POST /vault/token
+    POST /vault/move/preview
+    POST /vault/move
+    POST /vault/items/:id/files
+    GET /vault/items/:id/files
+    PUT /vault/items/:id/files/:fileId/chunks/:index
+    GET /vault/items/:id/files/:fileId/chunks/:index
+    POST /vault/items/:id/files/:fileId/complete
+    POST /vault/items/:id/files/:fileId/delete/preview
+    POST /vault/items/:id/files/:fileId/delete
     POST /export/preview
     POST /export
     GET /export/jobs
@@ -325,6 +334,7 @@ const TABLE: Record<Posture, string[]> = {
     POST /ai/proposals/:id/reject
     POST /ai/proposals/:id/undo
     PUT /items/:id/pins
+    DELETE /items/:id/pins/:field
     POST /items/:id/organize
     GET /items/:id/near-duplicates
     POST /copilot/ask

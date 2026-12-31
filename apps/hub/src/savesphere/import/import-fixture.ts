@@ -225,6 +225,14 @@ export async function populateRichLibrary(hub: UploadHub, options: RichOptions =
       vaultIds.push(created.id);
       tick();
     }
+    // Files (Milestone 1088): one over a chunk long and one empty, holding the marker.
+    for (const [name, size] of [[`${VAULT_MARKER}.bin`, 4 * MIB + 17], ['empty.txt', 0]] as const) {
+      const data = new Uint8Array(size).map((_, i) => VAULT_MARKER.charCodeAt(i % VAULT_MARKER.length));
+      const begun = vault.beginFile(OWNER_ACTOR, vaultIds[0]!, { name, type: 'application/octet-stream', size });
+      for (let index = 0; index < begun.chunkCount; index += 1) vault.putFileChunk(OWNER_ACTOR, vaultIds[0]!, begun.fileId, index, data.subarray(index * begun.chunkBytes, (index + 1) * begun.chunkBytes));
+      vault.completeFile(OWNER_ACTOR, vaultIds[0]!, begun.fileId);
+      tick();
+    }
     vault.trashItem(OWNER_ACTOR, vaultIds[2]!);
   }
   return { hub, ids, originals, vault: { ids: vaultIds } };

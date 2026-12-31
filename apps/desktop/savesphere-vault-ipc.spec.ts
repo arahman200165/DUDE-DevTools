@@ -199,7 +199,7 @@ describe('hostile payloads', () => {
       ['list', [{ trashed: 'yes' }]], ['list', [{ other: 1 }]], ['list', [[]]],
       ['create', [{ type: 'note', title: 't' }]], ['create', [{ type: 'secure-note', title: '' }]], ['create', [{ type: 'secure-note', title: 'x'.repeat(201) }]],
       ['create', [{ type: 'secure-note', title: 't', fields: { password: 'x' } }]], ['create', [{ type: 'secure-note', title: 't', fields: { body: 5 } }]], ['create', [nested]],
-      ['create', [{ type: 'secure-note', title: 't', fields: { body: 'x'.repeat(64 * 1024 + 1) } }]],
+      ['create', [{ type: 'secure-note', title: 't', fields: { body: 'x'.repeat(1024 * 1024 + 1) } }]],
       ['update', [{ id: ID }]], ['update', [{ id: ID, basedOnRevision: 0, title: 't' }]], ['update', [{ id: ID, title: 't', fields: { constructor: 'x' } }]], ['update', [{ id: ID, title: 't', extra: 1 }]],
       ['trash', [{ id: 1 }]], ['restore', [{ id: ID, x: 1 }]],
       ['copy', [{ id: ID }]], ['copy', [{ id: ID, field: 'toString' }]], ['copy', [{ id: ID, field: 'body', extra: 1 }]],
@@ -224,7 +224,7 @@ describe('hostile payloads', () => {
 
   it('refuses an answer over the response limit', async () => {
     const big = createVaultSession({
-      hub: { mint: async () => ({ token: TOKEN, expiresAt: new Date(Date.now() + 900_000).toISOString() }), call: async (_t, op) => (op === 'unlock' ? { idleTimeoutMs: 300_000 } : { items: ['x'.repeat(3 * 1024 * 1024)] }) },
+      hub: { mint: async () => ({ token: TOKEN, expiresAt: new Date(Date.now() + 900_000).toISOString() }), call: async (_t, op) => (op === 'unlock' ? { idleTimeoutMs: 300_000 } : { items: ['x'.repeat(9 * 1024 * 1024)] }) },
       availability: async () => ({ available: true }), now: () => Date.now(), timers: { setTimeout, clearTimeout: (h) => clearTimeout(h as never) },
     });
     const handler = createVaultHandlers(big, { now: () => Date.now(), allowed: () => 0 });

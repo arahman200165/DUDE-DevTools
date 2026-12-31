@@ -127,7 +127,7 @@ describe('vault move (PD-287)', () => {
     expect(preview.files.map((f) => f.name)).toEqual([`${MARKER}.pdf`, 'shared.txt']);
     expect(preview.warnings[0]).toMatch(/Older backups.*still hold the plain text/);
 
-    const moved = await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, deleteFiles: true });
+    const moved = await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true });
     expect(moved.cleanupPending).toBe(false);
 
     expect(rowsHolding(fx)).toEqual([]);
@@ -140,6 +140,10 @@ describe('vault move (PD-287)', () => {
     expect(count(fx, "SELECT COUNT(*) AS n FROM copilot_threads")).toBe(1);
     expect(fx.vectorCalls).toContain(itemId);
 
+    const stored = fx.vault.listFiles(moved.vaultItemId);
+    expect(stored.map((f) => f.name)).toEqual([`${MARKER}.pdf`, 'shared.txt']);
+    expect(Buffer.from(fx.vault.getFileChunk(OWNER, moved.vaultItemId, stored[0]!.id, 0)).toString()).toBe(`file only here ${MARKER}`);
+    expect(preview.files.map((f) => f.shared)).toEqual([false, true]);
     const vaulted = fx.vault.getItem(OWNER, moved.vaultItemId);
     expect(vaulted.title).toBe(`${MARKER} renamed`);
     for (const part of ['body holds', `annotation ${MARKER}`, `comment ${MARKER}`]) expect(vaulted.fields['body']).toContain(part);
@@ -150,7 +154,7 @@ describe('vault move (PD-287)', () => {
     const fx = fixture();
     const { itemId } = await planted(fx);
     const unchanged = (): void => { expect(fx.items.get(itemId)).toBeDefined(); expect(count(fx, 'SELECT COUNT(*) AS n FROM vault_items')).toBe(0); };
-    const apply = (confirmToken: string, deleteFiles = true) => fx.move.apply(fx.caller(), { itemId, confirmToken, deleteFiles });
+    const apply = (confirmToken: string, moveFiles = true) => fx.move.apply(fx.caller(), { itemId, confirmToken, moveFiles });
 
     await expect(apply('made-up')).rejects.toMatchObject({ code: 'confirmation-required' });
     unchanged();
@@ -168,12 +172,52 @@ describe('vault move (PD-287)', () => {
     unchanged();
   });
 
+  it('a file that cannot be read stops the move with nothing lost, and the move works once it is back', async () => {
+    const fx = fixture();
+    const { itemId, sharedSha } = await planted(fx);
+    const file = blobFile(fx, sharedSha);
+    const bytes = readFileSync(file);
+    writeFileSync(file, 'damaged bytes of another length entirely, to be refused');
+    let preview = await fx.move.preview(fx.caller(), itemId);
+    await expect(fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true })).rejects.toMatchObject({ code: 'invalid' });
+    expect(fx.items.get(itemId)).toBeDefined();
+    for (const table of ['vault_items', 'vault_files', 'vault_file_chunks']) expect(count(fx, `SELECT COUNT(*) AS n FROM ${table}`), table).toBe(0);
+    expect(count(fx, 'SELECT COUNT(*) AS n FROM attachments')).toBe(3);
+    writeFileSync(file, bytes);
+    preview = await fx.move.preview(fx.caller(), itemId);
+    const moved = await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true });
+    expect(fx.vault.listFiles(moved.vaultItemId)).toHaveLength(2);
+  });
+
+  it('carries up to 1 MiB of text into the note and refuses more', async () => {
+    const fx = fixture();
+    const withBody = (size: number): string => {
+      const note = fx.items.create({ type: 'note', title: 'long' }, OWNER);
+      const author = replica(fx.docs.getState(note.id).state);
+      // Paragraphs of one update each (an update is bounded), joined by a blank line in the text.
+      for (let i = 0, left = size; left > 0; i += 1, left -= 200_002) {
+        for (const update of author.edit((f) => addParagraph(f, `b${i}`, 'x'.repeat(Math.min(200_000, left))))) fx.docs.applyUpdate(note.id, update, null);
+      }
+      fx.docs.materializer.run(note.id);
+      return note.id;
+    };
+    // What the Markdown adds between paragraphs is measured once, so the notes below land exactly on the limit and one byte past it.
+    const overhead = (await fx.move.preview(fx.caller(), withBody(1_000_100))).textBytes - 1_000_100 + 0;
+    const at = 1024 * 1024 - overhead;
+    const fits = withBody(at);
+    const preview = await fx.move.preview(fx.caller(), fits);
+    expect(preview.textBytes).toBe(1024 * 1024);
+    const moved = await fx.move.apply(fx.caller(), { itemId: fits, confirmToken: preview.confirmToken });
+    expect(fx.vault.getItem(OWNER, moved.vaultItemId).fields['body']).toHaveLength(1024 * 1024);
+    await expect(fx.move.preview(fx.caller(), withBody(at + 1))).rejects.toMatchObject({ code: 'limit-exceeded' });
+  });
+
   it('a failure inside the move leaves the item unmoved; a failure after it finishes on retry', async () => {
     const fx = fixture();
     const { itemId } = await planted(fx);
     let preview = await fx.move.preview(fx.caller(), itemId);
     fx.db.exec("CREATE TRIGGER break_move BEFORE DELETE ON items BEGIN SELECT RAISE(ABORT, 'boom'); END");
-    await expect(fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, deleteFiles: true })).rejects.toThrow('boom');
+    await expect(fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true })).rejects.toThrow('boom');
     expect(fx.items.get(itemId)).toBeDefined();
     expect(count(fx, 'SELECT COUNT(*) AS n FROM vault_items')).toBe(0);
     expect(count(fx, 'SELECT COUNT(*) AS n FROM comment_threads')).toBe(1);
@@ -182,7 +226,7 @@ describe('vault move (PD-287)', () => {
     fx.vault.unlock(fx.caller());
     fx.move.bindVectors(() => { throw new Error('vectors down'); });
     preview = await fx.move.preview(fx.caller(), itemId);
-    const moved = await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, deleteFiles: true });
+    const moved = await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true });
     expect(moved.cleanupPending).toBe(true);
     expect(fx.items.get(itemId)).toBeUndefined();
     fx.move.bindVectors(() => undefined);

@@ -53,6 +53,8 @@ import {
   HUB_SAVESPHERE_IMPORTS_PATHS, HUB_SAVESPHERE_IMPORTS_GRAPH_PATH, saveSphereImportRunFetchPath, SaveSphereImportGraphStartRequest, SaveSphereImportGraphFetchRequest, saveSphereImportRunPath, saveSphereImportRunPreviewPath, saveSphereImportRunCommitPath, saveSphereImportRunCancelPath, saveSphereImportRunReportPath,
   SaveSphereImportSourcesResponse, SaveSphereImportRun, SaveSphereImportRunsResponse, SaveSphereImportRunPreview, SaveSphereImportReport,
   HUB_SAVESPHERE_VAULT_PATHS, saveSphereVaultItemPath, saveSphereVaultItemTrashPath, saveSphereVaultItemRestorePath, saveSphereVaultItemCopyPath, saveSphereVaultRevisionsPath, saveSphereVaultRevisionPath,
+  saveSphereVaultFilesPath, saveSphereVaultFileChunkPath, saveSphereVaultFileCompletePath, saveSphereVaultFileDeletePreviewPath, saveSphereVaultFileDeletePath,
+  SaveSphereVaultFile, SaveSphereVaultFileBeginResponse, SaveSphereVaultFileChunk, SaveSphereVaultFileChunkAck, SaveSphereVaultFileDeletePreview, SaveSphereVaultFileDeleteResponse, SaveSphereVaultFileListResponse,
   type SaveSphereVaultClient, type SaveSphereVaultDesktopLockReason, SaveSphereVaultStatus, SaveSphereVaultCreateResponse, SaveSphereVaultLockResponse, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultUpdateResponse, SaveSphereVaultListResponse,
   SaveSphereVaultRevisionsResponse, SaveSphereVaultCopyResponse, SaveSphereVaultRotateResponse, SaveSphereVaultDestroyPreview, SaveSphereVaultDestroyResponse, SaveSphereVaultTokenResponse, SaveSphereVaultMovePreview, SaveSphereVaultMoveRequest, SaveSphereVaultMoveResponse,
   HUB_API_PREFIX, HUB_OIDC_PATHS, HUB_INGEST_PATHS, ingestRevokePath, ingestRevokePreviewPath, IngestTokenListResponse, IngestTokenCreateResponse, IngestTokenRevokePreview, IngestPingResponse, OidcStatusResponse, OidcStartResponse, OidcLinkCompleteResponse, OidcAccountsResponse, OidcUnlinkPreview, HUB_GUEST_PATHS, GuestStartResponse, GuestSessionResponse, HUB_GUEST_VIEW_PATHS, guestSharePath, guestShareItemsPath, guestItemPath, guestItemDocumentPath, SaveSphereGuestDocumentResponse, HUB_GUEST_CONTENT_PATHS, guestNotebookPath, guestNotebookItemsPath, guestNestedNotebooksPath, guestItemTrashPath, guestItemRestorePath, guestShareTrashPath, guestItemMovePath, guestItemTagsPath, guestItemTagRemovePath, guestItemPropertiesPath, guestItemTaskPath, guestItemTaskCompletePath, SaveSphereGuestTaskWriteResponse, HUB_GUEST_UPLOADS_PATH, guestUploadPath, guestUploadChunkPath, guestUploadCompletePath, SaveSphereGuestItemWriteResponse, SaveSphereGuestNotebookWriteResponse, SaveSphereGuestTagsResponse, SaveSphereGuestEditablePropertiesResponse, SaveSphereGuestPropertyResponse, SaveSphereGuestAttachResponse, SaveSphereGuestAnnotationLayerResponse, guestAnnotationLayerPath, guestAttachmentsPath, guestAttachmentPath, guestItemExportPath, guestShareExportPath, guestHistoryPath, guestVersionPath, SaveSphereGuestSearchResponse, SaveSphereGuestAttachmentsResponse, SaveSphereGuestHistoryResponse, SaveSphereGuestVersionResponse, SaveSphereGuestSharesResponse, SaveSphereGuestShareResponse, SaveSphereGuestItemsResponse, SaveSphereGuestItemResponse, HelloResponse, ErrorEnvelope, checkProtocolCompatibility,
@@ -90,7 +92,7 @@ import {
 import type {
   SaveSphereCopilotAskRequest, SaveSphereCopilotPreviewRequest, SaveSphereSummaryTarget, SaveSphereResurfaceSettingsUpdate, SaveSphereResurfaceActionRequest, SaveSphereResurfaceQuery,
   SaveSphereCanvasCreateRequest, SaveSphereItemCreateRequest, SaveSphereItemUpdateRequest, SaveSphereItemListOptions, SaveSphereCollectionCreateRequest, SaveSphereCollectionUpdateRequest, SaveSphereCollectionReorderRequest,
-  SaveSphereReplicaBudgetRequest, SaveSphereReplicaOpEnvelope, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
+  SaveSphereReplicaBudgetRequest, SaveSphereReplicaOpEnvelope, SaveSphereVaultFileBeginRequest, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemUpdateRequest, SaveSphereVaultSearchRequest,
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
   SaveSphereExportPreviewRequest, SaveSphereExportRequest, SaveSphereImportPreviewRequest, SaveSphereImportRequest, SaveSphereImportStageRequest,
   SaveSphereTypeCreateRequest, SaveSphereTypeUpdateRequest, SaveSphereTypeReorderRequest, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSpherePropertyCreateRequest, SaveSpherePropertyUpdateRequest,
@@ -1050,6 +1052,18 @@ export interface HubClient {
   saveSphereVaultTrashItem(auth: Bearer, id: string): Promise<SaveSphereVaultItemSummary>;
   saveSphereVaultRestoreItem(auth: Bearer, id: string): Promise<SaveSphereVaultItemSummary>;
   saveSphereVaultListRevisions(auth: Bearer, id: string): Promise<SaveSphereVaultRevisionsResponse>;
+  /**
+   * The encrypted files of a vault item (Milestone 1088; token ok, unlocked vault). Add: `BeginFile`, then `PutFileChunk` for every index below `chunkCount` (each `chunkBytes` long,
+   * the last one shorter), then `CompleteFile`. Read: `GetFileChunk` for every index of a listed file. `uploadVaultFile` and `downloadVaultFile` do the loops. Delete is
+   * permanent: `DeleteFilePreview`, then `DeleteFile` with its token (both need step-up).
+   */
+  saveSphereVaultListFiles(auth: Bearer, id: string): Promise<SaveSphereVaultFileListResponse>;
+  saveSphereVaultBeginFile(auth: Bearer, id: string, body: SaveSphereVaultFileBeginRequest): Promise<SaveSphereVaultFileBeginResponse>;
+  saveSphereVaultPutFileChunk(auth: Bearer, id: string, fileId: string, index: number, bytes: Uint8Array): Promise<SaveSphereVaultFileChunkAck>;
+  saveSphereVaultCompleteFile(auth: Bearer, id: string, fileId: string): Promise<SaveSphereVaultFile>;
+  saveSphereVaultGetFileChunk(auth: Bearer, id: string, fileId: string, index: number): Promise<Uint8Array>;
+  saveSphereVaultDeleteFilePreview(auth: Bearer, id: string, fileId: string): Promise<SaveSphereVaultFileDeletePreview>;
+  saveSphereVaultDeleteFile(auth: Bearer, id: string, fileId: string, confirmToken: string): Promise<SaveSphereVaultFileDeleteResponse>;
   saveSphereVaultGetRevision(auth: Bearer, id: string, revision: number): Promise<SaveSphereVaultItem>;
   /** In-memory search over titles and non-secret fields (token ok). */
   saveSphereVaultSearch(auth: Bearer, q: string, options?: Omit<SaveSphereVaultSearchRequest, 'q'>): Promise<SaveSphereVaultListResponse>;
@@ -1063,7 +1077,7 @@ export interface HubClient {
   saveSphereVaultDestroy(auth: Bearer, confirmToken: string): Promise<SaveSphereVaultDestroyResponse>;
   /** Owner, step-up, unlocked vault: changes nothing; what moving an item into the vault keeps and deletes, and a single-use 60-second `confirmToken`. */
   saveSphereVaultMovePreview(auth: Bearer, itemId: string): Promise<SaveSphereVaultMovePreview>;
-  /** Owner, step-up, unlocked vault and that token: moves the item. `deleteFiles` must be true when it has files. */
+  /** Owner, step-up, unlocked vault and that token: moves the item. `moveFiles` must be true when it has files (they are encrypted into the vault). */
   saveSphereVaultMove(auth: Bearer, body: SaveSphereVaultMoveRequest): Promise<SaveSphereVaultMoveResponse>;
 
   // Synchronization (Phase 31D). Device token required, except summary and the environment clear (owner).
@@ -1089,6 +1103,19 @@ export interface HubClient {
 }
 
 const P = HUB_API_PREFIX;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
+
+function base64ToBytes(data: string): Uint8Array {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
 
 export function createHubClient(transport: HubTransport, opts: HubClientOptions): HubClient {
   const authorized = (req: HubRequest, auth?: string): HubRequest => (auth === undefined ? req : { ...req, headers: { ...req.headers, authorization: `Bearer ${auth}` } });
@@ -1711,6 +1738,13 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereVaultRestoreItem: (auth, id) => call(SaveSphereVaultItemSummary, { method: 'POST', path: saveSphereVaultItemRestorePath(id), body: {} }, auth),
     saveSphereVaultListRevisions: (auth, id) => call(SaveSphereVaultRevisionsResponse, { method: 'GET', path: saveSphereVaultRevisionsPath(id) }, auth),
     saveSphereVaultGetRevision: (auth, id, revision) => call(SaveSphereVaultItem, { method: 'GET', path: saveSphereVaultRevisionPath(id, revision) }, auth),
+    saveSphereVaultListFiles: (auth, id) => call(SaveSphereVaultFileListResponse, { method: 'GET', path: saveSphereVaultFilesPath(id) }, auth),
+    saveSphereVaultBeginFile: (auth, id, body) => call(SaveSphereVaultFileBeginResponse, { method: 'POST', path: saveSphereVaultFilesPath(id), body }, auth),
+    saveSphereVaultPutFileChunk: (auth, id, fileId, index, bytes) => call(SaveSphereVaultFileChunkAck, { method: 'PUT', path: saveSphereVaultFileChunkPath(id, fileId, index), body: { data: bytesToBase64(bytes) } }, auth),
+    saveSphereVaultCompleteFile: (auth, id, fileId) => call(SaveSphereVaultFile, { method: 'POST', path: saveSphereVaultFileCompletePath(id, fileId), body: {} }, auth),
+    saveSphereVaultGetFileChunk: async (auth, id, fileId, index) => base64ToBytes((await call(SaveSphereVaultFileChunk, { method: 'GET', path: saveSphereVaultFileChunkPath(id, fileId, index) }, auth)).data),
+    saveSphereVaultDeleteFilePreview: (auth, id, fileId) => call(SaveSphereVaultFileDeletePreview, { method: 'POST', path: saveSphereVaultFileDeletePreviewPath(id, fileId), body: {} }, auth),
+    saveSphereVaultDeleteFile: (auth, id, fileId, confirmToken) => call(SaveSphereVaultFileDeleteResponse, { method: 'POST', path: saveSphereVaultFileDeletePath(id, fileId), body: { confirmToken } }, auth),
     saveSphereVaultSearch: (auth, q, options) => call(SaveSphereVaultListResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.search, body: { q, ...options } }, auth),
     saveSphereVaultCopyField: (auth, id, field) => call(SaveSphereVaultCopyResponse, { method: 'POST', path: saveSphereVaultItemCopyPath(id), body: { field } }, auth),
     saveSphereVaultRotate: (auth) => call(SaveSphereVaultRotateResponse, { method: 'POST', path: HUB_SAVESPHERE_VAULT_PATHS.rotate, body: {} }, auth),

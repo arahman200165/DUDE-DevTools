@@ -25,7 +25,7 @@ describe('the desktop vault Agent grammar', () => {
     const bad: Array<[keyof typeof VAULT_OP_PARSERS, unknown]> = [
       ['get', polluted], ['get', { id: 'x' }], ['get', { id: ID, a: 1 }], ['get', null], ['get', []], ['get', Object.create({ id: ID })],
       ['create', { type: 'secure-note', title: 't', fields: JSON.parse('{"__proto__":"x"}') }], ['create', { type: 'secure-note', title: 't', fields: { password: 'x' } }],
-      ['create', { type: 'secure-note', title: 't', fields: { body: 'x'.repeat(64 * 1024 + 1) } }], ['create', { type: 'credential', title: 't', fields: { username: 'x'.repeat(60_000), password: 'y'.repeat(60_000), notes: 'z'.repeat(60_000) } }],
+      ['create', { type: 'secure-note', title: 't', fields: { body: 'x'.repeat(1024 * 1024 + 1) } }], ['create', { type: 'credential', title: 't', fields: { username: 'x'.repeat(400_000), password: 'y'.repeat(400_000), notes: 'z'.repeat(400_000) } }],
       ['update', { id: ID }], ['update', { id: ID, title: 't', basedOnRevision: 1.5 }], ['update', { id: ID, fields: { toString: 'x' } }],
       ['copy', { id: ID, field: 'constructor' }], ['lock', { reason: 'bad' }], ['lock', {}], ['status', { x: 1 }], ['list', { trashed: 1 }],
     ];

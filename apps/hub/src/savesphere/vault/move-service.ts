@@ -3,7 +3,9 @@ import { readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { canvasDocId, noteBodyDocId } from '@dude-devtools/savesphere';
 import { noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
-import { SAVESPHERE_VAULT_MOVE_ACTION, UPLOAD_BLOB_OWNER_KIND } from '@dude-devtools/contracts/hub';
+import {
+  SAVESPHERE_VAULT_FILES_PER_ITEM, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS, SAVESPHERE_VAULT_MOVE_ACTION, UPLOAD_BLOB_OWNER_KIND,
+} from '@dude-devtools/contracts/hub';
 import type { SaveSphereVaultMovePreview, SaveSphereVaultMoveResponse } from '@dude-devtools/contracts/hub';
 import { ConfirmationStore } from '../../security/confirmation-store.js';
 import type { BlobStore } from '../../blobs/blob-store.js';
@@ -16,14 +18,16 @@ import type { DocStore } from '../docs/doc-store.js';
 import type { ExportService } from '../export/export-service.js';
 import { ANNOTATION_ORDINAL_BASE, DERIVED_ORDINAL_BASE, PROPERTY_ORDINAL_BASE } from '../processing/derived-passages.js';
 import type { PurgeService } from '../purge-service.js';
-import { VAULT_FIELD_MAX_BYTES, VAULT_TITLE_MAX_CHARS, VaultError } from './vault-types.js';
+import { VAULT_NOTE_BODY_MAX_BYTES, VAULT_TITLE_MAX_CHARS, VaultError } from './vault-types.js';
 import type { VaultCaller, VaultImportItem } from './vault-types.js';
 import type { VaultService } from './vault-service.js';
 
 /**
  * Moving a library item into the vault (32-SS6, Milestone 1088, PD-287), under the Destructive-Action Contract (`database-write`, `filesystem-write`).
  *
- * The vault and the library share `savesphere.db`, so ONE transaction writes the encrypted secure note and deletes every plain row: the move either did not happen or
+ * Files first: each attached file is encrypted into the vault and read back (`VaultService.stageFile`, checked against the blob's SHA-256) before anything is removed, so
+ * a failure there leaves the item as it was and the move can be tried again. Then the vault and the library share `savesphere.db`, so ONE transaction writes the
+ * encrypted secure note, gives it the staged files and deletes every plain row: the move either did not happen or
  * did. What lives outside that transaction (decoded documents, vectors, blob files, export and deck packages, other items' stored proposals, the free pages and
  * full-text segments of the database) is recorded in a pending marker inside it and removed afterwards by `finishPending`, which is idempotent and runs again at the
  * next preview or move and at Hub start until it has succeeded.
@@ -47,7 +51,7 @@ export interface VaultMoveDeps {
 
 export interface VaultMoveService {
   preview(caller: VaultCaller, itemId: string): Promise<SaveSphereVaultMovePreview>;
-  apply(caller: VaultCaller, input: { itemId: string; confirmToken: string; deleteFiles?: boolean | undefined }): Promise<SaveSphereVaultMoveResponse>;
+  apply(caller: VaultCaller, input: { itemId: string; confirmToken: string; moveFiles?: boolean | undefined }): Promise<SaveSphereVaultMoveResponse>;
   /** Removes what an earlier move left outside its transaction. False when something is still pending. Never throws. */
   finishPending(): Promise<boolean>;
   /** The embeddings service is built after this one. */
@@ -62,7 +66,7 @@ interface Plan {
   row: ItemRow;
   entry: VaultImportItem;
   textBytes: number;
-  files: Array<{ name: string; size: number }>;
+  files: Array<{ name: string; type: string; size: number; sha256: string; shared: boolean }>;
   counts: { versions: number; comments: number; shares: number; publicLinks: number; copilotThreads: number; exportPackages: number; relatedCopies: number };
   threadIds: string[];
   warnings: string[];
@@ -143,9 +147,19 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
     if (count("SELECT COUNT(*) AS n FROM export_jobs WHERE status = 'running'") > 0) throw new SaveSphereError('invalid', 'An export is running. Move the item when it has finished.');
     const body = textOf(row);
     const textBytes = Buffer.byteLength(body, 'utf8');
-    if (textBytes > VAULT_FIELD_MAX_BYTES) throw new VaultError('limit-exceeded', `This item holds ${textBytes} bytes of text; a vault note holds at most ${VAULT_FIELD_MAX_BYTES}. Split it first.`);
+    if (textBytes > VAULT_NOTE_BODY_MAX_BYTES) throw new VaultError('limit-exceeded', `This item holds ${textBytes} bytes of text; a vault note holds at most ${VAULT_NOTE_BODY_MAX_BYTES}. Split it first.`);
     const title = [...(row.title.trim() || 'Untitled')].slice(0, VAULT_TITLE_MAX_CHARS).join('');
-    const files = all<{ name: string; size: number }>('SELECT name, size FROM attachments WHERE item_id = ? ORDER BY created_at, id', itemId).map((f) => ({ name: f.name, size: Number(f.size) }));
+    const files = all<{ name: string; media_type: string; size: number; blob_sha256: string; shared: number }>(
+      `SELECT a.name, a.media_type, a.size, a.blob_sha256,
+        EXISTS (SELECT 1 FROM attachments o WHERE o.blob_sha256 = a.blob_sha256 AND o.item_id <> a.item_id)
+        OR EXISTS (SELECT 1 FROM blob_refs r WHERE r.blob_sha256 = a.blob_sha256 AND r.owner_kind = 'bookmark' AND r.owner_id <> a.item_id) AS shared
+       FROM attachments a WHERE a.item_id = ? ORDER BY a.created_at, a.id`, itemId,
+    ).map((f) => ({
+      name: [...f.name.replace(/[\u0000-\u001f\u007f\\/]/g, '_')].join('').slice(0, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS) || 'file',
+      type: f.media_type.slice(0, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS), size: Number(f.size), sha256: f.blob_sha256, shared: Number(f.shared) === 1,
+    }));
+    if (files.length > SAVESPHERE_VAULT_FILES_PER_ITEM) throw new VaultError('limit-exceeded', `This item has ${files.length} files; a vault item holds at most ${SAVESPHERE_VAULT_FILES_PER_ITEM}.`);
+    if (files.some((f) => f.size > SAVESPHERE_VAULT_FILE_MAX_BYTES)) throw new VaultError('limit-exceeded', `A file of this item is larger than a vault file can be (${SAVESPHERE_VAULT_FILE_MAX_BYTES} bytes).`);
     const threadIds = threadsUsing(itemId, row.title, body);
     const counts = {
       versions: count('SELECT COUNT(*) AS n FROM item_revisions WHERE item_id = ?', itemId) + count('SELECT COUNT(*) AS n FROM doc_snapshots WHERE item_id = ?', itemId),
@@ -159,10 +173,11 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
     const warnings = [
       BACKUPS_WARNING,
       'Devices that keep an offline copy remove it at their next sync; until then they still hold it.',
-      'Formatting, handwriting strokes, canvas layout, history, sharing and reminders are not kept. The vault note holds the text.',
+      'Formatting, handwriting strokes, canvas layout, history, sharing and reminders are not kept. The vault note holds the text and the files.',
       'Other notes that link to this one keep the title they typed. Saved Copilot answers that reword it without citing it cannot be found.',
     ];
-    if (files.length > 0) warnings.push('The vault cannot hold files. The files listed here are deleted, so download them first.');
+    if (files.length > 0) warnings.push('The files listed here are encrypted into the vault, then their plain copies are deleted.');
+    if (files.some((f) => f.shared)) warnings.push('Files marked as shared stay, unencrypted, on the other items that use them.');
     if (counts.exportPackages > 0) warnings.push('Every export package kept on the Hub is deleted. Copies you downloaded are not.');
     if (counts.relatedCopies > 0) warnings.push('Conflict copies and annotated copies of this item are separate items and stay in plain text.');
     const hash = createHash('sha256').update(`${PREVIEW_DIGEST_VERSION}\n${row.id}:${row.revision}\n`);
@@ -274,12 +289,13 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
     async preview(caller, itemId) {
       deps.vault.checkImportAllowed(caller, 1);
       await service.finishPending();
+      deps.vault.sweepStaged();
       const built = plan(itemId);
       const now = ctx.now();
       const confirmToken = confirmations.issue({ action: SAVESPHERE_VAULT_MOVE_ACTION, digest: built.digest, bindingId: (caller.stepUp as { bindingId: string }).bindingId, now });
       return {
         action: SAVESPHERE_VAULT_MOVE_ACTION, consequenceClass: ['database-write', 'filesystem-write'], itemId, title: built.entry.title, textBytes: built.textBytes,
-        files: built.files, ...built.counts, warnings: built.warnings, confirmToken, expiresAt: ConfirmationStore.expiresAt(now),
+        files: built.files.map(({ name, size, shared }) => ({ name, size, shared })), ...built.counts, warnings: built.warnings, confirmToken, expiresAt: ConfirmationStore.expiresAt(now),
       };
     },
 
@@ -287,18 +303,43 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
       deps.vault.checkImportAllowed(caller, 1);
       await service.finishPending();
       deps.vault.checkImportAllowed(caller, 1);
+      deps.vault.sweepStaged();
       const built = plan(input.itemId);
       // The token is spent by this attempt whatever the outcome.
       const outcome = confirmations.consumeDetailed({ token: input.confirmToken, action: SAVESPHERE_VAULT_MOVE_ACTION, digest: built.digest, bindingId: (caller.stepUp as { bindingId: string }).bindingId, now: ctx.now() });
       if (outcome === 'invalid') throw new VaultError('confirmation-required', 'Preview the move first and confirm with its token.');
       if (outcome === 'digest-mismatch') throw new VaultError('stale-plan', 'The item changed since the preview. Preview the move again.');
-      if (built.files.length > 0 && input.deleteFiles !== true) throw new VaultError('invalid', 'The vault cannot hold files. Confirm that they are to be deleted.');
+      if (built.files.length > 0 && input.moveFiles !== true) throw new VaultError('invalid', 'Confirm that the files are to be moved into the vault.');
 
-      const vaultItemId = { value: '' };
+      const vaultItemId = ctx.newId();
+      const staged: string[] = [];
+      try {
+        for (const file of built.files) {
+          if (deps.blobs === undefined) throw new VaultError('invalid', 'The files of this item cannot be read.');
+          let source: AsyncIterable<Uint8Array> | Uint8Array[] = [];
+          try {
+            if (file.size > 0) source = await deps.blobs.open(file.sha256);
+          } catch {
+            throw new VaultError('invalid', `The file "${file.name}" is missing on the Hub. Nothing was changed.`);
+          }
+          const written = await deps.vault.stageFile(caller, vaultItemId, file, source);
+          staged.push(written.id);
+          if (written.sha256 !== file.sha256) throw new VaultError('invalid', `The file "${file.name}" is damaged on the Hub. Nothing was changed.`);
+        }
+        // Encrypting took time: the item must still be what was previewed. From here on everything is synchronous.
+        if (plan(input.itemId).digest !== built.digest) throw new VaultError('stale-plan', 'The item changed during the move. Preview the move again.');
+        deps.vault.checkImportAllowed(caller, 1);
+      } catch (error) {
+        deps.vault.discardStaged(staged);
+        throw error;
+      }
+
       db.exec('PRAGMA secure_delete = ON');
       try {
         commit(ctx, () => {
-          vaultItemId.value = deps.vault.importItems(caller, [built.entry], { keepIds: false }).ids[0]!;
+          const stored = deps.vault.importItems(caller, [{ ...built.entry, id: vaultItemId }], { keepIds: true }).ids[0]!;
+          if (stored !== vaultItemId) throw new VaultError('invalid', 'The item could not be moved. Try again.');
+          deps.vault.attachStaged(vaultItemId, staged);
           scrubRows(input.itemId, built.threadIds);
           const hashes = deps.purge.removeForMove(input.itemId, caller.actor);
           const at = ctx.now();
@@ -306,16 +347,17 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
           writePending([...readPending(), { itemId: input.itemId, hashes }]);
           auditEvent(ctx, {
             event: 'savesphere.item-moved-to-vault', actor: caller.actor, at, dedupeKey: `item.vault-moved:${input.itemId}`,
-            detail: { itemId: input.itemId, vaultItemId: vaultItemId.value, files: built.files.length, versions: built.counts.versions, comments: built.counts.comments, shares: built.counts.shares, publicLinks: built.counts.publicLinks },
+            detail: { itemId: input.itemId, vaultItemId, files: built.files.length, versions: built.counts.versions, comments: built.counts.comments, shares: built.counts.shares, publicLinks: built.counts.publicLinks },
           });
         });
       } catch (error) {
         // The vault's in-memory index may hold the rolled-back entry: lock rather than list an item that is not there.
         deps.vault.lock(caller.actor);
+        deps.vault.discardStaged(staged);
         throw error;
       }
       const clean = await service.finishPending();
-      return { vaultItemId: vaultItemId.value, cleanupPending: !clean };
+      return { vaultItemId, cleanupPending: !clean };
     },
   };
   return service;

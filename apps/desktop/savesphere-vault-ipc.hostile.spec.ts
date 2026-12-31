@@ -108,7 +108,7 @@ function corpus(method: string): Array<[string, unknown]> {
   if (method === 'create') {
     for (const type of ['note', 'file', 'task', 'canvas', 'SECURE-NOTE', ' secure-note', ...STRING_LOOKALIKES]) out.push([`type ${type}`, { ...base, type }]);
     for (const title of ['', '   ', 'x'.repeat(201), 'x'.repeat(VAULT_REQUEST_MAX_BYTES + 1)]) out.push([`title length ${title.length}`, { ...base, title }]);
-    for (const fields of [[], ['body'], 'body', json('{"__proto__":{"body":"x"}}'), json('{"__proto__":"x"}'), { constructor: 'x' }, { body: 'x'.repeat(64 * 1024 + 1) }, { body: 'a', password: 'b' }, nullProto({ toString: 'x' }),
+    for (const fields of [[], ['body'], 'body', json('{"__proto__":{"body":"x"}}'), json('{"__proto__":"x"}'), { constructor: 'x' }, { body: 'x'.repeat(1024 * 1024 + 1) }, { body: 'a', password: 'b' }, nullProto({ toString: 'x' }),
       Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`f${i}`, 'x'])), { body: { nested: 1 } }, { body: ['x'] }, { body: NaN }, { body: 1n }, deep(10_000), new Map([['body', 'x']])]) out.push([`fields ${label(fields).slice(0, 24)}`, { ...base, fields }]);
   }
   if (method === 'update') {

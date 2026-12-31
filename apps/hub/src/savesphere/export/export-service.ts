@@ -7,7 +7,7 @@ import {
   EXPORT_VAULT_PATH, canvasDocId, noteBodyDocId, createExportPathAllocator, isNoteLikeItemType, isSafeExportPath, markdownStemOf, originalNameParts, sealManifest,
 } from '@dude-devtools/savesphere';
 import type {
-  ExportAttachmentRecord, ExportBlobRecord, ExportCollectionRecord, ItemBaseKind, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure, ExportVaultItem,
+  ExportAttachmentRecord, ExportBlobRecord, ExportCollectionRecord, ItemBaseKind, ExportCounts, ExportItemRecord, ExportLinkRecord, ExportManifest, ExportNoteState, ExportPart, ExportStructure,
   ExportVaultRecord,
 } from '@dude-devtools/savesphere';
 import { inkSidecarsOfState, noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
@@ -36,6 +36,7 @@ import type { ExportScope } from './export-records.js';
 import { createPackageWriter } from './package-writer.js';
 import type { PackageWriter } from './package-writer.js';
 import { EXPORT_VAULT_KDF_DEFAULT, createVaultSealer, frameWriterFor } from './vault-part.js';
+import type { ExportVaultSource } from './vault-part.js';
 import type { DeriveExportKey } from './vault-part.js';
 
 /**
@@ -239,7 +240,7 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         attachments: count(db, `SELECT COUNT(*) AS n FROM attachments WHERE ${item('item_id')}`),
         originals: Number(originals.n), originalBytes: Number(originals.bytes),
         // A note costs about its state twice over: the Markdown is a little under the state, and the exact copy is the state in base64. Plus a kilobyte of metadata per item.
-        estimatedBytes: Math.round(stateBytes * 2) + items * 1024,
+        estimatedBytes: Math.round(stateBytes * 2) + items * 1024 + (options.includeVault ? count(db, 'SELECT COALESCE(SUM(length(ciphertext)), 0) AS n FROM vault_file_chunks') : 0),
         vault: { state: vault.state, items: vault.items, trashed: vault.trashed, unlocked: vault.state === 'unlocked', included: options.includeVault ? vault.items + vault.trashed : 0 },
         running: active !== null || runningRow(), retained: retained(), retainLimit: maxRetained,
       },
@@ -352,8 +353,9 @@ export function createExportService(ctx: SaveSphereContext, deps: ExportServiceD
         const total = deps.vault.checkExportAllowed(caller).items;
         sealer.begin(total);
         const read = deps.vault.readAllForExport(caller, (item) => {
-          const exported: ExportVaultItem = {
+          const exported: ExportVaultSource = {
             id: item.id, type: item.type, title: item.title, fields: item.fields, createdAt: item.createdAt, updatedAt: item.updatedAt, trashedAt: item.trashedAt,
+            ...(item.files === undefined ? {} : { files: item.files }),
           };
           sealer.add(exported);
         });

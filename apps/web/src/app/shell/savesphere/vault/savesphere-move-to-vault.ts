@@ -20,17 +20,17 @@ import { SAVESPHERE_VAULT } from '../../../core/savesphere/savesphere-vault.toke
           @let p = preview()!;
           <section class="flex flex-col gap-2 rounded-sm border border-border bg-panel-elevated p-2 text-ui text-text" aria-labelledby="savesphere-move-h" data-testid="savesphere-move">
             <h3 id="savesphere-move-h" class="text-ui-sm font-semibold">Move "{{ p.title }}" to the vault</h3>
-            <p>The text is encrypted as a secure note. The item is then removed from your library: {{ p.versions }} saved versions, {{ p.comments }} comments, {{ p.shares }} shares, {{ p.publicLinks }} public links, {{ p.copilotThreads }} Copilot conversations and {{ p.exportPackages }} export packages are deleted.</p>
+            <p>The text is encrypted as a secure note, with its files. The item is then removed from your library: {{ p.versions }} saved versions, {{ p.comments }} comments, {{ p.shares }} shares, {{ p.publicLinks }} public links, {{ p.copilotThreads }} Copilot conversations and {{ p.exportPackages }} export packages are deleted.</p>
             @if (p.files.length > 0) {
               <div>
-                <p class="font-semibold text-error">These files are deleted:</p>
-                <ul class="list-disc pl-4">@for (file of p.files; track $index) { <li>{{ file.name }} ({{ file.size }} bytes)</li> }</ul>
+                <p class="font-semibold">These files move into the vault, encrypted, and their plain copies are deleted:</p>
+                <ul class="list-disc pl-4">@for (file of p.files; track $index) { <li>{{ file.name }} ({{ file.size }} bytes){{ file.shared ? ', shared: stays on the other items that use it' : '' }}</li> }</ul>
               </div>
             }
             <ul class="list-disc pl-4 text-text-muted" data-testid="savesphere-move-warnings">@for (warning of p.warnings; track $index) { <li>{{ warning }}</li> }</ul>
             <label class="flex items-center gap-1">
               <input type="checkbox" [checked]="acknowledged()" data-testid="savesphere-move-ack" (change)="acknowledge($event)" />
-              {{ p.files.length > 0 ? 'I understand this cannot be undone and the files listed are deleted.' : 'I understand this cannot be undone.' }}
+              {{ p.files.length > 0 ? 'I understand this cannot be undone and the files listed move into the vault.' : 'I understand this cannot be undone.' }}
             </label>
             <div class="flex gap-1">
               <button type="button" class="dude-chip dude-chip-on" [disabled]="!acknowledged() || busy()" data-testid="savesphere-move-confirm" (click)="confirm()">Move to vault</button>
@@ -86,7 +86,7 @@ export class SaveSphereMoveToVault {
       // The token is single use: whatever happens, the next attempt starts from a new preview.
       this.preview.set(null);
       this.acknowledged.set(false);
-      await this.vault.move({ itemId: preview.itemId, confirmToken: preview.confirmToken, ...(preview.files.length > 0 ? { deleteFiles: true } : {}) });
+      await this.vault.move({ itemId: preview.itemId, confirmToken: preview.confirmToken, ...(preview.files.length > 0 ? { moveFiles: true } : {}) });
       // The browser's optional read cache must not keep the plain copy.
       await this.cache.clearNow();
       await this.router.navigate(['/savesphere/vault']);
