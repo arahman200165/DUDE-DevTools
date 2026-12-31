@@ -30,7 +30,7 @@ The Hub is a separate, optional Windows service that lets your devices sync thro
 
 ### Installing the Hub
 
-- **From the desktop installer.** An interactive install shows an optional page, **Also install the DUDE-DevTools Hub (runs as a Windows service on this computer)**, off by default, with a LAN sub-option. When ticked, Setup runs the embedded `DUDE-DevTools-Hub-Setup.exe /S [/LAN]` after the desktop files are installed. Silent and auto-update runs never install the Hub, and the page is skipped when a Hub is already installed.
+- **From the desktop installer.** An interactive install shows an optional page, **Also install the DUDE-DevTools Hub (runs as a Windows service on this computer)**, off by default, with a LAN sub-option. When ticked, Setup runs the embedded `DUDE-DevTools-Hub-Setup.exe /S [/LAN]` after the desktop files are installed. Silent and auto-update runs never install or update the Hub. When a Hub is already installed, this page appears only if it is older than the bundled one, as **Update the Hub too** (ticked by default, showing both versions); ticking it runs `DUDE-DevTools-Hub-Setup.exe /S /UPDATE`, which restarts the Hub, so guests and devices are disconnected briefly. Network settings and Hub data are kept.
 - **Standalone.** Download `DUDE-DevTools-Hub-Setup.exe` from the GitHub release (it is also in the DUDE-DevTools folder under `resources`). It asks for administrator permission, offers the LAN checkbox (default off) and installs and starts the service. `DUDE-DevTools-Hub-Setup.exe /S` is silent; add `/LAN` for LAN mode. Running it again on an installed Hub updates it.
 
 LAN mode lets other computers on your private network reach the Hub. It opens a Windows Firewall rule for the Private network profile only. The Hub is HTTPS-only and devices pin its certificate.
@@ -236,7 +236,7 @@ What the standby cannot do: it is only as fresh as its last successful pull (the
 
 ### Updating the Hub
 
-A DUDE-DevTools update never touches the Hub. When the desktop notices that the bundled Hub is newer than the installed one, it offers **Update Hub** in the app; that elevates the bundled `<DUDE-DevTools folder>\resources\DUDE-DevTools-Hub-Setup.exe /S /UPDATE` (stop, replace, start; data migrates when the service starts; only offered for a per-machine DUDE-DevTools install). You can also run the newer `DUDE-DevTools-Hub-Setup.exe` yourself.
+The Hub is never updated without you choosing it. An interactive DUDE-DevTools install offers **Update the Hub too** (above). After a silent auto-update, the app shows **Your Hub is older than the app** with an **Update Hub** button (also in Settings › Environment & Hub). Updating restarts the Hub, so guests and devices are disconnected briefly. The button elevates the bundled `<DUDE-DevTools folder>\resources\DUDE-DevTools-Hub-Setup.exe /S /UPDATE` (stop, replace, start; data migrates when the service starts; only offered for a per-machine DUDE-DevTools install). You can also run the newer `DUDE-DevTools-Hub-Setup.exe` yourself.
 
 ### Uninstalling the Hub
 

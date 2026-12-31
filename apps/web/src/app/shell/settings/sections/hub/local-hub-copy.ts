@@ -1,7 +1,14 @@
-import { HubAdminError } from '../../../../core/hub/hub-admin.port';
+import { HubAdminError, type LocalHubUpdateResult } from '../../../../core/hub/hub-admin.port';
 import { hubErrorText } from './hub-format';
 
 export const MIN_PASSWORD_LENGTH = 12;
+
+export const HUB_UPDATE_WARNING = 'The Hub restarts while it updates, so guests, devices and browsers are disconnected for about a minute.';
+
+export function updateSummaryText(result: LocalHubUpdateResult): string {
+  if (result.toVersion === null) return 'The Hub did not report its new version yet. Give it a minute, then check Settings > Environment & Hub.';
+  return `The Hub was updated from ${result.fromVersion ?? 'an unknown version'} to ${result.toVersion}.`;
+}
 
 const SETUP_COPY: Readonly<Record<string, string>> = {
   'elevation-cancelled': 'The administrator prompt was declined — nothing changed.',

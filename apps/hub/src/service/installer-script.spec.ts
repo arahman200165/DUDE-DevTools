@@ -12,3 +12,36 @@ describe('Hub installer script', () => {
     for (const line of runs) expect(line).toContain('"$PLUGINSDIR\\payload\\dude-devtools-hub.exe" service');
   });
 });
+
+describe('Desktop installer: Hub page (PD-025 amendment 2026-12-31)', () => {
+  const desktop = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../build/installer.nsh'), 'utf8').replace(/\r\n/g, '\n');
+  const body = (from: string, to: string): string => desktop.slice(desktop.indexOf(from), desktop.indexOf(to, desktop.indexOf(from)));
+  const page = body('Function DudeDevToolsHubCreate', 'FunctionEnd');
+  const update = body('Function DudeUpdateHub', 'FunctionEnd');
+  const install = body('!macro customInstall\n', '!macroend');
+
+  it('offers the update only when the recorded Hub version is older than the bundled one, ticked by default', () => {
+    expect(page).toContain('ReadRegStr $2 HKLM "Software\\DUDE-DevTools\\Hub" "Version"');
+    expect(page).toContain('${VersionCompare} "$2" "${VERSION}" $3');
+    // 2 = the bundled version is newer; same, older-bundled and unknown versions abort the page, so nothing downgrades.
+    expect(page).toMatch(/\$\{If\} \$3 != "2"\n\s+Abort/);
+    expect(page).toMatch(/\$\{If\} \$2 == ""\n\s+Abort/);
+    expect(page).toContain('Update the Hub too');
+    expect(page).toContain('${NSD_Check} $DudeDevToolsHubCheck');
+    expect(page).toContain('guests and devices are disconnected briefly');
+    expect(page).toContain('Installed Hub: $2');
+    expect(page).toMatch(/\$\{If\} \$\{Silent\}\n\s+\$\{OrIf\} \$DudeUpdatedRun == "1"\n\s+Abort/);
+  });
+
+  it('updates silently in place, keeping the network settings, only after an interactive ticked page', () => {
+    expect(update).toContain('ExecWait \'"$INSTDIR\\resources\\DUDE-DevTools-Hub-Setup.exe" /S /UPDATE\' $1');
+    expect(update).not.toMatch(/ExecWait[^\n]*\/LAN/);
+    expect(install).toMatch(/\$\{IfNot\} \$\{Silent\}\n\s+\$\{AndIfNot\} \$\{isUpdated\}\n\s+\$\{AndIf\} \$DudeDevToolsHubUpdate == "1"\n\s+Call DudeUpdateHub/);
+    expect(desktop).toContain('StrCpy $DudeDevToolsHubUpdate ""');
+  });
+
+  it('the desktop uninstaller never runs or removes the Hub', () => {
+    const uninstall = body('!macro customUnInstall', '!macroend');
+    expect(uninstall).not.toMatch(/Hub/);
+  });
+});

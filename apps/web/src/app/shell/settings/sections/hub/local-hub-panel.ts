@@ -1,8 +1,9 @@
 import { Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
-import { HUB_ADMIN_UNAVAILABLE, HubAdminError, type LocalHubInfo, type LocalHubUpdateResult } from '../../../../core/hub/hub-admin.port';
+import { HUB_ADMIN_UNAVAILABLE, HubAdminError, type LocalHubUpdateResult } from '../../../../core/hub/hub-admin.port';
 import { RecoveryCodesDisplay } from '../../../hub/recovery-codes-display';
-import { MIN_PASSWORD_LENGTH, setupErrorText, updateErrorText } from './local-hub-copy';
+import { HUB_UPDATE_WARNING, MIN_PASSWORD_LENGTH, setupErrorText, updateErrorText, updateSummaryText } from './local-hub-copy';
+import { LocalHubUpdateService } from '../../../../core/hub/local-hub-update.service';
 import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 type SetupStep = 'idle' | 'intro' | 'form' | 'working' | 'codes' | 'follow-up' | 'done';
@@ -99,7 +100,7 @@ type UpdateStep = 'idle' | 'confirm' | 'working' | 'done';
           }
           @case ('confirm') {
             <div class="flex flex-col gap-2" role="alertdialog" aria-label="Confirm Hub update" data-testid="update-confirm">
-              <p class="text-ui text-text">The Hub stops briefly while it updates. Devices and browsers lose their connection for about a minute.@if (deviceCount() !== null) { <span data-testid="update-device-count"> {{ deviceCount() }} registered {{ deviceCount() === 1 ? 'device is' : 'devices are' }} connected to this Hub.</span> }</p>
+              <p class="text-ui text-text">{{ updateWarning }}@if (deviceCount() !== null) { <span data-testid="update-device-count"> {{ deviceCount() }} registered {{ deviceCount() === 1 ? 'device is' : 'devices are' }} connected to this Hub.</span> }</p>
               <p class="text-ui text-text-muted">Windows will ask for administrator permission.</p>
               <div class="flex gap-2">
                 <button #confirmButton type="button" class="rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10" (click)="confirmUpdate()">Confirm update</button>
@@ -130,7 +131,9 @@ export class LocalHubPanel {
   readonly changed = output<void>();
 
   protected readonly minLength = MIN_PASSWORD_LENGTH;
-  protected readonly info = signal<LocalHubInfo | null>(null);
+  private readonly localHub = inject(LocalHubUpdateService);
+  protected readonly info = this.localHub.info;
+  protected readonly updateWarning = HUB_UPDATE_WARNING;
 
   // Setup
   protected readonly setupStep = signal<SetupStep>('idle');
@@ -161,9 +164,7 @@ export class LocalHubPanel {
   protected readonly updateVisible = computed(() => this.updateStep() === 'done' || this.info()?.updateAvailable === true);
   protected readonly updateSummary = computed(() => {
     const r = this.updateResult();
-    if (r === null) return '';
-    if (r.toVersion === null) return 'The Hub did not report its new version yet. Give it a minute, then check this page again.';
-    return `The Hub was updated from ${r.fromVersion ?? 'an unknown version'} to ${r.toVersion}.`;
+    return r === null ? '' : updateSummaryText(r);
   });
 
   private readonly firstControl = viewChild<ElementRef<HTMLElement>>('firstControl');
@@ -175,13 +176,8 @@ export class LocalHubPanel {
     effect(() => this.firstControl()?.nativeElement.focus());
   }
 
-  async loadInfo(): Promise<void> {
-    if (!this.hub.localHubInfo) return;
-    try {
-      this.info.set(await this.hub.localHubInfo());
-    } catch {
-      this.info.set(null);
-    }
+  loadInfo(): Promise<void> {
+    return this.localHub.refresh();
   }
 
   // ---- Setup ----
@@ -256,15 +252,12 @@ export class LocalHubPanel {
     this.updateError.set(null);
     this.updateStep.set('working');
     try {
-      if (!this.hub.updateLocalHub) throw new HubAdminError(HUB_ADMIN_UNAVAILABLE, 'Updating the Hub is not available here.');
-      this.updateResult.set(await this.hub.updateLocalHub());
+      this.updateResult.set(await this.localHub.update());
       this.updateStep.set('done');
-      await this.loadInfo();
       this.changed.emit();
     } catch (error) {
       this.updateError.set(updateErrorText(error));
       this.updateStep.set('idle');
-      void this.loadInfo();
     }
   }
 }

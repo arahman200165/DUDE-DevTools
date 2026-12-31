@@ -989,4 +989,6 @@ Found running the gate on a real domain (2026-12-31):
 - **Google sign-in failed in a browser that already had the Hub web app.** The service worker forwards the callback navigation with `Sec-Fetch-Dest: empty`, which the cross-site guard refused. Fixed in `security/cross-site-get.ts`; `navigate` mode is still required.
 - **Fixed:** the desktop wizard turned the managed tunnel on but the Hub service did not restart, so the domain answered "Misdirected request". The tunnel and Google sign-in steps now restart a running service.
 - **Added:** every password field has a show/hide toggle (web, desktop, guest and Android). Not yet checked visually.
+- **Added (PD-025 amendment):** a desktop update never updated an installed Hub and nothing said so. Setup now offers "Update the Hub too" and the app shows a notice with **Update Hub**. Not yet run on a real install, and the installer script is compiled only by CI.
+- **Open:** a failed SaveSphere migration does not stop the Hub, so an update reports success; repeated restarts can prune the oldest pre-migration copy; the Hub update keeps no old binaries.
 - **Open:** the Google console would not publish the OAuth app until Branding is complete; the site has no privacy policy page. The gate run uses Testing with a listed test user.

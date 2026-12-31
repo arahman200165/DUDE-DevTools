@@ -106,11 +106,11 @@ export interface DesktopLocalHubInfo {
   /** The Hub answered on 127.0.0.1. */
   readonly found: boolean;
   readonly bootstrapped: boolean | null;
-  /** The running Hub's version, from its public hello. */
+  /** The installed Hub's version: the running Hub's public hello, else the value its installer recorded. */
   readonly hubVersion: string | null;
   /** The Hub version bundled in this packaged desktop build; null in dev builds or when the build ships no Hub. */
   readonly bundledHubVersion: string | null;
-  /** installed and a bundled Hub is newer than the running one. */
+  /** installed and a bundled Hub is newer than the installed one. */
   readonly updateAvailable: boolean;
 }
 export interface DesktopLocalHubSetupRequest {

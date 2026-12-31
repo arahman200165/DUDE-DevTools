@@ -15,6 +15,10 @@ import type { DeviceStoreHost } from './agent-host';
  * `dude:hub:updateLocalHub`. Main is the trust boundary: it elevates the INSTALLED `dude-devtools-hub.exe` (Program Files is
  * admin-writable only) for the setup hand-off and the bundled one for an update. The setup token travels only in the
  * ACL'd hand-off file straight to the Device Agent; the renderer sees recovery codes and a status, never a credential.
+ *
+ * Versions (PD-025 amendment 2026-12-31): every release builds the app, the bundled Hub installer and the Hub from one
+ * `2.0.<commit count>`, so they compare numerically. The installed Hub's version is what the running Hub says in its hello,
+ * else (stopped, or on another port) the `Version` value the Hub installer wrote. The exe's file version is Node's.
  */
 
 export const LOCAL_HUB_ERRORS = {
@@ -129,18 +133,25 @@ export function isUnderProgramFiles(dir: string, env: Record<string, string | un
   });
 }
 
+/** A string value of the installer-written Hub key, or null. */
+async function hubRegistryValue(deps: LocalHubDeps, name: 'InstallDir' | 'Version'): Promise<string | null> {
+  try {
+    const { stdout, code } = await deps.exec('reg.exe', ['query', REG_KEY, '/v', name]);
+    return code === 0 ? (new RegExp(`${name}\\s+REG_(?:EXPAND_)?SZ\\s+(.+?)\\s*$`, 'm').exec(stdout)?.[1] ?? null) : null;
+  } catch {
+    return null; // the registry values are optional
+  }
+}
+
 /** `%ProgramFiles%\DUDE-DevTools Hub` or the installer-written `HKLM\Software\DUDE-DevTools\Hub` InstallDir (only when it sits under a Program Files root). */
 export async function findHubInstall(deps: LocalHubDeps): Promise<string | null> {
   const roots = programFilesRoots(deps.env);
   const candidates: string[] = [];
-  try {
-    const { stdout, code } = await deps.exec('reg.exe', ['query', REG_KEY, '/v', 'InstallDir']);
-    const match = code === 0 ? /InstallDir\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/m.exec(stdout) : null;
-    if (match?.[1]) {
-      const dir = path.win32.normalize(match[1]);
-      if (isUnderProgramFiles(dir, deps.env)) candidates.push(dir);
-    }
-  } catch { /* the registry value is optional */ }
+  const recorded = await hubRegistryValue(deps, 'InstallDir');
+  if (recorded !== null) {
+    const dir = path.win32.normalize(recorded);
+    if (isUnderProgramFiles(dir, deps.env)) candidates.push(dir);
+  }
   candidates.push(path.win32.join(roots[0]!, 'DUDE-DevTools Hub'));
   return candidates.find((dir) => deps.exists(path.win32.join(dir, HUB_EXE))) ?? null;
 }
@@ -199,10 +210,17 @@ export function registerLocalHubHandlers(window: BrowserWindow, host: () => Devi
     return d.exists(installer) ? installer : null;
   };
 
+  /** The installed Hub's version: the running Hub's own answer, else what its installer recorded. */
+  const installedVersion = async (d: LocalHubDeps, probed: string | null): Promise<string | null> => {
+    if (probed !== null) return probed;
+    const recorded = await hubRegistryValue(d, 'Version');
+    return recorded !== null && /^\d+\.\d+\.\d+$/.test(recorded) ? recorded : null;
+  };
+
   const info = async (h: DeviceStoreHost, d: LocalHubDeps): Promise<DesktopLocalHubInfo> => {
     const installDir = await findHubInstall(d);
     const probe = await h.call('hub.probeLocal', {}).catch(() => null);
-    const hubVersion = probe?.found ? probe.hubVersion : null;
+    const hubVersion = installDir === null ? (probe?.found ? probe.hubVersion : null) : await installedVersion(d, probe?.found ? probe.hubVersion : null);
     const bundledHubVersion = bundledHubInstaller(d) ? d.appVersion() : null;
     return {
       installed: installDir !== null, installDir, found: probe?.found ?? false, bootstrapped: probe?.found ? probe.bootstrapped : null,
@@ -260,7 +278,8 @@ export function registerLocalHubHandlers(window: BrowserWindow, host: () => Devi
       let after = before.hubVersion;
       for (let waited = 0; waited <= d.updateWaitMs; waited += 1_000) {
         const probe = await h.call('hub.probeLocal', {}).catch(() => null);
-        if (probe?.found && probe.hubVersion !== null && probe.hubVersion !== before.hubVersion) { after = probe.hubVersion; break; }
+        const version = await installedVersion(d, probe?.found ? probe.hubVersion : null);
+        if (version !== null && version !== before.hubVersion) { after = version; break; }
         await d.sleep(1_000);
       }
       return { fromVersion: before.hubVersion, toVersion: after === before.hubVersion ? null : after };

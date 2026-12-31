@@ -2,6 +2,7 @@
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "getProcessInfo.nsh"
+!include "WordFunc.nsh"
 
 ; electron-builder's default entry script asks for user privileges when scope
 ; is selectable. A later RequestExecutionLevel replaces that manifest setting
@@ -383,6 +384,8 @@ Var DudeDevToolsHub
 Var DudeDevToolsHubLan
 Var DudeDevToolsHubCheck
 Var DudeDevToolsHubLanCheck
+Var DudeDevToolsHubMode
+Var DudeDevToolsHubUpdate
 Var DudeUpdatedRun
 ; BEGIN GENERATED FILE ASSOCIATIONS VARS
 Var DudeExt0
@@ -407,6 +410,8 @@ Var DudeExt13
   StrCpy $DudePresetChanged "0"
   StrCpy $DudeDevToolsHub "0"
   StrCpy $DudeDevToolsHubLan "0"
+  StrCpy $DudeDevToolsHubMode "install"
+  StrCpy $DudeDevToolsHubUpdate ""
   StrCpy $DudeUpdatedRun "0"
   ${If} ${isUpdated}
     StrCpy $DudeUpdatedRun "1"
@@ -905,6 +910,12 @@ FunctionEnd
   ${AndIf} $DudeDevToolsHub == "1"
     Call DudeInstallHub
   ${EndIf}
+  ; $DudeDevToolsHubUpdate is "1" only after the "Update the Hub too" page was shown and left ticked.
+  ${IfNot} ${Silent}
+  ${AndIfNot} ${isUpdated}
+  ${AndIf} $DudeDevToolsHubUpdate == "1"
+    Call DudeUpdateHub
+  ${EndIf}
 !macroend
 
 !endif
@@ -1085,14 +1096,32 @@ Function DudePathLeave
 FunctionEnd
 
 ; Optional DUDE-DevTools Hub (PD-025). The embedded DUDE-DevTools-Hub-Setup.exe is its own elevated installer with its own
-; Apps & Features entry; once installed, desktop updates and uninstalls never stop or remove it.
+; Apps & Features entry; once installed, desktop updates and uninstalls never stop or remove it. An interactive run over an
+; OLDER installed Hub offers to update it (PD-025 amendment 2026-12-31). The installed version is the "Version" value the
+; Hub installer writes after success (the exe's file version is Node's, so it cannot be used). Unknown, same or newer: no page.
 Function DudeDevToolsHubCreate
   ${If} ${Silent}
   ${OrIf} $DudeUpdatedRun == "1"
     Abort
   ${EndIf}
-  ${If} ${FileExists} "$PROGRAMFILES64\DUDE-DevTools Hub\dude-devtools-hub.exe"
-    Abort
+  SetRegView 64
+  ReadRegStr $1 HKLM "Software\DUDE-DevTools\Hub" "InstallDir"
+  ReadRegStr $2 HKLM "Software\DUDE-DevTools\Hub" "Version"
+  SetRegView lastused
+  ${If} $1 == ""
+    StrCpy $1 "$PROGRAMFILES64\DUDE-DevTools Hub"
+  ${EndIf}
+  StrCpy $DudeDevToolsHubMode "install"
+  ${If} ${FileExists} "$1\dude-devtools-hub.exe"
+    ${If} $2 == ""
+      Abort
+    ${EndIf}
+    ; 2 means the second version (the bundled one) is newer. Anything else never runs the Hub installer.
+    ${VersionCompare} "$2" "${VERSION}" $3
+    ${If} $3 != "2"
+      Abort
+    ${EndIf}
+    StrCpy $DudeDevToolsHubMode "update"
   ${EndIf}
   nsDialogs::Create 1018
   Pop $0
@@ -1102,18 +1131,42 @@ Function DudeDevToolsHubCreate
   ${ElseIf} $DudeCustomize == "1"
     StrCpy $0 "6"
   ${EndIf}
-  StrCpy $1 "Optional: DUDE-DevTools Hub"
-  Call DudeSetStepHeader
+  ${If} $DudeDevToolsHubMode == "update"
+    StrCpy $1 "Update the Hub too"
+    Call DudeSetStepHeader
+    ${NSD_CreateCheckbox} 0 0 100% 12u "Update the Hub too"
+    Pop $DudeDevToolsHubCheck
+    ${If} $DudeDevToolsHubUpdate != "0"
+      StrCpy $DudeDevToolsHubUpdate "1"
+      ${NSD_Check} $DudeDevToolsHubCheck
+    ${EndIf}
+    ${NSD_CreateLabel} 12u 18u 94% 11u "Installed Hub: $2    Included in this setup: ${VERSION}"
+    Pop $0
+    ${NSD_CreateLabel} 12u 34u 94% 52u "Updating restarts the Hub, so guests and devices are disconnected briefly. Your Hub data and network settings are kept. You can also update it later."
+    Pop $0
+  ${Else}
+    StrCpy $1 "Optional: DUDE-DevTools Hub"
+    Call DudeSetStepHeader
   ${NSD_CreateCheckbox} 0 0 100% 12u "Also install the DUDE-DevTools Hub (runs as a Windows service on this computer)"
   Pop $DudeDevToolsHubCheck
   ${NSD_CreateLabel} 12u 16u 94% 52u "The Hub lets your devices sync with each other through this computer. It is a separate, elevated installer with its own entry in Apps && Features; installing, updating or uninstalling DUDE-DevTools never stops or removes it, and uninstalling the Hub keeps its data (in %ProgramData%\DUDE-DevTools\Hub) unless you ask for it to be deleted. Leave this off if you do not need a Hub."
   Pop $0
   ${NSD_CreateCheckbox} 12u 74u 94% 24u "Let other computers on my private network reach the Hub (LAN mode; opens a Private-profile firewall rule; HTTPS-only with pinned certificates)"
   Pop $DudeDevToolsHubLanCheck
+  ${EndIf}
   nsDialogs::Show
 FunctionEnd
 
 Function DudeDevToolsHubLeave
+  ${If} $DudeDevToolsHubMode == "update"
+    ${NSD_GetState} $DudeDevToolsHubCheck $0
+    StrCpy $DudeDevToolsHubUpdate "0"
+    ${If} $0 == ${BST_CHECKED}
+      StrCpy $DudeDevToolsHubUpdate "1"
+    ${EndIf}
+    StrCpy $DudeDevToolsHub "0"
+    Return
+  ${EndIf}
   ${NSD_GetState} $DudeDevToolsHubCheck $0
   StrCpy $DudeDevToolsHub "0"
   ${If} $0 == ${BST_CHECKED}
@@ -1127,6 +1180,21 @@ Function DudeDevToolsHubLeave
   ; LAN only means something when the Hub is installed.
   ${If} $DudeDevToolsHub != "1"
     StrCpy $DudeDevToolsHubLan "0"
+  ${EndIf}
+FunctionEnd
+
+; /UPDATE replaces the Hub's files and restarts its service; LAN, firewall and exposure settings are left as they are (no /LAN).
+Function DudeUpdateHub
+  ${IfNot} ${FileExists} "$INSTDIR\resources\DUDE-DevTools-Hub-Setup.exe"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "DUDE-DevTools is installed, but its bundled Hub installer is missing, so the Hub was not updated."
+    Return
+  ${EndIf}
+  DetailPrint "Updating the DUDE-DevTools Hub..."
+  ClearErrors
+  ExecWait '"$INSTDIR\resources\DUDE-DevTools-Hub-Setup.exe" /S /UPDATE' $1
+  ${If} ${Errors}
+  ${OrIf} $1 != "0"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "DUDE-DevTools is installed, but the DUDE-DevTools Hub was not updated (exit code $1). Open DUDE-DevTools and choose Update Hub, or run resources\DUDE-DevTools-Hub-Setup.exe from the DUDE-DevTools folder."
   ${EndIf}
 FunctionEnd
 

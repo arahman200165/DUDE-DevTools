@@ -19,7 +19,7 @@ const call = (channel: string, sender: unknown, ...args: unknown[]) => (mock.han
 
 interface Recorded { file: string; args: readonly string[]; env?: Record<string, string> }
 
-function setup(options: { elevatedExit?: number; installed?: boolean; registry?: string; packaged?: boolean; hubVersion?: string; bundled?: string; probes?: string[]; resources?: string } = {}) {
+function setup(options: { elevatedExit?: number; installed?: boolean; registry?: string; packaged?: boolean; hubVersion?: string; bundled?: string; probes?: string[]; resources?: string; recordedVersion?: string; hubDown?: boolean } = {}) {
   mock.handlers.clear();
   const execs: Recorded[] = [];
   const agent: Array<{ method: string; params: any }> = [];
@@ -27,6 +27,7 @@ function setup(options: { elevatedExit?: number; installed?: boolean; registry?:
   const exec: ExecFn = async (file, args, opts) => {
     execs.push({ file, args, env: opts?.env });
     if (file === 'whoami') return { stdout: `"PC\\me","${SID}"\r\n`, code: 0 };
+    if (file === 'reg.exe' && args[3] === 'Version') return options.recordedVersion ? { stdout: `    Version    REG_SZ    ${options.recordedVersion}\r\n`, code: 0 } : { stdout: '', code: 1 };
     if (file === 'reg.exe') return options.registry ? { stdout: `\r\nHKEY_LOCAL_MACHINE\\Software\\DUDE-DevTools\\Hub\r\n    InstallDir    REG_SZ    ${options.registry}\r\n`, code: 0 } : { stdout: '', code: 1 };
     return { stdout: '', code: options.elevatedExit ?? 0 };
   };
@@ -38,6 +39,7 @@ function setup(options: { elevatedExit?: number; installed?: boolean; registry?:
   const host = {
     call: async (method: string, params: unknown) => {
       agent.push({ method, params });
+      if (method === 'hub.probeLocal' && options.hubDown) return { found: false, bootstrapped: null, hubInstanceId: null, spkiSha256: null, compatibility: null, hubVersion: null };
       if (method === 'hub.probeLocal') return { found: true, bootstrapped: true, hubInstanceId: 'h', spkiSha256: 's', compatibility: 'compatible', hubVersion: probes.length > 1 ? probes.shift() : (probes[0] ?? options.hubVersion ?? '0.1.0') };
       if (method === 'hub.bootstrapLocal') {
         return { recoveryCodes: ['AAAA-BBBB'], token: HANDOFF_TOKEN, status: { state: 'online', lastError: null, lastContactAt: null, ownerSignedIn: true, hubVersion: '0.1.0', recoveryTrusted: false, enrollment: null } };
@@ -52,6 +54,9 @@ function setup(options: { elevatedExit?: number; installed?: boolean; registry?:
 describe('isNewerVersion', () => {
   it('compares major.minor.patch and ignores unparsable input', () => {
     expect(isNewerVersion('0.2.0', '0.1.9')).toBe(true);
+    // Releases are 2.0.<commit count>: numeric, not text, order.
+    expect(isNewerVersion('2.0.1085', '2.0.999')).toBe(true);
+    expect(isNewerVersion('2.0.999', '2.0.1085')).toBe(false);
     expect(isNewerVersion('1.0.0', '0.99.99')).toBe(true);
     expect(isNewerVersion('0.1.0', '0.1.0')).toBe(false);
     expect(isNewerVersion('0.0.9', '0.1.0')).toBe(false);
@@ -175,6 +180,28 @@ describe('local hub handlers', () => {
     expect(await call('dude:hub:localHubInfo', own)).toMatchObject({ ok: true, result: { bundledHubVersion: null, updateAvailable: false } });
     expect(await call('dude:hub:updateLocalHub', own)).toMatchObject({ ok: false });
     expect(perUser.execs.some((e) => e.file === 'powershell.exe')).toBe(false);
+  });
+
+  it('falls back to the installer-recorded version when the Hub does not answer, and never offers a downgrade', async () => {
+    setup({ hubDown: true, recordedVersion: '2.0.999', bundled: '2.0.1085' });
+    expect(await call('dude:hub:localHubInfo', own)).toMatchObject({ ok: true, result: { found: false, hubVersion: '2.0.999', updateAvailable: true } });
+    for (const recorded of ['2.0.1085', '2.0.2000', 'junk', undefined]) {
+      const { execs } = setup({ hubDown: true, recordedVersion: recorded, bundled: '2.0.1085' });
+      expect(await call('dude:hub:localHubInfo', own)).toMatchObject({ ok: true, result: { updateAvailable: false } });
+      expect(await call('dude:hub:updateLocalHub', own)).toMatchObject({ ok: false, error: { code: 'no-update' } });
+      expect(execs.some((e) => e.file === 'powershell.exe')).toBe(false);
+    }
+    // The running Hub's own answer wins over a stale recorded value.
+    setup({ hubVersion: '2.0.1085', recordedVersion: '2.0.1', bundled: '2.0.1085' });
+    expect(await call('dude:hub:localHubInfo', own)).toMatchObject({ ok: true, result: { hubVersion: '2.0.1085', updateAvailable: false } });
+  });
+
+  it('takes no arguments from the renderer, so it cannot choose the program or its flags', async () => {
+    const { execs } = setup({ hubVersion: '0.1.0', bundled: '0.2.0' });
+    for (const args of [['C:\\evil.exe'], [{ installer: 'C:\\evil.exe' }], [['/S']]]) {
+      expect(await call('dude:hub:updateLocalHub', own, ...args)).toMatchObject({ ok: false, error: { code: 'bad-request' } });
+    }
+    expect(execs).toEqual([]);
   });
 
   it('allows one operation at a time', async () => {
