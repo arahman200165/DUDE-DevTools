@@ -19,7 +19,7 @@
     "fflate": "^0.8.3",
     "iconv-lite": "^0.7.3",
     "picomatch": "^4.0.7",
-    "ws": "^8.21.3",
+    "ws": "^8.23.4",
     "xxhash-wasm": "^1.1.0"
   },
   "devDependencies": {
