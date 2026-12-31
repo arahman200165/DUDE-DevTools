@@ -16,7 +16,8 @@ import type { SearchService } from '../search-service.js';
  * leg and every id checked here go through the same `items` rows; the trash is excluded) bounded by the scope filters, and takes the best passage of each hit, best first, at most `COPILOT_LIMITS.maxPassages` (20).
  *
  * - **Query.** The first attempt is the whole question in hybrid mode (the vector leg understands a sentence). The keyword leg ANDs its terms, so a sentence rarely matches; when the answer is empty a bounded ladder of
- *   keyword-only attempts follows over the question's content words (the four, two and one longest). It stops at the first attempt with a hit.
+ *   keyword-only attempts follows over the question's content words (the four longest together, the two longest, then each of the four alone, longest first). It stops at the first attempt with a hit. Each word is tried
+ *   alone because the vector leg has a relevance floor (Milestone 1091): a passage that shares only a shorter word with the question must still be found.
  * - **Scope.** `collectionId` or `notebookId` (both: the intersection), `dateFrom` and `dateTo` go into the search filters; `typeId` is applied to the hits; `onlyItemId` keeps only that item and the items it links to or is
  *   linked from (live, not the vault), and fills from the item's OWN passages in document order, so "ask about this item" always has the item's text to read.
  * - **Passages.** One per item: the passage the search found, as its full stored text (never the 200-character excerpt), else the item's first text passage. A `summary` passage is never used (an AI result does not feed an AI
@@ -139,9 +140,8 @@ export function createRetriever(deps: RetrieverDeps): Retriever {
     let header: { mode: Retrieval['mode']; degraded: string | null } = { mode: 'hybrid', degraded: null };
     let hits: Array<{ itemId: string; snippet: { blockId: string; text: string } | null }> = [];
     const attempts: Array<{ q: string; mode?: 'fts' }> = [{ q: question }];
-    for (const size of [MAX_TERMS, 2, 1]) {
-      const terms = keywordTerms(question).slice(0, size);
-      const q = terms.join(' ');
+    const terms = keywordTerms(question);
+    for (const q of [terms.join(' '), terms.slice(0, 2).join(' '), ...terms]) {
       if (q !== '' && !attempts.some((a) => a.q === q)) attempts.push({ q, mode: 'fts' });
     }
     for (const [index, attempt] of attempts.entries()) {

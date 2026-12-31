@@ -288,6 +288,14 @@ describe('scope filters', () => {
     expect(preview.items.map((i) => i.itemId)).toContain(A);
     expect(preview.retrievalMode).toBe('fts');
   });
+
+  it('tries every content word alone, so a passage that shares only a shorter word with the question is found', async () => {
+    const f = open();
+    seed(f);
+    const question = 'extraordinarily memorable wonderful invoice';
+    expect(keywordTerms(question)).toEqual(['extraordinarily', 'memorable', 'wonderful', 'invoice']);
+    expect((await f.service.preview({ question })).items.map((i) => i.itemId)).toEqual([C]);
+  });
 });
 
 describe('closed refusals leave the provider untouched', () => {

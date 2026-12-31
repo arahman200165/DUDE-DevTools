@@ -1073,3 +1073,8 @@ Found running the gate on a real domain (2026-12-31):
 - Android: the vault route policy moved to `VaultBridgePolicy.kt`, chosen only by the foreground bridge. `RunSession` (capture and upload) now refuses the `dvt_` token; 1088 had let it through. The capture guard pins this.
 - The desktop vault page loads its files component and transport with `@defer`; the chunk ceiling is unchanged and the new chunk has no ceiling of its own.
 - **Not verified:** the Kotlin (JVM tests run in CI), the production chunk sizes, and every step after each job's first failure that needs a build or a full suite.
+- Second round (CI on 715273f5, Hub suite only, 8 tests):
+  - Copilot keyword fallback: each of the four longest content words is now also tried alone. The 0.5 floor removes only vector hits, but the old ladder never tried a shorter word by itself, so a question sharing only that word answered "nothing matches".
+  - The Track D vault-leak suite passed only through floorless vector hits of unrelated test vectors. Its questions now embed next to the moved note, so the vault filter is tested above the floor.
+  - The self-test vector-worker probe moved into `savesphere/ai/vectors/`; no gate was widened. The summaries spec now asserts vault and unknown ids answer identically.
+  - The floor is still **not measured** against the real model (no model files or sqlite-vec here). Specs ran here over a temporary in-memory vector store; CI confirms them over sqlite-vec.

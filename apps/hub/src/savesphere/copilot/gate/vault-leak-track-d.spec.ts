@@ -7,7 +7,7 @@ import type { NotifyChannel } from '@dude-devtools/savesphere';
 import { SAVESPHERE_SNAPSHOT_SPEC, createScrubbedSnapshotFile } from '../../../backup/snapshot.js';
 import { FAKE_SEND_ACCESS_TOKEN, FakeGoogle } from '../../mail/gmail/fake-google.js';
 import type { MailSendAccess, OpenedMailSend } from '../../mail/mail-send-access.js';
-import { near } from '../../ai/hybrid/hybrid-fixture.js';
+import { near, queryEmbedder } from '../../ai/hybrid/hybrid-fixture.js';
 import { realLibraryLoads, seededVectors } from '../../ai/vectors/vectors-fixture.js';
 import { readFeed } from '../../change-feed.js';
 import { createNotifyService } from '../../notify/notify-service.js';
@@ -40,13 +40,14 @@ const dirs: string[] = [];
 afterEach(() => { fx?.close(); fx = undefined; while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true }); vi.restoreAllMocks(); });
 
 async function world() {
-  const f = (fx = openSummariesFixture());
+  const [Q, FAR] = realLibraryLoads ? (seededVectors(2, 384, 4) as [Float32Array, Float32Array]) : [undefined, undefined];
+  // Every question embeds as `Q`, next to M's vector (which outlives the move): the vector leg offers M to every ask, so the vault filter is what keeps it out, not the relevance floor.
+  const f = (fx = openSummariesFixture(Q === undefined ? {} : { hybrid: { embedder: queryEmbedder({}, Q) } }));
   const log: string[] = [];
   for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const) vi.spyOn(console, name).mockImplementation((...args: unknown[]) => { log.push(args.map(String).join(' ')); });
   f.ai.settings.update({ tasks: { 'resurface-rank': { enabled: true } } } as never, OWNER);
   const stamp = new Date(f.vault.now()).toISOString();
   const old = new Date(f.vault.now() - 90 * DAY).toISOString();
-  const [Q, FAR] = realLibraryLoads ? (seededVectors(2, 384, 4) as [Float32Array, Float32Array]) : [undefined, undefined];
   f.addItem(CTL, { title: 'Control title', tags: ['control-tag'], blocks: [{ blockId: 'c1', text: `ledger ${SENT.ctl} fry the noodles`, ...(FAR === undefined ? {} : { vector: FAR }) }] });
   f.addItem(M, { title: SENT.mTitle, tags: [SENT.mTag], blocks: [{ blockId: 'm1', text: `ledger ${SENT.m} the moved note body`, ...(Q === undefined ? {} : { vector: near(Q, 0.01, 2) }) }] });
   f.addItem(uid(3), { title: 'Second live note', blocks: [{ blockId: 'l1', text: 'another live passage', ...(FAR === undefined ? {} : { vector: near(FAR, 0.2, 3) }) }] });
@@ -89,6 +90,7 @@ describe('Copilot: ask, preview and threads', () => {
   it('a question after the move retrieves the live note only; the prompt, the answer, the citations, the preview and every thread hold no vault text, title, tag or id', async () => {
     const w = await world();
     const { f } = w;
+    if (w.Q !== undefined) expect(f.store.knn(w.Q, 1)[0]?.itemId).toBe(M);
     f.answer.current = (request) => f.reply({ answer: 'Noodles.', claims: [{ text: 'fry the noodles', handles: [handleOf(request, 'fry the noodles')] }, { text: 'the moved note body', handles: [1, 2, 3] }] });
     const result = await f.service.ask({ question: 'ledger' }, OWNER);
     const preview = await f.service.preview({ question: 'ledger' });

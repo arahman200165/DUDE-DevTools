@@ -181,7 +181,16 @@ describe('the vault, the trash and never send to cloud', () => {
     f.member(A, 'col1');
     f.answer.current = f.summaryReply({ summary: 'Fine.' });
     expect(await code(f.summaries.summarize(ITEM(secret.id), OWNER))).toBe('not-found');
-    expect(() => f.summaries.preview(ITEM(secret.id))).toThrow(SummaryRefusal);
+    // A vault id answers exactly like an unknown one, on both paths.
+    const unknown = '01890000-0000-7000-8000-0000000fffff';
+    const failure = async (work: () => unknown): Promise<unknown> => {
+      try { await work(); return 'ok'; } catch (error) { const e = error as SaveSphereError; return { name: e.name, code: e.code, message: e.message }; }
+    };
+    for (const attempt of [(id: string) => f.summaries.summarize(ITEM(id), OWNER), (id: string) => f.summaries.preview(ITEM(id))]) {
+      const answer = await failure(() => attempt(secret.id));
+      expect(answer).toMatchObject({ code: 'not-found' });
+      expect(answer).toEqual(await failure(() => attempt(unknown)));
+    }
     expect(f.provider.calls).toHaveLength(0);
     const { summary } = await f.summaries.summarize(COLLECTION('col1'), OWNER);
     expect(JSON.stringify([f.prompts, f.summariesKept(), summary, f.rows('SELECT * FROM summaries')])).not.toContain(VAULT_SENTINEL);
