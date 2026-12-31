@@ -12,6 +12,7 @@ import { ActionButton, Button, Field, Label, Screen, Section } from '../ui/primi
 import { SaveSphereReminderNotifications } from '../ui/savesphere-reminder-notifications';
 import { SaveSphereScanSettingsLine } from '../ui/savesphere-scan';
 import { toneColor } from '../ui/savesphere-parts';
+import { SaveSphereTransferSection } from '../ui/savesphere-transfer';
 
 /**
  * Settings > SaveSphere on Android (Milestone 880, PD-171, PD-174): the category's own consent flow. Turn on, review what a first sync would copy and the budget, confirm
@@ -19,7 +20,7 @@ import { toneColor } from '../ui/savesphere-parts';
  * `replica-settings.ts`; this screen renders what `reduceReplicaFlow` allows and never calls the runtime for a step the reducer refused.
  */
 export function SaveSphereSettingsScreen() {
-  const { theme, actions } = useWorkbench();
+  const { theme, actions, snapshot: workbench } = useWorkbench();
   const { runtime, snapshot } = useSaveSphere();
   const [flow, dispatch] = useReducer(reduceReplicaFlow, IDLE as ReplicaFlow);
   const [budgetInput, setBudgetInput] = useState('');
@@ -91,6 +92,7 @@ export function SaveSphereSettingsScreen() {
     </Section>
     <SaveSphereScanSettingsLine />
     <SaveSphereReminderNotifications />
+    <SaveSphereTransferSection connection={workbench.connection} />
     <Section title="Android security for the vault">
       {vaultSecurityNotes(SAVESPHERE_VAULT_TOKEN_TTL_SECONDS).map(line => <Label key={line} muted>{line}</Label>)}
     </Section>

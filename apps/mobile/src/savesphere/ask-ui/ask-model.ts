@@ -9,13 +9,14 @@ import { isPublicCaDomain } from '@dude-devtools/contracts/hub';
  *     signs in with their Hub password as on any computer; the link carries an item ID at most, never text;
  *   - connected through a pinned certificate (a LAN Hub): the browser cannot verify it, so this says so and offers no link.
  * The inbox's suggestions slot (Milestone 1042) reuses the same plan and the same `handOff` for ONE more plan-built URL, `https://<domain>/savesphere/inbox`.
+ * Export and import (Milestone 1087) reuse it for `https://<domain>/settings/savesphere`.
  * The vault is never offered (`canAskAboutItem`), and no Hub address or credential is ever put in a link beyond the stored public domain.
  */
 
 export type AskPlan =
   | { readonly kind: 'needs-hub'; readonly title: string; readonly body: string }
   | { readonly kind: 'pinned'; readonly title: string; readonly body: string }
-  | { readonly kind: 'browser'; readonly title: string; readonly body: string; readonly domain: string; readonly askUrl: string; readonly itemUrl: string | null; readonly itemAskUrl: string | null; readonly inboxUrl: string };
+  | { readonly kind: 'browser'; readonly title: string; readonly body: string; readonly domain: string; readonly askUrl: string; readonly itemUrl: string | null; readonly itemAskUrl: string | null; readonly inboxUrl: string; readonly settingsUrl: string };
 
 export interface AskConnection {
   readonly kind: string;
@@ -58,11 +59,12 @@ export function resolveAsk(connection: AskConnection, itemId: string | null): As
     itemUrl: itemId === null ? null : `${origin}/savesphere/${itemId}`,
     itemAskUrl: itemId === null ? null : `${origin}/savesphere/ask?item=${itemId}`,
     inboxUrl: `${origin}/savesphere/inbox`,
+    settingsUrl: `${origin}/settings/savesphere`,
   };
 }
 
 /** The one effect of the screen: hand a URL of a `browser` plan to the system. Any other plan, and any URL the plan did not produce, makes NO call. */
 export async function handOff(plan: AskPlan, url: string, open: (url: string) => Promise<unknown>): Promise<{ readonly ok: boolean; readonly message: string | null }> {
-  if (plan.kind !== 'browser' || ![plan.askUrl, plan.itemUrl, plan.itemAskUrl, plan.inboxUrl].includes(url)) return { ok: false, message: null };
+  if (plan.kind !== 'browser' || ![plan.askUrl, plan.itemUrl, plan.itemAskUrl, plan.inboxUrl, plan.settingsUrl].includes(url)) return { ok: false, message: null };
   try { await open(url); return { ok: true, message: null }; } catch { return { ok: false, message: OPEN_FAILED }; }
 }
