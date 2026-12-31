@@ -14,7 +14,8 @@ import { OIDC_CALLBACK_PATH } from '../auth/oidc/constants.js';
  * The exemption is deliberately narrow:
  * - exactly `GET` (HEAD included in the refusal, never in the exemption) and exactly the path (no prefix, no variants);
  * - only while its feature applies (OIDC configured; a Drive connect waiting for its callback);
- * - only a real navigation to a document (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`) when the metadata says cross-site;
+ * - only a real navigation (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`, or `empty` when the Hub web service worker
+ *   forwarded it) when the metadata says cross-site;
  * - only the named query parameters, each at most once, in at most `QUERY_MAX_CHARS`, with no body;
  * - the request is then treated as CREDENTIAL-LESS: the `Cookie` and `Authorization` headers are removed before any handler runs, so a
  *   session can never be the authority for the callback. The handler (Milestone 842) is session-less: it consumes the single-use
@@ -115,8 +116,11 @@ export function evaluateCrossSiteGet(input: CrossSiteGetInput): CrossSiteGetDeci
     const hasBody = (header(input.headers, 'content-length') ?? '0') !== '0' || input.headers['transfer-encoding'] !== undefined;
     if (hasBody) return { action: 'refuse', status: 400, message: 'The request is not valid.' };
     if (site === 'cross-site') {
-      // Tolerated for this path only, and only as a genuine top-level navigation to a document.
-      if (mode !== 'navigate' || header(input.headers, 'sec-fetch-dest') !== 'document') return REFUSED;
+      // Tolerated for this path only, and only as a genuine top-level navigation. The Hub web service worker (ngsw) passes `/api`
+      // requests through with `fetch(request)`, which keeps mode `navigate` but turns the destination into `empty`; a page's own
+      // `fetch()` can never set mode `navigate`, and the request stays credential-less either way.
+      const dest = header(input.headers, 'sec-fetch-dest');
+      if (mode !== 'navigate' || (dest !== 'document' && dest !== 'empty')) return REFUSED;
     }
     return { action: 'allow-credentialless' };
   }

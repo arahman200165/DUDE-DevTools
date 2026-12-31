@@ -983,3 +983,9 @@ Automated results on the finished tree:
 - **The gate is not passed:** OWED-SHARE-OUTSIDE is open ([acceptance](PHASE32SS6_ACCEPTANCE.md)).
 
 Found on the first upgrade of an installed Hub (2026-12-30): the Hub installer ran `service update` with the installed `dude-devtools-hub.exe`, which cannot replace its own file, so every in-place update failed with exit code 3. It now runs the unpacked new build (`apps/hub/src/service/installer-script.spec.ts`).
+
+Found running the gate on a real domain (2026-12-31):
+
+- **Google sign-in failed in a browser that already had the Hub web app.** The service worker forwards the callback navigation with `Sec-Fetch-Dest: empty`, which the cross-site guard refused. Fixed in `security/cross-site-get.ts`; `navigate` mode is still required.
+- **Open:** the desktop wizard turned the managed tunnel on but the Hub service did not restart, so the domain answered "Misdirected request" until a manual restart.
+- **Open:** the Google console would not publish the OAuth app until Branding is complete; the site has no privacy policy page. The gate run uses Testing with a listed test user.

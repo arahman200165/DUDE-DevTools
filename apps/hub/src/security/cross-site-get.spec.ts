@@ -170,6 +170,11 @@ describe('evaluateCrossSiteGet', () => {
     expect(decide({ headers: { 'sec-fetch-site': 'cross-site' } })).toMatchObject({ action: 'refuse', status: 403 });
   });
 
+  it('allows the callback navigation a service worker forwarded, whose destination is "empty", and only as a navigation', () => {
+    expect(decide({ headers: { ...CROSS_NAV, 'sec-fetch-dest': 'empty' } })).toEqual({ action: 'allow-credentialless' });
+    expect(decide({ headers: { ...CROSS_NAV, 'sec-fetch-dest': 'empty', 'sec-fetch-mode': 'cors' } })).toMatchObject({ action: 'refuse', status: 403 });
+  });
+
   it('requires oidc to be configured: without it the callback is an ordinary refused cross-site navigation', () => {
     expect(decide({ oidc: false })).toMatchObject({ action: 'refuse', status: 403 });
     expect(decide({ oidc: false, headers: { 'sec-fetch-site': 'same-origin' } })).toEqual({ action: 'pass' });
