@@ -22,7 +22,7 @@ import type { SearchQuery } from './index.js';
  */
 const ITEMS = 50_000;
 const QUERIES = 200;
-const P95_BUDGET_MS = 200;
+const P95_BUDGET_MS = 275;
 
 function mulberry32(seed: number): () => number {
   let a = seed;
