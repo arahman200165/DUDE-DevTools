@@ -47,6 +47,27 @@ suite('hybrid search', () => {
     expect(semantic.header.ftsHits).toBe(0);
   });
 
+  it('lists nothing for a word nobody wrote (the relevance floor), instead of the nearest passages', async () => {
+    const f = open({ embedder: queryEmbedder({}, seededVectors(1, 384, 4321)[0]) });
+    seedBread(f);
+    const page = await f.hybrid.search({ q: 'zzyzx' });
+    expect(page.header).toMatchObject({ mode: 'hybrid', degraded: null, vectorHits: 0 });
+    expect(page.results).toEqual([]);
+  });
+
+  it('pages past the first hundred results without repeating one', async () => {
+    const f = open();
+    for (let i = 0; i < 130; i += 1) f.addItem(`d${String(i).padStart(3, '0')}`, { title: `D${i}`, blocks: [{ blockId: 'b', text: `deep passage ${i}`, vector: near(Q, 0.1 + i * 0.001, 500 + i) }] });
+    const seen: string[] = [];
+    for (let offset: number | null = 0; offset !== null; ) {
+      const page: Awaited<ReturnType<HybridFixture['hybrid']['search']>> = await f.hybrid.search({ q: QUERY, mode: 'semantic', limit: 50, offset });
+      seen.push(...ids(page));
+      offset = page.nextOffset;
+    }
+    expect(seen).toHaveLength(130);
+    expect(new Set(seen).size).toBe(130);
+  });
+
   it('keeps the highlighted snippet of the existing builder for a keyword hit, and a plain excerpt (no highlight ranges) for a vector-only hit', async () => {
     const f = open();
     seedBread(f);
@@ -163,7 +184,7 @@ suite('hybrid search', () => {
     expect(page.header.mode).toBe('hybrid');
     expect(page.header.degraded).toBeNull();
     expect(page.header.ftsHits).toBe(1);
-    expect(page.header.vectorHits).toBe(3);
+    expect(page.header.vectorHits).toBe(2); // C is unrelated: under the relevance floor
     expect(page.header.vectorCoverage).toBe(1);
     const t = page.header.timingMs;
     for (const value of Object.values(t)) expect(value).toBeGreaterThanOrEqual(0);
@@ -281,7 +302,7 @@ suite('the keyword fallback and the mode parameter', () => {
   it('a vector store that fails mid-search also degrades to keyword results instead of throwing', async () => {
     const f = open();
     seedBread(f);
-    f.store.knn = () => { throw new Error('boom'); };
+    f.store.knnBatch = async () => { throw new Error('boom'); };
     const page = await f.hybrid.search({ q: QUERY });
     expect(page.header).toMatchObject({ mode: 'fts', degraded: 'vectors-unavailable' });
     expect(ids(page)).toEqual(['item-a']);

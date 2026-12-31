@@ -70,5 +70,5 @@ export function registerSaveSphereAiOrganizeRoutes(app: FastifyInstance, options
     async (request, reply) => run(reply, request.params.id, (service) => reply.code(200).send(service.request(request.params.id))));
 
   typed.get(`${HUB_SAVESPHERE_PATH}/items/:id/near-duplicates`, { preHandler, schema: { params: SaveSphereOrganizeItemParams, response: { 200: SaveSphereNearDuplicatesResponse, ...ERRORS } } },
-    async (request, reply) => run(reply, request.params.id, (service) => reply.code(200).send(service.nearDuplicates(request.params.id))));
+    async (request, reply) => run(reply, request.params.id, async (service) => reply.code(200).send(await service.nearDuplicates(request.params.id))));
 }

@@ -100,7 +100,7 @@ describe.skipIf(!realLibraryLoads)(`exit search budgets: ${ITEMS.toLocaleString(
 
     const embedder: PassageEmbedder = { embed: async (texts) => texts.map((text) => [hasher.embed(text)]) };
     const status = (): { vectors: number; passages: number; backfillRunning: boolean } => ({ vectors: store.count(), passages: corpus.passageCount, backfillRunning: false });
-    const hybrid = createHybridSearch({ db, search: notes.search, items: notes.items, store, embedder, engine: () => 'ready', queryPrefix: '', status });
+    const hybrid = createHybridSearch({ db, search: notes.search, items: notes.items, store, embedder, engine: () => 'ready', queryPrefix: '', status, tuning: { minSimilarity: 0 } });
     const retriever = createRetriever({ db, hybrid, search: notes.search });
     const related = createRelatedService({ db, store });
     const resurface = createResurfaceService({ ctx: notes.ctx, items: notes.items });
@@ -178,8 +178,8 @@ describe.skipIf(!realLibraryLoads)(`exit search budgets: ${ITEMS.toLocaleString(
       out['retrievalScoped'] = scopedRetrieval.p95;
 
       const relatedRun = await measure(sampleItems, (id) => related.related(id));
-      const sample = related.related(sampleItems[0] as string);
-      say(`${label} related items (kNN of up to 6 passage vectors)`, relatedRun, `${sample.items.length} related for the first item, degraded ${String(sample.degraded)}`);
+      const sample = await related.related(sampleItems[0] as string);
+      say(`${label} related items (kNN of up to 3 passage vectors)`, relatedRun, `${sample.items.length} related for the first item, degraded ${String(sample.degraded)}`);
       out['related'] = relatedRun.p95;
 
       const home = await measure(Array.from({ length: 12 }, () => 'home' as const), (mode) => resurface.list(mode));

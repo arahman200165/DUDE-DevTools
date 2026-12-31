@@ -5,6 +5,7 @@ import { SEARCH_DEFAULT_LIMIT, locateSnippet, SEARCH_MAX_LIMIT, SEARCH_MAX_OFFSE
 import { AI_CLASS_GUEST_EXCLUDED } from '../../sharing/provenance.js';
 import type { SearchHit, SearchPage, SearchQuery, SearchService, SearchSnippet } from '../../search-service.js';
 import type { PassageEmbedder } from '../embeddings/embed-core.js';
+import { similarityOfDistance } from '../vectors/vector-constants.js';
 import type { VectorStore } from '../vectors/vector-store.js';
 import { applyLinkBoost, fuseRanks, topHitIds } from './rrf.js';
 
@@ -12,9 +13,9 @@ import { applyLinkBoost, fuseRanks, topHitIds } from './rrf.js';
  * Hybrid search (32-SS5, Milestone 1029; PD-255, PD-264): the keyword search of 32-SS2 (`search-service.ts`: `items_fts`, `doc_blocks_fts` and the derived passages) and the vector nearest-neighbour search over
  * `vectors.db`, fused by reciprocal rank fusion (`rrf.ts`) with a bounded link boost, behind one function.
  *
- * **Legs.** (a) The keyword leg IS `SearchService.search` (limit 50): its filters, its vault exclusion, its trash handling and its snippet builder, unchanged. (b) The vector leg embeds the query on this Hub (the local model
- * through the 1028 embedder; nothing leaves the host), asks `VectorStore.knn` for `k = 50` passages (400 when the query has a narrowing filter, because the filter is applied AFTER the scan: the scan costs the same for any
- * `k`), and maps them to items in application code. **Concurrency.** `node:sqlite` is synchronous, so the two database legs run one after the other on the Hub thread; what does overlap is the query embedding, which runs in
+ * **Legs.** (a) The keyword leg IS `SearchService.search` (the best 200): its filters, its vault exclusion, its trash handling and its snippet builder, unchanged. (b) The vector leg embeds the query on this Hub (the local model
+ * through the 1028 embedder; nothing leaves the host), asks `VectorStore.knnBatch` (a worker thread) for `k = 200` passages (800 when the query has a narrowing filter, because the filter is applied AFTER the scan: the scan costs the same for any
+ * `k`), drops those under the relevance floor and maps the rest to items in application code. **Concurrency.** The keyword leg runs on the Hub thread and the scan does not; what also overlaps is the query embedding, which runs in
  * a child process (the 1028 worker path) and is started BEFORE the keyword leg, so the keyword leg runs while the child works (the child's spawn steps need event-loop turns, so a long keyword leg delays them; the overlap is
  * real but not complete). An embedded query is remembered (64 queries) so a repeated search embeds nothing.
  *
@@ -22,7 +23,7 @@ import { applyLinkBoost, fuseRanks, topHitIds } from './rrf.js';
  * in the trash unless asked; the type, tag, collection, date and archive filters) and is then checked against `doc_blocks` (the passage must still exist with the same content hash, so a deleted or edited block is never
  * returned from a stale vector). `vectors.db` alone never decides what is shown, and a vector for something that is no longer readable is simply dropped.
  *
- * **Result.** One entry per item (its best passage and kind), best first, paged over a fixed pool (at most 50 items per leg, so at most 100). An item found by the keyword leg keeps its highlighted snippet from the
+ * **Result.** One entry per item (its best passage and kind), best first, paged over a fixed pool (at most 200 items per leg). An item found by the keyword leg keeps its highlighted snippet from the
  * existing builder; an item only the vector leg found gets a plain excerpt of its best passage with no highlight ranges (there is no matched word to mark). `score` is the negated fused score.
  *
  * **Degradation.** Whatever stops the vector leg (no model, no vector library, an empty or still-filling index, a failed or slow query embedding) answers the plain keyword search, with the reason in the header; it never
@@ -72,7 +73,7 @@ export interface HybridSearchDeps {
   queryTimeoutMs?: number;
   /** Milliseconds, monotonic (default `performance.now`). */
   clock?: () => number;
-  tuning?: { statusTtlMs?: number; k?: number; kFiltered?: number };
+  tuning?: { statusTtlMs?: number; k?: number; kFiltered?: number; minSimilarity?: number };
 }
 
 export interface HybridSearchService {
@@ -81,10 +82,16 @@ export interface HybridSearchService {
 
 /** The bge-small-en-v1.5 retrieval instruction for a short query (the spike's `lib-embed.mjs`); passages are embedded without it. */
 export const HYBRID_QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
-export const HYBRID_FTS_POOL = SEARCH_MAX_LIMIT;
-export const HYBRID_VECTOR_K = 50;
-export const HYBRID_VECTOR_K_FILTERED = 400;
-export const HYBRID_VECTOR_POOL = 50;
+/** Items each leg contributes, and so the depth paging reaches (at least this, at most twice it). Fixed, not grown with the offset, so pages never reorder each other. */
+export const HYBRID_FTS_POOL = 200;
+export const HYBRID_VECTOR_K = 200;
+export const HYBRID_VECTOR_K_FILTERED = 800;
+export const HYBRID_VECTOR_POOL = 200;
+/**
+ * The vector leg's relevance floor (Milestone 1091): a passage less similar to the query than this is not a match, so a word nobody wrote lists nothing instead of the nearest passages. NOT tuned on a real corpus
+ * (an owed pass): bge-small puts unrelated text well above zero, so move it only with measurements.
+ */
+export const HYBRID_MIN_SIMILARITY = 0.5;
 export const HYBRID_QUERY_TIMEOUT_MS = 6_000;
 export const HYBRID_STATUS_TTL_MS = 30_000;
 const EMPTY_STATUS_TTL_MS = 2_000;
@@ -117,6 +124,7 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
   const statusTtl = deps.tuning?.statusTtlMs ?? HYBRID_STATUS_TTL_MS;
   const kPlain = deps.tuning?.k ?? HYBRID_VECTOR_K;
   const kFiltered = deps.tuning?.kFiltered ?? HYBRID_VECTOR_K_FILTERED;
+  const minSimilarity = deps.tuning?.minSimilarity ?? HYBRID_MIN_SIMILARITY;
   const round = (ms: number): number => Math.round(ms * 10) / 10;
 
   // ---- the vector component's state ---------------------------------------------------------------------------------------------------------------------------------
@@ -184,8 +192,10 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
     return out;
   }
 
-  function vectorLeg(query: SearchQuery, vector: Float32Array): VectorCandidate[] {
-    const hits = store.knn(vector, hasNarrowingFilter(query) ? kFiltered : kPlain);
+  async function vectorLeg(query: SearchQuery, vector: Float32Array): Promise<VectorCandidate[]> {
+    const scale = store.modelMeta()?.scale ?? 0;
+    const [scanned = []] = await store.knnBatch([vector], hasNarrowingFilter(query) ? kFiltered : kPlain);
+    const hits = scanned.filter((hit) => similarityOfDistance(hit.distance, scale) >= minSimilarity);
     if (hits.length === 0) return [];
     const allowed = deps.search.allowedItemIds(query, [...new Set(hits.map((hit) => hit.itemId))]);
     const live = livePassages(hits.filter((hit) => allowed.has(hit.itemId)).map((hit) => [hit.itemId, hit.blockId] as const));
@@ -253,7 +263,7 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
     let fts: { page: SearchPage; ms: number } | undefined;
     if (requested === 'hybrid') {
       const ftsStart = clock();
-      const page = keyword.search({ ...query, limit: HYBRID_FTS_POOL, offset: 0 });
+      const page = keyword.search({ ...query, limit: HYBRID_FTS_POOL, offset: 0 }, HYBRID_FTS_POOL);
       fts = { page, ms: clock() - ftsStart };
     }
     const { vector, ms: embedMs } = await embedding;
@@ -262,7 +272,7 @@ export function createHybridSearch(deps: HybridSearchDeps): HybridSearchService 
     const vectorStart = clock();
     let candidates: VectorCandidate[];
     try {
-      candidates = vectorLeg(query, vector);
+      candidates = await vectorLeg(query, vector);
     } catch (error) {
       if (error instanceof SaveSphereError) throw error;
       return keywordAnswer(query, 'vectors-unavailable', state.coverage, t0);

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   AiError, COPILOT_LIMITS, buildCopilotPrompt, estimateCostMicroUsd, parseCopilotAnswer, verifyCitations,
 } from '@dude-devtools/savesphere-ai';
-import type { CitationEmbeddingSimilarity, CopilotAnswer, ModelInfo, ModelPrice, Provider } from '@dude-devtools/savesphere-ai';
+import type { CopilotAnswer, ModelInfo, ModelPrice, Provider } from '@dude-devtools/savesphere-ai';
 import { SAVESPHERE_COPILOT_LIMITS } from '@dude-devtools/contracts/hub';
 import type {
   SaveSphereCopilotAskRequest, SaveSphereCopilotAskResponse, SaveSphereCopilotClaim, SaveSphereCopilotDeleteResponse, SaveSphereCopilotPreviewRequest, SaveSphereCopilotPreviewResponse, SaveSphereCopilotRefusalReason,
@@ -11,6 +11,7 @@ import type {
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import type { HubAi } from '../ai/index.js';
+import { citationSimilarity } from '../ai/embeddings/citation-similarity.js';
 import type { PassageEmbedder } from '../ai/embeddings/embed-core.js';
 import { eligibleItem } from '../ai/pipeline/source.js';
 import type { Retriever, RetrievedPassage } from './retrieval.js';
@@ -85,13 +86,6 @@ export interface CopilotService {
 
 type Ready = { ok: true; provider: Provider; model: ModelInfo; price: ModelPrice | undefined } | { ok: false; reason: SaveSphereCopilotRefusalReason };
 
-const dot = (a: Float32Array, b: Float32Array): number => {
-  let sum = 0; let na = 0; let nb = 0;
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) { const x = a[i] as number; const y = b[i] as number; sum += x * y; na += x * x; nb += y * y; }
-  return na === 0 || nb === 0 ? 0 : sum / Math.sqrt(na * nb);
-};
-
 export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
   const { ctx, ai, retriever, threads } = deps;
   const delimiter = deps.delimiter ?? ((): string => randomBytes(24).toString('hex'));
@@ -118,24 +112,6 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
 
   const historyOf = (thread: StoredThread | undefined): Array<{ role: 'user' | 'assistant'; content: string }> =>
     (thread?.messages ?? []).flatMap((turn) => [{ role: 'user' as const, content: turn.question }, { role: 'assistant' as const, content: turn.answer }]);
-
-  /** A synchronous claim-to-passage similarity from the local embedder, computed up front for the claims that cited something and the passages they cited. Undefined when the embedder is absent or fails. */
-  async function similarityOf(answer: CopilotAnswer, byHandle: ReadonlyMap<number, string>): Promise<CitationEmbeddingSimilarity | undefined> {
-    if (deps.embedder === undefined || deps.embeddingsReady?.() !== true) return undefined;
-    const claims = [...new Set(answer.claims.filter((c) => c.handles.some((h) => byHandle.has(h))).map((c) => c.text))];
-    const passages = [...new Set(answer.claims.flatMap((c) => c.handles).filter((h) => byHandle.has(h)).map((h) => byHandle.get(h) as string))];
-    if (claims.length === 0 || passages.length === 0) return undefined;
-    let windows: Float32Array[][];
-    try { windows = await deps.embedder.embed([...claims, ...passages]); } catch { return undefined; }
-    if (windows.length !== claims.length + passages.length) return undefined;
-    const vectors = new Map<string, Float32Array[]>();
-    [...claims, ...passages].forEach((text, index) => { vectors.set(text, windows[index] ?? []); });
-    return (claim, passage) => {
-      let best = 0;
-      for (const a of vectors.get(claim) ?? []) for (const b of vectors.get(passage) ?? []) best = Math.max(best, dot(a, b));
-      return best;
-    };
-  }
 
   const itemsOf = (passages: readonly RetrievedPassage[]): string[] => [...new Set(passages.map((p) => p.itemId))];
 
@@ -175,7 +151,7 @@ export function createCopilotService(deps: CopilotServiceDeps): CopilotService {
     const answer: CopilotAnswer = { ...parsed.answer, answer: stripUnsentLinks(parsed.answer.answer, new Set(sentItems)) };
     const byHandleText = new Map(sent.map((s) => [s.handle, s.passage.text] as const));
     const byHandle = new Map(sent.map((s) => [s.handle, s.passage] as const));
-    const similarity = await similarityOf(answer, byHandleText);
+    const similarity = await citationSimilarity(deps, answer, byHandleText);
     const verified = verifyCitations({ answer, passagesByHandle: byHandleText, ...(similarity === undefined ? {} : { embeddingSimilarity: similarity }) });
 
     const claims: StoredClaim[] = verified.claims.map((claim) => {

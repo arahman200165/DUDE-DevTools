@@ -105,7 +105,7 @@ export function createOrganizeProcessor(deps: OrganizeProcessorDeps): AiProcesso
       if (!parsed.ok) throw new AiJobFailure('invalid-response');
 
       const shaped = shapeProposal(parsed.proposal, prior.load(), readPins(ctx, itemId));
-      const found = nearDuplicates.find(itemId);
+      const found = await nearDuplicates.find(itemId);
       const fields: ProposalFields = { ...shaped.fields, ...(found.duplicates.length === 0 ? {} : { nearDuplicates: found.duplicates }) };
       const proposal: Proposal = { ...shaped, fields };
 

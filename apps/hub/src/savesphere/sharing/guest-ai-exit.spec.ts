@@ -49,7 +49,7 @@ function world() {
   const notes = createNotesServices({ db: f.db, now: f.now });
   const hybrid = createHybridSearch({
     db: f.db, search: notes.search, items: notes.items, store: h.store, embedder: queryEmbedder({}), engine: () => 'ready',
-    status: () => ({ vectors: h.store.count(), passages: 1, backfillRunning: false }), queryPrefix: '',
+    status: () => ({ vectors: h.store.count(), passages: 1, backfillRunning: false }), queryPrefix: '', tuning: { minSimilarity: 0 },
   });
   const copilot = createHubCopilot({ ctx: notes.ctx, ai: f.ai, hybrid, search: notes.search, delimiter: () => 'd'.repeat(32) }).service;
   const summaries = createHubSummaries({ ctx: notes.ctx, ai: f.ai, delimiter: () => 'd'.repeat(32) }).summaries;

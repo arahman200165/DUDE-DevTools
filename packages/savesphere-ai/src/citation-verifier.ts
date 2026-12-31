@@ -104,6 +104,27 @@ export function lexicalSupport(claim: string, passage: string): number {
   return found / claimWords.size;
 }
 
+const NEGATION = /\b(?:not|no|never|none|nor|neither|nothing|nobody|nowhere|without|cannot)\b|n['’]t\b/u;
+
+/** Whether a sentence or claim says that something is NOT so. */
+function negated(text: string): boolean {
+  return NEGATION.test(normalise(text));
+}
+
+/**
+ * Whether the claim says the opposite of the passage: the sentences (or `but` clauses) of the passage sharing the most content words with the claim (every one when none shares a word, a paraphrase) all differ from it
+ * in being negated or not. Both kinds of support miss this: a negation is a stop word to the lexical count and barely moves an embedding. A heuristic: it does not see antonyms, scope or double negation.
+ */
+export function contradictsByNegation(claim: string, passage: string): boolean {
+  const words = contentWords(claim);
+  const sentences = passage.split(/(?<=[.!?;])\s+|\n+|,?\s+but\s+/u).filter((s) => s.trim() !== '');
+  const shared = sentences.map((sentence) => { const found = contentWords(sentence); return [...words].filter((w) => found.has(w)).length; });
+  const most = Math.max(0, ...shared);
+  const polarity = negated(claim);
+  const closest = sentences.filter((_, i) => shared[i] === most);
+  return closest.length > 0 && closest.every((sentence) => negated(sentence) !== polarity);
+}
+
 function locate(answer: string, claim: string): { start: number | null; end: number | null } {
   const needle = claim.trim();
   if (needle.length === 0) return { start: null, end: null };
@@ -121,6 +142,7 @@ export function verifyCitations(input: VerifyCitationsInput): VerifiedAnswer {
   const cited = new Set<number>();
 
   const supports = (claim: string, passage: string): boolean => {
+    if (contradictsByNegation(claim, passage)) return false;
     if (lexicalSupport(claim, passage) >= lexicalThreshold) return true;
     if (embed === undefined) return false;
     try {

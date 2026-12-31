@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITATION_EMBEDDING_THRESHOLD, CITATION_LEXICAL_THRESHOLD, contentWords, lexicalSupport, verifyCitations } from './citation-verifier.js';
+import { CITATION_EMBEDDING_THRESHOLD, CITATION_LEXICAL_THRESHOLD, contentWords, contradictsByNegation, lexicalSupport, verifyCitations } from './citation-verifier.js';
 import type { CopilotAnswer } from './copilot-answer.js';
 
 const passages = new Map<number, string>([
@@ -107,5 +107,23 @@ describe('lexical support', () => {
   it('fails a claim whose number is not in the passage, even when every other word matches', () => {
     expect(lexicalSupport('Soak the rice noodles for 30 minutes', passages.get(1)!)).toBe(1);
     expect(lexicalSupport('Soak the rice noodles for 40 minutes', passages.get(1)!)).toBe(0);
+  });
+});
+
+describe('negation', () => {
+  it('refuses a claim that flips the negation of its passage, even when the words and the embedding match', () => {
+    const shop = new Map([[1, 'The bakery is not open on Mondays. It sells rye bread.']]);
+    const claim = (text: string, similarity = 0): boolean => verifyCitations({ answer: answer([{ text, handles: [1] }]), passagesByHandle: shop, embeddingSimilarity: () => similarity }).claims[0]!.unsupported;
+    expect(claim('The bakery is open on Mondays.', 0.99)).toBe(true);
+    expect(claim("The bakery isn't open on Mondays.")).toBe(false);
+    expect(claim('The bakery never sells rye bread.', 0.99)).toBe(true);
+    expect(claim('The bakery sells rye bread.')).toBe(false);
+  });
+
+  it('judges the closest clause, not the whole passage', () => {
+    const passage = 'We do not ship on Friday, but we ship on Saturday.';
+    expect(contradictsByNegation('We ship on Saturday', passage)).toBe(false);
+    expect(contradictsByNegation('We ship on Friday', passage)).toBe(true);
+    expect(contradictsByNegation('Deliveries happen weekly', 'No parcel leaves the depot.')).toBe(true);
   });
 });

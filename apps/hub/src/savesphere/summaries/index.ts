@@ -1,4 +1,5 @@
 import type { Db } from '@dude-devtools/sqlite-store';
+import type { CitationEmbedderDeps } from '../ai/embeddings/citation-similarity.js';
 import type { SaveSphereContext } from '../context.js';
 import type { HubAi } from '../ai/index.js';
 import type { NearDuplicateStore } from '../ai/organize/near-duplicates.js';
@@ -14,7 +15,7 @@ export * from './summary-sources.js';
 export * from './summary-store.js';
 export * from './related-service.js';
 
-export interface HubSummariesDeps {
+export interface HubSummariesDeps extends CitationEmbedderDeps {
   ctx: SaveSphereContext;
   ai: Pick<HubAi, 'broker' | 'settings' | 'providers' | 'usage'>;
   /** The vector store (the near-duplicate finder's); absent means related items are links only. */
@@ -30,7 +31,7 @@ export function createHubSummaries(deps: HubSummariesDeps): HubSummaries {
   const sources = createSummarySources(db);
   const store = createSummaryStore(db);
   return {
-    summaries: createSummaryService({ ctx: deps.ctx, ai: deps.ai, sources, store, ...(deps.delimiter === undefined ? {} : { delimiter: deps.delimiter }) }),
+    summaries: createSummaryService({ ctx: deps.ctx, ai: deps.ai, sources, store, ...(deps.embedder === undefined ? {} : { embedder: deps.embedder }), ...(deps.embeddingsReady === undefined ? {} : { embeddingsReady: deps.embeddingsReady }), ...(deps.delimiter === undefined ? {} : { delimiter: deps.delimiter }) }),
     related: createRelatedService({ db, store: deps.vectors }),
   };
 }

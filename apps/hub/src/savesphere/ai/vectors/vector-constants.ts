@@ -21,6 +21,12 @@ export type VectorQuantization = (typeof VECTOR_QUANTIZATIONS)[number];
 /** The kind of a passage that is NOT embedded: a summary restates the item it summarizes. Every other `doc_blocks` row with text is embeddable (a body block, a property, an `ink` snapshot, an `ocr`, `transcript` or `annotation` passage). */
 export const VECTOR_EXCLUDED_PASSAGE_KINDS = ['summary'] as const;
 
+/** The cosine similarity of two unit vectors from the store's L2 distance over int8 units: `1 - (d / scale)^2 / 2`, clamped to 0..1. */
+export function similarityOfDistance(distance: number, scale: number): number {
+  const ratio = distance / (scale > 0 ? scale : VECTOR_DEFAULT_INT8_SCALE);
+  return Math.max(0, Math.min(1, 1 - (ratio * ratio) / 2));
+}
+
 /** Quantizes a float vector to int8 with the global scale: `round(x * scale)` clamped to -127..127 (a non-finite component is 0). */
 export function quantizeInt8(vector: ArrayLike<number>, scale: number = VECTOR_DEFAULT_INT8_SCALE, out: Int8Array = new Int8Array(vector.length)): Int8Array {
   for (let i = 0; i < vector.length; i += 1) {

@@ -44,7 +44,7 @@ export interface OrganizeService {
   /** Takes one pin off (Milestone 1088, PD-287). */
   removePin(itemId: string, field: keyof Pins, actor: SaveSphereActor): { itemId: string; pins: Pins; revision: number };
   request(itemId: string): SaveSphereOrganizeRequestResponse;
-  nearDuplicates(itemId: string): SaveSphereNearDuplicatesResponse;
+  nearDuplicates(itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
 }
 
 export function createOrganizeService(deps: OrganizeServiceDeps): OrganizeService {
@@ -156,9 +156,9 @@ export function createOrganizeService(deps: OrganizeServiceDeps): OrganizeServic
       return outcome.created ? { itemId, queued: true } : { itemId, queued: false, reason: 'already-queued' };
     },
 
-    nearDuplicates(itemId) {
+    async nearDuplicates(itemId) {
       if (!eligibleItem(ctx.db, itemId)) throw new SaveSphereError('not-found', 'That item does not exist.');
-      const found = deps.nearDuplicates.find(itemId);
+      const found = await deps.nearDuplicates.find(itemId);
       const duplicates: SaveSphereNearDuplicate[] = [];
       for (const duplicate of found.duplicates) {
         const other = items.get(duplicate.itemId);

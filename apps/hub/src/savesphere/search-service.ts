@@ -98,7 +98,8 @@ export interface SearchPage {
 }
 
 export interface SearchService {
-  search(query: SearchQuery): SearchPage;
+  /** `maxLimit` raises the page cap for the Hub's own callers (the hybrid search's keyword pool); a route never passes it. */
+  search(query: SearchQuery, maxLimit?: number): SearchPage;
   /**
    * Which of `ids` pass the query's FILTERS (type, tag, collection, date range, archived, trashed) and are searchable items at all: in `items` (the vault never is), of a searchable kind, and not in the trash unless
    * the query asks for it. One statement, the same SQL predicate `search` uses. The hybrid search (Milestone 1029) runs every vector hit through it, so a vector can never admit what the full-text path would refuse.
@@ -258,9 +259,9 @@ export function createSearchService(ctx: SaveSphereContext, deps: { items: Items
     return snippet;
   };
 
-  function search(query: SearchQuery): SearchPage {
+  function search(query: SearchQuery, maxLimit: number = SEARCH_MAX_LIMIT): SearchPage {
     if (typeof query.q !== 'string' || query.q.length > SEARCH_QUERY_MAX) throw new SaveSphereError('invalid', 'The search text is missing or too long.');
-    const limit = clampLimit(query.limit, SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT);
+    const limit = clampLimit(query.limit, SEARCH_DEFAULT_LIMIT, maxLimit);
     const offset = query.offset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > SEARCH_MAX_OFFSET) throw new SaveSphereError('invalid', `The offset must be between 0 and ${SEARCH_MAX_OFFSET}.`);
     const { from, to } = checkFilters(query);

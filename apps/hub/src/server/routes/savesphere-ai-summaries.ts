@@ -59,5 +59,5 @@ export function registerSaveSphereAiSummariesRoutes(app: FastifyInstance, option
     async (request, reply) => run(reply, ({ summaries }) => reply.code(200).send(summaries.delete(request.params.id, actorOf(request)))));
 
   typed.get(`${HUB_SAVESPHERE_PATH}/items/:id/related`, { preHandler, schema: { params: SaveSphereRelatedParams, response: { 200: SaveSphereRelatedResponse, ...ERRORS } } },
-    async (request, reply) => run(reply, ({ related }) => reply.code(200).send(related.related(request.params.id))));
+    async (request, reply) => run(reply, async ({ related }) => reply.code(200).send(await related.related(request.params.id))));
 }

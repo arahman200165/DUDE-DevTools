@@ -32,7 +32,7 @@ export interface HubOrganize {
 
 /** A vector store that is never available: a Hub without the vector library still organizes, and near-duplicates answer "vectors unavailable". */
 const NO_VECTORS: NearDuplicateStore = {
-  available: () => false, open: () => false, modelMeta: () => null, entriesOfItem: () => [], vectorOf: () => undefined, knn: () => [],
+  available: () => false, open: () => false, modelMeta: () => null, entriesOfItem: () => [], vectorOf: () => undefined, knnBatch: async (queries) => queries.map(() => []),
 };
 
 export interface HubOrganizeDeps {

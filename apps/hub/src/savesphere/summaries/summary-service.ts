@@ -7,6 +7,8 @@ import type {
 import { SaveSphereError, auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import type { HubAi } from '../ai/index.js';
+import { citationSimilarity } from '../ai/embeddings/citation-similarity.js';
+import type { CitationEmbedderDeps } from '../ai/embeddings/citation-similarity.js';
 import { eligibleItem } from '../ai/pipeline/source.js';
 import { isVaultItem } from '../recognition/vault-guard.js';
 import { stripUnsentLinks } from '../copilot/strip-links.js';
@@ -59,7 +61,7 @@ export class SummaryRefusal extends Error {
   }
 }
 
-export interface SummaryServiceDeps {
+export interface SummaryServiceDeps extends CitationEmbedderDeps {
   ctx: SaveSphereContext;
   ai: Pick<HubAi, 'broker' | 'settings' | 'providers' | 'usage'>;
   sources: SummarySources;
@@ -159,7 +161,8 @@ export function createSummaryService(deps: SummaryServiceDeps): SummaryService {
     // A link to an item that was not sent is plain text here too (the client demotes it again; the stored text must not carry it).
     const sentIds = new Set(sentItems);
     const clean = { ...parsed.answer, summary: stripUnsentLinks(parsed.answer.summary, sentIds), points: parsed.answer.points.map((p) => ({ ...p, text: stripUnsentLinks(p.text, sentIds) })) };
-    const verified = verifyCitations({ answer: summaryAsCopilotAnswer(clean), passagesByHandle: byHandleText });
+    const similarity = await citationSimilarity(deps, summaryAsCopilotAnswer(clean), byHandleText);
+    const verified = verifyCitations({ answer: summaryAsCopilotAnswer(clean), passagesByHandle: byHandleText, ...(similarity === undefined ? {} : { embeddingSimilarity: similarity }) });
     const points: StoredSummaryPoint[] = verified.claims.map((claim) => {
       const seen = new Set<string>();
       const citations = claim.handles.flatMap((handle) => {

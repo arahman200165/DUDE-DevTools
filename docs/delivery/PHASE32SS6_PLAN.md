@@ -1050,3 +1050,13 @@ Found running the gate on a real domain (2026-12-31):
 - **Blob cleanup.** `dude-devtools-hub blobs cleanup [--confirm]` (7-day grace). Vault files are database rows, so it cannot reach them.
 - **Restore from bucket.** `backup restore --kind s3 ... --credentials-stdin`, same preview, token and phrases; vault files come back with `savesphere.db`.
 - **Verified** by targeted specs, type checks and lint. Not run against a real bucket, service, browser or device.
+
+### Milestone 1091
+
+- Part 1 of 2: search and AI correctness. Audio, the handwriting disclosure and the summaries 404 are part 2.
+- Hybrid search: a vector similarity floor of 0.5 (`HYBRID_MIN_SIMILARITY`, **not tuned on a real corpus**) and 200 items per leg (was 50), so paging goes past 100.
+- kNN for search, related items and near-duplicates runs in an inline worker thread (`knnBatch`); not tried in the packaged single executable.
+- Related items: 3 query vectors spread over the item, no exclude filter. The 1.5 s p95 target is **not measured**.
+- Citations: a negation mismatch with the closest clause drops support (heuristic: no antonyms, scope or double negation). Summaries now use embedding similarity like the Copilot.
+- The sweep also drops vectors of changed passages and `embedding` pointers with no vector.
+- The sqlite-vec specs were not run locally (the library is not staged here); CI runs them.

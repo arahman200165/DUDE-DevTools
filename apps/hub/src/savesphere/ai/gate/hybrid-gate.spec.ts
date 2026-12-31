@@ -172,7 +172,7 @@ suite('a search never returns the vault, the trash or an unreadable block, in an
     }
   });
 
-  it('near-duplicate suggestions read vectors too: a vault item or a trashed item with a vector next to the subject is never suggested', () => {
+  it('near-duplicate suggestions read vectors too: a vault item or a trashed item with a vector next to the subject is never suggested', async () => {
     const f = open();
     const { vaultId } = seedCorpus(f);
     const subject = uuidv7(() => 1_700_000_000_000, (n) => randomBytes(n));
@@ -180,13 +180,13 @@ suite('a search never returns the vault, the trash or an unreadable block, in an
     f.addItem(subject, { title: 'Subject', blocks: [{ blockId: 's1', text: 'subject text', vector: Q }] });
     f.addItem(twin, { title: 'Twin', blocks: [{ blockId: 'w1', text: 'twin text', vector: near(Q, 0.001, 9) }] });
     const finder = createNearDuplicateFinder({ db: f.db, store: f.store, tagsOf: () => [] });
-    const ids2 = finder.find(subject).duplicates.map((d) => d.itemId);
+    const ids2 = (await finder.find(subject)).duplicates.map((d) => d.itemId);
     expect(ids2).toContain(twin);
     expect(ids2).not.toContain(vaultId);
     expect(ids2).not.toContain('item-trash');
-    expect(JSON.stringify(finder.find(subject))).not.toContain(VAULT_SENTINEL);
+    expect(JSON.stringify(await finder.find(subject))).not.toContain(VAULT_SENTINEL);
     // A vault id asked about directly yields nothing (it has no items row to read).
-    expect(finder.find(vaultId).duplicates).toEqual([]);
+    expect((await finder.find(vaultId)).duplicates).toEqual([]);
   });
 });
 

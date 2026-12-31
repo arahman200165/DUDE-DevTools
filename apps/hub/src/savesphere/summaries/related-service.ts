@@ -14,9 +14,11 @@ import { eligibleItem } from '../ai/pipeline/source.js';
  * itself, never the vault, never the trash. A similarity below `RELATED_MIN_SIMILARITY` is not "related".
  */
 export const RELATED_MIN_SIMILARITY = 0.5;
+/** Fewer query vectors than the near-duplicate finder: each is a whole scan, and the target is a p95 of 1.5 s or less at 50,000 items (PD-291). */
+export const RELATED_QUERY_VECTORS = 3;
 
 export interface RelatedService {
-  related(itemId: string): SaveSphereRelatedResponse;
+  related(itemId: string): Promise<SaveSphereRelatedResponse>;
 }
 
 export function createRelatedService(deps: { db: Db; store?: NearDuplicateStore | undefined }): RelatedService {
@@ -36,7 +38,7 @@ export function createRelatedService(deps: { db: Db; store?: NearDuplicateStore 
   }
 
   return {
-    related(itemId) {
+    async related(itemId) {
       if (!eligibleItem(db, itemId)) throw new SaveSphereError('not-found', 'That item does not exist.');
       const items: SaveSphereRelatedItem[] = [];
       const seen = new Set<string>([itemId]);
@@ -50,7 +52,7 @@ export function createRelatedService(deps: { db: Db; store?: NearDuplicateStore 
       let degraded: SaveSphereRelatedResponse['degraded'] = null;
       if (store === undefined) degraded = 'no-embeddings';
       else {
-        const near = neighbourSimilarities(store, itemId);
+        const near = await neighbourSimilarities(store, itemId, { queryVectors: RELATED_QUERY_VECTORS });
         if (near.reason !== undefined) degraded = 'no-embeddings';
         else {
           const ranked = [...near.best.entries()].filter(([, similarity]) => similarity >= RELATED_MIN_SIMILARITY).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));

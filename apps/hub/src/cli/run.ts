@@ -516,7 +516,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     ? createHubCopilot({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, hybrid: hybridSearch, search: saveSphere.notes.search, ...(queryEmbedder ? { embedder: queryEmbedder, embeddingsReady: embeddingEngineReady } : {}) })
     : undefined;
   // 32-SS5 (Milestone 1037): summaries (stored, cited, with a stale marker) and related items. A summary reaches a model ONLY through the broker (task `summaries`); related items are links plus the vector neighbours and never call a model.
-  const summaries = saveSphere && saveSphereAi ? createHubSummaries({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, vectors: vectorStore }) : undefined;
+  const summaries = saveSphere && saveSphereAi ? createHubSummaries({ ctx: saveSphere.notes.ctx, ai: saveSphereAi, vectors: vectorStore, ...(queryEmbedder ? { embedder: queryEmbedder, embeddingsReady: embeddingEngineReady } : {}) }) : undefined;
   // 32-SS5 (Milestone 1038): resurfacing. The rule engine is deterministic and provider-free; the optional re-rank only reorders it from vectors already stored (task `resurface-rank`, owner opt-in).
   const resurface = saveSphere ? createResurfaceService({ ctx: saveSphere.notes.ctx, items: saveSphere.notes.items, ...(saveSphereAi ? { ai: saveSphereAi } : {}), ...(vectorStore ? { vectors: vectorStore } : {}) }) : undefined;
   // 32-SS5 (Milestone 1039): the notification preferences and the content-free test preview. It sends nothing and reaches no provider.

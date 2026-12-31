@@ -2,7 +2,7 @@ import { suggestNearDuplicates, NEAR_DUPLICATE_THRESHOLD_DEFAULT } from '@dude-d
 import type { NearDuplicateSuggestion } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { isVaultItem } from '../../recognition/vault-guard.js';
-import { VECTOR_DEFAULT_INT8_SCALE } from '../vectors/vector-constants.js';
+import { VECTOR_KNN_K_MAX, similarityOfDistance } from '../vectors/vector-constants.js';
 import type { VectorStore } from '../vectors/vector-store.js';
 import { sourceUrlOf } from './organize-reader.js';
 
@@ -11,7 +11,7 @@ import { sourceUrlOf } from './organize-reader.js';
  * neighbours (the exact scan of `vectors.db`, excluding the item itself), the per-item best similarity is kept, and the join to items happens HERE in application code (an item that is gone, in the trash or the vault
  * is dropped; a vault item has no `items` row, and no embedding of one exists either). The portable `suggestNearDuplicates` ranks, bounds and explains. The AI never merges: this only reads.
  *
- * Similarity: the store answers an L2 distance over int8 units of vectors that are unit length, so the cosine is `1 - (d / scale)^2 / 2`.
+ * The scans run off the Hub thread (`knnBatch`, Milestone 1091).
  */
 export type NearDuplicateReason = 'vectors-unavailable' | 'not-embedded' | 'no-model';
 
@@ -20,20 +20,20 @@ export interface NearDuplicateResult {
   reason?: NearDuplicateReason;
 }
 
-/** The passage vectors of the subject used as queries (the first ones), and the neighbours fetched for each. */
+/** The passage vectors of the subject used as queries (spread across the item), and the neighbours fetched for each. */
 export const NEAR_DUPLICATE_QUERY_VECTORS = 6;
 export const NEAR_DUPLICATE_NEIGHBOURS = 12;
 
-export type NearDuplicateStore = Pick<VectorStore, 'available' | 'open' | 'modelMeta' | 'entriesOfItem' | 'vectorOf' | 'knn'>;
+export type NearDuplicateStore = Pick<VectorStore, 'available' | 'open' | 'modelMeta' | 'entriesOfItem' | 'vectorOf' | 'knnBatch'>;
 
 export interface NearDuplicateFinder {
-  find(itemId: string, options?: { threshold?: number }): NearDuplicateResult;
+  find(itemId: string, options?: { threshold?: number }): Promise<NearDuplicateResult>;
 }
 
 interface ItemRow { id: string; title: string; trashed_at: string | null }
 
 /** The best similarity to `itemId` of each other item, from the item's own passage vectors against their nearest neighbours (no model call). Shared by the near-duplicate finder and the related-items read (Milestone 1037). `reason` says why there is nothing to compare. */
-export function neighbourSimilarities(store: NearDuplicateStore, itemId: string, options: { queryVectors?: number; neighbours?: number } = {}): { best: Map<string, number>; reason?: NearDuplicateReason } {
+export async function neighbourSimilarities(store: NearDuplicateStore, itemId: string, options: { queryVectors?: number; neighbours?: number } = {}): Promise<{ best: Map<string, number>; reason?: NearDuplicateReason }> {
   const queryVectors = options.queryVectors ?? NEAR_DUPLICATE_QUERY_VECTORS;
   const neighbours = options.neighbours ?? NEAR_DUPLICATE_NEIGHBOURS;
   const none = new Map<string, number>();
@@ -49,15 +49,21 @@ export function neighbourSimilarities(store: NearDuplicateStore, itemId: string,
   let rows;
   try { rows = store.entriesOfItem(itemId); } catch { return { best: none, reason: 'vectors-unavailable' }; }
   if (rows.length === 0) return { best: none, reason: 'not-embedded' };
-  const scale = model.scale > 0 ? model.scale : VECTOR_DEFAULT_INT8_SCALE;
-  const best = new Map<string, number>();
-  for (const row of rows.slice(0, queryVectors)) {
+  const queries: Float32Array[] = [];
+  const count = Math.min(queryVectors, rows.length);
+  for (let i = 0; i < count; i += 1) {
     let query: Float32Array | undefined;
-    try { query = store.vectorOf(row.rowid); } catch { query = undefined; }
-    if (query === undefined) continue;
-    for (const hit of store.knn(query, neighbours, { excludeItemIds: [itemId] })) {
-      const ratio = hit.distance / scale;
-      const similarity = Math.max(0, Math.min(1, 1 - (ratio * ratio) / 2));
+    try { query = store.vectorOf((rows[Math.floor((i * rows.length) / count)] as (typeof rows)[number]).rowid); } catch { query = undefined; }
+    if (query !== undefined) queries.push(query);
+  }
+  const best = new Map<string, number>();
+  if (queries.length === 0) return { best };
+  // The item's own vectors are asked for on top and dropped here: excluding them inside the scan means naming every other row of the store, which costs more than the scan itself.
+  let scans;
+  try { scans = await store.knnBatch(queries, Math.min(VECTOR_KNN_K_MAX, neighbours + rows.length)); } catch { return { best: none, reason: 'vectors-unavailable' }; }
+  for (const hits of scans) {
+    for (const hit of hits.filter((h) => h.itemId !== itemId).slice(0, neighbours)) {
+      const similarity = similarityOfDistance(hit.distance, model.scale);
       if (similarity > (best.get(hit.itemId) ?? -1)) best.set(hit.itemId, similarity);
     }
   }
@@ -67,8 +73,8 @@ export function neighbourSimilarities(store: NearDuplicateStore, itemId: string,
 export function createNearDuplicateFinder(deps: { db: Db; store: NearDuplicateStore; tagsOf: (itemId: string) => readonly string[] }): NearDuplicateFinder {
   const { db, store } = deps;
   return {
-    find(itemId, options = {}) {
-      const near = neighbourSimilarities(store, itemId);
+    async find(itemId, options = {}) {
+      const near = await neighbourSimilarities(store, itemId);
       if (near.reason !== undefined) return { duplicates: [], reason: near.reason };
       const best = near.best;
       if (best.size === 0) return { duplicates: [] };

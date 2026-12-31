@@ -10,27 +10,27 @@ let f: OrganizeFixture | undefined;
 let harness: StoreHarness | undefined;
 afterEach(() => { f?.close(); f = undefined; harness?.cleanup(); harness = undefined; });
 
-const unavailable: NearDuplicateStore = { available: () => false, open: () => false, modelMeta: () => null, entriesOfItem: () => [], vectorOf: () => undefined, knn: () => [] };
+const unavailable: NearDuplicateStore = { available: () => false, open: () => false, modelMeta: () => null, entriesOfItem: () => [], vectorOf: () => undefined, knnBatch: async (queries) => queries.map(() => []) };
 
 describe('near-duplicates without vectors', () => {
   it('answers empty with a reason when the vector library is unavailable, never calling a model', async () => {
     f = openOrganizeFixture({ vectors: unavailable });
     const id = f.makeNote();
-    const result = f.organize.service.nearDuplicates(id);
+    const result = await f.organize.service.nearDuplicates(id);
     expect(result).toMatchObject({ itemId: id, duplicates: [], reason: 'vectors-unavailable', mergeHint: { flow: 'merge-by-hand' } });
     expect(f.provider.calls).toHaveLength(0);
   });
 
-  it('an unknown or trashed item is not found', () => {
+  it('an unknown or trashed item is not found', async () => {
     f = openOrganizeFixture({ vectors: unavailable });
-    expect(() => f!.organize.service.nearDuplicates('nope')).toThrow();
+    await expect(f!.organize.service.nearDuplicates('nope')).rejects.toThrow();
   });
 
-  it('a store with a model but no vectors for the item says not-embedded', () => {
+  it('a store with a model but no vectors for the item says not-embedded', async () => {
     f = openOrganizeFixture();
     const id = f.makeNote();
     const finder = createNearDuplicateFinder({ db: f.db, store: { ...unavailable, available: () => true, open: () => true, modelMeta: () => TEST_MODEL }, tagsOf: () => [] });
-    expect(finder.find(id)).toEqual({ duplicates: [], reason: 'not-embedded' });
+    expect(await finder.find(id)).toEqual({ duplicates: [], reason: 'not-embedded' });
   });
 });
 
@@ -46,7 +46,7 @@ describe.skipIf(!realLibraryLoads)(`near-duplicates over the real vectors.db (${
     return { a: a!, b: b!, c: c!, near, put };
   }
 
-  it('finds the near-identical item, excluding itself, the unrelated one and the trash; the AI never merges', () => {
+  it('finds the near-identical item, excluding itself, the unrelated one and the trash; the AI never merges', async () => {
     const { a, near, c, put } = setup();
     const x = f!.makeNote('Pad thai', 'one');
     const y = f!.makeNote('Pad thai', 'two');
@@ -54,7 +54,7 @@ describe.skipIf(!realLibraryLoads)(`near-duplicates over the real vectors.db (${
     const gone = f!.makeNote('Pad thai', 'four');
     put(x, a); put(y, near); put(z, c); put(gone, near);
     f!.items.trash(gone, f!.OWNER);
-    const result = f!.organize.service.nearDuplicates(x);
+    const result = await f!.organize.service.nearDuplicates(x);
     expect(result.duplicates.map((d) => d.itemId)).toEqual([y]);
     expect(result.duplicates[0]).toMatchObject({ title: 'Pad thai', diff: { titleEqual: true } });
     expect(result.duplicates[0]!.similarity).toBeGreaterThan(0.92);

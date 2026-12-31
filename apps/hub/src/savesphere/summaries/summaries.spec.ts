@@ -296,30 +296,30 @@ describe('refusals and the disclosure preview', () => {
 describe('related items', () => {
   const vectors = realLibraryLoads ? it : it.skip;
 
-  it('returns outgoing links, then backlinks, one entry per item, never itself, the trash or the vault; works with no vector index', () => {
+  it('returns outgoing links, then backlinks, one entry per item, never itself, the trash or the vault; works with no vector index', async () => {
     const f = open({ hybrid: { initStore: false } });
     seed(f);
     f.addItem(D, { title: 'Trashed', trashed: true, blocks: [{ blockId: 'd1', text: 'x' }] });
     f.link(A, B); f.link(C, A); f.link(B, A); f.link(A, D); f.link(A, A);
-    const result = f.related.related(A);
+    const result = await f.related.related(A);
     expect(result.items).toEqual([
       { itemId: B, title: 'Baking notes', reason: 'linked', similarity: null },
       { itemId: C, title: 'Taxes', reason: 'backlink', similarity: null },
     ]);
     expect(result.degraded).toBe('no-embeddings');
-    expect(() => f.related.related(D)).toThrow(SaveSphereError);
-    expect(() => f.related.related('missing')).toThrow(SaveSphereError);
+    await expect(f.related.related(D)).rejects.toThrow(SaveSphereError);
+    await expect(f.related.related('missing')).rejects.toThrow(SaveSphereError);
     expect(f.provider.calls).toHaveLength(0);
   });
 
-  it('without the vector component it is links only, flagged degraded', () => {
+  it('without the vector component it is links only, flagged degraded', async () => {
     const f = open({ withVectors: false });
     seed(f);
     f.link(A, B);
-    expect(f.related.related(A)).toEqual({ items: [{ itemId: B, title: 'Baking notes', reason: 'linked', similarity: null }], degraded: 'no-embeddings' });
+    expect(await f.related.related(A)).toEqual({ items: [{ itemId: B, title: 'Baking notes', reason: 'linked', similarity: null }], degraded: 'no-embeddings' });
   });
 
-  vectors('ranks links first and then similar items best first with a similarity, deduped against the links, below-threshold left out', () => {
+  vectors('ranks links first and then similar items best first with a similarity, deduped against the links, below-threshold left out', async () => {
     const [Q, FAR] = seededVectors(2, 384, 21) as [Float32Array, Float32Array];
     const f = open();
     f.addItem(A, { title: 'Subject', blocks: [{ blockId: 'a1', text: 'subject text', vector: Q }] });
@@ -331,7 +331,7 @@ describe('related items', () => {
     f.vault.vault.create(f.vault.caller());
     const secret = f.vault.vault.createItem(OWNER, { type: 'secure-note', title: 'Wifi codes', fields: { body: VAULT_SENTINEL } });
     f.store.upsert([{ itemId: secret.id, blockId: 'v1', seq: 0, chunk: 0, kind: 'paragraph', contentHash: 'x', vector: near(Q, 0.001, 9) }]);
-    const result = f.related.related(A);
+    const result = await f.related.related(A);
     expect(result.degraded).toBeNull();
     expect(result.items.map((i) => [i.itemId, i.reason])).toEqual([[B, 'linked'], [D, 'similar'], [C, 'similar']]);
     const similar = result.items.filter((i) => i.reason === 'similar');

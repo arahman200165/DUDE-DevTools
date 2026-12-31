@@ -40,7 +40,7 @@ describe.skipIf(!realLibraryLoads)(`hybrid search benchmark: ${ITEMS.toLocaleStr
 
     const embedder: PassageEmbedder = { embed: async (texts) => texts.map((text) => [hasher.embed(text)]) };
     const hybrid: HybridSearchService = createHybridSearch({
-      db, search: notes.search, items: notes.items, store, embedder, engine: () => 'ready', queryPrefix: '',
+      db, search: notes.search, items: notes.items, store, embedder, engine: () => 'ready', queryPrefix: '', tuning: { minSimilarity: 0 },
       status: () => ({ vectors: vectorRows, passages: passageCount, backfillRunning: false }),
     });
 

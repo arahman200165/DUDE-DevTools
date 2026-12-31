@@ -37,7 +37,7 @@ describe('quantization (the fixed global scale)', () => {
 });
 
 describe('an absent library (injected): available() is false, nothing is ever created, every call is a closed error', () => {
-  it('reports unavailable and creates no vectors.db', () => {
+  it('reports unavailable and creates no vectors.db', async () => {
     const h = harness({ loadLibrary: () => ({ available: false, reason: 'vec0.so not found at /opt/x/vec0.so' }) });
     expect(h.store.available()).toBe(false);
     expect(h.store.unavailableReason()).toContain('not found');
@@ -46,6 +46,7 @@ describe('an absent library (injected): available() is false, nothing is ever cr
     expect(code(() => h.store.ensureModel(TEST_MODEL))).toBe('vectors-unavailable');
     expect(code(() => h.store.upsert([entry('a', 'b', new Float32Array(384))]))).toBe('vectors-unavailable');
     expect(code(() => h.store.knn(new Float32Array(384), 3))).toBe('vectors-unavailable');
+    await expect(h.store.knnBatch([new Float32Array(384)], 3)).rejects.toMatchObject({ code: 'vectors-unavailable' });
     expect(code(() => h.store.count())).toBe('vectors-unavailable');
     expect(h.store.deleteByItem('a')).toBe(0);
     expect(h.store.status()).toMatchObject({ available: false, initialized: false, vectors: 0, fileBytes: 0 });
@@ -76,6 +77,17 @@ describe.skipIf(!realLibraryLoads)(`the vector store over the real sqlite-vec li
     const again = h.reopen();
     expect(again.open()).toBe(true);
     expect(again.modelMeta()).toEqual(TEST_MODEL);
+  });
+
+  it('scans in the worker thread with the answers of the in-thread scan, and again after a close', async () => {
+    const h = harness();
+    h.store.ensureModel(TEST_MODEL);
+    const vectors = seededVectors(50);
+    h.store.upsert(vectors.map((v, i) => entry(`item-${i}`, 'b', v, { contentHash: `h${i}` })));
+    const queries = seededVectors(3, 384, 99);
+    expect(await h.store.knnBatch(queries, 5)).toEqual(queries.map((q) => h.store.knn(q, 5)));
+    h.store.close();
+    expect((await h.store.knnBatch([vectors[7] as Float32Array], 1))[0]![0]!.itemId).toBe('item-7');
   });
 
   it('is exact: recall@10 is 1.0 against a brute-force scan over 2,000 rows, with the distances of the scan', () => {

@@ -123,7 +123,7 @@ describe('summaries and related items', () => {
     const stored = f.summaries.get('collection', COLL).summary;
     expect(JSON.stringify(stored)).not.toContain(M);
     // Related: the control links to M both ways and M is its nearest vector: still not listed. Related of M itself is not available.
-    const related = f.related.related(CTL);
+    const related = await f.related.related(CTL);
     expect(JSON.stringify(related)).not.toContain(M);
     expect(JSON.stringify(related)).not.toContain(SENT.mTitle);
     expect(await refused(() => f.related.related(M))).not.toBe('ok');
@@ -189,7 +189,7 @@ describe('what the Track D paths keep, feed and copy', () => {
     f.answer.current = f.summaryReply({ summary: 'Noodles.', points: [] });
     await f.summaries.summarize({ kind: 'item', id: CTL }, OWNER);
     await f.summaries.summarize({ kind: 'item', id: M }, OWNER).catch(() => undefined);
-    f.related.related(CTL);
+    await f.related.related(CTL);
     // A broker call that names the vault is refused and recorded as a refusal, with no content.
     await f.ai.broker.chat({ task: 'copilot', itemIds: [M] }, { messages: [{ role: 'user', content: 'x' }] }).then(() => 'ok', (e: { code: string }) => e.code);
     await f.ai.broker.chat({ task: 'summaries', itemIds: [w.v1] }, { messages: [{ role: 'user', content: 'x' }] }).then(() => 'ok', (e: { code: string }) => e.code);

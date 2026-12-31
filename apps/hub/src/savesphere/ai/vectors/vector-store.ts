@@ -2,6 +2,7 @@ import { existsSync, rmSync, statSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { openSqliteDatabase, transaction } from '@dude-devtools/sqlite-store';
 import { loadSqliteVecInto } from '../../../db/sqlite-vec.js';
+import { createKnnWorker } from './knn-worker.js';
 import type { SqliteVecState } from '../../../db/sqlite-vec.js';
 import { VECTOR_KNN_K_MAX, VECTOR_QUANTIZATIONS, VECTOR_SCHEMA_VERSION, dequantizeInt8, quantizeInt8 } from './vector-constants.js';
 import type { VectorQuantization } from './vector-constants.js';
@@ -109,6 +110,8 @@ export interface VectorStore {
   deletePassages(itemId: string, passages: ReadonlyArray<{ blockId: string; seq: number }>): number;
   /** The `k` nearest passages (exact scan), nearest first. The query vector is quantized with the stored scale. */
   knn(query: ArrayLike<number>, k: number, filter?: KnnFilter): KnnHit[];
+  /** The `k` nearest passages of each query, scanned in a worker thread (Milestone 1091): the call a request path uses, so a scan never stalls the Hub. */
+  knnBatch(queries: ReadonlyArray<ArrayLike<number>>, k: number): Promise<KnnHit[][]>;
   count(): number;
   countItems(): number;
   /** The vector rows of one item. */
@@ -366,6 +369,19 @@ export function createVectorStore(options: VectorStoreOptions): VectorStore {
     return hits;
   }
 
+  const scanner = createKnnWorker<KnnHit>();
+
+  async function knnBatch(queries: ReadonlyArray<ArrayLike<number>>, k: number): Promise<KnnHit[][]> {
+    const { model } = ready();
+    for (const query of queries) if (query.length !== model.dimension) fail('dimension-mismatch');
+    const limit = Math.min(VECTOR_KNN_K_MAX, Math.max(0, Math.trunc(k)));
+    if (limit === 0 || queries.length === 0) return queries.map(() => []);
+    const loaded = probe();
+    if (!loaded.available) return fail('vectors-unavailable');
+    const bytes = queries.map((query) => new Uint8Array(quantizeInt8(query, scale).buffer));
+    return scanner.scan({ file: options.file, library: loaded.path, queries: bytes, k: limit });
+  }
+
   const scalar = (connection: DatabaseSync, sql: string): number => Number((connection.prepare(sql).get() as { n: number | bigint }).n);
 
   const status = (): VectorStoreStatus => {
@@ -377,13 +393,14 @@ export function createVectorStore(options: VectorStoreOptions): VectorStore {
   };
 
   function close(): void {
+    scanner.close();
     if (db !== undefined) { try { db.close(); } catch { /* already closed */ } }
     db = undefined; meta = null; scale = 0;
   }
 
   return {
     available, unavailableReason: () => (probe().available ? null : (probed as { reason: string }).reason),
-    open, ensureModel, modelMeta: () => { open(); return meta; }, reset, upsert, deleteByItem, deleteStale, deletePassages, knn,
+    open, ensureModel, modelMeta: () => { open(); return meta; }, reset, upsert, deleteByItem, deleteStale, deletePassages, knn, knnBatch,
     count: () => { const { connection } = ready(); return scalar(connection, 'SELECT COUNT(*) AS n FROM block_vec_map'); },
     countItems: () => { const { connection } = ready(); return scalar(connection, 'SELECT COUNT(DISTINCT item_id) AS n FROM block_vec_map'); },
     entriesOfItem: (itemId) => { const { connection } = ready(); return rowsOf(connection, itemId); },

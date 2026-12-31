@@ -6,7 +6,6 @@ import { runDriftCheck } from './drift.js';
 import type { DriftReport } from './drift.js';
 import { readEmbeddingsSettings } from './embeddings-settings.js';
 import { countEmbeddablePassages, embeddablePassagesOf } from './passages.js';
-import { AI_CLASS_GUEST_EXCLUDED } from '../../sharing/provenance.js';
 import { vectorProcessorIdentity, vectorsUnavailableError } from './vector-store.js';
 import type { VectorModelMeta, VectorStore } from './vector-store.js';
 import type { VectorQuantization } from './vector-constants.js';
@@ -91,8 +90,9 @@ export interface EmbeddingsService {
   applyRebuild(digest: string, actor: SaveSphereActor): Promise<RebuildResult>;
   setModel(meta: VectorModelMeta, actor: SaveSphereActor): { action: 'created' | 'reset' | 'unchanged' };
   /**
-   * One bounded step of the orphan sweep (Milestone 1028; run by the pipeline's maintenance tick): looks at the next page of items that hold vectors and deletes the vectors of an item with no embeddable passage left (it was
-   * trashed, purged, turned into a vault item or emptied). Resumable by an in-memory cursor; a Hub without the library does nothing. Counts only.
+   * One bounded step of the sweep (Milestone 1028; run by the pipeline's maintenance tick): looks at the next page of items that hold vectors and deletes the stale ones, whose passage is gone (trashed, purged, moved to the
+   * vault, deleted), excluded by a guest's policy or changed since (Milestone 1091). It also drops a page of `embedding` pointers whose item holds no vector. Resumable by in-memory cursors; a Hub without the library does
+   * nothing. Counts only.
    */
   sweepOrphans(options?: { limit?: number }): { checked: number; removed: number };
   /** Drops the vectors of passages these items no longer offer (PD-280: a guest policy change). Returns how many. */
@@ -189,17 +189,21 @@ export function createEmbeddingsService(deps: EmbeddingsServiceDeps): Embeddings
   }
 
   let sweepCursor: string | null = null;
+  let pointerCursor = '';
+  /** An `embedding` pointer says "already embedded": one whose item holds no vector is stale. */
+  function sweepPointers(limit: number): void {
+    const rows = db.prepare("SELECT id, item_id FROM derived_artifacts WHERE kind = 'embedding' AND state = 'ok' AND id > ? ORDER BY id LIMIT ?").all(pointerCursor, limit) as unknown as Array<{ id: string; item_id: string }>;
+    for (const row of rows) if (store.entriesOfItem(row.item_id).length === 0) pipeline.artifacts.remove(row.id);
+    pointerCursor = rows.length < limit ? '' : rows[rows.length - 1]!.id;
+  }
+
   function sweepOrphans(options: { limit?: number } = {}): { checked: number; removed: number } {
     if (!store.available() || !store.open()) return { checked: 0, removed: 0 };
     const limit = Math.max(1, Math.trunc(options.limit ?? 200));
     const ids = store.itemIdsAfter(sweepCursor, limit);
-    let removed = 0;
-    for (const itemId of ids) {
-      if (embeddablePassagesOf(db, itemId).length === 0) removed += store.deleteByItem(itemId);
-      // A passage a guest's policy excluded after it was embedded (new taint on unchanged text).
-      else if (db.prepare('SELECT 1 AS x FROM doc_blocks WHERE item_id = ? AND ai_class = ? LIMIT 1').get(itemId, AI_CLASS_GUEST_EXCLUDED) !== undefined) removed += purgeIneligible([itemId]);
-    }
+    const removed = purgeIneligible(ids);
     sweepCursor = ids.length < limit ? null : (ids[ids.length - 1] as string);
+    sweepPointers(limit);
     return { checked: ids.length, removed };
   }
 

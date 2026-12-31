@@ -181,6 +181,19 @@ describe.skipIf(!realLibraryLoads)(`the embedding processor${realLibraryLoads ? 
     const service = createEmbeddingsService({ ctx: w.f.ctx, store: w.h.store, pipeline: w.f.pipeline });
     expect(service.sweepOrphans()).toEqual({ checked: 1, removed: 1 });
     expect(w.h.store.count()).toBe(0);
+    expect(w.f.rows("SELECT COUNT(*) AS n FROM derived_artifacts WHERE kind = 'embedding'")).toEqual([{ n: 0 }]); // the "already embedded" pointer goes with them
+  });
+
+  it('the sweep removes the vector of a passage whose text changed, even when nothing re-embeds it', async () => {
+    const w = world();
+    const id = w.f.note(['the first block', 'the second block']);
+    w.f.pipeline.enqueueItem('ai.embed', id);
+    await w.drain();
+    w.f.db.prepare("UPDATE doc_blocks SET text = 'edited', hash = 'edited-hash' WHERE item_id = ? AND ordinal = 0").run(id);
+    const { createEmbeddingsService } = await import('../vectors/embeddings-service.js');
+    const service = createEmbeddingsService({ ctx: w.f.ctx, store: w.h.store, pipeline: w.f.pipeline });
+    expect(service.sweepOrphans()).toEqual({ checked: 1, removed: 1 });
+    expect(w.h.store.count()).toBe(1);
   });
 
   it('fails closed with the non-retryable `model-not-installed` when the model is absent, and writes nothing', async () => {
