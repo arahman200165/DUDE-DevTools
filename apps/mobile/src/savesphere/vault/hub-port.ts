@@ -1,6 +1,6 @@
-import type { HubClient } from '@dude-devtools/api-client';
+import { downloadVaultFile, uploadVaultFile, type HubClient } from '@dude-devtools/api-client';
 import type {
-  SaveSphereVaultCopyResponse, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemSummary, SaveSphereVaultItemUpdateRequest, SaveSphereVaultListResponse,
+  SaveSphereVaultCopyResponse, SaveSphereVaultFile, SaveSphereVaultFileDeletePreview, SaveSphereVaultFileDeleteResponse, SaveSphereVaultFileListResponse, SaveSphereVaultItem, SaveSphereVaultItemCreateRequest, SaveSphereVaultItemSummary, SaveSphereVaultItemUpdateRequest, SaveSphereVaultListResponse,
   SaveSphereVaultLockResponse, SaveSphereVaultRevisionsResponse, SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse,
 } from '@dude-devtools/contracts/hub';
 import { MobileHubError } from '../../hub/types';
@@ -32,6 +32,18 @@ export interface VaultHubPort {
   getRevision(token: string, id: string, revision: number): Promise<SaveSphereVaultItem>;
   search(token: string, query: string, options?: { trashed?: boolean; limit?: number }): Promise<SaveSphereVaultListResponse>;
   copyField(token: string, id: string, field: string): Promise<SaveSphereVaultCopyResponse>;
+  listFiles(token: string, id: string): Promise<SaveSphereVaultFileListResponse>;
+  /** Sends the file chunk by chunk; one chunk is held at a time and nothing is written on the phone. */
+  uploadFile(token: string, id: string, file: VaultUploadSource, onProgress: (sent: number, total: number) => void): Promise<SaveSphereVaultFile>;
+  downloadFile(token: string, id: string, file: Pick<SaveSphereVaultFile, 'id' | 'size' | 'chunkCount'>, write: (chunk: Uint8Array) => void | Promise<void>): Promise<void>;
+  previewFileDelete(token: string, id: string, fileId: string): Promise<SaveSphereVaultFileDeletePreview>;
+  deleteFile(token: string, id: string, fileId: string, confirmToken: string): Promise<SaveSphereVaultFileDeleteResponse>;
+}
+export interface VaultUploadSource {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
+  slice(start: number, end: number): Promise<Uint8Array>;
 }
 
 /** `session` returns whichever device session is attached now (null when the phone is not connected), so the port outlives a session change. */
@@ -63,5 +75,10 @@ export function createVaultHubPort(session: () => MobileDeviceCaller | null): Va
     getRevision: (token, id, revision) => call((api) => api.saveSphereVaultGetRevision(token, id, revision)),
     search: (token, query, options) => call((api) => api.saveSphereVaultSearch(token, query, options)),
     copyField: (token, id, field) => call((api) => api.saveSphereVaultCopyField(token, id, field)),
+    listFiles: (token, id) => call((api) => api.saveSphereVaultListFiles(token, id)),
+    uploadFile: (token, id, file, onProgress) => call((api) => uploadVaultFile(api, token, id, file, onProgress)),
+    downloadFile: (token, id, file, write) => call((api) => downloadVaultFile(api, token, id, file, write)),
+    previewFileDelete: (token, id, fileId) => call((api) => api.saveSphereVaultDeleteFilePreview(token, id, fileId)),
+    deleteFile: (token, id, fileId, confirmToken) => call((api) => api.saveSphereVaultDeleteFile(token, id, fileId, confirmToken)),
   };
 }

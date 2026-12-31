@@ -5,6 +5,7 @@ import { useVault } from '../savesphere/vault/use-vault';
 import { useWorkbench } from '../state/workbench-provider';
 import { ActionButton, Button, Label, Screen, Section } from '../ui/primitives';
 import { VaultFieldRow, VaultStatusLine } from '../ui/savesphere-parts';
+import { VaultFilesSection } from '../ui/savesphere-vault-files';
 
 /**
  * One vault item (Milestone 884). Secrets (a password, an ID number) are bullets until Reveal, then hide again after 30 seconds; Copy asks the Hub for that one field and the
@@ -41,6 +42,7 @@ export function VaultItemScreen() {
     <Section title="Details">
       {item.fields.map(field => <VaultFieldRow key={field.name} field={field} onReveal={() => { vault.reveal(field.name); }} onHide={() => vault.hide(field.name)} onCopy={() => { void vault.copy(field.name); }} />)}
     </Section>
+    {item.viewingRevision === null && <VaultFilesSection vault={vault} view={view} itemId={item.id} trashed={item.trashed} />}
     <View style={{ gap: theme.metrics.spaceNormal }}>
       {editable && <Button testID="vault-edit" title="Edit" onPress={() => router.push({ pathname: '/vault/edit', params: { id: item.id } })} />}
       {item.viewingRevision === null && <Button testID="vault-history" title="History" onPress={() => router.push(`/vault/history/${encodeURIComponent(item.id)}`)} />}

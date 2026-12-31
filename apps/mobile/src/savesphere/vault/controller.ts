@@ -1,9 +1,11 @@
 import type { SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_VAULT_FILES_PER_ITEM, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, type SaveSphereVaultFile } from '@dude-devtools/contracts/hub';
+import { VaultFileError, type VaultDeviceFiles } from './files';
 import { classifyFailure, failureMessage, type VaultFailure } from './failures';
 import type { VaultHubPort } from './hub-port';
 import {
-  CLIPBOARD_CLEAR_MS, EXPIRY_MARGIN_MS, FALLBACK_TOKEN_LIFE_MS, MAX_TOKEN_LIFE_MS, REVEAL_MS, VAULT_FIELD_SPECS, VAULT_TYPE_LABEL, lockNotice, toSummaryView, unavailableText,
-  type LockReason, type UnavailableReason, type VaultDraft, type VaultFailureKind, type VaultFieldView, type VaultItemView, type VaultOutcome, type VaultRevisionRow, type VaultState,
+  CLIPBOARD_CLEAR_MS, NO_VAULT_FILES, PICKER_LOCK_AFTER_MS, fieldLimitProblem, fileSizeLabel, EXPIRY_MARGIN_MS, FALLBACK_TOKEN_LIFE_MS, MAX_TOKEN_LIFE_MS, REVEAL_MS, VAULT_FIELD_SPECS, VAULT_TYPE_LABEL, lockNotice, toSummaryView, unavailableText,
+  type LockReason, type UnavailableReason, type VaultDraft, type VaultFailureKind, type VaultFilesView, type VaultFieldView, type VaultItemView, type VaultOutcome, type VaultRevisionRow, type VaultState,
   type VaultSummaryView, type VaultView,
 } from './model';
 
@@ -43,6 +45,8 @@ export interface VaultControllerOptions {
   readonly now: () => number;
   readonly clipboard: VaultClipboard;
   readonly timers: VaultTimers;
+  /** The phone's pickers and file access for vault files; without them files can be listed and deleted only. */
+  readonly files?: VaultDeviceFiles;
   readonly expiryMarginMs?: number;
   readonly revealMs?: number;
   readonly clipboardClearMs?: number;
@@ -79,6 +83,19 @@ export interface VaultController {
   saveDraft(draft: VaultDraft): Promise<VaultOutcome>;
   trash(id: string): Promise<VaultOutcome>;
   restore(id: string): Promise<VaultOutcome>;
+  /** The files of one item; asking for another item drops the previous list and stops its transfer. */
+  loadFiles(itemId: string): Promise<VaultOutcome>;
+  /** The system file picker, then the upload. */
+  addFile(): Promise<VaultOutcome>;
+  /** The system folder picker, then a NEW document there: an existing file is never written over. A failure or lock removes what was written. */
+  saveFile(fileId: string): Promise<VaultOutcome>;
+  /** Step one of a delete: nothing is deleted. */
+  previewFileDelete(fileId: string): Promise<VaultOutcome>;
+  cancelFileDelete(): void;
+  /** Step two: sends the preview's single-use token once, and nothing without a fresh preview. */
+  confirmFileDelete(): Promise<VaultOutcome>;
+  /** The screen closed: drops the names and stops a transfer. */
+  closeFiles(): void;
 }
 
 const ok = (extra: { superseded?: boolean; id?: string; message?: string } = {}): VaultOutcome => ({ ok: true, value: undefined, ...extra });
@@ -88,6 +105,12 @@ const failed = (failure: VaultFailure): VaultOutcome<never> => ({ ok: false, kin
 interface Current {
   readonly item: SaveSphereVaultItem;
   readonly viewingRevision: number | null;
+}
+
+const DELETE_TOKEN_TTL_MS = 60_000;
+/** Carries a refused Hub step out of a file action. */
+class StepFailed extends Error {
+  constructor(readonly outcome: VaultOutcome<never>) { super('refused'); }
 }
 
 export function createVaultController(options: VaultControllerOptions): VaultController {
@@ -114,6 +137,13 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
   let copied: string | null = null;
   let clipboardTimer: unknown = null;
   let version = 0;
+  let filesView: VaultFilesView = NO_VAULT_FILES;
+  let fileList: readonly SaveSphereVaultFile[] = [];
+  /** The confirm token of a delete preview, never in the view. */
+  let pendingDelete: { fileId: string; token: string; at: number } | null = null;
+  let filesGeneration = 0;
+  /** While our own system picker is up, leaving the foreground does not lock (the picker IS another activity). */
+  let picking = 0;
   let cache: VaultView | null = null;
   const listeners = new Set<() => void>();
 
@@ -134,7 +164,7 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     updatedAt: value.item.updatedAt, trashed: value.item.trashedAt !== null, viewingRevision: value.viewingRevision, fields: fieldViews(value.item),
   });
   const build = (): VaultView => ({
-    state, reason, notice, announcement, expiresAt, items: list.map(toSummaryView), listMode, item: current === null ? null : itemView(current), version,
+    state, reason, notice, announcement, expiresAt, items: list.map(toSummaryView), listMode, item: current === null ? null : itemView(current), files: filesView, version,
   });
 
   const clearReveals = (): void => {
@@ -162,6 +192,18 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     } catch { return false; }
   };
 
+  const clearFiles = (): void => {
+    filesGeneration += 1;
+    filesView = NO_VAULT_FILES;
+    fileList = [];
+    pendingDelete = null;
+  };
+  const patchFiles = (patch: Partial<VaultFilesView>): void => { filesView = { ...filesView, ...patch }; emit(); };
+  const showFiles = (files: readonly SaveSphereVaultFile[]): void => {
+    fileList = files;
+    patchFiles({ rows: files.map((file) => ({ id: file.id, name: file.name, size: file.size, sizeLabel: fileSizeLabel(file.size) })) });
+  };
+
   /** Everything decrypted and the token go; `state` becomes `locked` (or stays/becomes `unavailable`). */
   const discard = (): string | null => {
     const previous = token;
@@ -173,6 +215,7 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     list = [];
     listMode = 'live';
     current = null;
+    clearFiles();
     return previous;
   };
   const lockWith = async (why: LockReason, remote = false): Promise<void> => {
@@ -210,6 +253,8 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
       return { ok: true, value };
     } catch (error) {
       if (mine !== epoch) return { ok: false, outcome: fail('vault-locked') };
+      // A local file problem is not a Hub refusal: it goes to the file action with its own sentence.
+      if (error instanceof VaultFileError) return { ok: false, outcome: { ok: false, kind: 'file', message: error.message } };
       const failure = classifyFailure(error, 'call');
       if (failure.kind === 'expired') void lockWith('expired');
       else if (failure.kind === 'vault-locked') void lockWith('hub-locked');
@@ -254,6 +299,52 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     }
     return out;
   };
+
+  /**
+   * One file action on the listed item: one at a time, and anything that answers after the list was dropped (a lock, another item, the screen closed) is discarded.
+   * `run` gets `alive`, which it calls between every step so a transfer stops at once.
+   */
+  async function fileAction(run: (itemId: string, alive: () => void) => Promise<string | null>): Promise<VaultOutcome> {
+    const itemId = filesView.itemId;
+    if (state !== 'unlocked' || itemId === null) return fail('not-unlocked');
+    if (filesView.busy) return fail('busy');
+    const mine = filesGeneration;
+    const alive = (): void => { if (mine !== filesGeneration) throw new VaultFileError('Stopped.'); };
+    patchFiles({ busy: true, problem: null, message: null });
+    try {
+      const message = await run(itemId, alive);
+      alive();
+      patchFiles({ busy: false, progress: null, message });
+      return ok(message === null ? {} : { message });
+    } catch (error) {
+      const outcome: VaultOutcome<never> = error instanceof StepFailed ? error.outcome
+        : { ok: false, kind: 'file', message: error instanceof VaultFileError ? error.message : failureMessage('file') };
+      if (mine === filesGeneration) patchFiles({ busy: false, progress: null, problem: outcome.ok ? null : outcome.message });
+      return outcome;
+    }
+  }
+
+  /** `authed` for one step of a file action: a refusal ends the action with its outcome. */
+  async function step<T>(run: (bearer: string) => Promise<T>): Promise<T> {
+    const result = await authed(run);
+    if (!result.ok) throw new StepFailed(result.outcome);
+    return result.value;
+  }
+
+  /** Runs one system picker without locking for it; back after too long, or with the token over, the vault locks. */
+  async function duringPicker<T>(pick: () => Promise<T>): Promise<T> {
+    const since = now();
+    picking += 1;
+    try {
+      return await pick();
+    } catch (error) {
+      throw error instanceof VaultFileError ? error : new VaultFileError('The file picker could not be opened.');
+    } finally {
+      picking -= 1;
+      if (state === 'unlocked' && now() - since >= PICKER_LOCK_AFTER_MS) await lockWith('background');
+      else if (state === 'unlocked' && expiresAt !== null && now() >= expiresAt) await lockWith('expired');
+    }
+  }
 
   async function loadItems(loadOptions: { trashed?: boolean } = {}): Promise<VaultOutcome> {
     const trashed = loadOptions.trashed === true;
@@ -356,7 +447,7 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     },
 
     handleAppState(next) {
-      if (next === 'active') return;
+      if (next === 'active' || (picking > 0 && state === 'unlocked')) return;
       if (state === 'unlocked' || state === 'unlocking' || state === 'password-prompt') void lockWith('background');
       else void flushClipboard();
     },
@@ -378,6 +469,7 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
       const result = await authed((bearer) => hub.getItem(bearer, id));
       if (!result.ok) return result.outcome;
       clearReveals();
+      if (filesView.itemId !== id) clearFiles();
       current = { item: result.value, viewingRevision: null };
       emit();
       return ok({ id });
@@ -395,6 +487,7 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     closeItem() {
       if (current === null) return;
       clearReveals();
+      clearFiles();
       current = null;
       emit();
     },
@@ -467,6 +560,8 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
     async saveDraft(draft) {
       const title = draft.title.trim();
       if (title === '') return { ok: false, kind: 'invalid', message: 'Give the item a title.' };
+      const tooLong = fieldLimitProblem(draft.type, draft.fields);
+      if (tooLong !== null) return { ok: false, kind: 'invalid', message: tooLong };
       if (draft.id === null) {
         const fields = draftFields(draft, null);
         const result = await authed((bearer) => hub.createItem(bearer, { type: draft.type, title, ...(Object.keys(fields).length === 0 ? {} : { fields }) }));
@@ -512,6 +607,110 @@ export function createVaultController(options: VaultControllerOptions): VaultCon
       announcement = 'Restored';
       emit();
       return ok({ id, message: 'Restored.' });
+    },
+
+    async loadFiles(itemId) {
+      if (state !== 'unlocked') return fail('not-unlocked');
+      if (filesView.itemId !== itemId) { clearFiles(); patchFiles({ itemId }); }
+      return fileAction(async (id, alive) => {
+        const listed = await step((bearer) => hub.listFiles(bearer, id));
+        alive();
+        showFiles(listed.files);
+        return null;
+      });
+    },
+
+    async addFile() {
+      const device = options.files;
+      if (device === undefined) return fail('file');
+      return fileAction(async (id, alive) => {
+        pendingDelete = null;
+        patchFiles({ pendingDelete: null });
+        const picked = await duringPicker(() => device.pick());
+        if (picked === null) return null;
+        try {
+          alive();
+          if (fileList.length >= SAVESPHERE_VAULT_FILES_PER_ITEM) throw new VaultFileError(`An item holds at most ${SAVESPHERE_VAULT_FILES_PER_ITEM} files.`);
+          if (picked.size > SAVESPHERE_VAULT_FILE_MAX_BYTES) throw new VaultFileError('That file is too large: a vault file is at most 512 MiB.');
+          if (picked.name.length === 0 || picked.name.length > SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS) throw new VaultFileError(`A file name is 1 to ${SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS} characters.`);
+          patchFiles({ progress: { kind: 'upload', name: picked.name, done: 0, total: picked.size } });
+          const added = await step((bearer) => hub.uploadFile(bearer, id, {
+            name: picked.name, type: picked.type.slice(0, 127), size: picked.size,
+            slice: async (start, end) => { alive(); return picked.read(end - start); },
+          }, (done, total) => { alive(); patchFiles({ progress: { kind: 'upload', name: picked.name, done, total } }); }));
+          alive();
+          showFiles([...fileList, added]);
+          return 'The file was added.';
+        } finally {
+          picked.close();
+        }
+      });
+    },
+
+    async saveFile(fileId) {
+      const device = options.files;
+      const file = fileList.find((row) => row.id === fileId);
+      if (device === undefined || file === undefined) return fail('file');
+      return fileAction(async (id, alive) => {
+        const folder = await duringPicker(() => device.pickFolder());
+        if (folder === null) return null;
+        alive();
+        const target = folder.create(file.name);
+        try {
+          let done = 0;
+          patchFiles({ progress: { kind: 'download', name: file.name, done, total: file.size } });
+          await step((bearer) => hub.downloadFile(bearer, id, file, (chunk) => {
+            alive();
+            target.write(chunk);
+            done += chunk.length;
+            patchFiles({ progress: { kind: 'download', name: file.name, done, total: file.size } });
+          }));
+          alive();
+          target.done();
+        } catch (error) {
+          if (!target.discard()) throw new VaultFileError(`The save did not finish, and a partly written copy named "${target.name}" could not be removed. Delete it yourself.`);
+          throw error;
+        }
+        return `Saved as "${target.name}".`;
+      });
+    },
+
+    async previewFileDelete(fileId) {
+      return fileAction(async (id, alive) => {
+        pendingDelete = null;
+        patchFiles({ pendingDelete: null });
+        const preview = await step((bearer) => hub.previewFileDelete(bearer, id, fileId));
+        alive();
+        pendingDelete = { fileId: preview.fileId, token: preview.confirmToken, at: now() };
+        patchFiles({ pendingDelete: { fileId: preview.fileId, name: preview.name, sizeLabel: fileSizeLabel(preview.size) } });
+        return null;
+      });
+    },
+
+    cancelFileDelete() {
+      if (pendingDelete === null) return;
+      pendingDelete = null;
+      patchFiles({ pendingDelete: null });
+    },
+
+    async confirmFileDelete() {
+      const pending = pendingDelete;
+      if (pending === null) return fail('invalid');
+      return fileAction(async (id, alive) => {
+        pendingDelete = null;
+        patchFiles({ pendingDelete: null });
+        if (now() - pending.at >= DELETE_TOKEN_TTL_MS) throw new VaultFileError('The preview is older than 60 seconds, so nothing was deleted. Preview again.');
+        await step((bearer) => hub.deleteFile(bearer, id, pending.fileId, pending.token));
+        alive();
+        showFiles(fileList.filter((row) => row.id !== pending.fileId));
+        return 'The file was deleted.';
+      });
+    },
+
+    closeFiles() {
+      if (filesView.itemId === null) return;
+      clearFiles();
+      emit();
     },
   };
 }

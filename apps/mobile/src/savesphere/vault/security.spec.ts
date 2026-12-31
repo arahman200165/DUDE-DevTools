@@ -127,7 +127,7 @@ describe('the vault never reaches storage, the replica, files or logs', () => {
 
   it('the hub port has no route for create-vault, unlock-with-recovery, rotate, destroy or purge (the Hub refuses the token there and Android never offers them)', () => {
     const port = createVaultHubPort(() => null);
-    expect(Object.keys(port).sort()).toEqual(['copyField', 'createItem', 'getItem', 'getRevision', 'listItems', 'listRevisions', 'lock', 'mintToken', 'probe', 'restoreItem', 'search', 'status', 'trashItem', 'unlock', 'updateItem']);
+    expect(Object.keys(port).sort()).toEqual(['copyField', 'createItem', 'deleteFile', 'downloadFile', 'getItem', 'getRevision', 'listFiles', 'listItems', 'listRevisions', 'lock', 'mintToken', 'previewFileDelete', 'probe', 'restoreItem', 'search', 'status', 'trashItem', 'unlock', 'updateItem', 'uploadFile']);
   });
 
   it('without a session every call refuses with not-enrolled and nothing is attempted', async () => {
@@ -183,12 +183,20 @@ describe('source boundaries', () => {
   const code = (file: string): string => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
   const imports = (file: string): string[] => [...readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
   const vaultFiles = sources(here, /\.tsx?$/).filter((file) => !/vault-test-kit/.test(file));
-  const uiFiles = [...sources(path.join(root, 'screens'), /^vault-.*\.tsx$/), path.join(root, 'ui', 'savesphere-parts.tsx')];
+  const uiFiles = [...sources(path.join(root, 'screens'), /^vault-.*\.tsx$/), path.join(root, 'ui', 'savesphere-parts.tsx'), path.join(root, 'ui', 'savesphere-vault-files.tsx')];
+  /** The one vault module that touches files (Milestone 1088): it writes only into a new document in a folder the owner picks. */
+  const DEVICE_FILES = 'device-files.ts';
 
   it('vault code imports no storage, SQLite, file, secure-store, replica, outbox, feed, sync or document module', () => {
     const forbidden = /(?:^|\/)(?:storage|replica|replica-settings|outbox|file-store|blobs|sync-engine|feed|docs|query|engine|editor-host)(?:\/|$|\.)|expo-sqlite|expo-file-system|expo-secure-store|async-storage|expo-crypto/;
-    const offenders = [...vaultFiles, ...uiFiles.filter((file) => /vault-/.test(path.basename(file)))].flatMap((file) => imports(file).filter((spec) => forbidden.test(spec)).map((spec) => `${path.relative(root, file)} -> ${spec}`));
+    const offenders = [...vaultFiles.filter((file) => path.basename(file) !== DEVICE_FILES), ...uiFiles.filter((file) => /vault-/.test(path.basename(file)))].flatMap((file) => imports(file).filter((spec) => forbidden.test(spec)).map((spec) => `${path.relative(root, file)} -> ${spec}`));
     expect(offenders).toEqual([]);
+  });
+
+  it('the one file module keeps no copy of its own: no cache or document folder, no copy or move, and the picker is told not to copy', () => {
+    const source = readFileSync(path.join(here, DEVICE_FILES), 'utf8');
+    expect(source).not.toMatch(/Paths\.|\.copy\(|\.move\(|copyToCacheDirectory: true|SecureStore|AsyncStorage/);
+    expect(source).toContain('copyToCacheDirectory: false');
   });
 
   it('vault code never logs, persists to a web store or calls a native storage API', () => {
@@ -199,6 +207,6 @@ describe('source boundaries', () => {
 
   it('only the runtime, the hooks, the screens and the shared parts import the vault; the replica, sync and editor code never do', () => {
     const importers = sources(root, /\.tsx?$/).filter((file) => !file.startsWith(here) && imports(file).some((spec) => /(?:^|\/)vault\//.test(spec))).map((file) => path.relative(root, file).replaceAll('\\', '/'));
-    expect(importers.filter((file) => !/^(screens\/(vault-|savesphere-)|ui\/savesphere-parts|ui\/secure-screen-gate|savesphere\/runtime)/.test(file) && !/^\.\.\//.test(file))).toEqual([]);
+    expect(importers.filter((file) => !/^(screens\/(vault-|savesphere-)|ui\/savesphere-parts|ui\/savesphere-vault-files|ui\/secure-screen-gate|savesphere\/runtime)/.test(file) && !/^\.\.\//.test(file))).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { HubApiError } from '@dude-devtools/api-client';
 import type { SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultStatus } from '@dude-devtools/contracts/hub';
 import type { VaultClipboard, VaultTimers } from './controller';
 import type { VaultHubPort } from './hub-port';
+import type { VaultDeviceFiles } from './files';
 
 /** Test support for the vault specs (Milestone 884): a fake clock with timers, a fake clipboard and a fake Hub with the real route semantics. No test framework import; never bundled. */
 
@@ -87,9 +88,41 @@ export function fakeHub(options: FakeHubOptions) {
     get minted(): number { return minted; },
     get vaultState(): SaveSphereVaultStatus['state'] { return vaultState; },
     setUnreachable: false,
+    stepUpRequired: false,
   };
   const reach = (): void => { if (state.setUnreachable) throw new TypeError('Network request failed'); };
+  const files = new Map<string, { id: string; itemId: string; bytes: number[]; name: string; type: string }>();
+  let deleteToken: string | null = null;
+  const listed = (file: { id: string; name: string; type: string; bytes: number[] }) => ({ id: file.id, name: file.name, type: file.type, size: file.bytes.length, chunkCount: Math.ceil(file.bytes.length / 4), createdAt: stamp() });
   const port: VaultHubPort = {
+    async listFiles(token, id) { record('listFiles', token, id); reach(); open(token); return { files: [...files.values()].filter((file) => file.itemId === id).map(listed) }; },
+    async uploadFile(token, id, source, onProgress) {
+      record('uploadFile', token, id, source.name); reach(); open(token);
+      const bytes: number[] = [];
+      for (let at = 0; at < source.size; at += 4) { bytes.push(...await source.slice(at, Math.min(source.size, at + 4))); onProgress(bytes.length, source.size); }
+      const file = { id: `file-${files.size + 1}`, itemId: id, bytes, name: source.name, type: source.type };
+      files.set(file.id, file);
+      return listed(file);
+    },
+    async downloadFile(token, id, file, write) {
+      record('downloadFile', token, id, file.id); reach(); open(token);
+      const stored = files.get(file.id)!;
+      for (let at = 0; at < stored.bytes.length; at += 4) { open(token); await write(Uint8Array.from(stored.bytes.slice(at, at + 4))); }
+    },
+    async previewFileDelete(token, id, fileId) {
+      record('previewFileDelete', token, id, fileId); reach(); open(token);
+      if (state.stepUpRequired) throw new HubApiError(403, 'step-up-required', 'x', 'step-up-required');
+      const file = files.get(fileId)!;
+      deleteToken = `confirm-${fileId}`;
+      return { fileId, name: file.name, size: file.bytes.length, confirmToken: deleteToken, expiresAt: stamp(), action: 'savesphere.vault-file.delete', consequenceClass: ['database-write'] } as never;
+    },
+    async deleteFile(token, id, fileId, confirmToken) {
+      record('deleteFile', token, id, fileId, confirmToken); reach(); open(token);
+      if (confirmToken !== deleteToken) throw new HubApiError(403, 'forbidden', 'x', 'confirmation-required');
+      deleteToken = null;
+      files.delete(fileId);
+      return { deleted: true };
+    },
     async probe() { record('probe'); reach(); },
     async mintToken(password) {
       record('mintToken', password);
@@ -130,4 +163,38 @@ export function fakeHub(options: FakeHubOptions) {
     async copyField(token, id, field) { record('copyField', token, id, field); reach(); open(token); const item = items.get(id); const value = item?.fields[field]; if (value === undefined) throw new HubApiError(404, 'not-found', 'x', 'not-found'); return { value }; },
   };
   return { port, state };
+}
+
+/** A fake phone for vault files: what was picked, and every document it created, wrote or removed. `during` runs while a picker is up. */
+export function fakeDeviceFiles() {
+  const device = {
+    bytes: Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), during: undefined as undefined | (() => void | Promise<void>), cancel: false, failWrite: false,
+    documents: [] as { name: string; bytes: number[]; closed: boolean; removed: boolean }[], closedPicks: 0,
+    port: null as unknown as VaultDeviceFiles,
+  };
+  device.port = {
+    async pick() {
+      await device.during?.();
+      if (device.cancel) return null;
+      let at = 0;
+      return { name: 'scan.pdf', type: 'application/pdf', size: device.bytes.length, read: (length) => device.bytes.slice(at, at += length), close: () => { device.closedPicks += 1; } };
+    },
+    async pickFolder() {
+      await device.during?.();
+      if (device.cancel) return null;
+      return {
+        create(name) {
+          const saved = { name, bytes: [] as number[], closed: false, removed: false };
+          device.documents.push(saved);
+          return {
+            name,
+            write: (chunk) => { if (device.failWrite && saved.bytes.length > 0) throw new Error('disk full'); saved.bytes.push(...chunk); },
+            done: () => { saved.closed = true; },
+            discard: () => { saved.removed = true; return true; },
+          };
+        },
+      };
+    },
+  };
+  return device;
 }

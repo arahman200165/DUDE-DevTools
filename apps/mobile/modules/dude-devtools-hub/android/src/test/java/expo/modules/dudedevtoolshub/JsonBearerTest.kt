@@ -4,14 +4,21 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.IOException
 
-/** The credentials the JSON bridge carries here: the device token (`ddt_`) and the phone owner token (`dpt_`, PD-283). An owner session (`dob_`) is refused before any socket. */
+/** The credentials the JSON bridge carries here: the device token (`ddt_`) the phone owner token (`dpt_`, PD-283) and, on vault routes only, the vault token (`dvt_`, PD-177). An owner session (`dob_`) is refused before any socket. */
 class JsonBearerTest {
   private val transport = PinnedHubTransport { }
   // Port 1 on loopback has no listener: an accepted header gets as far as connecting and fails there.
-  private fun send(value: String) = transport.request("https://127.0.0.1:1/", listOf("A".repeat(43)), "GET", "/api/v1/hello", mapOf("authorization" to value), null)
+  private fun send(value: String, path: String = "/api/v1/hello") = transport.request("https://127.0.0.1:1/", listOf("A".repeat(43)), "GET", path, mapOf("authorization" to value), null)
 
   @Test fun acceptsTheDeviceAndPhoneOwnerTokens() {
     for (prefix in listOf("ddt", "dpt")) assertThrows(IOException::class.java) { send("Bearer ${prefix}_${"a".repeat(43)}") }
+  }
+
+  @Test fun acceptsTheVaultTokenOnVaultRoutesOnly() {
+    val value = "Bearer dvt_${"a".repeat(43)}"
+    assertThrows(IOException::class.java) { send(value, "/api/v1/savesphere/vault/status") }
+    assertThrows(IllegalArgumentException::class.java) { send(value, "/api/v1/hello") }
+    assertThrows(IllegalArgumentException::class.java) { send(value, "/api/v1/savesphere/items") }
   }
 
   @Test fun refusesAnyOtherCredential() {

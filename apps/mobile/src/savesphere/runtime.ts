@@ -8,6 +8,8 @@ import { createMobileReplica, type MobileReplica } from './replica';
 import { expoVaultClipboard, globalVaultTimers } from './vault/clipboard';
 import { createVaultController, type VaultClipboard, type VaultController, type VaultTimers } from './vault/controller';
 import { createVaultHubPort } from './vault/hub-port';
+import { expoVaultFiles } from './vault/device-files';
+import type { VaultDeviceFiles } from './vault/files';
 import { createPhoneOwnerController, type PhoneOwnerController, type PhoneOwnerPort } from './owner/phone-owner';
 import type { SaveSummary } from './save-state';
 import { createMobileReplicaEngine, type MobileReplicaEngine, type ReplicaSyncStatus } from './sync-engine';
@@ -116,6 +118,7 @@ export interface SaveSphereRuntimeOptions {
   /** Test seams of the vault controller; production uses expo-clipboard and the global timers. */
   readonly vaultClipboard?: VaultClipboard;
   readonly vaultTimers?: VaultTimers;
+  readonly vaultFiles?: VaultDeviceFiles;
   /** The native owner sign-in; absent off a phone. */
   readonly phoneOwner?: PhoneOwnerPort;
 }
@@ -141,7 +144,7 @@ export function createSaveSphereRuntime(options: SaveSphereRuntimeOptions): Save
     },
   });
   const vault = createVaultController({
-    hub: createVaultHubPort(() => session), now: () => (options.now?.() ?? new Date()).getTime(), clipboard: options.vaultClipboard ?? expoVaultClipboard, timers: options.vaultTimers ?? globalVaultTimers,
+    hub: createVaultHubPort(() => session), now: () => (options.now?.() ?? new Date()).getTime(), clipboard: options.vaultClipboard ?? expoVaultClipboard, timers: options.vaultTimers ?? globalVaultTimers, files: options.vaultFiles ?? expoVaultFiles,
   });
   const owner = createPhoneOwnerController({ port: options.phoneOwner, session: () => session, now: () => (options.now?.() ?? new Date()).getTime() });
   /** The binding the vault token belongs to: another Hub or device, or none, drops the token at once. */

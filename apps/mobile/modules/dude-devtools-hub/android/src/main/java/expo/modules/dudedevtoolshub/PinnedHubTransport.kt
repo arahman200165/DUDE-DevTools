@@ -83,6 +83,15 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
   companion object {
     const val MAX_JSON_BYTES = 4 * 1024 * 1024
     const val MAX_REALTIME_BYTES = 16 * 1024
+    /** A vault item holds 1 MiB of text (JSON escaping grows it) and a vault file chunk is 4 MiB as base64 (Milestone 1088): the vault item routes take this much. */
+    const val MAX_VAULT_JSON_BYTES = 8 * 1024 * 1024
+    private val VAULT_ITEM_PATH = Regex("^/api/v1/savesphere/vault/items([/?].*)?$")
+    private val VAULT_CHUNK_PATH = Regex("^/api/v1/savesphere/vault/items/[A-Za-z0-9_-]{1,64}/files/[A-Za-z0-9_-]{1,64}/chunks/[0-9]{1,9}$")
+    /** The vault token (PD-177) goes to the vault routes and nowhere else. */
+    private val VAULT_BEARER = Regex("^Bearer dvt_[A-Za-z0-9_-]{43}$")
+    private const val VAULT_PATH_PREFIX = "/api/v1/savesphere/vault/"
+    fun jsonLimit(path: String): Int = if (VAULT_ITEM_PATH.matches(path)) MAX_VAULT_JSON_BYTES else MAX_JSON_BYTES
+    fun jsonBearerAllowed(path: String, value: String): Boolean = JSON_BEARER.matches(value) || (path.startsWith(VAULT_PATH_PREFIX) && VAULT_BEARER.matches(value))
     /** The Hub's largest negotiable upload chunk (UPLOAD_CHUNK_SIZE_MAX, 32 MiB): the most a file range may span. */
     const val MAX_CHUNK_BYTES = 32L * 1024 * 1024
     private const val RANGE_BUFFER_BYTES = 64 * 1024
@@ -131,27 +140,29 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     require(url.scheme == "https" && url.host == base.host && url.port == base.port) { "Hub origin changed" }
     return Request.Builder().url(url).header("Accept", "application/json")
   }
-  /** The bounded JSON answer of one call (shared by [request] and [putFileRange]): the media type must be JSON and the body at most 4 MiB. */
-  private fun jsonResult(response: Response): Map<String, Any> {
+  /** The bounded JSON answer of one call (shared by [request] and [putFileRange]): the media type must be JSON and the body at most [limit] bytes (4 MiB; 8 MiB for vault items). */
+  private fun jsonResult(response: Response, limit: Int): Map<String, Any> {
     val responseBody = response.body ?: throw IOException("Missing JSON response")
     val mime = responseBody.contentType()
     if (mime?.subtype != "json" && mime?.subtype?.endsWith("+json") != true) throw IOException("Hub response must be JSON")
-    if (responseBody.contentLength() > MAX_JSON_BYTES) throw IOException("Hub response too large")
+    if (responseBody.contentLength() > limit) throw IOException("Hub response too large")
     val source = responseBody.source()
     // Read one byte beyond the limit to detect a chunked/lying Content-Length without allocating an unbounded body.
-    source.request((MAX_JSON_BYTES + 1).toLong())
-    if (source.buffer.size > MAX_JSON_BYTES) throw IOException("Hub response too large")
+    source.request((limit + 1).toLong())
+    if (source.buffer.size > limit) throw IOException("Hub response too large")
     val text = source.readUtf8()
     return mapOf("status" to response.code, "headers" to mapOf("content-type" to (response.header("Content-Type") ?: "")), "body" to text)
   }
   /** The validated JSON request of one call (shared by [request] and [RunSession.request]): nothing is sent here, every check runs before a socket exists. */
   private fun jsonRequest(trust: HubTrust, origin: String, method: String, path: String, headers: Map<String, String>, body: String?): Request {
     require(method in listOf("GET", "POST", "PUT", "PATCH", "DELETE")) { "Invalid method" }
-    require(body == null || body.toByteArray(Charsets.UTF_8).size <= MAX_JSON_BYTES) { "Request too large" }
+    require(body == null || body.toByteArray(Charsets.UTF_8).size <= jsonLimit(path)) { "Request too large" }
     val builder = requestBuilder(origin, path, trust)
+    // The resolved path, so an encoded dot segment cannot carry a vault token out of the vault routes.
+    val resolved = builder.build().url.encodedPath
     headers.forEach { (name, value) ->
-      // The device token and the phone's owner token (PD-283); never an owner session.
-      require(name.lowercase(java.util.Locale.ROOT) == "authorization" && JSON_BEARER.matches(value)) { "Invalid Hub header" }
+      // The device token, the phone's owner token (PD-283) and, on vault routes only, the vault token; never an owner session.
+      require(name.lowercase(java.util.Locale.ROOT) == "authorization" && jsonBearerAllowed(resolved, value)) { "Invalid Hub header" }
       builder.header(name, value)
     }
     val requestBody = if (body != null) body.toRequestBody("application/json".toMediaType()) else if (method in listOf("POST", "PUT", "PATCH")) "".toRequestBody("application/json".toMediaType()) else null
@@ -189,7 +200,7 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
   private fun execute(call: Call, trust: HubTrust): Map<String, Any> = try {
     call.execute().use { response ->
       if (response.code in 300..399) throw IOException("Hub redirects are refused")
-      jsonResult(response)
+      jsonResult(response, jsonLimit(call.request().url.encodedPath))
     }
   } catch (error: SSLException) {
     // A public-CA failure (untrusted chain, expired, wrong host) carries no pin message of its own; name it for the JS layer.
@@ -201,7 +212,8 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
   fun request(origin: String, pins: List<String>, method: String, path: String, headers: Map<String, String>, body: String?, publicCaDomain: String? = null): Map<String, Any> {
     val trust = HubTrust.of(pins, publicCaDomain)
     val request = jsonRequest(trust, origin, method, path, headers, body)
-    val client = client(trust, publicCaTestSeam)
+    // A vault file chunk gets the same long window as an upload chunk.
+    val client = client(trust, publicCaTestSeam).let { if (VAULT_CHUNK_PATH.matches(path)) rangeClientOf(it) else it }
     try { return execute(client.newCall(request), trust) } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
   }
   /**

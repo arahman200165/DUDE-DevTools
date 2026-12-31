@@ -24,6 +24,8 @@ const MESSAGES: Readonly<Record<VaultFailureKind, string>> = {
   refused: 'The Hub could not complete that. Try again.',
   busy: 'The vault is busy. Try again in a moment.',
   'not-unlocked': 'The vault is locked. Unlock it first.',
+  'step-up': 'Deleting a file needs a password entered in the last 5 minutes. Lock the vault, unlock it again, then delete.',
+  file: 'The file could not be read or saved.',
 };
 
 export const failureMessage = (kind: VaultFailureKind): string => MESSAGES[kind];
@@ -32,6 +34,8 @@ const failure = (kind: VaultFailureKind): VaultFailure => ({ kind, message: MESS
 /** `mint`: `POST /vault/token` (a 403 is the wrong password, a 401 the device itself). `call`: any vault call with the token (a 401 or 403 means the token is gone). */
 export function classifyFailure(error: unknown, context: 'mint' | 'call'): VaultFailure {
   if (error instanceof HubApiError) {
+    // A 403 that only asks for a newer password: the token is still good, so the vault stays open.
+    if (context === 'call' && error.reason === 'step-up-required') return failure('step-up');
     if (error.status === 423) return failure('locked-out');
     if (context === 'mint') {
       if (error.status === 403) return failure('wrong-password');

@@ -1,4 +1,5 @@
-import type { SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType, SaveSphereVaultState } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_VAULT_FIELD_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES, type SaveSphereVaultItem, type SaveSphereVaultItemSummary, type SaveSphereVaultItemType, type SaveSphereVaultState } from '@dude-devtools/contracts/hub';
+import { utf8ByteLength } from '../../kit/text-bytes';
 
 /**
  * The Android vault's shared vocabulary (32-SS2, Milestone 884, PD-175 to PD-177). Everything here is pure. The vault is ONLINE-ONLY on the phone: nothing in
@@ -7,6 +8,8 @@ import type { SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultIt
 
 /** How long a revealed secret stays visible before it is hidden again. */
 export const REVEAL_MS = 30_000;
+/** How long the system file picker may be up before the vault locks on return (leaving the app otherwise locks at once). */
+export const PICKER_LOCK_AFTER_MS = 2 * 60_000;
 /** How long a copied value may stay on the clipboard before a best-effort clear. */
 export const CLIPBOARD_CLEAR_MS = 30_000;
 /** The vault locks itself this long before its token expires, so a call never fails half way through an edit. */
@@ -101,6 +104,33 @@ export interface VaultItemView {
   readonly fields: readonly VaultFieldView[];
 }
 
+export interface VaultFileRow { readonly id: string; readonly name: string; readonly size: number; readonly sizeLabel: string }
+export interface VaultFilesView {
+  /** The item these rows belong to; null until a list was asked for. */
+  readonly itemId: string | null;
+  /** Null while the list is loading or could not be read. */
+  readonly rows: readonly VaultFileRow[] | null;
+  readonly busy: boolean;
+  readonly progress: { readonly kind: 'upload' | 'download'; readonly name: string; readonly done: number; readonly total: number } | null;
+  /** Step one of a delete: what would go. Nothing is deleted until it is confirmed. */
+  readonly pendingDelete: { readonly fileId: string; readonly name: string; readonly sizeLabel: string } | null;
+  readonly problem: string | null;
+  readonly message: string | null;
+}
+export const NO_VAULT_FILES: VaultFilesView = { itemId: null, rows: null, busy: false, progress: null, pendingDelete: null, problem: null, message: null };
+
+export const fileSizeLabel = (bytes: number): string =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+
+/** The sentence for a field longer than the Hub takes (a secure note's body 1 MiB, anything else 64 KiB, in UTF-8 bytes), or null. */
+export function fieldLimitProblem(type: SaveSphereVaultItemType, fields: Readonly<Record<string, string>>): string | null {
+  for (const field of VAULT_FIELD_SPECS[type]) {
+    const note = type === 'secure-note' && field.name === 'body';
+    if (utf8ByteLength(fields[field.name] ?? '') > (note ? SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES : SAVESPHERE_VAULT_FIELD_MAX_BYTES)) return `${field.label} is too long: at most ${note ? '1 MiB' : '64 KiB'}.`;
+  }
+  return null;
+}
+
 export interface VaultRevisionRow { readonly revision: number; readonly createdAt: string }
 
 /** A form's state (create or edit). A secret field is empty in an edit: empty means "keep what is stored". */
@@ -125,13 +155,15 @@ export interface VaultView {
   readonly items: readonly VaultSummaryView[];
   readonly listMode: 'live' | 'trash' | 'search';
   readonly item: VaultItemView | null;
+  /** The files of the open item (Milestone 1088): names are decrypted values and go with everything else on a lock. */
+  readonly files: VaultFilesView;
   /** Increments on every change. */
   readonly version: number;
 }
 
 export type VaultFailureKind =
   | 'wrong-password' | 'locked-out' | 'device-rejected' | 'expired' | 'vault-locked' | 'no-vault' | 'recovery-required' | 'hub-unavailable' | 'not-found' | 'invalid'
-  | 'not-connected' | 'offline' | 'refused' | 'busy' | 'not-unlocked';
+  | 'not-connected' | 'offline' | 'refused' | 'busy' | 'not-unlocked' | 'step-up' | 'file';
 
 export type VaultOutcome<T = undefined> =
   | { readonly ok: true; readonly value: T; readonly superseded?: boolean; readonly id?: string; readonly message?: string }
@@ -147,7 +179,7 @@ export function vaultSecurityNotes(ttl: { readonly default: number; readonly max
   return [
     `Unlocking asks for your Hub password again. Your Hub then gives this phone a short-lived vault key that lasts ${minutes(ttl.default)} (never more than ${minutes(ttl.max)}).`,
     'The key is kept in memory only. It is never saved on this phone, never in a backup and never in the SaveSphere copy; the vault itself stays on your Hub.',
-    'The vault locks when you tap Lock, when its key runs out, when DUDE-DevTools goes to the background and when this phone disconnects from its Hub. A copied value is cleared from the clipboard after 30 seconds if nothing else replaced it.',
+    'The vault locks when you tap Lock, when its key runs out, when DUDE-DevTools goes to the background and when this phone disconnects from its Hub. It stays open while Android\'s file picker is up for a vault file (up to 2 minutes). A copied value is cleared from the clipboard after 30 seconds if nothing else replaced it.',
     'The vault cannot be created, rotated or erased from a phone, and permanent purge stays on desktop and web.',
     'Not yet blocked: Android may still show the vault in the recent-apps preview, and a screenshot or screen recording can capture what is on screen.',
   ];
