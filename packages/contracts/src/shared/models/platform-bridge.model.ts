@@ -146,6 +146,16 @@ export type DesktopProvisionRequest =
   | { readonly step: 'tunnel-apply'; readonly hostname: string; readonly confirmToken: string; readonly acknowledgement: string; readonly acceptUnverifiedReachability: boolean; readonly connectorToken?: string }
   | { readonly step: 'oidc'; readonly clientId: string; readonly clientSecret: string; readonly redirectOrigin: string }
   | { readonly step: 'power-preview' }
+  | { readonly step: 'tunnel-off-preview' }
+  | { readonly step: 'tunnel-off'; readonly confirmToken: string; readonly forgetToken: boolean }
+  | { readonly step: 'power-revert-preview' }
+  | { readonly step: 'power-revert'; readonly confirmToken: string }
+  | { readonly step: 'standby-revoke-preview' }
+  | { readonly step: 'standby-revoke'; readonly confirmToken: string }
+  | {
+    readonly step: 's3-destination'; readonly endpoint: string; readonly region: string; readonly bucket: string; readonly prefix?: string;
+    readonly accessKeyId: string; readonly secretAccessKey: string; readonly passphrase: string; readonly intervalHours: number;
+  }
   | { readonly step: 'power-apply'; readonly confirmToken: string }
   /** The backup folder is the one the user picked in the native dialog (`provisionChooseBackupFolder`); it is never part of a request. */
   | { readonly step: 'backup'; readonly passphrase: string; readonly intervalHours: number }
@@ -204,6 +214,13 @@ export interface DesktopProvisionResultMap {
   readonly 'standby-preview': DesktopProvisionStandbyPreview;
   readonly 'standby-apply': { readonly granted: boolean; readonly renewed: boolean };
   readonly restart: { readonly restarted: boolean };
+  readonly 'tunnel-off-preview': DesktopProvisionConfirmation & { readonly hostname: string; readonly note: string; readonly returnsToPrivateMode: boolean };
+  readonly 'tunnel-off': { readonly restartRequired: boolean };
+  readonly 'power-revert-preview': DesktopProvisionPowerPreview;
+  readonly 'power-revert': { readonly verdict: string | null; readonly commands: readonly string[] };
+  readonly 'standby-revoke-preview': DesktopProvisionConfirmation & { readonly summary: { readonly deviceId: string; readonly displayName: string | null; readonly effect: string } };
+  readonly 'standby-revoke': { readonly revoked: boolean };
+  readonly 's3-destination': { readonly configured: boolean; readonly intervalHours: number; readonly destinations: number; readonly destinationAdded: boolean };
 }
 /** Pushed by main so the wizard can show the wait for the Windows administrator prompt and a session that ended by itself. */
 export type DesktopProvisionProgress =

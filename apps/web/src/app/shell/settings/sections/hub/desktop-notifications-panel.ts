@@ -19,6 +19,7 @@ export const HUB_NOTIFICATION_KIND_LABELS: Readonly<Record<HubNotificationKind, 
   'security-alert': 'A security alert was raised',
   'ai-backlog': 'AI work is piling up',
   'guest-activity': 'A guest was active in something you share',
+  'tunnel-degraded': 'The Hub tunnel is down',
 };
 
 type GrantState = 'granted' | 'not-granted' | 'unknown';

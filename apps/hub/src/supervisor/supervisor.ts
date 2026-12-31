@@ -5,8 +5,8 @@ import path from 'node:path';
 import { killPidTree, pidAlive } from './kill-tree.js';
 import { createLogBuffer } from './log-buffer.js';
 import type { LogBufferOptions, LogLine } from './log-buffer.js';
-import { defaultProcessImagePath, sameImagePath } from './process-image.js';
-import type { ProcessImagePath } from './process-image.js';
+import { defaultProcessImagePath, defaultProcessStartedAt, sameImagePath } from './process-image.js';
+import type { ProcessImagePath, ProcessStartedAt } from './process-image.js';
 import { createRedactor } from './redact.js';
 
 /** Restart delays after the 1st, 2nd and 3rd crash in a window: the same policy as the desktop Device Agent host (`agent-host.ts`). */
@@ -61,6 +61,7 @@ export interface SupervisorOptions {
   /** Test seams. */
   now?: () => number;
   processImagePath?: ProcessImagePath;
+  processStartedAt?: ProcessStartedAt;
 }
 
 export interface SupervisorExit { code: number | null; signal: string | null; at: number }
@@ -105,6 +106,9 @@ export interface Supervisor {
 
 interface PidRecord { pid: number; startedAt: number }
 
+/** Allowed skew between the Hub's clock and a process creation time (the Linux boot time has whole-second precision). */
+const PID_RECORD_SLACK_MS = 2000;
+
 export function createSupervisor(options: SupervisorOptions): Supervisor {
   if (options.pidFile !== undefined && options.expectedImagePath === undefined) throw new Error('A supervisor with a pid file needs expectedImagePath.');
   const backoff = options.backoffMs?.length ? options.backoffMs : SUPERVISOR_BACKOFF_MS;
@@ -116,6 +120,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   const stopGraceMs = options.stopGraceMs ?? 5000;
   const now = options.now ?? Date.now;
   const imageOf = options.processImagePath ?? defaultProcessImagePath;
+  const startedOf = options.processStartedAt ?? defaultProcessStartedAt;
   const logs = createLogBuffer({ now, ...options.log });
 
   let state: SupervisorState = 'stopped';
@@ -180,6 +185,13 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     const image = await imageOf(record.pid);
     if (image === null || !sameImagePath(image, options.expectedImagePath ?? '')) {
       // A reused pid (or an unreadable one): never kill what we cannot prove is ours.
+      removePidRecord();
+      return false;
+    }
+    // The same image can be somebody else's (the owner running the same executable). Ours existed when its pid was recorded, so a
+    // process created after the record only reuses the number.
+    const created = await startedOf(record.pid);
+    if (created === null || created > record.startedAt + PID_RECORD_SLACK_MS) {
       removePidRecord();
       return false;
     }

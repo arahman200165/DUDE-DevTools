@@ -27,6 +27,7 @@ import { auditNativeListeners } from './listeners.js';
  */
 export const PROVISION_SESSION_OPS = [
   'status', 'provision', 'tunnel-preview', 'tunnel-apply', 'oidc', 'power-preview', 'power-apply', 'backup', 'standby-preview', 'standby-apply', 'restart',
+  'tunnel-off-preview', 'tunnel-off', 'power-revert-preview', 'power-revert', 'standby-revoke-preview', 'standby-revoke', 's3-destination',
 ] as const;
 export type ProvisionSessionOp = (typeof PROVISION_SESSION_OPS)[number];
 
@@ -76,6 +77,16 @@ const text = (value: unknown, min: number, max: number): string => {
 };
 const flag = (value: unknown): boolean => {
   if (typeof value !== 'boolean') throw bad();
+  return value;
+};
+
+const deviceIdOf = (value: unknown): string => {
+  const id = text(value, 36, 36);
+  if (!UUID.test(id)) throw bad();
+  return id;
+};
+const hoursOf = (value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 8760) throw bad();
   return value;
 };
 
@@ -204,6 +215,59 @@ const HANDLERS: Record<ProvisionSessionOp, Handler> = {
     if (!UUID.test(deviceId)) throw bad();
     const result = asRecord(await call(c, 'standby.grant.apply', { deviceId, confirmToken: text(input['confirmToken'], 1, 256) }));
     return { granted: result['granted'] === true, renewed: result['renewed'] === true };
+  },
+
+  async 'tunnel-off-preview'(c, params) {
+    exactly(params, []);
+    const preview = asRecord(await call(c, 'network.tunnel.preview', { action: 'off' }));
+    const summary = asRecord(preview['summary']);
+    return { ...confirmation(preview), hostname: summary['hostname'], note: summary['note'], returnsToPrivateMode: summary['returnsToPrivateMode'] === true };
+  },
+
+  async 'tunnel-off'(c, params) {
+    const input = exactly(params, ['confirmToken', 'forgetToken']);
+    const confirmToken = text(input['confirmToken'], 1, 256);
+    const forgetToken = flag(input['forgetToken']);
+    await call(c, 'network.tunnel.apply', { action: 'off', confirmToken, ...(forgetToken ? { forgetToken: true } : {}) }, LONG_CALL_MS);
+    return { restartRequired: !(await restartToApply(c)) };
+  },
+
+  async 'power-revert-preview'(c, params) {
+    exactly(params, []);
+    const preview = asRecord(await call(c, 'power.preview', { action: 'revert' }));
+    return { ...confirmation(preview), summary: preview['summary'] };
+  },
+
+  async 'power-revert'(c, params) {
+    const input = exactly(params, ['confirmToken']);
+    const result = asRecord(await call(c, 'power.revert', { confirmToken: text(input['confirmToken'], 1, 256) }, LONG_CALL_MS));
+    return { verdict: result['verdict'] ?? null, commands: result['commands'] ?? [] };
+  },
+
+  async 'standby-revoke-preview'(c, params) {
+    const input = exactly(params, ['deviceId']);
+    const preview = asRecord(await call(c, 'standby.revoke.preview', { deviceId: deviceIdOf(input['deviceId']) }));
+    return { ...confirmation(preview), summary: preview['summary'] };
+  },
+
+  async 'standby-revoke'(c, params) {
+    const input = exactly(params, ['deviceId', 'confirmToken']);
+    const result = asRecord(await call(c, 'standby.revoke.apply', { deviceId: deviceIdOf(input['deviceId']), confirmToken: text(input['confirmToken'], 1, 256) }));
+    return { revoked: result['revoked'] === true };
+  },
+
+  // Adds the bucket as a destination and points the schedule at every destination (no folder).
+  async 's3-destination'(c, params) {
+    const input = exactly(params, ['endpoint', 'region', 'bucket', 'accessKeyId', 'secretAccessKey', 'passphrase', 'intervalHours'], ['prefix']);
+    const intervalHours = hoursOf(input['intervalHours']);
+    const passphrase = text(input['passphrase'], 1, 1024);
+    await call(c, 'backup.destination.add', {
+      kind: 's3', endpoint: text(input['endpoint'], 1, 1024), region: text(input['region'], 1, 64), bucket: text(input['bucket'], 1, 255),
+      ...(input['prefix'] === undefined ? {} : { prefix: text(input['prefix'], 1, 512) }),
+      credentials: { accessKeyId: text(input['accessKeyId'], 1, 256), secretAccessKey: text(input['secretAccessKey'], 1, 1024) }, passphrase,
+    }, LONG_CALL_MS);
+    const result = asRecord(await call(c, 'backup.schedule.set', { intervalHours, passphrase }, LONG_CALL_MS));
+    return { configured: result['configured'] === true, intervalHours: result['intervalHours'] ?? intervalHours, destinations: Array.isArray(result['destinations']) ? result['destinations'].length : 0, destinationAdded: true };
   },
 
   async restart(c, params) {

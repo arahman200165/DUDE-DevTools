@@ -1078,3 +1078,10 @@ Found running the gate on a real domain (2026-12-31):
   - The Track D vault-leak suite passed only through floorless vector hits of unrelated test vectors. Its questions now embed next to the moved note, so the vault filter is tested above the floor.
   - The self-test vector-worker probe moved into `savesphere/ai/vectors/`; no gate was widened. The summaries spec now asserts vault and unknown ids answer identically.
   - The floor is still **not measured** against the real model (no model files or sqlite-vec here). Specs ran here over a temporary in-memory vector store; CI confirms them over sqlite-vec.
+
+### Milestone 1093
+- The wizard can turn the tunnel off, put the power settings back and revoke this computer's standby grant (each a preview, then a confirm), and add an S3 bucket (destination plus schedule). Bucket path style and private-network endpoints, and other computers' grants, stay CLI only.
+- `tunnel.degraded` raises the new `tunnel-degraded` notification (at most hourly) and the job list has a `tunnel` job. The device list marks standby computers.
+- Orphan `cloudflared`: swept at every Hub start and on service stop, upgrade and uninstall; only the recorded pid running the Hub's own binary and created before the record. No Job Object, so a killed Hub still leaves it until one of those.
+- The Hub web backup commands are the v2 ones.
+- Not verified: a real tunnel, bucket or installed service; `cli.spec.ts` and the gate suites are left to CI.

@@ -23,8 +23,9 @@ export interface BackupCommand {
 /** Placeholders (`<dir>`, `<path>`) are for the operator to replace; the copy button copies them as written. */
 export const BACKUP_COMMANDS: readonly BackupCommand[] = [
   { id: 'create', label: 'Back up now', command: 'dude-devtools-hub backup create', note: 'Asks for a passphrase and writes an encrypted backup file.' },
+  { id: 'destination', label: 'Add a backup folder', command: 'dude-devtools-hub backup destination add --folder <dir>', note: 'Scheduled backups go to every destination.' },
   {
-    id: 'schedule', label: 'Schedule unattended backups', command: 'dude-devtools-hub backup schedule set --folder <dir> --every-hours 24 --keep 7',
+    id: 'schedule', label: 'Schedule unattended backups', command: 'dude-devtools-hub backup schedule set --every-hours 24',
     note: 'Unattended backups use a protected derived key, never your passphrase.',
   },
   {

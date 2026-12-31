@@ -27,6 +27,7 @@ export const HUB_JOB_NAMES: Readonly<Record<HubJobId, string>> = {
   'savesphere-import-staging-sweep': 'Import staging cleanup',
   'savesphere-recognition-sweep': 'Handwriting and text recognition sweep',
   'savesphere-recognition-backfill': 'Text recognition backfill',
+  tunnel: 'Cloudflare tunnel',
 };
 
 interface OutcomeView {

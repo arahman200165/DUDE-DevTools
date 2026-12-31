@@ -101,6 +101,7 @@
                       @if (device.unenrolledAt) { <span class="rounded-sm border border-border px-1 text-ui-sm text-text-muted">Unenrolled</span> }
                       @if (device.recoveryTrusted) { <span class="rounded-sm border border-border px-1 text-ui-sm text-text">Recovery-trusted</span> }
                       @if (device.notificationsAccess && canGrantNotifications(device)) { <span class="rounded-sm border border-border px-1 text-ui-sm text-text" data-testid="notification-reader-tag">Notification reader</span> }
+                      @if (device.standbyGrant) { <span class="rounded-sm border border-border px-1 text-ui-sm text-text" data-testid="standby-tag">Warm standby</span> }
                     </span>
                   </td>
                   <td class="py-1">

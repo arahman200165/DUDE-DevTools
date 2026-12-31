@@ -31,6 +31,8 @@ export interface TunnelRuntimeOptions {
   getPort: () => number;
   platform?: NodeJS.Platform;
   now?: () => number;
+  /** Each change of the connector's state (the `tunnel` job status). */
+  onState?: (state: HubTunnelState, error: string | null) => void;
   /** Writes the `tunnel.degraded` audit event. */
   auditDegraded?: (detail: { state: HubTunnelState; restarts: number; error: string | null }) => void;
   /** Specs: the secret store, or a ready-made supervisor (the stub), instead of the real ones. */
@@ -43,6 +45,8 @@ export interface TunnelRuntime {
   /** Starts the connector (the Hub run loop at boot, or the `on` gate). Rejects with the `TunnelStartError` of a refused launch. */
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** Stops a connector an earlier, killed Hub left running (also done by `start`; the run loop calls this when the tunnel is off). */
+  sweepOrphans(): Promise<boolean>;
   /** Waits until the connector is ready; false when it failed or the time ran out. */
   waitReady(timeoutMs: number): Promise<boolean>;
   tokenPresent(): boolean;
@@ -92,6 +96,9 @@ export function createTunnelRuntime(options: TunnelRuntimeOptions): TunnelRuntim
     const state = stateOf(status, options.readConfig() !== undefined);
     const previous = lastState;
     lastState = state;
+    if (previous !== state) {
+      try { options.onState?.(state, status.lastError); } catch { /* a status report never takes the connector down */ }
+    }
     if ((state === 'degraded' || state === 'failed') && previous !== state && now() - lastAuditedAt >= TUNNEL_DEGRADED_AUDIT_MIN_MS) {
       lastAuditedAt = now();
       try { options.auditDegraded?.({ state, restarts: status.restarts, error: status.lastError }); } catch { /* an audit failure never takes the connector down */ }
@@ -101,6 +108,7 @@ export function createTunnelRuntime(options: TunnelRuntimeOptions): TunnelRuntim
   return {
     start: () => supervisor.start(),
     stop: () => supervisor.stop(),
+    sweepOrphans: () => supervisor.sweepOrphans(),
     async waitReady(timeoutMs) {
       const deadline = now() + timeoutMs;
       for (;;) {

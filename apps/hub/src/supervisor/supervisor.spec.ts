@@ -155,7 +155,7 @@ describe('orphans of a Hub that died without stopping them', () => {
     child.unref();
     return child.pid ?? 0;
   };
-  const record = (pidFile: string, pid: number): void => writeFileSync(pidFile, JSON.stringify({ pid, startedAt: Date.now() }));
+  const record = (pidFile: string, pid: number, startedAt = Date.now()): void => writeFileSync(pidFile, JSON.stringify({ pid, startedAt }));
 
   it('start() kills a recorded process whose image is the expected one', async () => {
     const pidFile = path.join(tmp(), 'child.pid');
@@ -182,6 +182,20 @@ describe('orphans of a Hub that died without stopping them', () => {
       expect(existsSync(pidFile)).toBe(false);
     } finally {
       try { process.kill(bystander, 'SIGKILL'); } catch { /* gone */ }
+    }
+  });
+
+  it('never kills a process created after the pid was recorded, even one running the expected image', async () => {
+    const pidFile = path.join(tmp(), 'child.pid');
+    const newer = sleeper();
+    await until(() => pidAlive(newer), 3000);
+    try {
+      record(pidFile, newer, Date.now() - 60_000);
+      const supervisor = make(() => node(SLEEP), { pidFile, expectedImagePath: process.execPath, processImagePath: async () => process.execPath });
+      expect(await supervisor.sweepOrphans()).toBe(false);
+      expect(pidAlive(newer)).toBe(true);
+    } finally {
+      try { process.kill(newer, 'SIGKILL'); } catch { /* gone */ }
     }
   });
 

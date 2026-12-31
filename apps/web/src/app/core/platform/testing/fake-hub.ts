@@ -333,6 +333,11 @@ export function fakeHub(options: { password?: string; localHub?: FakeLocalHubSce
           return ok({ ...issued, consequenceClass: ['exposure-widening'], summary: { deviceId: FAKE_HUB_DEVICE_ID, displayName: 'This PC', alreadyGranted: false, repositories: 1, serves: 'Encrypted backup files only.' } });
         }
         case 'standby-apply': return consume(request.confirmToken ?? '') ? ok({ granted: true, renewed: false }) : fail('stale-preview', 'The preview expired.');
+        case 'tunnel-off-preview': return ok({ ...issue('tunnel-off'), consequenceClass: ['system-config'], hostname: 'hub.example.com', note: 'Also delete it in Cloudflare.', returnsToPrivateMode: false });
+        case 'tunnel-off': return consume(request.confirmToken ?? '') ? ok({ restartRequired: false }) : fail('stale-preview', 'The preview expired.');
+        case 'standby-revoke-preview': return ok({ ...issue('standby-revoke'), consequenceClass: ['network-config'], summary: { deviceId: FAKE_HUB_DEVICE_ID, displayName: 'This PC', effect: 'It stops pulling.' } });
+        case 'standby-revoke': return consume(request.confirmToken ?? '') ? ok({ revoked: true }) : fail('stale-preview', 'The preview expired.');
+        case 's3-destination': return ok({ configured: true, intervalHours: 24, destinations: 1, destinationAdded: true });
         case 'restart': return ok({ restarted: true });
         default: return fail('bad-request', 'Unknown step.');
       }

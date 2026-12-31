@@ -10,6 +10,7 @@ import {
 import { deleteAcmeRule, deletePublicRule } from './firewall.js';
 import type { ResolvedDeps, ServiceDeps } from './common.js';
 import { copyStagedFiles, failed, wrapper } from './install.js';
+import { sweepCloudflaredOrphan } from '../tunnel/cloudflared.js';
 
 export interface LifecycleOptions { installDir?: string; dataDir?: string }
 export interface UpdateOptions extends LifecycleOptions { source?: string }
@@ -20,8 +21,18 @@ function context(options: LifecycleOptions, d: ResolvedDeps): { installDir: stri
   return { installDir, dataRoot, port: readConfigPort(hubPaths(dataRoot).configFile) ?? HUB_DEFAULT_PORT };
 }
 
-/** Stops the service and waits until `sc query` reports it stopped (WinSW `stop` already waits; this guards the tail). */
-async function stopAndWait(d: ResolvedDeps, installDir: string): Promise<string | null> {
+/**
+ * Stops the service and waits until it is stopped, then stops the tunnel connector it may have left behind (a Hub that was killed
+ * or crashed cannot stop its own). The sweep is proof-based, so no other program's tunnel is touched.
+ */
+async function stopAndWait(d: ResolvedDeps, installDir: string, dataRoot: string): Promise<string | null> {
+  const problem = await stopService(d, installDir);
+  if (problem === null) await sweepCloudflaredOrphan(dataRoot, path.join(installDir, CLOUDFLARED_EXE)).catch(() => false);
+  return problem;
+}
+
+/** Waits until `sc query` reports the service stopped (WinSW `stop` already waits; this guards the tail). */
+async function stopService(d: ResolvedDeps, installDir: string): Promise<string | null> {
   const state = await serviceState(d);
   if (state === 'stopped') return null;
   const result = await wrapper(d, installDir, 'stop');
@@ -79,13 +90,13 @@ export async function runServiceControl(action: 'start' | 'stop' | 'restart', op
     return EXIT_FAILURE;
   }
   if (action === 'stop') {
-    const problem = await stopAndWait(d, installDir);
+    const problem = await stopAndWait(d, installDir, dataRoot);
     if (problem) { d.err(`${problem}\n`); return EXIT_FAILURE; }
     d.out(json({ state: 'stopped' }));
     return EXIT_OK;
   }
   if (action === 'restart') {
-    const problem = await stopAndWait(d, installDir);
+    const problem = await stopAndWait(d, installDir, dataRoot);
     if (problem) { d.err(`${problem}\n`); return EXIT_FAILURE; }
   }
   const start = await wrapper(d, installDir, 'start');
@@ -152,7 +163,7 @@ export async function runServiceUninstall(options: LifecycleOptions & { keepData
   const registeredDevices = deviceCountOf(status);
 
   if (state !== 'not-installed') {
-    const problem = await stopAndWait(d, installDir);
+    const problem = await stopAndWait(d, installDir, dataRoot);
     if (problem) { d.err(`${problem}\n`); return EXIT_FAILURE; }
     const removed = existsSync(path.join(installDir, WRAPPER_EXE))
       ? await wrapper(d, installDir, 'uninstall')
@@ -192,7 +203,7 @@ export async function runServiceUpdate(options: UpdateOptions, deps: ServiceDeps
   const devices = deviceCountOf(await tryAdminStatus(d, dataRoot));
   const startedStopping = d.now();
 
-  const problem = await stopAndWait(d, installDir);
+  const problem = await stopAndWait(d, installDir, dataRoot);
   if (problem) { d.err(`${problem}\n`); return EXIT_FAILURE; }
   try {
     await copyWhenUnlocked(d, () => copyStagedFiles(source, installDir, { wrapperToo: false }));

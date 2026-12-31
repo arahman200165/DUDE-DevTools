@@ -133,6 +133,12 @@ export function notificationForAudit(db: Db, notice: AuditNotice, destinationLab
         sourceKey, kind: 'tls-renewal-failed', severity: 'error', title: detail?.['renewal'] === true ? 'Certificate renewal failed' : 'Certificate issuance failed',
         body: 'The Hub could not get a certificate from the ACME provider. The current certificate keeps serving; run "dude-devtools-hub tls acme status" on the Hub computer.',
       };
+    case 'tunnel.degraded':
+      // A flapping connector audits at most once a minute; the owner hears of it once an hour.
+      return {
+        sourceKey: `tunnel-degraded:${notice.at.slice(0, 13)}`, kind: 'tunnel-degraded', severity: 'warning', title: 'The Hub tunnel is down',
+        body: 'The Cloudflare tunnel connector is not connected, so the Hub cannot be reached at its domain. On the Hub computer, run "dude-devtools-hub network tunnel status".',
+      };
     case 'network.address-changed':
       return { sourceKey, kind: 'address-changed', severity: 'warning', title: 'Hub addresses changed', body: `${summarize(event, detail)} Check the DNS records for this Hub.` };
     default: {

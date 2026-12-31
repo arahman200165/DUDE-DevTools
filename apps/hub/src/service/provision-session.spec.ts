@@ -71,7 +71,6 @@ describe('provision session (elevated, driven by the desktop wizard)', () => {
     expect(JSON.stringify(extra)).not.toContain(PASSPHRASE);
     expect(h.adminCalls()).toEqual([]);
     expect([...PROVISION_SESSION_OPS]).toContain('tunnel-apply');
-    expect((PROVISION_SESSION_OPS as readonly string[]).includes('tunnel-off')).toBe(false);
     await h.close();
   });
 

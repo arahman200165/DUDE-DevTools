@@ -146,7 +146,8 @@ describe('BackupSettings', () => {
     const shown = Array.from(el.querySelectorAll('[data-testid="command-text"]')).map((c) => c.textContent?.trim());
     expect(shown).toEqual([
       'dude-devtools-hub backup create',
-      'dude-devtools-hub backup schedule set --folder <dir> --every-hours 24 --keep 7',
+      'dude-devtools-hub backup destination add --folder <dir>',
+      'dude-devtools-hub backup schedule set --every-hours 24',
       'dude-devtools-hub backup create --for-transfer',
       'dude-devtools-hub backup restore --file <path>',
       'dude-devtools-hub backup reactivate',

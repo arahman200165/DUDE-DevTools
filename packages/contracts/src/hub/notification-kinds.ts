@@ -4,7 +4,7 @@
  */
 /** The closed list of notification producers' kinds; a producer is added only with its own milestone. */
 export const HUB_NOTIFICATION_KINDS = [
-  'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert', 'ai-backlog', 'guest-activity',
+  'backup-failed', 'backup-recovered', 'backup-overdue', 'tls-renewed', 'tls-renewal-failed', 'sync-compaction-failed', 'address-changed', 'security-alert', 'ai-backlog', 'guest-activity', 'tunnel-degraded',
 ] as const;
 export type HubNotificationKind = (typeof HUB_NOTIFICATION_KINDS)[number];
 

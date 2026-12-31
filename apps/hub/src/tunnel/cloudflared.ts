@@ -167,11 +167,18 @@ export interface CloudflaredSupervisorOptions {
   extraEnv?: Readonly<Record<string, string>>;
   pickPort?: () => Promise<number>;
   /** Supervisor tuning (backoff, readiness timing, log bounds): specs shorten them. */
-  supervisor?: Partial<Pick<SupervisorOptions, 'backoffMs' | 'crashWindowMs' | 'maxCrashesInWindow' | 'readiness' | 'stopGraceMs' | 'log' | 'now' | 'processImagePath'>>;
+  supervisor?: Partial<Pick<SupervisorOptions, 'backoffMs' | 'crashWindowMs' | 'maxCrashesInWindow' | 'readiness' | 'stopGraceMs' | 'log' | 'now' | 'processImagePath' | 'processStartedAt'>>;
 }
 
 /** The file recording the running connector's pid, so the next Hub start can remove an orphan. */
 export const cloudflaredPidFile = (dataRoot: string): string => path.join(dataRoot, 'run', 'cloudflared.pid');
+
+/**
+ * Stops the connector a Hub that was killed left running, without starting anything (the service stop, upgrade and uninstall): the
+ * pid this data directory recorded, only while it still runs `exePath` (the Hub's own installed connector) and predates the record.
+ */
+export const sweepCloudflaredOrphan = (dataRoot: string, exePath: string): Promise<boolean> =>
+  createCloudflaredSupervisor({ secrets: { getText: () => null }, dataRoot, exePath }).sweepOrphans();
 
 /**
  * Builds the supervised cloudflared. `prepare` runs before every launch (the first start and every automatic restart): check the

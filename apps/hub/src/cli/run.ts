@@ -111,6 +111,7 @@ import { runProvision } from '../service/provision.js';
 import { runProvisionSession } from '../service/provision-session.js';
 import { createProvisioningService } from '../provisioning/service.js';
 import { createTunnelRuntime } from '../tunnel/tunnel-runtime.js';
+import type { HubTunnelState } from '@dude-devtools/contracts/hub';
 import { createOidcSecretSource } from '../secrets/oidc-source.js';
 import { createClientSecretReader } from '../auth/oidc/client-secret.js';
 import { createDriveAuthorizations } from '../hub/drive-authorization.js';
@@ -361,6 +362,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   // TEST-ONLY (PD-068): empty in a release bundle. The backup check period goes to the scheduler, the stub connector to the tunnel runtime, the fake
   // identity provider to the OIDC client, and the rest to the server.
   const { backupCheckMs: testBackupCheckMs, oidcIdpUrl: testOidcIdpUrl, cloudflaredStub: testCloudflaredStub, ...testServerOverrides } = readHubTestOverrides();
+  // The job registry belongs to the server built below.
+  let reportTunnelJob: ((state: HubTunnelState, error: string | null) => void) | undefined;
   const tunnelRuntime = createTunnelRuntime({
     paths, getPort: () => listeningPort,
     // The 32-SS1 platform exit e2e (Milestone 854): the stub connector, hash-checked like the real binary, with its forwarding edge aimed at this Hub.
@@ -376,6 +379,7 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     } : {}),
     readConfig: () => { try { return loadOrCreateHubConfig(paths.configFile).exposure.tunnel; } catch { return undefined; } },
     auditDegraded: (detail) => audit(hub.db, { event: 'tunnel.degraded', outcome: 'failure', actorKind: 'system', detail: { ...detail }, now: Date.now() }),
+    onState: (state, error) => reportTunnelJob?.(state, error),
   });
   // 32-SS1 provisioning read model: checks only, never creates anything; the elevated `dude-devtools-hub provision` is the one writer.
   // 32-SS1 Google sign-in (Milestone 842): the client secret lives only in the machine-bound store; the client is built inside the server, and the
@@ -623,6 +627,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   const power = createPowerPolicy({ db: hub.db, now: Date.now, platform: process.platform, runner: createPowercfgRunner(), needed: powerNeeded, job: server.hubJobs.handle('power-policy') });
   powerPolicy = power;
   server.hubJobs.register('power-policy', POWER_CHECK_MS);
+  reportTunnelJob = (state, error) => {
+    if (state === 'ready') server.hubJobs.report('tunnel', 'success', 'The tunnel is connected.');
+    else if (state === 'degraded' || state === 'failed') server.hubJobs.report('tunnel', 'failed', `The tunnel connector is ${state}${error === null ? '' : ` (${error})`}.`);
+  };
   try {
     await server.listen({ port: config.port, host: bindAddress(config) });
   } catch (error) {
@@ -758,7 +766,10 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   // Tunnel mode (Milestone 837): the connector is supervised for the life of the Hub. A refused start (no token, a binary that is not the
   // pinned one, not Windows) is already audited as `tunnel.degraded` by the runtime and never stops the Hub from serving locally.
   process.on('exit', () => tunnelRuntime.killNow());
-  if (config.exposure.tunnel?.enabled === true) {
+  if (config.exposure.tunnel?.enabled !== true) {
+    // The tunnel is off now, but a Hub killed while it was on may have left its connector running.
+    void tunnelRuntime.sweepOrphans().catch(() => false);
+  } else {
     tunnelRuntime.start().catch((error: unknown) => {
       process.stdout.write(`${JSON.stringify({ event: 'tunnel-start-refused', code: (error as { code?: unknown }).code ?? 'start-failed' })}\n`);
     });

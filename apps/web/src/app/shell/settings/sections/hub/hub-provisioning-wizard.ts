@@ -2,7 +2,7 @@ import { Component, ElementRef, OnDestroy, computed, effect, inject, input, outp
 import { HUB_OIDC_PATHS } from '@dude-devtools/contracts/hub';
 import type { HubProvisioningComponent } from '@dude-devtools/contracts/hub';
 import type {
-  DesktopProvisionPowerPreview, DesktopProvisionRequest, DesktopProvisionResultMap, DesktopProvisionStandbyPreview, DesktopProvisionTunnelPreview,
+  DesktopProvisionPowerPreview, DesktopProvisionRequest,  DesktopProvisionResultMap, DesktopProvisionStandbyPreview, DesktopProvisionTunnelPreview,
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { AgentStandbyStatus } from '@dude-devtools/contracts';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
@@ -20,6 +20,17 @@ import {
 import { PasswordField } from '../../../../shared/components/password-field/password-field';
 
 type Phase = 'idle' | 'opening' | 'running';
+
+type S3Key = 'endpoint' | 'region' | 'bucket' | 'prefix' | 'accessKeyId' | 'secretAccessKey';
+const EMPTY_S3: Record<S3Key, string> = { endpoint: '', region: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '' };
+const S3_FIELDS: readonly { key: S3Key; label: string; placeholder: string; secret?: true; optional?: true }[] = [
+  { key: 'endpoint', label: 'Endpoint', placeholder: 'https://s3.example.com' },
+  { key: 'region', label: 'Region', placeholder: 'us-east-1' },
+  { key: 'bucket', label: 'Bucket', placeholder: '' },
+  { key: 'prefix', label: 'Key prefix (optional)', placeholder: '', optional: true },
+  { key: 'accessKeyId', label: 'Access key ID', placeholder: '' },
+  { key: 'secretAccessKey', label: 'Secret access key', placeholder: '', secret: true },
+];
 
 const BUTTON = 'rounded-sm border border-accent px-2 py-0.5 text-ui text-accent hover:bg-accent/10 disabled:opacity-50';
 const BUTTON_QUIET = 'rounded-sm border border-border px-2 py-0.5 text-ui text-text-muted hover:bg-panel-elevated disabled:opacity-50';
@@ -79,7 +90,22 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                 }
 
                 @case ('tunnel') {
-                  @if (tunnelResult(); as r) {
+                  @if (tunnelOffDone(); as message) {
+                    <p class="text-ui text-success" role="status" data-testid="tunnel-off-done">{{ message }}</p>
+                  } @else if (tunnelOffPreview(); as p) {
+                    <div class="flex flex-col gap-2" role="group" aria-label="Turn off the tunnel preview" data-testid="tunnel-off-preview">
+                      <p class="text-ui text-text">The tunnel for {{ p.hostname }} will be stopped and removed. The Hub restarts and is no longer reachable there.{{ p.returnsToPrivateMode ? ' The Hub returns to private mode.' : '' }}</p>
+                      <p class="text-ui text-warning">{{ p.note }}</p>
+                      <label class="flex items-start gap-2 text-ui text-text" for="tunnel-forget">
+                        <input id="tunnel-forget" type="checkbox" class="mt-0.5" [checked]="forgetToken()" (change)="forgetToken.set($any($event.target).checked)" />
+                        <span>Also delete the stored connector token</span>
+                      </label>
+                      <div class="flex gap-2">
+                        <button #firstControl type="button" [class]="button" data-testid="tunnel-off-confirm" [disabled]="busy()" (click)="applyTunnelOff()">Turn off the tunnel</button>
+                        <button type="button" [class]="quiet" [disabled]="busy()" (click)="tunnelOffPreview.set(null)">Back</button>
+                      </div>
+                    </div>
+                  } @else if (tunnelResult(); as r) {
                     <p class="text-ui text-success" role="status" data-testid="tunnel-done">The tunnel is set up for {{ r.hostname }}. {{ r.restartRequired ? 'Restart the Hub to bring it up; whether it is reachable can only be checked after the restart.' : 'The Hub was restarted to apply it. Check from outside your network that the address opens.' }}</p>
                     @for (w of r.warnings; track w) { <p class="text-ui text-warning">{{ w }}</p> }
                   } @else if (tunnelPreview(); as p) {
@@ -112,6 +138,9 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                       </div>
                     </div>
                   } @else {
+                    @if (status()?.tunnel?.configured) {
+                      <div><button type="button" [class]="quiet" data-testid="tunnel-off-preview-button" [disabled]="busy()" (click)="previewTunnelOff()">Turn the tunnel off…</button></div>
+                    }
                     <form class="flex flex-col gap-2" data-testid="tunnel-form" (submit)="previewTunnel($event)">
                       <p class="text-ui text-text">{{ copy.tunnelIntro }}</p>
                       <label class="text-ui text-text-muted" for="tunnel-hostname">Public hostname</label>
@@ -172,10 +201,28 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                       </select>
                       <div><button type="submit" [class]="button" data-testid="backup-save" [disabled]="busy() || !backupValid()">Set up backups</button></div>
                     </form>
+                    <details data-testid="s3-details">
+                      <summary class="cursor-pointer text-ui text-text-muted">Use an S3-compatible bucket instead</summary>
+                      <form class="mt-2 flex flex-col gap-2" data-testid="s3-form" (submit)="submitS3($event)">
+                        <p class="text-ui text-text-muted">Enter the passphrase and how often above, then the bucket. The keys are stored protected on this computer.</p>
+                        @for (f of s3Fields; track f.key) {
+                          <label class="text-ui text-text-muted" [attr.for]="'s3-' + f.key">{{ f.label }}</label>
+                          <input [id]="'s3-' + f.key" [type]="f.secret ? 'password' : 'text'" autocomplete="off" autocapitalize="off" spellcheck="false" [placeholder]="f.placeholder" [class]="inputClass" [value]="s3()[f.key]" (input)="setS3(f.key, $any($event.target).value)" />
+                        }
+                        <div><button type="submit" [class]="button" data-testid="s3-save" [disabled]="busy() || !s3Valid()">Add the bucket</button></div>
+                      </form>
+                    </details>
                   }
                 }
 
                 @case ('power') {
+                  @if (status()?.power?.applied || powerReverting()) {
+                    @if (powerReverting()) {
+                      @if (powerPreview() === null) { <p class="text-ui text-success" role="status" data-testid="power-reverted">The power settings were put back.</p> }
+                    } @else if (powerPreview() === null) {
+                      <div><button type="button" [class]="quiet" data-testid="power-revert-preview-button" [disabled]="busy()" (click)="previewPowerRevert()">Put the earlier power settings back…</button></div>
+                    }
+                  }
                   @if (powerDone(); as message) {
                     <p class="text-ui text-success" role="status" data-testid="power-done">{{ message }}</p>
                   } @else if (powerPreview(); as p) {
@@ -186,13 +233,13 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                       <ul class="flex flex-col gap-0.5" data-testid="power-commands">
                         @for (c of p.summary.commands; track c) { <li class="font-mono text-ui text-text">{{ c }}</li> }
                       </ul>
-                      @if (p.summary.revertWith !== null) { <p class="text-ui text-text-muted">To undo it later, run {{ p.summary.revertWith }} on this computer.</p> }
+                      @if (p.summary.revertWith !== null) { <p class="text-ui text-text-muted">You can undo it later from this step.</p> }
                       <div class="flex gap-2">
-                        <button #firstControl type="button" [class]="button" data-testid="power-confirm" [disabled]="busy()" (click)="applyPower()">Confirm</button>
-                        <button type="button" [class]="quiet" [disabled]="busy()" (click)="powerPreview.set(null)">Back</button>
+                        <button #firstControl type="button" [class]="button" data-testid="power-confirm" [disabled]="busy()" (click)="applyPower()">{{ powerReverting() ? 'Put them back' : 'Confirm' }}</button>
+                        <button type="button" [class]="quiet" [disabled]="busy()" (click)="leavePowerPreview()">Back</button>
                       </div>
                     </div>
-                  } @else {
+                  } @else if (!powerReverting()) {
                     <p class="text-ui text-text">{{ copy.powerIntro }}</p>
                     <div><button #firstControl type="button" [class]="button" data-testid="power-preview-button" [disabled]="busy()" (click)="previewPower()">Preview the change</button></div>
                   }
@@ -222,6 +269,17 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                       </div>
                     } @else {
                       <div><button type="button" [class]="button" data-testid="standby-preview-button" [disabled]="busy() || !standbyReady()" (click)="previewStandby()">Preview</button></div>
+                    }
+                    @if (standbyRevokePreview(); as p) {
+                      <div class="flex flex-col gap-2" role="group" aria-label="Standby revoke preview" data-testid="standby-revoke-preview">
+                        <p class="text-ui text-text">{{ p.summary.displayName ?? 'This computer' }} will no longer be allowed to pull the Hub's backups. {{ p.summary.effect }}</p>
+                        <div class="flex gap-2">
+                          <button type="button" [class]="button" data-testid="standby-revoke-confirm" [disabled]="busy()" (click)="applyStandbyRevoke()">Stop the standby copy</button>
+                          <button type="button" [class]="quiet" [disabled]="busy()" (click)="standbyRevokePreview.set(null)">Back</button>
+                        </div>
+                      </div>
+                    } @else if (status()?.deviceId) {
+                      <div><button type="button" [class]="quiet" data-testid="standby-revoke-preview-button" [disabled]="busy()" (click)="previewStandbyRevoke()">Stop letting this computer pull…</button></div>
                     }
                   }
                 }
@@ -351,6 +409,19 @@ export class HubProvisioningWizard implements OnDestroy {
   protected readonly powerPreview = signal<DesktopProvisionPowerPreview | null>(null);
   protected readonly powerDone = signal<string | null>(null);
 
+  // Off switches and S3
+  protected readonly tunnelOffPreview = signal<DesktopProvisionResultMap['tunnel-off-preview'] | null>(null);
+  protected readonly tunnelOffDone = signal<string | null>(null);
+  protected readonly forgetToken = signal(false);
+  protected readonly powerReverting = signal(false);
+  protected readonly standbyRevokePreview = signal<DesktopProvisionResultMap['standby-revoke-preview'] | null>(null);
+  protected readonly s3Fields = S3_FIELDS;
+  protected readonly s3 = signal<Record<S3Key, string>>(EMPTY_S3);
+  protected readonly s3Valid = computed(() => {
+    const v = this.s3();
+    return S3_FIELDS.every((f) => f.optional || v[f.key].trim() !== '') && passphraseProblem(this.passphrase(), this.passphraseConfirm()) === null;
+  });
+
   // Standby
   protected readonly standbyStatus = signal<AgentStandbyStatus | null>(null);
   protected readonly standbyPreview = signal<DesktopProvisionStandbyPreview | null>(null);
@@ -410,6 +481,7 @@ export class HubProvisioningWizard implements OnDestroy {
     this.clientSecret.set('');
     this.passphrase.set('');
     this.passphraseConfirm.set('');
+    this.s3.update((v) => ({ ...v, accessKeyId: '', secretAccessKey: '' }));
   }
 
   private resetToStart(notice: string | null): void {
@@ -441,6 +513,12 @@ export class HubProvisioningWizard implements OnDestroy {
     this.standbyStatus.set(null);
     this.standbyPreview.set(null);
     this.standbyDone.set(null);
+    this.tunnelOffPreview.set(null);
+    this.tunnelOffDone.set(null);
+    this.forgetToken.set(false);
+    this.powerReverting.set(false);
+    this.standbyRevokePreview.set(null);
+    this.s3.set(EMPTY_S3);
     this.error.set(null);
     this.notice.set(null);
   }
@@ -449,6 +527,8 @@ export class HubProvisioningWizard implements OnDestroy {
     this.tunnelPreview.set(null);
     this.powerPreview.set(null);
     this.standbyPreview.set(null);
+    this.tunnelOffPreview.set(null);
+    this.standbyRevokePreview.set(null);
   }
 
   /** Runs one action with the busy flag and the error line; a lost session returns to the start screen. */
@@ -494,6 +574,7 @@ export class HubProvisioningWizard implements OnDestroy {
     if (this.busy()) return;
     this.clearSecrets();
     this.discardPreviews();
+    this.powerReverting.set(false);
   }
 
   protected async cancel(): Promise<void> {
@@ -522,6 +603,7 @@ export class HubProvisioningWizard implements OnDestroy {
     if (this.outcomes()[id] === undefined) this.mark(id, this.error() !== null ? 'needs-attention' : 'skipped');
     this.clearSecrets();
     this.discardPreviews();
+    this.powerReverting.set(false);
     this.error.set(null);
     this.index.update((i) => Math.min(i + 1, this.steps().length - 1));
     const entered = this.stepId();
@@ -641,18 +723,101 @@ export class HubProvisioningWizard implements OnDestroy {
     if (preview === null || this.busy()) return;
     await this.act(async () => {
       try {
+        if (this.powerReverting()) {
+          await this.step({ step: 'power-revert', confirmToken: preview.confirmToken });
+          this.powerPreview.set(null);
+          this.powerDone.set(null);
+          this.status.update((s) => (s === null || s.power === null ? s : { ...s, power: { ...s.power, applied: false } }));
+          this.mark('power', 'needs-attention');
+          return;
+        }
         await this.step({ step: 'power-apply', confirmToken: preview.confirmToken });
         this.powerPreview.set(null);
         this.powerDone.set('Power settings changed: this computer stays awake on AC power.');
+        this.status.update((s) => (s === null || s.power === null ? s : { ...s, power: { ...s.power, applied: true } }));
         this.mark('power', 'done');
       } catch (error) {
-        if (isPreviewGone(error)) this.powerPreview.set(null);
+        if (isPreviewGone(error)) this.leavePowerPreview();
         throw error;
       }
     });
   }
 
+  protected leavePowerPreview(): void {
+    this.powerPreview.set(null);
+    this.powerReverting.set(false);
+  }
+
+  protected async previewPowerRevert(): Promise<void> {
+    await this.act(async () => {
+      this.powerDone.set(null);
+      this.powerPreview.set(await this.step({ step: 'power-revert-preview' }));
+      this.powerReverting.set(true);
+    });
+  }
+
+  // ---- Off switches ----
+  protected async previewTunnelOff(): Promise<void> {
+    await this.act(async () => {
+      this.forgetToken.set(false);
+      this.tunnelOffPreview.set(await this.step({ step: 'tunnel-off-preview' }));
+    });
+  }
+
+  protected async applyTunnelOff(): Promise<void> {
+    const preview = this.tunnelOffPreview();
+    if (preview === null || this.busy()) return;
+    await this.act(async () => {
+      // Single use: whatever happens, the preview is spent.
+      this.tunnelOffPreview.set(null);
+      const result = await this.step({ step: 'tunnel-off', confirmToken: preview.confirmToken, forgetToken: this.forgetToken() });
+      this.tunnelResult.set(null);
+      this.tunnelOffDone.set(`The tunnel is off.${result.restartRequired ? ' Restart the Hub to finish.' : ''} Also delete the public hostname in the Cloudflare dashboard.`);
+      if (result.restartRequired) this.restartRequired.set(true);
+      this.status.update((s) => (s === null || s.tunnel === null ? s : { ...s, tunnel: { ...s.tunnel, configured: false, hostname: null, state: 'not-configured' } }));
+      this.mark('tunnel', 'skipped');
+    });
+  }
+
+  protected setS3(key: S3Key, value: string): void {
+    this.s3.update((v) => ({ ...v, [key]: value }));
+  }
+
+  protected async submitS3(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.busy() || !this.s3Valid()) return;
+    const v = this.s3();
+    const passphrase = this.passphrase();
+    const intervalHours = this.backupInterval();
+    this.clearSecrets();
+    await this.act(async () => {
+      const prefix = v.prefix.trim();
+      this.backupResult.set(await this.step({
+        step: 's3-destination', endpoint: v.endpoint.trim(), region: v.region.trim(), bucket: v.bucket.trim(), ...(prefix === '' ? {} : { prefix }),
+        accessKeyId: v.accessKeyId.trim(), secretAccessKey: v.secretAccessKey, passphrase, intervalHours,
+      }));
+      this.mark('backups', 'done');
+    });
+  }
+
   // ---- Standby ----
+  protected async previewStandbyRevoke(): Promise<void> {
+    await this.act(async () => {
+      this.standbyPreview.set(null);
+      this.standbyRevokePreview.set(await this.step({ step: 'standby-revoke-preview' }));
+    });
+  }
+
+  protected async applyStandbyRevoke(): Promise<void> {
+    const preview = this.standbyRevokePreview();
+    if (preview === null || this.busy()) return;
+    await this.act(async () => {
+      this.standbyRevokePreview.set(null);
+      await this.step({ step: 'standby-revoke', confirmToken: preview.confirmToken });
+      this.standbyDone.set('This computer can no longer pull the Hub\'s backups. What it already holds stays encrypted here.');
+    });
+  }
+
   private async loadStandbyStatus(): Promise<void> {
     const standby = this.platform.get()?.standby;
     if (standby === undefined) return;

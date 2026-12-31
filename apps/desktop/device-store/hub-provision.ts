@@ -38,7 +38,7 @@ export const PROVISION_CONFIRMATION_MS = 60_000;
 export const PROVISION_CONNECT_MS = 5 * 60_000;
 /** An elevated session may outlive the 10-minute default of one-shot elevated commands; the Hub closes an idle one itself. */
 export const PROVISION_SESSION_MS = 4 * 60 * 60_000;
-const REQUEST_TIMEOUT_MS: Partial<Record<DesktopProvisionStepId, number>> = { provision: 150_000, 'tunnel-apply': 330_000, oidc: 150_000, 'power-apply': 200_000, backup: 200_000, restart: 150_000 };
+const REQUEST_TIMEOUT_MS: Partial<Record<DesktopProvisionStepId, number>> = { 'tunnel-off': 330_000, 'power-revert': 200_000, 's3-destination': 400_000, provision: 150_000, 'tunnel-apply': 330_000, oidc: 150_000, 'power-apply': 200_000, backup: 200_000, restart: 150_000 };
 const DEFAULT_REQUEST_TIMEOUT_MS = 90_000;
 const PIPE_NAME = /^dude-devtools-hub-provision-[A-Za-z0-9_-]{32}$/;
 
@@ -125,6 +125,7 @@ export function parseProvisionRequest(value: unknown): DesktopProvisionRequest |
   const o = value as Record<string, unknown>;
   switch (o['step']) {
     case 'status': case 'provision': case 'power-preview': case 'standby-preview': case 'restart':
+    case 'tunnel-off-preview': case 'power-revert-preview': case 'standby-revoke-preview':
       return keysOf(o, []) ? ({ step: o['step'] } as DesktopProvisionRequest) : null;
     case 'tunnel-preview':
       return keysOf(o, ['hostname', 'acceptUnverifiedReachability']) && isString(o['hostname'], 1, 253) && HOSTNAME.test(o['hostname']) && typeof o['acceptUnverifiedReachability'] === 'boolean'
@@ -147,8 +148,24 @@ export function parseProvisionRequest(value: unknown): DesktopProvisionRequest |
     case 'oidc':
       return keysOf(o, ['clientId', 'clientSecret', 'redirectOrigin']) && isString(o['clientId'], 1, 256) && !/\s/u.test(o['clientId']) && isString(o['clientSecret'], 8, 512)
         && isString(o['redirectOrigin'], 1, 256) ? { step: 'oidc', clientId: o['clientId'], clientSecret: o['clientSecret'], redirectOrigin: o['redirectOrigin'] } : null;
-    case 'power-apply': case 'standby-apply':
+    case 'power-apply': case 'standby-apply': case 'power-revert': case 'standby-revoke':
       return keysOf(o, ['confirmToken']) && isString(o['confirmToken'], 1, 256) && TOKEN_ID.test(o['confirmToken']) ? ({ step: o['step'], confirmToken: o['confirmToken'] } as DesktopProvisionRequest) : null;
+    case 'tunnel-off':
+      return keysOf(o, ['confirmToken', 'forgetToken']) && isString(o['confirmToken'], 1, 256) && TOKEN_ID.test(o['confirmToken']) && typeof o['forgetToken'] === 'boolean'
+        ? { step: 'tunnel-off', confirmToken: o['confirmToken'], forgetToken: o['forgetToken'] } : null;
+    case 's3-destination': {
+      const hours = o['intervalHours'];
+      const prefix = o['prefix'];
+      if (!keysOf(o, ['endpoint', 'region', 'bucket', 'accessKeyId', 'secretAccessKey', 'passphrase', 'intervalHours'], ['prefix'])) return null;
+      if (!isString(o['endpoint'], 1, 1024) || !o['endpoint'].startsWith('https://') || !isString(o['region'], 1, 64) || !isString(o['bucket'], 1, 255)) return null;
+      if (!isString(o['accessKeyId'], 1, 256) || !isString(o['secretAccessKey'], 1, 1024) || !isString(o['passphrase'], 1, 1024)) return null;
+      if (prefix !== undefined && !isString(prefix, 1, 512)) return null;
+      if (typeof hours !== 'number' || !Number.isInteger(hours) || hours < 1 || hours > 8760) return null;
+      return {
+        step: 's3-destination', endpoint: o['endpoint'], region: o['region'], bucket: o['bucket'], ...(prefix === undefined ? {} : { prefix }),
+        accessKeyId: o['accessKeyId'], secretAccessKey: o['secretAccessKey'], passphrase: o['passphrase'], intervalHours: hours,
+      };
+    }
     case 'backup': {
       const hours = o['intervalHours'];
       return keysOf(o, ['passphrase', 'intervalHours']) && isString(o['passphrase'], 1, 1024) && typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 8760
@@ -220,6 +237,7 @@ function secretsOf(request: DesktopProvisionRequest): string[] {
   if (request.step === 'tunnel-apply' && request.connectorToken !== undefined) values.push(request.connectorToken);
   if (request.step === 'oidc') values.push(request.clientSecret);
   if (request.step === 'backup') values.push(request.passphrase);
+  if (request.step === 's3-destination') values.push(request.passphrase, request.secretAccessKey, request.accessKeyId);
   return values.filter((v) => v.length >= 4);
 }
 const redact = (text: string, secrets: readonly string[]): string => secrets.reduce((out, secret) => out.split(secret).join(REDACTED), text);
@@ -255,10 +273,10 @@ export function createProvisionController(
   let stepping = false;
   let backupFolder: string | null = null;
   let channel: SessionChannel | null = null;
-  const pending: { tunnel?: { token: string; hostname: string; accept: boolean; at: number }; power?: { token: string; at: number }; standby?: { token: string; deviceId: string; at: number } } = {};
+  const pending: { tunnel?: { token: string; hostname: string; accept: boolean; at: number }; power?: { token: string; at: number }; standby?: { token: string; deviceId: string; at: number }; tunnelOff?: { token: string; at: number }; powerRevert?: { token: string; at: number }; standbyRevoke?: { token: string; deviceId: string; at: number } } = {};
 
   const emit = (progress: DesktopProvisionProgress): void => { try { send(progress); } catch { /* the window is gone */ } };
-  const forget = (): void => { delete pending.tunnel; delete pending.power; delete pending.standby; };
+  const forget = (): void => { delete pending.tunnel; delete pending.power; delete pending.standby; delete pending.tunnelOff; delete pending.powerRevert; delete pending.standbyRevoke; };
   const fresh = (at: number): boolean => deps.now() - at <= PROVISION_CONFIRMATION_MS;
 
   const endSession = (reason: 'ended' | 'idle' | 'cancelled' | 'failed' | 'window-closed'): boolean => {
@@ -377,6 +395,14 @@ export function createProvisionController(
 
   const spend = <K extends keyof typeof pending>(key: K): void => { delete pending[key]; };
 
+  /** Spends the preview an apply names (it is single use), or refuses when it is missing, expired or another's. */
+  const take = <K extends 'tunnelOff' | 'powerRevert' | 'standbyRevoke'>(key: K, token: string): NonNullable<(typeof pending)[K]> => {
+    const p = pending[key];
+    spend(key);
+    if (!p || !fresh(p.at) || p.token !== token) throw new DeviceStoreError(PROVISION_ERRORS.stalePreview, 'The preview is missing, expired or already used. Preview again.');
+    return p as NonNullable<(typeof pending)[K]>;
+  };
+
   const run = async (req: DesktopProvisionRequest): Promise<unknown> => {
     const secrets = secretsOf(req);
     const call = (op: DesktopProvisionStepId, params: Record<string, unknown>): Promise<unknown> => request(op, params, secrets, REQUEST_TIMEOUT_MS[req.step] ?? DEFAULT_REQUEST_TIMEOUT_MS);
@@ -447,6 +473,46 @@ export function createProvisionController(
         spend('standby');
         const r = obj(await call('standby-apply', { deviceId: p.deviceId, confirmToken: req.confirmToken }));
         return { granted: r['granted'] === true, renewed: r['renewed'] === true };
+      }
+      case 'tunnel-off-preview': {
+        const r = obj(await call('tunnel-off-preview', {}));
+        const shaped = { ...confirmation(r), hostname: str(r['hostname']), note: str(r['note']), returnsToPrivateMode: r['returnsToPrivateMode'] === true };
+        pending.tunnelOff = { token: shaped.confirmToken, at: deps.now() };
+        return shaped;
+      }
+      case 'tunnel-off': {
+        take('tunnelOff', req.confirmToken);
+        const r = obj(await call('tunnel-off', { confirmToken: req.confirmToken, forgetToken: req.forgetToken }));
+        return { restartRequired: r['restartRequired'] !== false };
+      }
+      case 'power-revert-preview': {
+        const shaped = SHAPE.powerPreview(await call('power-revert-preview', {}));
+        pending.powerRevert = { token: shaped.confirmToken, at: deps.now() };
+        return shaped;
+      }
+      case 'power-revert': {
+        take('powerRevert', req.confirmToken);
+        const r = obj(await call('power-revert', { confirmToken: req.confirmToken }));
+        return { verdict: strOrNull(r['verdict']), commands: strings(r['commands']) };
+      }
+      case 'standby-revoke-preview': {
+        const deviceId = await agentDeviceId();
+        if (deviceId === null) throw new DeviceStoreError(PROVISION_ERRORS.notEnrolled, 'This desktop is not connected to a Hub yet, so it has no grant to remove.');
+        const r = obj(await call('standby-revoke-preview', { deviceId }));
+        const summary = obj(r['summary']);
+        const shaped = { ...confirmation(r), summary: { deviceId, displayName: strOrNull(summary['displayName']), effect: str(summary['effect']) } };
+        pending.standbyRevoke = { token: shaped.confirmToken, deviceId, at: deps.now() };
+        return shaped;
+      }
+      case 'standby-revoke': {
+        const p = take('standbyRevoke', req.confirmToken);
+        const r = obj(await call('standby-revoke', { deviceId: p.deviceId, confirmToken: req.confirmToken }));
+        return { revoked: r['revoked'] === true };
+      }
+      case 's3-destination': {
+        const { step: _step, ...params } = req;
+        const r = obj(await call('s3-destination', params));
+        return { configured: r['configured'] === true, intervalHours: num(r['intervalHours']) ?? req.intervalHours, destinations: num(r['destinations']) ?? 0, destinationAdded: r['destinationAdded'] === true };
       }
       case 'restart': {
         const r = obj(await call('restart', {}));

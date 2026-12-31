@@ -50,6 +50,13 @@ export function defaultServe(op: string, params: Record<string, unknown>): unkno
     case 'standby-preview': return { confirmToken: 'tok-standby', expiresAt: 'later', consequenceClass: ['network-config'], summary: { deviceId: params['deviceId'], displayName: 'This PC', alreadyGranted: false, repositories: 1, serves: 's' } };
     case 'standby-apply': return { granted: true, renewed: false };
     case 'restart': return { restarted: true };
+    case 'tunnel-off-preview': return { confirmToken: 'tok-off', expiresAt: 'later', consequenceClass: ['system-config'], hostname: HOST, note: 'n', returnsToPrivateMode: false };
+    case 'tunnel-off': return { restartRequired: false };
+    case 'power-revert-preview': return { confirmToken: 'tok-revert', expiresAt: 'later', consequenceClass: ['system-config'], summary: { commands: ['powercfg ...'] } };
+    case 'power-revert': return { verdict: 'needs-change', commands: [] };
+    case 'standby-revoke-preview': return { confirmToken: 'tok-revoke', expiresAt: 'later', consequenceClass: ['network-config'], summary: { deviceId: params['deviceId'], displayName: 'This PC', effect: 'e' } };
+    case 'standby-revoke': return { revoked: true };
+    case 's3-destination': return { configured: true, intervalHours: params['intervalHours'], destinations: 1, destinationAdded: true };
     default: throw new SessionError('unknown-operation', 'That operation is not available in this session.');
   }
 }

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
+import { FAKE_PROVISION_STATUS } from '../../../../core/platform/testing/fake-hub';
 import {
   PHRASE, byId, click, field, goTo, mountWizard, previewTunnel, start, stepCalls, stepNames, type, type Mounted,
 } from './testing/provisioning-test-harness';
@@ -10,7 +11,7 @@ import {
  * never called by rendering, by a preview, by Skip, Cancel, Escape or an auto-submit; the tunnel apply never runs without the exact typed phrase;
  * and an apply sends exactly the token its own preview returned.
  */
-const APPLY_STEPS = ['tunnel-apply', 'power-apply', 'standby-apply', 'restart'];
+const APPLY_STEPS = ['tunnel-apply', 'power-apply', 'standby-apply', 'tunnel-off', 'power-revert', 'standby-revoke', 'restart'];
 const appliesIn = (m: Mounted): string[] => stepNames(m).filter((s) => APPLY_STEPS.includes(s));
 const escape = (m: Mounted) => byId(m.el, 'hub-provisioning')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
@@ -167,6 +168,26 @@ describe('Hub provisioning wizard confirmation boundary', () => {
       expect(byId(m.el, 'power-preview-button')).not.toBeNull();
       expect(byId(m.el, 'provision-error')?.textContent).toMatch(/Preview again/);
       expect(appliesIn(m)).toEqual(['power-apply']);
+    });
+  });
+
+  describe('off switches', () => {
+    it('turning the tunnel off and revoking the standby copy are a preview, then Confirm with the previewed token', async () => {
+      const configured = { ...FAKE_PROVISION_STATUS, tunnel: { configured: true, hostname: 'hub.example.com', state: 'ready', tokenPresent: true, supported: true } };
+      const m = await mountWizard({ standby: true, overrides: { provisionOpen: (async () => configured) as never } });
+      await start(m);
+      await goTo(m, 'Cloudflare Tunnel');
+      await click(m, 'tunnel-off-preview-button');
+      expect(appliesIn(m)).toEqual([]);
+      await click(m, 'tunnel-off-confirm');
+      await goTo(m, 'Standby copy');
+      await click(m, 'standby-revoke-preview-button');
+      expect(appliesIn(m)).toEqual(['tunnel-off']);
+      await click(m, 'standby-revoke-confirm');
+      expect(stepCalls(m).filter((r) => APPLY_STEPS.includes(r.step))).toEqual([
+        { step: 'tunnel-off', confirmToken: 'fake-confirm-1', forgetToken: false },
+        { step: 'standby-revoke', confirmToken: 'fake-confirm-2' },
+      ]);
     });
   });
 

@@ -261,6 +261,8 @@ export const DeviceInfo = Type.Object({
   needsRePair: Type.Optional(Type.Boolean()),
   /** True while the owner has granted this desktop the notification-reader grant (PD-110). Absent (false) on older Hubs. */
   notificationsAccess: Type.Optional(Type.Boolean()),
+  /** True while this desktop holds the owner's warm-standby grant (32-SS1, PD-151), set in the device list only. Absent otherwise. */
+  standbyGrant: Type.Optional(Type.Boolean()),
   /** True while the row has a helloed realtime socket: its device socket, or for a browser row an owner cookie socket of its bound session (PD-108). */
   online: Type.Boolean(),
   /** True for the device bound to the caller's bearer session (or the calling device itself). */

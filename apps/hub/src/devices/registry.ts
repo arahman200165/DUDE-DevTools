@@ -6,6 +6,7 @@ import type { DeviceCapability, DeviceInfo, DeviceRegistryPlatform, DeviceSelfUp
 import { publicSessionId } from '../auth/sessions.js';
 import type { RevokedSession } from '../auth/sessions.js';
 import { newId } from '../util/ids.js';
+import { standbyGrantOf } from '../standby/grants.js';
 
 /** `last_seen_at` is written at most once per minute. */
 export const LAST_SEEN_MIN_INTERVAL_MS = 60_000;
@@ -41,7 +42,7 @@ export function getDevice(db: Db, deviceId: string, currentDeviceId: string | nu
 
 export function listDevices(db: Db, currentDeviceId: string | null): DeviceInfo[] {
   const rows = db.prepare(`SELECT ${COLUMNS} FROM devices ORDER BY registered_at, device_id`).all() as unknown as DeviceRow[];
-  return rows.map((row) => toInfo(row, currentDeviceId));
+  return rows.map((row) => ({ ...toInfo(row, currentDeviceId), ...(standbyGrantOf(db, row.device_id) !== null ? { standbyGrant: true } : {}) }));
 }
 
 export function isDeviceActive(db: Db, deviceId: string): boolean {

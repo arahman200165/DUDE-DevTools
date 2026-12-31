@@ -46,6 +46,9 @@ export function sessionHarness(options: { state?: 'running' | 'not-installed'; e
         case 'power.apply': return { action: 'apply', verdict: 'ok', before: { sleepAcMinutes: 30 }, after: { sleepAcMinutes: 0 }, commands: ['powercfg ...'] };
         case 'backup.schedule.set': return { configured: true, intervalHours: 24, destinations: ['d-1'], destinationAdded: 'd-1' };
         case 'standby.grant.preview': return { confirmToken: 'tok-s', expiresAt: 'later', consequenceClass: ['network-config'], summary: { deviceId: SESSION_DEVICE } };
+        case 'standby.revoke.preview': return { confirmToken: 'tok-r', expiresAt: 'later', consequenceClass: ['network-config'], summary: { deviceId: SESSION_DEVICE } };
+        case 'standby.revoke.apply': return { deviceId: SESSION_DEVICE, revoked: true };
+        case 'backup.destination.add': return { added: true };
         case 'standby.grant.apply': return { deviceId: SESSION_DEVICE, granted: true, renewed: false };
         default: throw new Error(`unexpected ${method}`);
       }
