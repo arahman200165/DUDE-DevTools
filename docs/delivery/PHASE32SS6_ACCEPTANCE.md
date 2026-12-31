@@ -192,7 +192,7 @@ Recorded in the as-built notes; none is a gate failure by itself.
 
 | Pass | Status | Date | Machine and versions | Evidence (counts and words only) |
 |---|---|---|---|---|
-| O1 OWED-SHARE-OUTSIDE (cannot be waived) | OWED | | | |
+| O1 OWED-SHARE-OUTSIDE (cannot be waived) | OWED (1-day link expiry only) | 2026-12-31 | Windows 11, Hub 2.0.1459, Cloudflare Tunnel, phone on mobile data, Google client in Testing | Invite and sign-in, shared notebook only, "Private item", co-editing and presence, comments and activity, guest removal (about 3 s), password link, revoke: all passed. The phone needed a private tab (service worker defect, fixed at 67e14fc5). The expiry step runs after 2027-01-01 |
 | E1 Elevated `hub-integration` | PASSED | 2026-12-30 | Windows 11 | 3 of 3 |
 | E2 Elevated `e2e/hub` 50 and 70 | OWED (`70-platform` only) | 2026-12-30 | Windows 11 | `50-backup-transfer` 6 of 6; `70-platform` stopped at step 3, too little free disk |
 | A1 to A4 Android | OWED | | | |
