@@ -8,7 +8,7 @@ const CLOUD: Readonly<Record<AiTask, string>> = {
   organization: 'Sends the text of the item being organized (up to 12,000 tokens) and your tag and collection names to the cloud provider you chose.',
   summaries: 'Sends the text of the items being summarized to the cloud provider you chose.',
   copilot: 'Sends your question and the passages retrieved for it (each up to 8,000 characters) to the cloud provider you chose.',
-  'cloud-recognition': 'Sends page images and handwriting from the items you scan to the cloud provider you chose.',
+  'cloud-recognition': 'Sends page images of the items you scan, including handwritten pages, to the cloud provider you chose. Pen strokes drawn inside a note are not sent.',
   transcription: 'Sends the audio of recordings, in five-minute pieces, to the cloud provider you chose.',
   embeddings: 'Sends the text of every passage you write, in blocks of up to 8,000 characters, to the cloud provider you chose.',
   'resurface-rank': 'Sends nothing to a cloud provider, whatever provider is chosen: it runs on this Hub over the vectors it already stores.',

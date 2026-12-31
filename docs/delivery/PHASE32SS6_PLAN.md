@@ -1060,3 +1060,8 @@ Found running the gate on a real domain (2026-12-31):
 - Citations: a negation mismatch with the closest clause drops support (heuristic: no antonyms, scope or double negation). Summaries now use embedding similarity like the Copilot.
 - The sweep also drops vectors of changed passages and `embedding` pointers with no vector.
 - The sqlite-vec specs were not run locally (the library is not staged here); CI runs them.
+- Part 2 of 2. **M4A and Opus:** the browser decodes to WAV (no new dependency); `audioUploadId` on the transcribe request stages it for that recording. Hub web only; a model change needs converting again.
+- **Handwriting disclosure:** says page images are sent and pen strokes in notes are not. **Summaries:** vault and unknown ids answer the same 404.
+- **Worker thread:** inline source, library path passed from the main thread, so no bundle change. `self-test` now scans in it (`vector-worker`); the Windows service and Docker smoke jobs assert it.
+- Fixed two stale rows in the vault-leak route table left by 1090.
+- **Not verified:** no real browser decode, packaged Hub or image; `summaries.spec.ts` needs sqlite-vec, absent here (CI runs it).

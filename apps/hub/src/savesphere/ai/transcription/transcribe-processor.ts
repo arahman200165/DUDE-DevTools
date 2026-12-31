@@ -50,6 +50,9 @@ export const transcriptPassageInputs = (transcript: TranscriptDocument): Array<{
 
 export const transcribeJobDirName = (sha256: string, model: TranscriptionModelName): string => `${sha256.slice(0, 32)}-${model}`;
 
+/** Where a client-decoded WAV of a recording waits (Milestone 1091), keyed by the RECORDING's hash; the staging sweep removes one nobody ran. */
+export const convertedAudioPath = (jobsDir: string, sha256: string): string => path.join(jobsDir, `converted-${sha256.slice(0, 32)}`, 'audio.wav');
+
 export function createTranscribeProcessor(deps: TranscribeProcessorDeps): AiProcessor {
   const version = transcribeProcessorVersion(deps.model);
   return {
@@ -69,21 +72,25 @@ export function createTranscribeProcessor(deps: TranscribeProcessorDeps): AiProc
       let rtf: number | undefined;
       try {
         await mkdir(jobDir, { recursive: true });
-        const input = path.join(jobDir, 'input.bin');
-        const have = await stat(input).then((s) => s.size, () => -1);
-        if (have !== attachment.size) {
+        // A WAV the owner's browser decoded from this recording stands in for a file the sidecar cannot read.
+        const converted = convertedAudioPath(deps.jobsDir, attachment.sha256);
+        const convertedSize = await stat(converted).then((s) => s.size, () => -1);
+        const input = convertedSize >= 0 ? converted : path.join(jobDir, 'input.bin');
+        const sizeBytes = convertedSize >= 0 ? convertedSize : attachment.size;
+        if (convertedSize < 0 && await stat(input).then((s) => s.size, () => -1) !== attachment.size) {
           const part = `${input}.part`;
           await pipeline(await deps.blobs.open(attachment.sha256), createWriteStream(part));
           await rename(part, input);
         }
         const result = await deps.engine.transcribe({
-          sourcePath: input, sizeBytes: attachment.size, jobDir, model: deps.model, modelPath, signal: tracked.signal,
+          sourcePath: input, sizeBytes, jobDir, model: deps.model, modelPath, signal: tracked.signal,
           onProgress: (p) => { tracked.progress(p.chunk, p.chunks, p.audioMs); },
         });
         rtf = result.stats.rtf;
         const provenance = buildProvenance(job.processor, { provider: 'local', model: `whisper.cpp ${WHISPER_BUILD} ${deps.model}` }, job.now());
         const recorded = await job.artifacts.record({ target: job.target, kind: 'transcript', provenance, body: JSON.stringify(result.transcript), passages: transcriptPassageInputs(result.transcript) });
         await rm(jobDir, { recursive: true, force: true }).catch(() => undefined);
+        await rm(path.dirname(converted), { recursive: true, force: true }).catch(() => undefined);
         if (recorded.state === 'gone') return { outcome: 'skipped', reason: 'item-unavailable' };
         const summary = `Transcribed ${Math.round(result.stats.audioMs / 1000)} s in ${result.transcript.segments.length} segments (${result.stats.chunksRan} chunks run, ${result.stats.chunksResumed} resumed${result.stats.reruns > 0 ? `, ${result.stats.reruns} re-run` : ''}).`;
         deps.onCompleted?.({ itemId, transcript: result.transcript, stats: result.stats });

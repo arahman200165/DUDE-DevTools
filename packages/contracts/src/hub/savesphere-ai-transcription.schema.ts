@@ -87,7 +87,11 @@ export type SaveSphereTranscriptionModelRequest = Static<typeof SaveSphereTransc
 export const SaveSphereTranscribeParams = Type.Object({ id: Id }, { additionalProperties: false });
 export type SaveSphereTranscribeParams = Static<typeof SaveSphereTranscribeParams>;
 
-export const SaveSphereTranscribeRequest = Type.Object({ attachmentId: Type.Optional(Id) }, { additionalProperties: false });
+/**
+ * `audioUploadId` (32-SS6, Milestone 1091) is a completed owner upload of a WAV the client decoded from the named recording, for a format the Hub cannot read (M4A, Opus). It needs `attachmentId`; the transcript belongs to
+ * that recording and its moments are the recording's own.
+ */
+export const SaveSphereTranscribeRequest = Type.Object({ attachmentId: Type.Optional(Id), audioUploadId: Type.Optional(Id) }, { additionalProperties: false });
 export type SaveSphereTranscribeRequest = Static<typeof SaveSphereTranscribeRequest>;
 
 export const SaveSphereTranscribeResponse = Type.Union([

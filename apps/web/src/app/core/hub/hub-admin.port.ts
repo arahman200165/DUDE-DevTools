@@ -262,7 +262,7 @@ export interface HubAdminPort {
   installTranscriptionModel?(model: SaveSphereTranscriptionModelName): Promise<SaveSphereTranscriptionStatus>;
   setTranscriptionModel?(model: SaveSphereTranscriptionModelName): Promise<SaveSphereTranscriptionStatus>;
   getItemTranscripts?(itemId: string): Promise<SaveSphereItemTranscripts>;
-  transcribeItem?(itemId: string, attachmentId?: string): Promise<SaveSphereTranscribeResponse>;
+  transcribeItem?(itemId: string, attachmentId?: string, audioUploadId?: string): Promise<SaveSphereTranscribeResponse>;
   /**
    * Cloud text recognition (32-SS5, Milestone 1031), Hub-served web build only, owner-session calls, no step-up. `recognizeItemCloud` with `dryRun` counts the pages that would leave and queues nothing; without it queues them
    * (it never sends from the request: the jobs run later, each through the AI broker); `setItemNeverCloud` sets the per-item "never send to cloud" flag; `getAiUsage` is this month's spend per task.

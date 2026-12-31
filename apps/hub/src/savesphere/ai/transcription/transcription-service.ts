@@ -1,10 +1,15 @@
+import { createWriteStream } from 'node:fs';
+import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { totalmem } from 'node:os';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { auditEvent, commit, iso, SaveSphereError } from '../../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../../context.js';
 import type { AiPipeline } from '../pipeline/pipeline.js';
 import { recordingsOf } from '../pipeline/source.js';
-import { createTranscribeProcessor } from './transcribe-processor.js';
+import { convertedAudioPath, createTranscribeProcessor } from './transcribe-processor.js';
+import { detectAudioFormat, FORMAT_DETECT_HEAD_BYTES } from './format-detect.js';
 import type { TranscriptionEngine } from './engine.js';
 import {
   TRANSCRIBE_CHUNK_SECONDS_USED, TRANSCRIBE_MAX_BYTES, TRANSCRIBE_MAX_SECONDS, TRANSCRIBE_MODEL_NAMES, TRANSCRIPTION_MODELS, defaultTranscriptionModel, isTranscriptionModelName,
@@ -31,7 +36,7 @@ import type { RecordingTranscriptView } from './transcript-view.js';
 export const TRANSCRIPTION_SETTINGS_ROW = 'ai.transcription';
 /** `small.en` needs about 940 MB resident (spike 1003): refused below this much total memory. */
 export const SMALL_MODEL_MIN_TOTAL_BYTES = 3 * 1024 * 1024 * 1024;
-export const TRANSCRIPTION_NOTICE = 'Transcription runs on this Hub with a local program (whisper.cpp): no audio or text is sent to any provider. The model file is downloaded once, from the host you confirm, and checked against a pinned hash. Only WAV, AIFF, FLAC, MP3 and Ogg Vorbis audio can be transcribed; any other file needs its audio extracted first.';
+export const TRANSCRIPTION_NOTICE = 'Transcription runs on this Hub with a local program (whisper.cpp): no audio or text is sent to any provider. The model file is downloaded once, from the host you confirm, and checked against a pinned hash. The Hub reads WAV, AIFF, FLAC, MP3 and Ogg Vorbis audio; other audio, such as M4A or Opus, can be converted in your browser from the item page.';
 export const TRANSCRIPTION_FORMATS = ['wav', 'aiff', 'flac', 'mp3', 'ogg-vorbis'] as const;
 
 export type ModelRefusal = 'container' | 'low-memory';
@@ -101,6 +106,11 @@ export interface TranscriptionService {
   startInstall(model: unknown, actor: SaveSphereActor): Promise<TranscriptionStatusView>;
   /** The owner asks for a transcript of a recording of an item (all its recordings when no attachment is named). */
   requestTranscription(itemId: string, attachmentId: string | undefined, actor: SaveSphereActor): TranscribeRequestOutcome;
+  /**
+   * Keeps a completed owner upload (a WAV the client decoded from the recording) for the next transcription of that recording (Milestone 1091). The upload itself expires on its own.
+   * `not-found`: no such recording, or no such completed upload of this owner.
+   */
+  stageAudio(itemId: string, attachmentId: string, uploadId: string, actor: SaveSphereActor): Promise<'staged' | 'not-found' | 'not-wav' | 'too-large'>;
   /** The item's recordings with their transcript state and, when done, the timestamped segments (Milestone 1030; the item page's Transcript panel). Empty for an ineligible item. */
   itemTranscripts(itemId: string): Promise<RecordingTranscriptView[]>;
   /** Kills a running transcription (the sidecar's whole process tree); committed chunks are kept. */
@@ -243,10 +253,34 @@ export function createTranscriptionService(deps: TranscriptionServiceDeps): Tran
     return { state: 'queued', queued, alreadyQueued: already };
   }
 
+  async function stageAudio(itemId: string, attachmentId: string, uploadId: string, actor: SaveSphereActor): Promise<'staged' | 'not-found' | 'not-wav' | 'too-large'> {
+    const recording = recordingsOf(ctx.db, itemId).find((r) => r.id === attachmentId);
+    const upload = ctx.db.prepare("SELECT blob_sha256 AS sha256, declared_size AS size FROM uploads WHERE id = ? AND state = 'complete' AND principal_kind = ? AND principal_id = ?")
+      .get(uploadId, actor.kind, actor.id ?? '') as { sha256: string; size: number } | undefined;
+    if (recording === undefined || upload === undefined) return 'not-found';
+    if (Number(upload.size) > TRANSCRIBE_MAX_BYTES) return 'too-large';
+    const target = convertedAudioPath(deps.jobsDir, recording.sha256);
+    await mkdir(path.dirname(target), { recursive: true });
+    const part = `${target}.part`;
+    await pipeline(await deps.blobs.open(upload.sha256), createWriteStream(part));
+    const handle = await open(part, 'r');
+    let verdict;
+    try {
+      const head = Buffer.alloc(FORMAT_DETECT_HEAD_BYTES);
+      const { bytesRead } = await handle.read(head, 0, head.length, 0);
+      verdict = detectAudioFormat(head.subarray(0, bytesRead));
+    } finally {
+      await handle.close();
+    }
+    if (!verdict.ok || !verdict.format.startsWith('wav-')) { await rm(part, { force: true }); return 'not-wav'; }
+    await rename(part, target);
+    return 'staged';
+  }
+
   deps.pipeline.bindCancelRunning((kind) => (kind === 'ai.transcribe' ? tracker.cancelRunning() : false));
 
   return {
-    status, refresh, selectedModel, setModel, startInstall, requestTranscription,
+    status, refresh, selectedModel, setModel, startInstall, requestTranscription, stageAudio,
     itemTranscripts: (itemId) => readItemTranscripts({ db: ctx.db, blobs: deps.blobs, tracker, now: ctx.now }, itemId),
     cancelRunning: () => tracker.cancelRunning(),
     whenIdle: async () => { await installation; },

@@ -180,7 +180,7 @@ describe('the vault, the trash and never send to cloud', () => {
     f.addCollection('col1', 'All');
     f.member(A, 'col1');
     f.answer.current = f.summaryReply({ summary: 'Fine.' });
-    expect(await code(f.summaries.summarize(ITEM(secret.id), OWNER))).toBe('vault');
+    expect(await code(f.summaries.summarize(ITEM(secret.id), OWNER))).toBe('not-found');
     expect(() => f.summaries.preview(ITEM(secret.id))).toThrow(SummaryRefusal);
     expect(f.provider.calls).toHaveLength(0);
     const { summary } = await f.summaries.summarize(COLLECTION('col1'), OWNER);

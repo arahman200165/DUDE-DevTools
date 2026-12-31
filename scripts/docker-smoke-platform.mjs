@@ -161,6 +161,10 @@ async function main() {
   assert(queue.counts.succeeded >= 1, `no queue job succeeded (${JSON.stringify(queue.counts)})`);
   assert(queue.counts.dead === 0 && queue.counts.failed === 0, `the queue has failed jobs: ${JSON.stringify(queue.recentFailures)}`);
 
+  step('the image scans vectors in its worker thread');
+  const vectorWorker = JSON.parse(hubCli(['self-test']).stdout).checks.find((check) => check.name === 'vector-worker');
+  assert(vectorWorker?.ok === true && vectorWorker.state === 'available', `the vector scan worker did not work in the image: ${vectorWorker?.detail ?? 'check missing'}`);
+
   step('ingest token: ping, then a two-step revoke');
   const minted = await owner('POST', '/api/v1/admin/ingest-tokens', { body: { label: 'docker smoke', scopes: ['ingest:ping'], expiresInDays: 1 } });
   assert(minted.status === 201 || minted.status === 200, `create ingest token returned ${minted.status}: ${minted.text.slice(0, 200)}`);

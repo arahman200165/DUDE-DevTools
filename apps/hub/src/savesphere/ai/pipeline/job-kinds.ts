@@ -74,7 +74,7 @@ const MESSAGES: Readonly<Record<(typeof PIPELINE_OWN_CODES)[number], string>> = 
   'malformed-job': 'The job is not valid.',
   'model-not-installed': 'The model for this task is not installed on this Hub.',
   'sidecar-missing': 'The transcription program is not installed beside this Hub.',
-  'needs-audio-extraction': 'This file needs its audio extracted first: only WAV, AIFF, FLAC, MP3 and Ogg Vorbis audio can be transcribed.',
+  'needs-audio-extraction': 'The Hub cannot read this audio format. Convert it from the item page: your browser extracts the audio and sends it back as WAV.',
   'too-large': 'The recording is longer than 4 hours or larger than 200 MB.',
   cancelled: 'The transcription was cancelled.',
 };

@@ -76,8 +76,16 @@ export function registerSaveSphereAiTranscriptionRoutes(app: FastifyInstance, op
     }));
 
   typed.post(`${HUB_SAVESPHERE_PATH}/items/:id/transcribe`, { preHandler, schema: { params: SaveSphereTranscribeParams, body: SaveSphereTranscribeRequest, response: { 200: SaveSphereTranscribeResponse, ...ERRORS } } },
-    async (request, reply) => run(reply, (service) => {
+    async (request, reply) => run(reply, async (service) => {
       if (options.itemEligible !== undefined && !options.itemEligible(request.params.id)) return saveSphereFail(reply, 404, 'not-found', 'There is no such item.', 'not-found');
-      return reply.code(200).send(service.requestTranscription(request.params.id, request.body.attachmentId, actorOf(request)));
+      const { attachmentId, audioUploadId } = request.body;
+      if (audioUploadId !== undefined) {
+        if (attachmentId === undefined) return saveSphereFail(reply, 400, 'bad-request', 'Converted audio needs the recording it was made from.', 'invalid');
+        const staged = await service.stageAudio(request.params.id, attachmentId, audioUploadId, actorOf(request));
+        if (staged === 'not-found') return saveSphereFail(reply, 404, 'not-found', 'There is no such recording or upload.', 'not-found');
+        if (staged === 'not-wav') return saveSphereFail(reply, 400, 'bad-request', 'The converted audio must be a PCM WAV file.', 'invalid');
+        if (staged === 'too-large') return saveSphereFail(reply, 400, 'bad-request', 'The converted audio is too large to transcribe.', 'limit-exceeded');
+      }
+      return reply.code(200).send(service.requestTranscription(request.params.id, attachmentId, actorOf(request)));
     }));
 }

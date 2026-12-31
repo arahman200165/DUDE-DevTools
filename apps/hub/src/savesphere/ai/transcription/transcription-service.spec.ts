@@ -150,6 +150,32 @@ describe('a finished transcription', () => {
   });
 });
 
+describe('converted audio (Milestone 1091)', () => {
+  const wav = (): Uint8Array => {
+    const b = Buffer.alloc(48);
+    b.write('RIFF', 0); b.writeUInt32LE(40, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(16_000, 24); b.writeUInt32LE(32_000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(4, 40);
+    return b;
+  };
+
+  it('the engine reads the owner\'s WAV in place of the recording, once, and only a completed WAV upload of the owner is taken', async () => {
+    const w = await world();
+    await w.service.refresh();
+    const { id, attachmentId } = await w.itemWithRecording('voice.m4a');
+    const other = await w.f.upload(new TextEncoder().encode('not audio at all'), { name: 'x.wav', mime: 'audio/wav' });
+    expect(await w.service.stageAudio(id, attachmentId, other, w.actor)).toBe('not-wav');
+    expect(await w.service.stageAudio(id, attachmentId, other, { kind: 'owner', id: 'someone-else' })).toBe('not-found');
+    const upload = await w.f.upload(wav(), { name: 'converted-audio.wav', mime: 'audio/wav' });
+    expect(await w.service.stageAudio(id, 'no-such-attachment', upload, w.actor)).toBe('not-found');
+    expect(await w.service.stageAudio(id, attachmentId, upload, w.actor)).toBe('staged');
+    w.service.requestTranscription(id, attachmentId, w.actor);
+    await w.drain();
+    expect(Buffer.from(w.input()!)).toEqual(Buffer.from(wav()));
+    expect(w.seen[0]!.sizeBytes).toBe(48);
+    expect(existsSync(w.seen[0]!.sourcePath)).toBe(false);
+  });
+});
+
 describe('the closed failures', () => {
   it.each([
     ['needs-audio-extraction', new TranscribeFailure('needs-audio-extraction', 'mp4-m4a'), 'needs-audio-extraction'],

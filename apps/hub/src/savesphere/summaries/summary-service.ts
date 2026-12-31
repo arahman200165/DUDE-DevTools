@@ -100,7 +100,8 @@ export function createSummaryService(deps: SummaryServiceDeps): SummaryService {
     try {
       return sources.gather(target.kind, target.id, { excludeNeverCloud });
     } catch (error) {
-      if (error instanceof SummaryVaultError) throw new SummaryRefusal('vault');
+      // A vault id answers exactly like an unknown one (PD-291).
+      if (error instanceof SummaryVaultError) throw new SaveSphereError('not-found', 'That item does not exist.');
       throw error;
     }
   }
@@ -132,7 +133,7 @@ export function createSummaryService(deps: SummaryServiceDeps): SummaryService {
   async function summarize(target: SaveSphereSummaryTarget, actor: SaveSphereActor, signal?: AbortSignal): Promise<SaveSphereSummarizeResponse> {
     const ready = readiness();
     if (!ready.ok) {
-      // A vault or missing target is reported as such before the settings (the owner learns nothing from the settings about a vault id).
+      // A vault or missing target answers 404 before any settings refusal.
       gather(target, false);
       throw new SummaryRefusal(ready.reason);
     }

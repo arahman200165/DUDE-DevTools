@@ -1,7 +1,11 @@
 import { generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
 import * as nodeCrypto from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { isSea } from 'node:sea';
 import { probeSqliteVec } from '../db/sqlite-vec.js';
+import { createVectorStore } from '../savesphere/ai/vectors/vector-store.js';
 import { exchangeWithInternalWorker } from '../workers/worker-mode.js';
 
 export interface SelfTestCheck {
@@ -63,6 +67,31 @@ function sqliteVecCheck(): SelfTestCheck {
   return state.available
     ? { name: 'sqlite-vec', ok: true, state: 'available', detail: `sqlite-vec ${state.version}` }
     : { name: 'sqlite-vec', ok: true, state: 'unavailable', detail: state.reason };
+}
+
+/**
+ * The off-thread vector scan (32-SS6, Milestone 1091): a throwaway store in a temporary directory, scanned in the worker thread. It proves that the packaged Hub (the single executable, the Docker image) can start the thread
+ * and load the library in it. Skipped, not failed, when the library is unavailable.
+ */
+async function vectorWorkerCheck(): Promise<SelfTestCheck> {
+  const probed = probeSqliteVec();
+  if (!probed.available) return { name: 'vector-worker', ok: true, state: 'unavailable', detail: probed.reason };
+  const result = await check('vector-worker', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'dude-self-test-'));
+    const store = createVectorStore({ file: path.join(dir, 'vectors.db') });
+    try {
+      store.ensureModel({ modelId: 'self-test', dimension: 8, quantization: 'int8', scale: 127, tokenizerHash: 'self-test' });
+      const vector = [1, 0, 0, 0, 0, 0, 0, 0];
+      store.upsert([{ itemId: 'self-test', blockId: 'b', seq: 0, chunk: 0, kind: 'paragraph', contentHash: 'h', vector }]);
+      const hits = await store.knnBatch([vector], 1);
+      if (hits[0]?.[0]?.itemId !== 'self-test') throw new Error('the worker scan returned no hit');
+      return 'one row scanned in a worker thread';
+    } finally {
+      store.close();
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+  return { ...result, state: 'available' };
 }
 
 /**
@@ -129,6 +158,7 @@ export async function runSelfTest(options: { capabilities?: boolean } = {}): Pro
   checks.push(await check('sqlite-fts5', probeFts5));
   if (options.capabilities !== false) {
     checks.push(sqliteVecCheck());
+    checks.push(await vectorWorkerCheck());
     checks.push(await check('worker-respawn', probeWorkerRespawn));
   }
   return { ok: checks.every((c) => c.ok), checks };

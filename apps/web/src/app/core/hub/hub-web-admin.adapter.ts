@@ -262,7 +262,8 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     installTranscriptionModel: (model): Promise<SaveSphereTranscriptionStatus> => viaClient((c) => c.saveSphereAiTranscriptionModelInstall(undefined, { model })),
     setTranscriptionModel: (model): Promise<SaveSphereTranscriptionStatus> => viaClient((c) => c.saveSphereAiTranscriptionSettings(undefined, { model })),
     getItemTranscripts: (itemId): Promise<SaveSphereItemTranscripts> => viaClient((c) => c.saveSphereItemTranscripts(undefined, itemId)),
-    transcribeItem: (itemId, attachmentId): Promise<SaveSphereTranscribeResponse> => viaClient((c) => c.saveSphereTranscribeItem(undefined, itemId, attachmentId === undefined ? undefined : { attachmentId })),
+    transcribeItem: (itemId, attachmentId, audioUploadId): Promise<SaveSphereTranscribeResponse> =>
+      viaClient((c) => c.saveSphereTranscribeItem(undefined, itemId, attachmentId === undefined ? undefined : { attachmentId, ...(audioUploadId === undefined ? {} : { audioUploadId }) })),
     recognizeItemCloud: (itemId, body): Promise<SaveSphereRecognizeCloudResponse> => viaClient((c) => c.saveSphereRecognizeCloud(undefined, itemId, body)),
     setItemNeverCloud: (itemId, value): Promise<SaveSphereNeverCloudResponse> => viaClient((c) => c.saveSphereSetItemNeverCloud(undefined, itemId, value)),
     getAiUsage: (): Promise<SaveSphereAiUsageResponse> => viaClient((c) => c.saveSphereAiUsage(undefined)),

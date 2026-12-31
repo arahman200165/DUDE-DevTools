@@ -3,6 +3,10 @@ import { RouterLink } from '@angular/router';
 import type { SaveSphereRecordingTranscript, SaveSphereTranscriptionStatus, SaveSphereTranscriptSegment } from '@dude-devtools/contracts/hub';
 import { HubAdminError } from '../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
+import { AudioConvertError, convertToWav, SAVESPHERE_AUDIO_DECODER } from '../../../core/savesphere/savesphere-audio-wav';
+import { saveSphereBlobHref } from '../../../core/savesphere/savesphere-view-model';
+import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
+import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { SaveSphereMediaRegistry } from '../../../core/savesphere/savesphere-media-registry';
 import { activeSegmentIndex, formatTimestamp, panelStateOf, progressLine } from '../../../core/savesphere/savesphere-transcript';
 import type { SeekRequest } from '../../../core/savesphere/savesphere-transcript';
@@ -121,7 +125,7 @@ export class SaveSphereTranscriptSegments {
 /**
  * The item page's Transcript panel (32-SS5, Milestone 1030; PD-256), Hub web only and lazy (the detail mounts it behind `@defer` when the item has an audio or video file). Per recording it shows where the
  * transcript stands (not transcribed, queued, transcribing with the chunk progress and the real-time factor, done, cancelled, or the closed reason it cannot be: the transcription program or model is not installed, the
- * task is off, the file needs its audio extracted, it is too long or too large), a Transcribe button, a Cancel button for a queued or running job (the chunks already done are kept, so a later Transcribe resumes), and
+ * task is off, the file needs its audio extracted (then "Convert here and transcribe": this browser decodes it to WAV and uploads that, Milestone 1091), it is too long or too large), a Transcribe button, a Cancel button for a queued or running job (the chunks already done are kept, so a later Transcribe resumes), and
  * the timestamped segments. While a job is queued or running the panel reads the Hub every 3 seconds. Nothing is shown for an item without recordings, and a failed read says so in one line.
  */
 @Component({
@@ -142,7 +146,9 @@ export class SaveSphereTranscriptSegments {
                 <span class="text-ui-xs text-text-muted" data-testid="savesphere-transcript-status">{{ statusText(recording) }}</span>
               </div>
               <div class="mt-1 flex flex-wrap items-center gap-1">
-                @if (state.kind === 'ready' || state.kind === 'failed') {
+                @if (state.kind === 'failed' && state.code === 'needs-audio-extraction') {
+                  <button type="button" class="dude-chip dude-chip-on" [disabled]="working()" (click)="convert(recording)" data-testid="savesphere-transcribe-convert">Convert here and transcribe</button>
+                } @else if (state.kind === 'ready' || state.kind === 'failed') {
                   <button type="button" class="dude-chip dude-chip-on" [disabled]="working()" (click)="transcribe(recording)" data-testid="savesphere-transcribe">{{ recording.code === 'cancelled' ? 'Resume transcription' : state.kind === 'failed' ? 'Try again' : 'Transcribe' }}</button>
                 }
                 @if (state.kind === 'queued' || state.kind === 'running') {
@@ -181,6 +187,9 @@ export class SaveSphereTranscriptSegments {
 })
 export class SaveSphereTranscriptPanel {
   private readonly admin = inject(HUB_ADMIN);
+  private readonly port = inject(SAVESPHERE);
+  private readonly decoder = inject(SAVESPHERE_AUDIO_DECODER);
+  private readonly store = inject(SaveSphereStore);
 
   readonly itemId = input.required<string>();
   /** The seek request of the page's `?t=` and `?a=`, or null. */
@@ -252,6 +261,35 @@ export class SaveSphereTranscriptPanel {
     } finally {
       this.working.set(false);
     }
+  }
+
+  /** A format the Hub cannot read (M4A, Opus): this browser decodes it, uploads the WAV and asks for the transcript of the same recording. */
+  protected async convert(recording: SaveSphereRecordingTranscript): Promise<void> {
+    if (this.working() || this.admin.transcribeItem === undefined) return;
+    const itemId = this.itemId();
+    this.working.set(true);
+    this.error.set('');
+    this.live.set('Converting the audio in this browser.');
+    try {
+      const wav = await convertToWav(await this.bytesOf(recording.attachmentId), this.decoder);
+      const uploaded = await this.port.uploadFile(new File([wav], 'converted-audio.wav', { type: 'audio/wav' }));
+      const outcome = await this.admin.transcribeItem(itemId, recording.attachmentId, uploaded.uploadId);
+      this.live.set(outcome.state === 'queued' ? 'Queued for transcription.' : SKIPPED_TEXT[outcome.reason]);
+      await this.load(itemId);
+    } catch (e) {
+      this.live.set('');
+      this.error.set(e instanceof AudioConvertError ? e.message : describeHubError(e).message);
+    } finally {
+      this.working.set(false);
+    }
+  }
+
+  private async bytesOf(attachmentId: string): Promise<Blob> {
+    const attachment = this.store.attachments().data.find((a) => a.id === attachmentId);
+    const href = attachment === undefined ? null : (this.port.blobUrl?.(attachment.sha256) ?? saveSphereBlobHref(attachment.sha256));
+    const response = href === null ? null : await fetch(href, { credentials: 'same-origin' });
+    if (!response?.ok) throw new AudioConvertError('The recording could not be read from the Hub.');
+    return response.blob();
   }
 
   protected async cancel(): Promise<void> {

@@ -120,7 +120,7 @@ const TABLE: Record<Posture, string[]> = {
     GET /notifications/preferences
     PUT /notifications/preferences
     POST /notifications/test
-    POST /notifications/permission-denied
+    POST /notifications/events
     GET /notifications/digest
     PUT /notifications/digest
     POST /notifications/digest/test
@@ -268,6 +268,7 @@ const TABLE: Record<Posture, string[]> = {
     GET /items/:id/doc/updates
     GET /items/:id/history
     GET /items/:id/history/compare
+    POST /items/:id/history/named
     POST /items/:id/history/:versionId/restore
     GET /trash
     POST /purge/preview
@@ -387,17 +388,6 @@ const COVERED_ELSEWHERE: Record<string, string> = {
   'POST /imports/graph': 'server/savesphere-imports-routes.spec.ts (an upload)',
 };
 
-/**
- * THE ONE KNOWN DEPARTURE from "a vault id answers exactly like an unknown id" (found by this sweep at Milestone 1046). The summary routes (and the Copilot's item scope) check the vault guard BEFORE
- * existence and answer a vault id with the closed refusal 409 `vault` ("The vault is never sent to an AI provider.", PD-252, written at Milestones 1035 and 1037 and asserted by their specs) where an unknown id
- * gets 404. It is an owner-session-only route, the ids are random v7 UUIDs, no screen can name a vault id, and V1, V2 and a moved note all answer the same: so it tells the owner only what the owner can already
- * read in the vault. It is recorded here with its exact shape (a drift in either answer fails) and in the plan's open items for the owner to keep or close.
- */
-const ORACLE_EXCEPTIONS: Record<string, { vault: string; unknown: string }> = {
-  'POST /summaries': { vault: '409 vault', unknown: '404 not-found' },
-  'POST /summaries/preview': { vault: '409 vault', unknown: '404 not-found' },
-};
-const shapeOf = (res: ApiResult): string => `${res.status} ${(res.json as { error?: { reason?: string } } | null)?.error?.reason ?? ''}`.trim();
 
 const S = '/savesphere';
 const SENT = { v1: 'SENTINEL-VAULT-ONE-46101', v2: 'SENTINEL-VAULT-TWO-46102', m: 'SENTINEL-MOVED-NOTE-46103', mTitle: 'SENTINEL-MOVED-TITLE-46104', ctl: 'CONTROL-LIVE-NOTE-46105', q: 'THREAD-QUESTION-SENTINEL-46106' };
@@ -612,7 +602,6 @@ describe('a vault id is indistinguishable from an unknown id on every route that
       && TABLE['vault-excluded-tested'].includes(keyOf(route)) && COVERED_ELSEWHERE[keyOf(route)] === undefined && takesItemId(route));
     expect(targets.length).toBeGreaterThan(60);
     const stats = { probed: 0, notFound: 0, closed: 0, other: new Map<number, number>() };
-    const departures: string[] = [];
     for (const route of targets) {
       const ids = AI_DERIVED(route) ? [V1, V2, M] : [V1, V2];
       const unknown = await send(route, pathFor(route, UNKNOWN), bodyFor(route, UNKNOWN));
@@ -624,23 +613,15 @@ describe('a vault id is indistinguishable from an unknown id on every route that
         const got = await send(route, pathFor(route, id), bodyFor(route, id));
         vaultAnswers.push(normalize(got, id));
         expectNoVault(got.raw.body, `${keyOf(route)} response`);
-        const exception = ORACLE_EXCEPTIONS[keyOf(route)];
-        if (exception === undefined) expect(normalize(got, id), `${keyOf(route)} with ${id === M ? 'M' : id === V1 ? 'V1' : 'V2'} differs from an unknown id`).toBe(base);
-        else {
-          expect(shapeOf(got), `${keyOf(route)} vault answer`).toBe(exception.vault);
-          expect(shapeOf(unknown), `${keyOf(route)} unknown answer`).toBe(exception.unknown);
-        }
+        expect(normalize(got, id), `${keyOf(route)} with ${id === M ? 'M' : id === V1 ? 'V1' : 'V2'} differs from an unknown id`).toBe(base);
       }
-      // Every vault id (V1, V2, the moved note) answers alike, exception or not.
+      // Every vault id (V1, V2, the moved note) answers alike.
       expect(new Set(vaultAnswers).size, `${keyOf(route)}: the vault ids answer differently from each other`).toBe(1);
-      if (ORACLE_EXCEPTIONS[keyOf(route)] !== undefined) departures.push(keyOf(route));
       stats.probed += 1;
       if (status === 404) stats.notFound += 1;
       else if (status === 409 || status === 400 || status === 403) stats.closed += 1;
       else stats.other.set(status, (stats.other.get(status) ?? 0) + 1);
     }
-    // The exceptions are exactly the ones recorded (an exception the sweep no longer meets is stale; a new one fails above).
-    expect(departures.sort()).toEqual(Object.keys(ORACLE_EXCEPTIONS).sort());
     // The probe must be meaningful: most routes answer the closed not-found, the rest a closed refusal (a body the schema refused, a service this Hub does not run) or an empty answer for the id.
     expect(stats.probed).toBe(targets.length);
     expect(stats.notFound, `closed refusals ${stats.closed}, others ${JSON.stringify([...stats.other])}`).toBeGreaterThan(Math.floor(targets.length * 0.35));
@@ -661,8 +642,8 @@ describe('the derived-data routes treat a note that moved into the vault as gone
     for (const path of ['/summaries', '/summaries/preview']) {
       const moved = await t.call('POST', `${S}${path}`, { target: { kind: 'item', id: M } });
       const gone = await t.call('POST', `${S}${path}`, { target: { kind: 'item', id: UNKNOWN } });
-      expect(shapeOf(moved), path).toBe(ORACLE_EXCEPTIONS[`POST ${path}`]!.vault);
-      expect(shapeOf(gone), path).toBe(ORACLE_EXCEPTIONS[`POST ${path}`]!.unknown);
+      expect(moved.status, path).toBe(404);
+      expect(normalize(moved, M), path).toBe(normalize(gone, UNKNOWN));
       expect(moved.raw.body, path).not.toContain(SENT.m);
     }
     for (const path of [`/items/${M}/related`, `/items/${M}/proposal`, `/items/${M}/derived`, `/items/${M}/near-duplicates`]) {

@@ -32,7 +32,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'not-found': 'The item no longer exists.',
   'malformed-job': 'The job could not be read and was dropped.',
   'sidecar-missing': 'The transcription program is not installed beside this Hub.',
-  'needs-audio-extraction': 'This file needs its audio extracted first. Only WAV, AIFF, FLAC, MP3 and Ogg Vorbis can be transcribed.',
+  'needs-audio-extraction': 'The Hub cannot read this audio format. Convert it from the item page: your browser extracts the audio and sends it back as WAV.',
   'too-large': 'The recording is longer than 4 hours or larger than 200 MB.',
   cancelled: 'The transcription was cancelled.',
 };

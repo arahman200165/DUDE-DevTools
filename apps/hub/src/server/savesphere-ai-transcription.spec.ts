@@ -51,6 +51,7 @@ function fakeService(outcome: TranscribeRequestOutcome = { state: 'queued', queu
       return STATUS;
     },
     requestTranscription: (itemId: string, attachmentId: string | undefined) => { calls.requests.push([itemId, attachmentId]); return outcome; },
+    stageAudio: async (_itemId: string, _attachmentId: string, uploadId: string) => (uploadId === 'good' ? 'staged' : 'not-wav'),
     itemTranscripts: async (itemId: string) => { calls.requests.push([itemId, 'transcript']); return RECORDINGS; },
     cancelRunning: () => false,
     refresh: async () => false,
@@ -179,6 +180,16 @@ describe('the per-item transcribe request', () => {
     t.sdb.db.prepare('UPDATE items SET trashed_at = ? WHERE id = ?').run('2026-12-17T00:00:00.000Z', id);
     expect((await t.call('POST', `${B}/items/${id}/transcribe`, {})).status).toBe(404);
     expect(calls.requests).toEqual([]);
+  });
+
+  it('stages converted audio before queueing, and refuses it without its recording or when it is not a WAV', async () => {
+    const { service, calls } = fakeService();
+    const t = await start(service);
+    const path = `${B}/items/${noteId(t)}/transcribe`;
+    await t.ok('POST', path, { attachmentId: 'att-9', audioUploadId: 'good' });
+    expect(reasonOf(await t.call('POST', path, { audioUploadId: 'good' }))).toBe('invalid');
+    expect(reasonOf(await t.call('POST', path, { attachmentId: 'att-9', audioUploadId: 'bad' }))).toBe('invalid');
+    expect(calls.requests).toHaveLength(1);
   });
 
   it('refuses a malformed body (400)', async () => {

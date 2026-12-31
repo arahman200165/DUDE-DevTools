@@ -159,6 +159,10 @@ async function main() {
   assert(componentState('vector') === 'ready', `vector search is ${componentState('vector')}; vec0.dll beside the installed dude-devtools-hub.exe must load`);
   assert(['ready', 'not-configured'].includes(componentState('tunnel')), `the tunnel component is ${componentState('tunnel')} (cloudflared.exe is staged and no tunnel is configured)`);
 
+  step('the packaged executable scans vectors in its worker thread');
+  const vectorWorker = json(run(cli, ['self-test'])).checks.find((c) => c.name === 'vector-worker');
+  assert(vectorWorker?.ok === true && vectorWorker.state === 'available', `the vector scan worker did not work in the packaged Hub: ${vectorWorker?.detail ?? 'check missing'}`);
+
   step('LAN mode on and off');
   run(cli, ['network', 'lan', 'on', ...common]);
   assert(ruleExists(), 'the firewall rule exists after "network lan on"');
