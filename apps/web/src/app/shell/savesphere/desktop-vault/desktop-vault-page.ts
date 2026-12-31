@@ -1,19 +1,25 @@
 import { Component, DestroyRef, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { DesktopVaultBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { DESKTOP_VAULT_UNAVAILABLE_SENTENCES, DESKTOP_VAULT_UNAVAILABLE_TEXT, DesktopVaultStore } from '../../../core/savesphere/desktop-vault/desktop-vault.store';
 import { VAULT_FIELD_SPECS, VAULT_TYPE_LABELS, idleNote, itemRowText } from '../../../core/savesphere/savesphere-vault';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 import { PasswordField } from '../../../shared/components/password-field/password-field';
+import { createDesktopVaultFilesPort, desktopVaultSinkOpener } from '../../../core/savesphere/desktop-vault/desktop-vault-files';
+import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
+import { SaveSphereVaultFiles } from '../vault/savesphere-vault-files/savesphere-vault-files';
+
+const filesOf = (bridge: DesktopVaultBridge | undefined) => (bridge === undefined ? null : { port: createDesktopVaultFilesPort(bridge), openSink: desktopVaultSinkOpener(bridge) });
 
 /**
  * `/savesphere/vault` on the desktop app (32-SS5, Milestone 1043, PD-261, PD-264): a small lazy page over `window.dude.savesphereVault`. Unlock with the owner password (never persisted: the field is cleared at submit),
- * a list of titles that exists only after unlock and only in this page's memory, the open item with masked secrets (Reveal for 30 seconds), a plain secure note to create or edit, Copy through the timed-clear clipboard
+ * a list of titles that exists only after unlock and only in this page's memory, the open item with masked secrets (Reveal for 30 seconds), a plain secure note to create or edit, the item's encrypted files (add, download, delete; Milestone 1088), Copy through the timed-clear clipboard
  * guard, Lock now and the idle countdown. Online only: offline, not connected or without the agent it says the vault is unavailable and offers nothing. There is no palette command, shortcut or Home panel for any of
  * it, and nothing here reaches search, Ask or the Copilot. Hub web has the full vault page (create, recovery key, rotate, destroy); a vault token cannot do those, so this page does not offer them.
  */
 @Component({
   selector: 'app-desktop-vault-page',
-  imports: [PasswordField, RouterLink, StatusGlyph],
+  imports: [PasswordField, RouterLink, SaveSphereVaultFiles, StatusGlyph],
   template: `
     <section class="flex h-full flex-col" aria-labelledby="dvault-title" data-testid="desktop-vault">
       <header class="border-b-2 border-border px-3 py-2">
@@ -136,6 +142,10 @@ import { PasswordField } from '../../../shared/components/password-field/passwor
                       </dd>
                     }
                   </dl>
+                  @if (files; as files) {
+                    <app-savesphere-vault-files class="mt-3 block" [port]="files.port" [openSink]="files.openSink" [itemId]="item.id" [readOnly]="item.trashedAt !== null"
+                      (activity)="store.noteActivity()" (failed)="store.refreshStatus()" />
+                  }
                 </article>
               } @else {
                 <p class="text-ui text-text-muted">Choose an item, or add a secure note.</p>
@@ -149,6 +159,7 @@ import { PasswordField } from '../../../shared/components/password-field/passwor
 })
 export class DesktopVaultPage {
   protected readonly store = inject(DesktopVaultStore);
+  protected readonly files = filesOf(inject(PLATFORM_BRIDGE).get()?.savesphereVault);
   protected readonly typeLabels = VAULT_TYPE_LABELS;
   protected readonly noBridge = DESKTOP_VAULT_UNAVAILABLE_TEXT;
   protected readonly rowText = itemRowText;

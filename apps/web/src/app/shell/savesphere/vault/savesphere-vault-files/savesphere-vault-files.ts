@@ -1,5 +1,5 @@
 import { Component, DestroyRef, effect, inject, input, output, untracked } from '@angular/core';
-import { VAULT_FILE_SENTENCES, createVaultFiles, formatFileSize, type VaultFiles, type VaultFilesPort } from '../../../../core/savesphere/savesphere-vault-files';
+import { VAULT_FILE_SENTENCES, createVaultFiles, formatFileSize, type VaultFiles, type VaultFilesPort, type VaultSinkOpener } from '../../../../core/savesphere/savesphere-vault-files';
 import type { SaveSphereError } from '../../../../core/savesphere/savesphere.port';
 import { StatusGlyph } from '../../../../shared/components/status-glyph/status-glyph';
 
@@ -17,6 +17,8 @@ export class SaveSphereVaultFiles {
   readonly port = input.required<VaultFilesPort>();
   readonly itemId = input.required<string>();
   readonly readOnly = input(false);
+  /** Where a download goes; the browser's own save when absent (the desktop app passes its save dialog). */
+  readonly openSink = input<VaultSinkOpener>();
   readonly activity = output<void>();
   readonly failed = output<SaveSphereError>();
 
@@ -26,7 +28,7 @@ export class SaveSphereVaultFiles {
 
   /** Made on first use: the port input is not readable in the constructor. */
   protected get vault(): VaultFiles {
-    return (this.controller ??= createVaultFiles({ port: this.port(), activity: () => this.activity.emit(), failed: (error) => this.failed.emit(error) }));
+    return (this.controller ??= createVaultFiles({ port: this.port(), openSink: this.openSink(), activity: () => this.activity.emit(), failed: (error) => this.failed.emit(error) }));
   }
 
   /** A transfer is running (the host holds back the actions that would close this panel). */

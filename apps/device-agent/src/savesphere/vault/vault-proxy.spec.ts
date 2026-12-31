@@ -53,7 +53,25 @@ describe('the vault proxy', () => {
     ]);
     expect(log[1]!.args[1]).toEqual({ client: 'desktop' });
     expect(log[2]!.args[1]).toEqual({ client: 'desktop', reason: 'idle' });
-    expect(VAULT_AGENT_OPS).toHaveLength(10);
+    expect(VAULT_AGENT_OPS).toHaveLength(17);
+  });
+
+  it('carries the file ops with the vault token, decoding a chunk up and encoding it back, and refuses a malformed one', async () => {
+    const { proxy, log } = rig({ saveSphereVaultGetFileChunk: async () => new Uint8Array([1, 2, 3]) });
+    const call = (op: string, params: unknown) => proxy.call({ token: TOKEN, op, params });
+    await call('listFiles', { id: ID });
+    await call('beginFile', { id: ID, name: 'a.pdf', type: 'application/pdf', size: 3 });
+    await call('putFileChunk', { id: ID, fileId: ID, index: 0, data: 'AQID' });
+    await call('completeFile', { id: ID, fileId: ID });
+    await expect(call('getFileChunk', { id: ID, fileId: ID, index: 0 })).resolves.toEqual({ data: 'AQID' });
+    await call('previewFileDelete', { id: ID, fileId: ID });
+    await call('deleteFile', { id: ID, fileId: ID, confirmToken: 'confirm_1' });
+    expect(log.every((entry) => entry.via === 'plain' && entry.args[0] === TOKEN)).toBe(true);
+    expect(log[2]!.args[4]).toEqual(Buffer.from([1, 2, 3]));
+    for (const [op, params] of [['putFileChunk', { id: ID, fileId: ID, index: 0, data: '!!!!' }], ['getFileChunk', { id: ID, fileId: '../x', index: 0 }], ['deleteFile', { id: ID, fileId: ID }], ['beginFile', { id: ID, name: '', type: '', size: 1 }]] as const) {
+      await expect(call(op, params)).rejects.toMatchObject({ code: 'invalid' });
+    }
+    expect(log).toHaveLength(7);
   });
 
   it('refuses anything outside the table before a Hub call: unknown op, rotate/destroy/create-vault, a bad token, extra keys, bad params', async () => {

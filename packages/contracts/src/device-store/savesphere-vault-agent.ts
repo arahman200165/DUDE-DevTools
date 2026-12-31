@@ -1,7 +1,9 @@
-import { SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS, SAVESPHERE_VAULT_ITEM_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES, SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_ITEM_TYPES } from '../hub/savesphere-vault.schema.js';
+import { SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS, SAVESPHERE_VAULT_ITEM_MAX_BYTES, SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES, SAVESPHERE_VAULT_FIELDS, SAVESPHERE_VAULT_ITEM_TYPES,
+  SAVESPHERE_VAULT_FILE_CHUNK_BYTES, SAVESPHERE_VAULT_FILE_MAX_BYTES, SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS, SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS, saveSphereVaultFileChunkCount } from '../hub/savesphere-vault.schema.js';
 import type {
   SaveSphereVaultCopyResponse, SaveSphereVaultDesktopLockReason, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType, SaveSphereVaultListResponse, SaveSphereVaultLockResponse,
-  SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse,
+  SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse, SaveSphereVaultFile, SaveSphereVaultFileBeginResponse, SaveSphereVaultFileChunk, SaveSphereVaultFileChunkAck,
+  SaveSphereVaultFileDeletePreview, SaveSphereVaultFileDeleteResponse, SaveSphereVaultFileListResponse,
 } from '../hub/savesphere-vault.schema.js';
 
 /**
@@ -20,7 +22,7 @@ import type {
  */
 
 /** The ops a vault token may use (the Hub refuses the token on create, recovery, rotate and destroy, so they are not here, and neither is anything that is not the vault). */
-export const VAULT_AGENT_OPS = ['status', 'unlock', 'lock', 'list', 'get', 'create', 'update', 'trash', 'restore', 'copy'] as const;
+export const VAULT_AGENT_OPS = ['status', 'unlock', 'lock', 'list', 'get', 'create', 'update', 'trash', 'restore', 'copy', 'listFiles', 'beginFile', 'putFileChunk', 'completeFile', 'getFileChunk', 'previewFileDelete', 'deleteFile'] as const;
 export type VaultAgentOp = (typeof VAULT_AGENT_OPS)[number];
 
 /** `dvt_` plus 256 random bits, base64url (the Hub's `VAULT_TOKEN_PREFIX` and body). */
@@ -45,6 +47,14 @@ export type VaultOpParams = {
   trash: { id: string };
   restore: { id: string };
   copy: { id: string; field: string };
+  /** The files of an item (32-SS6, Milestone 1088). `data` is one chunk as base64. */
+  listFiles: { id: string };
+  beginFile: { id: string; name: string; type: string; size: number };
+  putFileChunk: { id: string; fileId: string; index: number; data: string };
+  completeFile: { id: string; fileId: string };
+  getFileChunk: { id: string; fileId: string; index: number };
+  previewFileDelete: { id: string; fileId: string };
+  deleteFile: { id: string; fileId: string; confirmToken: string };
 };
 export type VaultOpResults = {
   status: SaveSphereVaultStatus;
@@ -57,6 +67,13 @@ export type VaultOpResults = {
   trash: SaveSphereVaultItemSummary;
   restore: SaveSphereVaultItemSummary;
   copy: SaveSphereVaultCopyResponse;
+  listFiles: SaveSphereVaultFileListResponse;
+  beginFile: SaveSphereVaultFileBeginResponse;
+  putFileChunk: SaveSphereVaultFileChunkAck;
+  completeFile: SaveSphereVaultFile;
+  getFileChunk: SaveSphereVaultFileChunk;
+  previewFileDelete: SaveSphereVaultFileDeletePreview;
+  deleteFile: SaveSphereVaultFileDeleteResponse;
 };
 
 /** The closed failure codes of the vault methods (the Agent's `vault-*` RPC codes and main's renderer codes share them). */
@@ -124,6 +141,20 @@ function parseFields(value: unknown, type: SaveSphereVaultItemType | null): Reco
 const parseId = (v: unknown): string | null => (typeof v === 'string' && VAULT_ITEM_ID_RE.test(v) ? v : null);
 const parseTitle = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 && v.length <= VAULT_TITLE_MAX ? v : null);
 
+/** One chunk as padded base64, at most `SAVESPHERE_VAULT_FILE_CHUNK_BYTES` long. */
+export const VAULT_FILE_CHUNK_BASE64_MAX = Math.ceil(SAVESPHERE_VAULT_FILE_CHUNK_BYTES / 3) * 4;
+export const isVaultChunkData = (v: unknown): v is string => typeof v === 'string' && v.length <= VAULT_FILE_CHUNK_BASE64_MAX && v.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(v);
+const VAULT_FILE_CHUNKS_MAX = saveSphereVaultFileChunkCount(SAVESPHERE_VAULT_FILE_MAX_BYTES);
+const CONFIRM_TOKEN_RE = /^[A-Za-z0-9_-]{1,256}$/;
+
+/** Exactly `keys`, with `id` (and `fileId` when listed) as vault ids. */
+function idsAnd(v: unknown, keys: readonly string[]): Record<string, unknown> | null {
+  if (!isPlain(v) || !keysWithin(v, keys) || Object.keys(v).length !== keys.length) return null;
+  if (parseId(v['id']) === null || (keys.includes('fileId') && parseId(v['fileId']) === null)) return null;
+  return v;
+}
+const chunkIndex = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < VAULT_FILE_CHUNKS_MAX;
+
 /** The strict grammar of each op's parameters. Anything else (extra key, wrong type, oversize, non-UUID id, unknown field name, pollution key) is refused. Never throws. */
 export const VAULT_OP_PARSERS: { readonly [O in VaultAgentOp]: (value: unknown) => VaultParsed<VaultOpParams[O]> } = {
   status: (v) => (isPlain(v) && Object.keys(v).length === 0 ? { ok: true, params: {} } : bad('Expected no parameters.')),
@@ -190,6 +221,41 @@ export const VAULT_OP_PARSERS: { readonly [O in VaultAgentOp]: (value: unknown) 
       params.basedOnRevision = revision;
     }
     return params.title === undefined && params.fields === undefined ? bad('Give a title or fields to change.') : { ok: true, params };
+  },
+  listFiles: (v) => {
+    const p = idsAnd(v, ['id']);
+    return p === null ? bad('Expected { id } with a vault item id.') : { ok: true, params: { id: p['id'] as string } };
+  },
+  beginFile: (v) => {
+    const p = idsAnd(v, ['id', 'name', 'type', 'size']);
+    const { name, type, size } = p ?? {};
+    return p === null || typeof name !== 'string' || name.length < 1 || name.length > SAVESPHERE_VAULT_FILE_NAME_MAX_CHARS || typeof type !== 'string' || type.length > SAVESPHERE_VAULT_FILE_TYPE_MAX_CHARS
+      || typeof size !== 'number' || !Number.isInteger(size) || size < 0 || size > SAVESPHERE_VAULT_FILE_MAX_BYTES
+      ? bad('Expected { id, name, type, size } within the file limits.')
+      : { ok: true, params: { id: p['id'] as string, name, type, size } };
+  },
+  putFileChunk: (v) => {
+    const p = idsAnd(v, ['id', 'fileId', 'index', 'data']);
+    const { index, data } = p ?? {};
+    return p === null || !chunkIndex(index) || !isVaultChunkData(data) ? bad('Expected { id, fileId, index, data }.') : { ok: true, params: { id: p['id'] as string, fileId: p['fileId'] as string, index, data } };
+  },
+  completeFile: (v) => {
+    const p = idsAnd(v, ['id', 'fileId']);
+    return p === null ? bad('Expected { id, fileId }.') : { ok: true, params: { id: p['id'] as string, fileId: p['fileId'] as string } };
+  },
+  getFileChunk: (v) => {
+    const p = idsAnd(v, ['id', 'fileId', 'index']);
+    const index = p?.['index'];
+    return p === null || !chunkIndex(index) ? bad('Expected { id, fileId, index }.') : { ok: true, params: { id: p['id'] as string, fileId: p['fileId'] as string, index } };
+  },
+  previewFileDelete: (v) => {
+    const p = idsAnd(v, ['id', 'fileId']);
+    return p === null ? bad('Expected { id, fileId }.') : { ok: true, params: { id: p['id'] as string, fileId: p['fileId'] as string } };
+  },
+  deleteFile: (v) => {
+    const p = idsAnd(v, ['id', 'fileId', 'confirmToken']);
+    const token = p?.['confirmToken'];
+    return p === null || typeof token !== 'string' || !CONFIRM_TOKEN_RE.test(token) ? bad('Expected { id, fileId, confirmToken }.') : { ok: true, params: { id: p['id'] as string, fileId: p['fileId'] as string, confirmToken: token } };
   },
 };
 

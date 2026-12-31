@@ -1,17 +1,19 @@
 import { BrowserWindow, app, ipcMain, powerMonitor } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
-import { VAULT_FAILURE_MESSAGES, VAULT_METHODS, VAULT_OP_PARSERS, isVaultFailureCode, vaultFailureOfRpcCode } from '@dude-devtools/contracts';
+import { VAULT_FAILURE_MESSAGES, VAULT_METHODS, VAULT_OP_PARSERS, isVaultChunkData, isVaultFailureCode, vaultFailureOfRpcCode } from '@dude-devtools/contracts';
 import type { VaultAgentOp, VaultFailureCode, VaultOpParams, VaultParsed } from '@dude-devtools/contracts';
 import type { DesktopHubResult, DesktopVaultErrorCode, DesktopVaultStatus, DesktopVaultUnavailableReason } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { DeviceStoreError } from './device-store/agent-host';
 import type { DeviceStoreHost } from './device-store/agent-host';
 import { getDeviceStoreHost } from './device-store/store-client';
 import { isAllowedRendererNavigation } from './navigation-guard';
+import { createVaultSaveFiles } from './savesphere-vault-save';
+import type { VaultSaveFiles } from './savesphere-vault-save';
 import { VaultSessionError, createVaultSession } from './savesphere-vault-session';
 import type { VaultAvailability, VaultSession, VaultSessionHub } from './savesphere-vault-session';
 
 /**
- * The desktop vault IPC (32-SS5, Milestone 1043, PD-261, PD-264): `window.dude.savesphereVault`, ten channels generated from ONE table (`VAULT_REQUESTS`), over the main-process session (`savesphere-vault-session.ts`).
+ * The desktop vault IPC (32-SS5, Milestone 1043, PD-261, PD-264): `window.dude.savesphereVault`, channels generated from ONE table (`VAULT_REQUESTS`), over the main-process session (`savesphere-vault-session.ts`).
  * There is no generic passthrough: a channel exists only because a row names it, and a row names exactly one session operation and the strict grammar of its parameters (`VAULT_OP_PARSERS` of
  * `@dude-devtools/contracts`, the same grammar the Device Agent applies again).
  *
@@ -19,7 +21,7 @@ import type { VaultAvailability, VaultSession, VaultSessionHub } from './savesph
  *   1. SENDER: the call must come from the app window's own top frame at the app's own origin (`isVaultSender`): this window's `webContents`, not destroyed, a `senderFrame` that IS `webContents.mainFrame`, whose URL
  *      is on the renderer origin (`dude-devtools-app://app` or the dev server). A subframe, another window, a destroyed frame or a missing frame is refused (fail closed, unlike the older bridges, which accept a
  *      missing frame).
- *   2. RATE: a sliding window of requests per window of time; over it the answer is `rate-limited` (the session is not touched, so a flood cannot keep the idle timer alive either).
+ *   2. RATE: a sliding window of requests per window of time; file transfers (Milestone 1088) have their own, larger window. Over it the answer is `rate-limited` (the session is not touched, so a flood cannot keep the idle timer alive either).
  *   3. SHAPE: exactly the arity the row says, and a serialised size under `VAULT_REQUEST_MAX_BYTES`.
  *   4. GRAMMAR: the row's strict parser (closed keys, UUID ids, bounded strings, closed field names, no prototype-pollution keys).
  * Then the session. An answer larger than `VAULT_RESPONSE_MAX_BYTES` is not returned (`too-large`). Every failure is `{ ok: false, error: { code, message, retryAfterMs? } }` with a FIXED sentence per closed code: no Hub
@@ -34,16 +36,29 @@ export const VAULT_REQUEST_MAX_BYTES = 8 * 1024 * 1024;
 export const VAULT_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 export const VAULT_RATE_MAX = 40;
 export const VAULT_RATE_WINDOW_MS = 10_000;
+/** File list, chunk and save requests (a 512 MiB file is 128 chunks each way, and 100 small files are three requests each). */
+export const VAULT_FILE_RATE_MAX = 600;
 
-type Method = 'status' | 'unlock' | 'lock' | 'list' | 'get' | 'create' | 'update' | 'trash' | 'restore' | 'copy';
+type SaveMethod = 'openSaveFile' | 'writeSaveFile' | 'closeSaveFile' | 'abortSaveFile';
+type Method = 'status' | 'unlock' | 'lock' | VaultAgentOp | SaveMethod;
 interface Row {
   readonly channel: string;
   /** 0: no argument; 1: one plain object. */
   readonly arity: 0 | 1;
   readonly parse: (value: unknown) => VaultParsed<unknown>;
+  /** Counted by the file limiter instead of the ordinary one. */
+  readonly files?: boolean;
 }
 const noArgs = (): VaultParsed<unknown> => ({ ok: true, params: {} });
 const op = <O extends VaultAgentOp>(o: O): Row['parse'] => VAULT_OP_PARSERS[o] as (value: unknown) => VaultParsed<VaultOpParams[O]>;
+
+/** The save-file rows: a name (main only uses it to suggest one) and main's own handles, never a path. */
+const HANDLE_RE = /^[0-9a-f]{32}$/;
+const saveParams = (keys: readonly string[], valid: (v: Record<string, unknown>) => boolean): Row['parse'] => (value) => {
+  const ok = typeof value === 'object' && value !== null && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key)) && valid(value as Record<string, unknown>);
+  return ok ? { ok: true, params: { ...(value as Record<string, unknown>) } } : { ok: false, message: 'Invalid request.' };
+};
+const handleOk = (v: Record<string, unknown>): boolean => typeof v['handle'] === 'string' && HANDLE_RE.test(v['handle']);
 
 /** The one allowlist: method name to channel, arity and parser. Nothing else is registered. */
 export const VAULT_REQUESTS: { readonly [M in Method]: Row } = {
@@ -57,6 +72,17 @@ export const VAULT_REQUESTS: { readonly [M in Method]: Row } = {
   trash: { channel: `${VAULT_CHANNEL_PREFIX}trash`, arity: 1, parse: op('trash') },
   restore: { channel: `${VAULT_CHANNEL_PREFIX}restore`, arity: 1, parse: op('restore') },
   copy: { channel: `${VAULT_CHANNEL_PREFIX}copy`, arity: 1, parse: op('copy') },
+  listFiles: { channel: `${VAULT_CHANNEL_PREFIX}listFiles`, arity: 1, parse: op('listFiles'), files: true },
+  beginFile: { channel: `${VAULT_CHANNEL_PREFIX}beginFile`, arity: 1, parse: op('beginFile'), files: true },
+  putFileChunk: { channel: `${VAULT_CHANNEL_PREFIX}putFileChunk`, arity: 1, parse: op('putFileChunk'), files: true },
+  completeFile: { channel: `${VAULT_CHANNEL_PREFIX}completeFile`, arity: 1, parse: op('completeFile'), files: true },
+  getFileChunk: { channel: `${VAULT_CHANNEL_PREFIX}getFileChunk`, arity: 1, parse: op('getFileChunk'), files: true },
+  previewFileDelete: { channel: `${VAULT_CHANNEL_PREFIX}previewFileDelete`, arity: 1, parse: op('previewFileDelete') },
+  deleteFile: { channel: `${VAULT_CHANNEL_PREFIX}deleteFile`, arity: 1, parse: op('deleteFile') },
+  openSaveFile: { channel: `${VAULT_CHANNEL_PREFIX}openSaveFile`, arity: 1, parse: saveParams(['name'], (v) => typeof v['name'] === 'string' && v['name'].length >= 1 && v['name'].length <= 255), files: true },
+  writeSaveFile: { channel: `${VAULT_CHANNEL_PREFIX}writeSaveFile`, arity: 1, parse: saveParams(['handle', 'data'], (v) => handleOk(v) && isVaultChunkData(v['data'])), files: true },
+  closeSaveFile: { channel: `${VAULT_CHANNEL_PREFIX}closeSaveFile`, arity: 1, parse: saveParams(['handle'], handleOk), files: true },
+  abortSaveFile: { channel: `${VAULT_CHANNEL_PREFIX}abortSaveFile`, arity: 1, parse: saveParams(['handle'], handleOk), files: true },
 };
 export const VAULT_METHOD_NAMES = Object.keys(VAULT_REQUESTS) as Method[];
 
@@ -132,7 +158,7 @@ export function createAgentVaultHub(host: () => DeviceStoreHost | null): VaultSe
       const h = host();
       if (!h) throw new VaultSessionError('unavailable', undefined, 'agent');
       try {
-        return await h.call('vault.call', { token, op: o, params }, { timeoutMs: 30_000 });
+        return await h.call('vault.call', { token, op: o, params }, { timeoutMs: o === 'putFileChunk' || o === 'getFileChunk' ? 150_000 : 30_000 });
       } catch (error) {
         return fail(error);
       }
@@ -161,7 +187,7 @@ export function installVaultPowerLock(session: Pick<VaultSession, 'lock'>, power
 }
 
 /** The handlers over a session (exported so the spec drives them without Electron). */
-export function createVaultHandlers(session: VaultSession, deps: { readonly now: () => number; readonly allowed: () => number }) {
+export function createVaultHandlers(session: VaultSession, deps: { readonly now: () => number; readonly allowed: () => number; readonly fileAllowed: () => number; readonly save: VaultSaveFiles }) {
   /** `ok`, `large` (over the limit) or `bad` (cannot be serialised: a cycle, a function, a bigint). */
   const measure = (value: unknown, max: number): 'ok' | 'large' | 'bad' => {
     try {
@@ -174,9 +200,9 @@ export function createVaultHandlers(session: VaultSession, deps: { readonly now:
 
   return async function handle(method: Method, args: readonly unknown[], senderOk: boolean): Promise<DesktopHubResult<unknown>> {
     if (!senderOk) return vaultFail('forbidden');
-    const wait = deps.allowed();
-    if (wait > 0) return vaultFail('rate-limited', wait);
     const row = VAULT_REQUESTS[method];
+    const wait = row.files === true ? deps.fileAllowed() : deps.allowed();
+    if (wait > 0) return vaultFail('rate-limited', wait);
     if (args.length !== row.arity) return vaultFail('bad-request');
     if (row.arity === 1) {
       const size = measure(args[0], VAULT_REQUEST_MAX_BYTES);
@@ -190,6 +216,21 @@ export function createVaultHandlers(session: VaultSession, deps: { readonly now:
         case 'status': result = await session.status(); break;
         case 'unlock': result = await session.unlock((parsed.params as { password: string }).password); break;
         case 'lock': result = await session.lock('manual', { remote: true }); break;
+        case 'openSaveFile':
+          if (!session.isUnlocked()) return vaultFail('vault-locked');
+          result = await deps.save.open((parsed.params as { name: string }).name);
+          // A lock while the dialog was open: nothing may be written now.
+          if (!session.isUnlocked()) { await deps.save.abortAll(); return vaultFail('vault-locked'); }
+          break;
+        case 'writeSaveFile': {
+          if (!session.isUnlocked()) return vaultFail('vault-locked');
+          const { handle: file, data } = parsed.params as { handle: string; data: string };
+          await deps.save.write(file, Buffer.from(data, 'base64'));
+          result = null;
+          break;
+        }
+        case 'closeSaveFile': await deps.save.close((parsed.params as { handle: string }).handle); result = null; break;
+        case 'abortSaveFile': await deps.save.abort((parsed.params as { handle: string }).handle); result = null; break;
         default: result = await session.request(method, parsed.params as never); break;
       }
       if (measure(result, VAULT_RESPONSE_MAX_BYTES) !== 'ok') return vaultFail('too-large');
@@ -211,6 +252,7 @@ export function registerSaveSphereVaultHandlers(
   window: BrowserWindow,
   baseUrl: () => string | null,
   host: () => DeviceStoreHost | null = getDeviceStoreHost,
+  save: VaultSaveFiles = createVaultSaveFiles(),
 ): VaultRegistration {
   const now = (): number => Date.now();
   const push = (status: DesktopVaultStatus): void => {
@@ -230,9 +272,10 @@ export function registerSaveSphereVaultHandlers(
     },
     now,
     timers: { setTimeout: (cb, ms) => setTimeout(cb, ms), clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) },
-    onChange: push,
+    // Any lock removes a half-written download.
+    onChange: (status) => { if (status.state !== 'unlocked') void save.abortAll(); push(status); },
   });
-  const handle = createVaultHandlers(session, { now, allowed: createRateLimiter(now, VAULT_RATE_MAX, VAULT_RATE_WINDOW_MS) });
+  const handle = createVaultHandlers(session, { now, save, allowed: createRateLimiter(now, VAULT_RATE_MAX, VAULT_RATE_WINDOW_MS), fileAllowed: createRateLimiter(now, VAULT_FILE_RATE_MAX, VAULT_RATE_WINDOW_MS) });
 
   for (const method of VAULT_METHOD_NAMES) {
     ipcMain.handle(VAULT_REQUESTS[method].channel, (event, ...args: unknown[]) => handle(method, args, isVaultSender(event, window, baseUrl)));

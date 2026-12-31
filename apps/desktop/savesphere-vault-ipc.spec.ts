@@ -67,10 +67,13 @@ describe('the sender check', () => {
 });
 
 describe('the allowlist table', () => {
-  it('is exactly ten channels under one prefix, one row each, and the preload names the same ones', () => {
-    expect(VAULT_METHOD_NAMES.sort()).toEqual(['copy', 'create', 'get', 'list', 'lock', 'restore', 'status', 'trash', 'unlock', 'update']);
+  it('is exactly its channels under one prefix, one row each, and the preload names the same ones', () => {
+    expect(VAULT_METHOD_NAMES.sort()).toEqual([
+      'abortSaveFile', 'beginFile', 'closeSaveFile', 'completeFile', 'copy', 'create', 'deleteFile', 'get', 'getFileChunk', 'list', 'listFiles', 'lock', 'openSaveFile', 'previewFileDelete', 'putFileChunk',
+      'restore', 'status', 'trash', 'unlock', 'update', 'writeSaveFile',
+    ]);
     const channels = VAULT_METHOD_NAMES.map((m) => VAULT_REQUESTS[m].channel);
-    expect(new Set(channels).size).toBe(10);
+    expect(new Set(channels).size).toBe(21);
     for (const channel of channels) expect(channel.startsWith(VAULT_CHANNEL_PREFIX)).toBe(true);
     const bridge = readFileSync(resolve(__dirname, 'savesphere-vault-renderer-bridge.ts'), 'utf-8');
     const named = [...bridge.matchAll(/'(dude:savesphereVault:[A-Za-z]+)'/g)].map((m) => m[1]).filter((c) => c !== 'dude:savesphereVault:stateChanged');

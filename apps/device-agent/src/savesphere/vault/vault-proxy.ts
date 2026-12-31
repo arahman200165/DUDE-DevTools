@@ -2,7 +2,7 @@ import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
 import { SAVESPHERE_VAULT_TOKEN_TTL_SECONDS } from '@dude-devtools/contracts/hub';
 import type { SaveSphereVaultTokenResponse } from '@dude-devtools/contracts/hub';
-import { VAULT_METHODS, VAULT_FAILURE_MESSAGES } from '@dude-devtools/contracts';
+import { VAULT_METHODS, VAULT_FAILURE_MESSAGES, VAULT_FILE_CHUNK_BASE64_MAX } from '@dude-devtools/contracts';
 import type { VaultAgentOp, VaultFailureCode, VaultOpParams } from '@dude-devtools/contracts';
 import { HubManagerError } from '../../hub/errors.js';
 
@@ -16,8 +16,14 @@ export interface VaultProxyHub {
   /** The DEVICE credential call: `authRetryOn403: false` (a 403 here is a wrong password, and a retry would count a second failure). */
   deviceCall<T>(fn: (api: HubClient, deviceToken: string) => Promise<T>, options: { authRetryOn403: false }): Promise<T>;
   /** The pinned call with no device credential. */
-  call<T>(fn: (api: HubClient) => Promise<T>): Promise<T>;
+  call<T>(fn: (api: HubClient) => Promise<T>, options?: VaultCallOptions): Promise<T>;
 }
+export interface VaultCallOptions {
+  readonly timeoutMs?: number;
+  readonly maxResponseBytes?: number;
+}
+/** A file chunk is 4 MiB sent as base64: it needs a longer call and, on the way back, a larger answer than the transport's usual cap. */
+export const VAULT_CHUNK_CALL: VaultCallOptions = { timeoutMs: 120_000, maxResponseBytes: VAULT_FILE_CHUNK_BASE64_MAX + 1024 };
 
 export class VaultProxyError extends Error {
   constructor(readonly code: VaultFailureCode) {
@@ -71,7 +77,7 @@ export function createVaultProxy(hub: VaultProxyHub): VaultProxy {
       if (!parsed.ok) throw new VaultProxyError('invalid');
       const { token, op, params } = parsed.params;
       try {
-        return await hub.call((api) => run(api, token, op, params));
+        return await hub.call((api) => run(api, token, op, params), op === 'putFileChunk' || op === 'getFileChunk' ? VAULT_CHUNK_CALL : undefined);
       } catch (error) {
         throw new VaultProxyError(vaultFailureOf(error));
       }
@@ -97,5 +103,24 @@ function run(api: HubClient, token: string, op: VaultAgentOp, p: VaultOpParams[V
     case 'trash': return api.saveSphereVaultTrashItem(token, (p as VaultOpParams['trash']).id);
     case 'restore': return api.saveSphereVaultRestoreItem(token, (p as VaultOpParams['restore']).id);
     case 'copy': return api.saveSphereVaultCopyField(token, (p as VaultOpParams['copy']).id, (p as VaultOpParams['copy']).field);
+    case 'listFiles': return api.saveSphereVaultListFiles(token, (p as VaultOpParams['listFiles']).id);
+    case 'beginFile': {
+      const f = p as VaultOpParams['beginFile'];
+      return api.saveSphereVaultBeginFile(token, f.id, { name: f.name, type: f.type, size: f.size });
+    }
+    case 'putFileChunk': {
+      const f = p as VaultOpParams['putFileChunk'];
+      return api.saveSphereVaultPutFileChunk(token, f.id, f.fileId, f.index, Buffer.from(f.data, 'base64'));
+    }
+    case 'completeFile': return api.saveSphereVaultCompleteFile(token, (p as VaultOpParams['completeFile']).id, (p as VaultOpParams['completeFile']).fileId);
+    case 'getFileChunk': {
+      const f = p as VaultOpParams['getFileChunk'];
+      return api.saveSphereVaultGetFileChunk(token, f.id, f.fileId, f.index).then((bytes) => ({ data: Buffer.from(bytes).toString('base64') }));
+    }
+    case 'previewFileDelete': return api.saveSphereVaultDeleteFilePreview(token, (p as VaultOpParams['previewFileDelete']).id, (p as VaultOpParams['previewFileDelete']).fileId);
+    case 'deleteFile': {
+      const f = p as VaultOpParams['deleteFile'];
+      return api.saveSphereVaultDeleteFile(token, f.id, f.fileId, f.confirmToken);
+    }
   }
 }

@@ -304,7 +304,7 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
   const vault = async <T>(work: (proxy: ReturnType<typeof createVaultProxy>) => Promise<T>): Promise<T> => {
     try {
       const manager = hubRuntime().manager;
-      return await work(createVaultProxy({ deviceCall: (fn, o) => manager.deviceCall(fn, o), call: (fn) => manager.call(fn) }));
+      return await work(createVaultProxy({ deviceCall: (fn, o) => manager.deviceCall(fn, o), call: (fn, o) => manager.call(fn, o) }));
     } catch (error) {
       if (error instanceof VaultProxyError) throw new RpcError(vaultRpcCode(error.code), error.message);
       // Anything else (no Hub runtime, a connection refusal) is a fixed sentence too.

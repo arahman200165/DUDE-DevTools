@@ -54,6 +54,7 @@ export {
 export type { VaultAgentOp, VaultOpParams, VaultOpResults, VaultFailureCode, VaultAgentMethodMap, VaultAgentMethod, VaultParsed } from "./device-store/savesphere-vault-agent.js";
 export {
   VAULT_AGENT_OPS, VAULT_AGENT_TOKEN_RE, VAULT_PASSWORD_MAX, VAULT_ITEM_ID_RE, VAULT_TITLE_MAX, VAULT_FIELD_MAX_CHARS, VAULT_ITEM_MAX_CHARS, VAULT_FAILURE_CODES, VAULT_FAILURE_MESSAGES, VAULT_OP_PARSERS, VAULT_METHODS, VAULT_AGENT_METHODS,
+  VAULT_FILE_CHUNK_BASE64_MAX, isVaultChunkData,
   isVaultFailureCode, vaultRpcCode, vaultFailureOfRpcCode, isVaultAgentMethod,
 } from "./device-store/savesphere-vault-agent.js";
 export type { OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerFailureCode, OwnerCallParsed, OwnerAgentMethodMap, OwnerTransferRefusal } from "./device-store/owner-bridge.js";

@@ -847,6 +847,16 @@ export type DesktopVaultErrorCode =
 export type DesktopVaultItemType = 'secure-note' | 'credential' | 'id-record';
 export interface DesktopVaultItemSummary { readonly id: string; readonly type: DesktopVaultItemType; readonly title: string; readonly revision: number; readonly createdAt: string; readonly updatedAt: string; readonly trashedAt: string | null }
 export interface DesktopVaultItem extends DesktopVaultItemSummary { readonly fields: Readonly<Record<string, string>> }
+export interface DesktopVaultFile { readonly id: string; readonly name: string; readonly type: string; readonly size: number; readonly chunkCount: number; readonly createdAt: string }
+export interface DesktopVaultFileDeletePreview {
+  readonly action: 'savesphere.vault-file-delete';
+  readonly consequenceClass: 'database-write'[];
+  readonly fileId: string;
+  readonly name: string;
+  readonly size: number;
+  readonly confirmToken: string;
+  readonly expiresAt: string;
+}
 /**
  * The desktop vault (32-SS5, Milestone 1043, PD-261, PD-264). Electron main holds the session (the password is given to `unlock` once and never kept; the vault token and every decrypted value stay in main's memory);
  * the vault is online-only through the Hub (offline or unenrolled answers `unavailable` and makes no call) and caches nothing on disk. Every method answers `{ ok, result | error: { code, message, retryAfterMs? } }` with a
@@ -864,6 +874,20 @@ export interface DesktopVaultBridge {
   restore(params: { readonly id: string }): Promise<DesktopHubResult<DesktopVaultItemSummary>>;
   copy(params: { readonly id: string; readonly field: string }): Promise<DesktopHubResult<{ readonly value: string }>>;
   onStateChanged(callback: (status: DesktopVaultStatus) => void): () => void;
+  // The files of an item (32-SS6, Milestone 1088). A chunk crosses as base64; main never gets a path from the renderer.
+  listFiles(params: { readonly id: string }): Promise<DesktopHubResult<{ readonly files: readonly DesktopVaultFile[] }>>;
+  beginFile(params: { readonly id: string; readonly name: string; readonly type: string; readonly size: number }): Promise<DesktopHubResult<{ readonly fileId: string; readonly chunkBytes: number; readonly chunkCount: number }>>;
+  putFileChunk(params: { readonly id: string; readonly fileId: string; readonly index: number; readonly data: string }): Promise<DesktopHubResult<{ readonly index: number }>>;
+  completeFile(params: { readonly id: string; readonly fileId: string }): Promise<DesktopHubResult<DesktopVaultFile>>;
+  getFileChunk(params: { readonly id: string; readonly fileId: string; readonly index: number }): Promise<DesktopHubResult<{ readonly data: string }>>;
+  previewFileDelete(params: { readonly id: string; readonly fileId: string }): Promise<DesktopHubResult<DesktopVaultFileDeletePreview>>;
+  deleteFile(params: { readonly id: string; readonly fileId: string; readonly confirmToken: string }): Promise<DesktopHubResult<{ readonly deleted: boolean }>>;
+  /** Main shows the save dialog and keeps the path; `null` when the owner cancelled. Only while unlocked. */
+  openSaveFile(params: { readonly name: string }): Promise<DesktopHubResult<{ readonly handle: string } | null>>;
+  writeSaveFile(params: { readonly handle: string; readonly data: string }): Promise<DesktopHubResult<null>>;
+  closeSaveFile(params: { readonly handle: string }): Promise<DesktopHubResult<null>>;
+  /** Removes the half-written file. */
+  abortSaveFile(params: { readonly handle: string }): Promise<DesktopHubResult<null>>;
 }
 
 // ---- Milestone 921: the external-editor round-trip (PD-196) -----------------------------------------------------------------------------------------------

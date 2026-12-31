@@ -96,7 +96,7 @@ export interface HubConnectionManager {
    */
   openDeviceSocket(path: string, options: { maxPayload: number; refreshToken?: boolean }): Promise<WebSocket>;
   /** Pinned, credential-free call (hello, tls). */
-  call<T>(fn: (api: HubClient) => Promise<T>): Promise<T>;
+  call<T>(fn: (api: HubClient) => Promise<T>, options?: { timeoutMs?: number; maxResponseBytes?: number }): Promise<T>;
   /** Call with a valid device token; refreshes once on 401/403 and handles revocation. */
   deviceCall<T>(fn: (api: HubClient, deviceToken: string) => Promise<T>, options?: { authRetryOn403?: boolean }): Promise<T>;
   /**
@@ -227,13 +227,13 @@ export function createHubConnectionManager(deps: HubManagerDeps): HubConnectionM
     return enrollment;
   };
 
-  async function call<T>(fn: (api: HubClient) => Promise<T>, options: { timeoutMs?: number } = {}): Promise<T> {
+  async function call<T>(fn: (api: HubClient) => Promise<T>, options: { timeoutMs?: number; maxResponseBytes?: number } = {}): Promise<T> {
     // No Hub traffic while the Hub is not the one this device enrolled with; `start()` re-checks it.
     if (state === 'authority-changed' && !running) throw new HubManagerError('authority-changed', lastError ?? AUTHORITY_MESSAGES['instance-changed']);
     const enrollment = requireEnrollment();
     let peer: string | null = null;
     const target = targetOf(enrollment, (spki) => { peer = spki; });
-    const api = createHubClient(makeTransport(options.timeoutMs === undefined ? target : { ...target, timeoutMs: options.timeoutMs }), { clientProtocol: HUB_PROTOCOL_VERSION, minHubProtocol: HUB_MIN_CLIENT_PROTOCOL });
+    const api = createHubClient(makeTransport({ ...target, ...options }), { clientProtocol: HUB_PROTOCOL_VERSION, minHubProtocol: HUB_MIN_CLIENT_PROTOCOL });
     try {
       const result = await fn(api);
       maybePromote(peer);

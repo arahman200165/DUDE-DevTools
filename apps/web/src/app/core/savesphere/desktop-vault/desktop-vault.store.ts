@@ -162,6 +162,15 @@ export class DesktopVaultStore {
     if (item !== null) { this.selected.set(item); this.revealed.set(null); this.editor.set({ mode: 'closed' }); }
   }
 
+  /** A file request reached main, which restarted the idle clock without pushing a status. */
+  noteActivity(): void {
+    const status = this.status();
+    if (status?.state !== 'unlocked') return;
+    this.statusAt.set(Date.now());
+    this.nowState.set(Date.now());
+    this.status.set({ ...status, idleRemainingMs: status.idleTimeoutMs });
+  }
+
   closeItem(): void { this.selected.set(null); this.revealed.set(null); this.editor.set({ mode: 'closed' }); }
   startCreate(): void { this.selected.set(null); this.editor.set({ mode: 'create' }); }
   startEdit(): void { if (this.selected()?.type === 'secure-note' && this.selected()?.trashedAt === null) this.editor.set({ mode: 'edit' }); }
