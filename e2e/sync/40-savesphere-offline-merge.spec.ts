@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { HubApiError, bytesSource, uploadFileResumable, webCryptoSha256 } from '@dude-devtools/api-client';
-import type { SaveSphereItem, SaveSphereMetadataOpEnvelope } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_REPLICA_FEED_VERSION, type SaveSphereItem, type SaveSphereMetadataOpEnvelope } from '@dude-devtools/contracts/hub';
 import { VAULT_ITEM_TYPES, createUuidv7Generator } from '@dude-devtools/savesphere';
 import { hubClient, runHubCli, spawnExtraHub, type ExtraHub } from '../hub/hub-helpers';
 import { OWNER_PASSWORD, bootstrapOwner } from './sync-helpers';
@@ -397,7 +397,7 @@ test('e. replaying a pushed batch or a lost acknowledgement creates no duplicate
   const feedRows = async (): Promise<number> => {
     let count = 0;
     for (let after = 0; ;) {
-      const page = await A.device.call((client, token) => client.saveSphereReplicaReadFeed(token, { afterSeq: after, limit: 1000 }));
+      const page = await A.device.call((client, token) => client.saveSphereReplicaReadFeed(token, { afterSeq: after, limit: 1000, feedVersion: SAVESPHERE_REPLICA_FEED_VERSION }));
       count += page.entries.filter((e) => e.entityKind === 'item' && e.entityId === idem).length;
       if (!page.hasMore) return count;
       after = page.nextSeq;
@@ -408,7 +408,7 @@ test('e. replaying a pushed batch or a lost acknowledgement creates no duplicate
   // Replaying the acknowledged batch by hand (what a lost acknowledgement looks like to the Hub) is answered duplicate and changes nothing.
   const envelopes = A.replica.listOps(['acked']).filter((o) => o.itemId === idem).map((o) => o.envelope as SaveSphereMetadataOpEnvelope);
   expect(envelopes).toHaveLength(3);
-  const head = (await A.device.call((client, token) => client.saveSphereReplicaReadFeed(token, { afterSeq: 0, limit: 1 }))).headSeq;
+  const head = (await A.device.call((client, token) => client.saveSphereReplicaReadFeed(token, { afterSeq: 0, limit: 1, feedVersion: SAVESPHERE_REPLICA_FEED_VERSION }))).headSeq;
   const replay = await A.device.call((client, token) => client.saveSphereReplicaPushOps(token, envelopes));
   expect(replay.results.map((r) => r.status)).toEqual(['duplicate', 'duplicate', 'duplicate']);
   expect(replay.headSeq).toBe(head);
@@ -426,7 +426,7 @@ test('e. replaying a pushed batch or a lost acknowledgement creates no duplicate
   await B.settle();
   A.restart();
   expect(A.replica.feedCursor(), 'the cursor is durable').toBe(cursor);
-  const newRows = (await A.device.call((client, token) => client.saveSphereReplicaReadFeed(token, { afterSeq: cursor, limit: 1000 }))).entries.length;
+  const newRows = (await A.device.call((client, token) => client.saveSphereReplicaReadFeed(token, { afterSeq: cursor, limit: 1000, feedVersion: SAVESPHERE_REPLICA_FEED_VERSION }))).entries.length;
   expect(newRows).toBeGreaterThan(0);
   const resumed = await A.sync();
   expect(resumed.feed).toMatchObject({ pages: 1, entries: newRows });

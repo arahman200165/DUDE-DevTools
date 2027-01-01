@@ -846,6 +846,8 @@ jobs:
       - run: npm install -g npm@11.21.3
       - run: npm ci
       - run: npm run generate:registry && npm run build:packages && npm run hub:sqlite-vec
+      # The Device Agent protects its device key with DPAPI through windows-sys.exe; without it no desktop can pair.
+      - run: npm run electron:helper
       - run: npx playwright install chromium
       - run: npm run test:e2e:sync
       - uses: actions/upload-artifact@v7
