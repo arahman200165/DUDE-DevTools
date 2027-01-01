@@ -4,7 +4,7 @@ Running list from the owner sessions. Not yet scheduled.
 
 | # | Date | Improvement |
 |---|---|---|
-| 1 | 2027-01-01 | Backup actions need UI: adding a folder destination and running a backup required PowerShell commands as Administrator. Restated strongly after the restore drill: depending on command lines at all (service, tunnel, backup, drill) is very poor UX; Hub tasks should be doable in the app. |
+| 1 | 2027-01-01 | Backup actions need UI: adding a folder destination and running a backup required PowerShell commands as Administrator. Restated strongly after the restore drill: depending on command lines at all (service, tunnel, backup, drill) is very poor UX; Hub tasks should be doable in the app. The passphrase change also needed a token copied between two commands within 60 seconds. |
 | 2 | 2027-01-01 | After running the desktop installer over an existing install and reopening, the app asks to do the Hub platform setup from scratch again, although everything is already set up. |
 | 3 | 2027-01-01 | Pressing Update Hub flashes a connection-refused (ECONN) error for about 2 seconds while the Hub restarts, before reporting success. |
 | 4 | 2027-01-01 | The "Install DUDE-DevTools as an app" banner still appears on the Hub web address when that browser instance is already connected. |
@@ -21,12 +21,15 @@ Running list from the owner sessions. Not yet scheduled.
 | 15 | 2027-01-01 | Noticed by Claude, not yet reproduced: a task converted from a checklist line in Note B is titled `test task[ ] test task`. |
 | 16 | 2027-01-01 | When a non-owner Google account tries the owner sign-in, the message "Google sign-in did not complete. Use your password instead." does not say the account was refused. |
 | 17 | 2027-01-01 | Bug: a browser holding a guest sign-in but no owner session (the owner's phone after the outside test) shows the public marketing landing page at the Hub's root, with no hint to sign in. From reading the code: guest tools mode makes the app behave as the public web build. |
+| 18 | 2027-01-01 | The Trash has no multi-select (or select all) for deleting several items permanently. |
 
 ## Session 1 results so far (2027-01-01, Hub and desktop 2.0.1542)
 
 Pass: second-drive backup and restore drill; desktop upgrade and Update Hub; no orphan tunnel; anonymous route probes (7 private routes 401, 3 public 200); offline page in Chrome (Edge and Firefox not tried); vault create, Move to vault, large file add, download (identical bytes) and delete; full and single-notebook export (vault sealed); named version; public link, pause, resume and the password prompt from the desktop; offline comment and sync.
 
 Noted: a locked download leaves a 0 byte file (item 10). The desktop had no local SaveSphere copy before the upgrade, so "upgrade a desktop that has a replica" was not exercised.
+
+Later the same day: desktop PDF highlight and annotated copy passed; a notebook and a link made with the Hub stopped both reached the Hub after it restarted (about a minute or two later). A flashcard made and reviewed on the desktop showed as "learning" on the web. A Windows toast appeared for a date-only task due today (no repeat after an Agent restart was not checked). Permanent delete from the trash worked item by item; the trash was empty on the web afterwards (the bulk typed purge was not exercised, since items are only eligible after 30 days). Backup passphrase change passed for both destinations, and the drill passed after it (that the old passphrase is refused was not checked). Power policy: the owner reports both the change and putting it back previewed and applied (partly at setup); the Hub PC is set not to sleep.
 
 ## Session 4 results so far (2027-01-01)
 
