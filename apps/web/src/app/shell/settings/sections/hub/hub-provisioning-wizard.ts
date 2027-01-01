@@ -207,7 +207,13 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
                         <p class="text-ui text-text-muted">Enter the passphrase and how often above, then the bucket. The keys are stored protected on this computer.</p>
                         @for (f of s3Fields; track f.key) {
                           <label class="text-ui text-text-muted" [attr.for]="'s3-' + f.key">{{ f.label }}</label>
-                          <input [id]="'s3-' + f.key" [type]="f.secret ? 'password' : 'text'" autocomplete="off" autocapitalize="off" spellcheck="false" [placeholder]="f.placeholder" [class]="inputClass" [value]="s3()[f.key]" (input)="setS3(f.key, $any($event.target).value)" />
+                          @if (f.secret) {
+                            <app-password-field [label]="f.label.toLowerCase()">
+                              <input [id]="'s3-' + f.key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" [placeholder]="f.placeholder" [class]="inputClass" [value]="s3()[f.key]" (input)="setS3(f.key, $any($event.target).value)" />
+                            </app-password-field>
+                          } @else {
+                            <input [id]="'s3-' + f.key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" [placeholder]="f.placeholder" [class]="inputClass" [value]="s3()[f.key]" (input)="setS3(f.key, $any($event.target).value)" />
+                          }
                         }
                         <div><button type="submit" [class]="button" data-testid="s3-save" [disabled]="busy() || !s3Valid()">Add the bucket</button></div>
                       </form>

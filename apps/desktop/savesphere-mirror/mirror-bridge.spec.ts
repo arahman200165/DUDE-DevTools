@@ -27,9 +27,11 @@ describe('mirror argument validation', () => {
 
   it('parses a valid push payload and refuses unknown keys, wrong types and oversize values', () => {
     expect(parsePushPayload(payload())?.itemId).toBe(ITEM1);
+    // File items are mirrored since Milestone 1096; the other item types still are not.
+    expect(parsePushPayload({ ...payload(), type: 'file' })?.type).toBe('file');
     const base = payload();
     const bads: unknown[] = [
-      ...hostile, { ...base, extra: 1 }, { ...base, type: 'password' }, { ...base, type: 'file' }, { ...base, itemId: '../etc' }, { ...base, itemId: 'a'.repeat(200) }, { ...base, trashed: 'no' }, { ...base, body: 5 },
+      ...hostile, { ...base, extra: 1 }, { ...base, type: 'password' }, { ...base, type: 'task' }, { ...base, itemId: '../etc' }, { ...base, itemId: 'a'.repeat(200) }, { ...base, trashed: 'no' }, { ...base, body: 5 },
       { ...base, body: 'x'.repeat(8_000_001) }, { ...base, title: 't'.repeat(1001) }, { ...base, tags: [5] }, { ...base, tags: Array.from({ length: 201 }, () => 't') }, { ...base, collectionIds: ['../x'] },
       { ...base, notebooks: [{ id: NB1, name: 'n', parentId: null, extra: 1 }] }, { ...base, notebooks: [{ id: NB1, name: 5, parentId: null }] }, { ...base, notebooks: [{ id: NB1, name: 'n', parentId: '../x' }] },
       { ...base, attachments: [{ id: ITEM1, sha256: 'ZZ', name: 'a', size: 1 }] }, { ...base, attachments: [{ id: ITEM1, sha256: 'a'.repeat(64), name: 'a', size: -1 }] }, { ...base, attachments: [{ id: ITEM1, sha256: 'a'.repeat(64), name: 'a', size: 1, extra: 1 }] },
