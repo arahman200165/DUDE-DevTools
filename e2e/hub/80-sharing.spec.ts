@@ -1,13 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { createHubClient, type HubClient, type HubTransport } from '@dude-devtools/api-client';
+import type { HubClient } from '@dude-devtools/api-client';
 import {
-  PASSWORD, freePort, hubClient, openHubBrowser, pinnedTransport, spawnExtraHub, startFakeIdp, submitWithRetry, trackDiagnostics,
+  PASSWORD, confirmIfAsked, freePort, hubClient, openHubBrowser, ownerApi, provisionOverAdminPipe, spawnExtraHub, startFakeIdp, submitWithRetry, trackDiagnostics,
   type ExtraHub, type FakeIdpProcess, type PageDiagnostics,
 } from './hub-helpers';
 
@@ -32,37 +30,6 @@ let guestSeen: PageDiagnostics;
 let api: HubClient;
 let sharedId = '';
 let secretId = '';
-
-/** The owner's cookie session over the pinned transport (content is made this way; sharing itself goes through the UI). */
-async function ownerApi(): Promise<HubClient> {
-  const target = hub.target;
-  const inner = pinnedTransport(target);
-  const signedIn = await inner.request({ method: 'POST', path: '/api/v1/auth/sign-in', body: { password: PASSWORD }, headers: { origin: target.url } });
-  expect(signedIn.status, JSON.stringify(signedIn.body)).toBe(200);
-  const cookie = /__Host-dude_session=([^;,\s]+)/.exec(signedIn.headers['set-cookie'] ?? '')![1]!;
-  const csrf = (signedIn.body as { csrfToken: string }).csrfToken;
-  const transport: HubTransport = {
-    request: (req) => inner.request({ ...req, headers: { cookie: `__Host-dude_session=${cookie}`, origin: target.url, ...(req.method === 'GET' ? {} : { 'x-dude-csrf': csrf }), ...req.headers } }),
-  };
-  return createHubClient(transport, { clientProtocol: 1, minHubProtocol: 1 });
-}
-
-/**
- * Creates SaveSphere's storage with the admin method `dude-devtools-hub provision` calls, over the Hub's own pipe (this user owns it). The CLI itself insists on an elevated Windows terminal, which a test run
- * does not have; a restart then brings the queue and workers up.
- */
-async function provisionOverAdminPipe(dataDir: string): Promise<void> {
-  const endpoint = (JSON.parse(readFileSync(path.join(dataDir, 'run', 'admin-endpoint.json'), 'utf8')) as { path: string }).path;
-  const answer = await new Promise<string>((resolve, reject) => {
-    const socket = connect(endpoint, () => socket.write(`${JSON.stringify({ id: 1, method: 'provision.run', params: {} })}\n`));
-    createInterface({ input: socket }).once('line', (line) => {
-      socket.end();
-      resolve(line);
-    });
-    socket.once('error', reject);
-  });
-  expect((JSON.parse(answer) as { ok: boolean }).ok, answer).toBe(true);
-}
 
 /** Plays Google: the browser's navigation to the provider is approved by the fake and sent back to the Hub's callback. */
 async function fakeGoogle(context: BrowserContext): Promise<void> {
@@ -103,16 +70,6 @@ async function openSharedPlan(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/shared\/items\//);
 }
 
-/** Invites and public links want a recent password; answers the prompt when the Hub asks for it. */
-async function confirmIfAsked(page: Page, done: () => Promise<boolean>): Promise<void> {
-  const prompt = page.getByTestId('step-up-password');
-  await expect.poll(async () => (await prompt.isVisible()) || (await done()), { timeout: 30_000 }).toBe(true);
-  if (await prompt.isVisible()) {
-    await prompt.fill(PASSWORD);
-    await page.getByTestId('step-up-confirm').click();
-  }
-}
-
 const editorOf = (page: Page) => page.locator('.ProseMirror').first();
 
 test.beforeAll(async () => {
@@ -133,7 +90,7 @@ test.beforeAll(async () => {
   await provisionOverAdminPipe(dataDir);
   await hub.stop();
   hub = await spawnExtraHub(dataDir, env, port);
-  api = await ownerApi();
+  api = await ownerApi(hub.target);
 
   const opened = await openHubBrowser(hub.target);
   browser = opened.browser;

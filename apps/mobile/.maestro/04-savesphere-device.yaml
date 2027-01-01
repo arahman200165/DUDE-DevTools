@@ -1,0 +1,40 @@
+# Runs in CI on a standalone install (no Hub). Settings > SaveSphere: the Work device switch (32-SS6, Milestone 1110, PD-290) is kept on the phone across a restart, and the category cannot be turned
+# on before a Hub is connected. The other Android parity screens need a paired phone: live/savesphere-parity.yaml.
+appId: top.dudetools.preview
+name: SaveSphere on this device without a Hub (work-device switch)
+---
+- launchApp:
+    clearState: true
+- assertVisible: "This workbench"
+- tapOn: "Settings.*"
+- tapOn: "SaveSphere on this device"
+- scrollUntilVisible:
+    element:
+      id: "work-device-toggle"
+    direction: DOWN
+    centerElement: true
+- assertVisible: "This is a work device: off"
+- tapOn:
+    id: "work-device-toggle"
+- assertVisible: "This is a work device: on"
+- scrollUntilVisible:
+    element:
+      text: "Connect this device to your Hub first.*"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: savesphere-device-without-hub
+- stopApp
+- launchApp
+- assertVisible: "This workbench"
+- tapOn: "Settings.*"
+- tapOn: "SaveSphere on this device"
+- scrollUntilVisible:
+    element:
+      id: "work-device-toggle"
+    direction: DOWN
+    centerElement: true
+- assertVisible: "This is a work device: on"
+# Leave the phone as the other journeys expect it.
+- tapOn:
+    id: "work-device-toggle"
+- assertVisible: "This is a work device: off"

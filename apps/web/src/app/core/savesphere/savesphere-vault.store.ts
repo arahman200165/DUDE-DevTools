@@ -141,6 +141,8 @@ export class SaveSphereVaultStore {
     try {
       this.applyStatus(await this.port.status());
       this.loadState.set('loaded');
+      // Already unlocked on arrival (after "Move to vault", or unlocked in another tab): the list is read too.
+      if (this.itemsLoadState() === 'idle') void this.loadItems();
     } catch (error) {
       const mapped = mapVaultError(error);
       if (isSessionGone(mapped)) this.clearPlaintext();

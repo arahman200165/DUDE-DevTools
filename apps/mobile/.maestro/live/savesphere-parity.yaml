@@ -1,0 +1,45 @@
+# LIVE flow (32-SS6, Milestone 1113; Tracks H, PD-290): needs a phone already paired with a Hub, SaveSphere turned on and its first sync confirmed, like the other flows in this folder. It is NOT run by
+# `npm run test:e2e:mobile` or CI (scripts/mobile-e2e.mjs reads only .maestro/*.yaml and .maestro/tools/*.yaml) and it never calls clearState. WRITTEN, NOT RUN. It needs no AI provider and sends nothing to one.
+# It creates one empty canvas (delete it on the Hub afterwards). Owner sign-in is biometric and cannot be driven, so Ask and notification settings are only reached, not used.
+#
+# Run (from the repository root; ANDROID_SERIAL selects the device)
+#   maestro --device "$ANDROID_SERIAL" test apps/mobile/.maestro/live/savesphere-parity.yaml
+appId: top.dudetools.preview
+name: SaveSphere Android parity (resurfaced, graph, new canvas, Ask, settings)
+---
+- launchApp
+- assertVisible: "This workbench"
+- tapOn: "SaveSphere.*"
+
+- tapOn:
+    id: "resurfaced-entry"
+- assertVisible: "Everything.*"
+- back
+
+- tapOn:
+    id: "graph-entry"
+- assertVisible: "Show orphans"
+- back
+
+- tapOn:
+    id: "ask-entry"
+- assertVisible: "Ask"
+- back
+
+- tapOn:
+    id: "new-canvas"
+- assertVisible: "Canvas tools"
+- back
+
+- tapOn: "Settings.*"
+- tapOn: "SaveSphere on this device"
+- scrollUntilVisible:
+    element:
+      text: "Notification settings"
+    direction: DOWN
+    centerElement: true
+- scrollUntilVisible:
+    element:
+      id: "work-device-toggle"
+    direction: DOWN
+    centerElement: true

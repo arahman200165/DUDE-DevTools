@@ -45,6 +45,15 @@ describe('SaveSphereVaultStore (Milestone 883, chunk B2)', () => {
       expect(port.listItems).not.toHaveBeenCalled();
     });
 
+    it('loads the titles when the vault is already unlocked on arrival, once', async () => {
+      const { store, port } = setup();
+      await store.refreshStatus();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.rows().map((row) => row.id)).toEqual(['a', 'b']);
+      await store.refreshStatus();
+      expect(port.listItems).toHaveBeenCalledOnce();
+    });
+
     it('unlocks, loads the titles and starts the idle countdown', async () => {
       const { store, port } = setup({ status: vi.fn(async () => vaultStatus({ state: 'locked', autoLockAt: null })) });
       await store.refreshStatus();
