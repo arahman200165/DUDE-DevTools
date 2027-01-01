@@ -443,6 +443,8 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSpherePollImapConnection: ['t', ID],
   saveSphereRemoveImapConnection: ['t', ID],
   saveSphereTrashSummary: ['t'],
+  saveSphereMarkItemOpened: ['t', ID],
+  saveSphereItemComputed: ['t', ID],
   saveSpherePurgePreview: ['t', { itemIds: [ID] }],
   saveSpherePurge: ['t', { itemIds: [ID], confirmToken: 'x'.repeat(43) }],
   saveSphereRecognitionStatus: ['t'],

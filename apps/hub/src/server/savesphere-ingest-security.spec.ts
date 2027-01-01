@@ -7,6 +7,7 @@ import type { ApiResult } from './auth-test-helpers.js';
 import { hubLoggerOptions } from './logger.js';
 import { MIB, sha256Hex, startUploadHub } from './uploads-test-helpers.js';
 import type { UploadHub } from './uploads-test-helpers.js';
+import { request } from './test-helpers.js';
 
 /**
  * The ingest-token suite for capture (32-SS3, Milestone 904, PD-199, PD-200, PD-189) against the real Hub: scope enforcement per route, expired, revoked and rotated tokens on the
@@ -310,11 +311,22 @@ describe('body limits: 413 through inject (no socket to reset)', () => {
 
   it('refuses a capture body over 512 KiB with a 413 whose body is a closed error, on the ingest and the owner/device route, and accepts one just under the 256 KiB text limit', async () => {
     const { secret } = await mint(['ingest:capture']);
-    for (const [url, token, channel] of [['/ingest/captures', secret, 'ingest'], ['/savesphere/captures', secret, 'quick']] as const) {
-      const over = await inject('POST', url, { token, payload: sized(SAVESPHERE_CAPTURE_BODY_LIMIT + 100).replace('"ingest"', `"${channel}"`), headers: json });
+    // Each route with its own credential: the caller is authenticated before the body is read (PD-291), so only an authenticated body reaches the limit.
+    const asOwner = { origin: `https://127.0.0.1:${hub.hub.port}`, cookie: `__Host-dude_session=${hub.owner.cookie}`, 'x-dude-csrf': hub.owner.csrf };
+    for (const [url, channel, token, credential] of [['/ingest/captures', 'ingest', secret, {}], ['/savesphere/captures', 'quick', undefined, asOwner]] as const) {
+      const over = await inject('POST', url, { ...(token === undefined ? {} : { token }), payload: sized(SAVESPHERE_CAPTURE_BODY_LIMIT + 100).replace('"ingest"', `"${channel}"`), headers: { ...json, ...credential } });
       expect([url, over.status], over.body.slice(0, 200)).toEqual([url, 413]);
       expect(over.body).not.toContain('xxxxxxxx');
       expect(over.body).not.toContain(secret);
+    }
+    // Without the route's credential an oversized body is refused unread: the request declares the length, sends no byte, and is still answered. Its own connection each time:
+    // a kept-alive socket would read the next request as the missing body.
+    for (const [url, token] of [['/ingest/captures', undefined], ['/savesphere/captures', undefined], ['/savesphere/captures', secret]] as const) {
+      const unread = await request(hub.hub.port, hub.hub.tls.certPem, `/api/v1${url}`, {
+        method: 'POST',
+        headers: { ...json, connection: 'close', host: `127.0.0.1:${hub.hub.port}`, 'content-length': String(SAVESPHERE_CAPTURE_BODY_LIMIT + 100), ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
+      });
+      expect([url, unread.status], unread.body.slice(0, 200)).toEqual([url, 401]);
     }
     const near = await inject('POST', '/ingest/captures', { token: secret, payload: sized(256 * 1024 - 200), headers: json });
     expect(near.status, near.body.slice(0, 200)).toBe(201);

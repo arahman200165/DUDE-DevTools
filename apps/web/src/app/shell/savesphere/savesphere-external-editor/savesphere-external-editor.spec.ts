@@ -40,7 +40,9 @@ async function render(bridge: ReturnType<typeof fakeEditorBridge> | undefined, o
   fixture.componentRef.setInput('itemId', 'item-00000001');
   fixture.componentRef.setInput('editable', options.editable ?? true);
   fixture.detectChanges();
-  await flush(fixture);
+  // The session service is a lazy chunk; `status` is the first thing it asks the bridge for, so wait for that rather than a number of turns.
+  if (bridge !== undefined) await settleUntil(fixture, () => expect(bridge.status).toHaveBeenCalled());
+  else await flush(fixture);
   const root = fixture.nativeElement as HTMLElement;
   const q = (id: string): HTMLElement | null => root.querySelector(`[data-testid="${id}"]`);
   return { fixture, root, q };
@@ -110,6 +112,23 @@ describe('SaveSphereExternalEditor (Milestone 921)', { timeout: 20_000 }, () => 
     expect(q('external-editor-error')?.textContent).toContain('No app could open the Markdown copy');
     expect(q('external-editor-error')?.textContent).not.toContain('open-failed');
     expect(q('external-editor-open')).not.toBeNull();
+  });
+
+  it('a click before the session service has loaded still opens the note', async () => {
+    const bridge = fakeEditorBridge();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_BRIDGE, useValue: { get: () => fakeElectronBridge({ savesphereEditor: bridge }) } },
+        { provide: EDITOR_PAYLOAD_SOURCE, useValue: () => ({ build: async (id: string) => editorPayload(id) }) },
+        { provide: EDITOR_SAVE_HANDLER, useValue: () => ({ handle: vi.fn() }) },
+      ],
+    });
+    const fixture = TestBed.createComponent(SaveSphereExternalEditor);
+    fixture.componentRef.setInput('itemId', 'item-00000001');
+    fixture.detectChanges();
+    ((fixture.nativeElement as HTMLElement).querySelector('[data-testid="external-editor-open"]') as HTMLButtonElement).click();
+    await settleUntil(fixture, () => expect(bridge.open).toHaveBeenCalledTimes(1));
   });
 
   it('a trashed note cannot be opened', async () => {

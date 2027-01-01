@@ -1123,3 +1123,10 @@ Found running the gate on a real domain (2026-12-31):
 - **Large rollups:** `GET /items/:id/computed` works the values out on the Hub; the property panel uses it for a value past the page's 300-item read budget.
 - **Not built: backlink (reverse-side) rollups.** No rollup can name another type's relation today, on any client (PD-244 and PD-245 assumed it). Adding it changes the formula bridge, the Hub's recompute walk, the desktop, Android and guest evaluators and the editor, so it needs its own decision.
 - Not verified: browser pass (button, page-open calls), full suites, builds.
+
+### Milestone 1098 (second gate fix)
+
+- **Product fix:** "Open in external editor" dropped a click made before the lazy session service loaded. The click now waits for it, and opens nothing if the note was closed meanwhile.
+- **Vault posture:** computed, opened and bulk-set preview are `vault-excluded-tested`. The preview echoes a refused id the caller sent; the exit spec blanks only that echo and still requires the reply to equal the unknown id's.
+- **Outdated specs:** the `tunnel` job, two client methods, and capture body limits now proven per credential (an oversized body without one is refused unread).
+- Not verified here: full suites and builds (CI).

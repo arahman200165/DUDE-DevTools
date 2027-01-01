@@ -1,4 +1,4 @@
-import { Component, Injector, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, Injector, computed, effect, inject, input, signal } from '@angular/core';
 import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
 import { describeEditorSession, editorErrorText } from '../../../core/savesphere/editor-session/editor-session-rules';
 import type { ExternalEditorService } from '../../../core/savesphere/editor-session/editor-session.service';
@@ -22,7 +22,10 @@ export class SaveSphereExternalEditor {
   readonly editable = input(true);
 
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly service = signal<ExternalEditorService | null>(null);
+  /** The lazy session service, once: a click that arrives before the chunk does waits for it instead of being dropped. */
+  private loading: Promise<ExternalEditorService | null> = Promise.resolve(null);
   protected readonly available = inject(PLATFORM_BRIDGE).get()?.savesphereEditor !== undefined;
   protected readonly busy = signal(false);
   protected readonly notice = signal<string | null>(null);
@@ -37,13 +40,14 @@ export class SaveSphereExternalEditor {
 
   constructor() {
     if (this.available) {
-      void import('../../../core/savesphere/editor-session/editor-session.service')
+      this.loading = import('../../../core/savesphere/editor-session/editor-session.service')
         .then(({ ExternalEditorService }) => {
           const service = this.injector.get(ExternalEditorService);
           void service.start();
           this.service.set(service);
+          return service;
         })
-        .catch(() => undefined);
+        .catch(() => null);
     }
     // The note was closed (or another note opened in its place): the session of the previous one ends.
     effect((onCleanup) => {
@@ -53,12 +57,15 @@ export class SaveSphereExternalEditor {
   }
 
   protected async open(): Promise<void> {
-    const service = this.service();
-    if (service === null || this.busy()) return;
+    if (this.busy()) return;
+    const id = this.itemId();
     this.busy.set(true);
     this.notice.set(null);
     try {
-      const result = await service.open(this.itemId());
+      const service = await this.loading;
+      // The note may have been closed or replaced while the service loaded: nothing is opened for a note that is not on screen.
+      if (service === null || this.destroyRef.destroyed || this.itemId() !== id) return;
+      const result = await service.open(id);
       if (!result.ok) this.notice.set(editorErrorText(result.code));
     } finally { this.busy.set(false); }
   }

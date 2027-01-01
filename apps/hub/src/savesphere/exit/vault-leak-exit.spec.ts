@@ -276,6 +276,9 @@ const TABLE: Record<Posture, string[]> = {
     POST /types/:id/move-items/preview
     POST /types/:id/move-items
     GET /items/:id/properties
+    GET /items/:id/computed
+    POST /items/:id/opened
+    POST /properties/:id/bulk-set/preview
     PATCH /items/:id/properties
     PUT /items/:id/properties/:propertyId
     GET /views
@@ -516,6 +519,13 @@ function expectNoVault(text: string, label: string, options: { allowMoved?: bool
   for (const id of VAULT_IDS()) expect(text, `${label}: vault id`).not.toContain(id);
 }
 
+/** Routes that answer per selected item name a refused one by the id the CALLER sent. Only that echo is blanked; the id anywhere else in the reply still fails, and the whole reply must still equal the unknown id's. */
+const ECHOES_REFUSED_SELECTION = new Set(['POST /properties/:id/bulk-set/preview']);
+function withoutRefusedEcho(text: string, asked: string): string {
+  const body = JSON.parse(text) as { unreadable?: Array<{ itemId: string }> };
+  for (const entry of body.unreadable ?? []) if (entry.itemId === asked) entry.itemId = '<asked>';
+  return JSON.stringify(body);
+}
 const first = <T>(items: T[]): T => items[0] as T;
 const AI_DERIVED = (route: Captured): boolean => /^\/(ai|copilot|summaries|resurface|notifications)\b/.test(relative(route.url)) || /\/items\/:id\/(derived|related|near-duplicates|proposal|organize|transcript|transcribe|recognize-cloud|never-cloud|pins|resurface)\b/.test(relative(route.url));
 
@@ -612,7 +622,7 @@ describe('a vault id is indistinguishable from an unknown id on every route that
       for (const id of ids) {
         const got = await send(route, pathFor(route, id), bodyFor(route, id));
         vaultAnswers.push(normalize(got, id));
-        expectNoVault(got.raw.body, `${keyOf(route)} response`);
+        expectNoVault(ECHOES_REFUSED_SELECTION.has(keyOf(route)) ? withoutRefusedEcho(got.raw.body, id) : got.raw.body, `${keyOf(route)} response`);
         expect(normalize(got, id), `${keyOf(route)} with ${id === M ? 'M' : id === V1 ? 'V1' : 'V2'} differs from an unknown id`).toBe(base);
       }
       // Every vault id (V1, V2, the moved note) answers alike.
@@ -634,6 +644,22 @@ describe('a vault id is indistinguishable from an unknown id on every route that
     expect(unknown.status).toBe(404);
     expect(JSON.stringify(res.json).replace(V1, '<ID>')).toBe(JSON.stringify(unknown.json).replace(UNKNOWN, '<ID>'));
     expect(res.raw.body.toLowerCase()).not.toContain('vault');
+  });
+});
+
+describe('the bulk property preview with a property that exists', () => {
+  it('refuses a vault id in the selection exactly like an unknown id, and hands back no value or revision for it', async () => {
+    const points = (await t.call('POST', `${S}/properties`, { typeId: 'builtin:note', name: 'Points', kind: 'number' })).json as { id: string };
+    const preview = (itemId: string): Promise<ApiResult> => t.call('POST', `${S}/properties/${points.id}/bulk-set/preview`, { value: 1, itemIds: [itemId] });
+    // The control: a live note is listed as a change, so the probe reaches the code that reads items.
+    expect((await preview(CTL)).json).toMatchObject({ total: 1, changes: [{ itemId: CTL }], unreadable: [] });
+    const unknown = await preview(UNKNOWN);
+    expect(unknown.json).toMatchObject({ total: 1, changes: [], unreadable: [{ itemId: UNKNOWN }] });
+    for (const id of [V1, V2]) {
+      const got = await preview(id);
+      expectNoVault(withoutRefusedEcho(got.raw.body, id), 'bulk-set preview');
+      expect(normalize(got, id)).toBe(normalize(unknown, UNKNOWN));
+    }
   });
 });
 

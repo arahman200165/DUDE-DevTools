@@ -41,7 +41,7 @@ describe('registration: the queue kind, the job id and the audit event', () => {
     expect(JOB_KINDS).toContain('ink.recognize');
     expect(JOB_KINDS.indexOf('ink.recognize')).toBeGreaterThan(JOB_KINDS.indexOf('import.resolve-links'));
     expect(INK_RECOGNIZE_KIND).toBe('ink.recognize');
-    expect(HUB_JOB_IDS.slice(-2)).toEqual(['savesphere-recognition-sweep', 'savesphere-recognition-backfill']);
+    expect(HUB_JOB_IDS.slice(-3)).toEqual(['savesphere-recognition-sweep', 'savesphere-recognition-backfill', 'tunnel']); // 32-SS6, Milestone 1093 appended `tunnel`
     expect(HUB_AUDIT_EVENTS).toContain('savesphere.ink-recognized');
   });
 
