@@ -5,7 +5,7 @@ import { COLLAB_FRAME_SYNC, decodeFrame, encodeFrame } from '@dude-devtools/coll
 import type { SaveSphereDocErrorCode } from '@dude-devtools/contracts/hub';
 import type { DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalChange, SaveSphereLocalItemSave } from '@dude-devtools/contracts';
-import { ReplicaDocApplier, canvasDocIdOf, type ReplicaApplyFailure, type ReplicaDocIo } from './replica-doc-applier';
+import { ReplicaDocApplier, canvasDocIdOf, isPdfAnnotationsDocId, type ReplicaApplyFailure, type ReplicaDocIo } from './replica-doc-applier';
 import { onReplicaDocWritten } from './replica-doc-written';
 import type { SaveSphereDocLink, SaveSphereDocLinkControl, SaveSphereDocLinkEvents, SaveSphereDocTransport } from './savesphere-doc-transport';
 import { saveStatusFromReplica } from './savesphere-replica-map';
@@ -60,9 +60,9 @@ class DesktopDocLink implements SaveSphereDocLink {
     if (this.stopped) return;
     if (message.type === 'open') {
       this.channel = message.channel;
-      // The replica opens an item's note body and its canvas (`canvas:<itemId>` of the same item, Milestone 994). A `pdf-annotations` layer, a canvas id of another item and any other
-      // document id are refused here rather than opened as the wrong document (Milestone 978).
-      if (message.doc !== undefined && message.doc !== canvasDocIdOf(message.item)) {
+      // The replica opens an item's note body, its canvas (`canvas:<itemId>` of the same item, Milestone 994) and the annotation layer of one of its PDFs (Milestone 1104; the Agent checks the
+      // attachment is the item's). A canvas id of another item and any other document id are refused here rather than opened as the wrong document (Milestone 978).
+      if (message.doc !== undefined && message.doc !== canvasDocIdOf(message.item) && !isPdfAnnotationsDocId(message.doc)) {
         this.refuseOpen(message.channel, 'unavailable');
         return;
       }
@@ -75,7 +75,9 @@ class DesktopDocLink implements SaveSphereDocLink {
   sendFrame(data: Uint8Array): void {
     if (this.stopped) return;
     // Frames are handled one at a time so acknowledgements leave in the order the frames arrived.
-    this.frames = this.frames.then(() => this.receive(data)).catch(() => undefined);
+    // The copy is taken now: the session flushes its last changes and then stops the link at once, and they must still be stored.
+    const applier = this.applier;
+    this.frames = this.frames.then(() => this.receive(applier, data)).catch(() => undefined);
   }
 
   reconnectNow(): void {
@@ -104,7 +106,8 @@ class DesktopDocLink implements SaveSphereDocLink {
       if (!item.ok) return this.refuseOpen(channel, 'unavailable');
       if (item.result === null) return this.refuseOpen(channel, 'not-found');
       // A canvas document belongs to a canvas item (never a note, whose id with a canvas card is not this document) and a note body to a note or bookmark.
-      if (docId === undefined ? item.result.type !== 'note' && item.result.type !== 'bookmark' : item.result.type !== 'canvas') return this.refuseOpen(channel, 'unsupported-type');
+      // An annotation layer belongs to whatever item holds the PDF.
+      if (!isPdfAnnotationsDocId(docId) && (docId === undefined ? item.result.type !== 'note' && item.result.type !== 'bookmark' : item.result.type !== 'canvas')) return this.refuseOpen(channel, 'unsupported-type');
       const io: ReplicaDocIo = bridge;
       const applier = await ReplicaDocApplier.open(io, itemId, {
         // A trashed note is shown and never touched (PD-162 note: the repair would read as an edit to a deleted item). A canvas has no block-ID repair.
@@ -148,14 +151,15 @@ class DesktopDocLink implements SaveSphereDocLink {
     this.opening += 1;
     this.unsubscribe?.();
     this.unsubscribe = null;
-    this.applier?.dispose();
+    const applier = this.applier;
     this.applier = null;
+    // Frames already received are still applied and appended before the copy is dropped.
+    if (applier !== null) void this.frames.then(() => applier.idle()).then(() => applier.dispose());
   }
 
   // ---- frames from the session ------------------------------------------------------------------------------------------------------------------------
 
-  private async receive(data: Uint8Array): Promise<void> {
-    const applier = this.applier;
+  private async receive(applier: ReplicaDocApplier | null, data: Uint8Array): Promise<void> {
     const frame = decodeFrame(data);
     if (applier === null || frame === null || frame.channel !== this.channel || frame.kind !== COLLAB_FRAME_SYNC) return;
     const decoder = decoding.createDecoder(frame.payload);
@@ -171,6 +175,7 @@ class DesktopDocLink implements SaveSphereDocLink {
     }
     // Step 2 and update frames both carry one Yjs update; each is acknowledged exactly once after its append.
     const result = await applier.applyFromSession(body);
+    // Stored either way; a closed or replaced link has nobody to answer.
     if (applier !== this.applier) return;
     if (!result.ok) {
       this.reportFailure(result.code);

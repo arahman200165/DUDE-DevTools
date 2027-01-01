@@ -26,6 +26,7 @@ const ALLOWED = [
   'views.list', 'views.create', 'views.update', 'views.delete', 'views.reorder',
   'items.create', 'reminders.settings', 'reminders.updateSettings', 'reminders.reschedule',
   'cards.makePreview', 'cards.make', 'cards.resetPreview', 'cards.reset', 'cards.resetUndo', 'cards.settings', 'cards.updateSettings',
+  'pdfExport.start', 'pdfExport.get',
 ];
 
 describe('the desktop owner bridge allowlist', () => {
@@ -127,6 +128,15 @@ describe('the desktop owner bridge allowlist', () => {
     expect(ownerResultProblem('cards.make', { refused: 'the Hub said something' })).toBe('failed');
     expect(AGENT_METHODS).toContain('hub.owner.deckExport');
     expect(isConcurrentOwnerCall({ method: 'hub.owner.deckExport' })).toBe(true);
+  });
+
+  it('takes the annotated-copy calls only by ids and a flatten flag (Milestone 1104)', () => {
+    expect(parseOwnerCall('pdfExport.start', { itemId: ID, attachmentId: ID2, flatten: false })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('pdfExport.get', { id: ID, attachmentId: ID2, jobId: 'job-1' })).toMatchObject({ ok: true });
+    for (const [name, params] of [
+      ['pdfExport.start', { itemId: ID, attachmentId: ID2 }], ['pdfExport.start', { itemId: ID, attachmentId: '../x', flatten: true }], ['pdfExport.start', { itemId: ID, attachmentId: ID2, flatten: true, path: 'C:/x' }],
+      ['pdfExport.get', { id: ID, attachmentId: ID2, jobId: '../x' }], ['pdfExport.get', { id: ID, attachmentId: ID2 }],
+    ] as const) expect(parseOwnerCall(name, params), `${name} ${JSON.stringify(params)}`).toEqual({ ok: false, code: 'invalid' });
   });
 
   it('has a fixed sentence and a round-tripping RPC code for every failure', () => {

@@ -1,5 +1,6 @@
 import { Value } from 'typebox/value';
 import type { SaveSphereBookmark } from '../hub/savesphere-capture.schema.js';
+import type { SaveSphereAnnotationLayer } from '../hub/savesphere-annotation-layer.schema.js';
 import type { SaveSphereAttachment } from '../hub/savesphere-attachments.schema.js';
 import type { SaveSphereGraphResponse } from '../hub/savesphere-item-graph-routes.schema.js';
 import { SAVESPHERE_COMMENT_LIMITS, SaveSphereCommentAnchorInput } from '../hub/savesphere-comments.schema.js';
@@ -397,6 +398,8 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.attachments.list': { params: { itemId: string }; result: SaveSphereLocalAttachment[] };
   /** Adopts a finished upload of this device as a note's attachment (32-SS6, Milestone 1100). Online only: the Hub holds the record; the replica syncs it back. */
   'savesphere.attachments.add': { params: { itemId: string; uploadId: string }; result: SaveSphereAttachment };
+  /** The annotation layer of a PDF attachment (Milestone 1104): answered from this device when it holds the layer, else registered on the Hub with this device's token. */
+  'savesphere.annotations.ensure': { params: { itemId: string; attachmentId: string }; result: SaveSphereAnnotationLayer };
   /** Authoring that queues for the Hub and works offline (the replica operations of Milestone 1080; 32-SS6, Milestone 1100). */
   'savesphere.items.resolveReview': { params: { itemId: string }; result: SaveSphereLocalItem };
   'savesphere.collections.create': { params: { name: string; parentId: string | null }; result: SaveSphereLocalCollection };
@@ -406,14 +409,14 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.links.update': { params: { linkId: string; label: string | null }; result: SaveSphereLocalLink };
   'savesphere.links.remove': { params: { linkId: string }; result: { removed: true } };
   /** A note only (a file needs an upload on the Hub). The row is written locally with its outbox operation in one transaction. */
-  'savesphere.items.create': { params: { id?: string; type?: 'note' | 'task'; title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] }; result: SaveSphereLocalItem };
+  'savesphere.items.create': { params: { id?: string; type?: 'note' | 'task' | 'canvas'; title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] }; result: SaveSphereLocalItem };
   'savesphere.items.edit': { params: { itemId: string; patch: SaveSphereLocalItemPatch }; result: SaveSphereLocalItem };
   'savesphere.items.trash': { params: { itemId: string }; result: SaveSphereLocalItem };
   'savesphere.items.restore': { params: { itemId: string }; result: SaveSphereLocalItem };
   /** Null when the replica holds no document for the item yet (a new note: the renderer seeds one and appends its first update). */
   /**
    * `docId` (Milestone 994, PD-218) addresses a canvas document: `canvas:<itemId>` with the same `itemId`. Absent, the call is the item's note-body alias as before. A `pdf-annotations`
-   * doc id is refused by the parser (the renderer opens no annotation document through the replica).
+   * doc id (Milestone 1104) is the layer of an attachment of that item.
    */
   'savesphere.doc.read': { params: { itemId: string; docId?: string }; result: SaveSphereLocalDoc | null };
   /** `update` is one opaque Yjs update (at most 256 KiB decoded); `derived` replaces the item's passages and links in the same transaction. Repeating an `opId` stores nothing. */
@@ -549,17 +552,20 @@ export function isSaveSphereCanvasDocRef(itemId: string, docId: unknown): docId 
   return typeof docId === 'string' && docId.length === SAVESPHERE_CANVAS_DOC_PREFIX.length + itemId.length && docId.startsWith(SAVESPHERE_CANVAS_DOC_PREFIX)
     && docId.slice(SAVESPHERE_CANVAS_DOC_PREFIX.length) === itemId && SAVESPHERE_ID_RE.test(itemId);
 }
-/** `undefined` when absent, the doc id when it is a valid canvas doc id of `itemId`, `null` when it is present and not. */
-function optDocRef(itemId: string, v: unknown): string | undefined | null {
+/** A PDF attachment's annotation layer (Milestone 1104). The Agent also checks that the attachment belongs to the named item. */
+export const SAVESPHERE_PDF_DOC_RE = /^pdf-annotations:[A-Za-z0-9_-]{1,64}:[0-9a-f]{64}$/;
+export const isSaveSpherePdfDocRef = (docId: unknown): docId is string => typeof docId === 'string' && SAVESPHERE_PDF_DOC_RE.test(docId);
+/** `undefined` when absent, the doc id when it is a valid canvas doc id of `itemId` (or, with `pdf`, an annotation layer id), `null` when it is present and not. */
+function optDocRef(itemId: string, v: unknown, pdf = false): string | undefined | null {
   if (v === undefined) return undefined;
-  return isSaveSphereCanvasDocRef(itemId, v) ? v : null;
+  return isSaveSphereCanvasDocRef(itemId, v) || (pdf && isSaveSpherePdfDocRef(v)) ? (v as string) : null;
 }
 
 const itemAndDoc: SaveSphereParser<{ itemId: string; docId?: string }> = (v) => {
   const o = closed(v, ['itemId', 'docId']);
   if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, docId? }.');
-  const docId = optDocRef(o['itemId'], o['docId']);
-  if (docId === null) return bad('docId must be canvas:<itemId> of the same item.');
+  const docId = optDocRef(o['itemId'], o['docId'], true);
+  if (docId === null) return bad('docId must be canvas:<itemId> of the same item or a PDF annotation layer.');
   return { ok: true, params: docId === undefined ? { itemId: o['itemId'] } : { itemId: o['itemId'], docId } };
 };
 
@@ -917,7 +923,7 @@ export const SAVESPHERE_METHODS = {
       if (o === null) return bad('Expected { id?, type?, title?, pinned?, archived?, tags?, collectionIds? }.');
       const params: SaveSphereAgentMethodMap['savesphere.items.create']['params'] = {};
       if (o['id'] !== undefined) { if (!isId(o['id'])) return bad('id is not a valid id.'); params.id = o['id']; }
-      if (o['type'] !== undefined) { if (o['type'] !== 'note' && o['type'] !== 'task') return bad('type is note or task.'); params.type = o['type']; }
+      if (o['type'] !== undefined) { if (o['type'] !== 'note' && o['type'] !== 'task' && o['type'] !== 'canvas') return bad('type is note, task or canvas.'); params.type = o['type']; }
       if (o['title'] !== undefined) { if (typeof o['title'] !== 'string' || o['title'].length > TITLE_MAX) return bad('title is too long.'); params.title = o['title']; }
       if (o['pinned'] !== undefined) { if (!isBool(o['pinned'])) return bad('pinned must be a boolean.'); params.pinned = o['pinned']; }
       if (o['archived'] !== undefined) { if (!isBool(o['archived'])) return bad('archived must be a boolean.'); params.archived = o['archived']; }
@@ -943,8 +949,10 @@ export const SAVESPHERE_METHODS = {
     parse: (v) => {
       const o = closed(v, ['itemId', 'docId', 'update', 'opId', 'derived']);
       if (o === null || !isId(o['itemId'])) return bad('Expected { itemId, docId?, update, opId?, derived? }.');
-      const docId = optDocRef(o['itemId'], o['docId']);
-      if (docId === null) return bad('docId must be canvas:<itemId> of the same item.');
+      const docId = optDocRef(o['itemId'], o['docId'], true);
+      if (docId === null) return bad('docId must be canvas:<itemId> of the same item or a PDF annotation layer.');
+      // An annotation layer's text is derived by the Hub, never by this device.
+      if (o['derived'] !== undefined && isSaveSpherePdfDocRef(docId)) return bad('An annotation layer takes no derived data.');
       const size = saveSphereBase64Size(o['update']);
       if (size < 1 || size > SAVESPHERE_UPDATE_MAX_BYTES) return bad('update must be base64 of 1 byte to 256 KiB.');
       if (o['opId'] !== undefined && !isId(o['opId'])) return bad('opId is not a valid id.');
@@ -1193,6 +1201,7 @@ export const SAVESPHERE_METHODS = {
   'savesphere.comments.edit': { channel: 'dude:savesphere:comments:edit', arity: 1, parse: commentParams<{ itemId: string; commentId: string; body: string }>({ itemId: isId, commentId: isId, body: isCommentBody }) },
   'savesphere.comments.delete': { channel: 'dude:savesphere:comments:delete', arity: 1, parse: commentParams<{ itemId: string; commentId: string }>({ itemId: isId, commentId: isId }) },
   'savesphere.attachments.add': { channel: 'dude:savesphere:attachments:add', arity: 1, parse: commentParams<{ itemId: string; uploadId: string }>({ itemId: isId, uploadId: isId }) },
+  'savesphere.annotations.ensure': { channel: 'dude:savesphere:annotations:ensure', arity: 1, parse: commentParams<{ itemId: string; attachmentId: string }>({ itemId: isId, attachmentId: isId }) },
   'savesphere.items.resolveReview': { channel: 'dude:savesphere:items:resolveReview', arity: 1, parse: commentParams<{ itemId: string }>({ itemId: isId }) },
   'savesphere.collections.create': { channel: 'dude:savesphere:collections:create', arity: 1, parse: commentParams<{ name: string; parentId: string | null }>({ name: isAuthoredText, parentId: isNullableId }) },
   'savesphere.collections.update': {

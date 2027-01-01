@@ -126,6 +126,8 @@ export const OWNER_OP_RUNNERS: Runners = {
   'cards.resetUndo': (api, t, p) => structureRefusable(() => api.saveSphereUndoCardsReset(t, p.body)),
   'cards.settings': (api, t) => api.saveSphereCardsSettings(t),
   'cards.updateSettings': (api, t, p) => api.saveSphereUpdateCardsSettings(t, p.body),
+  'pdfExport.start': (api, t, p) => api.saveSphereExportAnnotatedPdf(t, p.itemId, p.attachmentId, { flatten: p.flatten }),
+  'pdfExport.get': (api, t, p) => api.saveSphereGetPdfExport(t, p.id, p.attachmentId, p.jobId),
 };
 
 /** A refused type, property or view change with a closed reason becomes data, so the screens word it; only the reason crosses. */

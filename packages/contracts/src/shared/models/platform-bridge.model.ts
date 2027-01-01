@@ -557,6 +557,7 @@ export interface DesktopSaveSphereBridge {
   listBacklinks(params: SaveSphereParams<'savesphere.backlinks.list'>): SaveSphereCall<'savesphere.backlinks.list'>;
   listAttachments(params: SaveSphereParams<'savesphere.attachments.list'>): SaveSphereCall<'savesphere.attachments.list'>;
   createItem(params?: SaveSphereParams<'savesphere.items.create'>): SaveSphereCall<'savesphere.items.create'>;
+  ensureAnnotationLayer?(params: SaveSphereParams<'savesphere.annotations.ensure'>): SaveSphereCall<'savesphere.annotations.ensure'>;
   editItem(params: SaveSphereParams<'savesphere.items.edit'>): SaveSphereCall<'savesphere.items.edit'>;
   trashItem(params: SaveSphereParams<'savesphere.items.trash'>): SaveSphereCall<'savesphere.items.trash'>;
   restoreItem(params: SaveSphereParams<'savesphere.items.restore'>): SaveSphereCall<'savesphere.items.restore'>;

@@ -494,3 +494,32 @@ describe('authoring from the desktop (Milestone 1100)', () => {
     expect(rig.hub.calls).toContain('readFeed');
   });
 });
+
+describe('PDF annotation layers (Milestone 1104)', () => {
+  it('registers a layer once over the Hub, then opens and edits it offline, only as a layer of its own item', async () => {
+    const rig = makeRuntimeRig();
+    const bytes = bytesOf(64);
+    rig.hub.addItem(hubItem('n1'));
+    rig.hub.addItem(hubItem('n2'));
+    rig.hub.addAttachment(hubAttachment('att1', 'n1', bytes, { mediaType: 'application/pdf' }), bytes);
+    await confirmed(rig);
+    const docId = `pdf-annotations:att1:${hubAttachment('att1', 'n1', bytes).sha256}`;
+    const register = vi.fn(async () => ({ itemId: 'n1', attachmentId: 'att1', docId, sourceSha256: docId.slice(-64), created: true }));
+    Object.assign(rig.hub, { ensureAnnotationLayer: register });
+
+    rig.manager.set('offline');
+    expect(await refusal(rig.runtime.call('savesphere.annotations.ensure', { itemId: 'n1', attachmentId: 'att1' }))).toBe('unavailable');
+    expect(await refusal(rig.runtime.call('savesphere.annotations.ensure', { itemId: 'n2', attachmentId: 'att1' }))).toBe('not-found');
+    rig.manager.set('online');
+    expect(await rig.runtime.call('savesphere.annotations.ensure', { itemId: 'n1', attachmentId: 'att1' })).toMatchObject({ docId, created: true });
+
+    rig.manager.set('offline');
+    expect(await rig.runtime.call('savesphere.annotations.ensure', { itemId: 'n1', attachmentId: 'att1' })).toMatchObject({ docId, created: false });
+    expect(register).toHaveBeenCalledTimes(1);
+    const update = Buffer.from([1, 2, 3]).toString('base64');
+    expect(await rig.runtime.call('savesphere.doc.append', { itemId: 'n1', docId, update })).toMatchObject({ duplicate: false });
+    expect((await rig.runtime.call('savesphere.doc.read', { itemId: 'n1', docId }))?.pending).toHaveLength(1);
+    expect(await refusal(rig.runtime.call('savesphere.doc.read', { itemId: 'n2', docId }))).toBe('not-found');
+    expect(await refusal(rig.runtime.call('savesphere.doc.append', { itemId: 'n2', docId, update }))).toBe('not-found');
+  });
+});

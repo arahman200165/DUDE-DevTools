@@ -218,8 +218,8 @@ export interface SaveSpherePort {
   readNoteState?(id: string): Promise<Uint8Array>;
   createItem(body: SaveSphereItemCreateRequest): Promise<SaveSphereItem>;
   /**
-   * Creates a canvas item and its empty document (32-SS4, Milestone 994, PD-218, PD-233; the Hub's `POST /canvases`). Hub web only: a canvas is created on the Hub, never queued from a replica, so an adapter without it
-   * (the desktop copy, Pages) leaves the New canvas entries out and says so. Opening and editing an existing canvas works offline on the desktop through its replica.
+   * Creates a canvas item and its empty document (32-SS4, Milestone 994, PD-218, PD-233; the Hub's `POST /canvases`; on a desktop a replica write that syncs later, Milestone 1104). An adapter without it
+   * (Pages) leaves the New canvas entries out and says so.
    */
   createCanvas?(body?: SaveSphereCanvasCreateRequest): Promise<SaveSphereItem>;
   /** Always answers with the merge outcome (`applied`, `merged`, `unchanged`, or `conflict-copied` for a past-the-limit union). */
@@ -265,13 +265,13 @@ export interface SaveSpherePort {
   trashAttachment(itemId: string, attachmentId: string): Promise<SaveSphereAttachment>;
   restoreAttachment(itemId: string, attachmentId: string): Promise<SaveSphereAttachment>;
   /**
-   * Gets or creates (registers) the annotation layer of a PDF attachment (32-SS4, Milestone 978, PD-226): the answer carries the layer's `docId` and the SHA-256 of the exact bytes it annotates. Hub web only (annotations sync over the
-   * Hub document socket); absent on the desktop (its replica has no `pdf-annotations` document yet) and on hosts without a Hub, where the viewer stays read-only.
+   * Gets or creates (registers) the annotation layer of a PDF attachment (32-SS4, Milestone 978, PD-226): the answer carries the layer's `docId` and the SHA-256 of the exact bytes it annotates. On a desktop the replica holds the layer and
+   * registers it over the Hub when it does not have it yet (Milestone 1104); absent on hosts without a Hub, where the viewer stays read-only.
    */
   ensureAnnotationLayer?(itemId: string, attachmentId: string): Promise<SaveSphereAnnotationLayer>;
   /**
    * "Export annotated copy" of a PDF attachment (32-SS4, Milestone 980, PD-227): asks the Hub to write the annotation layer into a NEW file item "(annotated)", as real PDF annotations or (`flatten`) burned into the pages. Answers
-   * `pending` with the job to poll with `getPdfExport`, or `done` with the item when that exact copy already exists. Hub web only; absent elsewhere (the worker job runs on the Hub), where the viewer does not offer the button.
+   * `pending` with the job to poll with `getPdfExport`, or `done` with the item when that exact copy already exists. Hub web and a desktop signed in as the owner (the worker job runs on the Hub); absent elsewhere, where the viewer does not offer the button.
    */
   exportAnnotatedPdf?(itemId: string, attachmentId: string, options?: { flatten?: boolean }): Promise<SaveSpherePdfExportStatus>;
   /** The state of one export request (`pending`, `done` with the new item, or `failed` with a closed code and a calm message). */

@@ -13,6 +13,8 @@ import { DOC_UPDATE_CEILING_BYTES, createNoteDoc, extractFromDoc, repairDuplicat
  * A `canvas` document (Milestone 994, PD-218, PD-232) opens the same way by its `doc_id` (`canvas:<itemId>`): a plain `Y.Doc` (garbage collection on, like the canvas session's), no block-ID repair, and the derived data
  * is the canvas's passages from `canvasPassages` (text elements as `paragraph`, recognized handwriting as `ink`, the block ID the element ID) and no links. It imports the canvas package ROOT only (DOM-free; never the
  * `engine` entry, which is the shell's).
+ *
+ * A PDF annotation layer (`pdf-annotations:<attachmentId>:<sha256>`, Milestone 1104) is a plain `Y.Doc` too, and derives nothing: the Hub indexes its text.
  */
 
 /** The slice of `window.dude.savesphere` the applier needs (the fake bridge satisfies it). */
@@ -32,6 +34,9 @@ const CANVAS_DOC_ID = /^canvas:([A-Za-z0-9_-]{1,64})$/;
 
 /** The `doc_id` of a canvas item's document. */
 export const canvasDocIdOf = (itemId: string): string => `canvas:${itemId}`;
+
+const PDF_DOC_ID = /^pdf-annotations:[A-Za-z0-9_-]{1,64}:[0-9a-f]{64}$/;
+export const isPdfAnnotationsDocId = (docId: string | undefined): boolean => docId !== undefined && PDF_DOC_ID.test(docId);
 
 /** The note body's reference is the item id alone; a canvas is addressed by `{ itemId, docId: 'canvas:<itemId>' }`. */
 function docRef(itemId: string, docId: string | undefined): { itemId: string; docId?: string } {
@@ -129,7 +134,7 @@ export class ReplicaDocApplier {
   /** Reads the replica's copy and builds the document. Rejects with the Agent's error code when the replica cannot be read. */
   static async open(io: ReplicaDocIo, itemId: string, options: ReplicaOpenOptions = {}): Promise<ReplicaDocApplier> {
     const { docId } = options;
-    if (docId !== undefined && docId !== canvasDocIdOf(itemId)) throw new Error('unsupported-doc');
+    if (docId !== undefined && docId !== canvasDocIdOf(itemId) && !isPdfAnnotationsDocId(docId)) throw new Error('unsupported-doc');
     const stored = unwrap(await io.readDoc(docRef(itemId, docId)));
     // A canvas is a plain Y.Doc with garbage collection on, as the canvas session's own copy is; a note body carries the editor's schema.
     const doc = docId === undefined ? createNoteDoc() : new Y.Doc();
@@ -222,6 +227,7 @@ export class ReplicaDocApplier {
 
   /** Replaces the replica's passages and links for this note from the current document. */
   async pushDerived(): Promise<void> {
+    if (isPdfAnnotationsDocId(this.docId)) return;
     await this.enqueue(async () => {
       try {
         unwrap(await this.io.setDerived({ ...docRef(this.itemId, this.docId), derived: this.derive() }));
@@ -268,7 +274,9 @@ export class ReplicaDocApplier {
   private async append(update: Uint8Array): Promise<ReplicaApplyFailure | null> {
     if (update.byteLength > DOC_UPDATE_CEILING_BYTES) return 'update-too-large';
     try {
-      const result = await this.io.appendDocUpdate({ ...docRef(this.itemId, this.docId), update: updateToBase64(update), derived: this.derive() });
+      const result = await this.io.appendDocUpdate({
+        ...docRef(this.itemId, this.docId), update: updateToBase64(update), ...(isPdfAnnotationsDocId(this.docId) ? {} : { derived: this.derive() }),
+      });
       if (!result.ok) return 'unavailable';
       this.events?.saved(result.result.save);
       return null;

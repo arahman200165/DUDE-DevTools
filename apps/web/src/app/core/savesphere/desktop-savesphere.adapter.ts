@@ -3,6 +3,7 @@ import type { DesktopHubBridge, DesktopHubResult, DesktopOwnerBridge, DesktopSav
 import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import { ATTACHMENT_OPEN_MAX_BYTES } from './savesphere-attachments';
 import type { DesktopAuthoring } from './desktop-authoring';
+import type { DesktopPdf } from './desktop-pdf';
 import type { DesktopInbox } from './desktop-inbox';
 import { hasPurgeBridge } from './desktop-purge-bridge';
 import type { DesktopPurge } from './desktop-purge';
@@ -243,6 +244,15 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
         throw error;
       },
     ));
+  // PDF annotation and "Export annotated copy" (Milestone 1104), also lazy.
+  let pdfModule: Promise<DesktopPdf> | undefined;
+  const pdf = (): Promise<DesktopPdf> => (pdfModule ??= import('./desktop-pdf').then(
+      (m) => m.createDesktopPdf({ bridge, owner: () => options.owner?.() }),
+      (error: unknown) => {
+        pdfModule = undefined; // a failed chunk load is not cached
+        throw error;
+      },
+    ));
   const needsHub = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub'));
   const itemOrThrow = async (id: string) => {
     const item = await run((b) => b.getItem({ itemId: id }));
@@ -308,6 +318,13 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     async restoreItem(id) {
       return localToItem(await run((b) => b.restoreItem({ itemId: id })));
     },
+    // A canvas made here opens offline with an empty document; the Hub gets it at the next sync (Milestone 1104).
+    async createCanvas(body) {
+      return localToItem(await run((b) => b.createItem({ type: 'canvas', ...(body?.title === undefined ? {} : { title: body.title }), ...(body?.collectionIds === undefined ? {} : { collectionIds: body.collectionIds }) })));
+    },
+    ensureAnnotationLayer: async (itemId, attachmentId) => (await pdf()).ensureAnnotationLayer(itemId, attachmentId),
+    exportAnnotatedPdf: async (itemId, attachmentId, exportOptions) => (await pdf()).exportAnnotatedPdf(itemId, attachmentId, exportOptions),
+    getPdfExport: async (itemId, attachmentId, jobId) => (await pdf()).getPdfExport(itemId, attachmentId, jobId),
     resolveReview: async (id) => (await authoring()).resolveReview(id),
     async listNeedsReview(page) {
       const limit = Math.min(page?.limit ?? 50, 500);

@@ -27,6 +27,7 @@ export function createManagerHubPort(manager: Pick<HubConnectionManager, 'device
     getBudget: () => call((api, token) => api.saveSphereReplicaGetBudget(token)),
     setBudget: (budgetBytes) => call((api, token) => api.saveSphereReplicaSetBudget(token, { budgetBytes })),
     disable: () => call((api, token) => api.saveSphereReplicaDisable(token)),
+    ensureAnnotationLayer: (itemId, attachmentId) => call((api, token) => api.saveSphereReplicaEnsureAnnotationLayer(token, itemId, attachmentId)),
     attachUpload: (itemId, uploadId) => call((api, token) => api.saveSphereReplicaAddAttachment(token, itemId, { uploadId })),
   };
 }

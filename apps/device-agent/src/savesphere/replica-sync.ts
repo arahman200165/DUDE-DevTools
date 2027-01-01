@@ -1,7 +1,7 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type {
   SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereReplicaOpEnvelope, SaveSphereReplicaBudget,
-  SaveSphereAttachment, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
+  SaveSphereAnnotationLayer, SaveSphereAttachment, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
 } from '@dude-devtools/contracts/hub';
 import { SAVESPHERE_FEED_PAGE_DEFAULT, SAVESPHERE_REPLICA_ENTITIES_MAX } from '@dude-devtools/contracts/hub';
 import { HubManagerError } from '../hub/errors.js';
@@ -50,6 +50,8 @@ export interface SaveSphereHubPort {
   disable(): Promise<SaveSphereReplicaState>;
   /** Adopts a finished upload of this device as a note's attachment (32-SS6, Milestone 1100). */
   attachUpload?(itemId: string, uploadId: string): Promise<SaveSphereAttachment>;
+  /** Gets or registers the annotation layer of a PDF attachment (32-SS6, Milestone 1104). */
+  ensureAnnotationLayer?(itemId: string, attachmentId: string): Promise<SaveSphereAnnotationLayer>;
 }
 
 export interface SyncLimits {

@@ -18,8 +18,8 @@ type ExportView =
 /**
  * "Export annotated copy" of the PDF viewer page (32-SS4, Milestone 980, PD-227, PD-235; inside shell exception #15). The owner asks the Hub for a NEW item "(annotated)" holding this PDF with its annotations written
  * in as real PDF annotations, or with Flatten burned into the pages; the original is never changed. The page only asks (`SAVESPHERE.exportAnnotatedPdf`), shows that the Hub is working, polls the request's
- * state, and links to the new item when it is done. A refusal (an encrypted file, a hostile one, no annotations yet, too large) is the Hub's fixed sentence, never a stack or a name. It renders only on the Hub web
- * build (the port method exists only there) and never as an automatic action: nothing exports until the button is pressed.
+ * state, and links to the new item when it is done. A refusal (an encrypted file, a hostile one, no annotations yet, too large) is the Hub's fixed sentence, never a stack or a name. It renders on the Hub web build
+ * and the desktop copy (where the port method exists) and never as an automatic action: nothing exports until the button is pressed.
  */
 @Component({
   selector: 'app-savesphere-pdf-export',

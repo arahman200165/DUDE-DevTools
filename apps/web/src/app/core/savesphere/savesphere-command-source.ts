@@ -41,7 +41,7 @@ export class SaveSphereCommandSource implements CommandSource {
     // Only while a canvas is open (Milestone 993): the command opens that canvas's own "Add item card" picker
     const adder = this.canvasCards.adder();
     const addCard = adder === null ? [] : [command('add-item-card', 'Add item card to canvas', ['canvas', 'card', 'item', 'note', 'file', 'savesphere', 'link'], async () => adder.openPicker(), 'Opens the item picker of the canvas you are on')];
-    // Hub web only (Milestone 994): a canvas is created on the Hub, so the entry is absent where the port has no `createCanvas`.
+    // The entry is absent where the port has no `createCanvas` (Milestone 994; Hub web, and the desktop since 1104).
     const newCanvas = this.port.createCanvas === undefined ? [] : [command('new-canvas', 'New canvas', ['create', 'add', 'draw', 'whiteboard', 'infinite', 'savesphere', 'canvas'], () => this.navigator.createCanvas(), 'Creates an empty canvas in SaveSphere and opens it')];
     return [
       command('new-note', 'New note', ['create', 'add', 'write', 'savesphere', 'notes'], () => this.navigator.createNote(), 'Creates an empty note in SaveSphere and opens it'),

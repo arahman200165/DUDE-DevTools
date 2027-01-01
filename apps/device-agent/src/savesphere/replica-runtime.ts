@@ -630,9 +630,31 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     'savesphere.items.edit': (p) => local(() => need().editItem(p.itemId, p.patch)),
     'savesphere.items.trash': (p) => local(() => need().trashItem(p.itemId)),
     'savesphere.items.restore': (p) => local(() => need().restoreItem(p.itemId)),
+    'savesphere.annotations.ensure': async (p) => {
+      const r = need();
+      const attachment = r.listAttachments(p.itemId).find((a) => a.id === p.attachmentId && a.trashedAt === null && a.mediaType.toLowerCase().startsWith('application/pdf'));
+      if (attachment === undefined) throw refuse('not-found', 'This item has no such PDF.');
+      const docId = `pdf-annotations:${attachment.id}:${attachment.sha256}`;
+      const answer = { itemId: p.itemId, attachmentId: attachment.id, docId, sourceSha256: attachment.sha256 };
+      // A layer this device already holds works offline.
+      if (r.materializeDoc(docId) !== null) return { ...answer, created: false };
+      const offline = (): SaveSphereRuntimeError => refuse('unavailable', 'Connect to your Hub once to start annotating this PDF.');
+      if (hub.ensureAnnotationLayer === undefined || !eligible()) throw offline();
+      try {
+        const layer = await hub.ensureAnnotationLayer(p.itemId, attachment.id);
+        if (layer.docId !== docId) throw offline();
+        const state = await hub.getDoc(p.itemId, docId);
+        local(() => r.applyDocSnapshot(docId, fromBase64(state.state), state.seq));
+        return { ...answer, created: layer.created };
+      } catch {
+        throw offline();
+      }
+    },
     'savesphere.doc.read': (p) => {
       const doc = need().materializeDoc(p.docId ?? p.itemId);
       if (doc === null) return null;
+      // An annotation layer is named by its attachment, which must be one of the item asked about.
+      if (doc.itemId !== p.itemId) throw refuse('not-found', 'That document does not belong to this item.');
       let total = doc.snapshot?.byteLength ?? 0;
       for (const u of doc.updates) total += u.bytes.byteLength;
       for (const u of doc.pending) total += u.bytes.byteLength;
@@ -644,6 +666,9 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     },
     'savesphere.doc.append': (p) => {
       const r = need();
+      if (p.docId?.startsWith('pdf-annotations:') === true && !r.listAttachments(p.itemId).some((a) => p.docId!.startsWith(`pdf-annotations:${a.id}:`))) {
+        throw refuse('not-found', 'That document does not belong to this item.');
+      }
       const stored = local(() => r.appendLocalUpdate(p.docId ?? p.itemId, fromBase64(p.update), { opId: p.opId, derived: p.derived }));
       return { opId: stored.opId, duplicate: stored.duplicate, save: r.itemSaveStates([p.itemId])[0] };
     },

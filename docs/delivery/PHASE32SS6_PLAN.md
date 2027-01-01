@@ -1173,3 +1173,12 @@ Found running the gate on a real domain (2026-12-31):
 - The replica reads every live item and link per request; the Hub's SQL service is unchanged, so the two implementations can drift.
 - Layout Worker under `dude-devtools-app://`: checked by reading code only. `.js` is served as `text/javascript`, the main window sets no CSP, and it is the same module-Worker pattern as the tool workers.
 - Not verified: no Electron run, no build or bundle budget check; full suites left to CI.
+
+### Milestone 1104
+
+- Desktop annotates PDFs with the Hub web reader. The layer is the replica's `pdf-annotations` document, so edits work offline; a layer this device does not hold is registered with the device token (`savesphere.annotations.ensure`), so the first annotation of a PDF needs the Hub. No owner sign-in.
+- "Export annotated copy" uses two owner bridge ops (`pdfExport.start|get`): the Hub builds the new item as on Hub web and it arrives by sync. It is refused while the item has unsent changes. Nothing is written to a picked file.
+- "New canvas" on desktop is a replica write (Milestone 1080) and works offline. The Hub enforces the 10,000-element cap at sync.
+- Fixed: the desktop document link dropped a change flushed as its page closed (note, canvas and layer).
+- pdf.js worker under `dude-devtools-app://`: checked by reading code only (module Worker `.js` served as `text/javascript`, no CSP, no cMap, font or wasm URLs configured).
+- Not verified: no Electron or real Hub run, no build or bundle budget check; only the added or changed specs ran.

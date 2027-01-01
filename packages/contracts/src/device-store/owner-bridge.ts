@@ -20,6 +20,7 @@ import {
   SaveSphereExportDeleteResponse, SaveSphereExportJob, SaveSphereExportJobParams, SaveSphereExportJobsResponse, SaveSphereExportPreview, SaveSphereExportPreviewRequest, SaveSphereExportRequest,
 } from '../hub/savesphere-export.schema.js';
 import { SaveSphereItem } from '../hub/savesphere-notes.schema.js';
+import { SaveSpherePdfExportJobParams, SaveSpherePdfExportStatus } from '../hub/savesphere-pdf-export.schema.js';
 import {
   SaveSphereReminderSettings, SaveSphereReminderSettingsUpdate, SaveSphereRemindersRescheduleRequest, SaveSphereRemindersRescheduleResponse,
 } from '../hub/savesphere-reminders-routes.schema.js';
@@ -247,6 +248,9 @@ export const OWNER_BRIDGE_OPS = {
   'cards.resetUndo': op(object({ body: SaveSphereCardsResetUndoRequest }), orStructureRefused(SaveSphereCardsResetUndoResponse)),
   'cards.settings': op(none, SaveSphereSrsSettings),
   'cards.updateSettings': op(object({ body: SaveSphereSrsSettingsUpdate }), SaveSphereSrsSettings),
+  // "Export annotated copy" of a PDF (Milestone 1104): the Hub builds the new item; this device receives it by sync.
+  'pdfExport.start': op(object({ itemId, attachmentId: itemId, flatten: Type.Boolean() }), SaveSpherePdfExportStatus),
+  'pdfExport.get': op(object(SaveSpherePdfExportJobParams.properties), SaveSpherePdfExportStatus),
 };
 
 /** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */

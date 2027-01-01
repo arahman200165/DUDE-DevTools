@@ -365,3 +365,24 @@ describe('the graph parameters (Milestone 1103)', () => {
     ]) refused('savesphere.graph.global', value);
   });
 });
+
+describe('a PDF annotation layer and a canvas created on the device (Milestone 1104)', () => {
+  const layer = `pdf-annotations:att1:${'a'.repeat(64)}`;
+
+  it('reads and appends a layer, takes no derived data for it, and refuses anything but the exact shape', () => {
+    expect(ok('savesphere.doc.read', { itemId: 'n1', docId: layer })).toEqual({ itemId: 'n1', docId: layer });
+    expect(ok('savesphere.doc.append', { itemId: 'n1', docId: layer, update: b64(3) })).toMatchObject({ docId: layer });
+    refused('savesphere.doc.append', { itemId: 'n1', docId: layer, update: b64(3), derived: { passages: [], links: [] } });
+    refused('savesphere.doc.setDerived', { itemId: 'n1', docId: layer, derived: { passages: [], links: [] } });
+    for (const docId of [`pdf-annotations:att1:${'A'.repeat(64)}`, `pdf-annotations:att1:${'a'.repeat(63)}`, `pdf-annotations:../x:${'a'.repeat(64)}`, `${layer}x`, `${layer}\n`, `pdf-annotations::${'a'.repeat(64)}`]) {
+      refused('savesphere.doc.read', { itemId: 'n1', docId });
+    }
+  });
+
+  it('asks for a layer by two ids only, and creates a note, task or canvas and nothing else', () => {
+    expect(ok('savesphere.annotations.ensure', { itemId: 'n1', attachmentId: 'a1' })).toEqual({ itemId: 'n1', attachmentId: 'a1' });
+    for (const value of [{ itemId: 'n1' }, { itemId: 'n1', attachmentId: '../x' }, { itemId: 'n1', attachmentId: 'a1', path: 'C:/x' }]) refused('savesphere.annotations.ensure', value);
+    expect(ok('savesphere.items.create', { type: 'canvas' })).toEqual({ type: 'canvas' });
+    for (const type of ['file', 'vault-login', 'journal']) refused('savesphere.items.create', { type });
+  });
+});

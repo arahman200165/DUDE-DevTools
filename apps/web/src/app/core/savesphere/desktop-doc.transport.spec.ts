@@ -286,3 +286,24 @@ describe('desktop document link: a canvas document (Milestone 994)', () => {
     expect(reads).toEqual([]);
   });
 });
+
+describe('desktop document link: a PDF annotation layer (Milestone 1104)', () => {
+  const LAYER = `pdf-annotations:att1:${'a'.repeat(64)}`;
+
+  it('opens the layer of a file item, appends without derived data, and keeps the last change made before the page is left', async () => {
+    const bridge = fakeSaveSphereBridge();
+    bridge.seedItem({ id: 'f1', type: 'file' });
+    const doc = new Y.Doc();
+    const session = new SaveSphereDocSession({ itemId: 'f1', docId: LAYER, doc, transport: createDesktopDocTransport({ bridge: () => bridge }), flushDelayMs: 60_000 });
+    await vi.waitFor(() => expect(session.synced()).toBe(true));
+    doc.getMap('pages').set('0', 'highlight');
+    // Leaving at once: the buffered change is flushed and the link stops in the same turn.
+    session.destroy();
+    await vi.waitFor(() => expect(appends(bridge)).toHaveLength(1));
+    expect(appends(bridge)[0]).toEqual({ itemId: 'f1', docId: LAYER, update: expect.any(String) });
+    const replay = new Y.Doc();
+    Y.applyUpdate(replay, updateFromBase64(appends(bridge)[0]!.update));
+    expect(replay.getMap('pages').get('0')).toBe('highlight');
+    expect(bridge.calls.some((c) => c.method === 'setDerived')).toBe(false);
+  });
+});

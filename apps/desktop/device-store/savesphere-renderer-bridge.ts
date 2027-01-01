@@ -78,6 +78,7 @@ export function saveSphereRendererBridge(namespace = 'dude:savesphere'): Desktop
     listBacklinks: (p) => ipcRenderer.invoke(`${namespace}:backlinks:list`, p),
     listAttachments: (p) => ipcRenderer.invoke(`${namespace}:attachments:list`, p),
     createItem: (p) => ipcRenderer.invoke(`${namespace}:items:create`, p ?? {}),
+    ensureAnnotationLayer: (p) => ipcRenderer.invoke(`${namespace}:annotations:ensure`, p),
     editItem: (p) => ipcRenderer.invoke(`${namespace}:items:edit`, p),
     trashItem: (p) => ipcRenderer.invoke(`${namespace}:items:trash`, p),
     restoreItem: (p) => ipcRenderer.invoke(`${namespace}:items:restore`, p),
