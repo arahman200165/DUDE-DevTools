@@ -76,7 +76,7 @@ describe('appearance boundary', () => {
     expect(mainSource).toMatch(/backgroundColor: nativeAppearance\.background/);
     expect(bridgeSource).toMatch(/event\.sender !== window\.webContents/);
     expect(bridgeSource.indexOf('parseNativeAppearance(payload)')).toBeLessThan(bridgeSource.indexOf('theme.themeSource = '));
-    expect(preloadSource).toMatch(/ipcRenderer\.invoke\('dude:appearance:set', \{ mode, background \}\)/);
+    expect(preloadSource).toMatch(/ipcRenderer\.invoke\('dude:appearance:set', \{ mode, background, /);
   });
 });
 

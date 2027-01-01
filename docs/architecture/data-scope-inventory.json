@@ -908,7 +908,7 @@
     },
     {
       "source": "apps/desktop/appearance-bridge.ts",
-      "line": 39,
+      "line": 56,
       "operation": "loadDoc('native-appearance', parseNativeAppearance, DEFAULT_NATIVE_APPEARANCE)",
       "namespace": null,
       "key": "native-appearance",
@@ -922,7 +922,7 @@
     },
     {
       "source": "apps/desktop/appearance-bridge.ts",
-      "line": 48,
+      "line": 65,
       "operation": "saveDoc('native-appearance', appearance)",
       "namespace": null,
       "key": "native-appearance",
@@ -1426,7 +1426,7 @@
     },
     {
       "source": "apps/desktop/quick-capture/quick-capture.ts",
-      "line": 208,
+      "line": 210,
       "operation": "loadDoc(QUICK_CAPTURE_HOTKEY_DOC, decodeQuickCaptureBinding, { accelerator: QUICK_CAPTURE_DEFAULT_ACCELERATOR })",
       "namespace": null,
       "key": "quick-capture-hotkey",
@@ -1440,7 +1440,7 @@
     },
     {
       "source": "apps/desktop/quick-capture/quick-capture.ts",
-      "line": 227,
+      "line": 229,
       "operation": "saveDoc(QUICK_CAPTURE_HOTKEY_DOC, { accelerator: next })",
       "namespace": null,
       "key": "quick-capture-hotkey",

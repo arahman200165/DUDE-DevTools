@@ -184,7 +184,10 @@ function auditWatchAndAgent(): void {
   expect(fsUsers).toEqual([
     'apps/device-agent/src/savesphere/blob-store.ts', 'apps/device-agent/src/savesphere/capture/capture-runtime.ts', 'apps/device-agent/src/savesphere/capture/capture-staging.ts',
     'apps/device-agent/src/savesphere/import/stage-import-file.ts', 'apps/device-agent/src/savesphere/replica-db.ts', 'apps/device-agent/src/savesphere/replica-runtime.ts',
+    'apps/device-agent/src/savesphere/write-deck-partial.ts',
   ]);
+  // The one write outside the Agent's state directory (a deck export, Milestone 1102): only the partial main names beside the picked file, and never over an existing one.
+  expect(read('apps/device-agent/src/savesphere/write-deck-partial.ts')).toMatch(/OWNER_DECK_PARTIAL\.test\(basename\(path\)\)[\s\S]*flag: 'wx'/);
   expect(sources('apps/device-agent/src/savesphere/mirror').filter((f) => /from 'node:(fs|path)|from 'fs'/.test(read(f)))).toEqual([]);
   // The Agent's reads of a path main hands it (a staged copy, a zipped folder) never write or remove outside its own state directory: the staging area and the stage-import read are the only ones.
   expect(read('apps/device-agent/src/savesphere/import/stage-import-file.ts')).not.toMatch(/\b(writeFile|createWriteStream|rm|rename|unlink|mkdir)\(/);
