@@ -199,7 +199,7 @@
     "node-forge": "^1.5.0",
     "node-sql-parser": "^5.4.0",
     "papaparse": "^5.7.2",
-    "parse-duration": "^2.1.9",
+    "parse-duration": "^2.3.0",
     "picomatch": "^4.0.7",
     "pixelmatch": "^7.2.0",
     "protobufjs": "^8.8.0",
