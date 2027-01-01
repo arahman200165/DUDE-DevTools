@@ -20,6 +20,7 @@ import { applyMarkdownEdit } from '@dude-devtools/savesphere-doc/markdown-apply'
 import { markdownToDoc } from '@dude-devtools/savesphere-doc/markdown-to-doc';
 import { mergeText3 } from '@dude-devtools/sync';
 import { cleanupTemp, openReady, tempDir } from '../apps/device-agent/src/testing/test-utils.js';
+import { feedEntry, makeReplica } from '../apps/device-agent/src/savesphere/replica-fixtures.js';
 import { createMirrorRuntime } from '../apps/device-agent/src/savesphere/mirror/mirror-runtime.js';
 import { createMirrorEngine } from '../apps/desktop/savesphere-mirror/mirror-engine';
 import { createMirrorIncoming } from '../apps/desktop/savesphere-mirror/mirror-incoming';
@@ -144,9 +145,17 @@ function recordingFs(real: MirrorFs, calls: FsCall[]): MirrorFs {
 }
 
 /** The Agent's journal over the real runtime and a real device store (what `agent-mirror-port.ts` maps over the host). */
-function agentJournal(): { journal: MirrorJournalPort; down: { value: boolean } } {
+function agentJournal(): { journal: MirrorJournalPort; down: { value: boolean }; hubDeletes(...itemIds: string[]): void } {
   const store = openReady(tempDir());
-  const runtime = createMirrorRuntime({ db: store.db, deviceId: () => DEVICE, now: () => Date.now() });
+  // The real replica: the only proof of a permanent removal is an item delete row of the Hub's feed applied to it.
+  const { replica, close } = makeReplica();
+  closers.push(close);
+  const runtime = createMirrorRuntime({ db: store.db, deviceId: () => DEVICE, now: () => Date.now(), readReplica: (fn) => fn(replica.db) });
+  let seq = 0;
+  const hubDeletes = (...itemIds: string[]): void => {
+    const entries = itemIds.map((itemId) => feedEntry(++seq, 'item', itemId, 'delete', 0));
+    replica.applyFeedPage({ entries, nextSeq: seq, headSeq: seq }, {});
+  };
   const down = { value: false };
   async function call<M extends MirrorAgentMethod>(method: M, params: MirrorAgentMethodMap[M]['params']): Promise<MirrorAgentMethodMap[M]['result']> {
     if (down.value) throw new MirrorPortError('agent-unavailable');
@@ -160,12 +169,14 @@ function agentJournal(): { journal: MirrorJournalPort; down: { value: boolean } 
     attention: (grantId, limit) => call('mirror.journal.attention', { grantId, limit }),
     record: async (grantId, entries) => { await call('mirror.journal.record', { grantId, entries: [...entries] }); },
     forget: async (grantId, itemId) => (await call('mirror.journal.forget', { grantId, ...(itemId === undefined ? {} : { itemId }) })).removed,
+    removed: (grantId, after, limit) => call('mirror.journal.removed', { grantId, after, limit }),
+    removedAmong: async (itemIds) => (await call('mirror.items.removed', { itemIds: [...itemIds] })).itemIds,
     counts: (grantId) => call('mirror.journal.counts', { grantId }),
     getCursor: (grantId) => call('mirror.cursor.get', { grantId }),
     setCursor: async (grantId, cursor, done) => { await call('mirror.cursor.set', { grantId, cursor, done }); },
   };
   void MIRROR_JOURNAL_REASONS;
-  return { journal, down };
+  return { journal, down, hubDeletes };
 }
 
 const NOTE = [
@@ -185,6 +196,8 @@ interface World {
   trashed: string[];
   journal: MirrorJournalPort;
   agentDown: { value: boolean };
+  /** The replica applies item delete rows of the Hub's feed (a move to the vault, or a purge). */
+  hubDeletes(...itemIds: string[]): void;
   engine: ReturnType<typeof createMirrorEngine>;
   service: ReturnType<typeof createMirrorService>;
   incoming: ReturnType<typeof createMirrorIncomingService>;
@@ -220,7 +233,7 @@ async function openWorld(options: { scope?: { all: true } | { notebookIds: strin
   lib.addNotebook(NB.home, 'Home');
   const calls: FsCall[] = [];
   const fs = recordingFs(createNodeMirrorFs(), calls);
-  const { journal, down } = agentJournal();
+  const { journal, down, hubDeletes } = agentJournal();
   const trashed: string[] = [];
   const attachments: Record<string, Uint8Array> = {};
   const trash = {
@@ -272,7 +285,7 @@ async function openWorld(options: { scope?: { all: true } | { notebookIds: strin
   const abs = (rel: string): string => path.join(root, ...rel.split('/'));
   const walk = (dir: string, prefix = ''): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
   const w: World = {
-    base, root, recycle, outside, lib, grant, calls, trashed, journal, agentDown: down, engine, service, incoming: incomingService, handler, runner, builder, attachments,
+    base, root, recycle, outside, lib, grant, calls, trashed, journal, agentDown: down, hubDeletes, engine, service, incoming: incomingService, handler, runner, builder, attachments,
     async push(...ids) {
       const out: Array<{ itemId: string; outcome: string; reason?: string }> = [];
       for (const itemId of ids.length === 0 ? [...lib.items.keys()] : ids) {
@@ -410,6 +423,42 @@ function insertWord(doc: Y.Doc, paragraph: number, wordIndex: number, token: str
   const at = words.slice(0, wordIndex).join(' ').length + (wordIndex > 0 ? 1 : 0);
   doc.transact(() => text.insert(at, `${token} `));
 }
+
+describe('removal: an item moved to the vault leaves no copy the mirror wrote', () => {
+  it('deletes the unchanged note and attachment for good (no Recycle Bin), keeps an edited file, ignores an item that is only missing, and never writes or reads the item again', async () => {
+    const w = await openWorld();
+    const secret = Buffer.from('attachment bytes of the vaulted note');
+    w.attachments['att-1'] = secret;
+    const gone = w.lib.addNote({ title: 'Goes to the vault', markdown: 'vaulted-canary\n', attachments: [{ id: 'att-1', sha256: sha(secret), name: 'secret.bin', size: secret.length }] });
+    const edited = w.lib.addNote({ title: 'Edited outside', markdown: 'before the edit\n' });
+    const missing = w.lib.addNote({ title: 'Only missing', markdown: 'still here\n' });
+    await w.push();
+    const pathOf = async (item: string): Promise<string> => (await w.journalRow(item))!.path;
+    const [goneFile, editedFile, missingFile] = [await pathOf(gone.id), await pathOf(edited.id), await pathOf(missing.id)];
+    const attachment = w.files().find((f) => f.startsWith('_attachments/'))!;
+    const stalePayload = (await w.builder.build(gone.id))!;
+    writeFileSync(w.abs(editedFile), 'my own words\n');
+
+    // The Hub moves two items to the vault; the third is merely absent from this copy, which proves nothing.
+    w.hubDeletes(gone.id, edited.id);
+    for (const item of [gone.id, edited.id, missing.id]) w.lib.items.delete(item);
+    await w.service.sweepRemoved();
+
+    expect(w.files()).not.toContain(goneFile);
+    expect(w.files()).not.toContain(attachment);
+    expect(w.trashed, 'the Recycle Bin would keep the plain text').toEqual([]);
+    expect(await w.journalRow(gone.id)).toBeUndefined();
+    expect(w.read(editedFile)).toBe('my own words\n');
+    expect(await w.journalRow(edited.id)).toMatchObject({ state: 'needs-attention', reason: 'removed-kept' });
+    expect(w.files()).toContain(missingFile);
+
+    expect((await w.service.push(stalePayload)).grants[0]).toMatchObject({ outcome: 'skipped', reason: 'not-mirrored' });
+    const count = w.lib.items.size;
+    await w.pull();
+    expect(w.files()).not.toContain(goneFile);
+    expect(w.lib.items.size, 'the kept file is not read back into the library').toBe(count);
+  });
+});
 
 describe('incoming: edits in the files come back to the notes', () => {
   it('applies an edit made in a file to the document as a minimal forward edit that keeps every block and its id', async () => {

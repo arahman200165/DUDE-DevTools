@@ -171,7 +171,7 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   // Folder import (32-SS3, Milestone 913): preview and start over a folder the native picker granted; read-only on the source.
   registerFolderImportHandlers();
   registerPackageHandlers();
-  // Markdown mirror (32-SS3, Milestone 919, PD-195): a previewed standing folder grant and the outgoing writer; never overwrites, never deletes (Recycle Bin only).
+  // Markdown mirror (32-SS3, Milestone 919, PD-195): a previewed standing folder grant and the outgoing writer; never overwrites; a trashed item goes to the Recycle Bin, and only a vaulted or permanently removed item has its unchanged copies deleted.
   registerMirrorHandlers(window);
   // External-editor round-trip (32-SS3, Milestone 921, PD-196): a Markdown copy in a DUDE-DevTools-owned temp folder, opened in the default app; each save comes back through the mirror's merge.
   registerEditorHandlers(window);

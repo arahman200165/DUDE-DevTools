@@ -198,11 +198,16 @@ describe('the desktop sources have no road to the vault', () => {
     expect([...new Set(guards)].sort()).toEqual(['apps/desktop/savesphere-mirror/mirror-engine.ts']);
   });
 
-  it('the watched-folder file system is the four read verbs, the mirror never lists a delete verb, and the editor removes only the session folder it made', () => {
+  it('the watched-folder file system is the four read verbs, the mirror deletes only through its two removal verbs, and the editor removes only the session folder it made', () => {
     const watch = readFileSync(path.join(ROOT, 'apps/desktop/watch-capture/capture-fs.ts'), 'utf8');
     expect(watch).toMatch(/CAPTURE_FS_VERBS = \['readdir', 'lstat', 'readFile', 'hashFile'\] as const/);
     const mirror = readFileSync(path.join(ROOT, 'apps/desktop/savesphere-mirror/mirror-ports.ts'), 'utf8');
-    expect(mirror).toMatch(/MIRROR_FS_VERBS = \['lstat', 'hashFile', 'mkdirp', 'writeTemp', 'writeNew', 'rename', 'readdir', 'readFile'\] as const/);
-    expect(mirror).not.toMatch(/MIRROR_FS_VERBS[^\n]*(unlink|rm|remove|delete)/);
+    // 32-SS6, Milestone 1116: the two deleting verbs exist so that a vaulted item leaves no plaintext copy. The list is exact, and only the engine's removal path reaches them.
+    expect(mirror).toMatch(/MIRROR_FS_VERBS = \['lstat', 'hashFile', 'mkdirp', 'writeTemp', 'writeNew', 'rename', 'readdir', 'readFile', 'removeFile', 'removeEmptyDir'\] as const/);
+    const engine = readFileSync(path.join(ROOT, 'apps/desktop/savesphere-mirror/mirror-engine.ts'), 'utf8');
+    const outsideRemoval = engine.slice(0, engine.indexOf('async function removeInner')) + engine.slice(engine.indexOf('async removeCopies(grant'));
+    expect(engine).toContain('async function removeInner');
+    expect(engine).toContain('async removeCopies(grant');
+    expect(outsideRemoval).not.toMatch(/fs\.remove(File|EmptyDir)/);
   });
 });

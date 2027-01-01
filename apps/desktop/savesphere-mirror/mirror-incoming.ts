@@ -113,7 +113,7 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
     } else if (row === null) deps.noteTooLarge(grant.id, rel);
   }
 
-  /** Whether the item was moved to the vault or purged: its files are then never read back into the library. */
+  /** Whether the item was moved to the vault or permanently removed: its files are then never read back into the library. */
   const isRemoved = async (itemId: string): Promise<boolean> => (await journal.removedAmong([itemId])).length > 0;
 
   /** The decision for a file that exists, given its journal row (or none). */

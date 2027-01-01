@@ -118,7 +118,7 @@ export function registerMirrorHandlers(window: BrowserWindow): void {
     status: (grantId) => incomingService.status(grantId),
   });
   void service.startIncoming().catch(() => undefined);
-  // Copies of items moved to the vault or purged are deleted at start (what happened while the app was closed) and then as the replica learns of them.
+  // Copies of items moved to the vault or permanently removed are deleted at start (what happened while the app was closed) and then as the replica learns of them.
   const sweep = (): void => { void service.sweepRemoved().catch(() => undefined); };
   sweep();
   const sweepTimer = setInterval(sweep, MIRROR_SWEEP_MS);

@@ -19,7 +19,7 @@ export interface MirrorDirEntry { readonly name: string; readonly kind: MirrorEn
 
 /**
  * The only file-system access of the mirror: NO verb truncates, links or overwrites a file the mirror did not make. The two deleting verbs (`removeFile`, `removeEmptyDir`) serve ONE case: the copies of an item
- * that was permanently removed (moved to the vault, or purged), which the Recycle Bin would keep in plain text. A temp file is the engine's OWN (`writeTemp`, inside `.savesphere/tmp`);
+ * that was permanently removed (a move to the vault is one way), which the Recycle Bin would keep in plain text. A temp file is the engine's OWN (`writeTemp`, inside `.savesphere/tmp`);
  * `rename` moves a file (the engine checks the destination first); `writeNew` and `copyNew` fail with `exists` instead of replacing. A leftover temp file is overwritten by the next write that
  * needs it; it is never deleted. `mirror-fs.spec.ts` asserts the verb list and that no module contains a deleting call.
  */

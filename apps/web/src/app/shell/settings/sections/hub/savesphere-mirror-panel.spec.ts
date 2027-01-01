@@ -42,7 +42,9 @@ describe('Markdown mirror panel (desktop)', () => {
   it('says what it does and the standing promise, and calls nothing until asked', async () => {
     const { el, mirror, fs } = await setup();
     expect(byId(el, 'mirror')?.querySelector('h3')?.textContent).toBe('Markdown mirror');
-    expect(byId(el, 'mirror-standing')?.textContent).toContain('never overwrites or deletes your files');
+    expect(byId(el, 'mirror-standing')?.textContent).toContain('never overwrites your files');
+    expect(byId(el, 'mirror-standing')?.textContent).toContain('unchanged files SaveSphere wrote for it are permanently deleted');
+    expect(byId(el, 'mirror-standing')?.textContent).toContain('A file you edited is kept');
     expect(byId(el, 'mirror-standing')?.textContent).toContain('Recycle Bin');
     expect(fs.pickDirectory).not.toHaveBeenCalled();
     expect(mirror.preview).not.toHaveBeenCalled();

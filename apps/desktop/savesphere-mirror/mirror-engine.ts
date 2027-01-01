@@ -21,7 +21,7 @@ import type { MirrorAttachmentSource, MirrorFs, MirrorGrant, MirrorJournalPort, 
  *    conflict-safe sibling `<name> (conflict <device> <time>).md` and the item is flagged `needs-attention`; the original is untouched and the incoming side (920) decides what the edit means.
  *  - **Moves, never deletes.** A renamed or re-filed item is moved inside the folder (`rename`). A trashed item's file goes to the Windows Recycle Bin through `MirrorTrashPort`; when that is unavailable
  *    the push is refused with `recycle-unavailable`.
- *  - **One permanent delete** (`remove`, Milestone 1116): an item moved to the vault or purged has its copies deleted for good (the Recycle Bin would keep the plaintext). Only files the journal says the mirror
+ *  - **One permanent delete** (`remove`, Milestone 1116): an item moved to the vault or permanently removed has its copies deleted for good (the Recycle Bin would keep the plaintext). Only files the journal says the mirror
  *    wrote, only while each still holds exactly what was written; anything else stays and is reported as `removed-kept`.
  *  - **Atomic.** Content is written to a private temp file under `.savesphere/tmp` and renamed into place (same volume), so a reader never sees half a file.
  *  - **Contained.** Every path is validated (`mirrorPathRefusal`), resolved by `resolveInRoot` (rejects `..`, drive-relative and absolute input) and checked directory by directory for links and junctions
@@ -482,8 +482,8 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
   }
 
   return {
-    /** Permanently deletes the unchanged copies of an item that was moved to the vault or purged. Call only with a row from `journal.removed`. A failure leaves the row for the next sweep. */
-    async purgeCopies(grant: MirrorGrant, row: MirrorRemovedRecord): Promise<MirrorRemovalResult> {
+    /** Permanently deletes the unchanged copies of an item that was moved to the vault or permanently removed. Call only with a row from `journal.removed`. A failure leaves the row for the next sweep. */
+    async removeCopies(grant: MirrorGrant, row: MirrorRemovedRecord): Promise<MirrorRemovalResult> {
       try {
         return await removeInner(grant, row);
       } catch (error) {

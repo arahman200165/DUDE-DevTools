@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEM1, ITEM2, NB1, NB2, createEngineKit, createIncomingKit, createServiceKit, payload, sha } from './mirror-test-kit';
 import type { DesktopMirrorPushPayload } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 
-/** Copies of an item moved to the vault or purged are deleted for good; nothing else ever is (32-SS6, Milestone 1116). */
+/** Copies of an item moved to the vault or permanently removed are deleted for good; nothing else ever is (32-SS6, Milestone 1116). */
 
 const PHOTO = Uint8Array.from([1, 2, 3, 4, 5]);
 const withFiles = (over: Partial<DesktopMirrorPushPayload> = {}): DesktopMirrorPushPayload =>
@@ -15,14 +15,14 @@ async function mirrored() {
   expect(files).toHaveLength(3); // the note, its attachment copy and its ink SVG
   const sweep = async () => {
     const page = await kit.journal.port.removed(kit.grant.id, null, 200);
-    return Promise.all(page.entries.map((row) => kit.engine.purgeCopies(kit.grant, row)));
+    return Promise.all(page.entries.map((row) => kit.engine.removeCopies(kit.grant, row)));
   };
   const note = files.find((f) => f.endsWith('.md'))!;
   const left = (): string[] => kit.mem.files().filter((f) => !f.startsWith('.savesphere/'));
   return { ...kit, files, note, left, sweep };
 }
 
-describe('mirror removal of a vaulted or purged item', () => {
+describe('mirror removal of a vaulted or permanently removed item', () => {
   it('permanently deletes the note, attachment copy and ink SVG, and forgets the row without using the Recycle Bin', async () => {
     const kit = await mirrored();
     kit.journal.removedItems.add(ITEM1);
@@ -71,7 +71,7 @@ describe('mirror removal of a vaulted or purged item', () => {
     const kit = createEngineKit();
     await kit.engine.push(kit.grant, payload({ type: 'canvas', body: '', canvas: { svg: '<svg/>', json: '{"a":1}' } }));
     kit.journal.removedItems.add(ITEM1);
-    for (const row of (await kit.journal.port.removed(kit.grant.id, null, 200)).entries) await kit.engine.purgeCopies(kit.grant, row);
+    for (const row of (await kit.journal.port.removed(kit.grant.id, null, 200)).entries) await kit.engine.removeCopies(kit.grant, row);
     expect(kit.mem.files().filter((f) => !f.startsWith('.savesphere/'))).toEqual([]);
   });
 
@@ -138,7 +138,7 @@ describe('mirror incoming after a removal', () => {
     kit.mem.put('Work/copy.md', text);
     kit.journal.removedItems.add(ITEM1);
     expect(await kit.incoming.processPath(kit.grant, note)).toMatchObject({ kind: 'skipped' });
-    for (const row of (await kit.journal.port.removed(kit.grant.id, null, 200)).entries) await kit.engine.purgeCopies(kit.grant, row);
+    for (const row of (await kit.journal.port.removed(kit.grant.id, null, 200)).entries) await kit.engine.removeCopies(kit.grant, row);
     expect(await kit.incoming.processPath(kit.grant, note)).toMatchObject({ kind: 'skipped' });
     // the row is forgotten once nothing is kept; here the edited note keeps it, and a copy that claims its id is skipped too
     expect(await kit.incoming.processPath(kit.grant, 'Work/copy.md')).toMatchObject({ kind: 'skipped' });

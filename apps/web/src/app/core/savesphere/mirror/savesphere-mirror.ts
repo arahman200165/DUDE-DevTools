@@ -18,7 +18,7 @@ export const MIRROR_NOTEBOOKS_MAX = 500;
 
 /** The promise every mirror screen makes, in one place. */
 export const MIRROR_STANDING_SENTENCE =
-  'SaveSphere never overwrites your files. When an item is moved to the trash, its file goes to the Windows Recycle Bin. When an item is moved to the vault or purged, the unchanged files SaveSphere wrote for it are permanently deleted. Stopping leaves every file where it is.';
+  'SaveSphere never overwrites your files. When an item is moved to the trash, its file goes to the Windows Recycle Bin. When an item is moved to the vault or purged, the unchanged files SaveSphere wrote for it are permanently deleted. A file you edited is kept, in plain text. Stopping leaves every file where it is.';
 /** The one line that says what the incoming side does (Milestone 920). */
 export const MIRROR_INCOMING_SENTENCE =
   'Changes you make to these files in another app are brought back into SaveSphere. If a passage was changed on both sides, SaveSphere writes a conflict copy beside the file and changes nothing.';

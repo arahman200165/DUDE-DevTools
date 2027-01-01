@@ -230,7 +230,7 @@ export function createMirrorService(deps: MirrorServiceDeps) {
 
   async function push(payload: DesktopMirrorPushPayload): Promise<DesktopMirrorPushResult> {
     await ensureLoaded();
-    // a push built before the item was vaulted or purged must not write its copies again
+    // a push built before the item was vaulted or permanently removed must not write its copies again
     const gone = await deps.journal.removedAmong([payload.itemId]).catch(() => []);
     if (gone.length > 0) return { grants: grants.map((g) => ({ grantId: g.id, outcome: 'skipped' as const, reason: 'not-mirrored' })) };
     const results: Array<DesktopMirrorPushResult['grants'][number]> = [];
@@ -257,7 +257,7 @@ export function createMirrorService(deps: MirrorServiceDeps) {
   }
 
   /**
-   * Deletes the copies of items that were moved to the vault or purged (Milestone 1116). Driven by the journal, so a removal made while the app was closed is found too. An item that is only missing from the
+   * Deletes the copies of items that were moved to the vault or permanently removed (Milestone 1116). Driven by the journal, so a removal made while the app was closed is found too. An item that is only missing from the
    * replica is never listed (`journal.removed`). A failure is tried again at the next sweep.
    */
   async function sweepRemoved(): Promise<void> {
@@ -270,7 +270,7 @@ export function createMirrorService(deps: MirrorServiceDeps) {
           const page: { entries: MirrorRemovedRecord[]; next: string | null } = await deps.journal.removed(grant.id, after, MIRROR_REMOVED_PAGE);
           for (const row of page.entries) {
             if (!grants.some((g) => g.id === grant.id)) return;
-            const result = await deps.engine.purgeCopies(grant, row);
+            const result = await deps.engine.removeCopies(grant, row);
             if (result.outcome === 'removed' || row.reason !== 'removed-kept') handled += 1;
           }
           after = page.next;

@@ -25,7 +25,7 @@ describe('the mirror file system cannot overwrite, and deletes only through its 
     expect(strip(readFileSync(join(__dirname, 'mirror-fs.ts'), 'utf8')).match(/\bfs\.(unlink|rmdir|rm)\(/g)).toEqual(['fs.unlink(', 'fs.rmdir(']);
     // the engine reaches the two verbs only in `removeInner`, the one path for a permanently removed item
     const engine = strip(readFileSync(join(__dirname, 'mirror-engine.ts'), 'utf8'));
-    const outside = engine.slice(0, engine.indexOf('async function removeInner')) + engine.slice(engine.indexOf('async purgeCopies(grant'));
+    const outside = engine.slice(0, engine.indexOf('async function removeInner')) + engine.slice(engine.indexOf('async removeCopies(grant'));
     expect(outside).not.toMatch(/fs\.remove(File|EmptyDir)/);
     for (const name of ['mirror-engine.ts', 'mirror-service.ts', 'mirror-paths.ts', 'mirror-validation.ts', 'mirror-ports.ts', 'agent-mirror-port.ts', 'mirror-bridge.ts', 'mirror-guard.ts', 'mirror-incoming.ts', 'mirror-incoming-service.ts', 'mirror-watcher.ts']) {
       expect(strip(readFileSync(join(__dirname, name), 'utf8')), name).not.toMatch(forbidden);

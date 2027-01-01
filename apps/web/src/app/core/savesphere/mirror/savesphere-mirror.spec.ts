@@ -129,9 +129,10 @@ describe('mirror error words', () => {
   it('words every last-error code of a grant', () => {
     for (const code of ['folder-unavailable', 'replica-unavailable', 'agent-unavailable', 'write-failed', 'recycle-unavailable'] as const) expect(MIRROR_LAST_ERROR_WORDS[code]).toBeTruthy();
   });
-  it('the standing sentence promises no overwrite, no delete, the Recycle Bin and that stopping leaves files', () => {
+  it('the standing sentence promises no overwrite, the Recycle Bin, the one permanent delete and what it keeps, and that stopping leaves files', () => {
     expect(MIRROR_STANDING_SENTENCE).toContain('never overwrites your files');
-    expect(MIRROR_STANDING_SENTENCE).toContain('permanently deleted');
+    expect(MIRROR_STANDING_SENTENCE).toContain('unchanged files SaveSphere wrote for it are permanently deleted');
+    expect(MIRROR_STANDING_SENTENCE).toContain('A file you edited is kept');
     expect(MIRROR_STANDING_SENTENCE).toContain('Recycle Bin');
     expect(MIRROR_STANDING_SENTENCE).toContain('Stopping leaves every file where it is');
   });

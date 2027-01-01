@@ -140,6 +140,13 @@ describe('the model assets', () => {
     }
   });
 
+  it('follows a redirect to each CDN host Hugging Face documents for downloads', async () => {
+    for (const host of ['us.aws.cdn.hf.co', 'us.gcp.cdn.hf.co', 'transfer.xethub-eu.hf.co']) {
+      const assets = createModelAssets({ dir: tmp(), fetch: fakeFetch({ redirectTo: `https://${host}/repos/abc/file?sig=1` }).fetch, files: FILES });
+      expect((await assets.install()).state, host).toBe('ready');
+    }
+  });
+
   it('refuses a pinned URL that is not on a named host and a non-200 or network failure as download-failed', async () => {
     const bad = createModelAssets({ dir: tmp(), fetch: fakeFetch().fetch, files: [{ ...FILES[0]!, url: 'https://example.com/model' }, FILES[1]!] });
     await expect(bad.install()).rejects.toMatchObject({ code: 'host-not-allowed' });

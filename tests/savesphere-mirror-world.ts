@@ -16,6 +16,7 @@ import { applyMarkdownEdit } from '@dude-devtools/savesphere-doc/markdown-apply'
 import { markdownToDoc } from '@dude-devtools/savesphere-doc/markdown-to-doc';
 import { mergeText3 } from '@dude-devtools/sync';
 import { cleanupTemp, openReady, tempDir } from '../apps/device-agent/src/testing/test-utils.js';
+import { feedEntry, makeReplica } from '../apps/device-agent/src/savesphere/replica-fixtures.js';
 import { createMirrorRuntime } from '../apps/device-agent/src/savesphere/mirror/mirror-runtime.js';
 import { createMirrorEngine } from '../apps/desktop/savesphere-mirror/mirror-engine';
 import { createMirrorIncoming } from '../apps/desktop/savesphere-mirror/mirror-incoming';
@@ -131,9 +132,17 @@ function recordingFs(real: MirrorFs, calls: FsCall[]): MirrorFs {
 }
 
 /** The Agent's journal over the real runtime and a real device store (what `agent-mirror-port.ts` maps over the host). */
-function agentJournal(): { journal: MirrorJournalPort; down: { value: boolean } } {
+function agentJournal(): { journal: MirrorJournalPort; down: { value: boolean }; hubDeletes(...itemIds: string[]): void } {
   const store = openReady(tempDir());
-  const runtime = createMirrorRuntime({ db: store.db, deviceId: () => DEVICE, now: () => Date.now() });
+  // The real replica: the only proof of a permanent removal is an item delete row of the Hub's feed applied to it.
+  const { replica, close } = makeReplica();
+  closers.push(close);
+  const runtime = createMirrorRuntime({ db: store.db, deviceId: () => DEVICE, now: () => Date.now(), readReplica: (fn) => fn(replica.db) });
+  let seq = 0;
+  const hubDeletes = (...itemIds: string[]): void => {
+    const entries = itemIds.map((itemId) => feedEntry(++seq, 'item', itemId, 'delete', 0));
+    replica.applyFeedPage({ entries, nextSeq: seq, headSeq: seq }, {});
+  };
   const down = { value: false };
   async function call<M extends MirrorAgentMethod>(method: M, params: MirrorAgentMethodMap[M]['params']): Promise<MirrorAgentMethodMap[M]['result']> {
     if (down.value) throw new MirrorPortError('agent-unavailable');
@@ -147,12 +156,14 @@ function agentJournal(): { journal: MirrorJournalPort; down: { value: boolean } 
     attention: (grantId, limit) => call('mirror.journal.attention', { grantId, limit }),
     record: async (grantId, entries) => { await call('mirror.journal.record', { grantId, entries: [...entries] }); },
     forget: async (grantId, itemId) => (await call('mirror.journal.forget', { grantId, ...(itemId === undefined ? {} : { itemId }) })).removed,
+    removed: (grantId, after, limit) => call('mirror.journal.removed', { grantId, after, limit }),
+    removedAmong: async (itemIds) => (await call('mirror.items.removed', { itemIds: [...itemIds] })).itemIds,
     counts: (grantId) => call('mirror.journal.counts', { grantId }),
     getCursor: (grantId) => call('mirror.cursor.get', { grantId }),
     setCursor: async (grantId, cursor, done) => { await call('mirror.cursor.set', { grantId, cursor, done }); },
   };
   void MIRROR_JOURNAL_REASONS;
-  return { journal, down };
+  return { journal, down, hubDeletes };
 }
 
 export const NOTE = [
