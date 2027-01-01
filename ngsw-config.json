@@ -39,7 +39,7 @@
       "installMode": "lazy",
       "updateMode": "lazy",
       "resources": {
-        "files": ["/sandbox/*.html"]
+        "files": ["/sandbox/*.html", "/privacy.html"]
       }
     },
     {
