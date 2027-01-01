@@ -1,20 +1,25 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaveSphereVaultMovePreview } from '@dude-devtools/contracts/hub';
 import { SaveSphereCacheService } from '../../../core/savesphere/savesphere-cache.service';
 import { SAVESPHERE_VAULT } from '../../../core/savesphere/savesphere-vault.token';
+import { VaultOperationUnlock } from '../../../core/savesphere/vault-operation-unlock';
+import { SaveSphereVaultUnlock } from './savesphere-vault-unlock/savesphere-vault-unlock';
 
 /**
  * "Move to vault" on the item page (32-SS6, Milestone 1088, PD-287; Hub web only), under the Destructive-Action Contract: the first button only previews what the
- * move keeps, deletes and cannot reach; the second, enabled once the owner has ticked that they read it, moves. The vault must be unlocked.
+ * move keeps, deletes and cannot reach; the second, enabled once the owner has ticked that they read it, moves. A locked vault is unlocked here, and an unlock
+ * made here ends with the move, its failure, Cancel or leaving the item.
  */
 @Component({
   selector: 'app-savesphere-move-to-vault',
-  imports: [RouterLink],
+  imports: [RouterLink, SaveSphereVaultUnlock],
   template: `
     @if (vault.available) {
       <div class="flex flex-col gap-2">
-        @if (preview() === null) {
+        @if (needsUnlock()) {
+          <app-savesphere-vault-unlock [claim]="claim" (unlocked)="load()" (cancelled)="reset()" />
+        } @else if (preview() === null) {
           <button type="button" class="dude-chip dude-chip-off self-start" [disabled]="busy() || disabled()" data-testid="savesphere-move-preview" (click)="load()">Move to vault</button>
         } @else {
           @let p = preview()!;
@@ -58,8 +63,13 @@ export class SaveSphereMoveToVault {
   protected readonly acknowledged = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly needsUnlock = signal(false);
+  protected readonly claim = inject(VaultOperationUnlock).claim();
+  /** Bumped by `reset`, so a preview that arrives after it is dropped. */
+  private generation = 0;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => void this.claim.release());
     effect(() => {
       this.itemId();
       untracked(() => this.reset());
@@ -67,6 +77,9 @@ export class SaveSphereMoveToVault {
   }
 
   protected reset(): void {
+    this.generation++;
+    void this.claim.release();
+    this.needsUnlock.set(false);
     this.preview.set(null);
     this.acknowledged.set(false);
     this.error.set('');
@@ -77,7 +90,15 @@ export class SaveSphereMoveToVault {
   }
 
   protected async load(): Promise<void> {
-    await this.run(async () => this.preview.set(await this.vault.previewMove(this.itemId())));
+    await this.run(async () => {
+      const generation = this.generation;
+      const open = await this.claim.check();
+      if (generation !== this.generation) return;
+      this.needsUnlock.set(!open);
+      if (!open) return;
+      const preview = await this.vault.previewMove(this.itemId());
+      if (generation === this.generation) this.preview.set(preview);
+    });
   }
 
   protected async confirm(): Promise<void> {
@@ -88,6 +109,8 @@ export class SaveSphereMoveToVault {
       this.preview.set(null);
       this.acknowledged.set(false);
       await this.vault.move({ itemId: preview.itemId, confirmToken: preview.confirmToken, ...(preview.files.length > 0 ? { moveFiles: true } : {}) });
+      // Locked again before the vault page is shown, if it was unlocked for this move.
+      await this.claim.release();
       // The browser's optional read cache must not keep the plain copy.
       await this.cache.clearNow();
       await this.router.navigate(['/savesphere/vault']);
@@ -101,6 +124,7 @@ export class SaveSphereMoveToVault {
     try {
       await work();
     } catch (error) {
+      await this.claim.release();
       this.error.set(error instanceof Error ? error.message : 'The item could not be moved.');
     } finally {
       this.busy.set(false);

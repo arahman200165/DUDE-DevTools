@@ -4,6 +4,8 @@ import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
 import { DESKTOP_OWNER_ERROR } from '../../../../core/hub/desktop-savesphere-transfer';
 import { UPLOAD_MAX_SIZE } from '../../../../core/savesphere/savesphere-upload';
+import { VaultOperationUnlock } from '../../../../core/savesphere/vault-operation-unlock';
+import { SaveSphereVaultUnlock } from '../../../savesphere/vault/savesphere-vault-unlock/savesphere-vault-unlock';
 import {
   DUDE_PREVIEW_TTL_MS, checkDudeImportChoice, dudeImportFailureWords, sortByNewest, toDudeImportPreviewView, toImportJobView, type DudeImportPreviewView,
 } from '../../../../core/savesphere/savesphere-dude-format';
@@ -17,11 +19,12 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
  * above (or by another DUDE-DevTools Hub); the Hub VERIFIES it (checksums, paths, structure) and answers a preview with counts, what this library already holds, which modes are allowed and whether it carries a vault.
  * Two steps (the Destructive-Action Contract, classes `database-write` and `filesystem-write`, plus `secret-management` with a vault): choosing the file and "Upload and review" only verify and send nothing
  * into the library; only "Start the import" in the review starts it, once, with that review's single-use token and the SAME upload. The Hub always asks for the password. A vault in the package is imported
- * only with its passphrase (never stored: read from the input at the confirm click and cleared at once) or left out. A package that fails verification is refused with a closed reason, never shown raw.
+ * only with its passphrase (never stored: read from the input at the confirm click and cleared at once) or left out.
+ * Importing it needs an open vault: a locked one is unlocked here and locked again when the import ends or the review is dropped. A package that fails verification is refused with a closed reason, never shown raw.
  */
 @Component({
   selector: 'app-savesphere-dude-import-panel',
-  imports: [PasswordField, SaveSphereConnectionState],
+  imports: [PasswordField, SaveSphereConnectionState, SaveSphereVaultUnlock],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-3" data-testid="dude-import" aria-labelledby="dude-import-h">
@@ -29,6 +32,8 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
         <p class="text-ui text-text-muted">Restore or merge a package made by "Export to the DUDE-DevTools format". The package is checked first and you review what it holds before anything is imported.</p>
         <div role="status" aria-live="polite" class="text-ui text-text" data-testid="dude-import-live">{{ announce() }}</div>
         @if (error()) { <p class="text-ui text-error" role="alert" data-testid="dude-import-error">{{ error() }}</p> }
+        @if (needsUnlock()) { <app-savesphere-vault-unlock [claim]="claim" (unlocked)="needsUnlock.set(false)" (cancelled)="setVault('skip')" /> }
+        @if (vaultJob()) { <p class="text-ui-sm text-text-muted" data-testid="dude-import-stay">Stay on this page until the import is finished: leaving it locks the vault.</p> }
 
         @if (!preview()) {
           <div class="flex flex-col gap-1">
@@ -78,8 +83,8 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
               @if (pv.vault === 'present') {
                 <fieldset class="flex flex-col gap-1" [disabled]="starting()" data-testid="dude-import-vault">
                   <legend class="text-ui text-text">The package holds a vault with {{ pv.vaultItems }} item{{ pv.vaultItems === 1 ? '' : 's' }}</legend>
-                  <label class="flex items-center gap-2 text-ui text-text"><input type="radio" name="dude-import-vault" [checked]="vault() === 'skip'" (change)="vault.set('skip')" data-testid="dude-import-vault-skip" /> Leave the vault out</label>
-                  <label class="flex items-center gap-2 text-ui text-text"><input type="radio" name="dude-import-vault" [checked]="vault() === 'include'" (change)="vault.set('include')" data-testid="dude-import-vault-include" /> Import it with its passphrase</label>
+                  <label class="flex items-center gap-2 text-ui text-text"><input type="radio" name="dude-import-vault" [checked]="vault() === 'skip'" (change)="setVault('skip')" data-testid="dude-import-vault-skip" /> Leave the vault out</label>
+                  <label class="flex items-center gap-2 text-ui text-text"><input type="radio" name="dude-import-vault" [checked]="vault() === 'include'" (change)="setVault('include')" data-testid="dude-import-vault-include" /> Import it with its passphrase</label>
                   @if (vault() === 'include') {
                     <div class="flex flex-col gap-1 text-ui text-text">
                       <label for="dude-import-pass">Passphrase it was exported with</label>
@@ -148,7 +153,11 @@ export class SaveSphereDudeImportPanel {
   protected readonly jobs = computed(() => sortByNewest(this.jobList()).map(toImportJobView));
   private readonly check = computed(() => checkDudeImportChoice(this.preview(), { mode: this.mode(), vault: this.vault(), passphrase: this.passEntered() ? 'x' : '' }));
   protected readonly problem = computed(() => (this.expired() ? 'This review expired. Choose "Choose another package" and review again.' : this.check().ok || this.preview() === null ? '' : this.check().message));
-  protected readonly canStart = computed(() => this.check().ok && !this.expired() && !this.starting());
+  protected readonly claim = inject(VaultOperationUnlock).claim();
+  protected readonly needsUnlock = signal(false);
+  /** The running import that writes the vault; the vault stays open until it ends. */
+  protected readonly vaultJob = signal<string | null>(null);
+  protected readonly canStart = computed(() => this.check().ok && !this.expired() && !this.starting() && (this.vault() !== 'include' || this.claim.ready()));
 
   private token: string | null = null;
   private abort: AbortController | null = null;
@@ -159,6 +168,7 @@ export class SaveSphereDudeImportPanel {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      void this.claim.release();
       this.abort?.abort();
       if (this.pollTimer !== null) clearTimeout(this.pollTimer);
       if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
@@ -188,6 +198,10 @@ export class SaveSphereDudeImportPanel {
     try {
       const job = await this.admin.getDudeImport?.(id);
       if (job === undefined) return;
+      if (job.id === this.vaultJob() && job.status !== 'running') {
+        this.vaultJob.set(null);
+        this.dropVault();
+      }
       this.jobList.update((list) => (list.some((entry) => entry.id === job.id) ? list.map((entry) => (entry.id === job.id ? job : entry)) : [job, ...list]));
       if (job.status === 'running') this.pollTimer = setTimeout(() => void this.poll(id), this.pollMs);
       else this.announce.set(job.status === 'complete' ? 'The import is finished.' : 'The import failed.');
@@ -205,6 +219,23 @@ export class SaveSphereDudeImportPanel {
   }
 
   protected stopUpload(): void { this.abort?.abort(); }
+
+  protected setVault(choice: 'include' | 'skip'): void {
+    this.vault.set(choice);
+    if (choice === 'include') void this.ensureVault();
+    else this.dropVault();
+  }
+
+  private async ensureVault(): Promise<void> {
+    const open = await this.claim.check();
+    if (this.vault() === 'include' && !this.destroyed) this.needsUnlock.set(!open);
+  }
+
+  /** Lets the vault go, unless a running import still has to write it. */
+  private dropVault(): void {
+    this.needsUnlock.set(false);
+    if (this.vaultJob() === null) void this.claim.release();
+  }
 
   protected async pick(): Promise<void> {
     if (this.busy() || this.admin.pickImportPackage === undefined) return;
@@ -249,6 +280,7 @@ export class SaveSphereDudeImportPanel {
       this.token = response.confirmToken;
       this.mode.set(view.defaultMode);
       this.vault.set('skip');
+      this.dropVault();
       this.passEntered.set(false);
       this.expired.set(false);
       this.preview.set(view);
@@ -274,6 +306,8 @@ export class SaveSphereDudeImportPanel {
     this.uploadId.set(null);
     this.expired.set(false);
     this.passEntered.set(false);
+    this.vault.set('skip');
+    this.dropVault();
     if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
   }
 
@@ -294,12 +328,14 @@ export class SaveSphereDudeImportPanel {
     this.token = null;
     try {
       const job = await this.admin.startDudeImport({ uploadId, mode, confirmToken: token, ...(include ? { exportPassphrase: passphrase } : pv.vault === 'present' ? { skipVault: true } : {}) });
+      if (include && job.status === 'running') this.vaultJob.set(job.id);
       this.discard();
       this.jobList.update((list) => [job, ...list.filter((entry) => entry.id !== job.id)]);
       if (this.pollTimer === null && job.status === 'running') this.pollTimer = setTimeout(() => void this.poll(job.id), this.pollMs);
       this.announce.set('The import started on the Hub. This list updates when it is finished.');
     } catch (e) {
       this.preview.set(null);
+      this.dropVault();
       this.error.set(this.words(e));
     } finally {
       this.starting.set(false);

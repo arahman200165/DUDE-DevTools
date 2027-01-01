@@ -4,6 +4,8 @@ import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
 import { DESKTOP_OWNER_ERROR } from '../../../../core/hub/desktop-savesphere-transfer';
 import { SAVESPHERE } from '../../../../core/savesphere/savesphere.token';
+import { VaultOperationUnlock } from '../../../../core/savesphere/vault-operation-unlock';
+import { SaveSphereVaultUnlock } from '../../../savesphere/vault/savesphere-vault-unlock/savesphere-vault-unlock';
 import {
   DUDE_PREVIEW_TTL_MS, EXPORT_HISTORY_NOTE, EXPORT_NOTHING_YET, EXPORT_PASSPHRASE_WARNING, EXPORT_REFUSAL_WORDS, checkExportPassphrase, sortByNewest, toExportJobView, toExportPreviewView, type ExportPreviewView,
 } from '../../../../core/savesphere/savesphere-dude-format';
@@ -15,12 +17,13 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
  * Settings > SaveSphere > Import and export > Export to the DUDE-DevTools format (32-SS3, Milestone 913; PD-203: the screen 32-SS2 did not build, over the Milestone 885 routes). The Hub exports the whole library
  * or one notebook (Milestone 1087; never with the vault). On a desktop the same screen runs over the owner bridge and saves the package through a native dialog. Two steps (the Destructive-Action
  * Contract, classes `database-write` and `filesystem-write`, plus `secret-management` with the vault): "Review the export" only asks the Hub for counts and a single-use 60-second token; only "Build the
- * package" in that review starts it, once, with that token and the SAME choice. Including the vault needs an unlocked vault, a passphrase typed twice and the owner's password (the adapter prompts). The
+ * package" in that review starts it, once, with that token and the SAME choice. Including the vault needs an unlocked vault (unlocked here if need
+ * be, and locked again when the package is built or the choice is dropped), a passphrase typed twice and the owner's password (the adapter prompts). The
  * passphrase is never in a signal: only a valid/invalid flag is, the value is read from the inputs at the confirm click and the inputs are cleared at once. The package is downloaded by the browser itself.
  */
 @Component({
   selector: 'app-savesphere-dude-export-panel',
-  imports: [PasswordField, SaveSphereConnectionState],
+  imports: [PasswordField, SaveSphereConnectionState, SaveSphereVaultUnlock],
   template: `
     @if (supported) {
       <section data-setting class="flex flex-col gap-3" data-testid="dude-export" aria-labelledby="dude-export-h">
@@ -28,6 +31,8 @@ import { PasswordField } from '../../../../shared/components/password-field/pass
         <p class="text-ui text-text-muted">Download your whole library, or one notebook, as a package: a Markdown file per item, every note's exact state, every original file and a checksummed manifest. {{ historyNote }}</p>
         <div role="status" aria-live="polite" class="text-ui text-text" data-testid="dude-export-live">{{ announce() }}</div>
         @if (error()) { <p class="text-ui text-error" role="alert" data-testid="dude-export-error">{{ error() }}</p> }
+        @if (needsUnlock()) { <app-savesphere-vault-unlock [claim]="claim" (unlocked)="onUnlocked()" (cancelled)="setIncludeVault(false)" /> }
+        @if (vaultJob()) { <p class="text-ui-sm text-text-muted" data-testid="dude-export-stay">Stay on this page until the package is built: leaving it locks the vault.</p> }
 
         @if (!preview()) {
           <div class="flex flex-col gap-1">
@@ -178,6 +183,11 @@ export class SaveSphereDudeExportPanel {
     return pv.vaultChoice === 'available' && this.passphraseOk();
   });
 
+  protected readonly claim = inject(VaultOperationUnlock).claim();
+  protected readonly needsUnlock = signal(false);
+  /** The running export that reads the vault; the vault stays open until it ends. */
+  protected readonly vaultJob = signal<string | null>(null);
+
   private token: string | null = null;
   private readonly expired = signal(false);
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -187,6 +197,7 @@ export class SaveSphereDudeExportPanel {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      void this.claim.release();
       this.saveAbort?.abort();
       if (this.pollTimer !== null) clearTimeout(this.pollTimer);
       if (this.expiryTimer !== null) clearTimeout(this.expiryTimer);
@@ -210,9 +221,28 @@ export class SaveSphereDudeExportPanel {
 
   protected setNotebook(id: string): void {
     this.notebookId.set(id);
-    if (id !== '') this.includeVault.set(false);
+    if (id !== '') {
+      this.includeVault.set(false);
+      this.dropVault();
+    }
     this.preview.set(null);
     this.token = null;
+  }
+
+  /** Lets the vault go, unless a running export still has to read it. */
+  private dropVault(): void {
+    this.needsUnlock.set(false);
+    if (this.vaultJob() === null) void this.claim.release();
+  }
+
+  private async ensureVault(): Promise<void> {
+    const open = await this.claim.check();
+    if (this.includeVault() && !this.destroyed) this.needsUnlock.set(!open);
+  }
+
+  protected async onUnlocked(): Promise<void> {
+    this.needsUnlock.set(false);
+    if (this.preview() !== null) await this.review();
   }
 
   protected stopSaving(): void { this.saveAbort?.abort(); }
@@ -258,6 +288,10 @@ export class SaveSphereDudeExportPanel {
     try {
       const job = await this.admin.getDudeExport?.(id);
       if (job === undefined) return;
+      if (job.id === this.vaultJob() && job.status !== 'running') {
+        this.vaultJob.set(null);
+        this.dropVault();
+      }
       this.jobList.update((list) => (list.some((entry) => entry.id === job.id) ? list.map((entry) => (entry.id === job.id ? job : entry)) : [job, ...list]));
       if (job.status === 'running') this.pollTimer = setTimeout(() => void this.poll(id), this.pollMs);
       else this.announce.set(job.status === 'complete' ? 'The package is ready to download.' : 'The export failed.');
@@ -271,6 +305,8 @@ export class SaveSphereDudeExportPanel {
     this.includeVault.set(on);
     this.preview.set(null);
     this.token = null;
+    if (on) void this.ensureVault();
+    else this.dropVault();
   }
 
   /** Step one: counts and a token; nothing is written. */
@@ -279,6 +315,7 @@ export class SaveSphereDudeExportPanel {
     this.busy.set(true);
     this.error.set('');
     try {
+      if (this.includeVault()) await this.ensureVault();
       const choice = this.choice();
       const response = await this.admin.previewDudeExport(Object.keys(choice).length > 0 ? choice : undefined);
       this.token = response.confirmToken;
@@ -290,6 +327,7 @@ export class SaveSphereDudeExportPanel {
       this.expiryTimer = setTimeout(() => { this.expired.set(true); this.announce.set('The review expired. Review the export again.'); }, DUDE_PREVIEW_TTL_MS);
       this.announce.set('Review the export below. Nothing has been written yet.');
     } catch (e) {
+      this.dropVault();
       this.error.set(this.words(e));
     } finally {
       this.busy.set(false);
@@ -315,6 +353,7 @@ export class SaveSphereDudeExportPanel {
     this.token = null;
     this.passphraseOk.set(false);
     this.passphraseProblem.set('');
+    this.dropVault();
   }
 
   /** Step two: the one call that builds the package. The inputs are cleared in the same tick; the guard is set before the await, so a double click is one call. */
@@ -332,11 +371,14 @@ export class SaveSphereDudeExportPanel {
     try {
       const job = await this.admin.startDudeExport({ confirmToken: token, ...this.choice(), ...(includeVault ? { exportPassphrase: passphrase } : {}) });
       this.preview.set(null);
+      if (includeVault && job.status === 'running') this.vaultJob.set(job.id);
+      else if (includeVault) this.dropVault();
       this.jobList.update((list) => [job, ...list.filter((entry) => entry.id !== job.id)]);
       if (this.pollTimer === null && job.status === 'running') this.pollTimer = setTimeout(() => void this.poll(job.id), this.pollMs);
       this.announce.set('The export started. It is built on the Hub; this list updates when it is ready.');
     } catch (e) {
       this.preview.set(null);
+      this.dropVault();
       this.error.set(this.words(e));
     } finally {
       this.starting.set(false);

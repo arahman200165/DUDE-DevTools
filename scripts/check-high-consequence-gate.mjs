@@ -25,6 +25,9 @@ const coreBoundarySpecs=[
   'apps/web/src/app/core/savesphere/savesphere-vault-files.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/savesphere/savesphere-unfinished-uploads/savesphere-unfinished-uploads.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/savesphere/vault/savesphere-move-to-vault.spec.ts',
+  // The vault unlocked inside a dialog: export and import with the vault lock it again when they end, are dropped or are left.
+  'apps/web/src/app/shell/settings/sections/hub/savesphere-dude-export-panel.spec.ts',
+  'apps/web/src/app/shell/settings/sections/hub/savesphere-dude-import-panel.spec.ts',
   // SaveSphere capture queue (32-SS3, Milestone 900 part B): the sign-out warning and delete (two-step, consent, order) and revoking a capture token.
   'apps/web/src/app/core/hub-web/hub-web-sign-out.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/settings/sections/hub/savesphere-capture-tokens-panel.confirmation-boundary.spec.ts',

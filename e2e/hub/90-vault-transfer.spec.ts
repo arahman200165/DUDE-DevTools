@@ -11,7 +11,7 @@ import {
  * SaveSphere vault and transfer drill (32-SS6, Milestone 1113; PD-286, PD-287), all through the Hub web app: a vault with encrypted files, "Move to vault" of a note with an attachment, then export
  * format 2 with the sealed vault on one Hub and import into a second, empty Hub, whose bytes are compared with what went in.
  *
- * Two tabs: leaving the vault page locks the vault on the Hub, so the tab that unlocked it stays on that page while a second tab does the work.
+ * One tab per Hub: leaving the vault page locks the vault, so "Move to vault", export and import unlock it in place and lock it again when they are done.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -33,8 +33,7 @@ let root = '';
 let packageFile = '';
 let source: DrillHub;
 let target: DrillHub;
-/** The tab that unlocked the vault and stays on its page, and the tab that does everything else. */
-let vaultTab: Page;
+/** The one tab on the source Hub. */
 let work: Page;
 let movedId = '';
 let keptId = '';
@@ -57,7 +56,7 @@ async function startHub(name: string): Promise<DrillHub> {
   return { hub, browser, context, api: await ownerApi(hub.target) };
 }
 
-/** Opens the vault page in a new tab, creating the vault the first time. */
+/** Opens the vault page in a new tab and creates the vault. */
 async function openVault(drill: DrillHub): Promise<Page> {
   const page = await drill.context.newPage();
   await page.goto('/savesphere/vault');
@@ -75,6 +74,30 @@ async function downloadBytes(page: Page, click: () => Promise<void>): Promise<Bu
   const [download] = await Promise.all([page.waitForEvent('download'), click()]);
   return readFileSync(await download.path());
 }
+
+/** "Lock now" before a full page load, so the next step does not depend on a request sent while the page unloads. */
+async function lockVault(page: Page): Promise<void> {
+  await page.getByTestId('vault-lock').click();
+  await expect(page.getByTestId('vault-locked')).toBeVisible();
+}
+
+/** Unlocks on the vault page; the password is asked for only when the session is no longer stepped up. */
+async function unlockVaultPage(page: Page): Promise<void> {
+  const unlocked = page.getByTestId('vault-unlocked');
+  await page.getByTestId('vault-unlock').click();
+  await confirmIfAsked(page, () => unlocked.isVisible());
+  await expect(unlocked).toBeVisible();
+}
+
+/** Unlocks inside the dialog that needs the vault. */
+async function unlockInPlace(page: Page): Promise<void> {
+  const box = page.getByTestId('vault-unlock-inline');
+  await page.getByTestId('vault-unlock-inline-button').click();
+  await confirmIfAsked(page, async () => !(await box.isVisible()));
+  await expect(box).toHaveCount(0);
+}
+
+const expectVaultLocked = (api: HubClient): Promise<void> => expect.poll(async () => (await api.saveSphereVaultStatus(undefined)).state, { timeout: 30_000 }).toBe('locked');
 
 const vaultRow = (page: Page, title: string) => page.getByTestId('vault-list').getByRole('button', { name: new RegExp(title) });
 
@@ -112,33 +135,34 @@ test.afterAll(async () => {
 });
 
 test('the vault holds an item with an encrypted file, downloads the same bytes, and deletes only behind the confirm', async () => {
-  vaultTab = await openVault(source);
-  await vaultTab.getByTestId('vault-new-secure-note').click();
-  await vaultTab.getByTestId('vault-item-form').getByTestId('vault-title').fill('Passport');
-  await vaultTab.getByTestId('vault-form-save').click();
-  await expect(vaultTab.getByTestId('vault-item-view')).toBeVisible();
+  work = await openVault(source);
+  await work.getByTestId('vault-new-secure-note').click();
+  await work.getByTestId('vault-item-form').getByTestId('vault-title').fill('Passport');
+  await work.getByTestId('vault-form-save').click();
+  await expect(work.getByTestId('vault-item-view')).toBeVisible();
 
-  const files = vaultTab.getByTestId('vault-files');
+  const files = work.getByTestId('vault-files');
   await files.getByTestId('vault-file-input').setInputFiles([VAULT_FILE, { name: 'spare.bin', mimeType: VAULT_FILE.mimeType, buffer: Buffer.from('spare') }]);
   await expect(files.getByRole('button', { name: 'Download spare.bin' })).toBeVisible({ timeout: 30_000 });
-  expect(await vaultFileBytes(vaultTab, VAULT_FILE.name)).toEqual(VAULT_FILE.buffer);
+  expect(await vaultFileBytes(work, VAULT_FILE.name)).toEqual(VAULT_FILE.buffer);
 
   await files.getByRole('button', { name: 'Delete… spare.bin' }).click();
-  const confirmBox = vaultTab.getByTestId('vault-file-delete-confirm-box');
+  const confirmBox = work.getByTestId('vault-file-delete-confirm-box');
   await expect(confirmBox).toContainText('spare.bin');
   await confirmBox.getByRole('button', { name: 'Cancel' }).click();
   await expect(files.getByRole('button', { name: 'Download spare.bin' })).toBeVisible();
   await files.getByRole('button', { name: 'Delete… spare.bin' }).click();
-  await vaultTab.getByTestId('vault-file-delete-apply').click();
+  await work.getByTestId('vault-file-delete-apply').click();
   await expect(files.getByRole('button', { name: 'Download spare.bin' })).toHaveCount(0);
+  await lockVault(work);
 });
 
 test('Move to vault previews, needs the acknowledgement, and takes the text and the file out of the library', async () => {
-  work = await source.context.newPage();
   keptId = await writeNote(work, source.api, KEPT_TITLE, 'Departure is on the ninth.', KEPT_FILE);
   movedId = await writeNote(work, source.api, MOVED_TITLE, 'A private quokka sentence.', MOVED_FILE);
 
   await work.getByTestId('savesphere-move-preview').click();
+  await unlockInPlace(work);
   const panel = work.getByTestId('savesphere-move');
   await confirmIfAsked(work, () => panel.isVisible());
   await expect(panel).toContainText(MOVED_FILE.name);
@@ -151,19 +175,22 @@ test('Move to vault previews, needs the acknowledgement, and takes the text and 
   await expect(source.api.saveSphereGetItem(undefined, movedId)).rejects.toMatchObject({ status: 404 });
   expect((await source.api.saveSphereSearch(undefined, 'quokka')).results).toEqual([]);
 
-  // The move lands on the vault page of the working tab, which now holds the unlocked vault; it stays there.
-  vaultTab = work;
-  await vaultRow(vaultTab, MOVED_TITLE).click();
-  await expect(vaultTab.getByTestId('vault-value-body')).toContainText('A private quokka sentence.');
-  expect(await vaultFileBytes(vaultTab, MOVED_FILE.name)).toEqual(MOVED_FILE.buffer);
+  // The unlock made for the move ended with it.
+  await expect(work.getByTestId('vault-locked')).toBeVisible();
+  await expectVaultLocked(source.api);
+  await unlockVaultPage(work);
+  await vaultRow(work, MOVED_TITLE).click();
+  await expect(work.getByTestId('vault-value-body')).toContainText('A private quokka sentence.');
+  expect(await vaultFileBytes(work, MOVED_FILE.name)).toEqual(MOVED_FILE.buffer);
+  await lockVault(work);
 });
 
 test('export with the vault is reviewed, sealed with a passphrase and downloaded', async () => {
   test.setTimeout(180_000);
-  work = await source.context.newPage();
   await work.goto('/settings/savesphere');
   const panel = work.getByTestId('dude-export');
   await panel.getByTestId('dude-export-vault').check();
+  await unlockInPlace(work);
   await panel.getByTestId('dude-export-review').click();
   const count = panel.getByTestId('dude-export-count-items');
   await confirmIfAsked(work, () => count.isVisible());
@@ -177,6 +204,7 @@ test('export with the vault is reviewed, sealed with a passphrase and downloaded
   await expect(panel.getByTestId('dude-export-row')).toContainText('Includes the vault');
   const [download] = await Promise.all([work.waitForEvent('download'), link.click()]);
   await download.saveAs(packageFile);
+  await expectVaultLocked(source.api);
   // The vault part is sealed: nothing of it is readable in the package file.
   expect(readFileSync(packageFile).includes('quokka')).toBe(false);
 });
@@ -184,8 +212,8 @@ test('export with the vault is reviewed, sealed with a passphrase and downloaded
 test('a second, empty Hub imports the package: the library, its file and the vault arrive byte for byte', async () => {
   test.setTimeout(300_000);
   target = await startHub('target');
-  const targetVault = await openVault(target);
-  const page = await target.context.newPage();
+  const page = await openVault(target);
+  await lockVault(page);
   await page.goto('/settings/savesphere');
   const panel = page.getByTestId('dude-import');
   await panel.getByTestId('dude-import-file').setInputFiles(packageFile);
@@ -195,11 +223,13 @@ test('a second, empty Hub imports the package: the library, its file and the vau
   await expect(panel.getByTestId('dude-import-mode-into-empty')).toBeChecked();
   await panel.getByTestId('dude-import-vault-include').check();
   await expect(panel.getByTestId('dude-import-start')).toBeDisabled();
+  await unlockInPlace(page);
   await panel.getByTestId('dude-import-pass').fill(EXPORT_PASSPHRASE);
   await panel.getByTestId('dude-import-start').click();
   const row = panel.getByTestId('dude-import-row');
   await confirmIfAsked(page, () => row.isVisible());
   await expect(row).toContainText('Imported', { timeout: 90_000 });
+  await expectVaultLocked(target.api);
 
   // The library keeps its identifiers; the note that moved into the vault is not part of it.
   expect((await target.api.saveSphereGetItem(undefined, keptId)).title).toBe(KEPT_TITLE);
@@ -209,12 +239,11 @@ test('a second, empty Hub imports the package: the library, its file and the vau
   const attachment = page.getByTestId('savesphere-attachments').getByRole('link', { name: KEPT_FILE.name });
   expect(await downloadBytes(page, () => attachment.click())).toEqual(KEPT_FILE.buffer);
 
-  // Reload the vault list in place (leaving the page would lock it): to the trash and back.
-  await targetVault.getByTestId('vault-view-trash').click();
-  await targetVault.getByRole('button', { name: 'Items', exact: true }).click();
-  await vaultRow(targetVault, 'Passport').click();
-  expect(await vaultFileBytes(targetVault, VAULT_FILE.name)).toEqual(VAULT_FILE.buffer);
-  await vaultRow(targetVault, MOVED_TITLE).click();
-  await expect(targetVault.getByTestId('vault-value-body')).toContainText('A private quokka sentence.');
-  expect(await vaultFileBytes(targetVault, MOVED_FILE.name)).toEqual(MOVED_FILE.buffer);
+  await page.goto('/savesphere/vault');
+  await unlockVaultPage(page);
+  await vaultRow(page, 'Passport').click();
+  expect(await vaultFileBytes(page, VAULT_FILE.name)).toEqual(VAULT_FILE.buffer);
+  await vaultRow(page, MOVED_TITLE).click();
+  await expect(page.getByTestId('vault-value-body')).toContainText('A private quokka sentence.');
+  expect(await vaultFileBytes(page, MOVED_FILE.name)).toEqual(MOVED_FILE.buffer);
 });

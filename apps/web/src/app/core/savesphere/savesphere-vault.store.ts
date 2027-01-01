@@ -162,22 +162,23 @@ export class SaveSphereVaultStore {
     });
   }
 
-  async unlock(): Promise<void> {
+  /** `items: false` opens the vault for an operation elsewhere (`VaultOperationUnlock`): no titles are read into this page. */
+  async unlock(options: { readonly items?: boolean } = {}): Promise<void> {
     await this.act('unlock', async () => {
       this.applyStatus(await this.port.unlock());
       this.noticeState.set(VAULT_NOTICES.unlocked);
-      await this.loadItems();
+      if (options.items !== false) await this.loadItems();
     });
   }
 
   /** The recovery key is a parameter only: this store never keeps it. */
-  async unlockWithRecovery(recoveryKey: string): Promise<void> {
+  async unlockWithRecovery(recoveryKey: string, options: { readonly items?: boolean } = {}): Promise<void> {
     const key = recoveryKey.trim();
     if (key === '') return;
     await this.act('unlock', async () => {
       this.applyStatus(await this.port.unlockWithRecovery(key));
       this.noticeState.set(VAULT_NOTICES.unlocked);
-      await this.loadItems();
+      if (options.items !== false) await this.loadItems();
     });
   }
 

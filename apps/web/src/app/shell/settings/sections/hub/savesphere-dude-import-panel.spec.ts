@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
-import { dudeImportPreview } from '../../../../core/savesphere/savesphere-import.spec-helper';
+import { SAVESPHERE_VAULT } from '../../../../core/savesphere/savesphere-vault.token';
+import { dudeImportJob, dudeImportPreview } from '../../../../core/savesphere/savesphere-import.spec-helper';
+import { createFakeVaultPort, vaultStatus } from '../../../../core/savesphere/testing/fake-vault-port';
 import { SaveSphereDudeImportPanel } from './savesphere-dude-import-panel';
 import { aFile, allById, byId, chooseFile, provideImportAdmin, settle } from './savesphere-import.spec-helper';
 
@@ -116,5 +118,57 @@ describe('DUDE-DevTools import panel', () => {
     const rows = allById(el, 'dude-import-row');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.textContent).toContain('Imported');
+  });
+});
+
+describe('DUDE-DevTools import panel: unlocking the vault for the import', () => {
+  const LOCKED = vaultStatus({ state: 'locked', autoLockAt: null });
+  const wait = async (fixture: Fx): Promise<void> => { for (let i = 0; i < 3; i++) { await new Promise((resolve) => setTimeout(resolve)); await settle(fixture); } };
+
+  it('cannot start until unlocked in place; leaving the vault out or a finished import locks it again', async () => {
+    let open = false;
+    let done = false;
+    const port = createFakeVaultPort({
+      status: vi.fn(async () => (open ? vaultStatus() : LOCKED)),
+      unlock: vi.fn(async () => { open = true; return vaultStatus(); }),
+      lock: vi.fn(async () => { open = false; return { wasUnlocked: true, status: LOCKED }; }),
+    });
+    const running = () => dudeImportJob({ status: 'running', finishedAt: null });
+    const admin = provideImportAdmin({
+      previewDudeImport: vi.fn(async () => dudeImportPreview({ vault: { present: true, items: 2, passphraseRequired: true } })),
+      startDudeImport: vi.fn(async () => running()),
+      getDudeImport: vi.fn(async () => (done ? dudeImportJob({ status: 'complete' }) : running())),
+    });
+    TestBed.overrideProvider(SAVESPHERE_VAULT, { useValue: port });
+    const fixture = TestBed.createComponent(SaveSphereDudeImportPanel);
+    const el = fixture.nativeElement as HTMLElement;
+    await wait(fixture);
+    const press = async (id: string): Promise<void> => { await click(fixture, el, id); await wait(fixture); };
+    const typePass = async (): Promise<void> => {
+      const input = byId(el, 'dude-import-pass') as HTMLInputElement;
+      input.value = PASSPHRASE;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(fixture);
+    };
+    await review(fixture, el);
+
+    await press('dude-import-vault-include');
+    await typePass();
+    expect((byId(el, 'dude-import-start') as HTMLButtonElement).disabled).toBe(true);
+    await press('vault-unlock-inline-button');
+    expect(admin.startDudeImport).not.toHaveBeenCalled();
+    await press('dude-import-vault-skip');
+    expect(port.lock).toHaveBeenCalledTimes(1);
+
+    await press('dude-import-vault-include');
+    await press('vault-unlock-inline-button');
+    await typePass();
+    await press('dude-import-start');
+    expect(admin.startDudeImport).toHaveBeenCalledTimes(1);
+    expect(port.lock).toHaveBeenCalledTimes(1);
+    done = true;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    await wait(fixture);
+    expect(port.lock).toHaveBeenCalledTimes(2);
   });
 });

@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { exportJob, exportPreview } from '../../../../core/savesphere/savesphere-import.spec-helper';
+import { PLATFORM_BRIDGE } from '../../../../core/platform/platform-bridge.adapter';
+import { SAVESPHERE_VAULT } from '../../../../core/savesphere/savesphere-vault.token';
 import { SAVESPHERE } from '../../../../core/savesphere/savesphere.token';
+import { createFakeVaultPort, vaultStatus } from '../../../../core/savesphere/testing/fake-vault-port';
 import { SaveSphereDudeExportPanel } from './savesphere-dude-export-panel';
 import { allById, byId, provideImportAdmin, settle, sleep } from './savesphere-import.spec-helper';
 
@@ -166,5 +169,101 @@ describe('DUDE-DevTools export panel, desktop saving and notebooks', () => {
     expect(admin.previewDudeExport).toHaveBeenCalledWith({ notebookId: 'n1' });
     await click(fixture, el, 'dude-export-start');
     expect(admin.startDudeExport).toHaveBeenCalledWith({ confirmToken: exportPreview().confirmToken, notebookId: 'n1' });
+  });
+});
+
+describe('DUDE-DevTools export panel: unlocking the vault for the export', () => {
+  const LOCKED = vaultStatus({ state: 'locked', autoLockAt: null });
+  const withVault = (unlocked: boolean) => exportPreview({ vault: { state: unlocked ? 'unlocked' : 'locked', items: 3, trashed: 0, unlocked, included: unlocked ? 3 : 0 } });
+  const running = () => exportJob({ id: 'exp_2', status: 'running', finishedAt: null, sha256: null, fileName: null });
+  const wait = async (fixture: Fx): Promise<void> => { for (let i = 0; i < 3; i++) { await sleep(0); await settle(fixture); } };
+
+  async function webSetup(extra: Record<string, unknown> = {}) {
+    let open = false;
+    const port = createFakeVaultPort({
+      status: vi.fn(async () => (open ? vaultStatus() : LOCKED)),
+      unlock: vi.fn(async () => { open = true; return vaultStatus(); }),
+      lock: vi.fn(async () => { open = false; return { wasUnlocked: true, status: LOCKED }; }),
+    });
+    const admin = provideImportAdmin({ previewDudeExport: vi.fn(async () => withVault(open)), ...extra });
+    TestBed.overrideProvider(SAVESPHERE_VAULT, { useValue: port });
+    const fixture = TestBed.createComponent(SaveSphereDudeExportPanel);
+    const el = fixture.nativeElement as HTMLElement;
+    await wait(fixture);
+    const press = async (id: string): Promise<void> => { await click(fixture, el, id); await wait(fixture); };
+    const unlockAndReview = async (): Promise<void> => {
+      await press('dude-export-vault');
+      await press('vault-unlock-inline-button');
+      await press('dude-export-review');
+    };
+    const build = async (): Promise<void> => {
+      typeInto(el, 'dude-export-pass', PASSPHRASE);
+      typeInto(el, 'dude-export-pass2', PASSPHRASE);
+      await settle(fixture);
+      await press('dude-export-start');
+    };
+    return { fixture, el, admin, port, press, unlockAndReview, build };
+  }
+
+  it('unlocks in place, keeps the vault open while the package is built, then locks it', async () => {
+    let done = false;
+    const { fixture, port, unlockAndReview, build, admin } = await webSetup({
+      startDudeExport: vi.fn(async () => running()),
+      getDudeExport: vi.fn(async () => (done ? exportJob({ id: 'exp_2' }) : running())),
+    });
+    await unlockAndReview();
+    expect(admin.startDudeExport).not.toHaveBeenCalled();
+    await build();
+    expect(admin.startDudeExport).toHaveBeenCalledTimes(1);
+    expect(port.lock).not.toHaveBeenCalled();
+    done = true;
+    await sleep(30);
+    await wait(fixture);
+    expect(port.lock).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks on a dropped choice, on a refused start and on leaving', async () => {
+    const { fixture, port, press, unlockAndReview, build } = await webSetup({ startDudeExport: vi.fn(async () => { throw new HubAdminError('step-up-required', 'cancelled'); }) });
+    await unlockAndReview();
+    await press('dude-export-change');
+    expect(port.lock).toHaveBeenCalledTimes(1);
+
+    await press('dude-export-review');
+    await press('vault-unlock-inline-button');
+    await build();
+    expect(port.lock).toHaveBeenCalledTimes(2);
+
+    await press('dude-export-review');
+    await press('vault-unlock-inline-button');
+    fixture.destroy();
+    await sleep(0);
+    expect(port.lock).toHaveBeenCalledTimes(3);
+  });
+
+  it('on a desktop: the password unlocks through the desktop vault, is emptied at once, and leaving locks', async () => {
+    let open = false;
+    const status = () => ({ state: open ? 'unlocked' : 'locked', unavailableReason: null, lastLock: null, idleTimeoutMs: 300_000, idleRemainingMs: null, tokenRemainingMs: null, retryAfterMs: null });
+    const bridge = {
+      unlock: vi.fn(async (_params: { password: string }) => { open = true; return { ok: true, result: status() }; }),
+      lock: vi.fn(async () => { open = false; return { ok: true, result: status() }; }),
+      list: vi.fn(),
+    };
+    provideImportAdmin({ previewDudeExport: vi.fn(async () => withVault(open)) });
+    TestBed.overrideProvider(PLATFORM_BRIDGE, { useValue: { get: () => ({ platform: { isDesktop: true, wasRestoredAfterCrash: false }, savesphereVault: bridge }) } });
+    const fixture = TestBed.createComponent(SaveSphereDudeExportPanel);
+    const el = fixture.nativeElement as HTMLElement;
+    await wait(fixture);
+    await click(fixture, el, 'dude-export-vault');
+    await wait(fixture);
+    const password = byId(el, 'vault-unlock-inline-password') as HTMLInputElement;
+    password.value = 'owner password';
+    await click(fixture, el, 'vault-unlock-inline-button');
+    await wait(fixture);
+    expect(bridge.unlock).toHaveBeenCalledWith({ password: 'owner password' });
+    expect(password.value).toBe('');
+    expect(bridge.list).not.toHaveBeenCalled();
+    fixture.destroy();
+    await sleep(0);
+    expect(bridge.lock).toHaveBeenCalledTimes(1);
   });
 });

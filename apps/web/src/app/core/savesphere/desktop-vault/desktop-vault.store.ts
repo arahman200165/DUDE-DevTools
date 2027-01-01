@@ -142,11 +142,11 @@ export class DesktopVaultStore {
   }
 
   /** The password leaves this call as the argument and is not kept. */
-  async unlock(password: string): Promise<boolean> {
+  async unlock(password: string, options: { readonly items?: boolean } = {}): Promise<boolean> {
     const status = await this.run('unlock', (b) => b.unlock({ password }));
     if (status === null) { await this.refreshStatus(); return false; }
     this.adopt(status);
-    await this.loadList();
+    if (options.items !== false) await this.loadList();
     return true;
   }
 
