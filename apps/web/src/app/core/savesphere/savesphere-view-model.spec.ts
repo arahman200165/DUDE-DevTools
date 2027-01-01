@@ -119,7 +119,7 @@ describe('SaveSphere view model', () => {
     expect(toOutgoingLinkRow(link({ kind: 'conflict-of' }), new Map())).toMatchObject({ editable: false, origin: 'kept by the system' });
   });
 
-  it('groups backlinks by source item with the block anchors and no invented snippet', () => {
+  it('groups backlinks by source item with the block anchors and passages', () => {
     const back = (linkId: string, fromItemId: string, fromBlockId: string | null, overrides: Partial<SaveSphereBacklink> = {}): SaveSphereBacklink => ({
       linkId, kind: 'wikilink', source: 'wikilink', label: null, fromItemId, fromTitle: `T-${fromItemId}`, fromTrashed: false, fromBlockId, toBlockId: null, createdAt: 'x', ...overrides,
     });
@@ -129,7 +129,8 @@ describe('SaveSphere view model', () => {
     expect(groups[0]?.entries[1]).toMatchObject({ label: 'see', kindLabel: 'Wikilink' });
     expect(groups[2]).toMatchObject({ trashed: true });
     expect(groups[2]?.entries[0]).toMatchObject({ anchor: null, kindLabel: 'Related' });
-    expect(Object.keys(groups[0]!.entries[0]!)).not.toContain('snippet');
+    expect(groups[0]?.entries[0]?.passage).toBeNull();
+    expect(groupBacklinks([back('5', 'a', 'b1', { passage: 'See the plan' })])[0]?.entries[0]?.passage).toBe('See the plan');
   });
 
   it('normalizes a link label and picker candidates', () => {

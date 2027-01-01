@@ -42,6 +42,8 @@ export interface BacklinkView {
   /** The block in this item the link points at, when it names one. */
   toBlockId: string | null;
   createdAt: string;
+  /** The start of the source block's text, so a backlink reads in context. The vault has no passages, so none can come from it. */
+  passage: string | null;
 }
 
 export interface CreateLinkInput {
@@ -192,6 +194,9 @@ export interface LinksService {
   /** Links that point at an item (or one of its blocks), newest first, with the source's block as the anchor. */
   backlinks(itemId: string, query?: BacklinkQuery): BacklinkPage;
 }
+
+/** At most 240 characters, marked when cut; null for an empty block. */
+const backlinkPassage = (text: string | null): string | null => (text === null || text.trim() === '' ? null : text.length > 240 ? `${text.slice(0, 240)}…` : text);
 
 export function createLinksService(ctx: SaveSphereContext): LinksService {
   const { db } = ctx;
@@ -349,12 +354,13 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
       if (query.includeTrashed !== true) where.push('i.trashed_at IS NULL');
       if (after !== undefined) { where.push('(l.created_at < ? OR (l.created_at = ? AND l.id < ?))'); params.push(after.c, after.c, after.id); }
       const rows = db.prepare(
-        `SELECT l.id, l.kind, l.source, l.label, l.from_item_id, l.from_block_id, l.to_block_id, l.created_at, i.title AS from_title, i.trashed_at AS from_trashed_at
+        `SELECT l.id, l.kind, l.source, l.label, l.from_item_id, l.from_block_id, l.to_block_id, l.created_at, i.title AS from_title, i.trashed_at AS from_trashed_at,
+                (SELECT substr(d.text, 1, 241) FROM doc_blocks d WHERE d.item_id = l.from_item_id AND d.block_id = l.from_block_id ORDER BY d.ordinal LIMIT 1) AS passage
            FROM links l JOIN items i ON i.id = l.from_item_id
           WHERE ${where.join(' AND ')} ORDER BY l.created_at DESC, l.id DESC LIMIT ?`,
       ).all(...params, limit + 1) as unknown as {
         id: string; kind: string; source: 'wikilink' | 'manual'; label: string | null; from_item_id: string; from_block_id: string | null;
-        to_block_id: string | null; created_at: string; from_title: string; from_trashed_at: string | null;
+        to_block_id: string | null; created_at: string; from_title: string; from_trashed_at: string | null; passage: string | null;
       }[];
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
@@ -370,6 +376,7 @@ export function createLinksService(ctx: SaveSphereContext): LinksService {
           fromBlockId: row.from_block_id,
           toBlockId: row.to_block_id,
           createdAt: row.created_at,
+          passage: backlinkPassage(row.passage),
         })),
         nextCursor: rows.length > limit && last !== undefined ? encodeCursor({ c: last.created_at, id: last.id }) : null,
       };

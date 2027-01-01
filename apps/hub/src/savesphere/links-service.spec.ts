@@ -199,6 +199,17 @@ describe('links service: backlinks', () => {
     expect(fail(() => fx.links.backlinks(target.id, { blockId: 'bad id' })).code).toBe('invalid');
   });
 
+  it('carries the start of the source block as the passage, and none for a link by hand (Milestone 1096)', () => {
+    fx = openNotesFixture();
+    const target = note('Target');
+    const source = note('Source');
+    fx.db.prepare('INSERT INTO doc_blocks (item_id, ordinal, block_id, kind, text, hash) VALUES (?, 0, ?, ?, ?, ?)').run(source.id, 'src1', 'paragraph', 'x'.repeat(300), 'h');
+    fx.links.replaceDerivedLinks(source.id, [{ blockId: 'src1', targetItemId: target.id }]);
+    expect(fx.links.backlinks(target.id).links[0]!.passage).toBe(`${'x'.repeat(240)}…`);
+    fx.links.create({ fromItemId: source.id, toItemId: target.id, kind: 'related' });
+    expect(fx.links.backlinks(target.id).links.map((l) => l.passage).filter((p) => p === null)).toHaveLength(1);
+  });
+
   it('pages with a cursor', () => {
     fx = openNotesFixture();
     const target = note('Target');

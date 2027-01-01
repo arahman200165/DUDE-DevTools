@@ -144,3 +144,26 @@ describe('collections service: membership', () => {
     expect((fx.db.prepare("SELECT op FROM change_feed WHERE entity_kind = 'member' ORDER BY seq").all() as { op: string }[]).map((r) => r.op)).toEqual(['upsert', 'delete', 'upsert']);
   });
 });
+
+describe('collections service: item counts and the title filter', () => {
+  it('counts what each list shows (subtree, distinct, no archived or trashed) and filters titles literally', () => {
+    fx = openNotesFixture();
+    const nb = fx.collections.create({ name: 'Nb' }, OWNER);
+    const child = fx.collections.create({ name: 'C', parentId: nb.id }, OWNER);
+    fx.items.create({ type: 'note', title: '100% sure', collectionIds: [nb.id, child.id] }, OWNER);
+    fx.advance();
+    fx.items.create({ type: 'note', title: '100 sure', collectionIds: [child.id] }, OWNER);
+    const gone = fx.items.create({ type: 'note', title: 'gone', collectionIds: [nb.id] }, OWNER);
+    fx.items.trash(gone.id, OWNER);
+    const old = fx.items.create({ type: 'note', title: 'old', collectionIds: [nb.id] }, OWNER);
+    fx.items.setArchived(old.id, true, OWNER);
+    expect(fx.collections.list({ counts: true }).map((c) => c.itemCount)).toEqual([2, 2]);
+    expect(fx.collections.tree()[0]!.itemCount).toBeUndefined();
+
+    expect(fx.items.list({ title: '100%' }).items.map((i) => i.title)).toEqual(['100% sure']);
+    const first = fx.items.list({ title: 'SURE', limit: 1 });
+    const second = fx.items.list({ title: 'SURE', limit: 1, cursor: first.nextCursor! });
+    expect([...first.items, ...second.items].map((i) => i.title)).toEqual(['100 sure', '100% sure']);
+    expect(second.nextCursor).toBeNull();
+  });
+});

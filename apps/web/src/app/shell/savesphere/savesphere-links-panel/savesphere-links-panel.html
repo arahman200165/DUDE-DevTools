@@ -107,7 +107,10 @@
             <ul class="ml-2" [attr.aria-label]="'Links from ' + group.title">
               @for (entry of group.entries; track entry.linkId) {
                 <li class="text-ui-xs text-text-muted">
-                  {{ entry.kindLabel }}@if (entry.label !== null) {, “{{ entry.label }}”}@if (entry.anchor !== null) {, in block <code class="font-mono text-text">{{ entry.anchor }}</code>}@if (entry.toBlockId !== null) {, pointing at block <code class="font-mono text-text">{{ entry.toBlockId }}</code>}
+                  {{ entry.kindLabel }}@if (entry.label !== null) {, “{{ entry.label }}”}@if (entry.toBlockId !== null) {, pointing at block <code class="font-mono text-text">{{ entry.toBlockId }}</code>}
+                  @if (entry.passage !== null) {
+                    <blockquote class="border-l-2 border-border pl-2 break-words text-text" data-testid="backlink-passage">{{ entry.passage }}</blockquote>
+                  }
                 </li>
               }
             </ul>
@@ -116,9 +119,6 @@
           <li class="text-ui-xs text-text-muted">Nothing links here yet.</li>
         }
       </ul>
-      @if (groups().length > 0) {
-        <p class="mt-0.5 text-ui-xs text-text-muted">Blocks are named by id: the Hub does not send the text around a link.</p>
-      }
     }
     @default {
       <p class="mt-1 text-ui-xs text-text-muted">Loading…</p>

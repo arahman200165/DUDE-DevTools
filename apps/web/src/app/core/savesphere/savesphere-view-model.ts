@@ -276,6 +276,8 @@ export interface BacklinkEntry {
   readonly anchor: string | null;
   /** The block of this item the link points at, or null when it points at the whole item. */
   readonly toBlockId: string | null;
+  /** The words around the link in the source, or null when the source block has none. */
+  readonly passage: string | null;
 }
 
 export interface BacklinkGroup {
@@ -287,7 +289,7 @@ export interface BacklinkGroup {
 
 /**
  * Backlinks grouped by the item they come from, in the order the sources first appear. The Hub's backlink rows carry the source's title and the block that
- * holds the link, but no passage text, so the panel shows the title and the anchor and never an invented snippet.
+ * holds the link, with that block's text when it has any; the panel never invents a snippet.
  */
 export function groupBacklinks(backlinks: readonly SaveSphereBacklink[]): readonly BacklinkGroup[] {
   const groups = new Map<string, { title: string; trashed: boolean; entries: BacklinkEntry[] }>();
@@ -297,7 +299,7 @@ export function groupBacklinks(backlinks: readonly SaveSphereBacklink[]): readon
       group = { title: backlink.fromTitle.trim() === '' ? UNTITLED : backlink.fromTitle, trashed: backlink.fromTrashed, entries: [] };
       groups.set(backlink.fromItemId, group);
     }
-    group.entries.push({ linkId: backlink.linkId, kindLabel: LINK_KIND_LABELS[backlink.kind], label: backlink.label, anchor: backlink.fromBlockId, toBlockId: backlink.toBlockId });
+    group.entries.push({ linkId: backlink.linkId, kindLabel: LINK_KIND_LABELS[backlink.kind], label: backlink.label, anchor: backlink.fromBlockId, toBlockId: backlink.toBlockId, passage: backlink.passage ?? null });
   }
   return [...groups].map(([fromItemId, group]) => ({ fromItemId, ...group }));
 }

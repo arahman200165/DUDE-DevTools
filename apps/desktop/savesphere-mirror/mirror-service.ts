@@ -154,15 +154,14 @@ export function createMirrorService(deps: MirrorServiceDeps) {
     }
     const layout = layoutOf(snapshot, scope, root);
     const typeOf = new Map(snapshot.items.map((i) => [i.id, i.type] as const));
-    let notes = 0; let bookmarks = 0; let canvases = 0; let lengthened = 0; let flattened = 0;
+    let notes = 0; let bookmarks = 0; let canvases = 0; let fileItems = 0; let lengthened = 0; let flattened = 0;
     for (const file of layout.files) {
       const type = typeOf.get(file.itemId);
-      if (type === 'bookmark') bookmarks++; else if (type === 'canvas') canvases++; else notes++;
+      if (type === 'bookmark') bookmarks++; else if (type === 'canvas') canvases++; else if (type === 'file') fileItems++; else notes++;
       if (file.idSuffix.length > 8) lengthened++;
       if (file.flattened) flattened++;
     }
-    const skippedFileItems = snapshot.items.filter((i) => i.type === 'file' && !i.trashed).length;
-    // collisions: planned paths that already exist in the folder (read-only lstat inside the folder; nothing outside is touched)
+        // collisions: planned paths that already exist in the folder (read-only lstat inside the folder; nothing outside is touched)
     const checkPaths = layout.files.slice(0, MIRROR_PREVIEW_COLLISION_CHECK_MAX);
     let collisions = 0;
     for (let i = 0; i < checkPaths.length; i++) {
@@ -184,7 +183,7 @@ export function createMirrorService(deps: MirrorServiceDeps) {
     if (!issued.ok) throw new MirrorServiceError('confirmation-required');
     return {
       token: issued.token, expiresAt: issued.expiresAt, folderName: basename(root) || root, change: existing !== null, scope: scope.all === true ? { all: true } : { notebookIds: scope.notebookIds },
-      notebookCount: scoped.length, notebookNames: scoped.slice(0, NAME_SAMPLE_COUNT).map((n) => n.name), files: layout.files.length, notes, bookmarks, canvases, skippedFileItems, collisions,
+      notebookCount: scoped.length, notebookNames: scoped.slice(0, NAME_SAMPLE_COUNT).map((n) => n.name), files: layout.files.length, notes, bookmarks, canvases, fileItems, collisions,
       collisionsChecked: checkPaths.length, lengthenedNames: lengthened, flattened, samples: layout.files.slice(0, SAMPLE_COUNT).map((f) => f.path), truncated: layout.files.length > MIRROR_PREVIEW_COLLISION_CHECK_MAX,
       consequence: MIRROR_CONSEQUENCE_CLASS,
     };

@@ -53,6 +53,8 @@ export interface SaveSphereLocalItem {
   id: string;
   /** `bookmark` from Milestone 898 (replica version 2). */
   type: SaveSphereLocalItemType;
+  /** A bookmark's address, answered by `savesphere.items.get` only (Milestone 1096, for the Markdown mirror's front matter). */
+  url?: string | null;
   /** The owner-defined type row (PD-243, replica version 5); null means the built-in type of the base kind. */
   typeId?: string | null;
   title: string;
@@ -97,6 +99,8 @@ export interface SaveSphereLocalLink {
 }
 export interface SaveSphereLocalBacklink {
   linkId: string; kind: string; source: string; label: string | null; fromItemId: string; fromTitle: string; fromTrashed: boolean; fromBlockId: string | null; toBlockId: string | null; createdAt: string;
+  /** The start of the source block's text (Milestone 1096). */
+  passage?: string | null;
 }
 export interface SaveSphereLocalAttachment {
   id: string; itemId: string; sha256: string; name: string; mediaType: string; size: number; role: string; trashedAt: string | null; createdAt: string;

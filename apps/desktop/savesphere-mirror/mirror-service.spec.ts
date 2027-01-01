@@ -15,8 +15,8 @@ describe('mirror service: the grant preview', () => {
   it('counts what would be written and names the consequence, writing nothing', async () => {
     const kit = createServiceKit();
     const preview = await kit.service.preview(OWNER, { rootPath: MIRROR_TEST_ROOT, scope: ALL });
-    expect(preview).toMatchObject({ consequence: 'filesystem-write', files: 2, notes: 2, bookmarks: 0, skippedFileItems: 1, collisions: 0, change: false, folderName: 'mirror' });
-    expect(preview.samples).toHaveLength(2);
+    expect(preview).toMatchObject({ consequence: 'filesystem-write', files: 3, notes: 2, bookmarks: 0, fileItems: 1, collisions: 0, change: false, folderName: 'mirror' });
+    expect(preview.samples).toHaveLength(3);
     expect(kit.stored.saves).toBe(0);
     expect(kit.stored.grants).toEqual([]);
     expect(kit.mem.calls.filter((c) => /^(writeTemp|writeNew|rename|mkdirp)/.test(c))).toEqual([]);
@@ -29,7 +29,7 @@ describe('mirror service: the grant preview', () => {
       { id: 'item-00000006', type: 'canvas', title: 'Old board', trashed: true, collectionIds: [] },
     ] });
     const preview = await kit.service.preview(OWNER, { rootPath: MIRROR_TEST_ROOT, scope: ALL });
-    expect(preview).toMatchObject({ files: 2, notes: 1, bookmarks: 0, canvases: 1, skippedFileItems: 0 });
+    expect(preview).toMatchObject({ files: 2, notes: 1, bookmarks: 0, canvases: 1, fileItems: 0 });
     expect(preview.samples.some((s) => s.endsWith('.canvas.svg'))).toBe(true);
   });
 
@@ -138,14 +138,15 @@ describe('mirror service: push and initial sync', () => {
   it('hands out the unmirrored in-scope ids in batches and finishes', async () => {
     const { kit, grantId } = await grantAll();
     const first = await kit.service.initialSync({ grantId, limit: 1, restart: false });
-    expect(first.total).toBe(2);
+    expect(first.total).toBe(3);
     expect(first.itemIds).toEqual([ITEM1]);
     expect(first.done).toBe(false);
     await kit.service.push(payload({ itemId: first.itemIds[0]! }));
     const second = await kit.service.initialSync({ grantId, completedThrough: first.itemIds[0], limit: 5, restart: false });
-    expect(second.itemIds).toEqual([ITEM2]);
+    expect(second.itemIds).toEqual([ITEM2, 'item-00000003']);
     await kit.service.push(payload({ itemId: ITEM2, collectionIds: [NB2], notebooks: [{ id: NB2, name: 'Home', parentId: null }], title: 'Groceries' }));
-    const third = await kit.service.initialSync({ grantId, completedThrough: ITEM2, limit: 5, restart: false });
+    await kit.service.push(payload({ itemId: 'item-00000003', type: 'file', title: 'scan.pdf', collectionIds: [], notebooks: [] }));
+    const third = await kit.service.initialSync({ grantId, completedThrough: 'item-00000003', limit: 5, restart: false });
     expect(third).toMatchObject({ itemIds: [], done: true });
     expect((await kit.service.status()).grants[0]!.initialSync.done).toBe(true);
   });
@@ -154,9 +155,9 @@ describe('mirror service: push and initial sync', () => {
     const { kit, grantId } = await grantAll();
     await kit.service.push(payload());
     const batch = await kit.service.initialSync({ grantId, limit: 10, restart: false });
-    expect(batch.itemIds).toEqual([ITEM2]);
+    expect(batch.itemIds).toEqual([ITEM2, 'item-00000003']);
     const again = await kit.service.initialSync({ grantId, limit: 10, restart: true });
-    expect(again.itemIds).toEqual([ITEM2]);
+    expect(again.itemIds).toEqual([ITEM2, 'item-00000003']);
   });
 
   it('unknown grant is not-found', async () => {

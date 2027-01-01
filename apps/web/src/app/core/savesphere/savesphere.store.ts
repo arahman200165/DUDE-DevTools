@@ -3,7 +3,7 @@ import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import type {
   SaveSphereHistoryCompareResponse, SaveSphereHistorySettings, SaveSphereHistoryVersion,
   SaveSphereAttachment, SaveSphereBacklink, SaveSphereCollection, SaveSphereCollectionNode, SaveSphereItem, SaveSphereItemPatch, SaveSphereLink, SaveSphereSearchHeader, SaveSphereSearchHit,
-  SaveSphereTag,
+  SaveSphereTag, UploadOpenSession,
 } from '@dude-devtools/contracts/hub';
 import { INITIAL_SAVE_STATUS, reduceSaveState, type SaveStatus } from '@dude-devtools/savesphere/save-state';
 import { canNestUnder, findNode, reorderedIds, trashedRoots, validateCollectionName } from './savesphere-collections';
@@ -940,6 +940,40 @@ export class SaveSphereStore {
     this.startUpload(file, { kind: 'file-item' });
   }
 
+  /** The Hub filters by title; a desktop replica does not. */
+  readonly canFilterByTitle = this.port.replica === undefined;
+
+  /** Unfinished uploads can be listed and resumed only on Hub web. */
+  readonly canListOpenUploads = this.port.listOpenUploads !== undefined;
+
+  /** The Hub's unfinished sessions that no job on this page is already carrying. */
+  async openUploads(): Promise<readonly UploadOpenSession[]> {
+    const sessions = (await this.port.listOpenUploads?.()) ?? [];
+    const carried = new Set(this.uploadsState().filter((job) => job.phase !== 'cancelled').map((job) => job.uploadId));
+    return sessions.filter((session) => !carried.has(session.uploadId));
+  }
+
+  /** Resumes an unfinished session with the same file picked again, ending as a File item. Returns a sentence when it was refused, else null. */
+  async resumeOpenUpload(session: UploadOpenSession, file: File): Promise<string | null> {
+    try {
+      if ((await this.port.matchesOpenUpload?.(file, session)) !== true) return `${file.name} is not the file that upload was started from. Pick the same file, or discard the upload.`;
+    } catch (error) {
+      return mapSaveSphereError(error).message;
+    }
+    this.startUpload(file, { kind: 'file-item' }, session.uploadId);
+    return null;
+  }
+
+  /** Removes an unfinished session and its staged bytes (the screen has asked for confirmation). Returns a sentence when it failed, else null. */
+  async discardOpenUpload(uploadId: string): Promise<string | null> {
+    try {
+      await this.port.abortUpload(uploadId);
+      return null;
+    } catch (error) {
+      return mapSaveSphereError(error).message;
+    }
+  }
+
   retryUpload(key: string): void {
     const job = this.jobOf(key);
     if (job === undefined || !canRetryUpload(job) || !this.uploadFiles.has(key)) return;
@@ -1010,7 +1044,7 @@ export class SaveSphereStore {
     this.uploadsState.update((jobs) => jobs.map((job) => (job.key === key ? reduceUpload(job, event) : job)));
   }
 
-  private startUpload(file: File, purpose: UploadPurpose): void {
+  private startUpload(file: File, purpose: UploadPurpose, uploadId: string | null = null): void {
     const problem = validateUploadFile(file);
     if (problem !== null) {
       this.noticeState.set({ kind: 'error', text: problem });
@@ -1019,7 +1053,7 @@ export class SaveSphereStore {
     this.noticeState.set(null);
     const key = `upload-${++this.uploadSeq}`;
     this.uploadFiles.set(key, file);
-    this.uploadsState.update((jobs) => [...jobs, createUploadJob(key, purpose, file)]);
+    this.uploadsState.update((jobs) => [...jobs, { ...createUploadJob(key, purpose, file), uploadId }]);
     void this.runUpload(key);
   }
 

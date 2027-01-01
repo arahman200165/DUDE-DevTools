@@ -112,7 +112,7 @@ export class GuestNoteView {
     });
     let math = false;
     this.editor.state.doc.descendants((node) => {
-      math ||= node.type.name === 'mathBlock';
+      math ||= node.type.name === 'mathBlock' || (node.isText === true && node.text!.includes('$'));
       return !math;
     });
     if (math) ensureKatexStylesheet(this.document);

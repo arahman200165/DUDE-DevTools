@@ -3,7 +3,7 @@ import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import Type from 'typebox';
 import {
   ErrorEnvelope, HUB_GUEST_UPLOADS_PATH, HUB_INGEST_PATHS, HUB_UPLOADS_PATH, OkResponse, SaveSphereErrorEnvelope, UPLOAD_BODY_LIMIT, UPLOAD_CHUNK_HASH_HEADER, UPLOAD_CONTENT_TYPE, UploadChunkResponse,
-  UploadCompleteResponse, UploadCreateRequest, UploadSession,
+  UploadCompleteResponse, UploadCreateRequest, UploadOpenSessionsResponse, UploadSession,
 } from '@dude-devtools/contracts/hub';
 import type { UploadFailure, UploadPrincipal, UploadService } from '../../uploads/upload-service.js';
 import { envelope } from '../errors.js';
@@ -53,6 +53,19 @@ export function registerUploadRoutes(app: FastifyInstance, options: UploadRouteO
   const requireCaller = options.requireCaller ?? options.requireOwner;
   if (requireCaller !== undefined) {
     registerFamily(app, options, HUB_UPLOADS_PATH, requireCaller, (request) => callerOf(request));
+  }
+  // The owner's unfinished uploads: the owner session only, so no device, ingest token or guest ever lists sessions.
+  if (options.requireOwner !== undefined) {
+    app.withTypeProvider<TypeBoxTypeProvider>().get(
+      HUB_UPLOADS_PATH,
+      { preHandler: options.requireOwner, schema: { response: { 200: UploadOpenSessionsResponse, 401: ErrorEnvelope, 403: ErrorEnvelope, 409: ErrorEnvelope } } },
+      async (request, reply) => {
+        void reply.header('Cache-Control', 'no-store');
+        const service = options.service();
+        if (service === undefined) return reply.code(409).send(envelope('conflict', UPLOADS_UNAVAILABLE_MESSAGE));
+        return reply.code(200).send({ uploads: service.listOpen({ kind: 'owner', id: callerOf(request).id }) });
+      },
+    );
   }
   if (options.requireIngest !== undefined) {
     registerFamily(app, options, HUB_INGEST_PATHS.uploads, options.requireIngest, (request) => ({ kind: 'ingest', id: request.ingest!.tokenId }));

@@ -42,7 +42,7 @@ const unwrap = <T>(result: DesktopHubResult<T>): T => {
 const CHAIN_DEPTH_MAX = 64;
 
 /**
- * The real `MirrorPayloadSource` over the desktop replica (32-SS3, Milestone 919 part B): note and bookmark items only (anything else, a vault item included, is `null`), `trashed` from `trashedAt`
+ * The real `MirrorPayloadSource` over the desktop replica (32-SS3, Milestone 919 part B): note and bookmark items only, plus canvases and (32-SS6, Milestone 1096) file items, whose page links each file (anything else, a vault item included, is `null`), `trashed` from `trashedAt`
  * (a trashed item sends an empty body), the notebook chains (every collection the item belongs to with its ancestors, each with its `parentId`, so main can plan the path and the scope), tags, the two
  * times, the attachments that are not trashed, and the Markdown body. The body is derived in `docToBody`, which is where Yjs lives: this file imports neither Yjs nor `@dude-devtools/savesphere-doc`, so the
  * default one (`replicaDocToBody`) loads both on demand. A failed replica call rejects, which the driver treats as transient.
@@ -56,7 +56,7 @@ export class MirrorPayloadBuilder implements MirrorPayloadSource {
     const replica = this.options.replica();
     if (replica === undefined) throw new Error('unavailable');
     const item = unwrap(await replica.getItem({ itemId }));
-    if (item === null || (item.type !== 'note' && item.type !== 'bookmark' && item.type !== 'canvas')) return null;
+    if (item === null || (item.type !== 'note' && item.type !== 'bookmark' && item.type !== 'canvas' && item.type !== 'file')) return null;
     const isCanvas = item.type === 'canvas';
     const trashed = item.trashedAt !== null;
     if (isCanvas && !trashed && this.options.docToCanvas === undefined) return null;
@@ -64,8 +64,9 @@ export class MirrorPayloadBuilder implements MirrorPayloadSource {
     const attachments = unwrap(await replica.listAttachments({ itemId }))
       .filter((attachment) => attachment.trashedAt === null)
       .map((attachment) => ({ id: attachment.id, sha256: attachment.sha256, name: attachment.name, size: attachment.size }));
-    const body = trashed || isCanvas ? '' : await this.options.docToBody(itemId);
-    const inkSidecars = trashed || isCanvas || this.options.docToSidecars === undefined ? [] : await this.options.docToSidecars(itemId);
+    // A file item has no note document: its page is the links to its files, rewritten by main to the copies in `_attachments/`.
+    const body = trashed || isCanvas ? '' : item.type === 'file' ? fileItemBody(attachments) : await this.options.docToBody(itemId);
+    const inkSidecars = trashed || isCanvas || item.type === 'file' || this.options.docToSidecars === undefined ? [] : await this.options.docToSidecars(itemId);
     const canvas = isCanvas && !trashed ? await this.options.docToCanvas!(itemId) : undefined;
     return {
       itemId: item.id,
@@ -79,6 +80,7 @@ export class MirrorPayloadBuilder implements MirrorPayloadSource {
       created: item.createdAt,
       updated: item.updatedAt,
       attachments,
+      ...(item.type === 'bookmark' && item.url ? { url: item.url } : {}),
       ...(inkSidecars.length === 0 ? {} : { inkSidecars }),
       ...(canvas === undefined ? {} : { canvas }),
     };
@@ -93,6 +95,11 @@ export class MirrorPayloadBuilder implements MirrorPayloadSource {
     this.collections = { at: now, byId };
     return byId;
   }
+}
+
+/** One Markdown link per file; the name is escaped so it cannot end the link text. */
+export function fileItemBody(files: readonly { readonly name: string; readonly sha256: string }[]): string {
+  return files.map((file) => `[${file.name.replace(/[\\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ')}](/api/v1/savesphere/blobs/${file.sha256})\n`).join('\n');
 }
 
 /** Each collection the item belongs to plus its ancestors, once each, parents resolved through the flat list (a missing parent ends the chain, a cycle is cut). */

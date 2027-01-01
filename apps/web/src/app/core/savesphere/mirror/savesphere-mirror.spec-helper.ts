@@ -10,7 +10,7 @@ const NOW_ISO = '2026-12-09T10:00:00.000Z';
 
 export const mirrorPreview = (over: Partial<DesktopMirrorGrantPreview> = {}): DesktopMirrorGrantPreview => ({
   token: 'tok-1', expiresAt: '2099-01-01T00:00:00Z', folderName: 'vault', change: false, scope: { all: true }, notebookCount: 2, notebookNames: ['Work', 'Home'], files: 7, notes: 6, bookmarks: 1,
-  skippedFileItems: 0, collisions: 0, collisionsChecked: 7, lengthenedNames: 0, flattened: 0, samples: ['Work/a.md', 'Home/b.md'], truncated: false, consequence: 'filesystem-write', ...over,
+  fileItems: 0, collisions: 0, collisionsChecked: 7, lengthenedNames: 0, flattened: 0, samples: ['Work/a.md', 'Home/b.md'], truncated: false, consequence: 'filesystem-write', ...over,
 });
 
 export const mirrorGrant = (over: Partial<DesktopMirrorGrantStatus> = {}): DesktopMirrorGrantStatus => ({

@@ -156,6 +156,10 @@
         }
       </div>
 
+      @if (store.canFilterByTitle) {
+        <input type="search" class="dude-input max-w-48" aria-label="Filter by title" placeholder="Title contains" maxlength="200" autocomplete="off" data-testid="savesphere-title-filter" [value]="store.filters().title" (input)="onTitle($event)" />
+      }
+
       <select class="dude-input" aria-label="Filter by type" [value]="store.filters().type" (change)="onType($event)">
         <option value="any">All types</option>
         <option value="note">Notes</option>
@@ -190,8 +194,12 @@
     </div>
     @if (searches.available) {
       <div class="mt-1.5">
-        @defer (on idle) {
-          <app-savesphere-save-search />
+        @if (store.filters().title.trim() !== '') {
+          <p class="text-ui-xs text-text-muted">A saved search cannot hold the title filter. Clear it to save this search.</p>
+        } @else {
+          @defer (on idle) {
+            <app-savesphere-save-search />
+          }
         }
       </div>
     }
@@ -289,6 +297,12 @@
         </p>
       }
     </div>
+
+    @if (store.canListOpenUploads) {
+      @defer (on idle) {
+        <app-savesphere-unfinished-uploads />
+      }
+    }
 
     @if (fileJobs().length > 0) {
       <div class="border-b border-border px-3 py-1.5" data-testid="savesphere-file-uploads">

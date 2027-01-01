@@ -573,7 +573,7 @@ export function createHubServer(options: CreateHubServerOptions): FastifyInstanc
   // Uploads and captures (Milestone 895, PD-184): the owner session or a device with the SaveSphere category on `/api/v1/...`, an ingest token (`ingest:upload`, `ingest:capture`) on `/api/v1/ingest/...`.
   const requireIngest = createRequireIngest({ store: () => ingestStore, hubDb: options.hub.db, limiter, now });
   const callerAuth = { db: options.hub.db, now, requireOwner: authOptions.requireOwner, requireDevice };
-  registerUploadRoutes(app, { requireCaller: createRequireSaveSphereCaller(callerAuth, 'upload'), requireIngest: requireIngest('ingest:upload'), service: () => options.uploads?.service });
+  registerUploadRoutes(app, { requireCaller: createRequireSaveSphereCaller(callerAuth, 'upload'), requireOwner: authOptions.requireOwner, requireIngest: requireIngest('ingest:upload'), service: () => options.uploads?.service });
   registerSaveSphereCaptureRoutes(app, { requireCaller: createRequireSaveSphereCaller(callerAuth, 'capture'), requireIngest: requireIngest('ingest:capture'), capture: () => options.saveSphereCapture?.service });
   registerSaveSphereMailRoutes(app, { requireOwner: authOptions.requireOwner, requireIngest: requireIngest('ingest:mail'), mail: () => options.saveSphereMail?.service, now });
   const mailWorkerDeployer = ingestStore === undefined ? undefined : createMailWorkerDeployer({ tokens: ingestStore, cloudflare: options.saveSphereMailWorker?.cloudflare ?? ((apiToken) => createCloudflareClient(apiToken)), audit: (input) => audit(options.hub.db, input), now });

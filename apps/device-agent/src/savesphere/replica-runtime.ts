@@ -586,7 +586,10 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
       return status();
     },
     'savesphere.items.list': (p) => need().listItems(p.filter),
-    'savesphere.items.get': (p) => need().getItem(p.itemId),
+    'savesphere.items.get': (p) => {
+      const item = need().getItem(p.itemId);
+      return item?.type === 'bookmark' ? { ...item, url: need().getBookmark(item.id)?.url ?? null } : item;
+    },
     'savesphere.items.search': (p) => need().search(p.q, p.options),
     'savesphere.items.needsReview': (p) => need().needsReview(p.limit),
     'savesphere.tags.list': () => need().listTags(),

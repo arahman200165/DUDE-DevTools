@@ -4,7 +4,7 @@ import path from 'node:path';
 import https from 'node:https';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
-import { uploadFileResumable, bytesSource, UploadAbandonedError } from '@dude-devtools/api-client';
+import { uploadFileResumable, bytesSource, matchesOpenUpload, UploadAbandonedError } from '@dude-devtools/api-client';
 import { UPLOAD_BODY_LIMIT, UPLOAD_CHUNK_SIZE_DEFAULT, UploadChunkResponse, UploadCompleteResponse, UploadSession } from '@dude-devtools/contracts/hub';
 import { blobRefCount, getBlobRow } from '../blobs/registry.js';
 import { attachUploadBlob, UploadAttachError } from '../uploads/attach.js';
@@ -541,4 +541,24 @@ describe('uploads: memory', () => {
     peak = Math.max(peak, used() - baseline);
     expect(peak).toBeLessThan(32 * MIB); // 96 MiB moved; a buffering implementation would sit at or above it
   }, 120_000);
+});
+
+describe("uploads: the owner's unfinished sessions", () => {
+  it('lists only the owner unfinished sessions, proves a picked file is the same one, and refuses a device or an anonymous request', async () => {
+    const hub = await start();
+    const payload = randomBytes(2 * MIB + 5);
+    const session = await createOk(hub, payload.length, { name: 'big.bin' });
+    await hub.put(session.uploadId, 1, chunkOf(payload, 1));
+    const device = await deviceBearerFor(hub);
+    expect((await hub.call('GET', '/uploads', { bearer: device, noOrigin: true })).status).toBe(403);
+    expect((await hub.call('GET', '/uploads', {})).status).toBe(401);
+
+    const { uploads } = await hub.client().listOpenUploads(undefined);
+    expect(uploads).toMatchObject([{ uploadId: session.uploadId, name: 'big.bin', received: [[1, 1]] }]);
+    expect(await matchesOpenUpload(bytesSource(payload), uploads[0]!, hashAsync)).toBe(true);
+    expect(await matchesOpenUpload(bytesSource(randomBytes(payload.length)), uploads[0]!, hashAsync)).toBe(false);
+
+    await hub.abort(session.uploadId);
+    expect((await hub.client().listOpenUploads(undefined)).uploads).toEqual([]);
+  });
 });

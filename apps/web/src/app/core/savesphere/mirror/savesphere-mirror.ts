@@ -118,7 +118,7 @@ export interface MirrorPreviewView {
   /** Data: up to twenty names, each in its own element. */
   readonly notebooks: readonly string[];
   readonly moreNotebooks: string | null;
-  readonly skippedFileItems: string | null;
+  readonly fileItems: string | null;
   readonly collisions: string | null;
   readonly lengthened: string | null;
   readonly flattened: string | null;
@@ -141,7 +141,7 @@ export function toMirrorPreviewView(preview: DesktopMirrorGrantPreview): MirrorP
       : `${plural(preview.notebookCount, 'notebook is', 'notebooks are')} included.`,
     notebooks: preview.notebookNames,
     moreNotebooks: preview.notebookCount > preview.notebookNames.length ? `and ${preview.notebookCount - preview.notebookNames.length} more` : null,
-    skippedFileItems: preview.skippedFileItems > 0 ? `${plural(preview.skippedFileItems, 'file item is', 'file items are')} not mirrored yet.` : null,
+    fileItems: preview.fileItems > 0 ? `${plural(preview.fileItems, 'file item gets', 'file items get')} a page that links the file in _attachments.` : null,
     collisions: preview.collisions > 0
       ? `${plural(preview.collisions, 'planned file already exists', 'planned files already exist')} in the folder${checkedAll ? '' : ` (the first ${preview.collisionsChecked} were checked)`}. They are never overwritten: a conflict copy is written beside them instead.`
       : null,

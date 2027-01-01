@@ -303,7 +303,7 @@ describe('no disk, no clipboard, no Markdown mirror', () => {
     for (const type of ['secure-note', 'credential', 'id-record']) expect(isVaultItemType(type)).toBe(true);
     const engine = readFileSync(resolve(__dirname, 'savesphere-mirror/mirror-engine.ts'), 'utf-8');
     expect(engine).toMatch(/isVaultItemType\(payload\.type\)/);
-    expect(engine).toMatch(/payload\.type !== 'note' && payload\.type !== 'bookmark' && payload\.type !== 'canvas'/);
+    expect(engine).toMatch(/payload\.type !== 'note' && payload\.type !== 'bookmark' && payload\.type !== 'canvas' && payload\.type !== 'file'/);
     // A vault item is never an ordinary replica row, so the mirror payload builder (note and bookmark only) cannot produce one.
     expect(readFileSync(resolve(__dirname, '../web/src/app/core/savesphere/mirror/mirror-payload-builder.ts'), 'utf-8')).toMatch(/note and bookmark items only/);
   });

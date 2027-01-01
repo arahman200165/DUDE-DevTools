@@ -19,6 +19,7 @@ import { SaveSphereItemRow } from '../savesphere-item-row/savesphere-item-row';
 import { SaveSpherePurgePanel } from '../savesphere-purge-panel/savesphere-purge-panel';
 import { SaveSphereSearchResults } from '../savesphere-search-results/savesphere-search-results';
 import { SaveSphereUploadList } from '../savesphere-upload-list/savesphere-upload-list';
+import { SaveSphereUnfinishedUploads } from '../savesphere-unfinished-uploads/savesphere-unfinished-uploads';
 import { SaveSphereNotice } from '../savesphere-notice/savesphere-notice';
 import { SaveSphereTagsPanel } from '../savesphere-tags-panel/savesphere-tags-panel';
 import { SaveSphereStructureStore } from '../types/structure.store';
@@ -42,7 +43,7 @@ import { SAVESPHERE_SHARING } from '../sharing/sharing.token';
  */
 @Component({
   selector: 'app-savesphere-list',
-  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch, SaveSphereQuickAdd, SaveSphereSummaryPanel],
+  imports: [Disclosure, RouterLink, SaveSphereCaptureBox, SaveSphereDropZone, StatusGlyph, SaveSphereItemRow, SaveSphereNotice, SaveSphereCollectionsPanel, SaveSphereTagsPanel, SaveSphereSearchResults, SaveSphereUploadList, SaveSphereUnfinishedUploads, SaveSpherePurgePanel, SaveSphereTypePicker, SaveSphereTypesPage, SaveSphereViewsPage, SaveSphereSearchesPanel, SaveSphereSearchRun, SaveSphereSaveSearch, SaveSphereQuickAdd, SaveSphereSummaryPanel],
   templateUrl: './savesphere-list.html',
 })
 export class SaveSphereList {
@@ -118,6 +119,15 @@ export class SaveSphereList {
 
   protected setView(view: SaveSphereView): void {
     this.store.setFilters({ view });
+  }
+
+  private titleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The title filter asks the Hub after a pause, not on every key. */
+  protected onTitle(event: Event): void {
+    const title = (event.target as HTMLInputElement).value;
+    clearTimeout(this.titleTimer);
+    this.titleTimer = setTimeout(() => this.store.setFilters({ title }), 250);
   }
 
   protected onType(event: Event): void {

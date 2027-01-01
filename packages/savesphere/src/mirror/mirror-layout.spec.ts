@@ -130,14 +130,14 @@ describe('planMirrorLayout', () => {
     expect(layout.excluded.map((e) => [e.itemId, e.reason]).sort()).toEqual([[id(3), 'out-of-scope'], [id(4), 'out-of-scope']]);
   });
 
-  it('never mirrors the vault, files or trashed items, and mirrors bookmarks', () => {
+  it('never mirrors the vault, unknown types or trashed items, and mirrors bookmarks and file items', () => {
     const layout = planMirrorLayout([
-      item(1, 'secret', { type: 'secure-note' }), item(2, 'login', { type: 'credential' }), item(3, 'passport', { type: 'id-record' }), item(4, 'a file', { type: 'file' }),
+      item(1, 'secret', { type: 'secure-note' }), item(2, 'login', { type: 'credential' }), item(3, 'passport', { type: 'id-record' }), item(4, 'a file', { type: 'file' }), item(8, 'a task', { type: 'task' }),
       item(5, 'trashed', { trashed: true }), item(6, 'a link', { type: 'bookmark' }), item(7, 'a note'),
     ], [], ALL);
-    expect([...layout.byItemId.keys()].sort()).toEqual([id(6), id(7)]);
+    expect([...layout.byItemId.keys()].sort()).toEqual([id(4), id(6), id(7)]);
     expect(Object.fromEntries(layout.excluded.map((e) => [e.itemId, e.reason]))).toEqual({
-      [id(1)]: 'vault', [id(2)]: 'vault', [id(3)]: 'vault', [id(4)]: 'not-mirrored-type', [id(5)]: 'trashed',
+      [id(1)]: 'vault', [id(2)]: 'vault', [id(3)]: 'vault', [id(8)]: 'not-mirrored-type', [id(5)]: 'trashed',
     });
   });
 

@@ -342,12 +342,16 @@ const Limit = Type.String({ pattern: '^[1-9][0-9]{0,3}$' });
 const Cursor = Type.String({ minLength: 1, maxLength: 512 });
 const Bool = Type.Union([Type.Literal('true'), Type.Literal('false')]);
 
+export const SAVESPHERE_TITLE_FILTER_MAX = 200;
+
 /** The query string of the item list (everything optional; every value is a string on the wire). */
 export const SaveSphereItemListQuery = Type.Object(
   {
     collectionId: Type.Optional(Id),
     includeDescendants: Type.Optional(Bool),
     tag: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    /** Only items whose title contains this text (ASCII case-insensitive; `%` and `_` are plain characters). */
+    title: Type.Optional(Type.String({ minLength: 1, maxLength: SAVESPHERE_TITLE_FILTER_MAX })),
     type: Type.Optional(strEnum(SAVESPHERE_LIST_ITEM_TYPES)),
     pinned: Type.Optional(Bool),
     archived: Type.Optional(Type.Union([Bool, Type.Literal('any')])),
@@ -367,6 +371,7 @@ export interface SaveSphereItemListOptions {
   collectionId?: string;
   includeDescendants?: boolean;
   tag?: string;
+  title?: string;
   type?: 'note' | 'file' | 'canvas';
   pinned?: boolean;
   archived?: boolean | 'any';
@@ -406,6 +411,8 @@ export const SaveSphereCollection = Type.Object({
   trashedAt: NullableInstant,
   /** PD-250 (Milestone 1018): present and true only for a flashcard deck, an ordinary collection that carries the deck flag (migration 0033); absent for every other collection. */
   deck: Type.Optional(Type.Boolean()),
+  /** The collection list and tree routes only: the distinct items the list would show for this collection and everything inside it (not trashed, not archived, never vault items). */
+  itemCount: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 export type SaveSphereCollection = Static<typeof SaveSphereCollection>;
 
@@ -422,6 +429,7 @@ export const SaveSphereCollectionNode = Type.Cyclic({
     updatedAt: Instant,
     trashedAt: NullableInstant,
     deck: Type.Optional(Type.Boolean()),
+    itemCount: Type.Optional(Type.Integer({ minimum: 0 })),
     children: Type.Array(Type.Ref('SaveSphereCollectionNode')),
   }),
 }, 'SaveSphereCollectionNode');
@@ -546,6 +554,8 @@ export const SaveSphereBacklink = Type.Object({
   /** The block in this item the link points at, when it names one. */
   toBlockId: NullableId,
   createdAt: Instant,
+  /** The words of the source block that holds the link (32-SS6, Milestone 1096); null when there are none. Owner routes only: a guest's backlinks never carry it. */
+  passage: Type.Optional(Type.Union([Type.String(), Type.Null()])),
 });
 export type SaveSphereBacklink = Static<typeof SaveSphereBacklink>;
 

@@ -132,7 +132,7 @@ const TONE_CLASS: Readonly<Record<MirrorTone, string>> = { ok: 'text-success', b
             @if (r.collisions) { <p class="text-ui text-warning" data-testid="mirror-collisions"><span aria-hidden="true">! </span>{{ r.collisions }}</p> }
             @if (r.lengthened) { <p class="text-ui text-text-muted" data-testid="mirror-lengthened">{{ r.lengthened }}</p> }
             @if (r.flattened) { <p class="text-ui text-text-muted" data-testid="mirror-flattened">{{ r.flattened }}</p> }
-            @if (r.skippedFileItems) { <p class="text-ui text-text-muted" data-testid="mirror-skipped">{{ r.skippedFileItems }}</p> }
+            @if (r.fileItems) { <p class="text-ui text-text-muted" data-testid="mirror-file-items">{{ r.fileItems }}</p> }
             @if (r.truncated) { <p class="text-ui text-warning" role="status"><span aria-hidden="true">! </span>{{ r.truncated }}</p> }
             <ul class="flex flex-col gap-0.5" aria-label="First files" data-testid="mirror-samples">
               @for (path of r.samples; track $index) { <li class="break-all font-mono text-ui-sm text-text-muted">{{ path }}</li> }

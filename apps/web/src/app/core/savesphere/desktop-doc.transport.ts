@@ -6,6 +6,7 @@ import type { SaveSphereDocErrorCode } from '@dude-devtools/contracts/hub';
 import type { DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalChange, SaveSphereLocalItemSave } from '@dude-devtools/contracts';
 import { ReplicaDocApplier, canvasDocIdOf, type ReplicaApplyFailure, type ReplicaDocIo } from './replica-doc-applier';
+import { onReplicaDocWritten } from './replica-doc-written';
 import type { SaveSphereDocLink, SaveSphereDocLinkControl, SaveSphereDocLinkEvents, SaveSphereDocTransport } from './savesphere-doc-transport';
 import { saveStatusFromReplica } from './savesphere-replica-map';
 
@@ -122,7 +123,15 @@ class DesktopDocLink implements SaveSphereDocLink {
       this.applier = applier;
       this.seq = applier.lastSeq;
       this.failed = false;
-      this.unsubscribe = bridge.onChanged((change) => this.onChanged(change));
+      const offChanged = bridge.onChanged((change) => this.onChanged(change));
+      // The replica reports this window's own appends as local, so a write made beside the editor (an incoming Markdown mirror edit) is told here.
+      const offWritten = onReplicaDocWritten((written) => {
+        if (written === this.applier?.itemId) void this.reread();
+      });
+      this.unsubscribe = () => {
+        offChanged();
+        offWritten();
+      };
       this.events.control({ type: 'opened', channel, item: itemId, ...(docId === undefined ? {} : { doc: docId }), seq: this.seq });
       this.events.frame(encodeFrame(channel, COLLAB_FRAME_SYNC, sync((encoder) => syncProtocol.writeSyncStep1(encoder, applier.doc))));
       void this.refreshSave();

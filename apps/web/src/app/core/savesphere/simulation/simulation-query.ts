@@ -26,6 +26,7 @@ export function list(state: SimulationState, options: SimulationListOptions = {}
     (options.type === undefined || options.type === item.type) &&
     (options.pinned === undefined || options.pinned === item.pinned) &&
     (options.needsReview === undefined || options.needsReview === item.needsReview) &&
+    (options.title === undefined || item.title.toLowerCase().includes(options.title.toLowerCase())) &&
     (tag === undefined || (tag !== null && item.tags.includes(tag))) &&
     withinCollection(state, item, options)
   );

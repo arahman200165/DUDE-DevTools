@@ -23,6 +23,7 @@ const coreBoundarySpecs=[
   // SaveSphere vault (32-SS2, Milestone 883): destroy (two-step, phrase, single-use token), rotate, create and unlock boundaries.
   'apps/web/src/app/core/savesphere/savesphere-vault.confirmation-boundary.spec.ts',
   'apps/web/src/app/core/savesphere/savesphere-vault-files.confirmation-boundary.spec.ts',
+  'apps/web/src/app/shell/savesphere/savesphere-unfinished-uploads/savesphere-unfinished-uploads.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/savesphere/vault/savesphere-move-to-vault.spec.ts',
   // SaveSphere capture queue (32-SS3, Milestone 900 part B): the sign-out warning and delete (two-step, consent, order) and revoking a capture token.
   'apps/web/src/app/core/hub-web/hub-web-sign-out.confirmation-boundary.spec.ts',

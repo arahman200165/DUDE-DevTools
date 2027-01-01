@@ -45,6 +45,7 @@ import type {
   SaveSphereTagMergeResponse,
   SaveSphereTagsResponse,
   SaveSphereTrashSummary,
+  UploadOpenSession,
 } from '@dude-devtools/contracts/hub';
 import type { Signal } from '@angular/core';
 import type { SaveSphereLocalChange, SaveSphereLocalStatus } from '@dude-devtools/contracts';
@@ -250,6 +251,10 @@ export interface SaveSpherePort {
   uploadFile(file: File, options?: SaveSphereUploadOptions): Promise<SaveSphereUploaded>;
   /** Abandons an unfinished upload session (the Hub removes its staged bytes). Best effort for a cancel. */
   abortUpload(uploadId: string): Promise<void>;
+  /** The owner's unfinished upload sessions (Hub web only; absent elsewhere). */
+  listOpenUploads?(): Promise<readonly UploadOpenSession[]>;
+  /** Whether `file` is the file that session was started from (size and every received chunk's SHA-256). */
+  matchesOpenUpload?(file: File, session: UploadOpenSession): Promise<boolean>;
   /** Adopts a completed upload as a note's `attachment`. */
   addAttachment(itemId: string, body: SaveSphereAttachmentCreateRequest): Promise<SaveSphereAttachment>;
   /** Soft remove; an `original` cannot be trashed alone (reason `invalid`). */

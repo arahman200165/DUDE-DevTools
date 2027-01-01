@@ -61,6 +61,7 @@ export const localToLink = (link: SaveSphereLocalLink): SaveSphereLink => ({
 });
 
 export const localToBacklink = (link: SaveSphereLocalBacklink): SaveSphereBacklink => ({
+  passage: link.passage ?? null,
   linkId: link.linkId, kind: link.kind as SaveSphereBacklink['kind'], source: link.source === 'wikilink' ? 'wikilink' : 'manual', label: link.label,
   fromItemId: link.fromItemId, fromTitle: link.fromTitle, fromTrashed: link.fromTrashed, fromBlockId: link.fromBlockId, toBlockId: link.toBlockId, createdAt: link.createdAt,
 });

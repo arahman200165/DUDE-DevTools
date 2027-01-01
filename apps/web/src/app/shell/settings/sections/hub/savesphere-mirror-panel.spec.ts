@@ -82,16 +82,16 @@ describe('Markdown mirror panel (desktop)', () => {
     expect(byId(el, 'mirror-collisions')).toBeNull();
   });
 
-  it('shows collisions, lengthened and flattened names and skipped file items when the preview has them', async () => {
+  it('shows collisions, lengthened and flattened names and file items when the preview has them', async () => {
     const mirror = fakeMirrorBridge();
     const ctx = await setup({ mirror });
-    mirror.preview.mockImplementationOnce(async () => ({ ok: true as const, result: mirrorPreview({ collisions: 2, lengthenedNames: 1, flattened: 3, skippedFileItems: 4 }) }));
+    mirror.preview.mockImplementationOnce(async () => ({ ok: true as const, result: mirrorPreview({ collisions: 2, lengthenedNames: 1, flattened: 3, fileItems: 4 }) }));
     await click(ctx.fixture, ctx.el, 'mirror-pick');
     await click(ctx.fixture, ctx.el, 'mirror-preview');
     expect(byId(ctx.el, 'mirror-collisions')?.textContent).toContain('never overwritten');
     expect(byId(ctx.el, 'mirror-lengthened')?.textContent).toContain('1 file name gets');
     expect(byId(ctx.el, 'mirror-flattened')?.textContent).toContain('3 notes are written');
-    expect(byId(ctx.el, 'mirror-skipped')?.textContent).toContain('4 file items are not mirrored yet');
+    expect(byId(ctx.el, 'mirror-file-items')?.textContent).toContain('4 file items get a page');
   });
 
   it('a cancelled picker changes nothing', async () => {

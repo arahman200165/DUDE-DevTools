@@ -117,6 +117,8 @@ export interface ListItemsQuery {
   includeDescendants?: boolean;
   /** A tag name (any case). */
   tag?: string;
+  /** Only titles containing this text (ASCII case-insensitive, literal). */
+  title?: string;
   type?: ItemType;
   pinned?: boolean;
   /** Default `false`: archived items are hidden. `true` lists only archived items, `'any'` both. Listing the trash defaults to both. */
@@ -468,6 +470,10 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
     if (query.tag !== undefined) {
       where.push('EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = i.id AND t.name = ?)');
       params.push(query.tag.normalize('NFC').trim().replace(/^#/, '').replace(/\s+/g, ' ').toLowerCase());
+    }
+    if (query.title !== undefined) {
+      where.push("i.title LIKE ? ESCAPE '\\'");
+      params.push(`%${query.title.normalize('NFC').replace(/[\\%_]/g, '\\$&')}%`);
     }
     if (query.collectionId !== undefined) {
       if (query.includeDescendants === true) {

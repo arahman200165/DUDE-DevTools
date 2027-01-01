@@ -8,7 +8,7 @@ import {
 
 const preview =(over: Partial<DesktopMirrorGrantPreview> = {}): DesktopMirrorGrantPreview => ({
   token: 't', expiresAt: '2026-12-09T10:01:00Z', folderName: 'My <notes>', change: false, scope: { all: true }, notebookCount: 3, notebookNames: ['Work', 'Home', 'Ideas'],
-  files: 12, notes: 10, bookmarks: 2, skippedFileItems: 0, collisions: 0, collisionsChecked: 12, lengthenedNames: 0, flattened: 0, samples: ['Work/a.md', 'b.md'], truncated: false,
+  files: 12, notes: 10, bookmarks: 2, fileItems: 0, collisions: 0, collisionsChecked: 12, lengthenedNames: 0, flattened: 0, samples: ['Work/a.md', 'b.md'], truncated: false,
   consequence: 'filesystem-write', ...over,
 });
 
@@ -68,7 +68,7 @@ describe('mirror preview view', () => {
     expect(view.summary + view.notebookSentence).not.toContain('notes>');
     expect(view.nothingWritten).toBe('Nothing has been written yet.');
     expect(view.standing).toBe(MIRROR_STANDING_SENTENCE);
-    expect([view.collisions, view.lengthened, view.flattened, view.skippedFileItems, view.truncated, view.changeNote, view.moreNotebooks]).toEqual([null, null, null, null, null, null, null]);
+    expect([view.collisions, view.lengthened, view.flattened, view.fileItems, view.truncated, view.changeNote, view.moreNotebooks]).toEqual([null, null, null, null, null, null, null]);
   });
   it('singular counts and a chosen-notebooks scope', () => {
     const view = toMirrorPreviewView(preview({ files: 2, notes: 1, bookmarks: 1, notebookCount: 1, notebookNames: ['Work'], scope: { notebookIds: ['n1'] } }));
@@ -81,11 +81,11 @@ describe('mirror preview view', () => {
     expect(toMirrorPreviewView(preview({ collisions: 1 })).collisions).toContain('never overwritten');
     expect(toMirrorPreviewView(preview({ collisions: 1, collisionsChecked: 5000, files: 9000 })).collisions).toContain('the first 5000 were checked');
   });
-  it('words lengthened, flattened, skipped file items, truncation and the extra notebooks', () => {
-    const view = toMirrorPreviewView(preview({ lengthenedNames: 3, flattened: 1, skippedFileItems: 4, truncated: true, notebookCount: 25, notebookNames: Array.from({ length: 20 }, (_, i) => `n${i}`) }));
+  it('words lengthened, flattened, file items, truncation and the extra notebooks', () => {
+    const view = toMirrorPreviewView(preview({ lengthenedNames: 3, flattened: 1, fileItems: 4, truncated: true, notebookCount: 25, notebookNames: Array.from({ length: 20 }, (_, i) => `n${i}`) }));
     expect(view.lengthened).toBe('3 file names get a longer ID suffix because two titles were the same.');
     expect(view.flattened).toBe('1 note is written without notebook folders because the path would be too long.');
-    expect(view.skippedFileItems).toBe('4 file items are not mirrored yet.');
+    expect(view.fileItems).toBe('4 file items get a page that links the file in _attachments.');
     expect(view.truncated).toContain('only part');
     expect(view.moreNotebooks).toBe('and 5 more');
   });

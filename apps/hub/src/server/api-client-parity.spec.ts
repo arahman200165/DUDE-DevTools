@@ -182,6 +182,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   revokeIngestToken: ['t', ID, 'c'],
   ingestPing: ['dit_x'],
   createUpload: ['t', { size: 1 }],
+  listOpenUploads: ['t'],
   uploadStatus: ['t', ID],
   putUploadChunk: ['t', ID, 0, new Uint8Array(1), { sha256: 'a'.repeat(64) }],
   completeUpload: ['t', ID],

@@ -708,19 +708,18 @@ describe('safety: nothing leaves the folder, nothing is overwritten', () => {
     expect(readdirSync(w.root).filter((e) => e !== '.savesphere' && !/^[^.]/.test(e))).toEqual([]);
   });
 
-  it('never mirrors a vault item or a file item, and refuses a payload that claims a type it does not mirror', async () => {
+  it('never mirrors a vault item, and refuses a payload that claims a type it does not mirror', async () => {
     const w = await openWorld();
     w.lib.addNote({ title: 'Real note', markdown: 'visible\n', notebooks: [NB.work] });
     w.lib.addNote({ title: 'Bank login', markdown: 'VAULT-SECRET-PASSWORD\n', type: 'credential' });
-    w.lib.addNote({ title: 'scan.pdf', markdown: 'FILE-ITEM-TEXT\n', type: 'file' });
     const results = await w.push();
     expect(results).toHaveLength(1);
     const forged = { itemId: id(99), type: 'credential', title: 'Forged', trashed: false, body: 'VAULT-SECRET-PASSWORD', tags: [], notebooks: [], collectionIds: [], created: '2026-12-01T10:00:00.000Z', updated: '2026-12-01T10:00:00.000Z', attachments: [] };
     expect((await w.service.push(forged as never)).grants[0]!.outcome).toMatch(/skipped|refused/);
     const initial = await w.service.initialSync({ grantId: w.grant.id, limit: 50, restart: true });
-    expect(initial.total).toBe(1); // only the note is in scope; the vault and file items never are
+    expect(initial.total).toBe(1); // only the note is in scope; vault items never are
     expect(initial.itemIds).toEqual([]); // and it has its journal row already
-    for (const file of w.files()) expect(w.read(file)).not.toMatch(/VAULT-SECRET|FILE-ITEM-TEXT/);
+    for (const file of w.files()) expect(w.read(file)).not.toMatch(/VAULT-SECRET/);
   });
 
   it('never overwrites a file it did not write (a foreign file with the target name, or a file the user changed)', async () => {

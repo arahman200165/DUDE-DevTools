@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, open, readdir, rename, rm, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { UPLOAD_BLOB_OWNER_KIND, UPLOAD_MAX_DECLARED_SIZE, negotiateUploadChunkSize, uploadChunkCount, uploadChunkLength } from '@dude-devtools/contracts/hub';
-import type { HubErrorCode, UploadChunkResponse, UploadCompleteResponse, UploadCreateRequest, UploadFailureReason, UploadSession, UploadState } from '@dude-devtools/contracts/hub';
+import type { HubErrorCode, UploadChunkResponse, UploadCompleteResponse, UploadCreateRequest, UploadFailureReason, UploadOpenSession, UploadSession, UploadState } from '@dude-devtools/contracts/hub';
 import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { BlobCatalogueError, BlobHashMismatchError, BlobTooLargeError, addBlobRef, recordBlob, removeBlobRef } from '../blobs/index.js';
@@ -88,6 +88,8 @@ export interface ExpireResult {
 
 export interface UploadService {
   create(principal: UploadPrincipal, input: UploadCreateRequest): UploadOutcome<UploadSession>;
+  /** The principal's unfinished, unexpired sessions, newest first. */
+  listOpen(principal: UploadPrincipal): UploadOpenSession[];
   status(principal: UploadPrincipal, id: string): UploadOutcome<UploadSession>;
   putChunk(principal: UploadPrincipal, id: string, index: number, body: AsyncIterable<Uint8Array>, meta: { contentLength: number; claimedSha256?: string }): Promise<UploadOutcome<UploadChunkResponse>>;
   complete(principal: UploadPrincipal, id: string): Promise<UploadOutcome<CompleteValue>>;
@@ -299,6 +301,18 @@ export function createUploadService(options: UploadServiceOptions): UploadServic
     if (refused !== undefined) return refused;
     drain();
     return { ok: true, value: view(rowOf(id) as UploadRow) };
+  }
+
+  /** The principal's unfinished, unexpired sessions, newest first. */
+  function listOpen(principal: UploadPrincipal): UploadOpenSession[] {
+    const rows = db.prepare(`SELECT ${COLUMNS} FROM uploads WHERE principal_kind = ? AND principal_id = ? AND state IN ('open', 'completing') AND expires_at > ? ORDER BY created_at DESC, id DESC LIMIT 100`)
+      .all(principal.kind, principal.id, now()) as unknown as UploadRow[];
+    const hashes = db.prepare('SELECT sha256 FROM upload_chunks WHERE upload_id = ? ORDER BY idx');
+    return rows.map((row) => {
+      const digest = createHash('sha256');
+      for (const chunk of hashes.all(row.id) as Array<{ sha256: string }>) digest.update(chunk.sha256);
+      return { ...view(row), receivedSha256: digest.digest('hex') };
+    });
   }
 
   function status(principal: UploadPrincipal, id: string): UploadOutcome<UploadSession> {
@@ -621,5 +635,5 @@ export function createUploadService(options: UploadServiceOptions): UploadServic
     return result;
   }
 
-  return { create, status, putChunk, complete, abort, expire };
+  return { create, listOpen, status, putChunk, complete, abort, expire };
 }

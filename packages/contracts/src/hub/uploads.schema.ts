@@ -8,6 +8,7 @@ import Type, { type Static } from 'typebox';
  *
  * Credential types, route by route (the ingest-token class is NOT used here; 32-SS3 may add it to the same session core):
  * - `POST   /api/v1/uploads`                          owner cookie (plus CSRF) or owner bearer: create a session.
+ * - `GET    /api/v1/uploads`                          owner session only (no device): the owner's unfinished sessions.
  * - `GET    /api/v1/uploads/:id`                      owner: the session status (which chunks arrived, for resume).
  * - `PUT    /api/v1/uploads/:id/chunks/:index`        owner: one chunk, raw bytes, `Content-Length` required, idempotent by index.
  * - `POST   /api/v1/uploads/:id/complete`             owner: assemble into the blob store; idempotent (the same result again).
@@ -100,6 +101,15 @@ export const UploadSession = Type.Object({
   failure: Type.Union([Type.Unsafe<UploadFailureReason>({ type: 'string', enum: [...UPLOAD_FAILURE_REASONS] }), Type.Null()]),
 });
 export type UploadSession = Static<typeof UploadSession>;
+
+/**
+ * An unfinished session in the owner's list (`GET /api/v1/uploads`, owner session only). `receivedSha256` lets a client that picks the file again prove it is the same one before resuming: the SHA-256
+ * (lower-case hex) of the concatenated lower-case hex SHA-256 values of the received chunks, in ascending index order. Every chunk the Hub already holds must hash the same, and the rest comes from the picked file.
+ */
+export const UploadOpenSession = Type.Object({ ...UploadSession.properties, receivedSha256: Sha256Hex });
+export type UploadOpenSession = Static<typeof UploadOpenSession>;
+export const UploadOpenSessionsResponse = Type.Object({ uploads: Type.Array(UploadOpenSession, { maxItems: 100 }) });
+export type UploadOpenSessionsResponse = Static<typeof UploadOpenSessionsResponse>;
 
 export const UploadChunkResponse = Type.Object({
   uploadId: Type.String({ minLength: 1, maxLength: 64 }),

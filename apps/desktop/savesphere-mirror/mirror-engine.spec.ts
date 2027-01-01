@@ -44,7 +44,7 @@ describe('mirror engine: first write', () => {
 
   it('never mirrors a vault item or a type without a layout', async () => {
     const kit = createEngineKit();
-    expect(await kit.engine.push(kit.grant, payload({ type: 'file' as 'note' }))).toEqual({ outcome: 'skipped', reason: 'not-mirrored' });
+    expect(await kit.engine.push(kit.grant, payload({ type: 'task' as 'note' }))).toEqual({ outcome: 'skipped', reason: 'not-mirrored' });
     expect(await kit.engine.push(kit.grant, payload({ type: 'password' as 'note' }))).toEqual({ outcome: 'skipped', reason: 'not-mirrored' });
     expect(kit.mem.files()).toEqual([]);
   });

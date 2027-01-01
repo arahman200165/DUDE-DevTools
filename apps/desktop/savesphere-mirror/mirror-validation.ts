@@ -73,7 +73,7 @@ export function parseInitialSyncParams(value: unknown): { grantId: string; compl
 
 export function parsePushPayload(value: unknown): DesktopMirrorPushPayload | null {
   const o = closed(value, ['itemId', 'type', 'title', 'trashed', 'body', 'tags', 'notebooks', 'collectionIds', 'created', 'updated', 'url', 'attachments', 'inkSidecars', 'canvas']);
-  if (o === null || !isMirrorItemId(o['itemId']) || (o['type'] !== 'note' && o['type'] !== 'bookmark' && o['type'] !== 'canvas') || !str(o['title'], MIRROR_TITLE_MAX_CHARS_IN) || typeof o['trashed'] !== 'boolean') return null;
+  if (o === null || !isMirrorItemId(o['itemId']) || (o['type'] !== 'note' && o['type'] !== 'bookmark' && o['type'] !== 'canvas' && o['type'] !== 'file') || !str(o['title'], MIRROR_TITLE_MAX_CHARS_IN) || typeof o['trashed'] !== 'boolean') return null;
   if (!str(o['body'], MIRROR_BODY_MAX_CHARS) || !str(o['created'], 64) || !str(o['updated'], 64)) return null;
   if (o['url'] !== undefined && o['url'] !== null && !str(o['url'], 4096)) return null;
   const tags = o['tags'];

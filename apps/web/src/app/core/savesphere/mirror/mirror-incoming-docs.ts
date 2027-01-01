@@ -1,4 +1,5 @@
 import type { ReplicaDocIo } from '../replica-doc-applier';
+import { replicaDocWritten } from '../replica-doc-written';
 import type { IncomingDocs } from './mirror-incoming';
 
 /** The origin the mirror's forward edits carry in the local document. */
@@ -32,6 +33,7 @@ export function replicaIncomingDocs(io: () => ReplicaDocIo | undefined): Incomin
         applyMarkdownEdit(applier.doc, noteToMarkdown(applier.doc, { titleOf }), body, { trustBlockIds: options.trustBlockIds, origin: MIRROR_EDIT_ORIGIN, titleOf });
         await applier.idle();
         if (failed()) throw new Error('append-failed');
+        replicaDocWritten(itemId);
       } finally { applier.dispose(); }
     },
   };

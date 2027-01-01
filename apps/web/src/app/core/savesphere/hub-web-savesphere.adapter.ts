@@ -134,6 +134,14 @@ export function createHubWebSaveSphere(options: HubWebSaveSphereOptions): SaveSp
         });
         return { uploadId: uploaded.uploadId, sha256: uploaded.sha256, size: uploaded.size };
       }),
+    listOpenUploads: () => run(async (c) => (await c.listOpenUploads(undefined)).uploads),
+    matchesOpenUpload: (file, session) =>
+      run(async () => {
+        const subtle = globalThis.crypto?.subtle;
+        if (subtle === undefined) throw new SaveSphereError('rejected', 'Uploading needs a secure (https) connection to your Hub, so this file was not sent.');
+        const api = await options.loadApiClient();
+        return api.matchesOpenUpload(api.blobSource(file), session, api.webCryptoSha256(subtle));
+      }),
     abortUpload: (uploadId) => run(async (c) => void (await c.abortUpload(undefined, uploadId))),
     addAttachment: (itemId, body) => run((c) => c.saveSphereAddAttachment(undefined, itemId, body)),
     trashAttachment: (itemId, attachmentId) => run((c) => c.saveSphereTrashAttachment(undefined, itemId, attachmentId)),

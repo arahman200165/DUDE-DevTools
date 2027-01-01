@@ -179,7 +179,7 @@ export interface MirrorLayout {
   excluded: Array<{ itemId: string; reason: MirrorExclusionReason }>;
 }
 
-const MIRRORED_TYPES: readonly string[] = ['note', 'bookmark', 'canvas'];
+const MIRRORED_TYPES: readonly string[] = ['note', 'bookmark', 'canvas', 'file'];
 
 // ---- notebooks ---------------------------------------------------------------------------------------------------------------------------------------------------------
 

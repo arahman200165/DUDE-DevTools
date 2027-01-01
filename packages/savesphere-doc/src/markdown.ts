@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { IMAGE_NODE_NAME, INK_BLOCK_NODE_NAME, WIKILINK_NODE_NAME, blockIdOf, contentFragment, isElement, isText, plainTextOf, type YContainer, type YNodeChild } from './doc.js';
 import { DEFAULT_INK_SIDECAR_DIR, inkSidecarFileName } from './ink.js';
+import { findInlineMath } from './inline-math.js';
 
 /**
  * Note to Markdown (32-SS2, Milestone 885, PD-179): the OPEN, human-readable copy in a SaveSphere export. The exact copy is the Yjs state the export
@@ -73,6 +74,18 @@ function escapeInline(text: string, inTable: boolean): string {
   return out;
 }
 
+/** Inline math is written as typed (TeX has its own backslashes and underscores); a table cell still needs its `|` escaped. */
+function escapeText(text: string, inTable: boolean): string {
+  let out = '';
+  let done = 0;
+  for (const span of findInlineMath(text)) {
+    const math = text.slice(span.from, span.to);
+    out += escapeInline(text.slice(done, span.from), inTable) + (inTable ? math.replace(/\|/g, '\\|') : math);
+    done = span.to;
+  }
+  return out + escapeInline(text.slice(done), inTable);
+}
+
 /** Escapes what would turn a line into block syntax: ATX headings, list markers, ordered markers, setext and thematic rules. */
 function escapeLineStarts(text: string): string {
   return text.split('\n').map((line) => line
@@ -98,7 +111,7 @@ function renderRun(text: string, attrs: Attrs, inTable: boolean): string {
   const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
   const [, lead, core, trail] = match as unknown as [string, string, string, string];
   if (core.length === 0) return text.replace(/\n/g, ' ');
-  let out = attrs?.['code'] !== undefined && attrs['code'] !== false ? codeSpan(core) : escapeInline(core, inTable);
+  let out = attrs?.['code'] !== undefined && attrs['code'] !== false ? codeSpan(core) : escapeText(core, inTable);
   if (attrs?.['strike'] !== undefined) out = `~~${out}~~`;
   if (attrs?.['italic'] !== undefined) out = `*${out}*`;
   if (attrs?.['bold'] !== undefined) out = `**${out}**`;

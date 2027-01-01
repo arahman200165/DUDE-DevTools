@@ -8,6 +8,8 @@ import { CONTENT_FIELD } from '@dude-devtools/savesphere-doc';
 import { BlockId, type BlockIdOptions } from './block-id.js';
 import { Wikilink, type WikilinkOptions } from './wikilink.js';
 import { MathBlock } from './math.js';
+import { InlineMathPreview } from './inline-math-preview.js';
+import { CodeHighlight } from './code-highlight.js';
 import { InkBlock, type InkBlockAuthoringOptions } from './ink-block.js';
 import { ImageNode, type ImageNodeOptions } from './image.js';
 import { ImageFiles, type ImageFilesOptions } from './image-files.js';
@@ -39,8 +41,8 @@ export interface SaveSphereExtensionsOptions {
 
 /**
  * The SaveSphere editor extension set (PD-163): headings, bullet and ordered lists, nested tasks, tables, code blocks
- * (with a `language` attribute; no highlighter yet), blockquote, horizontal rule, the bold, italic, strike, code and link
- * marks, wikilinks, block IDs, math and (editor schema version 2, PD-223) the `inkBlock` and `image` atoms. With a document it is bound through Collaboration, so the StarterKit's own
+ * (with a `language` attribute, highlighted by decorations), blockquote, horizontal rule, the bold, italic, strike, code and link
+ * marks, wikilinks, block IDs, math (blocks, and `$...$` text drawn inline) and (editor schema version 2, PD-223) the `inkBlock` and `image` atoms. With a document it is bound through Collaboration, so the StarterKit's own
  * undo/redo is off and Yjs provides it (`undo` and `redo` come from the Collaboration extension). Tables are not
  * column-resizable: the resize plugin adds per-column width state that the document model does not carry.
  */
@@ -58,6 +60,8 @@ export function createSaveSphereExtensions(options: SaveSphereExtensionsOptions 
     BlockId.configure(options.blockId ?? {}),
     Wikilink.configure(options.wikilinks ?? {}),
     MathBlock,
+    InlineMathPreview,
+    CodeHighlight,
     InkBlock.configure({ document: options.document, inkAuthoring: options.inkAuthoring }),
     ImageNode.configure({ document: options.document, resolveImageSrc: options.resolveImageSrc, inkAuthoring: options.inkAuthoring }),
   ];

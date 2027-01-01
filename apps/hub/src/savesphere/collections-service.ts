@@ -18,6 +18,8 @@ import { changeItemSets, loadCollectionIds, memberDiff, writeMemberChanges } fro
  */
 export interface CollectionView extends CollectionRecord {
   sort: number;
+  /** Present only when a list or tree was asked for `counts`. */
+  itemCount?: number;
 }
 
 export interface CollectionNode extends CollectionView {
@@ -63,9 +65,10 @@ export interface CollectionsService {
   create(input: CreateCollectionInput, actor: SaveSphereActor): CollectionView;
   get(id: string): CollectionView | undefined;
   /** Every collection in tree order (parent, sort, name). Trashed ones only with `includeTrashed`. */
-  list(options?: { includeTrashed?: boolean }): CollectionView[];
+  /** With `counts`, each carries the distinct live (not trashed, not archived) items in it and its subtree: what its list shows by default. */
+  list(options?: { includeTrashed?: boolean; counts?: boolean }): CollectionView[];
   /** The same as a nested tree. A collection whose parent is hidden (trashed) is a root of its own. */
-  tree(options?: { includeTrashed?: boolean }): CollectionNode[];
+  tree(options?: { includeTrashed?: boolean; counts?: boolean }): CollectionNode[];
   rename(id: string, name: string, actor: SaveSphereActor): CollectionView;
   /** Moves under `parentId` (null for the root) as the last child. `cycle` and `depth-exceeded` are refused. */
   move(id: string, parentId: string | null, actor: SaveSphereActor): CollectionView;
@@ -171,11 +174,22 @@ export function createCollectionsService(ctx: SaveSphereContext): CollectionsSer
     });
   }
 
-  function list(options: { includeTrashed?: boolean }): CollectionView[] {
+  function itemCounts(): Map<string, number> {
+    const rows = db.prepare(
+      `WITH RECURSIVE sub(root, id) AS (SELECT id, id FROM collections UNION ALL SELECT sub.root, c.id FROM collections c JOIN sub ON c.parent_id = sub.id)
+       SELECT sub.root AS root, COUNT(DISTINCT i.id) AS n FROM sub JOIN collection_members m ON m.collection_id = sub.id JOIN items i ON i.id = m.item_id
+       WHERE i.trashed_at IS NULL AND i.archived = 0 GROUP BY sub.root`,
+    ).all() as Array<{ root: string; n: number }>;
+    return new Map(rows.map((row) => [row.root, Number(row.n)]));
+  }
+
+  function list(options: { includeTrashed?: boolean; counts?: boolean }): CollectionView[] {
     const rows = db.prepare(
       `SELECT ${COLUMNS} FROM collections ${options.includeTrashed === true ? '' : 'WHERE trashed_at IS NULL'} ORDER BY parent_id IS NOT NULL, parent_id, sort, name COLLATE NOCASE, id`,
     ).all() as unknown as CollectionRow[];
-    return rows.map(toView);
+    if (options.counts !== true) return rows.map(toView);
+    const counts = itemCounts();
+    return rows.map((row) => ({ ...toView(row), itemCount: counts.get(row.id) ?? 0 }));
   }
 
   return {

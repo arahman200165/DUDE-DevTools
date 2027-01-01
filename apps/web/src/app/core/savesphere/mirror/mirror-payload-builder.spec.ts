@@ -51,13 +51,19 @@ describe('MirrorPayloadBuilder', () => {
     expect((await builder.build('n1'))?.type).toBe('bookmark');
   });
 
-  it('anything else is null: a file item, an unknown (vault) type, a gone item', async () => {
-    for (const type of ['file', 'vault-login', 'weird']) {
+  it('anything else is null: an unknown (vault) type, a gone item', async () => {
+    for (const type of ['vault-login', 'weird']) {
       const { builder, docToBody } = setup({ items: [item({ type: type as never })] });
       expect(await builder.build('n1')).toBeNull();
       expect(docToBody).not.toHaveBeenCalled();
     }
     expect(await setup({ items: [null] }).builder.build('n1')).toBeNull();
+  });
+
+  it('a file item becomes a page linking its files, without reading a document', async () => {
+    const { builder, docToBody } = setup({ items: [item({ type: 'file' })], attachments: [attachment('a1', { name: 'scan [1].pdf' })] });
+    expect(await builder.build('n1')).toMatchObject({ type: 'file', body: '[scan \\[1\\].pdf](/api/v1/savesphere/blobs/sha-a1)\n' });
+    expect(docToBody).not.toHaveBeenCalled();
   });
 
   it('a trashed item sends trashed: true and an empty body without reading the document', async () => {

@@ -6,6 +6,12 @@ html, body { margin: 0; padding: 0; background: Canvas; color: CanvasText; }
 .ProseMirror h1, .ProseMirror h2, .ProseMirror h3 { line-height: 1.25; margin: 0.8em 0 0.4em; }
 .ProseMirror pre { overflow-x: auto; padding: 8px 12px; border: 1px solid GrayText; border-radius: 6px; }
 .ProseMirror code { font: 0.9em ui-monospace, monospace; }
+.ProseMirror .dude-math-source { display: none; }
+.ProseMirror .tok-comment { color: GrayText; font-style: italic; }
+.ProseMirror .tok-keyword, .ProseMirror .tok-tag { font-weight: 700; }
+.ProseMirror .tok-string { color: #1a7f37; }
+.ProseMirror .tok-number { color: #9a5b00; }
+@media (prefers-color-scheme: dark) { .ProseMirror .tok-string { color: #7ee787; } .ProseMirror .tok-number { color: #ffb86b; } }
 .ProseMirror blockquote { margin: 0.6em 0; padding-left: 12px; border-left: 3px solid GrayText; }
 .ProseMirror a[data-wikilink] { color: LinkText; text-decoration: underline; }
 .ProseMirror-selectednode { outline: 2px solid Highlight; }

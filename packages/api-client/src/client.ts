@@ -3,7 +3,7 @@ import Type from 'typebox';
 import type { TSchema, Static } from 'typebox';
 import {
   HUB_STANDBY_PATHS, StandbyRepositoriesResponse, StandbyObjectsResponse, standbyObjectsPath, standbyObjectPath,
-  HUB_UPLOADS_PATH, uploadPath, uploadChunkPath, uploadCompletePath, ingestUploadPath, ingestUploadChunkPath, ingestUploadCompletePath, HUB_SAVESPHERE_CAPTURE_PATH, SaveSphereCaptureResponse, IngestOriginsResponse, UPLOAD_CHUNK_HASH_HEADER, UPLOAD_CONTENT_TYPE, UploadSession, UploadChunkResponse, UploadCompleteResponse,
+  HUB_UPLOADS_PATH, uploadPath, uploadChunkPath, uploadCompletePath, ingestUploadPath, ingestUploadChunkPath, ingestUploadCompletePath, HUB_SAVESPHERE_CAPTURE_PATH, SaveSphereCaptureResponse, IngestOriginsResponse, UPLOAD_CHUNK_HASH_HEADER, UPLOAD_CONTENT_TYPE, UploadSession, UploadChunkResponse, UploadCompleteResponse, UploadOpenSessionsResponse,
   HUB_SAVESPHERE_RECOGNITION_PATH, HUB_SAVESPHERE_RECOGNITION_SETTINGS_PATH, HUB_SAVESPHERE_RECOGNITION_RERUN_PREVIEW_PATH, HUB_SAVESPHERE_RECOGNITION_RERUN_PATH,
   SaveSphereRecognitionStatus, SaveSphereRecognitionSettings, SaveSphereRecognitionSettingsUpdate, SaveSphereRecognitionRerunPreview, SaveSphereRecognitionRerunRequest, SaveSphereRecognitionRerunResponse,
   HUB_SAVESPHERE_PATHS, SaveSphereItem, SaveSphereItemPage, SaveSphereItemUpdateResult, SaveSphereErrorEnvelope, SaveSphereCollection, SaveSphereCollectionsResponse, SaveSphereCollectionTreeResponse,
@@ -425,6 +425,8 @@ export interface HubClient {
    * `uploadFileResumable` (`./upload-file.ts`), which does all of this. A `HubTransport` must support `HubRequest.rawBody`; the mobile bridge does so for file ranges only (Milestone 902: the body is an empty marker `Uint8Array` that names a private file range, and bytes never cross the bridge).
    */
   createUpload(auth: Bearer, body: UploadCreateRequest): Promise<UploadSession>;
+  /** The owner's unfinished upload sessions (owner cookie or bearer only). */
+  listOpenUploads(auth: Bearer): Promise<UploadOpenSessionsResponse>;
   uploadStatus(auth: Bearer, uploadId: string): Promise<UploadSession>;
   putUploadChunk(auth: Bearer, uploadId: string, index: number, bytes: Uint8Array, options?: { sha256?: string }): Promise<UploadChunkResponse>;
   completeUpload(auth: Bearer, uploadId: string): Promise<UploadCompleteResponse | UploadSession>;
@@ -1380,6 +1382,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     ingestPing: (token) => call(IngestPingResponse, { method: 'GET', path: HUB_INGEST_PATHS.ping }, token),
 
     createUpload: (auth, body) => call(UploadSession, { method: 'POST', path: HUB_UPLOADS_PATH, body }, auth),
+    listOpenUploads: (auth) => call(UploadOpenSessionsResponse, { method: 'GET', path: HUB_UPLOADS_PATH }, auth),
     uploadStatus: (auth, id) => call(UploadSession, { method: 'GET', path: uploadPath(id) }, auth),
     putUploadChunk: (auth, id, index, bytes, options) =>
       call(UploadChunkResponse, {

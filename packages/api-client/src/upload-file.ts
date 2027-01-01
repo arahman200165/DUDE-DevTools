@@ -1,4 +1,4 @@
-import type { UploadBlob, UploadChunkRange, UploadSession } from '@dude-devtools/contracts/hub';
+import type { UploadBlob, UploadChunkRange, UploadOpenSession, UploadSession } from '@dude-devtools/contracts/hub';
 import { HubApiError } from './errors.js';
 import type { Bearer, HubClient } from './client.js';
 
@@ -116,6 +116,22 @@ export function missingChunks(chunkCount: number, received: readonly UploadChunk
   const out: number[] = [];
   for (let i = 0; i < chunkCount; i += 1) if (have[i] === 0) out.push(i);
   return out;
+}
+
+/**
+ * True when `source` is the file an unfinished session was started from: same size, and every chunk the Hub already holds hashes the same (`UploadOpenSession.receivedSha256`). One chunk is in memory at a time.
+ * The chunks still missing come from `source`, so a resumed upload is then exactly `source`.
+ */
+export async function matchesOpenUpload(source: UploadSource, session: UploadOpenSession, sha256Hex: (bytes: Uint8Array) => Promise<string>): Promise<boolean> {
+  if (source.size !== session.size) return false;
+  let hashes = '';
+  for (const [from, to] of session.received) {
+    for (let index = from; index <= to; index += 1) {
+      const offset = index * session.chunkSize;
+      hashes += await sha256Hex(await source.read(offset, Math.min(session.chunkSize, source.size - offset)));
+    }
+  }
+  return (await sha256Hex(new TextEncoder().encode(hashes))) === session.receivedSha256;
 }
 
 export async function uploadFileResumable(client: UploadClient, source: UploadSource, options: ResumableUploadOptions): Promise<UploadBlob & { uploadId: string }> {

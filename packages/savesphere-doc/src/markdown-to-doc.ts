@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
 import MarkdownIt from 'markdown-it';
+import { inlineMathAt } from './inline-math.js';
 import { isBlockId, parseWikilinks, utf8ByteLength } from '@dude-devtools/savesphere';
 import { BLOCK_ID_ATTR, BLOCK_ID_NODE_NAMES, CONTENT_FIELD, IMAGE_NODE_NAME, INK_BLOCK_NODE_NAME } from './doc.js';
 import { randomBlockId } from './block-ids.js';
@@ -79,6 +80,14 @@ function createParser(): Parser {
   const md = new MarkdownIt('default', { html: false, linkify: false, breaks: false });
   md.core.ruler.disable('text_join'); // keep `text_special` (escapes) apart from plain `text`: a task marker is only a marker when it was not escaped
   // [[wikilinks]]: the same parser the Hub and the exporter use, run on the current line only
+  // Inline math stays literal text: no escape, emphasis or entity inside it is read (see inline-math.ts).
+  md.inline.ruler.before('escape', 'inline_math', (state, silent) => {
+    const span = inlineMathAt(state.src, state.pos);
+    if (span === null || span.to > state.posMax) return false;
+    if (!silent) state.push('text', '', 0).content = state.src.slice(span.from, span.to);
+    state.pos = span.to;
+    return true;
+  });
   md.inline.ruler.before('link', 'wikilink', (state, silent) => {
     if (state.src.charCodeAt(state.pos) !== 0x5b || state.src.charCodeAt(state.pos + 1) !== 0x5b) return false;
     const nl = state.src.indexOf('\n', state.pos);

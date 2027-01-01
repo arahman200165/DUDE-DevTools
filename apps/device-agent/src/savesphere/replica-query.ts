@@ -176,6 +176,8 @@ export function searchItems(db: Db, q: string, options: SearchOptions = {}): Sea
 }
 
 export interface BacklinkRow {
+  /** The start of the source block's text (Milestone 1096). */
+  passage?: string | null;
   linkId: string;
   kind: string;
   source: string;
@@ -190,8 +192,9 @@ export interface BacklinkRow {
 
 /** Links that point at an item, from items on this device (links from trashed items hidden unless asked for); a Hub link and a locally derived twin count once. */
 export function backlinks(db: Db, itemId: string, options: { includeTrashed?: boolean } = {}): BacklinkRow[] {
-  const rows = allRows<{ link_id: string; kind: string; source: string; label: string | null; from_item_id: string; title: string; trashed_at: string | null; from_block_id: string | null; to_block_id: string | null; created_at: string; local_derived: number }>(
-    db.prepare(`SELECT l.link_id, l.kind, l.source, l.label, l.from_item_id, i.title, i.trashed_at, l.from_block_id, l.to_block_id, l.created_at, l.local_derived
+  const rows = allRows<{ link_id: string; kind: string; source: string; label: string | null; from_item_id: string; title: string; trashed_at: string | null; from_block_id: string | null; to_block_id: string | null; created_at: string; local_derived: number; passage: string | null }>(
+    db.prepare(`SELECT l.link_id, l.kind, l.source, l.label, l.from_item_id, i.title, i.trashed_at, l.from_block_id, l.to_block_id, l.created_at, l.local_derived,
+      (SELECT substr(p.text, 1, 241) FROM passages p WHERE p.item_id = l.from_item_id AND p.block_id = l.from_block_id LIMIT 1) AS passage
       FROM links l JOIN items i ON i.item_id = l.from_item_id WHERE l.to_item_id = ? ${options.includeTrashed === true ? '' : 'AND i.trashed_at IS NULL'} ORDER BY l.created_at, l.link_id`),
     itemId,
   );
@@ -199,7 +202,7 @@ export function backlinks(db: Db, itemId: string, options: { includeTrashed?: bo
   for (const r of rows) {
     const key = `${r.kind}|${r.from_item_id}|${r.from_block_id ?? ''}|${r.to_block_id ?? ''}`;
     if (seen.has(key) && r.local_derived === 1) continue;
-    seen.set(key, { linkId: r.link_id, kind: r.kind, source: r.source, label: r.label, fromItemId: r.from_item_id, fromTitle: r.title, fromTrashed: r.trashed_at !== null, fromBlockId: r.from_block_id, toBlockId: r.to_block_id, createdAt: r.created_at });
+    seen.set(key, { linkId: r.link_id, kind: r.kind, source: r.source, label: r.label, fromItemId: r.from_item_id, fromTitle: r.title, fromTrashed: r.trashed_at !== null, fromBlockId: r.from_block_id, toBlockId: r.to_block_id, createdAt: r.created_at, passage: r.passage === null || r.passage.trim() === '' ? null : r.passage.length > 240 ? `${r.passage.slice(0, 240)}…` : r.passage });
   }
   return [...seen.values()];
 }

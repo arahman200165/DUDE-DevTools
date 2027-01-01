@@ -249,7 +249,7 @@ export function validateDateRange(range: SearchDateRange): string | null {
 
 /** The filters the search route has no equivalent for: shown as a note so a chip that does nothing is never silent. */
 export function searchIgnoredFilters(filters: SaveSphereFilters): readonly string[] {
-  return [...(filters.pinnedOnly ? ['Pinned'] : []), ...(filters.needsReviewOnly ? ['Needs review'] : [])];
+  return [...(filters.title.trim() !== '' ? ['Title'] : []), ...(filters.pinnedOnly ? ['Pinned'] : []), ...(filters.needsReviewOnly ? ['Needs review'] : [])];
 }
 
 /**

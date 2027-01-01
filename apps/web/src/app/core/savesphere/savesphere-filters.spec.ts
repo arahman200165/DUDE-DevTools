@@ -12,7 +12,7 @@ describe('SaveSphere filters', () => {
   });
 
   it('maps every filter and the keyset cursor, including descendants for a collection', () => {
-    const options = toListOptions({ view: 'active', type: 'file', tag: 'inbox', collectionId: 'c1', includeDescendants: true, pinnedOnly: true, needsReviewOnly: true }, 'cursor-1');
+    const options = toListOptions({ view: 'active', type: 'file', tag: 'inbox', collectionId: 'c1', includeDescendants: true, title: '', pinnedOnly: true, needsReviewOnly: true }, 'cursor-1');
     expect(options).toMatchObject({ type: 'file', tag: 'inbox', collectionId: 'c1', includeDescendants: true, pinned: true, needsReview: true, cursor: 'cursor-1' });
   });
 
@@ -26,7 +26,7 @@ describe('SaveSphere filters', () => {
   });
 
   it('counts the narrowing filters but not the view, and clearing keeps the view', () => {
-    const filters = { view: 'trash' as const, type: 'note' as const, tag: 'a', collectionId: null, includeDescendants: true, pinnedOnly: true, needsReviewOnly: false };
+    const filters = { view: 'trash' as const, type: 'note' as const, tag: 'a', collectionId: null, includeDescendants: true, title: '', pinnedOnly: true, needsReviewOnly: false };
     expect(activeFilterCount(filters)).toBe(3);
     expect(activeFilterCount({ ...DEFAULT_SAVESPHERE_FILTERS, view: 'trash' })).toBe(0);
     expect(clearedFilters(filters)).toEqual({ ...DEFAULT_SAVESPHERE_FILTERS, view: 'trash' });

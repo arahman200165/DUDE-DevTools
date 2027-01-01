@@ -659,7 +659,7 @@ export interface DesktopMirrorGrantPreview {
   /** Canvases in scope (Milestone 990); absent from a Hub-less or older preview. */
   readonly canvases?: number;
   /** File items are not mirrored yet. */
-  readonly skippedFileItems: number;
+  readonly fileItems: number;
   /** Planned files whose path already exists in the folder (they are never overwritten: a conflict copy is written instead). */
   readonly collisions: number;
   /** How many planned paths were checked for a collision (all of them unless the library is very large). */
@@ -736,7 +736,7 @@ export const DESKTOP_MIRROR_CANVAS_JSON_MAX_CHARS = 4 * 1024 * 1024;
 /** One item as the renderer serializes it: `body` is `noteToMarkdown(doc)` WITHOUT front matter (main composes the file with the raw front matter it kept beside the document last time). */
 export interface DesktopMirrorPushPayload {
   readonly itemId: string;
-  readonly type: 'note' | 'bookmark' | 'canvas';
+  readonly type: 'note' | 'bookmark' | 'canvas' | 'file';
   readonly title: string;
   readonly trashed: boolean;
   /** A note or bookmark: the Markdown. A canvas: empty (its files are in `canvas`). */

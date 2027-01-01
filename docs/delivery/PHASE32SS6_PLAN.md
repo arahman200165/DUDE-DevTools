@@ -1106,3 +1106,12 @@ Found running the gate on a real domain (2026-12-31):
 - **Time-zone due buckets:** a query may name a `timeZone`; instants then compare on that zone's day (Hub and both replicas, DST included). The Agenda, home agenda and "Insert today's tasks" name it. Saved views, search and date group headings still use the UTC day.
 - **Duplicate pruning:** the Hub's own copy of the stale-reference pruner is gone; `pruneStaleQueryReferences` is the only one.
 - Not verified: browser pass (the shortcut and focus have no component spec), devices, full suites, chunk budgets (CI).
+
+### Milestone 1096
+
+- **Code highlighting** is a small tokenizer in the editor package (decorations only, no dependency, all three editors); unknown languages stay plain. Canvas text boxes have none.
+- **Inline math** stays text (`$x$`, Pandoc rule), drawn by a decoration while the caret is elsewhere: no new node or schema version. The Markdown export and parser keep TeX verbatim.
+- **Backlink passages:** the owner route and desktop replica send the source block's first 240 characters; guest and public answers do not. Android is unchanged.
+- **Lists:** a `title` filter on the item list (Hub web only), notebook item counts (subtree), and `GET /uploads` with resume or discard. A resumed upload becomes a file item, even one begun as an attachment.
+- **Mirror:** file items get a page linking the file, bookmarks keep their `url`, and an open desktop editor refreshes after an incoming edit. Still open: task, journal, flashcard, person and event items are not mirrored; guest typed-link records are unknown to the mirror.
+- Not verified: browser, device or real mirror folder; lazy chunk budgets, full suites and builds (CI). `markdown-to-doc.spec` front-matter CRLF case fails on this checkout only (the fixture is CRLF here, LF in git).

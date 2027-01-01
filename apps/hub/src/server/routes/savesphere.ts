@@ -135,11 +135,12 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
     if (notes.items.get(id) === undefined) throw new SaveSphereError('not-found', 'That item does not exist.');
   };
 
-  const listQuery = (query: { includeDescendants?: 'true' | 'false'; tag?: string; type?: 'note' | 'file' | 'bookmark' | 'canvas'; pinned?: 'true' | 'false'; archived?: 'true' | 'false' | 'any'; trashed?: 'true' | 'false' | 'any'; needsReview?: 'true' | 'false'; sort?: ListItemsQuery['sort']; direction?: 'asc' | 'desc'; limit?: string; cursor?: string; collectionId?: string }): ListItemsQuery => {
+  const listQuery = (query: { includeDescendants?: 'true' | 'false'; tag?: string; title?: string; type?: 'note' | 'file' | 'bookmark' | 'canvas'; pinned?: 'true' | 'false'; archived?: 'true' | 'false' | 'any'; trashed?: 'true' | 'false' | 'any'; needsReview?: 'true' | 'false'; sort?: ListItemsQuery['sort']; direction?: 'asc' | 'desc'; limit?: string; cursor?: string; collectionId?: string }): ListItemsQuery => {
     const out: ListItemsQuery = {};
     if (query.collectionId !== undefined) out.collectionId = query.collectionId;
     if (query.includeDescendants !== undefined) out.includeDescendants = query.includeDescendants === 'true';
     if (query.tag !== undefined) out.tag = query.tag;
+    if (query.title !== undefined) out.title = query.title;
     if (query.type !== undefined) out.type = query.type;
     if (query.pinned !== undefined) out.pinned = query.pinned === 'true';
     const archived = tri(query.archived);
@@ -360,13 +361,13 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
   typed.get(
     HUB_SAVESPHERE_PATHS.collections,
     { preHandler, schema: { querystring: SaveSphereCollectionListQuery, response: { 200: SaveSphereCollectionsResponse, ...ERRORS } } },
-    async (request, reply) => run(reply, (notes) => reply.code(200).send({ collections: notes.collections.list({ includeTrashed: request.query.includeTrashed === 'true' }) })),
+    async (request, reply) => run(reply, (notes) => reply.code(200).send({ collections: notes.collections.list({ includeTrashed: request.query.includeTrashed === 'true', counts: true }) })),
   );
 
   typed.get(
     HUB_SAVESPHERE_PATHS.collectionsTree,
     { preHandler, schema: { querystring: SaveSphereCollectionListQuery, response: { 200: SaveSphereCollectionTreeResponse, ...ERRORS } } },
-    async (request, reply) => run(reply, (notes) => reply.code(200).send({ collections: notes.collections.tree({ includeTrashed: request.query.includeTrashed === 'true' }) })),
+    async (request, reply) => run(reply, (notes) => reply.code(200).send({ collections: notes.collections.tree({ includeTrashed: request.query.includeTrashed === 'true', counts: true }) })),
   );
 
   typed.post(

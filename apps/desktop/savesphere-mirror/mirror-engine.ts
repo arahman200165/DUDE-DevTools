@@ -23,7 +23,7 @@ import type { MirrorAttachmentSource, MirrorFs, MirrorGrant, MirrorJournalPort, 
  *    the push is refused with `recycle-unavailable`. There is no delete verb anywhere (`MirrorFs`).
  *  - **Atomic.** Content is written to a private temp file under `.savesphere/tmp` and renamed into place (same volume), so a reader never sees half a file.
  *  - **Contained.** Every path is validated (`mirrorPathRefusal`), resolved by `resolveInRoot` (rejects `..`, drive-relative and absolute input) and checked directory by directory for links and junctions
- *    before anything is written; the mirror never touches anything outside its folder. The vault is never mirrored (`isVaultItemType`, and only `note` and `bookmark` have a layout).
+ *    before anything is written; the mirror never touches anything outside its folder. The vault is never mirrored (`isVaultItemType`, and only notes, bookmarks, canvases and file items have a layout).
  *  - **Canvases (32-SS4, Milestone 990, PD-233) are read-only copies.** A canvas item is two files, `<title> [<id>].canvas.svg` and `.canvas.json`, written like the ink sidecars: a file that differs is replaced by the
  *    canvas's version (atomically, only over the exact bytes just read), an outside edit is counted and logged and never read back, a link or a directory in the way is left alone. The SVG is journaled so a rename moves both
  *    files and a trashed canvas sends both to the Recycle Bin; the incoming side never reads either and never treats a deleted one as the owner deleting the canvas (the next push writes it again).
@@ -293,7 +293,7 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
   }
 
   async function pushInner(grant: MirrorGrant, payload: DesktopMirrorPushPayload, sidecarStats: MirrorSidecarStats): Promise<MirrorEngineResult> {
-    if (isVaultItemType(payload.type) || (payload.type !== 'note' && payload.type !== 'bookmark' && payload.type !== 'canvas')) return { outcome: 'skipped', reason: 'not-mirrored' };
+    if (isVaultItemType(payload.type) || (payload.type !== 'note' && payload.type !== 'bookmark' && payload.type !== 'canvas' && payload.type !== 'file')) return { outcome: 'skipped', reason: 'not-mirrored' };
     if (payload.type === 'canvas') return pushCanvas(grant, payload, sidecarStats);
     if (payload.body.length > MIRROR_TEXT_MAX_BYTES) return { outcome: 'refused', reason: 'too-large' };
     await rootCheck(grant);

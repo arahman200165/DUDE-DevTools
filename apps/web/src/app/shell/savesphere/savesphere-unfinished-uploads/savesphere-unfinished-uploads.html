@@ -1,0 +1,31 @@
+@if (sessions().length > 0) {
+  <section class="border-b border-border px-3 py-1.5" aria-labelledby="savesphere-unfinished-heading" data-testid="savesphere-unfinished-uploads">
+    <h2 id="savesphere-unfinished-heading" class="text-ui-sm font-semibold text-text">Unfinished uploads</h2>
+    <p class="text-ui-xs text-text-muted">Pick the same file again to continue. It is added as a file item.</p>
+    <ul class="mt-1 flex flex-col gap-1">
+      @for (session of sessions(); track session.uploadId) {
+        <li class="rounded-sm border border-border px-1.5 py-1 text-ui-xs">
+          <p class="break-words text-text">{{ label(session) }}</p>
+          @if (confirming() === session.uploadId) {
+            <div class="mt-1 flex flex-wrap items-center gap-1" role="group" aria-label="Confirm discarding the upload">
+              <span class="text-text">The part already sent is deleted from the Hub.</span>
+              <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-discard-confirm" (click)="discard(session)">Discard upload</button>
+              <button type="button" class="dude-chip dude-chip-off" (click)="confirming.set(null)">Keep</button>
+            </div>
+          } @else {
+            <div class="mt-1 flex flex-wrap items-center gap-1">
+              <label class="dude-chip dude-chip-on focus-within:ring-1 focus-within:ring-accent">
+                Resume…
+                <input type="file" class="sr-only" [attr.aria-label]="'Pick ' + (session.name ?? 'the file') + ' to resume'" [disabled]="busy() === session.uploadId" (change)="resume(session, $event)" />
+              </label>
+              <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-discard" [disabled]="busy() === session.uploadId" (click)="confirming.set(session.uploadId)">Discard</button>
+            </div>
+          }
+        </li>
+      }
+    </ul>
+    @if (error(); as message) {
+      <p class="mt-1 text-ui-xs text-error" role="alert">{{ message }}</p>
+    }
+  </section>
+}

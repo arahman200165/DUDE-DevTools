@@ -195,6 +195,13 @@
   outline-offset: 1px;
 }
 
+.dude-prose .dude-math-source { display: none; }
+.dude-prose .tok-comment { color: var(--color-text-muted); font-style: italic; }
+.dude-prose .tok-keyword { color: var(--color-cat-data-tint); }
+.dude-prose .tok-string { color: var(--color-success); }
+.dude-prose .tok-number { color: var(--color-warning); }
+.dude-prose .tok-tag { color: var(--color-cat-developer-tint); }
+
 /* The block a search result jumped to (reveal-block.ts in the editor package), outlined for a moment. */
 .dude-prose [data-block-highlight] {
   outline: 2px solid var(--color-accent);

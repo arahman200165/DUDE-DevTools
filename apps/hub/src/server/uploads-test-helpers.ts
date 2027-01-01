@@ -139,7 +139,7 @@ export async function startUploadHub(options: StartUploadHubOptions = {}): Promi
   // The Hub holds one stable object whose `service` can be swapped, so a restart is observable through the live routes.
   const holder: { service: UploadService } = { service: undefined as never };
   const proxy: UploadService = {
-    create: (...a) => holder.service.create(...a), status: (...a) => holder.service.status(...a), putChunk: (...a) => holder.service.putChunk(...a),
+    create: (...a) => holder.service.create(...a), listOpen: (...a) => holder.service.listOpen(...a), status: (...a) => holder.service.status(...a), putChunk: (...a) => holder.service.putChunk(...a),
     complete: (...a) => holder.service.complete(...a), abort: (...a) => holder.service.abort(...a), expire: () => holder.service.expire(),
   };
   const machineKeys = memoryMachineKeys();
