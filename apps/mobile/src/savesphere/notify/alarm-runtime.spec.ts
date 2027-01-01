@@ -32,15 +32,16 @@ describe('task, card and review alarms', () => {
   it('arms the next instant something new comes due, with the count due by then', () => {
     const nudges = planNudges({ due, review: { atMs: Date.parse('2026-12-19T00:00:00Z'), itemIds: [ITEM, ITEM] }, prefs: prefs(), now: NOW, tz: 'UTC' });
     expect(nudges.map(({ at, kind, count, itemId }) => [kind, at, count, itemId])).toEqual([
-      ['task', '2026-12-19T00:00:00.000Z', 2, null],
+      ['task', '2026-12-19T09:00:00.000Z', 2, null],
       ['cards', '2026-12-18T15:00:00.000Z', 2, null],
       ['review', '2026-12-19T00:00:00.000Z', 1, ITEM],
     ]);
   });
 
   it('defers through quiet hours and plans nothing for a kind that is off or paused', () => {
-    const quiet = planNudges({ due, review: null, prefs: prefs({ quietHours: { enabled: true, start: '22:00', end: '07:00' } }), now: NOW, tz: 'UTC' });
-    expect(quiet.find((n) => n.kind === 'task')?.at).toBe('2026-12-19T07:00:00.000Z');
+    // a date-only task rings at 09:00, not midnight; a quiet window that still covers 09:00 defers it to the window's end
+    const quiet = planNudges({ due, review: null, prefs: prefs({ quietHours: { enabled: true, start: '22:00', end: '10:00' } }), now: NOW, tz: 'UTC' });
+    expect(quiet.find((n) => n.kind === 'task')?.at).toBe('2026-12-19T10:00:00.000Z');
     expect(planNudges({ due, review: null, prefs: parseNotifyPreferences(null), now: NOW, tz: 'UTC' }).map((n) => n.kind)).toEqual(['task']);
     expect(planNudges({ due, review: null, prefs: prefs({ pauseAll: true }), now: NOW, tz: 'UTC' })).toEqual([]);
   });

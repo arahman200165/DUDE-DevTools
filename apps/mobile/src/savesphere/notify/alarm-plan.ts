@@ -1,5 +1,5 @@
 import { bucketOf, defaultLocalDateOf } from '@dude-devtools/savesphere/task';
-import { effectiveInstantMs, deliverAt, dueInstantOf } from '@dude-devtools/savesphere/reminder';
+import { DEFAULT_ALL_DAY_TIME, effectiveInstantMs, deliverAt, dueInstantOf } from '@dude-devtools/savesphere/reminder';
 import type { QuietHours, Reminder, ReminderState } from '@dude-devtools/savesphere/reminder';
 import { decideDelivery } from '@dude-devtools/savesphere/notify/delivery';
 import type { NotifyPreferences } from '@dude-devtools/savesphere/notify/model';
@@ -146,10 +146,13 @@ export function nextLocalMidnightMs(nowMs: number, tz: string): number {
   return dueInstantOf(next, tz, '00:00') ?? nowMs + 86_400_000;
 }
 
-/** When an open task starts to count as due: the start of its local due day (the portable `bucketOf` says `today` from then), or null for an unreadable value. */
+/**
+ * When an open task is announced, or null for an unreadable value. A date-only due is announced at the portable all-day time (09:00, the time an all-day task is reminded at), so nothing rings at
+ * midnight; a timed due counts from the start of its local due day (the portable `bucketOf` says `today` from then). The owner's own all-day time is not synced to the phone.
+ */
 function taskDueMs(due: string, now: string, tz: string): number | null {
   if (bucketOf({ status: 'todo', due }, now, tz) === 'no-date') return null;
-  return dueInstantOf(due.length === 10 ? due : defaultLocalDateOf(due, tz), tz, '00:00');
+  return due.length === 10 ? dueInstantOf(due, tz, DEFAULT_ALL_DAY_TIME) : dueInstantOf(defaultLocalDateOf(due, tz), tz, '00:00');
 }
 
 export function planNudges(input: NudgePlanInput): Nudge[] {
