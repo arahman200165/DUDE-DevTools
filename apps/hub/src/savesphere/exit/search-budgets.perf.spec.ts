@@ -28,7 +28,7 @@ import { createRelatedService } from '../summaries/related-service.js';
  * - A scope-filtered query (a tag, a date range, a 5,000-member collection) must not be slower than 2.5 times the unfiltered query at p95 (plus a 25 ms floor so a very fast unfiltered p95 does not make
  *   the ratio noise), and still under the 1 s hybrid budget.
  *
- * It is a PERFORMANCE spec (`npm run test:perf`): it takes minutes and asserts wall-clock budgets a loaded machine can miss. Each is measured twice and the faster pass is the verdict, as in 1029. The
+ * It is a PERFORMANCE spec (`npm run test:perf`, run by CI's `backup-scale` job): it takes minutes and asserts wall-clock budgets a loaded machine can miss. Each is measured twice and the faster pass is the verdict, as in 1029. The
  * Track D rows are measured at the corpus size and with the vector store padded to the PD-255 size of 400,000 rows. This machine is not the PD-255 reference Hub host (OWED-REF-HOST-RETIME stays open).
  */
 const ITEMS = 50_000;
@@ -68,7 +68,8 @@ const say = (label: string, row: { p50: number; p95: number; p99: number; max: n
   process.stdout.write(`[1046] ${label}: p50 ${f1(row.p50)} p95 ${f1(row.p95)} p99 ${f1(row.p99)} max ${f1(row.max)} ms${note === '' ? '' : ` (${note})`}\n`);
 };
 
-describe.skipIf(!realLibraryLoads)(`exit search budgets: ${ITEMS.toLocaleString('en-US')} items with the Track D surfaces (PD-255, PD-265)${realLibraryLoads ? '' : ' (skipped: the pinned sqlite-vec library does not load here)'}`, () => {
+// CI sets DUDE_PERF_REQUIRE_VEC so that a missing library fails the run instead of skipping it.
+describe.skipIf(!realLibraryLoads && process.env['DUDE_PERF_REQUIRE_VEC'] !== '1')(`exit search budgets: ${ITEMS.toLocaleString('en-US')} items with the Track D surfaces (PD-255, PD-265)${realLibraryLoads ? '' : ' (skipped: the pinned sqlite-vec library does not load here)'}`, () => {
   it('keeps keyword under 200 ms, hybrid under 1 s, the Copilot retrieval, related items, resurfacing and due counts inside their stated bounds at p95, and a scope never costs more than the stated factor', { timeout: 3_600_000 }, async () => {
     const corpus = seedHybridCorpus({ items: ITEMS, seed: 1029, prefix: 'ss-1046-', now: NOW });
     const { db, notes, store, hasher, rand, vocabulary } = corpus;

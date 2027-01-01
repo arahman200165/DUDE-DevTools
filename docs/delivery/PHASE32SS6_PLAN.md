@@ -1278,7 +1278,7 @@ Found running the gate on a real domain (2026-12-31):
 
 - Added `savesphere/exit/guest-vault-exit-ss6.spec.ts` (guests and public links against backlink passages, reverse rollups and moved vault items) and `savesphere-ss6-asbuilt-audit.spec.ts` (PD-291, PD-294, PD-295, the map, OWED ids).
 - The offline matrix gained sharing management, comments, export and import, and move to vault (18 surfaces).
-- The related-items bound in the performance spec is now the PD-291 1.5 s. That spec is manual (`npm run test:perf`), not in CI, and has not been run since Milestone 1091.
+- The related-items bound in the performance spec is now the PD-291 1.5 s. CI now runs that spec (the `backup-scale` job, `npm run test:perf`); it had not been run since Milestone 1091, and no CI result of it exists yet.
 - Removed a doubled heading in the acceptance document. No product defect was found.
 - Run here: only the new and changed specs except the performance spec. The full suites are left to CI.
 - Review fix (mirror): the unchanged mirror files of a vaulted or purged item are now deleted for good (edited ones stay, `removed-kept`). Proof is the Hub's item `delete` feed row, which is no longer compacted; a missing item is never deleted. Device store migration 0011 journals every written file. Files moved, renamed or copied by the owner, Recycle Bin copies and stopped mirrors keep the text (the move preview says so). A file the owner dropped in that became an item is treated as the item's file. Not run live on Windows.
