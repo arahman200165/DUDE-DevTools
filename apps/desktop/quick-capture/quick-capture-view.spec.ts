@@ -297,6 +297,13 @@ describe('live queue state', () => {
     expect(Array.from(document.querySelectorAll('#banners p')).map((p) => (p as HTMLElement).dataset['banner'])).toEqual(['hotkey']);
   });
 
+  it('applies the app appearance carried by a summon, over what the native theme says', () => {
+    fake.shown.forEach((cb) => cb(SHOWN({ appearance: { 'data-accent': 'violet', 'data-density': 'ultra', 'data-contrast': 'high' } })));
+    const root = document.documentElement;
+    expect([root.getAttribute('data-accent'), root.getAttribute('data-density'), root.getAttribute('data-contrast')]).toEqual(['violet', 'ultra', 'high']);
+    expect(root.getAttribute('data-theme')).toBe('dark');
+  });
+
   it('a capture.changed push updates the queue line at once and refetches the list once after the burst settles', async () => {
     fake.shown.forEach((cb) => cb(SHOWN()));
     await flush();

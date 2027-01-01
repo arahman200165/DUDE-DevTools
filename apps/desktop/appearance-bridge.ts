@@ -3,7 +3,12 @@ import { loadDoc, saveDoc } from './device-store/device-docs';
 import tokens from "../web/src/styles/theme/theme-tokens.json";
 
 export type NativeAppearanceMode = 'dark' | 'light';
-export interface NativeAppearance { readonly mode: NativeAppearanceMode; readonly background: string }
+export interface NativeAppearance {
+  readonly mode: NativeAppearanceMode;
+  readonly background: string;
+  /** The resolved appearance axes (`data-*` attribute to value), which the quick-capture page applies to itself (Milestone 1106). */
+  readonly attributes?: Readonly<Record<string, string>>;
+}
 export type AppearanceSetResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 /** Default window background before the renderer reports one: `bases.dark.standard.bg` in theme-tokens.json. */
@@ -14,17 +19,29 @@ export const DEFAULT_NATIVE_APPEARANCE: NativeAppearance = {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
-/** Strict validation: a plain object with exactly `mode` and `background`. Anything else is null. */
-export function parseNativeAppearance(value: unknown): NativeAppearance | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+const AXIS_VALUES = new Map<string, readonly string[]>(
+  Object.values((tokens as unknown as { axes: Record<string, { attr: string; values: string[] }> }).axes).map((axis) => [axis.attr, axis.values]),
+);
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return null;
+  return proto === Object.prototype || proto === null;
+};
+
+/** Strict validation: a plain object with `mode`, `background` and optionally `attributes` (only known axes and values). Anything else is null. */
+export function parseNativeAppearance(value: unknown): NativeAppearance | null {
+  if (!isPlainObject(value)) return null;
   const keys = Object.keys(value);
-  if (keys.length !== 2 || !keys.includes('mode') || !keys.includes('background')) return null;
-  const { mode, background } = value as Record<string, unknown>;
+  const hasAttributes = keys.includes('attributes');
+  if (keys.length !== (hasAttributes ? 3 : 2) || !keys.includes('mode') || !keys.includes('background')) return null;
+  const { mode, background, attributes } = value;
   if (mode !== 'dark' && mode !== 'light') return null;
   if (typeof background !== 'string' || !HEX_COLOR.test(background)) return null;
-  return { mode, background };
+  if (!hasAttributes) return { mode, background };
+  if (!isPlainObject(attributes)) return null;
+  const known = Object.entries(attributes).every(([name, entry]) => typeof entry === 'string' && AXIS_VALUES.get(name)?.includes(entry) === true);
+  return known ? { mode, background, attributes: { ...(attributes as Record<string, string>) } } : null;
 }
 
 interface ThemeTarget { themeSource: 'system' | 'light' | 'dark' }

@@ -1120,8 +1120,8 @@ export interface PlatformBridge {
     startAgent(): Promise<BackgroundAgentResult>;
   };
   readonly appearance?: {
-    /** Syncs Electron's native theme source and window background; main validates and may reject. */
-    setNative(mode: 'dark' | 'light', background: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }>;
+    /** Syncs Electron's native theme source and window background, and hands main the resolved appearance axes for the quick-capture window; main validates and may reject. */
+    setNative(mode: 'dark' | 'light', background: string, attributes?: Readonly<Record<string, string>>): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }>;
   };
   readonly menu: {
     ready(): void;

@@ -162,7 +162,9 @@ export async function summonQuickCapture(): Promise<void> {
     const text = await clipboard.readText();
     clipboardText = text.trim() !== '' && text.length <= CAPTURE_DRAFT_TEXT_MAX_CHARS ? text : null;
   } catch { clipboardText = null; }
-  pendingShown = { clipboardText, status: await statusOrNull(), hotkeyProblem: hotkey.accelerator !== null && !hotkey.registered };
+  let appearance: Readonly<Record<string, string>> | undefined;
+  try { appearance = (await loadNativeAppearance()).attributes; } catch { appearance = undefined; }
+  pendingShown = { clipboardText, status: await statusOrNull(), hotkeyProblem: hotkey.accelerator !== null && !hotkey.registered, ...(appearance ? { appearance } : {}) };
   positionWindow(window);
   if (window.isMinimized()) window.restore();
   window.show();

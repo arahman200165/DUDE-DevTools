@@ -405,6 +405,10 @@ jobs:
       - name: Backup engine and restore over more than 512 MiB
         run: npm run test:hub:large
 
+      # 32-SS6 (Milestone 1106): a 10,000-item desktop replica bootstrap and offline upload.
+      - name: Agent replica at scale
+        run: npm run test:agent:large
+
   # Windows service lifecycle of the Hub that the desktop installer embeds. Pushes and manual runs, never pull requests.
   hub-service:
     if: github.event_name != 'pull_request'

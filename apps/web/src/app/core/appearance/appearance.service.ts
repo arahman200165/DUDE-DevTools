@@ -90,8 +90,11 @@ export class AppearanceService {
 
   private apply(effective: Record<string, string>, prefs: AppearancePrefs): void {
     const root = document.documentElement;
+    const attributes: Record<string, string> = {};
     for (const [axisName, axis] of Object.entries(APPEARANCE_AXES)) {
-      root.setAttribute(axis.attr, effective[axisName] ?? axis.default);
+      const value = effective[axisName] ?? axis.default;
+      attributes[axis.attr] = value;
+      root.setAttribute(axis.attr, value);
     }
     this.applyFont(root, prefs.uiFont, 'data-ui-font', '--dude-font-sans', fontStack(prefs, 'ui'));
     this.applyFont(root, prefs.monoFont, 'data-mono-font', '--dude-font-mono', fontStack(prefs, 'mono'));
@@ -99,7 +102,7 @@ export class AppearanceService {
     const background = getComputedStyle(root).getPropertyValue('--dude-bg').trim();
     if (background) {
       this.applyThemeColor(background);
-      this.syncNative(effective['theme'] === 'light' ? 'light' : 'dark', background);
+      this.syncNative(effective['theme'] === 'light' ? 'light' : 'dark', background, attributes);
     }
   }
 
@@ -114,16 +117,16 @@ export class AppearanceService {
     }
   }
 
-  /** Desktop only: tells Electron's main process the resolved theme + background (skipped when unchanged). */
-  private syncNative(mode: 'dark' | 'light', background: string): void {
+  /** Desktop only: tells Electron's main process the resolved theme, background and axes (skipped when unchanged). */
+  private syncNative(mode: 'dark' | 'light', background: string, attributes: Record<string, string>): void {
     if (!/^#[0-9a-fA-F]{6}$/.test(background)) return;
     const appearance = typeof window === 'undefined' ? undefined : this.platformBridgePort.get()?.appearance;
     if (typeof appearance?.setNative !== 'function') return;
-    const key = `${mode}|${background.toLowerCase()}`;
+    const key = `${mode}|${background.toLowerCase()}|${Object.values(attributes).join(',')}`;
     if (key === this.lastNativeKey) return;
     this.lastNativeKey = key;
     try {
-      void Promise.resolve(appearance.setNative(mode, background)).catch(() => {});
+      void Promise.resolve(appearance.setNative(mode, background, attributes)).catch(() => {});
     } catch { /* A missing or broken bridge must never break appearance application. */ }
   }
 

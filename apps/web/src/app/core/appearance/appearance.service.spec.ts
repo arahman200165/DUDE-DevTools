@@ -204,7 +204,7 @@ describe('AppearanceService', () => {
     it('sends the resolved mode and background on init, again on change, and not when unchanged', () => {
       const service = create();
       expect(setNative).toHaveBeenCalledTimes(1);
-      expect(setNative).toHaveBeenLastCalledWith('dark', '#0a0e14');
+      expect(setNative).toHaveBeenLastCalledWith('dark', '#0a0e14', expect.objectContaining({ 'data-theme': 'dark', 'data-accent': 'cyan' }));
       service.set({ monoFont: { custom: 'Inter' } });
       TestBed.tick();
       expect(setNative).toHaveBeenCalledTimes(1);
@@ -212,7 +212,11 @@ describe('AppearanceService', () => {
       service.set({ mode: 'light' });
       TestBed.tick();
       expect(setNative).toHaveBeenCalledTimes(2);
-      expect(setNative).toHaveBeenLastCalledWith('light', '#eef1f5');
+      expect(setNative).toHaveBeenLastCalledWith('light', '#eef1f5', expect.objectContaining({ 'data-theme': 'light' }));
+      // An accent change leaves the background alone and is still sent: the quick-capture window follows it.
+      service.set({ accent: 'violet' });
+      TestBed.tick();
+      expect(setNative).toHaveBeenLastCalledWith('light', '#eef1f5', expect.objectContaining({ 'data-accent': 'violet' }));
     });
 
     it('skips non-hex backgrounds and swallows a rejected promise', () => {
@@ -223,7 +227,7 @@ describe('AppearanceService', () => {
       setNative.mockRejectedValue(new Error('nope'));
       TestBed.inject(AppearanceService).set({ mode: 'light' });
       expect(() => TestBed.tick()).not.toThrow();
-      expect(setNative).toHaveBeenCalledWith('light', '#112233');
+      expect(setNative).toHaveBeenCalledWith('light', '#112233', expect.anything());
     });
 
     it('does not throw when window.dude is absent', () => {

@@ -229,7 +229,7 @@ const bridge: PlatformBridge = {
     },
   },
   appearance: {
-    setNative: (mode, background) => ipcRenderer.invoke('dude:appearance:set', { mode, background }),
+    setNative: (mode, background, attributes) => ipcRenderer.invoke('dude:appearance:set', { mode, background, ...(attributes ? { attributes } : {}) }),
   },
   standby: {
     status: () => ipcRenderer.invoke('dude:standby:status'),

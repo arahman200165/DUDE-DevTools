@@ -1189,3 +1189,9 @@ Found running the gate on a real domain (2026-12-31):
 - Not on desktop: "Move to vault". PD-289 does not list it and 1088 left it Hub web only. No vault trash view or type filter either (not in PD-289).
 - Regenerated the data scope inventory, which also picks up a line shift left by 1104.
 - Not verified: no Electron or real Hub run, no build or bundle budget check (the desktop vault chunk has a 19,500-byte ceiling); only the added or changed specs ran.
+
+### Milestone 1106
+
+- The quick-capture window follows the app's accent, density, sizes, contrast and palettes: the app hands main its resolved axes with the native appearance (validated against `theme-tokens.json`), and each summon carries them. Chosen fonts are not followed.
+- Agent replica specs: a hard-kill durability spec (every acknowledged offline item, body update and operation survives), and a 10,000-item first sync and offline upload that runs only with `DUDE_TEST_BIG=1` (`npm run test:agent:large`, CI `backup-scale` job).
+- Not verified: no Electron run; the full-size scale run has not run anywhere yet (a 200-item run passed here).

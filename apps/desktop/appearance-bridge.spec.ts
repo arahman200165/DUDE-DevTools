@@ -28,6 +28,15 @@ describe('parseNativeAppearance', () => {
     expect(parseNativeAppearance(value)).toBeNull();
   });
 
+  it('accepts known appearance axes and rejects unknown names, values and shapes', () => {
+    const base = { mode: 'dark', background: '#000000' };
+    const attributes = { 'data-accent': 'violet', 'data-density': 'ultra' };
+    expect(parseNativeAppearance({ ...base, attributes })).toEqual({ ...base, attributes });
+    for (const bad of [{ 'data-accent': 'pink' }, { onclick: 'x' }, { 'data-accent': 1 }, [], 'x', null]) {
+      expect(parseNativeAppearance({ ...base, attributes: bad })).toBeNull();
+    }
+  });
+
   it('defaults to the dark token background', () => {
     expect(DEFAULT_NATIVE_APPEARANCE).toEqual({ mode: 'dark', background: '#0a0e14' });
   });

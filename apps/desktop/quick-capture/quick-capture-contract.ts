@@ -63,6 +63,8 @@ export interface QuickCaptureShown {
   readonly status: CaptureStatus | null;
   /** True when the global hotkey is not registered (a conflict): the page may say so. */
   readonly hotkeyProblem: boolean;
+  /** The app's resolved appearance axes (`data-*` attribute to value: accent, density, sizes, ...); absent until the app has reported them. */
+  readonly appearance?: Readonly<Record<string, string>>;
 }
 
 /** How many captures the window lists. */

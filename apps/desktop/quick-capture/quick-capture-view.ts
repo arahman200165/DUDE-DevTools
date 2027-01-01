@@ -59,13 +59,14 @@ export function mountQuickCapture(doc: Document, bridge: QuickCaptureApi, option
   const retrying = new Set<string>();
   let lastRecent: readonly QuickCaptureRecent[] = [];
 
-  // ---- Appearance: the generated theme CSS selects on data-theme / data-contrast, which follow the native theme main keeps in step with the app.
+  // ---- Appearance: the generated theme CSS selects on the data-* axes. Theme and contrast follow the native theme until the app's own axes (accent, density, ...) arrive with a summon.
+  let appAppearance: Readonly<Record<string, string>> = {};
   const root = doc.documentElement;
   const mediaLists: MediaQueryList[] = [];
   const applyAppearance = (): void => {
     const matches = (query: string): boolean => (typeof win?.matchMedia === 'function' ? win.matchMedia(query).matches : false);
     const attributes = appearanceAttributes({ prefersLight: matches('(prefers-color-scheme: light)'), prefersMoreContrast: matches('(prefers-contrast: more)') });
-    for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
+    for (const [name, value] of Object.entries({ ...attributes, ...appAppearance })) root.setAttribute(name, value);
   };
   applyAppearance();
   if (typeof win?.matchMedia === 'function') {
@@ -280,6 +281,8 @@ export function mountQuickCapture(doc: Document, bridge: QuickCaptureApi, option
     clipboardOffer = shown.clipboardText;
     queueStatus = shown.status;
     hotkeyProblem = shown.hotkeyProblem;
+    appAppearance = shown.appearance ?? {};
+    applyAppearance();
     renderOffer();
     renderBanners();
     renderQueue();
