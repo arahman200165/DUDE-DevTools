@@ -58,9 +58,10 @@ test('the graph is drawn from this device’s copy', async () => {
   await expect(async () => {
     await desktop.goto('/savesphere/graph');
     const page = desktop.page.getByTestId('savesphere-graph-page');
+    // A linked note's title also appears as its neighbour's link, so each note is looked for as its own table row.
     await page.getByTestId('savesphere-graph-list-toggle').click({ timeout: 5_000 });
-    await expect(page.getByText('Graph source')).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText('Graph target')).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('savesphere-graph-row-open').filter({ hasText: 'Graph source' })).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByTestId('savesphere-graph-row-open').filter({ hasText: 'Graph target' })).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 90_000 });
 });
 
@@ -76,18 +77,26 @@ test('a canvas made on the desktop reaches the Hub', async () => {
 test('the vault unlocks with the owner password, is searched, and restores an earlier revision', async () => {
   await desktop.goto('/savesphere/vault');
   const page = desktop.page;
+  // A secure note's body is hidden until Reveal, and hides again after a restore or 30 seconds.
+  const expectBody = async (text: string): Promise<void> => {
+    await expect(async () => {
+      const reveal = page.getByTestId('dvault-reveal-body');
+      if (await reveal.isVisible()) await reveal.click();
+      await expect(page.getByTestId('dvault-field-body')).toHaveText(text, { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  };
   await page.getByTestId('dvault-password').fill(PASSWORD);
   await page.getByTestId('dvault-unlock').click();
   await page.getByTestId('dvault-new').click();
   await page.getByTestId('dvault-title-input').fill('Safe combination');
   await page.getByTestId('dvault-body-input').fill('first wording');
   await page.getByTestId('dvault-save').click();
-  await expect(page.getByTestId('dvault-field-body')).toHaveText('first wording');
+  await expectBody('first wording');
 
   await page.getByTestId('dvault-edit').click();
   await page.getByTestId('dvault-body-input').fill('second wording');
   await page.getByTestId('dvault-save').click();
-  await expect(page.getByTestId('dvault-field-body')).toHaveText('second wording');
+  await expectBody('second wording');
 
   await page.getByTestId('dvault-search').fill('no such words');
   await expect(page.getByTestId('dvault-list')).toContainText('Nothing matches that search.');
@@ -95,7 +104,7 @@ test('the vault unlocks with the owner password, is searched, and restores an ea
   await expect(page.getByTestId('dvault-list').getByRole('button', { name: /Safe combination/ })).toBeVisible();
 
   await page.getByTestId('dvault-restore-revision-1').click();
-  await expect(page.getByTestId('dvault-field-body')).toHaveText('first wording');
+  await expectBody('first wording');
   await page.getByTestId('dvault-lock').click();
   await expect(page.getByTestId('dvault-unlock-form')).toBeVisible();
 });
