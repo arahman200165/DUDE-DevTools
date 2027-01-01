@@ -1,6 +1,6 @@
 # Turning sharing on
 
-How to let invited people and public links reach what you share from your own DUDE-DevTools Hub (Phase 32-SS6, [plan](../delivery/PHASE32SS6_PLAN.md)). Sharing is off until you switch it on. It is built, but its gate is not passed: the outside-network pass OWED-SHARE-OUTSIDE has not been run ([acceptance](../delivery/PHASE32SS6_ACCEPTANCE.md)).
+How to let invited people and public links reach what you share from your own DUDE-DevTools Hub (Phase 32-SS6, [plan](../delivery/PHASE32SS6_PLAN.md)). Sharing is off until you switch it on. It is built, and its gate passed on 2027-01-01 with the outside-network pass OWED-SHARE-OUTSIDE ([acceptance](../delivery/PHASE32SS6_ACCEPTANCE.md)).
 
 The examples use `notes.example.com`. Run `dude-devtools-hub` commands from an elevated prompt on the Hub computer (`"%ProgramFiles%\DUDE-DevTools Hub\dude-devtools-hub.exe"`), with the Hub running. Guests can reach you only while that computer is on and awake.
 

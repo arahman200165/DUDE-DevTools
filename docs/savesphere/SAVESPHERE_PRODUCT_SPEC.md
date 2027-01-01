@@ -276,7 +276,7 @@ Defined by [PD-138](../delivery/PHASE32SS_PLAN.md) (32-SS2).
 
 ## Sharing
 
-Defined by [PD-139](../delivery/PHASE32SS_PLAN.md) and refined by [PD-268 to PD-285](../delivery/PHASE32SS6_PLAN.md#decisions) (32-SS6, **built; the sharing gate and the release declaration are pending the owner's passes**; the [as-built summary](../delivery/PHASE32SS6_PLAN.md#as-built-summary) wins where this section says planned). With sharing off, which is the default, SaveSphere has exactly one user, the owner. Sharing is meant for a few close people.
+Defined by [PD-139](../delivery/PHASE32SS_PLAN.md) and refined by [PD-268 to PD-285](../delivery/PHASE32SS6_PLAN.md#decisions) (32-SS6, **built; the sharing gate passed on 2027-01-01 and the release declaration is pending the owner's passes**; the [as-built summary](../delivery/PHASE32SS6_PLAN.md#as-built-summary) wins where this section says planned). With sharing off, which is the default, SaveSphere has exactly one user, the owner. Sharing is meant for a few close people.
 
 - **What can be shared.** Single items, notebooks, smart collections and saved searches, database views and task lists. Vault items, journal entries, flashcards, Copilot threads, AI settings, devices, admin pages and tool state are never shared.
 - **Guests.** The owner invites a named Google account by email, with a one-time link that can be copied or emailed. Guests sign in with Google only and see a separate guest view, plus the browser-capable developer tools.

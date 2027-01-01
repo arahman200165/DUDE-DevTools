@@ -1,6 +1,6 @@
 # Phase 32-SS6 implementation decisions: Sharing and SaveSphere wrap-up
 
-Status: **BUILT through Milestone 1116; the sharing gate is NOT passed and SaveSphere is not declared released.** Both halves are built (sharing, Milestones 1048 to 1085; wrap-up, 1086 to 1116). The [PD-294](#pd-294--closure-and-release) BUILT status is pending: it needs the owner's OWED-SHARE-OUTSIDE pass (left: the 1-day link expiry check, run after 1 January 2027) and a green automated gate. Milestone 1117 (the owner's session results and their fixes) and the declaration part of 1118 are open. What shipped is in the [as-built summary](#as-built-summary); setup is in [Turning sharing on](../savesphere/SHARING_SETUP.md), evidence and owed passes in [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
+Status: **BUILT (PD-294); the sharing gate passed on 2027-01-01 and SaveSphere is not declared released.** Both halves are built (sharing, Milestones 1048 to 1085; wrap-up, 1086 to 1116). [PD-294](#pd-294--closure-and-release) BUILT is met: the owner's OWED-SHARE-OUTSIDE pass (2026-12-31, expiry 2027-01-01) and a green automated gate (run 53173026054). Milestone 1117 (the owner's session results and their fixes) and the declaration part of 1118 are open. What shipped is in the [as-built summary](#as-built-summary); setup is in [Turning sharing on](../savesphere/SHARING_SETUP.md), evidence and owed passes in [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
 
 32-SS6 is the last SaveSphere phase. It has two halves:
 
@@ -65,7 +65,7 @@ Recorded at Milestone 1118 (2027-01-01) from the per-milestone entries [below](#
 
 | Item | State |
 |---|---|
-| Half 1, sharing (1048 to 1085) | Built. **Sharing gate not passed**: the owner's 1-day link expiry check (OWED-SHARE-OUTSIDE) is left |
+| Half 1, sharing (1048 to 1085) | Built. **Sharing gate passed** 2027-01-01 (OWED-SHARE-OUTSIDE) |
 | Half 2, wrap-up (1086 to 1116) | Built. It started on the owner's go-ahead of 2026-12-31, ahead of the sharing gate |
 | Automated gate for the whole phase | Passed: CI run 53122755878 on `c5e4bd4f` (1116) was green in every job that ran; `sync-e2e`, started by hand, passed in full on 2027-01-01 (run 53173026054 on `13f58789`) |
 | Owner sessions (1117) | Open: every pass is run or waived by the owner ([sessions](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115)) |
@@ -1030,7 +1030,7 @@ Automated results on the finished tree:
 
 - `test:packages`: 8,620 passed. `test:hub`, in three shards: 7,257 passed, 15 skipped. Web: 11,673 passed. `test:electron`: 3,305 passed, 4 skipped, 1 failed, the elevated-terminal test recorded at 1060. Lint, `check:inventory`, `check:generated`, `check:dockerfiles`, `test:mobile`, `check:mobile`, `test:high-consequence`, `hub:compile` and the production build with its bundle budgets passed; `e2e/hub/80-sharing` 8 of 8.
 - The desktop sync suite failed six cases once, in this gate's first run, and passed alone, under load and in two full runs after it. The cause is not known.
-- **The gate is not passed:** OWED-SHARE-OUTSIDE is open ([acceptance](PHASE32SS6_ACCEPTANCE.md)).
+- **The gate was not passed at this milestone:** OWED-SHARE-OUTSIDE was open; it passed on 2027-01-01 ([acceptance](PHASE32SS6_ACCEPTANCE.md)).
 
 Found on the first upgrade of an installed Hub (2026-12-30): the Hub installer ran `service update` with the installed `dude-devtools-hub.exe`, which cannot replace its own file, so every in-place update failed with exit code 3. It now runs the unpacked new build (`apps/hub/src/service/installer-script.spec.ts`).
 

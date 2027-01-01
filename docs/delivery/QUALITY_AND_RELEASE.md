@@ -406,11 +406,11 @@ SaveSphere is built as Phases 32-SS1 to 32-SS6 ([decisions PD-116–PD-140](PHAS
 - [ ] Ingest tokens are scoped, hashed, revocable and refused outside the ingest path. The SSRF suite (private, metadata and IPv6 forms, redirects, DNS rebinding) passes. Mail from senders outside the allowlist, or failing SPF/DKIM, is rejected.
 - [ ] New routes are contract-first with `@dude-devtools/api-client` parity and closed-list audit events, and no credential or content is logged.
 
-**Sharing and wrap-up (32-SS6; built, gate and release declaration pending, [PD-268 to PD-295](PHASE32SS6_PLAN.md))**
+**Sharing and wrap-up (32-SS6; built, sharing gate passed, release declaration pending, [PD-268 to PD-295](PHASE32SS6_PLAN.md))**
 - [ ] 32-SS6 is BUILT only at a green automated gate with guest isolation (no vault, admin, device, sync, tool state, AI settings or owner realtime, proven by two-way route enumeration and a planted-string leak sweep over responses, socket frames and blobs).
 - [ ] Guest and public-link expiry and revocation take effect, including open editing sockets within 5 seconds, and a restore starts with sharing paused.
 - [ ] Sharing audit coverage holds, and visitor traffic cannot push security events out of the audit log.
-- [ ] **OWED-SHARE-OUTSIDE:** a real guest on an outside network signs in, edits, comments and is revoked, and a public link opens and expires. This pass cannot be waived.
+- [x] **OWED-SHARE-OUTSIDE** (passed 2027-01-01): a real guest on an outside network signs in, edits, comments and is revoked, and a public link opens and expires. This pass cannot be waived.
 - [ ] Every other owed pass from 32-SS1 to 32-SS6 is run, or waived by a dated PD-140 entry that states its consequence.
 
 **Release gate:** 32-SS1 to 32-SS6 and this checklist must pass before SaveSphere is represented as released. The 32-SS6 acceptance document groups every owed pass into owner sessions ([PD-293](PHASE32SS6_PLAN.md#pd-293--the-owners-passes)); the release label is decided at that gate. Sharing stays switched off until its own gate (Milestone 1085) passes.

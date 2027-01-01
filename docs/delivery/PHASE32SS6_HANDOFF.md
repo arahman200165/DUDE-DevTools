@@ -1,18 +1,17 @@
 # Phase 32-SS6: where to pick up
 
-State on 2027-01-01 (Milestone 1118). Delete this file once the sharing gate has passed, the owner sessions are run or waived and SaveSphere is declared released.
+State on 2027-01-01 (Milestone 1118). The sharing gate passed on 2027-01-01. Delete this file once the owner sessions are run or waived and SaveSphere is declared released.
 
 ## What remains for the owner
 
-1. **Session 0:** the 1-day link expiry check (due from 1 January 2027), then mark the Milestone 1085 sharing gate passed. It cannot be waived.
-2. **Sessions 1 to 8** in the [acceptance document](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115): run each pass, or waive it with a dated PD-140 entry.
-3. **Decisions:** related-items speed, the citation check's limits, whether the phone may reach export and import, and the release label.
-4. **Then:** Milestone 1117 fixes what the sessions find, and the release declaration completes Milestone 1118.
+1. **Sessions 1 to 8** in the [acceptance document](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115): run each pass, or waive it with a dated PD-140 entry.
+2. **Decisions:** related-items speed, the citation check's limits, whether the phone may reach export and import, and the release label.
+3. **Then:** Milestone 1117 fixes what the sessions find, and the release declaration completes Milestone 1118.
 
 ## Where it stands
 
 - Both halves are built through Milestone 1116 and the 1118 docs are written ([as-built summary](PHASE32SS6_PLAN.md#as-built-summary)). `master` was pushed through `c5e4bd4f`; the 1118 docs commit was not pushed when this was written.
-- The [1085 sharing gate](PHASE32SS6_ACCEPTANCE.md) is **not passed**: of the outside-network test OWED-SHARE-OUTSIDE, the 1-day link expiry check (run after 1 January 2027) is left.
+- The [1085 sharing gate](PHASE32SS6_ACCEPTANCE.md) **passed** on 2027-01-01, and the phase is BUILT.
 - The first development PC has the Hub and desktop app installed. The outside test of 2026-12-31 ran on it with Hub 2.0.1459, a Cloudflare Tunnel and a Google client in Testing ([results](PHASE32SS6_ACCEPTANCE.md#results)).
 
 ## Turning sharing on (done or recorded for the outside test on 2026-12-31)

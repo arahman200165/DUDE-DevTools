@@ -1,6 +1,6 @@
 # Phase 32-SS6 implementation and acceptance evidence
 
-**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, but the Milestone 1085 sharing gate is NOT passed.** It needs the owner's OWED-SHARE-OUTSIDE pass, which has not been run and cannot be waived ([PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release)). Half 2 (wrap-up) is built through Milestone 1116, with the as-built docs of 1118; the owner's results and their fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
+**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, and the Milestone 1085 sharing gate passed on 2027-01-01** with the owner's OWED-SHARE-OUTSIDE pass. The phase is BUILT under [PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release). Half 2 (wrap-up) is built through Milestone 1116, with the as-built docs of 1118; the owner's results and their fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
 
 **Not yet run:** a real guest, a real Google account, an outside network, a real Cloudflare Tunnel or public-mode Hub for sharing, a physical Android device or emulator, and the desktop sharing screens in Electron against a real Hub. The only run against a real compiled Hub in a browser is the Milestone 1084 drill, with a fake Google provider on one machine.
 
@@ -47,7 +47,7 @@ Counts are the plan's records, not figures re-measured for this document. The ga
 | Track B (1067) | `test:packages` 8,607; web 11,602; `test:hub` 7,130 passed, 1 timing failure that passed alone; `test:electron` 3,247 passed, the same elevated failure; the rest passed. Review: no read beyond a link, three lesser findings fixed | [1067](PHASE32SS6_PLAN.md#milestone-1067---track-b-gate) |
 | Track C (1077) | `test:packages` 8,614; web 11,634; `test:hub` 7,234 passed in three shards, one stale-build failure that passed after a rebuild; `test:electron` 3,246 passed, the same elevated failure; the rest passed. Review findings fixed | [1077](PHASE32SS6_PLAN.md#milestone-1077---track-c-gate) |
 | Exit suites (1084) | Hub browser runs: 386 passed, 2 failed, 10 not run, both failures needing elevation. The new sharing drill `e2e/hub/80-sharing.spec.ts` passed 8 of 8. Four defects fixed | [1084](PHASE32SS6_PLAN.md#milestone-1084) |
-| Track D (1085) | Fixes from the gate run (widening access through sharing now needs the password, Android link copies marked sensitive, a phone allowlist entry removed, stale specs). Final run: `test:packages` 8,620 passed; `test:hub` 7,257 passed, 15 skipped; web 11,673 passed; `test:electron` 3,305 passed, 4 skipped, 1 failed (needs an elevated terminal); the sharing browser drill 8 of 8. **The gate is not passed: OWED-SHARE-OUTSIDE is open** | [1085](PHASE32SS6_PLAN.md#milestone-1085---sharing-gate) |
+| Track D (1085) | Fixes from the gate run (widening access through sharing now needs the password, Android link copies marked sensitive, a phone allowlist entry removed, stale specs). Final run: `test:packages` 8,620 passed; `test:hub` 7,257 passed, 15 skipped; web 11,673 passed; `test:electron` 3,305 passed, 4 skipped, 1 failed (needs an elevated terminal); the sharing browser drill 8 of 8. **OWED-SHARE-OUTSIDE was open then; passed 2027-01-01** | [1085](PHASE32SS6_PLAN.md#milestone-1085---sharing-gate) |
 
 ### What the automated evidence covers
 
@@ -104,7 +104,7 @@ Labels and routes were checked against the source at Milestone 1115, not by runn
 
 Do this before updating the Hub.
 
-- [ ] **O1 expiry.** On the outside phone (mobile data), reload the one-day public link created on 2026-12-31. Expect "This link is not available". Record it in the O1 row, then mark **Milestone 1085 sharing gate passed**.
+- [x] **O1 expiry.** On the outside phone (mobile data), reload the one-day public link created on 2026-12-31. Expect "This link is not available". Record it in the O1 row, then mark **Milestone 1085 sharing gate passed**.
 - [ ] If the link is lost: in the Hub web open SaveSphere > **Sharing** and confirm the link is listed as ended; or make a new one-day link on a throwaway note and repeat after a day.
 
 ### Session 1: update this PC and protect the data
@@ -249,11 +249,11 @@ The guest is a second Google account on a device that is **not** on your network
 - [ ] The guest comments; you reply. Expect both to see both, and the guest's activity on your Sharing screen and bell.
 - [ ] **Remove guest.** Expect their open editor to close within a few seconds and a reload to show nothing shared.
 - [ ] Create a public link to one note with a password. On the outside device, expect a password prompt, the note, no comments or history, and nothing else.
-- [ ] Create a second public link with the shortest expiry (1 day). Open it, wait past the expiry, reload. Expect "This link is not available".
+- [x] Create a second public link with the shortest expiry (1 day). Open it, wait past the expiry, reload. Expect "This link is not available".
 - [ ] Revoke the first link and reload. Expect "This link is not available".
 - [ ] Send back: ingress used (tunnel or direct), browsers, pass or fail per line, seconds from removal to closure.
 
-**Result: OWED.**
+**Result: PASSED 2027-01-01** (run 2026-12-31, the expiry step 2027-01-01; see [Results](#results)).
 
 ### E1. Elevated device-agent spec
 
@@ -427,14 +427,14 @@ One row per SS6 pass. Rows of the earlier phases are filled in their own documen
 
 | Pass | Status | Date | Machine and versions | Evidence (counts and words only) |
 |---|---|---|---|---|
-| O1 OWED-SHARE-OUTSIDE (cannot be waived) | OWED (1-day link expiry only) | 2026-12-31 | Windows 11, Hub 2.0.1459, Cloudflare Tunnel, phone on mobile data, Google client in Testing | Invite and sign-in, shared notebook only, "Private item", co-editing and presence, comments and activity, guest removal (about 3 s), password link, revoke: all passed. The phone needed a private tab (service worker defect, fixed at 67e14fc5). The expiry step runs after 2027-01-01 |
+| O1 OWED-SHARE-OUTSIDE (cannot be waived) | PASSED | 2026-12-31, 2027-01-01 | Windows 11, Hub 2.0.1459, Cloudflare Tunnel, phone on mobile data, Google client in Testing | Invite and sign-in, shared notebook only, "Private item", co-editing and presence, comments and activity, guest removal (about 3 s), password link, revoke: all passed. The phone needed a private tab (service worker defect, fixed at 67e14fc5). Expiry, 2027-01-01 after 1:30 PM on mobile data: the 1-day link showed "This link is not available" |
 | E1 Elevated `hub-integration` | PASSED | 2026-12-30 | Windows 11 | 3 of 3 |
 | E2 Elevated `e2e/hub` 50 and 70 | OWED (`70-platform` only) | 2026-12-30 | Windows 11 | `50-backup-transfer` 6 of 6; `70-platform` stopped at step 3, too little free disk |
 | A1 to A4 Android | OWED | | | |
 | D1 Desktop | OWED | | | |
 | G1 to G4 Google | OWED | | | |
 | B1 Browser and accessibility | OWED | | | |
-| **Milestone 1085 sharing gate passed** | NOT PASSED | | | |
+| **Milestone 1085 sharing gate passed** | PASSED | 2027-01-01 | Owner, outside network | OWED-SHARE-OUTSIDE complete |
 
 ## Commands
 
