@@ -12,6 +12,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'apps/hub/**/*.perf.spec.ts'],
     globals: true,
     testTimeout: 30000,
+    // Starting a Hub in a `beforeAll` can pass the 10 s default on a loaded Windows CI runner.
+    hookTimeout: 90000,
     maxWorkers: 4,
   },
 });

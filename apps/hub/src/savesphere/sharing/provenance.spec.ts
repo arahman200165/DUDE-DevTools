@@ -151,7 +151,8 @@ describe('guest provenance', () => {
     }
     // One statement per 16-character window would be some 200,000.
     expect(statements).toBeLessThan(1_500);
-    expect(Date.now() - from).toBeLessThan(15_000);
+    // A backstop only (the statement count is the bound): a Windows CI runner has taken 16.6 s.
+    expect(Date.now() - from).toBeLessThan(45_000);
     expect(classes(NOTE)).toEqual({ theirs: 1 });
     write(OTHER, false, (x) => { addParagraph(x, 'copy', `quoting: ${paste.slice(150_000, 150_018)} end`); });
     expect(classes(OTHER)).toEqual({ o: 0, copy: 1 });
