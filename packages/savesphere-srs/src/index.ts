@@ -12,4 +12,6 @@ export {
   compareEntries, isUndo, liveReviews, mergeReviewLogs, replayAllCards, replayCardState, selectDueCards, undoLastReview, undoneIds,
 } from './review-log.js';
 export type { DueQueue, LogEntry, QueueCard, QueueOptions, ReplayOptions, ReviewLogEntry, UndoLogEntry } from './review-log.js';
-export * as anki from './anki/index.js';
+// Not `export * as anki`: Playwright's loader cannot parse it in the built output (e2e/sync).
+import * as anki from './anki/index.js';
+export { anki };
