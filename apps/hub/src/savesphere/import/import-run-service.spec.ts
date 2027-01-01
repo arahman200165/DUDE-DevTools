@@ -7,6 +7,7 @@ import { noteStateToMarkdown } from '@dude-devtools/savesphere-doc';
 import { openCaptureFixture } from '../capture/capture-fixture.js';
 import { OTHER_PRINCIPAL } from '../attachments-fixture.js';
 import { createImportRunService } from './import-run-service.js';
+import { sweepReleasedBlobs } from '../../blobs/sweep-released.js';
 import type { ImportRunPrincipal, ImportRunService, ImportRunServiceDeps } from './import-run-service.js';
 import { TEST_SOURCE_KIND, inProcessImportWorkers, testRegistry, zipOf } from './import-run-fixture.js';
 import type { ImporterRegistry } from './importer-registry.js';
@@ -45,6 +46,7 @@ function world(options: { registry?: ImporterRegistry; stateLimit?: number; batc
   const service = createImportRunService(fx.ctx, {
     items: fx.items, collections: fx.collections, tags: fx.tags, attachments: fx.attachments, docs: fx.docs, blobs: fx.blobs, registry,
     workers: options.workers ?? inProcessImportWorkers(registry), workDir,
+    sweepBlobs: (hashes) => sweepReleasedBlobs({ db: fx.db, store: fx.blobs, now: fx.ctx.now, actor: { kind: 'system' }, trigger: 'import' }, hashes),
     enqueue: (input) => { jobs.push(input as never); return { id: `job-${jobs.length}`, created: true }; },
     ...(options.batchMax === undefined ? {} : { batchMax: options.batchMax }), ...(options.hooks === undefined ? {} : { hooks: options.hooks }), ...(options.limits === undefined ? {} : { limits: options.limits }),
   });
@@ -278,6 +280,17 @@ describe('commit', () => {
     expect(w.fx.rows('SELECT role, name, size FROM attachments WHERE item_id = ?', file.id)).toEqual([{ role: 'original', name: 'data.bin', size: 5 }]);
     // Imported text is searchable like any other note once it is in the library.
     expect(w.fx.search.search({ q: 'Alpha' }).results.map((r) => r.item.id)).toContain(alpha.id);
+  });
+
+  it('releases and deletes the uploaded archive once the run is committed', async () => {
+    const w = world();
+    const id = await w.previewed(files(2));
+    const archive = w.run(id).archiveSha256!;
+    await w.commit(id);
+    expect(w.run(id).state).toBe('committed');
+    expect(w.fx.rows('SELECT owner_kind FROM blob_refs WHERE blob_sha256 = ?', archive)).toEqual([]);
+    expect(w.fx.rows('SELECT 1 AS x FROM blobs WHERE sha256 = ?', archive)).toEqual([]);
+    await expect(w.fx.blobs.has(archive)).resolves.toBe(false);
   });
 
   it('adds exactly one inbox entry, the import report, and links it from the run', async () => {

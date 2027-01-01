@@ -8,6 +8,7 @@ import { transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { BlobCatalogueError, BlobHashMismatchError, BlobTooLargeError, addBlobRef, recordBlob, removeBlobRef } from '../blobs/index.js';
 import type { BlobPutResult, BlobStore } from '../blobs/index.js';
+import { sweepReleasedBlobs } from '../blobs/sweep-released.js';
 import type { HubPaths } from '../config/data-dir.js';
 import { appendAuditOutbox } from '../savesphere-db/audit-outbox.js';
 import type { DiskGuard } from './disk-guard.js';
@@ -606,11 +607,18 @@ export function createUploadService(options: UploadServiceOptions): UploadServic
       if (await removeDir(id)) result.removedDirs += 1;
     }
 
+    // An expired upload is a plain copy nobody will use: its blob goes now, not at a later manual cleanup, unless something else references it. Reading the
+    // expired rows (kept until the retention window prunes them) also retries a sweep a backup's lease put off.
+    const released = new Set((db.prepare("SELECT DISTINCT blob_sha256 AS sha256 FROM uploads WHERE state = 'expired' AND blob_sha256 IS NOT NULL").all() as Array<{ sha256: string }>).map((row) => row.sha256));
+
     // A reference held for a session that no longer exists (a restored Hub keeps `blob_refs` but scrubs `uploads`): release it.
     const orphans = db.prepare("SELECT blob_sha256, owner_id FROM blob_refs WHERE owner_kind = ? AND owner_id NOT IN (SELECT id FROM uploads)").all(UPLOAD_BLOB_OWNER_KIND) as Array<{ blob_sha256: string; owner_id: string }>;
     for (const orphan of orphans) {
+      released.add(orphan.blob_sha256);
       if (removeBlobRef(db, { sha256: orphan.blob_sha256, ownerKind: UPLOAD_BLOB_OWNER_KIND, ownerId: orphan.owner_id, now: at })) result.releasedRefs += 1;
     }
+
+    await sweepReleasedBlobs({ db, store: blobs, now, actor: { kind: 'system' }, trigger: 'upload-expiry', afterCommit: drain }, [...released]);
 
     // Chunk directories nobody can use: no session row, a final one, or a completed one (a crash between commit and cleanup), once past a grace period.
     let names: string[] = [];

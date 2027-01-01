@@ -12,6 +12,7 @@ import type { SaveSphereImportJob, SaveSphereImportMode, SaveSphereImportRefusal
 import { BlobHashMismatchError, BlobTooLargeError } from '../../blobs/blob-store.js';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { addBlobRef, getBlobRow, recordBlob } from '../../blobs/registry.js';
+import { releaseCompletedUploads } from '../../uploads/release.js';
 import { appendFeed, pairKey } from '../change-feed.js';
 import { auditEvent, commit, iso } from '../context.js';
 import type { SaveSphereContext } from '../context.js';
@@ -91,6 +92,8 @@ export interface ImportServiceDeps {
   vault?: Pick<VaultService, 'status' | 'checkImportAllowed' | 'validateImportItem' | 'importItems' | 'lock'>;
   /** Runs after a committed import (the host recomputes what is derived from views). */
   afterImport?: () => void;
+  /** Deletes the unreferenced blobs among these now: the uploaded package of a finished import is a plain copy of the library. */
+  sweepBlobs?: (hashes: readonly string[]) => Promise<unknown>;
   /** Spec seams. */
   deriveKey?: DeriveExportKey;
   limits?: Partial<PackageLimits>;
@@ -490,10 +493,14 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
 
       await storeOriginals(open, verified);
 
+      let released: string[] = [];
       try {
         commit(ctx, () => {
           if (mode === 'into-empty' && !libraryEmpty()) throw refuse('library-not-empty');
-          return writeLibrary(verified!, mode, caller, vaultReader, id, pkg.size);
+          const written = writeLibrary(verified!, mode, caller, vaultReader, id, pkg.size);
+          // The import succeeded: the uploaded package is released with it.
+          released = releaseCompletedUploads(db, { sha256: pkg.sha256 }, ctx.now());
+          return written;
         });
       } catch (error) {
         // The rows rolled back; the document cache and the vault's in-memory index may still hold what the transaction made.
@@ -502,6 +509,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
         throw error;
       }
       try { deps.afterImport?.(); } catch { /* the import is committed; the derived values are recomputed by their own job */ }
+      try { await deps.sweepBlobs?.(released); } catch { /* the import is committed; the upload expiry job sweeps it again */ }
     } catch (error) {
       const reason = classifyImportFailure(error);
       db.prepare("UPDATE import_jobs SET status = 'failed', finished_at = ?, error = ? WHERE id = ? AND status = 'running'").run(iso(ctx.now()), reason, id);

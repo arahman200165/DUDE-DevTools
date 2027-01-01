@@ -9,6 +9,7 @@ import type {
 } from '@dude-devtools/contracts/hub';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { addBlobRef, getBlobRow, removeBlobRef, removeOwnerBlobRefs } from '../../blobs/registry.js';
+import { releaseCompletedUploads } from '../../uploads/release.js';
 import type { EnqueueInput } from '../../queue/job-queue.js';
 import { WorkerJobError } from '../../workers/worker-pool.js';
 import type { WorkerRunner } from '../../workers/worker-pool.js';
@@ -94,6 +95,8 @@ export interface ImportRunServiceDeps {
   attachments: Pick<AttachmentsService, 'addStoredBlob'>;
   docs: Pick<DocStore, 'importUpdates' | 'applyUpdate' | 'getState' | 'materializer' | 'flushEvents' | 'evict' | 'limits'>;
   blobs: Pick<BlobStore, 'put' | 'open'>;
+  /** Deletes the unreferenced blobs among these now: the uploaded archive of a finished run is a plain copy of what it brought. */
+  sweepBlobs?: (hashes: readonly string[]) => Promise<unknown>;
   registry: ImporterRegistry;
   /** The worker pool the parse runs in (specs: a runner that calls `runImportParse` in process). */
   workers: WorkerRunner;
@@ -245,6 +248,11 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
 
   function releaseArchive(row: RunRow): void {
     if (row.archive_sha256 !== null) removeBlobRef(db, { sha256: row.archive_sha256, ownerKind: IMPORT_ARCHIVE_BLOB_OWNER, ownerId: row.id, now: ctx.now() });
+  }
+
+  /** Best effort: a sweep that cannot run now is repeated by the hourly staging sweep. */
+  async function sweepArchives(hashes: readonly string[]): Promise<void> {
+    try { await deps.sweepBlobs?.(hashes); } catch { /* the hourly sweep tries again */ }
   }
 
   function enqueue(kind: string, id: string): void {
@@ -529,6 +537,9 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       graphEngine?.recordVersions(id, row.source_kind);
       dropStaging(id);
       graphEngine?.drop(id);
+      // The run succeeded: its archive and the upload it came from are released.
+      releaseArchive(row);
+      if (row.archive_sha256 !== null) releaseCompletedUploads(db, { sha256: row.archive_sha256 }, at);
       const finalReport: SaveSphereImportReport = { ...report, reportItemId };
       touch(id, "state = 'committed', finished_at = ?, report_item_id = ?, report_json = ?", iso(at), reportItemId, JSON.stringify(finalReport));
       audit('savesphere.import-committed', SYSTEM_ACTOR, {
@@ -548,6 +559,7 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
       const result = ankiEngine === undefined ? await committer.run(id, labelOf(row.source_kind), signal) : await ankiEngine.commit(id, labelOf(row.source_kind), signal);
       if (result === 'stopped') return { summary: 'The import stopped.' };
       finishCommit(id);
+      if (row.archive_sha256 !== null) await sweepArchives([row.archive_sha256]);
       const done = getRun(db, id)!;
       deps.docs.flushEvents();
       // A TikTok run's short links are resolved by their own throttled job, after the commit (never at parse or preview time).
@@ -620,6 +632,8 @@ export function createImportRunService(ctx: SaveSphereContext, deps: ImportRunSe
     for (const { id } of rawRefs) { commit(ctx, () => { removeOwnerBlobRefs(db, IMPORT_GRAPH_RAW_BLOB_OWNER, id, now); }); dropped += 1; }
     // The work lists of Microsoft runs that ended.
     for (const r of db.prepare("SELECT g.run_id AS id FROM import_graph_runs g JOIN import_runs r ON r.id = g.run_id WHERE r.state IN ('committed', 'cancelled', 'failed')").all() as unknown as Array<{ id: string }>) commit(ctx, () => { graphEngine?.drop(r.id); });
+    const archives = db.prepare("SELECT DISTINCT archive_sha256 AS sha256 FROM import_runs WHERE state IN ('committed', 'cancelled', 'failed') AND archive_sha256 IS NOT NULL").all() as unknown as Array<{ sha256: string }>;
+    await sweepArchives(archives.map((a) => a.sha256));
     let removedDirs = 0;
     try {
       for (const name of await readdir(deps.workDir)) {

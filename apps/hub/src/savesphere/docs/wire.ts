@@ -309,7 +309,7 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   let imports: ImportService | undefined;
   if (importOptions !== undefined) {
     const { dir, blobs: importBlobs, ...seams } = importOptions;
-    imports = createImportService(notes.ctx, { importsDir: dir, blobs: importBlobs, docs, ...(vault === undefined ? {} : { vault }), afterImport: () => { notes.structure.computed.reconcile(); notes.structure.computed.flush(); }, ...seams });
+    imports = createImportService(notes.ctx, { importsDir: dir, blobs: importBlobs, docs, ...(vault === undefined ? {} : { vault }), sweepBlobs: (hashes) => purge.sweepBlobs(hashes, { kind: 'system' }), afterImport: () => { notes.structure.computed.reconcile(); notes.structure.computed.flush(); }, ...seams });
     imports.recover();
   }
   const mail = mailOptions === undefined ? undefined : createMailCaptureService(notes.ctx, {
@@ -321,7 +321,7 @@ export function createHubSaveSphere(options: HubSaveSphereOptions): HubSaveSpher
   const graph = graphOptions === undefined ? undefined : createGraphConnector(notes.ctx, { ...graphOptions, mail, capture });
   const imap = imapOptions === undefined ? undefined : createImapConnector(notes.ctx, { ...imapOptions, mail });
   const importRuns = importRunOptions === undefined ? undefined : createImportRunService(notes.ctx, {
-    items: notes.items, collections: notes.collections, tags: notes.tags, attachments: notes.attachments, docs, registry: defaultImporterRegistry, ...(graph === undefined ? {} : { graph: { access: graph.importAccess } }),
+    items: notes.items, collections: notes.collections, tags: notes.tags, attachments: notes.attachments, docs, registry: defaultImporterRegistry, sweepBlobs: (hashes) => purge.sweepBlobs(hashes, { kind: 'system' }), ...(graph === undefined ? {} : { graph: { access: graph.importAccess } }),
     // Milestone 1019: the Anki package importer's engine (decks, cards, media and the review log), over the same cards service the routes use.
     anki: createAnkiImportEngine({ ctx: notes.ctx, cards: cardsServiceOf(notes, docs), collections: notes.collections, tags: notes.tags, items: notes.items, attachments: notes.attachments, docs, blobs: importRunOptions.blobs, workers: importRunOptions.workers }),
     ...importRunOptions,

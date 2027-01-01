@@ -10,6 +10,7 @@ import type { SaveSphereVaultMovePreview, SaveSphereVaultMoveResponse } from '@d
 import { ConfirmationStore } from '../../security/confirmation-store.js';
 import type { BlobStore } from '../../blobs/blob-store.js';
 import { removeBlobRef } from '../../blobs/registry.js';
+import { releaseCompletedUploads } from '../../uploads/release.js';
 import { createAiArtifacts } from '../ai/pipeline/artifacts.js';
 import { SaveSphereError, auditEvent, commit } from '../context.js';
 import type { SaveSphereActor, SaveSphereContext } from '../context.js';
@@ -147,6 +148,7 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
     const row = db.prepare('SELECT id, type, title, revision, created_at, updated_at, trashed_at, source_meta FROM items WHERE id = ?').get(itemId) as ItemRow | undefined;
     if (row === undefined) throw new SaveSphereError('not-found', 'That item does not exist.');
     if (count("SELECT COUNT(*) AS n FROM export_jobs WHERE status = 'running'") > 0) throw new SaveSphereError('invalid', 'An export is running. Move the item when it has finished.');
+    if (count("SELECT COUNT(*) AS n FROM import_jobs WHERE status = 'running'") > 0) throw new SaveSphereError('invalid', 'An import is running. Move the item when it has finished.');
     const body = textOf(row);
     const textBytes = Buffer.byteLength(body, 'utf8');
     if (textBytes > VAULT_NOTE_BODY_MAX_BYTES) throw new VaultError('limit-exceeded', `This item holds ${textBytes} bytes of text; a vault note holds at most ${VAULT_NOTE_BODY_MAX_BYTES}. Split it first.`);
@@ -176,6 +178,7 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
       BACKUPS_WARNING,
       MIRROR_WARNING,
       OTHER_COPIES_WARNING,
+      'Files that were uploaded and are still waiting to be imported or attached are discarded. An import you have not finished or cancelled keeps its file.',
       'Devices that keep an offline copy remove it at their next sync; until then they still hold it.',
       'Formatting, handwriting strokes, canvas layout, history, sharing and reminders are not kept. The vault note holds the text and the files.',
       'Other notes that link to this one keep the title they typed. Saved Copilot answers that reword it without citing it cannot be found.',
@@ -348,7 +351,9 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
           const hashes = deps.purge.removeForMove(input.itemId, caller.actor);
           const at = ctx.now();
           dropUploads(hashes, at);
-          writePending([...readPending(), { itemId: input.itemId, hashes }]);
+          // A finished upload still waiting (an import package above all) is a plain copy that may hold this item's text.
+          const waiting = releaseCompletedUploads(db, 'all', at);
+          writePending([...readPending(), { itemId: input.itemId, hashes: [...new Set([...hashes, ...waiting])] }]);
           auditEvent(ctx, {
             event: 'savesphere.item-moved-to-vault', actor: caller.actor, at, dedupeKey: `item.vault-moved:${input.itemId}`,
             detail: { itemId: input.itemId, vaultItemId, files: built.files.length, versions: built.counts.versions, comments: built.counts.comments, shares: built.counts.shares, publicLinks: built.counts.publicLinks },

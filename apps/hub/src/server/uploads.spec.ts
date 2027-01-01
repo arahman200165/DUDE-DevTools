@@ -392,8 +392,8 @@ describe('uploads: expiry, abort and attach', () => {
     expect((await hub.status(finished.uploadId)).json).toMatchObject({ state: 'expired', blob: null });
     expect((await hub.status(adopted.uploadId)).json).toMatchObject({ state: 'complete' });
     expect(blobRefCount(hub.sdb.db, doneFinished.sha256)).toBe(0);
-    expect(getBlobRow(hub.sdb.db, doneFinished.sha256)?.unreferencedSince).not.toBeNull(); // the grace period starts; the bytes wait for the two-step collector
-    expect(await hub.blobs.has(doneFinished.sha256)).toBe(true);
+    expect(getBlobRow(hub.sdb.db, doneFinished.sha256)).toBeUndefined(); // an expired upload is a plain copy nobody will use: its blob goes now
+    expect(await hub.blobs.has(doneFinished.sha256)).toBe(false);
     expect(hub.rows('SELECT owner_kind, owner_id FROM blob_refs WHERE blob_sha256 = ?', doneAdopted.sha256)).toEqual([{ owner_kind: 'attachment', owner_id: 'item-1' }]);
     expect(blobRefCount(hub.sdb.db, ghost.sha256)).toBe(0);
     expect(hub.auditEvents()).toContain('upload.expired');

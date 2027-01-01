@@ -151,6 +151,28 @@ describe('vault move (PD-287)', () => {
     expect(fx.outbox().filter((r) => r.event === 'savesphere.item-moved-to-vault').map((r) => r.payload_json).join()).not.toContain(MARKER);
   });
 
+  it('discards uploads still waiting to be imported or attached, but not a guest\'s, and does not run during an import', async () => {
+    const fx = fixture();
+    const { itemId } = await planted(fx);
+    const waiting = await fx.upload(new TextEncoder().encode(`an import package holding ${MARKER}`), { name: 'export.zip' });
+    const guests = await fx.upload(new TextEncoder().encode('a guest is still sending this'), { principal: { kind: 'guest', id: 'guest-1' } });
+    const sha = (id: string): string => (fx.db.prepare('SELECT blob_sha256 AS sha FROM uploads WHERE id = ?').get(id) as { sha: string }).sha;
+    const waitingSha = sha(waiting);
+
+    fx.db.prepare("INSERT INTO import_jobs(id, created_at, status, mode, bytes) VALUES('i1', '2026-06-01T00:00:00.000Z', 'running', 'into-empty', 1)").run();
+    await expect(fx.move.preview(fx.caller(), itemId)).rejects.toThrow(/An import is running/);
+    fx.db.prepare("DELETE FROM import_jobs").run();
+
+    const preview = await fx.move.preview(fx.caller(), itemId);
+    expect(preview.warnings.join('\n')).toMatch(/waiting to be imported or attached are discarded/);
+    await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true });
+
+    expect(existsSync(blobFile(fx, waitingSha))).toBe(false);
+    expect(fx.db.prepare('SELECT state, name FROM uploads WHERE id = ?').get(waiting)).toEqual({ state: 'expired', name: null });
+    expect(fx.db.prepare('SELECT state FROM uploads WHERE id = ?').get(guests)).toEqual({ state: 'complete' });
+    expect(existsSync(blobFile(fx, sha(guests)))).toBe(true);
+  });
+
   it('cannot move without both steps: no token, another state, files unconfirmed or a locked vault move nothing', async () => {
     const fx = fixture();
     const { itemId } = await planted(fx);

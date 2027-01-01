@@ -2,10 +2,9 @@ import { createHash } from 'node:crypto';
 import { itemPropertyKey } from '@dude-devtools/savesphere';
 import { SAVESPHERE_PURGE_MAX_ITEMS, SAVESPHERE_PURGE_PREVIEW_BLOB_LIST_MAX, SAVESPHERE_TRASH_RETENTION_DAYS } from '@dude-devtools/contracts/hub';
 import type { SaveSpherePurgeResponse, SaveSpherePurgeSummary, SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
-import { BLOB_GC_ACTION, BlobGcError, applyBlobGc, planBlobGc } from '../blobs/blob-gc.js';
+import { sweepReleasedBlobs } from '../blobs/sweep-released.js';
 import { removeOwnerBlobRefs } from '../blobs/registry.js';
 import type { BlobStore } from '../blobs/blob-store.js';
-import { ConfirmationStore } from '../security/confirmation-store.js';
 import { appendFeed, pairKey } from './change-feed.js';
 import { SaveSphereError, auditEvent, commit } from './context.js';
 import type { SaveSphereActor, SaveSphereContext } from './context.js';
@@ -93,8 +92,6 @@ const placeholders = (n: number): string => Array.from({ length: n }, () => '?')
 
 export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDeps): PurgeService {
   const { db } = ctx;
-  /** Private: the sweep's own confirmation is spent in the same call, after the owner's token was. Nothing outside this closure can mint one. */
-  const gcConfirmations = new ConfirmationStore();
 
   const eligibleTotal = (): number => Number((db.prepare('SELECT COUNT(*) AS n FROM items WHERE trashed_at IS NOT NULL AND purge_eligible = 1').get() as { n: number }).n);
 
@@ -243,26 +240,13 @@ export function createPurgeService(ctx: SaveSphereContext, deps: PurgeServiceDep
     return { attachments: measured.attachments.length, demoted: measured.demoted.length, removed: measured.removed.length, released: measured.hashes };
   }
 
-  /**
-   * Deletes, now, the blob files among `hashes` that nothing references any more (the purge just released them). The plan is limited to exactly those hashes
-   * and carries no grace; `applyBlobGc` still re-checks every blob inside its claiming transaction, so one that gained a reference since is skipped.
-   */
-  async function sweep(hashes: readonly string[], actor: SaveSphereActor): Promise<{ deleted: number; bytes: number; deferred: number }> {
-    const plan = planBlobGc(db, { graceMs: 0, now: ctx.now(), only: hashes });
-    if (plan.blobs.length === 0) return { deleted: 0, bytes: 0, deferred: 0 };
-    if (deps.blobs === undefined) return { deleted: 0, bytes: 0, deferred: plan.blobs.length };
-    const confirmToken = gcConfirmations.issue({ action: BLOB_GC_ACTION, digest: plan.digest, bindingId: 'cli', now: ctx.now() });
-    try {
-      const result = await applyBlobGc({
-        db, store: deps.blobs, confirmations: gcConfirmations, now: ctx.now, trigger: 'purge',
-        actor: { kind: actor.kind === 'owner' ? 'owner' : 'system', ...(actor.id === undefined ? {} : { id: actor.id }) },
-        afterCommit: () => { ctx.noteAudit(); ctx.drainAudit?.(); },
-      }, { plan, confirmToken }, { bypassGrace: true });
-      return { deleted: result.deleted, bytes: result.bytes, deferred: result.skipped.filter((skip) => skip.reason === 'delete-failed').length };
-    } catch (error) {
-      if (error instanceof BlobGcError && error.code === 'lease-held') return { deleted: 0, bytes: 0, deferred: plan.blobs.length };
-      throw error;
-    }
+  /** Deletes, now, the blob files among `hashes` that nothing references any more (the purge just released them). */
+  function sweep(hashes: readonly string[], actor: SaveSphereActor): Promise<{ deleted: number; bytes: number; deferred: number }> {
+    return sweepReleasedBlobs({
+      db, store: deps.blobs, now: ctx.now, trigger: 'purge',
+      actor: { kind: actor.kind === 'owner' ? 'owner' : 'system', ...(actor.id === undefined ? {} : { id: actor.id }) },
+      afterCommit: () => { ctx.noteAudit(); ctx.drainAudit?.(); },
+    }, hashes);
   }
 
   return {

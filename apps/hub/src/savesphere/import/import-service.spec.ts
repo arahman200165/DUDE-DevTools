@@ -114,6 +114,28 @@ describe('a failure after the originals are stored', () => {
   }, 120_000);
 });
 
+describe('the uploaded package (a plain copy of the library)', () => {
+  it('is released and deleted when the import succeeds, unless something else references the same bytes', async () => {
+    const hub = await fresh();
+    const refsOf = (sha: string): string[] => hub.rows<{ owner_kind: string }>('SELECT owner_kind FROM blob_refs WHERE blob_sha256 = ?', sha).map((r) => r.owner_kind);
+    const shaOf = (id: string): string => hub.rows<{ sha: string }>('SELECT blob_sha256 AS sha FROM uploads WHERE id = ?', id)[0]!.sha;
+    const onDisk = (sha: string): boolean => filesUnder(hub.hub.paths.blobsDir).some((file) => path.basename(file) === sha);
+
+    const uploadId = await uploadFile(hub, plain);
+    const sha = shaOf(uploadId);
+    expect(await hub.ss!.imports!.start({ uploadId, mode: 'merge-as-copies' }, callerFor(hub), principalFor(hub)).done).toMatchObject({ status: 'complete' });
+    expect(refsOf(sha)).toEqual([]);
+    expect(onDisk(sha)).toBe(false);
+    expect(hub.rows('SELECT state, name FROM uploads WHERE id = ?', uploadId)).toEqual([{ state: 'expired', name: null }]);
+
+    const again = await uploadFile(hub, plain);
+    hub.sdb.db.prepare("INSERT INTO blob_refs(blob_sha256, owner_kind, owner_id, created_at) VALUES(?, 'attachment', 'keep', '2026-03-01T00:00:00.000Z')").run(sha);
+    expect(await hub.ss!.imports!.start({ uploadId: again, mode: 'merge-as-copies' }, callerFor(hub), principalFor(hub)).done).toMatchObject({ status: 'complete' });
+    expect(refsOf(sha)).toEqual(['attachment']);
+    expect(onDisk(sha)).toBe(true);
+  }, 120_000);
+});
+
 describe('one import at a time, and the package must be the owner\'s finished upload', () => {
   it('refuses a second start while one runs, then accepts it', async () => {
     const hub = await fresh();
