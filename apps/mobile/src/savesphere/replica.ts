@@ -1,6 +1,7 @@
 import type { SaveSphereItemPatch, SaveSphereMetadataOp, SaveSphereReplicaMark, SaveSphereReplicaMarkKind } from '@dude-devtools/contracts/hub';
 import type { EvictionPlan } from '@dude-devtools/savesphere/budget';
 import { createUuidv7Generator } from '@dude-devtools/savesphere/ids';
+import type { GraphSource } from '@dude-devtools/savesphere/graph/graph-read';
 import { REPLICA_HELD_REFS_SQL, resyncDeletes } from '@dude-devtools/savesphere/replica-resync';
 import type { ReminderSettings } from '@dude-devtools/savesphere/reminder';
 import { BUILTIN_ITEM_TYPES, BUILTIN_ITEM_TYPE_SEEDED_AT } from '@dude-devtools/savesphere/structure';
@@ -20,6 +21,7 @@ import * as saves from './save-state';
 import * as structure from './structure';
 import { createStructureEdits } from './structure-edits';
 import type { StructureEdits } from './structure-edits';
+import { readGraphSource } from './graph-reads';
 import { createInboxReads } from './inbox-reads';
 import type { InboxReads } from './inbox-reads';
 import { createInboxTriage } from './inbox-triage';
@@ -163,6 +165,8 @@ export interface MobileReplica {
   readonly structureReads: StructureReads;
   // -- the inbox (32-SS5, Milestone 1022): the list and counts over this device's rows, snooze evaluated at read time, and per-item triage through the EXISTING outbox operations; the twin of the Agent's `inboxReads` and `inboxTriage`
   readonly inboxReads: InboxReads;
+  /** The live items and links of this phone, for the global graph (32-SS6, Milestone 1111; `graph-reads.ts`). */
+  graphSource(): Promise<GraphSource>;
   readonly inboxTriage: InboxTriage;
   // -- blobs and the budget
   usage(): Promise<ReplicaUsage>;
@@ -229,6 +233,7 @@ export function createMobileReplica(options: MobileReplicaOptions): MobileReplic
     structureEdits: createStructureEdits(ctx),
     structureReads: createStructureReads(ctx),
     inboxReads: createInboxReads(ctx),
+    graphSource: () => readGraphSource(db),
     inboxTriage: createInboxTriage(ctx),
     async setOwnerKey(ownerKey) {
       if (ownerKey.length === 0 || ownerKey.length > 256) return;

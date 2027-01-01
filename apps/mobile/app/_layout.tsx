@@ -55,6 +55,7 @@ function WorkbenchNavigator() {
       <Stack.Screen name="savesphere/journal" options={{ title: 'Journal' }} />
       <Stack.Screen name="savesphere/review" options={{ title: 'Review' }} />
       <Stack.Screen name="savesphere/views" options={{ title: 'Views' }} />
+      <Stack.Screen name="savesphere/graph" options={{ title: 'Graph' }} />
       <Stack.Screen name="savesphere/resurfaced" options={{ title: 'Resurfaced' }} />
       <Stack.Screen name="savesphere/pending" options={{ title: 'Waiting to sync' }} />
       <Stack.Screen name="savesphere/ask" options={{ title: 'Ask' }} />

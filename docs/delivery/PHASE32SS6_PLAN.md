@@ -1228,3 +1228,11 @@ Found running the gate on a real domain (2026-12-31):
 - Work device labels captures `work` and reports the mode. The employer reminder has nothing to guard on the phone (no watched folders, mirror or Microsoft connection). The switch is a device-wide marker file, not the per-environment settings table.
 - No new route, allowlist entry, dependency or permission.
 - Not verified: no Kotlin compile or JVM test run, bundle specs and budgets left to CI, no APK, device, ML Kit or real Hub run.
+
+### Milestone 1111
+
+- Android: a Graph screen from the SaveSphere home, computed from the replica with `readGlobalGraph` and the portable layout (sliced on the JS thread, 10 s cap), drawn with `react-native-svg`: drag, pinch and zoom, tap or list to open, collections open one at a time over the cap.
+- Screenshot-protected (`SecureScreenGate`): it shows every title and link at once. Vault items are never in the replica.
+- Filters are title, type and orphans only; no tag, collection or date filter, and no local graph.
+- No new Hub route, allowlist entry, dependency or permission.
+- Not verified: no device, emulator, APK or bundle run (gestures, large-library speed and TalkBack untested); bundle budget and full suites left to CI.
