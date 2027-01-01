@@ -23,8 +23,17 @@ export class SaveSphereGalleryCovers {
   private readonly waiting: Array<() => void> = [];
   private running = 0;
   private fetcher: typeof fetch = sameOriginFetch;
+  /** On a desktop the bytes come from the replica, which reads an attachment by its id. */
+  private readonly attachmentIds = new Map<string, string>();
   private readonly cache = new ImageUrlCache({
     fetchBlob: async (sha256) => {
+      const replica = this.port.replica;
+      const attachmentId = this.attachmentIds.get(sha256);
+      if (replica !== undefined && attachmentId !== undefined) {
+        const blob = (await replica.readAttachment(attachmentId)).blob;
+        if (previewKindOf(blob.type) !== 'image') throw new SaveSphereError('rejected', 'That attachment is not a picture the gallery shows.');
+        return blob;
+      }
       const href = this.port.blobUrl === undefined ? saveSphereInlineHref(sha256) : this.port.blobUrl(sha256);
       if (href === null) throw new SaveSphereError('rejected', 'That image has no valid address.');
       const response = await this.fetcher(href, { credentials: 'same-origin', headers: { Accept: 'image/*' } });
@@ -56,7 +65,10 @@ export class SaveSphereGalleryCovers {
     try {
       const attachments = await this.limited(() => this.port.listAttachments(itemId));
       const image = firstImageAttachment(attachments.attachments);
-      return image === null ? null : { url: await this.cache.resolve(image.sha256), name: image.name };
+      if (image === null) return null;
+      const found = attachments.attachments.find((attachment) => attachment.sha256 === image.sha256 && attachment.trashedAt === null);
+      if (found !== undefined) this.attachmentIds.set(image.sha256, found.id);
+      return { url: await this.cache.resolve(image.sha256), name: image.name };
     } catch {
       this.asked.delete(itemId);
       return null;

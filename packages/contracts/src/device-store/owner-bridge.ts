@@ -38,7 +38,16 @@ import {
   SaveSphereSharePreset, SaveSphereSharePresetCreateRequest, SaveSphereSharePresetParams, SaveSphereSharePresetsResponse, SaveSphereSharePresetUpdateRequest, SaveSphereSharesResponse,
   SaveSphereShareUpdateRequest, SaveSphereSharingPauseRequest, SaveSphereSharingPauseResponse, SaveSphereSharingSettingsUpdate, SaveSphereSharingState, SaveSphereTreatAsMineRequest,
 } from '../hub/savesphere-sharing.schema.js';
-import { SaveSphereQueryResult, SaveSphereViewEvaluateRequest } from '../hub/savesphere-views-routes.schema.js';
+import {
+  SaveSphereQueryResult, SaveSphereViewCreateRequest, SaveSphereViewEvaluateRequest, SaveSphereViewReorderRequest, SaveSphereViewsResponse, SaveSphereViewUpdateRequest,
+} from '../hub/savesphere-views-routes.schema.js';
+import {
+  SAVESPHERE_STRUCTURE_ERROR_REASONS, SaveSphereItemTypeEntry, SaveSpherePropertiesResponse, SaveSpherePropertyCreateRequest, SaveSpherePropertyDeleteResponse, SaveSpherePropertyKindChangePreview,
+  SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSpherePropertyKindChangeResponse, SaveSpherePropertyReorderRequest, SaveSpherePropertyUpdateRequest,
+  SaveSphereTypeCreateRequest, SaveSphereTypeMovePreview, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSphereTypeMoveResponse, SaveSphereTypeReorderRequest,
+  SaveSphereTypesResponse, SaveSphereTypeUpdateRequest,
+} from '../hub/savesphere-structure-routes.schema.js';
+import { SAVESPHERE_STRUCTURE_ID_PATTERN, SaveSpherePropertyDef, SaveSphereView } from '../hub/savesphere-structure.schema.js';
 
 /**
  * The desktop owner bridge (32-SS6, Milestone 1081, PD-279; spike 1053): the closed table of Hub OWNER calls the desktop may make. The renderer names an entry and gives its parameters; Electron main checks
@@ -82,6 +91,15 @@ export const OWNER_AI_REFUSALS: readonly string[] = [...SAVESPHERE_COPILOT_REFUS
 export const OwnerAiRefusal = Type.Object({ refused: Type.String({ enum: [...OWNER_AI_REFUSALS] }) }, { additionalProperties: false });
 export type OwnerAiRefusal = Static<typeof OwnerAiRefusal>;
 const orAiRefused = <R extends TSchema>(result: R) => Type.Union([result, OwnerAiRefusal]);
+/** The closed reasons of a refused type, property or view change (32-SS6, Milestone 1101); answered as data, never as the Hub's text. */
+export const OWNER_STRUCTURE_REFUSALS: readonly string[] = [
+  ...new Set([
+    ...SAVESPHERE_STRUCTURE_ERROR_REASONS, 'limit-exceeded', 'cycle', 'type-immutable', 'stale-plan', 'confirmation-required', 'stale-revision', 'revision-conflict', 'vault-type', 'exists', 'invalid-query',
+  ]),
+];
+export const OwnerStructureRefusal = Type.Object({ refused: Type.String({ enum: [...OWNER_STRUCTURE_REFUSALS] }) }, { additionalProperties: false });
+export type OwnerStructureRefusal = Static<typeof OwnerStructureRefusal>;
+const orStructureRefused = <R extends TSchema>(result: R) => Type.Union([result, OwnerStructureRefusal]);
 /** A provider answer may take a minute or more (the broker's chat timeout is 60 s and includes the queue wait). */
 const MODEL_CALL = { timeoutMs: 130_000, hubTimeoutMs: 120_000, concurrent: true } as const;
 /** An import preview verifies the whole package inside the request. */
@@ -93,6 +111,7 @@ const commentText = SaveSphereCommentBodyRequest.properties.body;
 const threadParams = SaveSphereCommentThreadParams.properties;
 const commentParams = SaveSphereCommentParams.properties;
 const shareId = SaveSphereShareParams.properties.shareId;
+const structureId = Type.String({ pattern: SAVESPHERE_STRUCTURE_ID_PATTERN });
 const linkId = SaveSpherePublicLinkParams.properties.linkId;
 const guestParams = SaveSphereGuestParams.properties;
 
@@ -184,6 +203,26 @@ export const OWNER_BRIDGE_OPS = {
   'collections.reorder': op(object({ body: SaveSphereCollectionReorderRequest }), SaveSphereCollectionsResponse),
   'attachments.trash': op(object(SaveSphereAttachmentParams.properties), SaveSphereAttachment),
   'attachments.restore': op(object(SaveSphereAttachmentParams.properties), SaveSphereAttachment),
+  // Types, properties and views (32-SS6, Milestone 1101, PD-289). A kind change and a move between types are the Hub's two steps: the apply needs the preview's single-use token.
+  'types.list': op(none, SaveSphereTypesResponse),
+  'types.create': op(object({ body: SaveSphereTypeCreateRequest }), orStructureRefused(SaveSphereItemTypeEntry)),
+  'types.update': op(object({ id: structureId, body: SaveSphereTypeUpdateRequest }), orStructureRefused(SaveSphereItemTypeEntry)),
+  'types.delete': op(object({ id: structureId }), orStructureRefused(SaveSphereItemTypeEntry)),
+  'types.reorder': op(object({ body: SaveSphereTypeReorderRequest }), orStructureRefused(SaveSphereTypesResponse)),
+  'types.movePreview': op(object({ id: structureId, body: SaveSphereTypeMovePreviewRequest }), orStructureRefused(SaveSphereTypeMovePreview)),
+  'types.move': op(object({ id: structureId, body: SaveSphereTypeMoveRequest }), orStructureRefused(SaveSphereTypeMoveResponse)),
+  'properties.list': op(object({ typeId: structureId }), SaveSpherePropertiesResponse),
+  'properties.create': op(object({ body: SaveSpherePropertyCreateRequest }), orStructureRefused(SaveSpherePropertyDef)),
+  'properties.update': op(object({ id: structureId, body: SaveSpherePropertyUpdateRequest }), orStructureRefused(SaveSpherePropertyDef)),
+  'properties.delete': op(object({ id: structureId }), orStructureRefused(SaveSpherePropertyDeleteResponse)),
+  'properties.reorder': op(object({ body: SaveSpherePropertyReorderRequest }), orStructureRefused(SaveSpherePropertiesResponse)),
+  'properties.kindChangePreview': op(object({ id: structureId, body: SaveSpherePropertyKindChangePreviewRequest }), orStructureRefused(SaveSpherePropertyKindChangePreview)),
+  'properties.kindChange': op(object({ id: structureId, body: SaveSpherePropertyKindChangeRequest }), orStructureRefused(SaveSpherePropertyKindChangeResponse)),
+  'views.list': op(none, SaveSphereViewsResponse),
+  'views.create': op(object({ body: SaveSphereViewCreateRequest }), orStructureRefused(SaveSphereView)),
+  'views.update': op(object({ id: structureId, body: SaveSphereViewUpdateRequest }), orStructureRefused(SaveSphereView)),
+  'views.delete': op(object({ id: structureId }), orStructureRefused(SaveSphereView)),
+  'views.reorder': op(object({ body: SaveSphereViewReorderRequest }), orStructureRefused(SaveSphereViewsResponse)),
 };
 
 /** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */

@@ -21,6 +21,9 @@ const ALLOWED = [
   'summaries.preview', 'summaries.create', 'summaries.get', 'summaries.delete', 'related.list',
   'suggestions.get', 'suggestions.accept', 'suggestions.reject', 'suggestions.undo', 'suggestions.organize', 'suggestions.duplicates', 'pins.set', 'pins.remove',
   'tags.rename', 'tags.merge', 'collections.reorder', 'attachments.trash', 'attachments.restore',
+  'types.list', 'types.create', 'types.update', 'types.delete', 'types.reorder', 'types.movePreview', 'types.move',
+  'properties.list', 'properties.create', 'properties.update', 'properties.delete', 'properties.reorder', 'properties.kindChangePreview', 'properties.kindChange',
+  'views.list', 'views.create', 'views.update', 'views.delete', 'views.reorder',
 ];
 
 describe('the desktop owner bridge allowlist', () => {
@@ -91,6 +94,21 @@ describe('the desktop owner bridge allowlist', () => {
     expect(ownerResultProblem('copilot.ask', { refused: 'spend-cap', detail: 'x' })).toBe('failed');
     expect(isConcurrentOwnerCall({ id: 1, method: 'hub.owner.call', params: { op: 'copilot.ask' } })).toBe(true);
     for (const frame of [null, { method: 'hub.owner.call', params: { op: 'shares.list' } }, { method: 'store.get', params: { op: 'copilot.ask' } }]) expect(isConcurrentOwnerCall(frame)).toBe(false);
+  });
+
+  it('takes the type, property and view calls only in their Hub shapes, an apply only with its preview token', () => {
+    expect(parseOwnerCall('types.create', { body: { name: 'Book' } })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('properties.create', { body: { typeId: 'builtin:note', name: 'Tasks', kind: 'rollup', config: { relationPropertyId: ID, targetPropertyId: null, aggregate: 'count', reverse: true } } })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('types.move', { id: ID, body: { toTypeId: ID2, confirmToken: 't' } })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('views.create', { body: { name: 'Board', kind: 'board', query: { filters: [{ conditions: [{ field: 'tags', op: 'has-any', values: ['a'] }] }] } } })).toMatchObject({ ok: true });
+    for (const [name, params] of [
+      ['types.move', { id: ID, body: { toTypeId: ID2 } }], ['properties.kindChange', { id: ID, body: { kind: 'text' } }], ['types.create', { body: { name: 'Book', builtin: true } }],
+      ['types.update', { id: '../x', body: { name: 'a' } }], ['types.delete', { id: ID, force: true }], ['properties.list', { typeId: ID, path: '/x' }], ['properties.create', { body: { typeId: ID, name: 'n', kind: 'script' } }],
+      ['properties.update', { id: ID, body: { config: { sql: 'x' } } }], ['views.create', { body: { name: 'v', kind: 'timeline' } }], ['views.delete', { id: ID, purge: true }], ['views.reorder', { body: { orderedIds: ['../x'] } }],
+    ] as const) expect(parseOwnerCall(name, params), `${name} ${JSON.stringify(params)}`).toEqual({ ok: false, code: 'invalid' });
+    expect(ownerResultProblem('types.move', { refused: 'stale-plan' })).toBeNull();
+    expect(ownerResultProblem('types.create', { refused: 'the Hub said something' })).toBe('failed');
+    expect(ownerResultProblem('types.create', { refused: 'name-taken', detail: 'x' })).toBe('failed');
   });
 
   it('has a fixed sentence and a round-tripping RPC code for every failure', () => {

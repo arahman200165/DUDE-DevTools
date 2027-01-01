@@ -17,6 +17,10 @@
     }
   </div>
 
+  @if (store.deviceCopyNote(); as note) {
+    <p class="px-3 py-1 text-ui-xs text-text-muted" role="status" data-testid="savesphere-types-device-copy">{{ note }}</p>
+  }
+
   @if (!store.available) {
     <p class="p-3 text-ui text-text-muted" data-testid="savesphere-types-needs-hub">{{ needsHub }}</p>
   } @else {

@@ -42,7 +42,7 @@ export class SaveSphereStructureStore {
   private readonly docTransport = inject(SAVESPHERE_DOC_TRANSPORT);
 
   readonly available = this.port.available;
-  /** Defining and changing types and properties (a desktop replica holds them read only, Milestone 1021). */
+  /** Defining and changing types and properties (read only on a desktop build without the owner bridge). */
   readonly canEdit = this.port.editable !== false;
   /** The Hub is not answering and a cached copy is shown: structure changes are refused until it does (nothing here is cached or queued). */
   readonly offline = this.library.offline;
@@ -62,6 +62,7 @@ export class SaveSphereStructureStore {
   readonly status = this.statusState.asReadonly();
   readonly error = this.errorState.asReadonly();
   readonly selectedTypeId = this.selectedState.asReadonly();
+  readonly deviceCopyNote = computed(() => (this.typesState().length === 0 ? null : (this.port.deviceCopyNote?.() ?? null)));
   readonly busy = this.busyState.asReadonly();
   readonly notice = this.noticeState.asReadonly();
   readonly kindFlow = this.kindFlowState.asReadonly();
@@ -73,7 +74,7 @@ export class SaveSphereStructureStore {
   readonly allDefs = computed(() => Object.values(this.defsState()).flat());
   readonly selectedDefs = computed(() => liveDefs(this.defsState()[this.selectedState() ?? ''] ?? []));
   readonly selectedDefsStatus = computed(() => this.defsStatusState()[this.selectedState() ?? ''] ?? 'idle');
-  readonly choices = computed(() => newItemChoices(this.typesState()));
+  readonly choices = computed(() => newItemChoices(this.typesState()).filter((choice) => this.port.creatableBaseKinds?.includes(choice.baseKind) ?? true));
 
   isBusy(key: string): boolean {
     return this.busyState().has(key);

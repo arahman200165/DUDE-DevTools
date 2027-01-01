@@ -5,7 +5,7 @@ import { SaveSphereTypeIcon } from '../savesphere-type-icon/savesphere-type-icon
 
 /**
  * The type picker of "New" (32-SS5, Milestone 1009; PD-243): choose a base kind or a type (note, task, journal, flashcard, person, event or an owner type) and create. Creating goes through the existing
- * create-item path: the type's body template is written into the new note, its default notebook is the item's notebook, and the new item opens. Lazy (`@defer` in the list), Hub web only, and absent while the
+ * create-item path: the type's body template is written into the new note, its default notebook is the item's notebook, and the new item opens. Lazy (`@defer` in the list), on Hub web and a desktop (notes, tasks and owner types there), and absent while the
  * list shows a cached copy (a create needs the Hub). A native select and button, so it is keyboard and screen-reader complete.
  */
 @Component({

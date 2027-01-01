@@ -1148,3 +1148,11 @@ Found running the gate on a real domain (2026-12-31):
 - Removing a link now asks first, on Hub web too. A cancelled upload is left for the Hub to expire.
 - "Open the AI settings" and "Open Processing" open the Hub web page in the browser on a desktop, or say where it is.
 - Not verified: no Electron or real Hub run, no build or bundle budget check; the store, detail and full suites are left to CI.
+
+### Milestone 1101
+
+- Desktop defines types, properties (reverse rollups included) and views with the Hub web screens: 19 owner bridge ops (`types.*`, `properties.*`, `views.*`), with closed refusal reasons as data and the Hub's preview token for a kind change or a type move.
+- Lists are read from the Hub when the owner is signed in, else from the replica (counts unknown, said on the Types page). Queries still run on the replica; a view it lacks is evaluated on the Hub.
+- The "New of type" picker on desktop offers notes, tasks and owner types only: the replica cannot create a journal, flashcard, person or event item.
+- Gallery covers now load on desktop (from the replica's attachments).
+- Not verified: no Electron or real Hub run, no build or bundle budget check; full suites left to CI.

@@ -280,8 +280,9 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
       return localToItem(await itemOrThrow(id));
     },
     async createItem(body) {
-      if (body.type !== 'note' || body.file !== undefined) throw new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub');
+      if ((body.type !== 'note' && body.type !== 'task') || body.file !== undefined) throw new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub');
       return localToItem(await run((b) => b.createItem({
+        ...(body.type === 'task' ? { type: body.type } : {}),
         ...(body.id === undefined ? {} : { id: body.id }), ...(body.title === undefined ? {} : { title: body.title }),
         ...(body.pinned === undefined ? {} : { pinned: body.pinned }), ...(body.archived === undefined ? {} : { archived: body.archived }),
         ...(body.tags === undefined ? {} : { tags: body.tags }), ...(body.collectionIds === undefined ? {} : { collectionIds: body.collectionIds }),

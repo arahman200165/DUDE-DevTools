@@ -1,7 +1,7 @@
 import { InjectionToken, inject } from '@angular/core';
 import type { SaveSphereLocalQueryResult } from '@dude-devtools/contracts';
 import type { SaveSphereQueryResult } from '@dude-devtools/contracts/hub';
-import type { DesktopHubResult, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
+import type { DesktopHubResult, DesktopOwnerBridge, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { PLATFORM_BRIDGE } from '../../core/platform/platform-bridge.adapter';
 import { SaveSphereError } from '../../core/savesphere/savesphere.port';
 import { localToItem, mapReplicaError } from '../../core/savesphere/savesphere-replica-map';
@@ -15,6 +15,8 @@ import { QueryRefusedError } from './views/views-errors';
 export interface DesktopStructureHost {
   readonly available: boolean;
   bridge(): DesktopSaveSphereBridge | undefined;
+  /** The owner bridge, for defining types, properties and views on the Hub (Milestone 1101); absent on a build without it, where they are read only. */
+  owner?(): DesktopOwnerBridge | undefined;
 }
 
 export const DESKTOP_STRUCTURE_HOST = new InjectionToken<DesktopStructureHost>('DUDE-DevTools SaveSphere desktop structure host', {
@@ -27,6 +29,7 @@ export const DESKTOP_STRUCTURE_HOST = new InjectionToken<DesktopStructureHost>('
         return saveSphere.available && saveSphere.capabilities.structure === true;
       },
       bridge: () => bridge.get()?.savesphere,
+      owner: () => bridge.get()?.owner,
     };
   },
 });

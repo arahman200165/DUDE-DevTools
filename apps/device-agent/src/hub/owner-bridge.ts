@@ -1,9 +1,9 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
 import {
-  OWNER_AI_REFUSALS, OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, OWNER_TRANSFER_REFUSALS, ownerResultProblem, ownerRpcCode, parseOwnerCall,
+  OWNER_AI_REFUSALS, OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, OWNER_STRUCTURE_REFUSALS, OWNER_TRANSFER_REFUSALS, ownerResultProblem, ownerRpcCode, parseOwnerCall,
 } from '@dude-devtools/contracts';
-import type { OwnerAiRefusal, OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerTransferRefusal } from '@dude-devtools/contracts';
+import type { OwnerAiRefusal, OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerStructureRefusal, OwnerTransferRefusal } from '@dude-devtools/contracts';
 import { HubManagerError } from './errors.js';
 import type { OwnerSession } from './owner-session.js';
 import { uploadPackagePiece } from '../savesphere/import/stage-import-file.js';
@@ -94,7 +94,36 @@ export const OWNER_OP_RUNNERS: Runners = {
   'collections.reorder': (api, t, p) => api.saveSphereReorderCollections(t, p.body),
   'attachments.trash': (api, t, p) => api.saveSphereTrashAttachment(t, p.id, p.attachmentId),
   'attachments.restore': (api, t, p) => api.saveSphereRestoreAttachment(t, p.id, p.attachmentId),
+  'types.list': (api, t) => api.saveSphereListTypes(t),
+  'types.create': (api, t, p) => structureRefusable(() => api.saveSphereCreateType(t, p.body)),
+  'types.update': (api, t, p) => structureRefusable(() => api.saveSphereUpdateType(t, p.id, p.body)),
+  'types.delete': (api, t, p) => structureRefusable(() => api.saveSphereDeleteType(t, p.id)),
+  'types.reorder': (api, t, p) => structureRefusable(() => api.saveSphereReorderTypes(t, p.body)),
+  'types.movePreview': (api, t, p) => structureRefusable(() => api.saveSphereTypeMovePreview(t, p.id, p.body)),
+  'types.move': (api, t, p) => structureRefusable(() => api.saveSphereTypeMove(t, p.id, p.body)),
+  'properties.list': (api, t, p) => api.saveSphereListProperties(t, p.typeId),
+  'properties.create': (api, t, p) => structureRefusable(() => api.saveSphereCreateProperty(t, p.body)),
+  'properties.update': (api, t, p) => structureRefusable(() => api.saveSphereUpdateProperty(t, p.id, p.body)),
+  'properties.delete': (api, t, p) => structureRefusable(() => api.saveSphereDeleteProperty(t, p.id)),
+  'properties.reorder': (api, t, p) => structureRefusable(() => api.saveSphereReorderProperties(t, p.body)),
+  'properties.kindChangePreview': (api, t, p) => structureRefusable(() => api.saveSpherePropertyKindChangePreview(t, p.id, p.body)),
+  'properties.kindChange': (api, t, p) => structureRefusable(() => api.saveSpherePropertyKindChange(t, p.id, p.body)),
+  'views.list': (api, t) => api.saveSphereListViews(t),
+  'views.create': (api, t, p) => structureRefusable(() => api.saveSphereCreateView(t, p.body)),
+  'views.update': (api, t, p) => structureRefusable(() => api.saveSphereUpdateView(t, p.id, p.body)),
+  'views.delete': (api, t, p) => structureRefusable(() => api.saveSphereDeleteView(t, p.id)),
+  'views.reorder': (api, t, p) => structureRefusable(() => api.saveSphereReorderViews(t, p.body)),
 };
+
+/** A refused type, property or view change with a closed reason becomes data, so the screens word it; only the reason crosses. */
+async function structureRefusable<T>(work: () => Promise<T>): Promise<T | OwnerStructureRefusal> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof HubApiError && error.reason !== undefined && OWNER_STRUCTURE_REFUSALS.includes(error.reason)) return { refused: error.reason };
+    throw error;
+  }
+}
 
 /** A 409 with a closed Copilot, summary or suggestion reason becomes data, so the screens word it; only the reason crosses. */
 async function aiRefusable<T>(work: () => Promise<T>): Promise<T | OwnerAiRefusal> {
