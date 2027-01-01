@@ -19,7 +19,7 @@
       (dragleave)="onDragLeave($event)"
       (drop)="onDrop($event)"
     >
-      @if (!store.canUploadFiles) {
+      @if (!store.canAttach) {
         <p data-testid="savesphere-attach-needs-hub">Adding files needs the Hub. Open DUDE-DevTools from your Hub in a browser to attach one; attachments already here can be viewed and saved.</p>
       } @else if (store.detailEditable()) {
         <p>Drop files here to attach them, or</p>
@@ -61,7 +61,7 @@
                 <button
                   type="button"
                   class="dude-chip dude-chip-off"
-                  [disabled]="!store.detailEditable() || !store.canUploadFiles || store.busyIds().has('attachment:' + row.id)"
+                  [disabled]="!store.detailEditable() || !store.canAttach || store.busyIds().has('attachment:' + row.id)"
                   [attr.aria-label]="'Remove ' + row.name"
                   (click)="store.trashAttachment(entry.attachment)"
                 >Remove</button>
@@ -70,7 +70,7 @@
                 <button
                   type="button"
                   class="dude-chip dude-chip-on"
-                  [disabled]="!store.detailEditable() || !store.canUploadFiles || store.busyIds().has('attachment:' + row.id)"
+                  [disabled]="!store.detailEditable() || !store.canAttach || store.busyIds().has('attachment:' + row.id)"
                   [attr.aria-label]="'Restore ' + row.name"
                   (click)="store.restoreAttachment(entry.attachment)"
                 >Restore</button>

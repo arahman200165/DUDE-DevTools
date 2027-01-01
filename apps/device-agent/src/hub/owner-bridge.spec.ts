@@ -148,3 +148,14 @@ describe('the Copilot and suggestions over the owner bridge', () => {
     expect(JSON.stringify(failed)).not.toContain('secret detail');
   });
 });
+
+describe('library authoring over the owner bridge (Milestone 1100)', () => {
+  it('merges tags only with the intent named, and passes the Hub ids', async () => {
+    const saveSphereMergeTags = vi.fn(async () => ({ moved: 2, tag: { id: ID, name: 'b', itemCount: 2, createdAt: '2026-12-01T00:00:00.000Z' } }));
+    const { call } = server({ saveSphereMergeTags });
+    expect(await call('hub.owner.call', { op: 'tags.merge', params: { id: ID, body: { targetId: ID } } })).toMatchObject({ ok: false, error: { code: 'owner-bridge-invalid' } });
+    expect(saveSphereMergeTags).not.toHaveBeenCalled();
+    expect(await call('hub.owner.call', { op: 'tags.merge', params: { id: ID, body: { targetId: ID }, confirm: true } })).toMatchObject({ ok: true, result: { moved: 2 } });
+    expect(saveSphereMergeTags).toHaveBeenCalledWith(expect.anything(), ID, ID);
+  });
+});

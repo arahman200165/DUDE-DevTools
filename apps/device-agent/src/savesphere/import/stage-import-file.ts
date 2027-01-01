@@ -71,6 +71,13 @@ export interface PackagePieceResult { uploadId: string; receivedBytes: number; t
  */
 export async function uploadPackagePiece(api: HubClient, token: string, path: string, uploadId: string | null, budget = OWNER_UPLOAD_PIECE_BYTES): Promise<PackagePieceResult> {
   if (!isAbsolute(path) || !/\.(tgz|gz)$/i.test(path)) throw new StageImportError('invalid-params', 'The package must be an absolute path to a .gz or .tgz file.');
+  const { sha256: _sha256, ...piece } = await uploadFilePiece(api, token, path, 'application/gzip', uploadId, budget);
+  return piece;
+}
+
+/** The same step for any one file (a note's attachment, Milestone 1100): the last piece also answers the file's SHA-256. */
+export async function uploadFilePiece(api: HubClient, token: string, path: string, mime: string, uploadId: string | null, budget = OWNER_UPLOAD_PIECE_BYTES): Promise<PackagePieceResult & { sha256: string | null }> {
+  if (!isAbsolute(path)) throw new StageImportError('invalid-params', 'The file must be named by an absolute path.');
   const file = await openArchive(path);
   const stop = new AbortController();
   let session = uploadId ?? '';
@@ -78,7 +85,7 @@ export async function uploadPackagePiece(api: HubClient, token: string, path: st
   let received = 0;
   try {
     const uploaded = await uploadFileResumable(api, file.source, {
-      auth: token, name: basename(path), mime: 'application/gzip', sha256Hex, signal: stop.signal,
+      auth: token, name: basename(path), mime, sha256Hex, signal: stop.signal,
       ...(uploadId === null ? {} : { uploadId }),
       onSession: (s) => { session = s.uploadId; },
       onProgress: (p) => {
@@ -87,10 +94,10 @@ export async function uploadPackagePiece(api: HubClient, token: string, path: st
         if (p.receivedBytes - first >= budget && p.receivedBytes < p.totalBytes) stop.abort();
       },
     });
-    return { uploadId: uploaded.uploadId, receivedBytes: file.source.size, totalBytes: file.source.size, done: true };
+    return { uploadId: uploaded.uploadId, receivedBytes: file.source.size, totalBytes: file.source.size, done: true, sha256: uploaded.sha256 };
   } catch (error) {
     if (!stop.signal.aborted) throw error;
-    return { uploadId: session, receivedBytes: received, totalBytes: file.source.size, done: false };
+    return { uploadId: session, receivedBytes: received, totalBytes: file.source.size, done: false, sha256: null };
   } finally {
     await file.close();
   }

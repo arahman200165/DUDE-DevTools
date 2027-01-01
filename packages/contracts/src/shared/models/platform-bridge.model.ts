@@ -527,6 +527,19 @@ export interface DesktopSaveSphereBridge {
   resolveComment?(params: SaveSphereParams<'savesphere.comments.setResolved'>): SaveSphereCall<'savesphere.comments.setResolved'>;
   editComment?(params: SaveSphereParams<'savesphere.comments.edit'>): SaveSphereCall<'savesphere.comments.edit'>;
   deleteComment?(params: SaveSphereParams<'savesphere.comments.delete'>): SaveSphereCall<'savesphere.comments.delete'>;
+  /**
+   * Notebook, link, attachment authoring and "mark reviewed" (32-SS6, Milestone 1100). The replica ones work offline and queue for the Hub; adding a file needs the Hub. `uploadAttachmentPiece` takes the
+   * dropped or chosen `File` (the preload resolves its path; the renderer never names one) and uploads about 16 MiB per call. Optional only for renderer fakes built before it.
+   */
+  uploadAttachmentPiece?(file: unknown, uploadId?: string): Promise<DesktopHubResult<{ readonly uploadId: string; readonly receivedBytes: number; readonly totalBytes: number; readonly done: boolean; readonly sha256: string | null }>>;
+  addAttachment?(params: SaveSphereParams<'savesphere.attachments.add'>): SaveSphereCall<'savesphere.attachments.add'>;
+  resolveReview?(params: SaveSphereParams<'savesphere.items.resolveReview'>): SaveSphereCall<'savesphere.items.resolveReview'>;
+  createCollection?(params: SaveSphereParams<'savesphere.collections.create'>): SaveSphereCall<'savesphere.collections.create'>;
+  updateCollection?(params: SaveSphereParams<'savesphere.collections.update'>): SaveSphereCall<'savesphere.collections.update'>;
+  setCollectionTrashed?(params: SaveSphereParams<'savesphere.collections.setTrashed'>): SaveSphereCall<'savesphere.collections.setTrashed'>;
+  createLink?(params: SaveSphereParams<'savesphere.links.create'>): SaveSphereCall<'savesphere.links.create'>;
+  updateLink?(params: SaveSphereParams<'savesphere.links.update'>): SaveSphereCall<'savesphere.links.update'>;
+  removeLink?(params: SaveSphereParams<'savesphere.links.remove'>): SaveSphereCall<'savesphere.links.remove'>;
   listShareMarks?(params: SaveSphereParams<'savesphere.marks.list'>): SaveSphereCall<'savesphere.marks.list'>;
   /**
    * The inbox on this device (32-SS5, Milestone 1022, PD-261): the list, the counts and the per-item triage (file, tag, archive, trash, done, snooze, unsnooze, return, convert to a new task) over the replica, with the

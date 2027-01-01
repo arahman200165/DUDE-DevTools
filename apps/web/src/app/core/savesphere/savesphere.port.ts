@@ -82,6 +82,8 @@ export interface SaveSphereCapabilities {
   readonly purge: boolean;
   /** Mark reviewed (clears `needs_review`): a Hub route with no replica operation, so a desktop copy says "needs the Hub" instead of a button (Milestone 878 chunk B2). */
   readonly markReviewed: boolean;
+  /** Files can be added to a note although the port has a replica (a desktop, Milestone 1100). Hub web needs no flag. */
+  readonly attachments?: boolean;
   /** The personal vault (Milestone 883, chunk B2; PD-156, PD-175): online-only, Hub web only. Whether the "Vault" entry is offered at all; the vault itself is `SAVESPHERE_VAULT`. */
   readonly vault: boolean;
   /** The inbox and the bookmark view (32-SS3, Milestone 899): Hub-live only, like history (the replicas hold the inbox fields but have no inbox list query yet), so a host without it shows a "needs the Hub" line. */

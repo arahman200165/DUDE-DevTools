@@ -91,6 +91,14 @@ const VALID = {
   trashItem: { channel: 'dude:savesphere:items:trash', method: 'savesphere.items.trash', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: '../x' }], [{ itemId: 'n1' }, 1]] },
   restoreItem: { channel: 'dude:savesphere:items:restore', method: 'savesphere.items.restore', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: '' }]] },
   readDoc: { channel: 'dude:savesphere:doc:read', method: 'savesphere.doc.read', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{ itemId: 'n1/../x' }], [{ itemId: 'c1', docId: 'canvas:c2' }], [{ itemId: 'c1', docId: 'pdf-annotations:c1' }], [{ docId: 'canvas:c1' }]] },
+  addAttachment: { channel: 'dude:savesphere:attachments:add', method: 'savesphere.attachments.add', args: [{ itemId: 'n1', uploadId: 'u1' }], params: { itemId: 'n1', uploadId: 'u1' }, invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', uploadId: '../x' }], [{ itemId: 'n1', uploadId: 'u1', path: 'C:/x' }]] },
+  resolveReview: { channel: 'dude:savesphere:items:resolveReview', method: 'savesphere.items.resolveReview', args: [{ itemId: 'n1' }], params: { itemId: 'n1' }, invalid: [[], [{}], [{ itemId: '../x' }]] },
+  createCollection: { channel: 'dude:savesphere:collections:create', method: 'savesphere.collections.create', args: [{ name: 'Work', parentId: null }], params: { name: 'Work', parentId: null }, invalid: [[], [{ name: 'Work' }], [{ name: '', parentId: null }], [{ name: 'x'.repeat(1001), parentId: null }], [{ name: 'a', parentId: '../x' }]] },
+  updateCollection: { channel: 'dude:savesphere:collections:update', method: 'savesphere.collections.update', args: [{ id: 'c1', parentId: null }], params: { id: 'c1', parentId: null }, invalid: [[], [{ id: 'c1' }], [{ id: 'c1', name: 5 }], [{ id: '../x', name: 'n' }], [{ id: 'c1', name: 'n', sort: 1 }]] },
+  setCollectionTrashed: { channel: 'dude:savesphere:collections:setTrashed', method: 'savesphere.collections.setTrashed', args: [{ id: 'c1', trashed: true }], params: { id: 'c1', trashed: true }, invalid: [[], [{ id: 'c1' }], [{ id: 'c1', trashed: 'yes' }]] },
+  createLink: { channel: 'dude:savesphere:links:create', method: 'savesphere.links.create', args: [{ fromItemId: 'a', toItemId: 'b', kind: 'source', label: null }], params: { fromItemId: 'a', toItemId: 'b', kind: 'source', label: null }, invalid: [[], [{ fromItemId: 'a', toItemId: 'b', kind: 'wikilink', label: null }], [{ fromItemId: 'a', toItemId: '../x', kind: 'related', label: null }], [{ fromItemId: 'a', toItemId: 'b', kind: 'related', label: '' }]] },
+  updateLink: { channel: 'dude:savesphere:links:update', method: 'savesphere.links.update', args: [{ linkId: 'l1', label: 'x' }], params: { linkId: 'l1', label: 'x' }, invalid: [[], [{ linkId: 'l1' }], [{ linkId: 'l1', label: 5 }]] },
+  removeLink: { channel: 'dude:savesphere:links:remove', method: 'savesphere.links.remove', args: [{ linkId: 'l1' }], params: { linkId: 'l1' }, invalid: [[], [{}], [{ linkId: '../x' }], [{ linkId: 'l1', all: true }]] },
   appendDocUpdate: {
     channel: 'dude:savesphere:doc:append', method: 'savesphere.doc.append', args: [{ itemId: 'n1', update: b64(10), opId: 'op-1' }], params: { itemId: 'n1', update: b64(10), opId: 'op-1' },
     invalid: [[], [{ itemId: 'n1' }], [{ itemId: 'n1', docId: 'note-body:n1', update: b64(1) }], [{ itemId: 'n1', update: '' }], [{ itemId: 'n1', update: 'not base64!' }], [{ itemId: 'n1', update: b64(256 * 1024 + 1) }], [{ itemId: 'n1', update: b64(1), opId: '../x' }],
@@ -103,7 +111,8 @@ const VALID = {
   dismissOp: { channel: 'dude:savesphere:ops:dismiss', method: 'savesphere.ops.dismiss', args: [{ opId: 'op-1' }], params: { opId: 'op-1' }, invalid: [[], [{ opId: '' }], [{ opId: 5 }]] },
   readAttachment: { channel: 'dude:savesphere:attachments:read', method: 'savesphere.attachments.read', args: [{ attachmentId: 'a1', start: 0, length: 100 }], params: { attachmentId: 'a1', start: 0, length: 100 }, invalid: [[], [{ attachmentId: 'a1', length: 0 }], [{ attachmentId: 'a1', start: -1 }], [{ attachmentId: '../x' }], [{ path: 'C:/x' }]] },
   notifyStatus: { channel: 'dude:savesphere:notify:status', method: 'savesphere.notify.status', args: [], params: {}, invalid: [[{}], [1], ['x']] },
-} satisfies Record<Exclude<keyof DesktopSaveSphereBridge, 'onStatusChanged' | 'onChanged'>, Case>;
+// `uploadAttachmentPiece` takes a File, so it has its own handler (`savesphere-attach-bridge.ts`).
+} satisfies Record<Exclude<keyof DesktopSaveSphereBridge, 'onStatusChanged' | 'onChanged' | 'uploadAttachmentPiece'>, Case>;
 
 function fakeHost(handler: (method: string, params: unknown, options?: unknown) => unknown = () => ({ ok: true })) {
   const calls: Array<{ method: string; params: unknown; options?: any }> = [];
@@ -147,7 +156,7 @@ describe('savesphere bridge', () => {
     // Milestone 1040: the push main sends when a reminder toast is clicked (a validated path; `savesphere-notify-toasts.ts` sends it)
     expect(preload).toContain('ipcRenderer.on(`${namespace}:notify:open`');
     const used = [...preload.matchAll(/`\$\{namespace\}(:[A-Za-z:]+)`/g)].map((m) => 'dude:savesphere' + m[1]);
-    const allowed = new Set([...Object.values(VALID).map((v) => v.channel), 'dude:savesphere:statusChanged', 'dude:savesphere:changed', 'dude:savesphere:notify:open']);
+    const allowed = new Set([...Object.values(VALID).map((v) => v.channel), 'dude:savesphere:statusChanged', 'dude:savesphere:changed', 'dude:savesphere:notify:open', 'dude:savesphere:attach:piece']);
     for (const channel of used) expect(allowed.has(channel), channel).toBe(true);
   });
 

@@ -457,6 +457,11 @@ export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMe
    */
   'hub.owner.stageImportFile': { params: { path: string; fileName: string; sourceKind: string }; result: SaveSphereImportRun };
   /**
+   * One piece of adding a file to a note from this desktop (32-SS6, Milestone 1100), MAIN-ONLY: the resumable upload of the file at `path` with this DEVICE's token, stopped after about 16 MiB; repeat with the
+   * returned `uploadId` until `done`, then `savesphere.attachments.add` adopts it. The path comes from the preload's `getPathForFile`, never from the renderer.
+   */
+  'savesphere.attach.piece': { params: { path: string; mime: string; uploadId: string | null }; result: { uploadId: string; receivedBytes: number; totalBytes: number; done: boolean; sha256: string | null } };
+  /**
    * Hub notifications (PD-109/PD-110). The agent uses the owner bearer when the owner is signed in on this desktop, otherwise this device's token,
    * which the Hub accepts only for a device holding the notification-reader grant. Errors: `notifications-unavailable` (no owner session here and
    * no grant), `not-enrolled`, `hub-*`.
@@ -583,7 +588,7 @@ export const AGENT_METHODS = [
   'collab.rooms.list', 'collab.rooms.create', 'collab.rooms.keep', 'collab.documents.list', 'collab.documents.delete',
   'collab.history.list', 'collab.history.get', 'collab.history.restore', 'hub.owner.diagnostics', 'hub.owner.createPairingCode', 'hub.owner.backupStatus', 'hub.owner.renameDevice', 'hub.owner.revokeDevicePreview', 'hub.owner.revokeDevice',
   'hub.owner.setRecoveryTrust', 'hub.owner.setNotificationsAccess', 'hub.owner.listSessions', 'hub.owner.revokeSession', 'hub.owner.revokeAllPreview', 'hub.owner.revokeAll',
-  'hub.owner.listAudit', 'hub.owner.listSecurityAlerts', 'hub.owner.markSecurityAlertsSeen', 'hub.owner.recoveryCodesPreview', 'hub.owner.regenerateRecoveryCodes', 'hub.owner.changePassword', 'hub.owner.saveSphereTrashSummary', 'hub.owner.saveSpherePurgePreview', 'hub.owner.saveSpherePurge', 'hub.owner.jobs', 'hub.owner.stageImportFile', 'notifications.list', 'notifications.markRead', 'notifications.dismiss', 'hub.recoverOwner',
+  'hub.owner.listAudit', 'hub.owner.listSecurityAlerts', 'hub.owner.markSecurityAlertsSeen', 'hub.owner.recoveryCodesPreview', 'hub.owner.regenerateRecoveryCodes', 'hub.owner.changePassword', 'hub.owner.saveSphereTrashSummary', 'hub.owner.saveSpherePurgePreview', 'hub.owner.saveSpherePurge', 'hub.owner.jobs', 'hub.owner.stageImportFile', 'savesphere.attach.piece', 'notifications.list', 'notifications.markRead', 'notifications.dismiss', 'hub.recoverOwner',
   'sync.status', 'sync.setCategories', 'sync.setPaused', 'sync.now', 'sync.conflicts.list', 'sync.conflicts.resolve',
   'sync.quarantine.list', 'sync.quarantine.retry', 'sync.quarantine.discardPreview', 'sync.quarantine.discard', 'sync.quarantine.export',
   'sync.firstSync.preview', 'sync.firstSync.apply', 'sync.standalone.preview', 'sync.standalone.apply',

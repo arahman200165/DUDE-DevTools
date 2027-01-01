@@ -20,6 +20,7 @@ const ALLOWED = [
   'copilot.preview', 'copilot.ask', 'copilot.threads', 'copilot.thread', 'copilot.deleteThread', 'copilot.deleteAllThreads',
   'summaries.preview', 'summaries.create', 'summaries.get', 'summaries.delete', 'related.list',
   'suggestions.get', 'suggestions.accept', 'suggestions.reject', 'suggestions.undo', 'suggestions.organize', 'suggestions.duplicates', 'pins.set', 'pins.remove',
+  'tags.rename', 'tags.merge', 'collections.reorder', 'attachments.trash', 'attachments.restore',
 ];
 
 describe('the desktop owner bridge allowlist', () => {
@@ -49,6 +50,16 @@ describe('the desktop owner bridge allowlist', () => {
     }
     expect(parseOwnerCall('comments.reply', { itemId: ID, threadId: ID2, text: 'x'.repeat(10_001) })).toEqual({ ok: false, code: 'invalid' });
     expect(parseOwnerCall('comments.reply', { itemId: ID, threadId: ID2, text: 'x'.repeat(OWNER_PARAMS_MAX_BYTES) })).toEqual({ ok: false, code: 'too-large' });
+  });
+
+  it('takes the authoring calls only in their Hub shapes, and a merge only with its intent named', () => {
+    expect(parseOwnerCall('tags.merge', { id: ID, body: { targetId: ID2 }, confirm: true })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('collections.reorder', { body: { parentId: null, orderedIds: [ID, ID2] } })).toMatchObject({ ok: true });
+    for (const [name, params] of [
+      ['tags.merge', { id: ID, body: { targetId: ID2 } }], ['tags.merge', { id: ID, body: { targetId: '../x' }, confirm: true }], ['tags.rename', { id: 'local:a', body: { name: 'b' } }],
+      ['tags.rename', { id: ID, body: { name: '' } }], ['collections.reorder', { body: { parentId: null, orderedIds: ['../x'] } }], ['attachments.trash', { id: ID }], ['attachments.restore', { id: ID, attachmentId: ID2, purge: true }],
+    ] as const) expect(parseOwnerCall(name, params), `${name} ${JSON.stringify(params)}`).toEqual({ ok: false, code: 'invalid' });
+    expect(isConcurrentOwnerCall({ method: 'savesphere.attach.piece' })).toBe(true);
   });
 
   it('checks an answer against the op schema', () => {

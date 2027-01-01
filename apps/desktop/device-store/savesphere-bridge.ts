@@ -33,6 +33,7 @@ const TIMEOUT_MS: Partial<Record<SaveSphereAgentMethod, number>> = {
   'savesphere.syncNow': 130_000,
   'savesphere.attachments.read': 10 * 60_000,
   'savesphere.doc.read': 30_000,
+  'savesphere.attachments.add': 130_000,
 };
 
 export function registerSaveSphereHandlers(window: BrowserWindow, host: () => DeviceStoreHost | null = getDeviceStoreHost): void {

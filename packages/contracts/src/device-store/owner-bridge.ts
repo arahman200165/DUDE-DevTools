@@ -2,6 +2,8 @@ import Type from 'typebox';
 import type { Static, TObject, TProperties, TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { OkResponse } from '../hub/auth.schema.js';
+import { SaveSphereAttachment, SaveSphereAttachmentParams } from '../hub/savesphere-attachments.schema.js';
+import { SaveSphereCollectionReorderRequest, SaveSphereCollectionsResponse, SaveSphereTag, SaveSphereTagMergeRequest, SaveSphereTagMergeResponse, SaveSphereTagNameRequest } from '../hub/savesphere-notes.schema.js';
 import {
   SAVESPHERE_COPILOT_REFUSAL_REASONS, SaveSphereCopilotAskRequest, SaveSphereCopilotAskResponse, SaveSphereCopilotDeleteAllRequest, SaveSphereCopilotDeleteResponse, SaveSphereCopilotPreviewRequest,
   SaveSphereCopilotPreviewResponse, SaveSphereCopilotThread, SaveSphereCopilotThreadParams, SaveSphereCopilotThreadsResponse,
@@ -176,6 +178,12 @@ export const OWNER_BRIDGE_OPS = {
   'suggestions.duplicates': op(SaveSphereProposalParams, SaveSphereNearDuplicatesResponse),
   'pins.set': op(object({ itemId, body: SaveSpherePinsRequest }), SaveSpherePinsResponse),
   'pins.remove': op(object({ itemId, field: SaveSpherePinParams.properties.field }), SaveSpherePinsResponse),
+  // Library authoring that has no replica operation (32-SS6, Milestone 1100, PD-289): tag rename and merge, sibling order, and removing or restoring an attachment. A merge cannot be undone, so it names its intent.
+  'tags.rename': op(object({ id: itemId, body: SaveSphereTagNameRequest }), SaveSphereTag),
+  'tags.merge': op(object({ id: itemId, body: SaveSphereTagMergeRequest, confirm: Type.Literal(true) }), SaveSphereTagMergeResponse),
+  'collections.reorder': op(object({ body: SaveSphereCollectionReorderRequest }), SaveSphereCollectionsResponse),
+  'attachments.trash': op(object(SaveSphereAttachmentParams.properties), SaveSphereAttachment),
+  'attachments.restore': op(object(SaveSphereAttachmentParams.properties), SaveSphereAttachment),
 };
 
 /** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */
@@ -235,6 +243,8 @@ export const isOwnerOp = (value: unknown): value is OwnerOp => typeof value === 
 /** Whether an RPC frame is a `hub.owner.call` for a `concurrent` op. */
 export function isConcurrentOwnerCall(message: unknown): boolean {
   const frame = message as { method?: unknown; params?: { op?: unknown } } | null;
+  // A piece of a file upload is as slow as the network, so it holds up nothing either.
+  if (frame?.method === 'savesphere.attach.piece') return true;
   const name = frame?.method === 'hub.owner.call' ? frame.params?.op : undefined;
   return isOwnerOp(name) && (OWNER_BRIDGE_OPS[name] as OwnerOpDef).concurrent === true;
 }

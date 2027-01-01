@@ -48,6 +48,7 @@ import { registerHubHandlers } from './device-store/hub-bridge';
 import { registerOwnerBridgeHandlers } from './device-store/owner-bridge';
 import { registerStandbyHandlers } from './device-store/standby-bridge';
 import { registerSaveSphereHandlers } from './device-store/savesphere-bridge';
+import { registerSaveSphereAttachHandlers } from './device-store/savesphere-attach-bridge';
 import { registerCaptureHandlers } from './device-store/capture-bridge';
 import { registerFolderImportHandlers } from './savesphere-import/folder-import-bridge';
 import { registerPackageHandlers } from './savesphere-package/package-bridge';
@@ -162,6 +163,7 @@ async function createWindow(wasRestoredAfterCrash: boolean): Promise<void> {
   registerSyncHandlers(window);
   registerPresenceHandlers(window);
   registerStandbyHandlers(window);
+  registerSaveSphereAttachHandlers(window);
   registerSaveSphereHandlers(window);
   // Desktop capture (32-SS3, Milestone 901): the DUDE-DevTools window's queue bridge and the quick-capture window (its own preload and page; created hidden, lazily).
   registerCaptureHandlers(window);

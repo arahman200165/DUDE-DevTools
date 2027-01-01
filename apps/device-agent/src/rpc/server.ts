@@ -45,7 +45,7 @@ import type { StandbyPuller } from '../standby/standby-puller.js';
 import { SaveSphereRuntimeError } from '../savesphere/replica-runtime.js';
 import type { ReplicaRuntime } from '../savesphere/replica-runtime.js';
 import { CaptureRuntimeError } from '../savesphere/capture/capture-runtime.js';
-import { StageImportError, stageImportFile } from '../savesphere/import/stage-import-file.js';
+import { StageImportError, stageImportFile, uploadFilePiece } from '../savesphere/import/stage-import-file.js';
 import type { CaptureRuntime } from '../savesphere/capture/capture-runtime.js';
 import type { NotifySweeper } from '../savesphere/notify/notify-sweeper.js';
 import { MirrorRuntimeError } from '../savesphere/mirror/mirror-runtime.js';
@@ -650,6 +650,16 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     'hub.owner.stageImportFile': (p) => owner(async (api, t) => {
       try {
         return await stageImportFile(api, t, { path: str(p.path, 'path'), fileName: str(p.fileName, 'fileName'), sourceKind: str(p.sourceKind, 'sourceKind') });
+      } catch (error) {
+        if (error instanceof StageImportError) throw new RpcError(error.code, error.message);
+        throw error;
+      }
+    }),
+    // A file for a note (Milestone 1100): this device's token, one piece per call.
+    'savesphere.attach.piece': (p) => device(async (api, t) => {
+      if (p.uploadId !== null && typeof p.uploadId !== 'string') throw invalid('uploadId must be a string or null.');
+      try {
+        return await uploadFilePiece(api, t, str(p.path, 'path'), str(p.mime, 'mime'), p.uploadId);
       } catch (error) {
         if (error instanceof StageImportError) throw new RpcError(error.code, error.message);
         throw error;

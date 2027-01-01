@@ -57,12 +57,19 @@
               @if (entry.row.editable && editable()) {
                 <span class="ml-auto flex shrink-0 gap-1">
                   <button type="button" [id]="'savesphere-link-edit-button-' + entry.link.id" class="dude-chip dude-chip-off" [disabled]="isBusy(entry.link.id)" [attr.aria-label]="'Edit the label of the link to ' + entry.row.label" (click)="startEdit(entry.link)">Label</button>
-                  <button type="button" class="dude-chip dude-chip-off" [disabled]="isBusy(entry.link.id)" [attr.aria-label]="'Remove the link to ' + entry.row.label" (click)="remove(entry.link)">Remove</button>
+                  <button type="button" class="dude-chip dude-chip-off" [disabled]="isBusy(entry.link.id)" [attr.aria-label]="'Remove the link to ' + entry.row.label" (click)="removing.set(entry.link.id)">Remove</button>
                 </span>
               }
             </div>
             @if (entry.row.origin !== null) {
               <p class="text-ui-xs text-text-muted">Read-only: {{ entry.row.origin }}.</p>
+            }
+            @if (removing() === entry.link.id) {
+              <div class="mt-0.5 flex flex-wrap items-center gap-1" role="group" aria-label="Confirm removing the link" data-testid="savesphere-link-remove-confirm" (keydown.escape)="removing.set(null)">
+                <span class="text-ui-xs text-text">Remove the link to {{ entry.row.label }}? The items are kept.</span>
+                <button type="button" class="dude-chip dude-chip-on" [disabled]="isBusy(entry.link.id)" (click)="remove(entry.link)">Remove link</button>
+                <button type="button" class="dude-chip dude-chip-off" (click)="removing.set(null)">Keep it</button>
+              </div>
             }
             @if (editing() === entry.link.id) {
               <form class="mt-0.5 flex flex-wrap items-center gap-1" (submit)="$event.preventDefault(); saveEdit(entry.link)" (keydown.escape)="cancelEdit(entry.link.id)">

@@ -184,6 +184,22 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
   const threadOf = (itemId: string, threadId: string | undefined) => need().listCommentThreads(itemId).find((t) => t.id === threadId) ?? null;
   const threadIdOfComment = (itemId: string, commentId: string): string | undefined => need().listCommentThreads(itemId).find((t) => t.comments.some((c) => c.id === commentId))?.id;
 
+  const collectionOf = (id: string) => {
+    const row = need().listCollections({ includeTrashed: true }).find((c) => c.id === id);
+    if (row === undefined) throw refuse('not-found', 'That collection is not on this device.');
+    return row;
+  };
+  const linkSource = (linkId: string): string => {
+    const row = need().db.prepare('SELECT from_item_id AS f FROM links WHERE link_id = ?').get(linkId) as { f: string } | undefined;
+    if (row === undefined) throw refuse('not-found', 'That link is not on this device.');
+    return row.f;
+  };
+  const linkOf = (fromItemId: string, linkId: string) => {
+    const row = need().listLinks(fromItemId).find((l) => l.linkId === linkId);
+    if (row === undefined) throw refuse('not-found', 'That link is not on this device.');
+    return row;
+  };
+
   // --- Files ------------------------------------------------------------------------------------------------------------
 
   const fileExists = (): boolean => existsSync(dbFile);
@@ -687,6 +703,36 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     },
     'savesphere.marks.list': (p) => ({ marks: need().listMarks(p.kind, p.ids) }),
     'savesphere.attachments.read': readAttachment,
+    'savesphere.attachments.add': async (p) => {
+      need();
+      if (hub.attachUpload === undefined) throw refuse('unavailable', 'This Hub connection cannot add files.');
+      // A note made here must reach the Hub before it can hold a file, and the file comes back to this copy through the feed.
+      const syncNow = async (): Promise<void> => { if (replica!.state().confirmed && eligible()) { backoffUntil = 0; await run(); } };
+      await syncNow();
+      const attachment = await hub.attachUpload(p.itemId, p.uploadId);
+      await syncNow();
+      return attachment;
+    },
+    'savesphere.items.resolveReview': (p) => local(() => need().ownerEdits.resolveReview(p.itemId).item),
+    'savesphere.collections.create': (p) => collectionOf(local(() => need().ownerEdits.createCollection(p)).id),
+    'savesphere.collections.update': (p) => {
+      local(() => {
+        if (p.parentId !== undefined) need().ownerEdits.moveCollection(p.id, p.parentId);
+        if (p.name !== undefined) need().ownerEdits.renameCollection(p.id, p.name);
+      });
+      return collectionOf(p.id);
+    },
+    'savesphere.collections.setTrashed': (p) => {
+      local(() => (p.trashed ? need().ownerEdits.trashCollection(p.id) : need().ownerEdits.restoreCollection(p.id)));
+      return collectionOf(p.id);
+    },
+    'savesphere.links.create': (p) => linkOf(p.fromItemId, local(() => need().ownerEdits.createLink(p)).linkId),
+    'savesphere.links.update': (p) => {
+      const from = linkSource(p.linkId);
+      local(() => need().ownerEdits.updateLink(p.linkId, p.label));
+      return linkOf(from, p.linkId);
+    },
+    'savesphere.links.remove': (p) => { local(() => need().ownerEdits.removeLink(p.linkId)); return { removed: true as const }; },
     'savesphere.notify.status': () => deps.notifyStatus?.() ?? { desktopToast: { supported: true, deniedCount: 0 } },
   };
 

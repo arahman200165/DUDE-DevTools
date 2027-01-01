@@ -1,4 +1,4 @@
-import { ipcRenderer } from 'electron';
+import { ipcRenderer, webUtils } from 'electron';
 import type { DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 
 export function saveSphereRendererBridge(namespace = 'dude:savesphere'): DesktopSaveSphereBridge {
@@ -55,6 +55,20 @@ export function saveSphereRendererBridge(namespace = 'dude:savesphere'): Desktop
     editComment: (p) => ipcRenderer.invoke(`${namespace}:comments:edit`, p),
     deleteComment: (p) => ipcRenderer.invoke(`${namespace}:comments:delete`, p),
     listShareMarks: (p) => ipcRenderer.invoke(`${namespace}:marks:list`, p),
+    uploadAttachmentPiece: (file, uploadId) => {
+      // The path is resolved HERE from a real File (which cannot be forged); the renderer never supplies one.
+      let path = '';
+      try { path = webUtils.getPathForFile(file as File); } catch { /* not a real file: refused by main */ }
+      return ipcRenderer.invoke(`${namespace}:attach:piece`, { path, mime: (file as File).type, ...(uploadId === undefined ? {} : { uploadId }) });
+    },
+    addAttachment: (p) => ipcRenderer.invoke(`${namespace}:attachments:add`, p),
+    resolveReview: (p) => ipcRenderer.invoke(`${namespace}:items:resolveReview`, p),
+    createCollection: (p) => ipcRenderer.invoke(`${namespace}:collections:create`, p),
+    updateCollection: (p) => ipcRenderer.invoke(`${namespace}:collections:update`, p),
+    setCollectionTrashed: (p) => ipcRenderer.invoke(`${namespace}:collections:setTrashed`, p),
+    createLink: (p) => ipcRenderer.invoke(`${namespace}:links:create`, p),
+    updateLink: (p) => ipcRenderer.invoke(`${namespace}:links:update`, p),
+    removeLink: (p) => ipcRenderer.invoke(`${namespace}:links:remove`, p),
     listInbox: (p) => ipcRenderer.invoke(`${namespace}:inbox:list`, p ?? {}),
     inboxCount: () => ipcRenderer.invoke(`${namespace}:inbox:count`),
     triageInbox: (p) => ipcRenderer.invoke(`${namespace}:inbox:triage`, p),

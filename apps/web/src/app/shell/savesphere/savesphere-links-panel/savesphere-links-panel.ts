@@ -29,6 +29,8 @@ export class SaveSphereLinksPanel {
   protected readonly kind = signal<'related' | 'source'>('related');
   protected readonly labelDraft = signal('');
   protected readonly editing = signal<string | null>(null);
+  /** The link whose removal waits for its confirmation (Destructive-Action Contract). */
+  protected readonly removing = signal<string | null>(null);
   protected readonly editDraft = signal('');
   protected readonly error = signal<string | null>(null);
   protected readonly editError = signal<string | null>(null);
@@ -106,6 +108,7 @@ export class SaveSphereLinksPanel {
   }
 
   protected async remove(link: SaveSphereLink): Promise<void> {
+    this.removing.set(null);
     const answer = await this.store.removeLink(link);
     if (answer !== null) this.editError.set(answer);
     afterNextRender(() => document.getElementById('savesphere-link-add')?.focus(), { injector: this.injector });

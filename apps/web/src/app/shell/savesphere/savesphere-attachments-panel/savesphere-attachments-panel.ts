@@ -55,7 +55,7 @@ export class SaveSphereAttachmentsPanel {
   }
 
   protected canAdd(): boolean {
-    return this.isNote() && this.store.detailEditable() && this.store.canUploadFiles;
+    return this.isNote() && this.store.detailEditable() && this.store.canAttach;
   }
 
   private add(files: readonly File[]): void {

@@ -89,6 +89,11 @@ export const OWNER_OP_RUNNERS: Runners = {
   'suggestions.duplicates': (api, t, p) => api.saveSphereItemNearDuplicates(t, p.id),
   'pins.set': (api, t, p) => api.saveSphereSetItemPins(t, p.itemId, p.body),
   'pins.remove': (api, t, p) => api.saveSphereRemoveItemPin(t, p.itemId, p.field),
+  'tags.rename': (api, t, p) => api.saveSphereRenameTag(t, p.id, p.body.name),
+  'tags.merge': (api, t, p) => api.saveSphereMergeTags(t, p.id, p.body.targetId),
+  'collections.reorder': (api, t, p) => api.saveSphereReorderCollections(t, p.body),
+  'attachments.trash': (api, t, p) => api.saveSphereTrashAttachment(t, p.id, p.attachmentId),
+  'attachments.restore': (api, t, p) => api.saveSphereRestoreAttachment(t, p.id, p.attachmentId),
 };
 
 /** A 409 with a closed Copilot, summary or suggestion reason becomes data, so the screens word it; only the reason crosses. */

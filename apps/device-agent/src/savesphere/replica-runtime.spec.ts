@@ -466,3 +466,31 @@ describe('the status vocabulary', () => {
     expect(text).not.toMatch(/token|bearer|password/i);
   });
 });
+
+describe('authoring from the desktop (Milestone 1100)', () => {
+  it('writes notebooks and links to the replica, and adopts an uploaded file between two syncs', async () => {
+    const rig = makeRuntimeRig();
+    await confirmed(rig);
+    const a = await rig.runtime.call('savesphere.items.create', { title: 'A' });
+    const b = await rig.runtime.call('savesphere.items.create', { title: 'B' });
+    const book = await rig.runtime.call('savesphere.collections.create', { name: 'Book', parentId: null });
+    const inner = await rig.runtime.call('savesphere.collections.create', { name: 'Inner', parentId: book.id });
+    expect(await refusal(rig.runtime.call('savesphere.collections.update', { id: book.id, parentId: inner.id }))).toBe('invalid');
+    expect(await rig.runtime.call('savesphere.collections.update', { id: inner.id, name: 'Other', parentId: null })).toMatchObject({ name: 'Other', parentId: null, kind: 'notebook' });
+    expect((await rig.runtime.call('savesphere.collections.setTrashed', { id: inner.id, trashed: true })).trashedAt).not.toBeNull();
+
+    const link = await rig.runtime.call('savesphere.links.create', { fromItemId: a.id, toItemId: b.id, kind: 'related', label: null });
+    expect(link).toMatchObject({ fromItemId: a.id, toItemId: b.id, source: 'manual' });
+    expect(await rig.runtime.call('savesphere.links.update', { linkId: link.linkId, label: 'see' })).toMatchObject({ label: 'see' });
+    expect(await rig.runtime.call('savesphere.links.remove', { linkId: link.linkId })).toEqual({ removed: true });
+    expect(await refusal(rig.runtime.call('savesphere.links.update', { linkId: link.linkId, label: null }))).toBe('not-found');
+
+    const adopted = hubAttachment('att-1', a.id, new Uint8Array([1]));
+    const add = vi.fn(async () => adopted);
+    Object.assign(rig.hub, { attachUpload: add });
+    rig.hub.calls.length = 0;
+    expect(await rig.runtime.call('savesphere.attachments.add', { itemId: a.id, uploadId: 'up-1' })).toEqual(adopted);
+    expect(add).toHaveBeenCalledWith(a.id, 'up-1');
+    expect(rig.hub.calls).toContain('readFeed');
+  });
+});

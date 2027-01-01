@@ -1,5 +1,6 @@
 import { Value } from 'typebox/value';
 import type { SaveSphereBookmark } from '../hub/savesphere-capture.schema.js';
+import type { SaveSphereAttachment } from '../hub/savesphere-attachments.schema.js';
 import { SAVESPHERE_COMMENT_LIMITS, SaveSphereCommentAnchorInput } from '../hub/savesphere-comments.schema.js';
 import type { SaveSphereComment, SaveSphereCommentThread } from '../hub/savesphere-comments.schema.js';
 import { SAVESPHERE_REPLICA_MARK_KINDS } from '../hub/savesphere-replica.schema.js';
@@ -379,6 +380,16 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.links.list': { params: { itemId: string }; result: SaveSphereLocalLink[] };
   'savesphere.backlinks.list': { params: { itemId: string; includeTrashed?: boolean }; result: SaveSphereLocalBacklink[] };
   'savesphere.attachments.list': { params: { itemId: string }; result: SaveSphereLocalAttachment[] };
+  /** Adopts a finished upload of this device as a note's attachment (32-SS6, Milestone 1100). Online only: the Hub holds the record; the replica syncs it back. */
+  'savesphere.attachments.add': { params: { itemId: string; uploadId: string }; result: SaveSphereAttachment };
+  /** Authoring that queues for the Hub and works offline (the replica operations of Milestone 1080; 32-SS6, Milestone 1100). */
+  'savesphere.items.resolveReview': { params: { itemId: string }; result: SaveSphereLocalItem };
+  'savesphere.collections.create': { params: { name: string; parentId: string | null }; result: SaveSphereLocalCollection };
+  'savesphere.collections.update': { params: { id: string; name?: string; parentId?: string | null }; result: SaveSphereLocalCollection };
+  'savesphere.collections.setTrashed': { params: { id: string; trashed: boolean }; result: SaveSphereLocalCollection };
+  'savesphere.links.create': { params: { fromItemId: string; toItemId: string; kind: 'related' | 'source'; label: string | null }; result: SaveSphereLocalLink };
+  'savesphere.links.update': { params: { linkId: string; label: string | null }; result: SaveSphereLocalLink };
+  'savesphere.links.remove': { params: { linkId: string }; result: { removed: true } };
   /** A note only (a file needs an upload on the Hub). The row is written locally with its outbox operation in one transaction. */
   'savesphere.items.create': { params: { id?: string; type?: 'note' | 'task'; title?: string; pinned?: boolean; archived?: boolean; tags?: string[]; collectionIds?: string[] }; result: SaveSphereLocalItem };
   'savesphere.items.edit': { params: { itemId: string; patch: SaveSphereLocalItemPatch }; result: SaveSphereLocalItem };
@@ -483,6 +494,10 @@ function closed(v: unknown, allowed: readonly string[]): Record<string, unknown>
 const isId = (v: unknown): v is string => typeof v === 'string' && SAVESPHERE_ID_RE.test(v);
 const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+/** A name or label typed by the owner: bounded here, judged by the replica's own rules. */
+const isAuthoredText = (v: unknown): v is string => typeof v === 'string' && v.length >= 1 && v.length <= 1000;
+const isNullableText = (v: unknown): v is string | null => v === null || isAuthoredText(v);
+const isNullableId = (v: unknown): v is string | null => v === null || isId(v);
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** Decoded size of a well-formed base64 text, or -1. */
@@ -1130,6 +1145,26 @@ export const SAVESPHERE_METHODS = {
   'savesphere.comments.setResolved': { channel: 'dude:savesphere:comments:setResolved', arity: 1, parse: commentParams<{ itemId: string; threadId: string; resolved: boolean }>({ itemId: isId, threadId: isId, resolved: isBool }) },
   'savesphere.comments.edit': { channel: 'dude:savesphere:comments:edit', arity: 1, parse: commentParams<{ itemId: string; commentId: string; body: string }>({ itemId: isId, commentId: isId, body: isCommentBody }) },
   'savesphere.comments.delete': { channel: 'dude:savesphere:comments:delete', arity: 1, parse: commentParams<{ itemId: string; commentId: string }>({ itemId: isId, commentId: isId }) },
+  'savesphere.attachments.add': { channel: 'dude:savesphere:attachments:add', arity: 1, parse: commentParams<{ itemId: string; uploadId: string }>({ itemId: isId, uploadId: isId }) },
+  'savesphere.items.resolveReview': { channel: 'dude:savesphere:items:resolveReview', arity: 1, parse: commentParams<{ itemId: string }>({ itemId: isId }) },
+  'savesphere.collections.create': { channel: 'dude:savesphere:collections:create', arity: 1, parse: commentParams<{ name: string; parentId: string | null }>({ name: isAuthoredText, parentId: isNullableId }) },
+  'savesphere.collections.update': {
+    channel: 'dude:savesphere:collections:update', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['id', 'name', 'parentId']);
+      if (o === null || !isId(o['id']) || (o['name'] === undefined && o['parentId'] === undefined) || (o['name'] !== undefined && !isAuthoredText(o['name'])) || (o['parentId'] !== undefined && !isNullableId(o['parentId']))) {
+        return bad('Expected { id, name?, parentId? } with at least one change.');
+      }
+      return { ok: true, params: { id: o['id'], ...(o['name'] === undefined ? {} : { name: o['name'] as string }), ...(o['parentId'] === undefined ? {} : { parentId: o['parentId'] as string | null }) } };
+    },
+  },
+  'savesphere.collections.setTrashed': { channel: 'dude:savesphere:collections:setTrashed', arity: 1, parse: commentParams<{ id: string; trashed: boolean }>({ id: isId, trashed: isBool }) },
+  'savesphere.links.create': {
+    channel: 'dude:savesphere:links:create', arity: 1,
+    parse: commentParams<{ fromItemId: string; toItemId: string; kind: 'related' | 'source'; label: string | null }>({ fromItemId: isId, toItemId: isId, kind: (k) => k === 'related' || k === 'source', label: isNullableText }),
+  },
+  'savesphere.links.update': { channel: 'dude:savesphere:links:update', arity: 1, parse: commentParams<{ linkId: string; label: string | null }>({ linkId: isId, label: isNullableText }) },
+  'savesphere.links.remove': { channel: 'dude:savesphere:links:remove', arity: 1, parse: commentParams<{ linkId: string }>({ linkId: isId }) },
   'savesphere.marks.list': {
     channel: 'dude:savesphere:marks:list', arity: 1,
     parse: (v) => {

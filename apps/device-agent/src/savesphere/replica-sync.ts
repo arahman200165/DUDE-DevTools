@@ -1,7 +1,7 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type {
   SaveSphereDocPullResponse, SaveSphereDocPushResponse, SaveSphereDocStateResponse, SaveSphereReplicaOpEnvelope, SaveSphereReplicaBudget,
-  SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
+  SaveSphereAttachment, SaveSphereReplicaFeedResponse, SaveSphereReplicaOpsResponse, SaveSphereReplicaPreview, SaveSphereReplicaState,
 } from '@dude-devtools/contracts/hub';
 import { SAVESPHERE_FEED_PAGE_DEFAULT, SAVESPHERE_REPLICA_ENTITIES_MAX } from '@dude-devtools/contracts/hub';
 import { HubManagerError } from '../hub/errors.js';
@@ -48,6 +48,8 @@ export interface SaveSphereHubPort {
   /** Tells the Hub the owner's new budget (best effort; the Hub's value is advisory, the replica enforces its own). */
   setBudget?(budgetBytes: number): Promise<SaveSphereReplicaBudget>;
   disable(): Promise<SaveSphereReplicaState>;
+  /** Adopts a finished upload of this device as a note's attachment (32-SS6, Milestone 1100). */
+  attachUpload?(itemId: string, uploadId: string): Promise<SaveSphereAttachment>;
 }
 
 export interface SyncLimits {

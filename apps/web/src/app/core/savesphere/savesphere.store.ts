@@ -66,6 +66,8 @@ export class SaveSphereStore {
   readonly hostKind = this.port.kind;
   /** Whether files can be added here (an upload is a Hub operation: the desktop copy views and saves attachments but cannot add them). */
   readonly canUploadFiles = this.port.replica === undefined;
+  /** Whether files can be added to a note and its files removed or restored: also a desktop that can reach the Hub for them (Milestone 1100). */
+  readonly canAttach = this.canUploadFiles || this.port.capabilities.attachments === true;
   /** Whether a canvas can be created here (a Hub operation, Milestone 994: the desktop copy opens and edits existing canvases but creates none). */
   readonly canCreateCanvas = typeof this.port.createCanvas === 'function';
   /** Whether Mark reviewed can run here (a Hub route: the desktop copy shows a "needs the Hub" sentence instead). */

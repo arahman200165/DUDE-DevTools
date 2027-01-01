@@ -1,7 +1,8 @@
 import { signal, type Signal } from '@angular/core';
-import type { DesktopHubBridge, DesktopHubResult, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
+import type { DesktopHubBridge, DesktopHubResult, DesktopOwnerBridge, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { SaveSphereLocalStatus } from '@dude-devtools/contracts';
 import { ATTACHMENT_OPEN_MAX_BYTES } from './savesphere-attachments';
+import type { DesktopAuthoring } from './desktop-authoring';
 import type { DesktopInbox } from './desktop-inbox';
 import { hasPurgeBridge } from './desktop-purge-bridge';
 import type { DesktopPurge } from './desktop-purge';
@@ -30,6 +31,8 @@ export interface DesktopSaveSphereOptions {
    * credential in the renderer. Absent or without the three purge methods, the purge stays "needs the Hub".
    */
   readonly hubBridge?: () => DesktopHubBridge | undefined;
+  /** The owner bridge (Milestone 1100): tag rename and merge, notebook order and removing a file need the signed-in owner. */
+  readonly owner?: () => DesktopOwnerBridge | undefined;
   /** Loads the Yjs applier lazily (never a static import: Yjs stays out of the eager chunk). Tests pass a stub. */
   readonly loadApplier?: () => Promise<{ refreshStaleDerived(io: DesktopSaveSphereBridge): Promise<number> }>;
 }
@@ -58,9 +61,9 @@ export function replicaIsAvailable(status: SaveSphereLocalStatus | null): boolea
 
 /**
  * The desktop adapter (Milestone 878, PD-169): the port answered from the Agent-owned replica over `window.dude.savesphere`, so reading, searching, editing a
- * note's metadata, creating a note and trash and restore all work with no Hub. Everything that needs the Hub (history, purge and the trash summary, files,
- * collection and link authoring, tag rename and merge, marking a conflict reviewed) rejects `unavailable` with a "needs the Hub" sentence (PD-170, PD-177), and
- * `capabilities` is all false so the screens show that sentence instead of a control. `available` reads a signal fed by the replica status, so a template or computed that
+ * note's metadata, creating a note and trash and restore all work with no Hub. Notebooks, links and "mark reviewed" are written to the replica too, and adding a file,
+ * tag rename and merge, notebook order and removing a file go to the Hub (`desktop-authoring`, Milestone 1100). History and creating a File item reject `unavailable`
+ * with a "needs the Hub" sentence (PD-170), and `capabilities` says what the screens may offer. `available` reads a signal fed by the replica status, so a template or computed that
  * reads it follows enabling and disabling; `ready` resolves once the first status answer is in (the route guard awaits it).
  */
 export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): DesktopSaveSpherePort {
@@ -231,6 +234,15 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
         throw error;
       },
     ));
+  // Authoring (Milestone 1100) is a lazy module: nothing of it is needed to read.
+  let authoringModule: Promise<DesktopAuthoring> | undefined;
+  const authoring = (): Promise<DesktopAuthoring> => (authoringModule ??= import('./desktop-authoring').then(
+      (m) => m.createDesktopAuthoring({ bridge, owner: () => options.owner?.() }),
+      (error: unknown) => {
+        authoringModule = undefined; // a failed chunk load is not cached
+        throw error;
+      },
+    ));
   const needsHub = (): Promise<never> => Promise.reject(new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub'));
   const itemOrThrow = async (id: string) => {
     const item = await run((b) => b.getItem({ itemId: id }));
@@ -248,7 +260,10 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     get capabilities(): SaveSphereCapabilities {
       const b = bridge();
       const inbox = typeof b?.listInbox === 'function' && typeof b.inboxCount === 'function' && typeof b.triageInbox === 'function';
-      const base = typeof b?.taskAgenda !== 'function' ? (inbox ? { ...NO_CAPABILITIES, inboxLocal: true } : NO_CAPABILITIES) : (inbox ? STRUCTURE_AND_INBOX_CAPABILITIES : STRUCTURE_CAPABILITIES);
+      const structure = typeof b?.taskAgenda !== 'function' ? (inbox ? { ...NO_CAPABILITIES, inboxLocal: true } : NO_CAPABILITIES) : (inbox ? STRUCTURE_AND_INBOX_CAPABILITIES : STRUCTURE_CAPABILITIES);
+      // Mark reviewed and adding files (Milestone 1100) exist when the preload carries their methods.
+      const attach = typeof b?.uploadAttachmentPiece === 'function' && typeof b.addAttachment === 'function';
+      const base = { ...structure, markReviewed: typeof b?.resolveReview === 'function', ...(attach ? { attachments: true } : {}) };
       // The purge (Milestone 1044) is offered when the preload carries the owner-session purge methods, with the typed confirmation; signing in is checked at preview time.
       return hasPurgeBridge(options.hubBridge?.()) ? { ...base, purge: true, purgeConfirmation: 'typed' } : base;
     },
@@ -290,7 +305,7 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     async restoreItem(id) {
       return localToItem(await run((b) => b.restoreItem({ itemId: id })));
     },
-    resolveReview: needsHub,
+    resolveReview: async (id) => (await authoring()).resolveReview(id),
     async listNeedsReview(page) {
       const limit = Math.min(page?.limit ?? 50, 500);
       const items = await run((b) => b.listNeedsReview({ limit }));
@@ -303,23 +318,23 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
       const rows = await run((b) => b.listCollections({ includeTrashed: listOptions?.includeTrashed === true }));
       return { collections: rows.map(localToCollection) };
     },
-    createCollection: needsHub,
-    updateCollection: needsHub,
-    reorderCollections: needsHub,
-    trashCollection: needsHub,
-    restoreCollection: needsHub,
+    createCollection: async (body) => (await authoring()).createCollection(body),
+    updateCollection: async (id, body) => (await authoring()).updateCollection(id, body),
+    reorderCollections: async (body) => (await authoring()).reorderCollections(body),
+    trashCollection: async (id) => (await authoring()).trashCollection(id),
+    restoreCollection: async (id) => (await authoring()).restoreCollection(id),
     async listTags() {
       return { tags: (await run((b) => b.listTags())).map(localToTag) };
     },
-    renameTag: needsHub,
-    mergeTags: needsHub,
+    renameTag: async (id, name) => (await authoring()).renameTag(id, name),
+    mergeTags: async (sourceId, targetId) => (await authoring()).mergeTags(sourceId, targetId),
     async search(q, searchOptions) {
       const page = await run((b) => b.searchItems({ q, options: toLocalSearchOptions(searchOptions) }));
       return { results: page.results.map(localToHit), nextOffset: page.nextOffset };
     },
-    createLink: needsHub,
-    updateLinkLabel: needsHub,
-    deleteLink: needsHub,
+    createLink: async (body) => (await authoring()).createLink(body),
+    updateLinkLabel: async (id, label) => (await authoring()).updateLinkLabel(id, label),
+    deleteLink: async (id) => (await authoring()).deleteLink(id),
     async listLinks(id) {
       return { links: (await run((b) => b.listLinks({ itemId: id }))).map(localToLink) };
     },
@@ -332,11 +347,11 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
       const rows = (await run((b) => b.listAttachments({ itemId: id }))).map(localToAttachment);
       return { attachments: filterTrashed(rows, listOptions?.trashed) };
     },
-    uploadFile: needsHub,
+    uploadFile: async (file, uploadOptions) => (await authoring()).uploadFile(file, uploadOptions),
     abortUpload: needsHub,
-    addAttachment: needsHub,
-    trashAttachment: needsHub,
-    restoreAttachment: needsHub,
+    addAttachment: async (itemId, body) => (await authoring()).addAttachment(itemId, body),
+    trashAttachment: async (itemId, attachmentId) => (await authoring()).trashAttachment(itemId, attachmentId),
+    restoreAttachment: async (itemId, attachmentId) => (await authoring()).restoreAttachment(itemId, attachmentId),
     // Online only on every platform (PD-170) and a Hub step-up action (PD-177): a replica holds no history tier and never purges.
     history: needsHub,
     compareVersions: needsHub,

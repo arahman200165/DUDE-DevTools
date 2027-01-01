@@ -1140,3 +1140,11 @@ Found running the gate on a real domain (2026-12-31):
 - Refused Ask, summary and suggestion calls cross as closed reasons. Model calls wait up to 120 s and the Agent answers them out of order, so autosave and sync do not queue behind them.
 - The desktop item page and notebook summaries show the panels; the inbox shows Suggestions buttons counted from replica marks. AI settings stay Hub web only (no readiness banner on desktop).
 - Not verified: no Electron or real Hub run, no build or bundle budget check (the initial bundle gains a small adapter); detail and list specs left to CI.
+
+### Milestone 1100
+
+- Desktop notebooks (create, rename, move, trash, restore), manual links and "Mark reviewed" write to the replica and work offline (new `savesphere.*` RPC methods). Tag rename and merge, notebook order and attachment remove and restore use five owner bridge ops and need the signed-in owner.
+- Adding a file to a note needs the Hub: the preload resolves the chosen `File`, the Agent uploads it in 16 MiB pieces with the device token, then adopts it (`savesphere.attachments.add`). Creating a File item and pasting an image into the note body stay Hub web only.
+- Removing a link now asks first, on Hub web too. A cancelled upload is left for the Hub to expire.
+- "Open the AI settings" and "Open Processing" open the Hub web page in the browser on a desktop, or say where it is.
+- Not verified: no Electron or real Hub run, no build or bundle budget check; the store, detail and full suites are left to CI.
