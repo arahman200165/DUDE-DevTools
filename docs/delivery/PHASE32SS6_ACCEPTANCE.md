@@ -158,6 +158,64 @@ Passed 2026-12-30: 3 of 3, Windows 11, repository at Milestone 1085.
 
 **Result: OWED.**
 
+## Agent-run passes (Milestone 1114)
+
+Run 2027-01-01 under [PD-293](PHASE32SS6_PLAN.md#pd-293--the-owners-passes), with nothing built or tested on the owner's PC. Evidence is CI logs and job results, PageSpeed Insights and a browser on the public site. "Partial" means the pass stays **OWED**; only what is named was checked. The phase documents that define these ids were not edited.
+
+**CI runs used** (all on `master`, workflow `CI`):
+
+| Run | Commit | What it is evidence for |
+|---|---|---|
+| [53104544009](https://github.com/arahman200165/DUDE-DevTools/actions/runs/53104544009) | `b077fb6d` | Every job that ran passed. `mobile-build`, `mobile-native` (no Android change) and `sync-e2e` (manual only) were skipped |
+| [53101346328](https://github.com/arahman200165/DUDE-DevTools/actions/runs/53101346328) | `385b966c` | `mobile-build` and all eight `mobile-native` shards passed (the run failed on `hub-e2e`, fixed by `b077fb6d`) |
+| [53083434381](https://github.com/arahman200165/DUDE-DevTools/actions/runs/53083434381) | `f7057cd1` | Every job passed, Android included |
+
+Figures from `53104544009`: Hub suite on Linux 7,301 passed, 49 skipped; Electron suite on Windows 3,388 passed, 16 skipped; Hub browser suites 402 passed; Pages build initial total 1,393.7 kB (ceiling 1,467.6 kB) and prefetched `app` group 1,458.2 kB (budget 1,600 kB), with no ink, PDF, canvas, formula, query, Yjs or Tiptap module in the entry closure.
+
+### Passed
+
+| Pass | Verdict | Evidence |
+|---|---|---|
+| 32-SS1 S17, first green CI runs of the new jobs | **Passed** | `53083434381`: `hub-s3`, `backup-scale`, `docker-smoke` with the platform step, `hub-e2e`, `hub-service`, and `mobile-native` on API 29 and 36 (shard 1 runs `--tunnel-edge`). `53104544009` repeats the non-Android jobs; `70-platform` passed 8 of 8 on Linux there |
+| 32-SS4 H3 (OWED-HUB-INTEGRATION) and 32-SS5 H7, elevated `hub-integration` spec | **Passed** | `53104544009`, `package` job on `windows-latest`: 3 of 3, including the certificate pin rotation |
+| 32-DX P3, PageSpeed re-run after Milestone 960 | **Passed** | PageSpeed Insights on `https://dudetools.top`, table below. Layout shift, the only earlier failure (0.82 mobile, 0.323 desktop), is now 0 to 0.01 |
+
+| Page | Form | Performance / Accessibility / Best practices / SEO | FCP | LCP | TBT | CLS | Speed Index |
+|---|---|---|---|---|---|---|---|
+| `/` | Mobile | 100 / 100 / 100 / 100 | 0.9 s | 0.9 s | 70 ms | 0 | 1.0 s |
+| `/` | Desktop | 100 / 100 / 100 / 100 | 0.2 s | 0.5 s | 40 ms | 0 | 0.4 s |
+| `/tools/json/` | Mobile | 94 / 96 / 100 / 100 | 0.9 s | 3.2 s | 40 ms | 0.01 | 1.6 s |
+| `/tools/json/` | Desktop | 100 / 100 / 100 / 100 | 0.2 s | 0.2 s | 0 ms | 0.002 | 0.6 s |
+
+### Partial (still OWED)
+
+| Pass | Checked | Not run, and why | Who can run it |
+|---|---|---|---|
+| 32-SS5 H5 (OWED-DOCKER-GLIBC-RECHECK) | `docker-smoke`: image builds, container turns healthy, vector search `ready` and the vector worker works in the image; `check:dockerfiles` passed | `--memory 512m`, an embedding, `base.en` transcription, the SEA start, `check:hub-capabilities`: no CI step | A new CI step, or the owner |
+| 32-SS4 H2 (OWED-DOCKER-SEA-OCR) | Image builds and the container starts | Image size, OCR in the container, OCR in the packaged Hub, the hostile image: no CI step | A new CI step, or the owner |
+| 32-SS1 S16, Docker parity | Step 1: the platform smoke passed; tunnel and power `unavailable`, vector `ready` | Step 2 (an uploaded blob and the backup surviving a restart) and step 3 (`network tunnel status`) are not in CI | A new CI step, or the owner |
+| 32-SS1 S18, vector availability | Linux image: vector `ready`. `hub-service`: the installed Windows Hub loads `vec0.dll` and its vector worker works | The named command `check:hub-capabilities -- --require-vector` is not run by CI | The owner, or a new CI step |
+| 32-SS4 A0 (OWED-MERGED-MANIFEST), 32-SS5 A1 step 1, SS6 A1 step 4 | `53101346328` `mobile-build`: the merged release manifest test ran with the require flag, and the `dude-devtools-hub` JVM tests passed | The ink, PDF, scanner, alarms and secure-screen Gradle suites and the WebView freshness checks: no CI step | A new CI step, or the owner |
+| 32-SS4 B1 (OWED-BROWSER-NAV) | `/app` loads from the address bar on the public site; `/savesphere` and an item canvas path show the landing page, as Pages has no Hub; budgets passed in CI; `80-sharing` loads a note path directly on a Hub | Canvas and PDF routes with data, lazy-load network checks on a Hub, offline reload: needs a running Hub and build, not allowed on this PC | The owner |
+| 32-SS5 B1, browser passes with data | Bundle budgets, as above | Every panel walk, themes, keyboard, screen reader, offline: needs a Hub with data and a person | The owner |
+| 32-SS2 V10, production build and hard navigation | Budgets and the entry closure in CI; Pages shows the not-available behavior; a Hub note path loads directly in `80-sharing` | The Hub-web `/savesphere` hard load and the offline step | The owner |
+| SS6 B1, browser and accessibility | `80-sharing` (Chromium, Linux) loads `/shared` and a public link directly | `/savesphere/sharing` direct load, Firefox, phone browser, themes, keyboard, screen reader, photo orientation, media playback. `/shared`, `/s/` and `/savesphere/sharing` on the public site show the landing page (no Hub) | The owner |
+| SS6 E2, elevated `e2e/hub` 50 and 70 | On Linux, `50-backup-transfer` 6 of 6 and `70-platform` 8 of 8 | `70-platform` on elevated Windows: CI runs these suites on Linux only | The owner |
+
+### Not run
+
+| Pass | Reason | Who can run it |
+|---|---|---|
+| 32-SS5 H2 (OWED-ORT-TELEMETRY), the telemetry capture | No CI step runs the embedding in the image or captures traffic, and an image build and model download are not allowed on this PC. Until it passes, the Linux and Docker build is not described as "nothing leaves the host" | A new CI job (model run with `--network none`, and a capture), or the owner |
+| 32-SS5 H1 (OWED-HUB-SERVICE-ACCOUNT-SIDECARS), 32-SS4 H1 (OWED-SERVICE-ACCOUNT) | Temporary elevated services and heavy model runs on the owner's PC | The owner |
+| 32-SS5 H3 (OWED-REF-HOST-RETIME), M4; H4 (OWED-RECORDINGS-REAL); H6 (OWED-MODEL-LICENCE) | Needs the reference host, real recordings or a real corpus; the licence record is a decision | The owner |
+| 32-SS5 G1 (OWED-GRAPH-DEVICE-FPS), 32-SS4 F1, I1 (OWED-CANVAS-FPS) | Needs a physical display and input method | The owner |
+| `sync-e2e`, the two-desktop drills | Runs only when the workflow is started by hand, which changes GitHub state and was not asked for | The owner, or an agent the owner asks: `gh workflow run ci.yml --ref master` |
+| SS6 O1, the link-expiry step | Needs the owner's Hub, link and outside device. The wait has now elapsed or is about to (link made 2026-12-31, 1 day) | The owner |
+| 32-DX P7, WinGet catalog install | [PR #502751](https://github.com/microsoft/winget-pkgs/pull/502751) merged on 2027-01-01, so the step is unblocked; the install changes the owner's PC | The owner |
+| 32-SS3 L8 | Needs a running container or Linux host with `yt-dlp` | The owner |
+| Every other owed pass (devices, installed desktop, real Google, mail and AI accounts, real exports and third-party apps, outreach) | Needs hardware, accounts or data that only the owner has | The owner |
+
 ## Known limits
 
 Recorded in the as-built notes; none is a gate failure by itself.

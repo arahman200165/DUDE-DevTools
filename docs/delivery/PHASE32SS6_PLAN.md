@@ -1260,3 +1260,9 @@ Found running the gate on a real domain (2026-12-31):
 - **Fixed (follow-up):** lock-on-leave is unchanged; "Move to vault" and export or import with the vault now unlock in place (`VaultOperationUnlock`: the same store, step-up, throttle and recovery rules) and lock again at the end, on cancel, failure or leaving. A vault another view had open is left open. The desktop export and import had the same problem and use the desktop vault password path. Android has no such operation.
 - An export or import job reads or writes the vault after it starts, so the vault stays open until the job ends; leaving the page locks it and can fail the job (the screen says so). The one-tab drill is not run.
 - **First CI run of the drill** (`hub-e2e`): "Move to vault" read the moved note's text without pressing Show (a secure note's text is masked, PD-175). The drill now presses it, on both Hubs, and unzips the package before looking for plain vault text (the check on the compressed bytes could not fail). No product change; the steps after the failure have still not run.
+
+### Milestone 1114
+
+- Agent-run passes recorded in the [acceptance document](PHASE32SS6_ACCEPTANCE.md#agent-run-passes-milestone-1114), from CI logs, PageSpeed Insights and the public site; nothing was built or tested locally.
+- Passed: 32-SS1 S17, the elevated `hub-integration` spec (32-SS4 H3, 32-SS5 H7) and 32-DX P3. Docker, manifest and browser passes are partial and stay owed.
+- Not done: the ONNX telemetry capture (no CI step exists for it) and the manual `sync-e2e` run.
