@@ -281,6 +281,8 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
     replicaStatus: status.asReadonly(),
     refreshStatus,
     replica,
+    // Needs the signed-in owner; a signed-out or offline desktop records nothing.
+    reportLinkedImagesShown: async (count) => void (await options.owner?.()?.call('audit.imageLinksUpgraded', { count })),
 
     async listItems(listOptions) {
       const { filter, offset, limit } = toLocalFilter(listOptions);

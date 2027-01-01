@@ -170,6 +170,20 @@ describe('the client event report', () => {
     expect((await send({ ...denied(1), consent: 'exact-alarms' })).status).toBe(400);
   });
 
+  it('records the handwriting model answer and the linked-image upgrade without a channel or any content', async () => {
+    expect((await t.call('POST', EVENTS, { event: 'handwriting-model-consent', answer: 'declined', count: 1 })).status).toBe(200);
+    expect((await t.call('POST', EVENTS, { event: 'image-links-upgraded', count: 4 })).status).toBe(200);
+    expect(Object.keys(audit('savesphere.handwriting-model-consent')[0]!.detail).sort()).toEqual(['answer', 'outboxRef']);
+    expect(audit('savesphere.handwriting-model-consent')[0]!.detail).toMatchObject({ answer: 'declined' });
+    expect(Object.keys(audit('savesphere.image-links-upgraded')[0]!.detail).sort()).toEqual(['count', 'outboxRef']);
+    expect(audit('savesphere.image-links-upgraded')[0]!.detail).toMatchObject({ count: 4 });
+    // The answer belongs to the handwriting event only, a channel to the notification events only.
+    expect((await t.call('POST', EVENTS, { event: 'handwriting-model-consent', count: 1 })).status).toBe(400);
+    expect((await t.call('POST', EVENTS, { event: 'image-links-upgraded', answer: 'accepted', count: 1 })).status).toBe(400);
+    expect((await t.call('POST', EVENTS, { event: 'image-links-upgraded', channel: 'desktop-toast', count: 1 })).status).toBe(400);
+    expect((await t.call('POST', EVENTS, { event: 'permission-denied', count: 1 })).status).toBe(400);
+  });
+
   it('refuses a channel that has no permission, a missing count and extra fields', async () => {
     expect((await t.call('POST', EVENTS, { ...denied(1), channel: 'in-app' })).status).toBe(400);
     expect((await t.call('POST', EVENTS, { event: 'permission-denied', channel: 'desktop-toast' })).status).toBe(400);

@@ -27,6 +27,7 @@ const ALLOWED = [
   'items.create', 'reminders.settings', 'reminders.updateSettings', 'reminders.reschedule',
   'cards.makePreview', 'cards.make', 'cards.resetPreview', 'cards.reset', 'cards.resetUndo', 'cards.settings', 'cards.updateSettings',
   'pdfExport.start', 'pdfExport.get',
+  'audit.imageLinksUpgraded',
 ];
 
 describe('the desktop owner bridge allowlist', () => {

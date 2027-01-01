@@ -117,6 +117,7 @@ export function createHubWebSaveSphere(options: HubWebSaveSphereOptions): SaveSp
     deleteLink: (id) => run(async (c) => void (await c.saveSphereDeleteLink(undefined, id))),
     listLinks: (id) => run((c) => c.saveSphereListItemLinks(undefined, id)),
     listBacklinks: (id, query) => run((c) => c.saveSphereListBacklinks(undefined, id, query)),
+    reportLinkedImagesShown: async (count) => void (await run((c) => c.saveSphereNotifyClientEvent(undefined, { event: 'image-links-upgraded', count }))),
     listAttachments: (id, listOptions) => run((c) => c.saveSphereListAttachments(undefined, id, listOptions)),
     uploadFile: (file, uploadOptions) =>
       run(async (c) => {

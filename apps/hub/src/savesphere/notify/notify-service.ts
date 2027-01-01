@@ -89,14 +89,22 @@ export function createNotifyService(deps: { ctx: SaveSphereContext }): NotifySer
     },
 
     clientEvent(request, actor) {
-      const { event, channel, consent, count } = request;
+      const { event, channel, consent, answer, count } = request;
       const isConsent = event === 'consent-granted' || event === 'consent-withdrawn';
       if (isConsent !== (consent !== undefined)) throw new SaveSphereError('invalid', 'A consent event names the consent, and only a consent event does.');
-      const audited: { event: 'savesphere.notification-sent' | 'savesphere.notification-permission-denied' | 'savesphere.notification-consent-changed'; detail: Record<string, string | number | boolean> } = event === 'notification-shown'
-        ? { event: 'savesphere.notification-sent', detail: { channel, count, preview: false } }
-        : event === 'permission-denied'
-          ? { event: 'savesphere.notification-permission-denied', detail: { channel, count } }
-          : { event: 'savesphere.notification-consent-changed', detail: { channel, consent: consent!, granted: event === 'consent-granted', count } };
+      const isNotification = event !== 'handwriting-model-consent' && event !== 'image-links-upgraded';
+      if (isNotification !== (channel !== undefined)) throw new SaveSphereError('invalid', 'A notification event names its channel, and only a notification event does.');
+      if ((event === 'handwriting-model-consent') !== (answer !== undefined)) throw new SaveSphereError('invalid', 'The handwriting model consent names the answer, and only it does.');
+      type ClientAuditEvent = 'savesphere.notification-sent' | 'savesphere.notification-permission-denied' | 'savesphere.notification-consent-changed' | 'savesphere.handwriting-model-consent' | 'savesphere.image-links-upgraded';
+      const audited: { event: ClientAuditEvent; detail: Record<string, string | number | boolean> } = event === 'handwriting-model-consent'
+        ? { event: 'savesphere.handwriting-model-consent', detail: { answer: answer! } }
+        : event === 'image-links-upgraded'
+          ? { event: 'savesphere.image-links-upgraded', detail: { count } }
+          : event === 'notification-shown'
+            ? { event: 'savesphere.notification-sent', detail: { channel: channel!, count, preview: false } }
+            : event === 'permission-denied'
+              ? { event: 'savesphere.notification-permission-denied', detail: { channel: channel!, count } }
+              : { event: 'savesphere.notification-consent-changed', detail: { channel: channel!, consent: consent!, granted: event === 'consent-granted', count } };
       commit(ctx, () => {
         auditEvent(ctx, { ...audited, actor, at: ctx.now(), dedupeKey: `notification.client-event:${ctx.newId()}` });
       });

@@ -1,0 +1,5 @@
+# Byte-compared files: a checkout with core.autocrlf must not rewrite their line endings.
+# The Android WebView pages (`check:webview` and its two siblings), the styles inlined into them, and the Markdown parser's corpus.
+apps/mobile/assets/savesphere-*/index.html text eol=lf
+packages/savesphere-editor/src/*webview.css text eol=lf
+packages/savesphere-doc/src/__fixtures__/** text eol=lf

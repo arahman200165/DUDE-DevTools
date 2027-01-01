@@ -128,6 +128,7 @@ export const OWNER_OP_RUNNERS: Runners = {
   'cards.updateSettings': (api, t, p) => api.saveSphereUpdateCardsSettings(t, p.body),
   'pdfExport.start': (api, t, p) => api.saveSphereExportAnnotatedPdf(t, p.itemId, p.attachmentId, { flatten: p.flatten }),
   'pdfExport.get': (api, t, p) => api.saveSphereGetPdfExport(t, p.id, p.attachmentId, p.jobId),
+  'audit.imageLinksUpgraded': (api, t, p) => api.saveSphereNotifyClientEvent(t, { event: 'image-links-upgraded', count: p.count }),
 };
 
 /** A refused type, property or view change with a closed reason becomes data, so the screens word it; only the reason crosses. */

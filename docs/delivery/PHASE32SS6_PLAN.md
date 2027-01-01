@@ -1246,3 +1246,11 @@ Found running the gate on a real domain (2026-12-31):
 - Not verified: only this spec and its lint ran; no device or Electron run.
 - Second gate fix (Hub suite): the content-free payload gate learned the per-kind golden rows of 1109 (constant test data) and pins their shape; the SS5 as-built audit now checks "Convert to text", attach-once and the Android global graph as closed (1110, 1089, 1111).
 - Still open: no `handwriting-model-consent` or `image-links-upgraded` audit event; the 1090 audit route records only the exact-alarm consent.
+
+### Milestone 1113
+
+- Part 1 of 2. **CI manifest flag:** `mobile-build` now runs the merged release manifest test with `DUDE_REQUIRE_MERGED_RELEASE_MANIFEST=1`; its permission list gains `USE_BIOMETRIC` (1082), which the skipped test had hidden.
+- **`check:webview`** and its two siblings pass, but a fresh `core.autocrlf` checkout would read stale; `.gitattributes` pins LF (also the Markdown corpus, fixing the 1096 CRLF failure). The **worker tsconfig** error is fixed.
+- **Two-desktop test** (`e2e/sync/10`, test 4): it now waits for A's edit to reach the Hub, and CI runs `e2e/sync` as `sync-e2e` on manual runs. **Not run.** The SS2 note's cause (the stale pipeline rename merges) does not match the code: pipelines have no Hub merge.
+- **Audit events:** the 1090 route records `savesphere.handwriting-model-consent` (Android, at a later foreground) and `savesphere.image-links-upgraded` (count; Hub web, and a desktop with the owner signed in, else not recorded).
+- **Open observations, not closed:** the six desktop sync failures seen once (1085); load-sensitive queue lease and derived-passages specs; elevated-terminal tests; desktop specs are type checked by no job (1106); the Hub update keeps no old binaries and `service install` does not check a failed migration; OAuth publishing needs a privacy page; an old service worker shows the owner app at `/shared` until it updates; Android notification preferences via settings sync are unproven (1109).

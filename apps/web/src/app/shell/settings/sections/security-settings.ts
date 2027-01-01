@@ -234,6 +234,8 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.comment-thread-reopened': 'Comment thread reopened',
   'savesphere.notification-sent': 'Notification shown or previewed',
   'savesphere.notification-consent-changed': 'Notification choice changed on a device',
+  'savesphere.handwriting-model-consent': 'Handwriting model download answered on a device',
+  'savesphere.image-links-upgraded': 'Linked images shown inline in a note',
   'savesphere.notification-permission-denied': 'Notification permission refused on a device',
   'savesphere.email-digest-sent': 'Email digest sent',
   'savesphere.mail-send-scope-granted': 'Permission to send the email digest granted',

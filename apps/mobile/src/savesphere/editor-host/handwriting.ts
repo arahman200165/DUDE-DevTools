@@ -159,7 +159,7 @@ export function createHandwritingService(options: HandwritingOptions): Handwriti
         if (native === null || consent === 'accepted') { setPrompt(false); return; }
         // The decision is persisted before anything is asked of Google; if it cannot be stored, nothing happens and the prompt stays.
         await store.write('accepted');
-        // DEFERRED to 997: the Hub audit event `handwriting-model-consent` (accepted) is recorded here, once the owner-session audit route for it exists (PD-224, PD-235); no Hub route in Milestone 973.
+        // The Hub's `handwriting-model-consent` audit is sent from the persisted answer at the next foreground (`notify-report.ts`), so an offline answer is not lost.
         consent = 'accepted';
         setPrompt(false);
         await tell('accepted');
@@ -175,7 +175,6 @@ export function createHandwritingService(options: HandwritingOptions): Handwriti
         await load();
         if (consent === 'declined') { setPrompt(false); return; }
         await store.write('declined');
-        // DEFERRED to 997: the Hub audit event `handwriting-model-consent` (declined) is recorded here with the accepted one (see accept()).
         consent = 'declined';
         setPrompt(false);
         await tell('declined');

@@ -499,6 +499,11 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # The release manifest Gradle just merged is the ground truth for permissions and exported components; the flag makes an absent or stale one fail instead of skip.
+      - name: Verify the merged release manifest
+        run: node --test --test-name-pattern='merged RELEASE manifest' tests/mobile-native-privacy.test.mjs
+        env:
+          DUDE_REQUIRE_MERGED_RELEASE_MANIFEST: '1'
       - name: Remove verification-only key
         if: always()
         run: rm -f -- "$RUNNER_TEMP/acceptance.p12"
@@ -788,10 +793,34 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The two-desktop sync drills (`e2e/sync`): Windows only, and on demand (`gh workflow run ci.yml`) because they build the desktop, Hub and Hub web apps.
+  sync-e2e:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ^24.24.0
+          cache: npm
+      - run: npm install -g npm@11.21.3
+      - run: npm ci
+      - run: npm run generate:registry && npm run build:packages && npm run hub:sqlite-vec
+      - run: npx playwright install chromium
+      - run: npm run test:e2e:sync
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-sync
+          path: playwright-report-sync/
+
   # The only job that writes releases, so nothing is published unless every gate and the packaging passed. mobile-build and
   # mobile-native may be skipped (see `changes`); a failed or cancelled job anywhere upstream still stops the release.
   publish:
-    needs: [changes, checks, unit, desktop-tests, web, docker-smoke, hub-e2e, hub-s3, backup-scale, hub-service, mobile-checks, mobile-build, mobile-native, package, mobile-package]
+    needs: [changes, checks, unit, desktop-tests, web, docker-smoke, hub-e2e, hub-s3, backup-scale, hub-service, mobile-checks, mobile-build, mobile-native, sync-e2e, package, mobile-package]
     # Master pushes and manual full-verification runs (a manual run always runs the Android journeys, so its draft is the fully tested one).
     if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request' }}
     runs-on: windows-latest

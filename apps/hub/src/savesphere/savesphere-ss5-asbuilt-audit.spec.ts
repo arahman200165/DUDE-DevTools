@@ -307,10 +307,10 @@ const STAYS_OPEN: ReadonlyArray<{ id: string; bullet: string; recorded: RegExp; 
   },
   {
     id: 'client-to-hub-audit-events', bullet: 'the `handwriting-model-consent` and `image-links-upgraded` audit events', recorded: /handwriting-model-consent/,
-    // Still open. 32-SS6 (PD-291, Milestone 1090) added the client-to-Hub audit path, but the only consent it records is the exact-alarm one: neither event exists.
+    // Closed by 32-SS6 (PD-291): the client-to-Hub audit route of Milestone 1090 records both since Milestone 1113, neither as a notification consent.
     check: () => {
       const events: readonly string[] = HUB_AUDIT_EVENTS;
-      for (const name of ['handwriting-model-consent', 'image-links-upgraded']) expect(events.filter((e) => e.includes(name)), name).toEqual([]);
+      for (const name of ['handwriting-model-consent', 'image-links-upgraded']) expect(events, name).toContain(`savesphere.${name}`);
       expect([...SAVESPHERE_NOTIFY_CONSENTS]).toEqual(['exact-alarms']);
     },
   },

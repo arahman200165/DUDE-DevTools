@@ -13,8 +13,10 @@ import { HUB_SAVESPHERE_PATH } from './savesphere-notes.schema.js';
  * - `PUT  /notifications/preferences`        replaces them (a full document, validated by the portable parser); audit `savesphere.settings-changed` with the names of the groups that changed.
  * - `POST /notifications/test`               a PREVIEW: the content-free payload a test count would produce on a channel, and whether the preferences would deliver it now. Sends nothing; audit `savesphere.notification-sent`
  *                                            with `{ channel, count, preview: true }` only.
- * - `POST /notifications/events`             `{ event, channel, consent?, count }`, owner OR device token: `notification-shown` (audit `savesphere.notification-sent`, `preview: false`), `permission-denied`
+ * - `POST /notifications/events`             `{ event, channel?, consent?, answer?, count }`, owner OR device token: `notification-shown` (audit `savesphere.notification-sent`, `preview: false`), `permission-denied`
  *                                            (audit `savesphere.notification-permission-denied`), `consent-granted` and `consent-withdrawn` of a closed consent name (audit `savesphere.notification-consent-changed`).
+ *                                            Two reports are not about a notification and name no channel (Milestone 1113): `handwriting-model-consent` with the `answer` (audit `savesphere.handwriting-model-consent`)
+ *                                            and `image-links-upgraded` with the number of images (audit `savesphere.image-links-upgraded`).
  *                                            Ids, closed names and counts only; at most 60 reports an hour per caller.
  */
 export const HUB_SAVESPHERE_NOTIFICATIONS_PATH = `${HUB_SAVESPHERE_PATH}/notifications`;
@@ -79,16 +81,20 @@ export const SaveSphereNotifyTestResponse = Type.Object({
 }, { additionalProperties: false });
 export type SaveSphereNotifyTestResponse = Static<typeof SaveSphereNotifyTestResponse>;
 
-export const SAVESPHERE_NOTIFY_CLIENT_EVENTS = ['notification-shown', 'permission-denied', 'consent-granted', 'consent-withdrawn'] as const;
+export const SAVESPHERE_NOTIFY_CLIENT_EVENTS = ['notification-shown', 'permission-denied', 'consent-granted', 'consent-withdrawn', 'handwriting-model-consent', 'image-links-upgraded'] as const;
+export const SAVESPHERE_NOTIFY_CONSENT_ANSWERS = ['accepted', 'declined'] as const;
 /** What a device's user can turn on or off that the Hub cannot see. */
 export const SAVESPHERE_NOTIFY_CONSENTS = ['exact-alarms'] as const;
 
 export const SaveSphereNotifyClientEventRequest = Type.Object({
   event: strEnum(SAVESPHERE_NOTIFY_CLIENT_EVENTS),
-  channel: strEnum(SAVESPHERE_NOTIFY_PERMISSION_CHANNELS),
+  /** Required for the notification and consent events, refused on the two others. */
+  channel: Type.Optional(strEnum(SAVESPHERE_NOTIFY_PERMISSION_CHANNELS)),
   /** Required for the two consent events, refused on the others. */
   consent: Type.Optional(strEnum(SAVESPHERE_NOTIFY_CONSENTS)),
-  /** How many times it happened since the last report. */
+  /** The owner's answer to the handwriting model download: required for `handwriting-model-consent`, refused on the others. */
+  answer: Type.Optional(strEnum(SAVESPHERE_NOTIFY_CONSENT_ANSWERS)),
+  /** How many times it happened since the last report (`image-links-upgraded`: how many images). */
   count: Type.Integer({ minimum: 1, maximum: 100000 }),
 }, { additionalProperties: false });
 export type SaveSphereNotifyClientEventRequest = Static<typeof SaveSphereNotifyClientEventRequest>;

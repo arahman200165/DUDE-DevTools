@@ -623,6 +623,7 @@ export class SaveSphereEditor {
       if (count > 0) {
         editor.view.dispatch(tr);
         recordSchemaVersion(doc);
+        this.images.reportLinkedImagesShown(count);
       }
       this.linkedPreview.set(null);
       this.imageNotice.set({ kind: 'info', message: count === 0 ? 'No linked image could be shown inline.' : `${count} linked ${count === 1 ? 'image is' : 'images are'} now shown inline. Undo brings the links back.` });

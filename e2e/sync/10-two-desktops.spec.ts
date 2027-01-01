@@ -98,6 +98,9 @@ test('a concurrent pipeline edit conflicts, shows in the indicator and resolves 
   const nameA2 = a.page.getByLabel('Pipeline name');
   await nameA2.fill('Name from A');
   await nameA2.press('Enter');
+  // The indicator can still read `synced` before A's edit is queued; B must not resume until the Hub holds it, or B's push applies first.
+  await a.goto('/settings/sync');
+  await expect(a.page.getByTestId('pending-count')).toHaveText('0', { timeout: 60_000 });
   await expect(indicator(a)).toHaveAttribute('data-state', 'synced', { timeout: 60_000 });
 
   // The paused indicator is visible, with B's edit waiting in its outbox.

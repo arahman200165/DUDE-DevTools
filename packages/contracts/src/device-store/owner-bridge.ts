@@ -21,6 +21,7 @@ import {
 } from '../hub/savesphere-export.schema.js';
 import { SaveSphereItem } from '../hub/savesphere-notes.schema.js';
 import { SaveSpherePdfExportJobParams, SaveSpherePdfExportStatus } from '../hub/savesphere-pdf-export.schema.js';
+import { SaveSphereNotifyClientEventResponse } from '../hub/savesphere-notify.schema.js';
 import {
   SaveSphereReminderSettings, SaveSphereReminderSettingsUpdate, SaveSphereRemindersRescheduleRequest, SaveSphereRemindersRescheduleResponse,
 } from '../hub/savesphere-reminders-routes.schema.js';
@@ -251,6 +252,8 @@ export const OWNER_BRIDGE_OPS = {
   // "Export annotated copy" of a PDF (Milestone 1104): the Hub builds the new item; this device receives it by sync.
   'pdfExport.start': op(object({ itemId, attachmentId: itemId, flatten: Type.Boolean() }), SaveSpherePdfExportStatus),
   'pdfExport.get': op(object(SaveSpherePdfExportJobParams.properties), SaveSpherePdfExportStatus),
+  // The audit of "Show linked images inline" (Milestone 1113): a count only.
+  'audit.imageLinksUpgraded': op(object({ count: Type.Integer({ minimum: 1, maximum: 100000 }) }), SaveSphereNotifyClientEventResponse),
 };
 
 /** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */

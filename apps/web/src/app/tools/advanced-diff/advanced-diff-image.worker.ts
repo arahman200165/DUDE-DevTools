@@ -30,7 +30,8 @@ async function encodeDiffPng(diff: Uint8ClampedArray, width: number, height: num
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Could not create a 2D rendering context.');
-  context.putImageData(new ImageData(diff, width, height), 0, 0);
+  // A copy is typed over a plain ArrayBuffer, which ImageData requires.
+  context.putImageData(new ImageData(new Uint8ClampedArray(diff), width, height), 0, 0);
   const blob = await canvas.convertToBlob({ type: 'image/png' });
   return blob.arrayBuffer();
 }

@@ -79,6 +79,7 @@ export const HUB_AUDIT_EVENTS = [
   // Comments (32-SS6, Milestone 1073, PD-276): ids only, never a body or a quote; the actor is the owner or the guest.
   'savesphere.comment-created', 'savesphere.comment-updated', 'savesphere.comment-deleted', 'savesphere.comment-thread-resolved', 'savesphere.comment-thread-reopened',
   'savesphere.notification-sent', 'savesphere.notification-permission-denied', 'savesphere.notification-consent-changed',
+  'savesphere.handwriting-model-consent', 'savesphere.image-links-upgraded',
   'savesphere.email-digest-sent', 'savesphere.mail-send-scope-granted', 'savesphere.mail-send-scope-revoked',
   // The invite email (Milestone 1079): sent or failed, by invite and connection id; never an address or the link.
   'guest.invite-emailed',

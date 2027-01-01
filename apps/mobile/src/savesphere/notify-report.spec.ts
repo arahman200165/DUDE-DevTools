@@ -35,4 +35,15 @@ describe('phone notification reports', () => {
       { event: 'consent-withdrawn', channel: 'android-notification', consent: 'exact-alarms', count: 1 },
     ]);
   });
+
+  it('reports the handwriting model answer once, and again only when it changes', async () => {
+    const meta = memory();
+    const sent: unknown[] = [];
+    const report = (handwritingConsent: unknown) => reportNotifyEvents({ deniedCount: 0, exactOptIn: false, handwritingConsent }, meta, async (event) => void sent.push(event));
+    for (const answer of [undefined, 'unset', 'declined', 'declined', 'accepted']) await report(answer);
+    expect(sent).toEqual([
+      { event: 'handwriting-model-consent', answer: 'declined', count: 1 },
+      { event: 'handwriting-model-consent', answer: 'accepted', count: 1 },
+    ]);
+  });
 });

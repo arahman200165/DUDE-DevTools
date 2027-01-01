@@ -486,7 +486,7 @@ const manifestSources = () => [
 
 const EXPECTED_RELEASE_PERMISSIONS = [
   'android.permission.ACCESS_NETWORK_STATE', 'android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED',
-  'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK', `${appPackage}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
+  'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_BIOMETRIC', 'android.permission.VIBRATE', 'android.permission.WAKE_LOCK', `${appPackage}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
 ].sort();
 // The six exported components of the merged release manifest (PD-186): the app's launcher, the SaveSphere share activity, the Quick Settings tile, WorkManager's system-only job service and the
 // two receivers guarded by the DUMP permission (shell and system only). The widget receiver, the trampoline and every provider are not exported.

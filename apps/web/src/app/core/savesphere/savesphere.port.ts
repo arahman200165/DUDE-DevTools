@@ -207,6 +207,8 @@ export interface SaveSpherePort {
   readonly ready?: Promise<void>;
   /** Resolves attachment bytes on a local adapter without issuing a Hub request. */
   readonly blobUrl?: (sha256: string) => string | null;
+  /** Tells the Hub's audit how many linked images a note now shows inline (a count, no content). Absent where there is no Hub to tell. */
+  readonly reportLinkedImagesShown?: (count: number) => Promise<void>;
   /** Writes are complete in this local environment and have no Hub acknowledgement. */
   readonly localWrites?: true;
   listItems(options?: SaveSphereItemListOptions): Promise<SaveSphereItemPage>;

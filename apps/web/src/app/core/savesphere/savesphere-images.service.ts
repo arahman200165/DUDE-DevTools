@@ -49,6 +49,11 @@ export class SaveSphereImages {
     }
   }
 
+  /** Records the linked-image upgrade in the Hub's audit. Best effort: the note is already changed, so a failure says nothing. */
+  reportLinkedImagesShown(count: number): void {
+    void this.port.reportLinkedImagesShown?.(count).catch(() => undefined);
+  }
+
   /** The note's attachments (live and removed), for the linked-image scan. */
   async attachmentsOf(itemId: string): Promise<readonly SaveSphereAttachment[]> {
     return (await this.port.listAttachments(itemId, { trashed: 'any' })).attachments;

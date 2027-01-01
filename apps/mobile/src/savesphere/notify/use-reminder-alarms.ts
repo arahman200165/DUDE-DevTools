@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useRootNavigationState, useRouter } from 'expo-router';
+import { INK_HANDWRITING_CONSENT_KEY, INK_SETTINGS_NAMESPACE } from '@dude-devtools/persistence/settings/ink-settings';
 import { useWorkbench } from '../../state/workbench-provider';
 import type { ToolSettingsPort } from '../../kit/tool-preference-store';
 import { createResurfacePort } from '../resurface-ui/resurface-port';
@@ -37,7 +38,7 @@ export function deviceTimeZone(): string {
  * Foreground only (PD-096): nothing runs while the app is closed except the module's own receivers, which read local data. A host without the native module does nothing.
  */
 export function useReminderAlarms(): void {
-  const { saveSphere, toolSettings } = useWorkbench();
+  const { saveSphere, toolSettings, deviceSettings } = useWorkbench();
   const router = useRouter();
   const navigationReady = !!useRootNavigationState()?.key;
 
@@ -46,12 +47,12 @@ export function useReminderAlarms(): void {
     if (native === null || saveSphere === undefined) return undefined;
     const alarms = createReminderAlarms(reminderAlarmDeps(native, saveSphere, toolSettings));
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const schedule = (delay: number) => { if (timer !== undefined) clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void alarms.rearm().then(async (result) => { if (result !== null) await saveSphere.reportNotifications(result.status); }); }, delay); };
+    const schedule = (delay: number) => { if (timer !== undefined) clearTimeout(timer); timer = setTimeout(() => { timer = undefined; void alarms.rearm().then(async (result) => { if (result !== null) await saveSphere.reportNotifications({ ...result.status, handwritingConsent: await deviceSettings?.get(INK_SETTINGS_NAMESPACE, INK_HANDWRITING_CONSENT_KEY).catch(() => undefined) }); }); }, delay); };
     schedule(0);
     const stop = saveSphere.subscribe(() => schedule(REARM_DELAY_MS));
     const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') { try { native.clearNotification(); } catch { /* nothing to clear */ } schedule(0); } });
     return () => { if (timer !== undefined) clearTimeout(timer); stop(); foreground.remove(); };
-  }, [saveSphere, toolSettings]);
+  }, [saveSphere, toolSettings, deviceSettings]);
 
   useEffect(() => {
     const native = nativeAlarms();
