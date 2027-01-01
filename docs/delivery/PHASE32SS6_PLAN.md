@@ -1237,3 +1237,10 @@ Found running the gate on a real domain (2026-12-31):
 - Filters are title, type and orphans only; no tag, collection or date filter, and no local graph.
 - No new Hub route, allowlist entry, dependency or permission.
 - Not verified: no device, emulator, APK or bundle run (gestures, large-library speed and TalkBack untested); bundle budget and full suites left to CI.
+
+### Milestone 1112
+
+- Track G and H gate fix: the SaveSphere offline matrix spec now matches the shipped client parity (PD-288 to PD-290) and probes the real desktop and Android code for Ask, summaries and related, resurfacing, bell, notifications, suggestions and graph.
+- Cells corrected: desktop Ask, summaries and suggestion review work with a Hub; Android resurfacing and the desktop and Android graph work offline; the AI re-rank is absent on desktop and Android. No product defect found and no product code changed.
+- The SS5 plan text is left as history; the spec cites the SS6 decisions that supersede it.
+- Not verified: only this spec and its lint ran; no device or Electron run.
