@@ -219,25 +219,27 @@ describe('the reminder sweeper', () => {
     expect(h.toasts).toHaveLength(0);
   });
 
-  it('a task whose date-only due becomes today at local midnight, across a DST change', () => {
-    // New York, 2026-03-08: clocks go forward at 02:00. The local midnight that starts the 8th is 05:00Z (EST); the one that starts the 9th is 04:00Z (EDT).
+  it('a date-only task due today is announced at 09:00 local, not at midnight, across a DST change', () => {
+    // New York, 2026-03-08: clocks go forward at 02:00, so 09:00 that day is 13:00Z (EDT).
     const tasks = [{ itemId: B, status: 'todo', due: '2026-03-08' }];
-    const h = harness('2026-03-08T04:50:00Z', snap({ items: [item(B, { type: 'task' })], tasks }), { tz: 'America/New_York' });
+    const h = harness('2026-03-08T12:50:00Z', snap({ items: [item(B, { type: 'task' })], tasks }), { tz: 'America/New_York' });
     h.sweeper.start();
     h.clock.advance(2_000);
     expect(h.toasts).toHaveLength(0);
-    expect(h.sweeper.sweep().nextAt).toBe(Date.parse('2026-03-08T05:00:00Z'));
+    expect(h.sweeper.sweep().nextAt).toBe(Date.parse('2026-03-08T13:00:00Z'));
     h.clock.advance(11 * MIN);
     expect(h.toasts).toHaveLength(1);
     expect(h.toasts[0]!.toast.text).toBe('1 task is due today');
-    // the day of the change itself is only 23 hours long: at 23:50 EDT the next midnight is ten minutes away
-    const day = harness('2026-03-09T03:50:00Z', snap({ items: [item(B, { type: 'task' })], tasks: [{ itemId: B, status: 'todo', due: '2026-03-09' }] }), { tz: 'America/New_York' });
-    day.sweeper.start();
-    day.clock.advance(2_000);
-    expect(day.toasts).toHaveLength(0);
-    expect(day.sweeper.sweep().nextAt).toBe(Date.parse('2026-03-09T04:00:00Z'));
-    day.clock.advance(11 * MIN);
-    expect(day.toasts).toHaveLength(1);
+  });
+
+  it('an overdue task toasts before 09:00 without using up the one due today', () => {
+    const tasks = [{ itemId: A, status: 'todo', due: '2026-12-17' }, { itemId: B, status: 'todo', due: '2026-12-18' }];
+    const h = harness('2026-12-18T00:30:00Z', snap({ items: [item(A, { type: 'task' }), item(B, { type: 'task' })], tasks }));
+    h.sweeper.start();
+    h.clock.advance(2_000);
+    expect(h.toasts.map((t) => t.toast.count)).toEqual([1]);
+    h.clock.advance(9 * HOUR);
+    expect(h.toasts.map((t) => t.toast.count)).toEqual([1, 2]);
   });
 });
 

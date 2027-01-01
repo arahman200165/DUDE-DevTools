@@ -1,4 +1,4 @@
-import { buildNotificationPayload, collectDueCounts, dueInstantOf, hostTimeZone, localDateOf } from '@dude-devtools/savesphere';
+import { DEFAULT_ALL_DAY_TIME, buildNotificationPayload, collectDueCounts, dueInstantOf, hostTimeZone, localDateOf } from '@dude-devtools/savesphere';
 import type { NotifyPreferences } from '@dude-devtools/savesphere';
 import type { NotifyReportEvent, SaveSphereNotifyStatus, SaveSphereToastRequest } from '@dude-devtools/contracts';
 import { dueIdsOf, nextReminderMs } from './notify-snapshot.js';
@@ -10,7 +10,7 @@ import type { NotifySnapshot } from './notify-snapshot.js';
  * - **What it decides.** Each sweep reads a snapshot (ids, types, flags, instants; no title), runs the portable `collectDueCounts` for the `desktop-toast` channel with the owner's preferences (the pause, the channel and
  *   kind switches and quiet hours all come from `decideDelivery` inside it) and builds the payload ONLY with `buildNotificationPayload`. The toast request is the fixed title, one of the closed sentences with a count, and a
  *   path link; there is no field a title could travel in (the sentinel spec runs a replica full of sentinel titles through this very path).
- * - **When.** Timer-driven, never polling: the next wake is the earliest of the next reminder or card due instant, the next local midnight (a task's date-only due becomes "today" then) and the end of quiet hours when
+ * - **When.** Timer-driven, never polling: the next wake is the earliest of the next reminder or card due instant, today's 09:00 (a task's date-only due is counted from then, as on Android), the next local midnight and the end of quiet hours when
  *   something was deferred, capped at 15 minutes so a missed signal costs at most that. It also recomputes when the replica changes or finishes a sync, when a desktop connects, when preferences may have changed and
  *   when the machine resumes (`resume` report from main). A timer that fires late (suspend, a clock jump either way) is just a sweep: nothing is remembered about elapsed time.
  * - **Idempotent.** Each due thing has a key (reminder id and its due instant, task and due, card and due); a toast goes out only when a delivered kind has a key that was not announced before, and every key of the
@@ -132,12 +132,17 @@ export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
     const nowMs = date.getTime();
     const nowIso = date.toISOString();
     const tz = zone();
-    const snapshot = deps.read(nowIso);
-    if (snapshot === null) {
+    const read = deps.read(nowIso);
+    if (read === null) {
       const nextAt = nowMs + NOTIFY_MAX_SLEEP_MS;
       arm(nextAt);
       return { fired: false, nextAt };
     }
+    // A date-only task due today counts from the all-day time, not from midnight: left out of the count AND the keys until then, so it is still new at 09:00.
+    const today = localDateOf(nowMs, tz);
+    const allDayAt = dueInstantOf(today, tz, DEFAULT_ALL_DAY_TIME);
+    const early = allDayAt !== null && nowMs < allDayAt;
+    const snapshot: NotifySnapshot = early ? { ...read, tasks: read.tasks.filter((task) => task.due !== today) } : read;
     const prefs = deps.preferences();
     const due = collectDueCounts({
       now: nowIso, tz, items: snapshot.items, reminders: snapshot.reminders, tasks: snapshot.tasks, cardState: snapshot.cardState, resurfaceCandidates: [], prefs, channel: 'desktop-toast',
@@ -160,6 +165,7 @@ export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
 
     // The next wake: a reminder or card coming due, local midnight (tasks), the end of quiet hours when something was deferred; never later than the cap. A toast nobody could take is retried at the cap.
     const candidates: number[] = [nowMs + NOTIFY_MAX_SLEEP_MS, nextLocalMidnightMs(nowMs, tz)];
+    if (early) candidates.push(allDayAt);
     const reminderAt = nextReminderMs(snapshot, nowMs);
     if (reminderAt !== null) candidates.push(reminderAt);
     if (snapshot.nextCardDueMs !== null && snapshot.nextCardDueMs > nowMs) candidates.push(snapshot.nextCardDueMs);
