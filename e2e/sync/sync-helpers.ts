@@ -312,6 +312,19 @@ export async function bridgeResult<T>(d: Desktop, bridgePath: string, ...args: u
   return envelope.result;
 }
 
+/** `hub.reconnect`, waiting out the Hub's credential rate limit (a drill signs in and reconnects far faster than an owner would). */
+export async function reconnectHub(d: Desktop, pairingString: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await bridgeResult(d, 'hub.reconnect', { pairingString, acknowledged: true });
+      return;
+    } catch (error) {
+      if (attempt >= 10 || !(error instanceof BridgeError) || !error.message.includes('Too many requests')) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+    }
+  }
+}
+
 export const hubStatus = (d: Desktop): Promise<DesktopHubStatus> => bridgeResult<DesktopHubStatus>(d, 'hub.status');
 export const syncStatus = (d: Desktop): Promise<AgentSyncStatus> => bridgeResult<AgentSyncStatus>(d, 'sync.status');
 

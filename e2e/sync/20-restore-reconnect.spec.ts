@@ -6,7 +6,7 @@ import { hubClient, type HubTarget } from '../hub/hub-helpers';
 import {
   BridgeError, bridgeResult, commitFavorite, createBackup, deviceIdOf, enrollObserver, enrollThroughUi, favoriteIds, firstSyncMergeAll, firstSyncThroughUi,
   hubFavorites, hubStatus, launchDesktop, localFavorites, newPairingString, bootstrapOwner, recoverySnapshots, removeProfile, restoreBackup, spawnReleaseHub, syncStatus,
-  waitUntilSynced, type Desktop, type RunningHub,
+  waitUntilSynced, type Desktop, type RunningHub, reconnectHub
 } from './sync-helpers';
 
 /**
@@ -211,7 +211,7 @@ test.describe('Scenario A: a stale backup restored over devices that had moved p
 
     // An ordinary code (not bound to this device's restored row) is refused by the Hub for an enrolled desktop.
     const plain = await newPairingString(h2.target);
-    await expect(bridgeResult(a, 'hub.reconnect', { pairingString: plain, acknowledged: true })).rejects.toBeInstanceOf(BridgeError);
+    await expect(reconnectHub(a, plain)).rejects.toBeInstanceOf(BridgeError);
     await expect.poll(async () => (await hubStatus(a)).connection, { timeout: 60_000 }).toBe('authority-changed');
     expect(await localFavorites(a)).toEqual(before.favorites);
     expect((await syncStatus(a)).pending).toBe(before.pending);
@@ -222,7 +222,7 @@ test.describe('Scenario A: a stale backup restored over devices that had moved p
     test.setTimeout(420_000);
     for (const d of [a, b]) {
       const pairingString = await newPairingString(h2.target, { reattachDeviceId: await deviceIdOf(d) });
-      await bridgeResult(d, 'hub.reconnect', { pairingString, acknowledged: true });
+      await reconnectHub(d, pairingString);
       await expect.poll(async () => (await hubStatus(d)).connection, { message: `${d.name} never came online on H2`, timeout: 90_000 }).toBe('online');
       expect((await hubStatus(d)).authority ?? null).toBeNull();
       // Bookkeeping starts over: the first-sync preview runs again, and nothing was shared before the user chose.
@@ -346,7 +346,7 @@ test.describe('Scenario B: a transfer backup retires the Hub and a restored Hub 
     expect(await hubFavorites(observer)).toEqual(favoriteIds(BASELINE_A));
 
     const pairingString = await newPairingString(h4.target, { reattachDeviceId: await deviceIdOf(c) });
-    await bridgeResult(c, 'hub.reconnect', { pairingString, acknowledged: true });
+    await reconnectHub(c, pairingString);
     await expect.poll(async () => (await hubStatus(c)).connection, { timeout: 90_000 }).toBe('online');
     expect((await hubStatus(c)).hubInstanceId).toBe(fourth.hubInstanceId);
     await expect.poll(async () => (await syncStatus(c)).phase, { timeout: 60_000 }).toBe('needs-first-sync');
