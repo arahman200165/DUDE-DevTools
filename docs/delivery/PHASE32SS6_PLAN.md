@@ -67,7 +67,7 @@ Recorded at Milestone 1118 (2027-01-01) from the per-milestone entries [below](#
 |---|---|
 | Half 1, sharing (1048 to 1085) | Built. **Sharing gate not passed**: the owner's 1-day link expiry check (OWED-SHARE-OUTSIDE) is left |
 | Half 2, wrap-up (1086 to 1116) | Built. It started on the owner's go-ahead of 2026-12-31, ahead of the sharing gate |
-| Automated gate for the whole phase | Closing-gate fixes are in (1116); a fully green CI run of the last commit is not recorded here |
+| Automated gate for the whole phase | Passed: CI run 53122755878 on `c5e4bd4f` (1116) was green in every job that ran; `sync-e2e` is started by hand and has not run |
 | Owner sessions (1117) | Open: every pass is run or waived by the owner ([sessions](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115)) |
 | Release declaration (1118) | Not made |
 
