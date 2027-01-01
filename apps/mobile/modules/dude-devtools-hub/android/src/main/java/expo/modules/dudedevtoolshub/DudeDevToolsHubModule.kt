@@ -5,6 +5,9 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Coroutine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class DudeDevToolsHubModule : Module() {
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -41,7 +44,11 @@ class DudeDevToolsHubModule : Module() {
     AsyncFunction("randomBytes") { length: Int -> identity.randomBytes(length) }
     Function("randomBytesSync") { length: Int -> identity.randomBytes(length) }
     AsyncFunction("certificatePin") { pem: String -> PinnedHubTransport.pemPin(pem) }
-    AsyncFunction("request") { origin: String, pins: List<String>, method: String, path: String, headers: Map<String, String>, body: String?, publicCaDomain: String? -> transport.request(origin, pins, method, path, headers, body, publicCaDomain) }
+    // Calls run on the queue all Expo modules share, except one that waits on an AI provider: that one moves off it so nothing else stalls behind it (Milestone 1107).
+    AsyncFunction("request") Coroutine { origin: String, pins: List<String>, method: String, path: String, headers: Map<String, String>, body: String?, publicCaDomain: String? ->
+      val call = { transport.request(origin, pins, method, path, headers, body, publicCaDomain) }
+      if (PinnedHubTransport.waitsOnModel(method, path)) withContext(Dispatchers.IO) { call() } else call()
+    }
     // A file range crosses the bridge as a path plus [offset, length], never as bytes; `resolvePrivateFile` admits only the capture queue and the cache folder (32-SS3, PD-186).
     AsyncFunction("putFileRange") { origin: String, pins: List<String>, path: String, token: String, filePath: String, range: List<Double>, sha256: String?, publicCaDomain: String? ->
       require(range.size == 2) { "Invalid file range" }

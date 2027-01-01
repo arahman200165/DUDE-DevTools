@@ -1196,3 +1196,11 @@ Found running the gate on a real domain (2026-12-31):
 - Agent replica specs: a hard-kill durability spec (every acknowledged offline item, body update and operation survives), and a 10,000-item first sync and offline upload that runs only with `DUDE_TEST_BIG=1` (`npm run test:agent:large`, CI `backup-scale` job).
 - Not verified: no Electron run; the full-size scale run has not run anywhere yet (a 200-item run passed here).
 - Gate sweep (local): lint, hosts, inventory, spec type checks and targeted list specs pass after updating two sibling checks (the appearance preload pin, and the Agent file-access list for the deck partial). Full suites, builds, bundle budgets and e2e are left to CI; desktop specs are not type checked by any job and carry older type errors.
+
+### Milestone 1107
+
+- Native Android Ask with saved threads, item/notebook/collection summaries and related items, over the PD-283 sign-in on the existing `savesphere/ask` route (now screenshot-protected). It replaces the browser hand-off for Ask; the offline matrix's Android cells are now "works".
+- The phone allowlist already listed these routes (1082), so neither it nor any Hub code changed. No new dependency or permission.
+- Native: the four Copilot and summary POSTs get a 125 s window and run off the shared module queue; the background capture session is unchanged.
+- Not built: type and date scope filters, thread export, AI settings readiness. Answers show as plain text (Markdown markers visible).
+- Not verified: no Kotlin compile or JVM test run, no APK, device or real Hub run.

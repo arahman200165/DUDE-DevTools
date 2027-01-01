@@ -102,10 +102,14 @@ Everywhere: consume compiled `@dude-devtools/*` package exports, never Angular, 
 - **Fail closed.** The gate renders NO vault content, and so fetches nothing, until the module has confirmed the flag by reading it back from the window. No module, a refusal or an error shows "This screen cannot be protected" instead. Never render vault content outside the gate and never open a `Modal`, dialog or alert from a vault screen (a Dialog window has its own flags; the spec scans for it).
 - **Owed:** OWED-ANDROID-FLAG-SECURE-DEVICE, a device run of `.maestro/live/vault-secure-screen.yaml` followed by `node .maestro/live/screenshot-blank.mjs --blank ... --visible ...`, plus the recents thumbnail and a screen recording by hand.
 
-## SaveSphere Ask (32-SS5, Milestone 1042, PD-258)
+## SaveSphere Ask (32-SS6, Milestone 1107, PD-288)
 
-- **No Copilot call from the phone.** The Copilot, summaries and related items are Hub web components and the Hub does all of the AI work. Every Copilot route is OWNER-only (a device token is 403) and this app holds a device token; it hosts no Hub web page (its WebViews load bundled editors only). So `savesphere/ask` (`src/screens/savesphere-ask-screen.tsx`, model `src/savesphere/ask-ui/ask-model.ts`) says "The Copilot needs your Hub" when the connection is not `connected` (no call, no link), explains a pinned (LAN) Hub, and for a `public-ca` Hub opens the Hub's own web interface (`https://<trustDomain>/savesphere/ask[?item=<id>]` or the item page) in the system browser through `handOff`, the screen's only URL call. No Hub client, token, question or note text is involved; `ask-ui/boundary.spec.ts` scans for it. Entered from the SaveSphere home (`ASK_ENTRY`) and from a live item (`canAskAboutItem`); a vault route never offers it.
-- **Owed:** a native Ask panel. The owner-scope credential it needs exists since Milestone 1082 (below); the screen still says what is written above until it uses it.
+- **Native, over the owner sign-in.** `savesphere/ask` (`?item=<id>`) asks with saved threads, summarizes an item, notebook or collection and lists related items. Every Hub call is in `src/savesphere/ask-ui/copilot-port.ts` through `owner.withOwnerToken`, on routes already on the phone allowlist; it needs a connected Hub, and nothing is queued or stored.
+- **Send rule.** Preview first; a cloud provider sends only on a second press for the same request (`ask-controller.ts`, `item-panels-controller.ts`). Deletes are two presses. Everything the Hub answers is plain `Label` text, never markup or a link out; refusals are fixed sentences (`copilot-words.ts`).
+- **Gate.** The route is wrapped in `SecureScreenGate` and opens no `Modal` or `Alert`. `ask-ui/boundary.spec.ts` scans for it.
+- **Long calls.** Only the four Copilot and summary POSTs get a 125 s window and leave the shared Expo module queue (`PinnedHubTransport.waitsOnModel`); background capture sessions never use it.
+- **Browser hand-off** (`resolveAsk`, `handOff`) remains only for the inbox suggestions slot and export/import. A vault route never offers Ask.
+- **Owed:** a device pass (a long answer, pinned and public-CA Hubs, TalkBack) and Maestro flows.
 
 ## Kit and tools
 

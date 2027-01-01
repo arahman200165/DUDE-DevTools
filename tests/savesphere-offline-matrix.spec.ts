@@ -53,8 +53,8 @@ const isManual = (cell: Cell): cell is Manual => Array.isArray(cell);
 const EXPECTED: Record<Surface, readonly [Cell, Cell, Cell, Cell, Cell, Cell, Cell, Cell]> = {
   //                          hub-web   hub-web    desktop    desktop    android     android     android     web/PWA
   //                          online    unreach.   with hub   offline    public-ca   pinned LAN  offline     no Hub
-  'ask':                    ['works', 'needs-hub', 'needs-hub', 'needs-hub', 'browser-hand-off', 'no-browser-link', 'needs-hub', 'absent'],
-  'summaries-and-related':  ['works', 'needs-hub', 'needs-hub', 'needs-hub', 'browser-hand-off', 'no-browser-link', 'needs-hub', 'absent'],
+  'ask':                    ['works', 'needs-hub', 'needs-hub', 'needs-hub', 'works', 'works', 'needs-hub', 'absent'],
+  'summaries-and-related':  ['works', 'needs-hub', 'needs-hub', 'needs-hub', 'works', 'works', 'needs-hub', 'absent'],
   'resurfacing-rules':      ['works', 'needs-hub', 'works', 'works', 'absent', 'absent', 'absent', 'absent'],
   'resurfacing-ai-rerank':  ['works', 'needs-hub', 'needs-hub', 'needs-hub', 'absent', 'absent', 'absent', 'absent'],
   'bell':                   ['works', 'needs-hub', 'works', 'works', 'works', 'works', 'works', 'absent'],
@@ -153,11 +153,11 @@ const PROBES: Record<Surface, (env: Env) => Promise<Cell> | Cell> = {
       return (await rejects(() => admin.askCopilot!({ question: 'q' } as never))) ? 'needs-hub' : 'works';
     }
     if (isDesktop(env)) return createDesktopHubAdmin(() => undefined).askCopilot === undefined && createUnavailableHubAdmin().askCopilot === undefined ? 'needs-hub' : 'works';
-    const plan = resolveAsk(androidConnection(env), 'a1b2c3d4-0000-4000-8000-000000000001');
-    return plan.kind === 'browser' ? 'browser-hand-off' : plan.kind === 'pinned' ? 'no-browser-link' : 'needs-hub';
+    // Android's screen is native over the owner sign-in (Milestone 1107): it works whenever the Hub is connected, whatever the trust mode.
+    return androidConnection(env).kind === 'connected' ? 'works' : 'needs-hub';
   },
   async 'summaries-and-related'(env) {
-    // The summary and related panels are Hub web components: the same admin members and, on Android, the item page of the same hand-off plan.
+    // The summary and related panels: the same admin members on Hub web and desktop; on Android they are on the native Ask screen.
     if (env.startsWith('hub-web') || isDesktop(env) || env === 'web-pwa-no-hub') {
       if (env === 'web-pwa-no-hub') return createUnavailableSaveSphere().available ? 'works' : 'absent';
       const admin = isDesktop(env) ? createDesktopHubAdmin(() => undefined) : createHubWebAdmin({ loadApiClient: env === 'hub-web-online' ? neverLoader : failingLoader });
@@ -166,8 +166,7 @@ const PROBES: Record<Surface, (env: Env) => Promise<Cell> | Cell> = {
       if (env === 'hub-web-online') return 'works';
       return (await rejects(() => admin.askCopilot!({ question: 'q' } as never))) ? 'needs-hub' : 'works';
     }
-    const plan = resolveAsk(androidConnection(env), 'a1b2c3d4-0000-4000-8000-000000000001');
-    return plan.kind === 'browser' && plan.itemUrl !== null ? 'browser-hand-off' : plan.kind === 'pinned' ? 'no-browser-link' : 'needs-hub';
+    return androidConnection(env).kind === 'connected' ? 'works' : 'needs-hub';
   },
   async 'resurfacing-rules'(env) {
     if (env === 'web-pwa-no-hub') return createUnavailableResurface().available ? 'works' : 'absent';
@@ -253,7 +252,7 @@ const PROBES: Record<Surface, (env: Env) => Promise<Cell> | Cell> = {
     if (env.startsWith('hub-web')) return env === 'hub-web-online' ? (createHubWebAdmin({ loadApiClient: neverLoader }).getItemProposal !== undefined ? 'works' : 'absent') : ((await rejects(() => createHubWebAdmin({ loadApiClient: failingLoader }).getItemProposal!('x'))) ? 'needs-hub' : 'works');
     // The replicas carry no proposal attribute: the desktop shows "made on your Hub" and no review UI.
     if (isDesktop(env)) return createDesktopHubAdmin(() => undefined).getItemProposal === undefined ? 'needs-hub' : 'works';
-    const plan = resolveAsk(androidConnection(env), null);
+    const plan = resolveAsk(androidConnection(env));
     return plan.kind === 'browser' ? 'browser-hand-off' : plan.kind === 'pinned' ? 'no-browser-link' : 'needs-hub';
   },
   async 'inbox-triage'(env) {

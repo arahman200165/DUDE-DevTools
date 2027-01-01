@@ -235,7 +235,7 @@ export interface SuggestionsSlotView { readonly title: string; readonly text: st
 
 /** What the slot shows for this connection. `url` is the plan's own inbox URL (public certificate only) or null; `plan` is what `handOff` checks the URL against. */
 export function suggestionsSlotView(connection: AskConnection): SuggestionsSlotView {
-  const plan = resolveAsk(connection, null);
+  const plan = resolveAsk(connection);
   const note = plan.kind === 'browser' ? `Opens ${plan.domain} in your browser. Only the address is used; nothing from this inbox leaves the phone.` : plan.kind === 'pinned' ? SUGGESTIONS_PINNED_NOTE : SUGGESTIONS_OFFLINE_NOTE;
   return { title: SUGGESTIONS_SLOT.title, text: SUGGESTIONS_SLOT.text, note, plan, url: plan.kind === 'browser' ? plan.inboxUrl : null, domain: plan.kind === 'browser' ? plan.domain : null };
 }

@@ -1,6 +1,8 @@
 package expo.modules.dudedevtoolshub
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -26,6 +28,12 @@ class JsonBearerTest {
       val headers = mapOf("authorization" to "Bearer dvt_${"a".repeat(43)}")
       assertThrows(IllegalArgumentException::class.java) { run.request("GET", "/api/v1/savesphere/vault/status", headers, null) }
     }
+  }
+
+  @Test fun onlyTheModelCallsGetTheLongWait() {
+    for (path in listOf("copilot/ask", "copilot/preview", "summaries", "summaries/preview")) assertTrue(PinnedHubTransport.waitsOnModel("POST", "/api/v1/savesphere/$path"))
+    for (path in listOf("copilot/threads", "captures", "vault/unlock", "export")) assertFalse(PinnedHubTransport.waitsOnModel("POST", "/api/v1/savesphere/$path"))
+    assertFalse(PinnedHubTransport.waitsOnModel("GET", "/api/v1/savesphere/summaries"))
   }
 
   @Test fun refusesAnyOtherCredential() {

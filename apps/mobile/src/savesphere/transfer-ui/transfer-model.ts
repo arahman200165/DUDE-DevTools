@@ -13,7 +13,7 @@ export const TRANSFER_OFFLINE_NOTE = 'Connect this phone to your Hub (Settings, 
 export interface TransferView { readonly note: string; readonly plan: AskPlan; readonly url: string | null }
 
 export function transferView(connection: AskConnection): TransferView {
-  const plan = resolveAsk(connection, null);
+  const plan = resolveAsk(connection);
   if (plan.kind === 'browser') return { note: `Opens ${plan.domain} in your browser. You sign in there with your Hub password, and the browser saves or picks the file.`, plan, url: plan.settingsUrl };
   return { note: plan.kind === 'pinned' ? TRANSFER_PINNED_NOTE : TRANSFER_OFFLINE_NOTE, plan, url: null };
 }

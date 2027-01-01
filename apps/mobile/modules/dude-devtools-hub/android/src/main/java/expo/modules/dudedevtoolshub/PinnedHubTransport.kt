@@ -105,6 +105,9 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
     const val MAX_CHUNK_BYTES = 32L * 1024 * 1024
     private const val RANGE_BUFFER_BYTES = 64 * 1024
     private val CHUNK_PATH = Regex("^/api/v1/(ingest/)?uploads/[A-Za-z0-9_-]{1,64}/chunks/[0-9]{1,9}$")
+    /** The Copilot and summary calls that wait on an AI provider (PD-288; the Hub refuses a device token there). */
+    private val MODEL_CALL_PATH = Regex("^/api/v1/savesphere/(copilot/(ask|preview)|summaries(/preview)?)$")
+    fun waitsOnModel(method: String, path: String): Boolean = method == "POST" && MODEL_CALL_PATH.matches(path)
     private val DEVICE_TOKEN = Regex("^ddt_[A-Za-z0-9_-]{43}$")
     private val HEX_SHA256 = Regex("^[0-9a-f]{64}$")
     fun client(pins: List<String>): OkHttpClient = client(HubTrust.Pinned(pins), null)
@@ -216,13 +219,15 @@ internal class PinnedHubTransport(private val publicCaTestSeam: PublicCaTestSeam
   }
   /** The 10-minute window a chunk may take on a slow link: the per-operation timeouts stay and the whole call is no longer cut at the JSON client's 15 s. */
   private fun rangeClientOf(base: OkHttpClient): OkHttpClient = base.newBuilder().callTimeout(10, TimeUnit.MINUTES).writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+  /** A provider answer may take a minute or more, queue wait included: the desktop bridge waits 120 s too. */
+  private fun modelClientOf(base: OkHttpClient): OkHttpClient = base.newBuilder().callTimeout(125, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build()
   /** [publicCaDomain] null is the pinned mode (the pre-839 call shape); non-null verifies the public CA chain and host name for exactly that domain. */
   fun request(origin: String, pins: List<String>, method: String, path: String, headers: Map<String, String>, body: String?, publicCaDomain: String? = null): Map<String, Any> {
     val trust = HubTrust.of(pins, publicCaDomain)
     // The foreground JSON bridge (the screens' calls through the Expo module) is the one caller that gets the wider route policy.
     val policy = VaultBridgePolicy
     val request = jsonRequest(policy, trust, origin, method, path, headers, body)
-    val client = client(trust, publicCaTestSeam).let { if (policy.longRunning(path)) rangeClientOf(it) else it }
+    val client = client(trust, publicCaTestSeam).let { if (policy.longRunning(path)) rangeClientOf(it) else if (waitsOnModel(method, path)) modelClientOf(it) else it }
     try { return execute(client.newCall(request), trust, policy) } finally { client.connectionPool.evictAll(); client.dispatcher.executorService.shutdown() }
   }
   /**
