@@ -18,9 +18,30 @@ Running list from the owner sessions. Not yet scheduled.
 | 12 | 2027-01-01 | The desktop app hides SaveSphere until its local copy is turned on under Settings > Sync, and nothing points you there. |
 | 13 | 2027-01-01 | Bug: on the desktop app's Settings > Sync page, scrolling down moves the whole window: the sidebar and settings list slide up and a large blank area appears below (window about 1265 × 790). |
 | 14 | 2027-01-01 | **Blocker** (bug): the desktop app has no way into its vault screen. The Vault button is gated on a capability the desktop adapter always reports as false, and no other link to `/savesphere/vault` was found. Blocks the desktop vault pass (SS5 D1). |
+| 15 | 2027-01-01 | Noticed by Claude, not yet reproduced: a task converted from a checklist line in Note B is titled `test task[ ] test task`. |
+| 16 | 2027-01-01 | When a non-owner Google account tries the owner sign-in, the message "Google sign-in did not complete. Use your password instead." does not say the account was refused. |
+| 17 | 2027-01-01 | Bug: a browser holding a guest sign-in but no owner session (the owner's phone after the outside test) shows the public marketing landing page at the Hub's root, with no hint to sign in. From reading the code: guest tools mode makes the app behave as the public web build. |
 
 ## Session 1 results so far (2027-01-01, Hub and desktop 2.0.1542)
 
 Pass: second-drive backup and restore drill; desktop upgrade and Update Hub; no orphan tunnel; anonymous route probes (7 private routes 401, 3 public 200); offline page in Chrome (Edge and Firefox not tried); vault create, Move to vault, large file add, download (identical bytes) and delete; full and single-notebook export (vault sealed); named version; public link, pause, resume and the password prompt from the desktop; offline comment and sync.
 
 Noted: a locked download leaves a 0 byte file (item 10). The desktop had no local SaveSphere copy before the upgrade, so "upgrade a desktop that has a replica" was not exercised.
+
+## Session 4 results so far (2027-01-01)
+
+- G4 pass (Gmail only, Microsoft 365 not tried): the emailed invite arrived outside spam and its link worked. Allowing Gmail sending failed on the first attempt (no details captured) and worked on the second.
+- SS5 M1 pass: the test email digest from Gmail arrived with counts only. The daily digest was left switched on.
+- SS1: owner Google sign-in works and a non-owner is refused. `www` was added to the tunnel (route added by Claude on the owner's request) and answers 308 to the bare domain; a forged `X-Forwarded-For` was served like any request (the audit log was not checked).
+- SS1 S3: "Verify from this browser" on a phone over mobile data reported verified and recorded (the session's address kind was not checked).
+- SS1 S10 (partial): a 110 MiB attachment uploaded through the tunnel from the web app and read back byte for byte. Run by Claude in the owner's browser; interrupting and resuming the upload was not tried. The test file `tunnel-upload-test.bin` is still attached to Note B.
+- SS5 M2 not run: the owner has neither an Anthropic API key nor a local model (2027-01-01). Cloud handwriting and scan results are open with it. Needs a dated waiver or a later run.
+- SS3 L3 Gmail pass (basic): a labelled thread was captured into the inbox on Poll now (1 saved). Replies added later, label removal and a Workspace account were not checked.
+- SS3 L2 (`save@`) and Microsoft mail not run: the owner will not use them for now (2027-01-01). Need a dated waiver.
+- SS1 S7 pass: with Google's sign-in hosts blocked on the Hub PC through `hosts`, password sign-in worked. The file was restored byte for byte.
+- G2 pass: a personal guest account signed in with the published app and saw no unverified-app screen (no Workspace account tried).
+- G1 pass: with the Google client in Testing and Gmail linked, a guest account that is not a test user signed in.
+- Client published to In production (privacy page at https://dudetools.top/privacy).
+- G3 started: Gmail linked again through the unverified-app screen on 2027-01-01. **Check on 2027-01-09 that it still works.**
+
+Also passed since the Session 1 note: desktop graph, canvas, task conversion, file attach, new notebook, new type and view, all seen on the web.
