@@ -40,8 +40,8 @@ export class SaveSphereInboxRow {
   readonly navigate = output<'next' | 'previous' | 'open'>();
 
   protected readonly row = computed(() => toInboxRow(this.entry(), Date.now()));
-  /** How many suggested fields the Hub holds for the item; 0 (and no badge) on the desktop's own inbox, where proposals do not exist. */
-  protected readonly suggestionCount = computed(() => (this.local() ? 0 : (this.entry().suggestionCount ?? 0)));
+  /** How many suggested fields the Hub holds for the item; 0 (and no badge) when there are none. A desktop takes the number from its copy's marks. */
+  protected readonly suggestionCount = computed(() => this.entry().suggestionCount ?? 0);
   protected readonly duplicateBadge = DUPLICATE_BADGE;
   protected readonly snoozeChoices = SNOOZE_CHOICES;
 

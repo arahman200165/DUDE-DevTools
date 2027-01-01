@@ -10,7 +10,7 @@ import type { AskScopeFilters, AskTurnView, DisclosureView, RefusalView } from '
 
 /**
  * The state of the Ask panel (32-SS5, Milestone 1036, PD-258), provided by the page (and by the item panel) so its small components read one copy: the question, the scope filters, the preview of what would be sent, the
- * open thread's turns and the thread list. Every call goes through `HUB_ADMIN` (the Hub web adapter; the desktop adapter has no Copilot members, so `available` is false there and the page explains why).
+ * open thread's turns and the thread list. Every call goes through `HUB_ADMIN` (Hub web, or the desktop owner bridge; with neither, `available` is false and the page explains why).
  *
  * THE SEND RULE: a question is sent only through `submit()`. It always previews first (a retrieval and a prompt, never a provider call). A LOCAL provider then answers at once (the preview stays on screen with the
  * passage count). A CLOUD provider stops with the disclosure on screen: the owner reads which items and how many passages will be sent and the estimated cost, and `submit()` sends only when the owner presses Send for
@@ -20,7 +20,7 @@ import type { AskScopeFilters, AskTurnView, DisclosureView, RefusalView } from '
 export class AskStore {
   private readonly admin = inject(HUB_ADMIN);
 
-  /** The Hub web adapter has every member; the desktop adapter has none (its owner session lives in the main process), so the page shows "needs the Hub" there. */
+  /** Hub web and the desktop owner bridge have every member; elsewhere the page shows "needs the Hub". */
   readonly available =
     this.admin.askCopilot !== undefined && this.admin.previewCopilot !== undefined && this.admin.listCopilotThreads !== undefined && this.admin.getCopilotThread !== undefined
     && this.admin.deleteCopilotThread !== undefined && this.admin.deleteAllCopilotThreads !== undefined;

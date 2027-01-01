@@ -1,3 +1,4 @@
+import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaveSphereItem, SaveSphereSummaryTarget } from '@dude-devtools/contracts/hub';
@@ -76,12 +77,13 @@ export class SaveSphereList {
   private readonly results = viewChild(SaveSphereSearchResults);
 
   /**
-   * The notebook or collection the list is filtered to, as a summary target (32-SS5, Milestone 1037): a ROOT collection is a notebook, a nested one a collection. Hub web only (`canCapture`); a smart collection (a saved
+   * The notebook or collection the list is filtered to, as a summary target (32-SS5, Milestone 1037): a ROOT collection is a notebook, a nested one a collection. Hub web, and a desktop with the owner bridge; a smart collection (a saved
    * search) has no stored members to summarize, so it gets none. The panel is a deferred, lazy chunk that reads nothing until it is opened.
    */
+  private readonly canSummarize = inject(HUB_ADMIN).summarize !== undefined;
   protected readonly summaryTarget = computed<SaveSphereSummaryTarget | null>(() => {
     const id = this.store.filters().collectionId;
-    if (!this.canCapture || id === null || this.searches.smartIds().has(id)) return null;
+    if (!(this.canCapture || this.canSummarize) || id === null || this.searches.smartIds().has(id)) return null;
     const depth = nodeDepth(this.store.collectionTree(), id);
     return depth === null ? null : { kind: depth === 1 ? 'notebook' : 'collection', id };
   });

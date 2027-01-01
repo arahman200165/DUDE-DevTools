@@ -134,3 +134,17 @@ describe('export and import over the owner bridge', () => {
     for (const params of [{ id: '../x', offset: 0 }, { id: 'exp_1', offset: -1 }]) expect(await call('hub.owner.exportPiece', params)).toMatchObject({ ok: false, error: { code: 'owner-bridge-invalid' } });
   });
 });
+
+describe('the Copilot and suggestions over the owner bridge', () => {
+  it('answers a refused Ask or accept as its closed reason only, and any other 409 as a failure', async () => {
+    const saveSphereCopilotAsk = vi.fn(async () => { throw new HubApiError(409, 'conflict', 'secret detail', 'spend-cap'); });
+    const saveSphereAcceptProposal = vi.fn(async () => { throw new HubApiError(409, 'conflict', 'secret detail', 'stale-proposal'); });
+    const saveSphereSummarize = vi.fn(async () => { throw new HubApiError(409, 'conflict', 'secret detail', 'something-else'); });
+    const { call } = server({ saveSphereCopilotAsk, saveSphereAcceptProposal, saveSphereSummarize });
+    expect(await call('hub.owner.call', { op: 'copilot.ask', params: { question: 'q' } })).toMatchObject({ ok: true, result: { refused: 'spend-cap' } });
+    expect(await call('hub.owner.call', { op: 'suggestions.accept', params: { id: ID, body: {} } })).toMatchObject({ ok: true, result: { refused: 'stale-proposal' } });
+    const failed = await call('hub.owner.call', { op: 'summaries.create', params: { kind: 'item', id: ID } });
+    expect(failed).toMatchObject({ ok: false, error: { code: 'owner-bridge-conflict' } });
+    expect(JSON.stringify(failed)).not.toContain('secret detail');
+  });
+});

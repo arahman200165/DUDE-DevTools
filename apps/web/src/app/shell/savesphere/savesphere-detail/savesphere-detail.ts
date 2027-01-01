@@ -1,3 +1,4 @@
+import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -71,6 +72,8 @@ export class SaveSphereDetail {
 
   /** Tasks and reminders (32-SS5, Milestone 1016) are Hub web only; their panels are deferred chunks, so a host without the Hub never loads them. */
   protected readonly hubWeb = inject(SaveSphereCaptureStore).available;
+  /** The AI sections: Hub web, and a desktop whose owner bridge answers them (32-SS6, Milestone 1099). */
+  protected readonly aiSections = this.hubWeb || inject(HUB_ADMIN).askCopilot !== undefined;
   /** `?remind=<token>` (Ctrl+K "Remind me about this...") opens the "Remind me..." form of the reminders panel; a new token opens it again. */
   protected readonly remindToken = toSignal(this.route.queryParamMap.pipe(map((params) => params.get('remind'))), { initialValue: this.route.snapshot.queryParamMap.get('remind') });
 

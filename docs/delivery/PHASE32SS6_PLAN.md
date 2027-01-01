@@ -1133,3 +1133,10 @@ Found running the gate on a real domain (2026-12-31):
 - **Vault posture:** computed, opened and bulk-set preview are `vault-excluded-tested`. The preview echoes a refused id the caller sent; the exit spec blanks only that echo and still requires the reply to equal the unknown id's.
 - **Outdated specs:** the `tunnel` job, two client methods, and capture body limits now proven per credential (an oversized body without one is refused unread).
 - Not verified here: full suites and builds (CI).
+
+### Milestone 1099
+
+- Desktop Ask, saved threads, suggestion review, pins, summaries and related items: 19 new owner bridge ops (`owner-bridge.ts`), Agent runners, and `core/hub/desktop-savesphere-copilot.ts` behind the Hub web panels. No new channel or preload change. The vault stays excluded by the Hub.
+- Refused Ask, summary and suggestion calls cross as closed reasons. Model calls wait up to 120 s and the Agent answers them out of order, so autosave and sync do not queue behind them.
+- The desktop item page and notebook summaries show the panels; the inbox shows Suggestions buttons counted from replica marks. AI settings stay Hub web only (no readiness banner on desktop).
+- Not verified: no Electron or real Hub run, no build or bundle budget check (the initial bundle gains a small adapter); detail and list specs left to CI.

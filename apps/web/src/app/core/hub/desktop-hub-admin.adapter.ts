@@ -1,6 +1,7 @@
 import type { DesktopHubBridge, DesktopHubResult } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { HUB_ADMIN_UNAVAILABLE, HubAdminError, HubAdminPort } from './hub-admin.port';
 import { createUnavailableHubAdmin } from './unavailable-hub-admin.adapter';
+import { createDesktopSaveSphereCopilot, type DesktopSaveSphereCopilotDeps } from './desktop-savesphere-copilot';
 import { createDesktopSaveSphereTransfer, type DesktopSaveSphereTransferDeps } from './desktop-savesphere-transfer';
 
 /**
@@ -16,6 +17,8 @@ export interface DesktopHubAdminHooks {
   readonly wipeReplica?: (discardPending: boolean) => Promise<unknown>;
   /** Export and import (32-SS6, Milestone 1087); absent on a desktop build without the package bridge, where the screens do not render. */
   readonly transfer?: DesktopSaveSphereTransferDeps;
+  /** Ask, summaries, related items and suggestion review (32-SS6, Milestone 1099); absent on a build without the owner bridge. */
+  readonly copilot?: DesktopSaveSphereCopilotDeps;
 }
 
 export function createDesktopHubAdmin(bridge: () => DesktopHubBridge | undefined, hooks: DesktopHubAdminHooks = {}): HubAdminPort {
@@ -34,6 +37,7 @@ export function createDesktopHubAdmin(bridge: () => DesktopHubBridge | undefined
   }
   return {
     ...(hooks.transfer === undefined ? {} : createDesktopSaveSphereTransfer(hooks.transfer)),
+    ...(hooks.copilot === undefined ? {} : createDesktopSaveSphereCopilot(hooks.copilot)),
     status: () => run((h) => h.status()),
     probeLocal: (port) => run((h) => h.probeLocal(port)),
     reachabilityEcho: (publicUrl) => run((h) => h.reachabilityEcho(publicUrl ?? '')),

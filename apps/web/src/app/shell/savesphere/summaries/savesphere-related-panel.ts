@@ -8,7 +8,7 @@ import type { RelatedView } from './summary-view';
 /**
  * "Related items" on the item page (32-SS5, Milestone 1037, PD-258; Hub web only, lazy behind `@defer`): the item's links, the items that link to it and its nearest neighbours by meaning. No model is called and nothing
  * leaves the Hub, so there is no AI wording and no disclosure. It starts closed and reads nothing until it is opened (`openToken`, from Ctrl+K "Show related items", opens it once and removes the token from the
- * address). Without the Hub's owner session (the desktop adapter has no `getRelatedItems`) it says so and calls nothing. Every title is rendered by interpolation; each row is a router link to the item.
+ * address). Without the Hub's owner session (no `getRelatedItems`) it says so and calls nothing. Every title is rendered by interpolation; each row is a router link to the item.
  */
 @Component({
   selector: 'app-savesphere-related-panel',
@@ -65,7 +65,7 @@ export class SaveSphereRelatedPanel {
   readonly openToken = input<string | null>(null);
 
   protected readonly needsHub = RELATED_NEEDS_HUB_TEXT;
-  /** The Hub web adapter has the member; the desktop adapter does not. */
+  /** Hub web and the desktop owner bridge have the member. */
   protected readonly available = this.admin.getRelatedItems !== undefined;
   protected readonly open = signal(false);
   protected readonly loading = signal(false);

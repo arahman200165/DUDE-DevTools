@@ -1,9 +1,9 @@
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
 import {
-  OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, OWNER_TRANSFER_REFUSALS, ownerResultProblem, ownerRpcCode, parseOwnerCall,
+  OWNER_AI_REFUSALS, OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, OWNER_TRANSFER_REFUSALS, ownerResultProblem, ownerRpcCode, parseOwnerCall,
 } from '@dude-devtools/contracts';
-import type { OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerTransferRefusal } from '@dude-devtools/contracts';
+import type { OwnerAiRefusal, OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerTransferRefusal } from '@dude-devtools/contracts';
 import { HubManagerError } from './errors.js';
 import type { OwnerSession } from './owner-session.js';
 import { uploadPackagePiece } from '../savesphere/import/stage-import-file.js';
@@ -70,7 +70,36 @@ export const OWNER_OP_RUNNERS: Runners = {
   'import.start': (api, t, p) => refusable(() => api.saveSphereImportStart(t, p.body)),
   'import.jobs': (api, t) => api.saveSphereImportJobs(t),
   'import.job': (api, t, p) => api.saveSphereImportJob(t, p.id),
+  'copilot.preview': (api, t, p) => aiRefusable(() => api.saveSphereCopilotPreview(t, p)),
+  'copilot.ask': (api, t, p) => aiRefusable(() => api.saveSphereCopilotAsk(t, p)),
+  'copilot.threads': (api, t) => api.saveSphereCopilotThreads(t),
+  'copilot.thread': (api, t, p) => api.saveSphereCopilotThread(t, p.id),
+  'copilot.deleteThread': (api, t, p) => api.saveSphereCopilotDeleteThread(t, p.id),
+  'copilot.deleteAllThreads': (api, t, p) => api.saveSphereCopilotDeleteAllThreads(t, p.confirm),
+  'summaries.preview': (api, t, p) => aiRefusable(() => api.saveSphereSummaryPreview(t, p)),
+  'summaries.create': (api, t, p) => aiRefusable(() => api.saveSphereSummarize(t, p)),
+  'summaries.get': (api, t, p) => api.saveSphereGetSummary(t, p),
+  'summaries.delete': (api, t, p) => api.saveSphereDeleteSummary(t, p.id),
+  'related.list': (api, t, p) => api.saveSphereItemRelated(t, p.id),
+  'suggestions.get': (api, t, p) => api.saveSphereItemProposal(t, p.id),
+  'suggestions.accept': (api, t, p) => aiRefusable(() => api.saveSphereAcceptProposal(t, p.id, p.body)),
+  'suggestions.reject': (api, t, p) => aiRefusable(() => api.saveSphereRejectProposal(t, p.id, p.body)),
+  'suggestions.undo': (api, t, p) => aiRefusable(() => api.saveSphereUndoProposal(t, p.id)),
+  'suggestions.organize': (api, t, p) => api.saveSphereOrganizeItem(t, p.id),
+  'suggestions.duplicates': (api, t, p) => api.saveSphereItemNearDuplicates(t, p.id),
+  'pins.set': (api, t, p) => api.saveSphereSetItemPins(t, p.itemId, p.body),
+  'pins.remove': (api, t, p) => api.saveSphereRemoveItemPin(t, p.itemId, p.field),
 };
+
+/** A 409 with a closed Copilot, summary or suggestion reason becomes data, so the screens word it; only the reason crosses. */
+async function aiRefusable<T>(work: () => Promise<T>): Promise<T | OwnerAiRefusal> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof HubApiError && error.status === 409 && error.reason !== undefined && OWNER_AI_REFUSALS.includes(error.reason)) return { refused: error.reason };
+    throw error;
+  }
+}
 
 /** A Hub refusal with a closed reason the screens word becomes data; only the reason crosses, never the Hub's text. An import refusal names its cause as "(reason)" at the end. */
 async function refusable<T>(work: () => Promise<T>): Promise<T | OwnerTransferRefusal> {

@@ -308,7 +308,7 @@ export interface HubAdminPort {
   /**
    * The Copilot (32-SS5, Milestone 1036, PD-258), Hub-served web build only, owner-session calls, no step-up. `previewCopilot` runs the retrieval and prompt WITHOUT a provider call (which items and how many passages would
    * be sent, the estimated cost, the cap check, and `refusal` when an ask would be refused now); `askCopilot` asks (a refusal is the error code = the Hub's closed 409 `reason`: `task-disabled`, `paused`, `no-provider`,
-   * `spend-cap`, `no-sources`, `thread-full`, `bad-answer`, ...). Threads are Hub-only: `deleteAllCopilotThreads` sends `confirm: true`. The desktop adapter has none of these (its owner session lives in the main process).
+   * `spend-cap`, `no-sources`, `thread-full`, `bad-answer`, ...). Threads are Hub-only: `deleteAllCopilotThreads` sends `confirm: true`. The desktop adapter answers them over the owner bridge (Milestone 1099).
    */
   askCopilot?(body: SaveSphereCopilotAskRequest): Promise<SaveSphereCopilotAskResponse>;
   previewCopilot?(body: SaveSphereCopilotPreviewRequest): Promise<SaveSphereCopilotPreviewResponse>;
@@ -319,7 +319,7 @@ export interface HubAdminPort {
   /**
    * Summaries and related items (32-SS5, Milestone 1037, PD-258), Hub-served web build only, owner-session calls. `previewSummary` runs the retrieval and prompt WITHOUT a provider call (the disclosure a cloud provider shows
    * first); `summarize` summarizes one item, notebook or collection (a refusal is the error code = the Hub's closed 409 `reason`, as for the Copilot); `getSummary` reads the target's latest summary (`summary: null` when there is
-   * none, `stale` computed now); `deleteSummary` removes one; `getRelatedItems` lists links, backlinks and similar items (no model call). The desktop adapter has none of these.
+   * none, `stale` computed now); `deleteSummary` removes one; `getRelatedItems` lists links, backlinks and similar items (no model call). The desktop adapter answers them over the owner bridge (Milestone 1099).
    */
   summarize?(target: SaveSphereSummaryTarget): Promise<SaveSphereSummarizeResponse>;
   previewSummary?(target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryPreviewResponse>;

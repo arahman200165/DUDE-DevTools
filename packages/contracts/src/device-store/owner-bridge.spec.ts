@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  OWNER_BRIDGE_OPS, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES, OWNER_PARAMS_MAX_BYTES, ownerFailureOfRpcCode, ownerResultProblem, ownerRpcCode, parseOwnerCall,
+  isConcurrentOwnerCall, OWNER_BRIDGE_OPS, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES, OWNER_PARAMS_MAX_BYTES, ownerFailureOfRpcCode, ownerResultProblem, ownerRpcCode, parseOwnerCall,
 } from './owner-bridge.js';
 import { AGENT_METHODS } from './agent-protocol.js';
 
@@ -17,6 +17,9 @@ const ALLOWED = [
   'links.candidates', 'links.list', 'links.get', 'links.create', 'links.update', 'links.revoke', 'links.access',
   'comments.threads', 'comments.create', 'comments.reply', 'comments.setResolved', 'comments.edit', 'comments.delete',
   'export.preview', 'export.start', 'export.jobs', 'export.job', 'export.delete', 'import.preview', 'import.start', 'import.jobs', 'import.job',
+  'copilot.preview', 'copilot.ask', 'copilot.threads', 'copilot.thread', 'copilot.deleteThread', 'copilot.deleteAllThreads',
+  'summaries.preview', 'summaries.create', 'summaries.get', 'summaries.delete', 'related.list',
+  'suggestions.get', 'suggestions.accept', 'suggestions.reject', 'suggestions.undo', 'suggestions.organize', 'suggestions.duplicates', 'pins.set', 'pins.remove',
 ];
 
 describe('the desktop owner bridge allowlist', () => {
@@ -61,6 +64,22 @@ describe('the desktop owner bridge allowlist', () => {
     expect(ownerResultProblem('export.start', { refused: 'export-limit', detail: 'x' })).toBe('failed');
     expect(parseOwnerCall('export.preview', { body: { notebookId: ID } })).toMatchObject({ ok: true });
     expect(parseOwnerCall('export.start', { body: {} })).toEqual({ ok: false, code: 'invalid' });
+  });
+
+  it('takes the Copilot, summary and suggestion calls only in their Hub shapes, and refusals only as closed reasons', () => {
+    expect(parseOwnerCall('copilot.ask', { question: 'what?', scope: { onlyItemId: ID } })).toMatchObject({ ok: true });
+    expect(parseOwnerCall('suggestions.accept', { id: ID, body: {} })).toMatchObject({ ok: true });
+    for (const [name, params] of [
+      ['copilot.ask', { question: 'x'.repeat(2001) }], ['copilot.ask', { question: 'q', scope: { vault: true } }], ['copilot.preview', { question: 'q', allowGeneralKnowledge: true }],
+      ['copilot.thread', { id: '../x' }], ['copilot.deleteAllThreads', {}], ['copilot.deleteAllThreads', { confirm: false }], ['summaries.create', { kind: 'vault', id: ID }],
+      ['pins.remove', { itemId: ID, field: 'body' }], ['suggestions.accept', { id: ID, body: { path: '/x' } }], ['related.list', { id: ID, headers: {} }],
+    ] as const) expect(parseOwnerCall(name, params), `${name} ${JSON.stringify(params)}`).toEqual({ ok: false, code: 'invalid' });
+    expect(ownerResultProblem('copilot.ask', { refused: 'spend-cap' })).toBeNull();
+    expect(ownerResultProblem('suggestions.accept', { refused: 'stale-proposal' })).toBeNull();
+    expect(ownerResultProblem('copilot.ask', { refused: 'the Hub said something' })).toBe('failed');
+    expect(ownerResultProblem('copilot.ask', { refused: 'spend-cap', detail: 'x' })).toBe('failed');
+    expect(isConcurrentOwnerCall({ id: 1, method: 'hub.owner.call', params: { op: 'copilot.ask' } })).toBe(true);
+    for (const frame of [null, { method: 'hub.owner.call', params: { op: 'shares.list' } }, { method: 'store.get', params: { op: 'copilot.ask' } }]) expect(isConcurrentOwnerCall(frame)).toBe(false);
   });
 
   it('has a fixed sentence and a round-tripping RPC code for every failure', () => {

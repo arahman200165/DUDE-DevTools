@@ -246,8 +246,8 @@
               }
             }
 
-            @if (hubWeb && item.trashedAt === null) {
-              <!-- AI organization (Milestone 1032): "Organize with AI", the pins and this item's open suggestions; a lazy chunk, only on Hub web. Nothing is applied without a click. -->
+            @if (aiSections && item.trashedAt === null) {
+              <!-- AI organization (Milestone 1032): "Organize with AI", the pins and this item's open suggestions; a lazy chunk, on Hub web and desktop. Nothing is applied without a click. -->
               @defer (on idle) {
                 <app-savesphere-organize-panel [itemId]="item.id" [editable]="store.detailEditable()" [pins]="item.pins" [collections]="store.collections()" [openToken]="organizeToken()" (changed)="onOrganizeChanged()" />
               } @error {
@@ -255,8 +255,8 @@
               }
             }
 
-            @if (hubWeb && item.trashedAt === null) {
-              <!-- Ask about this item (Milestone 1036): the Copilot scoped to this item and its links; a lazy chunk, only on Hub web, closed until opened. Nothing is read or sent until the owner asks. -->
+            @if (aiSections && item.trashedAt === null) {
+              <!-- Ask about this item (Milestone 1036): the Copilot scoped to this item and its links; a lazy chunk, on Hub web and desktop, closed until opened. Nothing is read or sent until the owner asks. -->
               @defer (on idle) {
                 <app-savesphere-ask-item-panel [itemId]="item.id" [openToken]="askToken()" />
               } @error {
@@ -264,8 +264,8 @@
               }
             }
 
-            @if (hubWeb && item.trashedAt === null) {
-              <!-- Summary and related items (Milestone 1037): lazy chunks, only on Hub web, closed until opened. Opening only reads; a summary is made by Generate, which previews what would be sent first. -->
+            @if (aiSections && item.trashedAt === null) {
+              <!-- Summary and related items (Milestone 1037): lazy chunks, on Hub web and desktop, closed until opened. Opening only reads; a summary is made by Generate, which previews what would be sent first. -->
               @defer (on idle) {
                 <app-savesphere-summary-panel kind="item" [targetId]="item.id" [openToken]="summarizeToken()" />
                 <app-savesphere-related-panel [itemId]="item.id" [openToken]="relatedToken()" />

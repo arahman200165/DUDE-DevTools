@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isConcurrentOwnerCall } from '@dude-devtools/contracts';
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createAgentPipeServer } from '@dude-devtools/agent-pipe';
@@ -243,12 +244,15 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
       });
       // Requests on one connection are answered in order; node:sqlite serialises the work itself.
       let chain: Promise<void> = Promise.resolve();
+      const answer = async (message: unknown): Promise<void> => {
+        const response = await current.server.handle(message, { holder });
+        await connection.send(response).catch(() => undefined);
+        if (current.server.closed) void finish();
+      };
       connection.onMessage((message) => {
-        chain = chain.then(async () => {
-          const response = await current.server.handle(message, { holder });
-          await connection.send(response).catch(() => undefined);
-          if (current.server.closed) void finish();
-        });
+        // A call that waits on a model answers when it can (the desktop correlates by id): autosave and sync must not queue behind it.
+        if (isConcurrentOwnerCall(message)) void answer(message).catch(() => undefined);
+        else chain = chain.then(() => answer(message));
       });
       return bootFor(current);
     },

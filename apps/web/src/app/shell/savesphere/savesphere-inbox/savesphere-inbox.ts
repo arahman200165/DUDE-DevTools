@@ -1,8 +1,9 @@
+import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaveSphereInboxEntry, SaveSphereInboxTab } from '@dude-devtools/contracts/hub';
 import {
-  CHANNEL_LABELS, DESKTOP_SUGGESTIONS_SLOT, INBOX_TABS, SNOOZE_CHOICES, badgeLabel, badgeText, moveActive, parseTagList, snoozeUntil,
+  CHANNEL_LABELS, DESKTOP_SUGGESTIONS_REVIEW_TEXT, DESKTOP_SUGGESTIONS_SLOT, INBOX_TABS, SNOOZE_CHOICES, badgeLabel, badgeText, moveActive, parseTagList, snoozeUntil,
   type InboxChannelFilter, type InboxTypeFilter, type SnoozeChoice,
 } from '../../../core/savesphere/savesphere-inbox';
 import { SaveSphereInboxStore } from '../../../core/savesphere/savesphere-inbox.store';
@@ -47,6 +48,18 @@ export class SaveSphereInbox {
   protected readonly badgeText = badgeText;
   protected readonly badgeLabel = badgeLabel;
   protected readonly suggestionsSlot = DESKTOP_SUGGESTIONS_SLOT;
+  private readonly bridge = inject(PLATFORM_BRIDGE);
+  /** A desktop whose owner bridge can review suggestions (32-SS6, Milestone 1099). */
+  protected readonly localReview = this.bridge.get()?.owner !== undefined;
+  protected readonly reviewText = DESKTOP_SUGGESTIONS_REVIEW_TEXT;
+  /** The open suggestion counts of the rows shown, from this computer's copy. */
+  private readonly localCounts = signal<ReadonlyMap<string, number>>(new Map());
+  protected readonly entries = computed(() => {
+    const counts = this.localCounts();
+    // A desktop's own rows carry no count: what is shown comes only from the marks.
+    if (!this.store.local) return this.store.entries();
+    return this.store.entries().map((entry) => ({ ...entry, suggestionCount: counts.get(entry.item.id) ?? 0 }));
+  });
 
   /** The row that owns the roving tab stop (an index into the shown rows). */
   private readonly cursor = signal(0);
@@ -67,6 +80,13 @@ export class SaveSphereInbox {
   protected readonly moveItemIds = computed(() => this.selectedItems().map((item) => item.id));
 
   constructor() {
+    effect(() => {
+      const ids = this.store.entries().map((entry) => entry.item.id);
+      if (!this.store.local || !this.localReview || ids.length === 0) return;
+      void this.bridge.get()?.savesphere?.listShareMarks?.({ kind: 'item', ids: ids.slice(0, 500) }).then((result) => {
+        if (result.ok) this.localCounts.set(new Map(result.result.marks.map((mark) => [mark.id, mark.suggestionCount])));
+      }, () => undefined);
+    });
     // The move panel closes with the selection it was opened for.
     effect(() => {
       if (this.selectedCount() === 0) {

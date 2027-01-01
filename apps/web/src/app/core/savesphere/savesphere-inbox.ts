@@ -232,6 +232,9 @@ export const DESKTOP_SUGGESTIONS_SLOT = {
   text: 'AI suggestions for notebooks, tags and links are made on your Hub and stay there, so they are not shown on this computer. Open the Hub\'s web inbox in a browser to review them. Filing, tagging, snoozing, archiving and trashing here work as usual and sync to the Hub.',
 } as const;
 
+/** The same slot on a desktop with the owner bridge (32-SS6, Milestone 1099). */
+export const DESKTOP_SUGGESTIONS_REVIEW_TEXT = 'Items with AI suggestions show a Suggestions button. Reviewing them needs your Hub and the owner sign-in on this computer.';
+
 export const EMPTY_INBOX_COUNT: SaveSphereInboxCount = { total: 0, needsReview: 0, duplicates: 0, snoozed: 0, nextWakeAt: null };
 
 /** The number on a tab or the navigation badge: `99+` past 99 so the badge stays a fixed width. */

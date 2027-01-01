@@ -8,7 +8,7 @@ import type { SummaryDisclosureView, SummaryView } from './summary-view';
 
 /**
  * The state of one summary panel (32-SS5, Milestone 1037, PD-258), provided by the panel: the target's stored summary, the preview of what would be sent and the working state. Every call goes through `HUB_ADMIN` (the Hub
- * web adapter; the desktop adapter has no summary members, so `available` is false there and the panel says "Summaries need your Hub" without calling anything).
+ * web adapter or the desktop owner bridge; with neither, `available` is false and the panel says "Summaries need your Hub" without calling anything).
  *
  * THE SEND RULE (the same as the Ask panel's `AskStore.submit`): a summary is made only through `request()`, for both Generate and Regenerate. It always previews first (a retrieval and a prompt, never a provider call).
  * A LOCAL provider then summarizes at once. A CLOUD provider stops with the disclosure on screen (which items and how many passages go to which provider, the estimated cost and the cap): `request()` sends only when
@@ -18,7 +18,7 @@ import type { SummaryDisclosureView, SummaryView } from './summary-view';
 export class SummaryStore {
   private readonly admin = inject(HUB_ADMIN);
 
-  /** The Hub web adapter has every member; the desktop adapter has none. */
+  /** Hub web and the desktop owner bridge have every member. */
   readonly available =
     this.admin.summarize !== undefined && this.admin.previewSummary !== undefined && this.admin.getSummary !== undefined && this.admin.deleteSummary !== undefined;
 

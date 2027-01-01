@@ -33,7 +33,11 @@ export const HUB_ADMIN = new InjectionToken<HubAdminPort>('DUDE-DevTools Hub adm
           files: () => bridge.get()?.saveSpherePackage,
           requestStepUp: desktopStepUp(inject(EnvironmentInjector)),
         };
-        return createDesktopHubAdmin(() => bridge.get()?.hub, { wipeReplica: (discard) => wipeSaveSphereReplica(() => bridge.get()?.savesphere, { discardPending: discard }), ...(transfer === undefined ? {} : { transfer }) });
+        const copilot = bridge.get()?.owner === undefined ? undefined : {
+          owner: () => bridge.get()?.owner,
+          changed: async () => void await bridge.get()?.savesphere?.syncNow().catch(() => undefined),
+        };
+        return createDesktopHubAdmin(() => bridge.get()?.hub, { wipeReplica: (discard) => wipeSaveSphereReplica(() => bridge.get()?.savesphere, { discardPending: discard }), ...(transfer === undefined ? {} : { transfer }), ...(copilot === undefined ? {} : { copilot }) });
       }
       case 'hub-web':
       {

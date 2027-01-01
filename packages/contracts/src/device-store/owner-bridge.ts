@@ -3,6 +3,18 @@ import type { Static, TObject, TProperties, TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { OkResponse } from '../hub/auth.schema.js';
 import {
+  SAVESPHERE_COPILOT_REFUSAL_REASONS, SaveSphereCopilotAskRequest, SaveSphereCopilotAskResponse, SaveSphereCopilotDeleteAllRequest, SaveSphereCopilotDeleteResponse, SaveSphereCopilotPreviewRequest,
+  SaveSphereCopilotPreviewResponse, SaveSphereCopilotThread, SaveSphereCopilotThreadParams, SaveSphereCopilotThreadsResponse,
+} from '../hub/savesphere-copilot.schema.js';
+import {
+  SaveSphereAcceptProposalRequest, SaveSphereAcceptProposalResponse, SaveSphereItemProposalResponse, SaveSphereNearDuplicatesResponse, SaveSphereOrganizeItemParams, SaveSphereOrganizeRequestResponse,
+  SaveSpherePinParams, SaveSpherePinsRequest, SaveSpherePinsResponse, SaveSphereProposalParams, SaveSphereRejectProposalRequest, SaveSphereRejectProposalResponse, SaveSphereUndoProposalResponse,
+} from '../hub/savesphere-organize.schema.js';
+import {
+  SaveSphereRelatedParams, SaveSphereRelatedResponse, SaveSphereSummarizeResponse, SaveSphereSummaryDeleteResponse, SaveSphereSummaryGetResponse, SaveSphereSummaryParams,
+  SaveSphereSummaryPreviewResponse, SaveSphereSummaryTarget,
+} from '../hub/savesphere-summaries.schema.js';
+import {
   SaveSphereExportDeleteResponse, SaveSphereExportJob, SaveSphereExportJobParams, SaveSphereExportJobsResponse, SaveSphereExportPreview, SaveSphereExportPreviewRequest, SaveSphereExportRequest,
 } from '../hub/savesphere-export.schema.js';
 import {
@@ -48,8 +60,10 @@ export interface OwnerOpDef<P extends TSchema = TSchema, R extends TSchema = TSc
   readonly timeoutMs?: number;
   /** How long the Agent waits for the Hub, when its ordinary 15 s is too short. Below `timeoutMs`, so the answer reaches main. */
   readonly hubTimeoutMs?: number;
+  /** A call that waits on a model: the Agent answers it out of order, so it holds up nothing else on the desktop's connection. */
+  readonly concurrent?: boolean;
 }
-const op = <P extends TSchema, R extends TSchema>(params: P, result: R, limits?: { readonly timeoutMs: number; readonly hubTimeoutMs: number }): OwnerOpDef<P, R> => ({ params, result, ...limits });
+const op = <P extends TSchema, R extends TSchema>(params: P, result: R, limits?: { readonly timeoutMs: number; readonly hubTimeoutMs: number; readonly concurrent?: boolean }): OwnerOpDef<P, R> => ({ params, result, ...limits });
 
 /** The closed Hub refusal reasons of export and import that the desktop screens word; answered as data, never as the Hub's text. */
 export const OWNER_TRANSFER_REFUSALS: readonly string[] = [
@@ -61,6 +75,13 @@ export const OWNER_TRANSFER_REFUSALS: readonly string[] = [
 export const OwnerTransferRefusal = Type.Object({ refused: Type.String({ enum: [...OWNER_TRANSFER_REFUSALS] }) }, { additionalProperties: false });
 export type OwnerTransferRefusal = Static<typeof OwnerTransferRefusal>;
 const orRefused = <R extends TSchema>(result: R) => Type.Union([result, OwnerTransferRefusal]);
+/** The closed reasons of a refused Ask, summary or accepted suggestion (32-SS6, Milestone 1099); answered as data, never as the Hub's text. */
+export const OWNER_AI_REFUSALS: readonly string[] = [...SAVESPHERE_COPILOT_REFUSAL_REASONS, 'stale-proposal', 'proposal-decided'];
+export const OwnerAiRefusal = Type.Object({ refused: Type.String({ enum: [...OWNER_AI_REFUSALS] }) }, { additionalProperties: false });
+export type OwnerAiRefusal = Static<typeof OwnerAiRefusal>;
+const orAiRefused = <R extends TSchema>(result: R) => Type.Union([result, OwnerAiRefusal]);
+/** A provider answer may take a minute or more (the broker's chat timeout is 60 s and includes the queue wait). */
+const MODEL_CALL = { timeoutMs: 130_000, hubTimeoutMs: 120_000, concurrent: true } as const;
 /** An import preview verifies the whole package inside the request. */
 const SLOW_TRANSFER = { timeoutMs: 310_000, hubTimeoutMs: 300_000 } as const;
 
@@ -135,6 +156,26 @@ export const OWNER_BRIDGE_OPS = {
   'import.start': op(object({ body: SaveSphereImportRequest }), orRefused(SaveSphereImportJob), SLOW_TRANSFER),
   'import.jobs': op(none, SaveSphereImportJobsResponse),
   'import.job': op(SaveSphereImportJobParams, SaveSphereImportJob),
+  // The Copilot, summaries, related items and suggestion review (32-SS6, Milestone 1099, PD-288). The Hub keeps the vault out of all of them; what they answer is untrusted text.
+  'copilot.preview': op(SaveSphereCopilotPreviewRequest, orAiRefused(SaveSphereCopilotPreviewResponse), MODEL_CALL),
+  'copilot.ask': op(SaveSphereCopilotAskRequest, orAiRefused(SaveSphereCopilotAskResponse), MODEL_CALL),
+  'copilot.threads': op(none, SaveSphereCopilotThreadsResponse),
+  'copilot.thread': op(SaveSphereCopilotThreadParams, SaveSphereCopilotThread),
+  'copilot.deleteThread': op(SaveSphereCopilotThreadParams, SaveSphereCopilotDeleteResponse),
+  'copilot.deleteAllThreads': op(SaveSphereCopilotDeleteAllRequest, SaveSphereCopilotDeleteResponse),
+  'summaries.preview': op(SaveSphereSummaryTarget, orAiRefused(SaveSphereSummaryPreviewResponse), MODEL_CALL),
+  'summaries.create': op(SaveSphereSummaryTarget, orAiRefused(SaveSphereSummarizeResponse), MODEL_CALL),
+  'summaries.get': op(SaveSphereSummaryTarget, SaveSphereSummaryGetResponse),
+  'summaries.delete': op(SaveSphereSummaryParams, SaveSphereSummaryDeleteResponse),
+  'related.list': op(SaveSphereRelatedParams, SaveSphereRelatedResponse),
+  'suggestions.get': op(SaveSphereProposalParams, SaveSphereItemProposalResponse),
+  'suggestions.accept': op(object({ id: SaveSphereProposalParams.properties.id, body: SaveSphereAcceptProposalRequest }), orAiRefused(SaveSphereAcceptProposalResponse)),
+  'suggestions.reject': op(object({ id: SaveSphereProposalParams.properties.id, body: SaveSphereRejectProposalRequest }), orAiRefused(SaveSphereRejectProposalResponse)),
+  'suggestions.undo': op(SaveSphereProposalParams, orAiRefused(SaveSphereUndoProposalResponse)),
+  'suggestions.organize': op(SaveSphereOrganizeItemParams, SaveSphereOrganizeRequestResponse),
+  'suggestions.duplicates': op(SaveSphereProposalParams, SaveSphereNearDuplicatesResponse),
+  'pins.set': op(object({ itemId, body: SaveSpherePinsRequest }), SaveSpherePinsResponse),
+  'pins.remove': op(object({ itemId, field: SaveSpherePinParams.properties.field }), SaveSpherePinsResponse),
 };
 
 /** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */
@@ -190,6 +231,13 @@ export const ownerFailureOfRpcCode = (code: string): OwnerFailureCode | null => 
 };
 
 export const isOwnerOp = (value: unknown): value is OwnerOp => typeof value === 'string' && Object.prototype.hasOwnProperty.call(OWNER_BRIDGE_OPS, value);
+
+/** Whether an RPC frame is a `hub.owner.call` for a `concurrent` op. */
+export function isConcurrentOwnerCall(message: unknown): boolean {
+  const frame = message as { method?: unknown; params?: { op?: unknown } } | null;
+  const name = frame?.method === 'hub.owner.call' ? frame.params?.op : undefined;
+  return isOwnerOp(name) && (OWNER_BRIDGE_OPS[name] as OwnerOpDef).concurrent === true;
+}
 
 /** A copy of plain JSON data with `undefined` members dropped, or `undefined` for anything else (a class instance, a function, a prototype name, too deep). */
 function plain(value: unknown, depth: number): unknown {
