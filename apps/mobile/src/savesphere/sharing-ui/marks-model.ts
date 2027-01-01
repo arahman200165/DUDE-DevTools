@@ -7,7 +7,7 @@ import { isShareableItemType } from '@dude-devtools/savesphere/sharing/targets';
  */
 
 export interface MarkChip {
-  readonly id: 'shared' | 'link' | 'tasks' | 'guest-created' | 'guest-written';
+  readonly id: 'shared' | 'link' | 'tasks' | 'guest-created' | 'guest-written' | 'suggestions';
   readonly label: string;
   /** The longer sentence a screen reader hears. */
   readonly hint: string;
@@ -24,6 +24,9 @@ export function chipsOf(mark: SaveSphereReplicaMark | undefined): MarkChip[] {
   if (mark.link) chips.push({ id: 'link', label: 'Public link', hint: `Anyone with a link can read it${through}` });
   if (mark.guestCreated) chips.push({ id: 'guest-created', label: 'Added by a guest', hint: mark.kind === 'collection' ? 'A guest wrote this name' : 'A guest created this' });
   if (mark.guestWritten) chips.push({ id: 'guest-written', label: 'Guest writing', hint: mark.guestName === null ? 'Something here was written by a guest' : `Something here was written by ${mark.guestName}` });
+  // The Hub's open AI suggestions for an item (Milestone 1108): a count only; the suggestions stay on the Hub.
+  const count = mark.kind === 'item' ? mark.suggestionCount : 0;
+  if (count > 0) chips.push({ id: 'suggestions', label: count === 1 ? '1 suggestion' : `${count} suggestions`, hint: 'AI suggestions are waiting; review them on your Hub or the desktop app' });
   return chips;
 }
 

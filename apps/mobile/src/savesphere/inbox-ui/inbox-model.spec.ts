@@ -143,7 +143,7 @@ describe('the queue banner and the suggestions slot', () => {
   });
   it('says suggestions are made on the Hub and are not on this phone (no count, no AI-features promise)', () => {
     expect(SUGGESTIONS_SLOT.text).toMatch(/made on your Hub/);
-    expect(SUGGESTIONS_SLOT.text).toMatch(/not shown on this phone/);
+    expect(SUGGESTIONS_SLOT.text).toMatch(/only how many/);
     expect(SUGGESTIONS_SLOT.text).not.toMatch(/\d/);
   });
 });

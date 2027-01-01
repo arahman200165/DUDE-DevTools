@@ -6,11 +6,11 @@ import type { ItemProperties } from './structure-port';
 
 /**
  * Pure view-models of the Android item property panel (32-SS5, Milestone 1021; PD-244): which editor a kind gets, how a stored value reads in plain words, and how an input becomes a value to write through the
- * ONE portable validator (`validatePropertyValue`) every write path runs. A relation is read-only here (a picker is a later pass); a formula or rollup is computed and read-only. Every sentence is fixed; a title,
+ * ONE portable validator (`validatePropertyValue`) every write path runs. A relation is picked from this device's items (Milestone 1108); a formula or rollup is computed and read-only. Every sentence is fixed; a title,
  * an option name or a value is data and is shown in its own element.
  */
 
-export type EditorKind = 'text' | 'number' | 'checkbox' | 'date' | 'select' | 'multi-select' | 'url';
+export type EditorKind = 'text' | 'number' | 'checkbox' | 'date' | 'select' | 'multi-select' | 'url' | 'relation';
 export const EMPTY_TEXT = 'empty';
 export const DELETED_ITEM = 'Deleted item';
 export const UNKNOWN_OPTION = 'Removed option';
@@ -33,7 +33,7 @@ export const VALUE_ERROR_TEXT: Readonly<Record<PropertyValueErrorCode, string>> 
 const portable = (def: Pick<PropertyDefRecord, 'kind' | 'config'>): { kind: PropertyDefRecord['kind']; config: Record<string, unknown> } => ({ kind: def.kind, config: def.config as unknown as Record<string, unknown> });
 
 export function editorKindOf(def: Pick<PropertyDefRecord, 'kind'>): EditorKind | null {
-  return isComputedPropertyKind(def.kind) || def.kind === 'relation' ? null : (def.kind as EditorKind);
+  return isComputedPropertyKind(def.kind) ? null : (def.kind as EditorKind);
 }
 
 const dateRule = (def: Pick<PropertyDefRecord, 'config'>): { includeTime: boolean; timeZone: string } => {
@@ -151,7 +151,7 @@ export function propertyRows(props: ItemProperties, titles: TitleLookup = new Ma
     const stored = props.values.get(def.id)?.value ?? null;
     const editor = editorKindOf(def);
     const computed = isComputedPropertyKind(def.kind);
-    const readOnly = computed ? 'Computed from other properties' : def.kind === 'relation' ? 'Relations are read-only on this phone' : null;
+    const readOnly = computed ? 'Computed from other properties' : null;
     const text = computed ? 'Computed' : formatValue(def, stored, titles);
     const draft = stored === null ? '' : def.kind === 'date' ? dateInputValue(def, stored) : typeof stored === 'string' || typeof stored === 'number' ? String(stored) : '';
     return { id: def.id, name: def.name, kind: def.kind, editor, value: stored as ItemPropertyValue | null, text, readOnly, draft, options: def.kind === 'select' || def.kind === 'multi-select' ? optionsOf(def) : [], accessibilityLabel: `${def.name}: ${text}${readOnly === null ? '' : `. ${readOnly}`}` };
@@ -164,3 +164,9 @@ export function relationIds(props: ItemProperties): readonly string[] {
   for (const def of props.defs) if (def.kind === 'relation') { const value = props.values.get(def.id)?.value; if (Array.isArray(value)) ids.push(...(value as string[])); }
   return ids.slice(0, 40);
 }
+
+/** The type a relation points to, or null for any type. */
+export const relationTargetOf = (def: Pick<PropertyDefRecord, 'config'>): string | null => {
+  const target = (def.config as unknown as { targetTypeId?: unknown }).targetTypeId;
+  return typeof target === 'string' && target !== '' ? target : null;
+};

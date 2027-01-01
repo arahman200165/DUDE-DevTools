@@ -12,6 +12,7 @@ import type { ReplicaQueryResult } from '../savesphere/types';
 import { useWorkbench } from '../state/workbench-provider';
 import { Button, Label, Screen, Section } from '../ui/primitives';
 import { PropertyEditor } from '../ui/savesphere-property-editor';
+import type { EditorKind } from '../savesphere/structure-ui/property-model';
 import { ShareActions } from '../ui/savesphere-item-sharing';
 import { Row, StatusLine } from '../ui/structure-parts';
 
@@ -118,7 +119,7 @@ function ResultRow({ row, editing, setEditing, onOpen, onWrite }: {
       return <View key={cell.propertyId} style={{ gap: theme.metrics.spaceMicro }}>
         <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{cell.name}</Label>
         {!open && <Label accessibilityLabel={`${cell.name}: ${cell.text}`}>{cell.text}</Label>}
-        {open && cell.def !== null && <CellEditor cell={cell} value={value} onWrite={onWrite} onDone={() => setEditing(null)} />}
+        {open && cell.def !== null && <CellEditor itemId={row.itemId} cell={cell} value={value} onWrite={onWrite} onDone={() => setEditing(null)} />}
         {!open && cell.editable && <View><Button title="Edit" accessibilityLabel={`Edit ${cell.name} of ${row.title}`} onPress={() => setEditing(key)} /></View>}
       </View>;
     })}
@@ -126,9 +127,9 @@ function ResultRow({ row, editing, setEditing, onOpen, onWrite }: {
   </View>;
 }
 
-function CellEditor({ cell, value, onWrite, onDone }: { readonly cell: RowModel['cells'][number]; readonly value: ItemPropertyValue | null; readonly onWrite: (propertyId: string, value: ItemPropertyValue | null) => Promise<void>; readonly onDone: () => void }) {
+function CellEditor({ itemId, cell, value, onWrite, onDone }: { readonly itemId: string; readonly cell: RowModel['cells'][number]; readonly value: ItemPropertyValue | null; readonly onWrite: (propertyId: string, value: ItemPropertyValue | null) => Promise<void>; readonly onDone: () => void }) {
   const def = cell.def as PropertyDefRecord;
-  const editor = def.kind as 'text' | 'number' | 'checkbox' | 'date' | 'select' | 'multi-select' | 'url';
+  const editor = def.kind as EditorKind;
   const draft = value === null ? '' : def.kind === 'date' ? dateInputValue(def, value) : typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return <PropertyEditor def={def} editor={editor} value={value} draft={draft} onCommit={next => onWrite(def.id, next)} onDone={onDone} />;
+  return <PropertyEditor def={def} editor={editor} value={value} draft={draft} itemId={itemId} onCommit={next => onWrite(def.id, next)} onDone={onDone} />;
 }

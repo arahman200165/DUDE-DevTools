@@ -12,6 +12,8 @@ import { createInboxPort } from '../savesphere/inbox-ui/inbox-port';
 import { ASK_ENTRY } from '../savesphere/ask-ui/routes';
 import { INBOX_ENTRY } from '../savesphere/inbox-ui/routes';
 import { STRUCTURE_ENTRIES } from '../savesphere/structure-ui/routes';
+import { PENDING_ROUTE, RESURFACED_ENTRY } from '../savesphere/resurface-ui/routes';
+import { pendingCount } from '../savesphere/sync-ui/pending-model';
 import { useSaveSphere } from '../savesphere/use-savesphere';
 import { unavailableText } from '../savesphere/vault/model';
 import { useVault } from '../savesphere/vault/use-vault';
@@ -108,10 +110,12 @@ export function SaveSphereScreen() {
     <Button testID="capture-entry" title="Capture" hint="Save a note, link, photo or file to SaveSphere" onPress={() => router.push('/savesphere/capture')} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
       <Button testID={INBOX_ENTRY.testID} title={entryTitle(inboxCount)} accessibilityLabel={inboxCount > 0 ? `Inbox, ${badgeLabel(inboxCount)}` : 'Inbox'} hint={INBOX_ENTRY.hint} onPress={() => router.push(INBOX_ENTRY.route)} />
+      <Button testID={RESURFACED_ENTRY.testID} title={RESURFACED_ENTRY.title} hint={RESURFACED_ENTRY.hint} onPress={() => router.push(RESURFACED_ENTRY.route)} />
       <Button testID={ASK_ENTRY.testID} title={ASK_ENTRY.title} hint={ASK_ENTRY.hint} onPress={() => router.push(ASK_ENTRY.route)} />
       <Button testID={SHARING_ENTRY.testID} title={SHARING_ENTRY.title} hint={SHARING_ENTRY.hint} onPress={() => router.push(SHARING_ENTRY.route)} />
       {STRUCTURE_ENTRIES.map(entry => <Button key={entry.route} testID={entry.testID} title={entry.title} hint={entry.hint} onPress={() => router.push(entry.route)} />)}
     </ScrollView>
+    {snapshot !== null && pendingCount(snapshot.save) > 0 && <Button testID="pending-entry" title={`Waiting to sync (${pendingCount(snapshot.save)})`} hint="Changes your Hub has not confirmed" onPress={() => router.push(PENDING_ROUTE)} />}
     {runtime !== null && <Suspense fallback={null}><DueReminders /></Suspense>}
     {vaultView !== null && <>
       <Button testID="vault-entry" title="Vault" hint={vaultUnavailable ? 'Unavailable right now' : 'Secure notes, credentials and ID records, kept on your Hub'} disabled={vaultUnavailable} onPress={() => router.push('/vault')} />

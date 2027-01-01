@@ -127,14 +127,13 @@ describe('property model', () => {
     expect(toggleEntry(['a'], 'a')).toBeNull();
   });
 
-  it('lists rows in order with an editor per kind, computed and relation rows read-only', () => {
+  it('lists rows in order with an editor per kind, computed rows read-only', () => {
     const defs = [def({ id: 't', kind: 'text', name: 'Notes' }), def({ id: 'f', kind: 'formula', name: 'Score' }), def({ id: 'r', kind: 'relation', name: 'Project' }), def({ id: 'x', kind: 'text', deletedAt: 'now' })];
     const rows = propertyRows({ item: {} as ReplicaItem, typeId: 'builtin:task', defs, values: new Map([['t', { value: 'hello', revision: 2 }], ['r', { value: ['i1'], revision: 1 }]]) }, new Map([['i1', 'Plan']]));
     expect(rows.map(row => row.id)).toEqual(['t', 'f', 'r']);
     expect(rows[0]).toMatchObject({ editor: 'text', text: 'hello', draft: 'hello', readOnly: null });
     expect(rows[1]).toMatchObject({ editor: null, text: 'Computed' });
-    expect(rows[2]).toMatchObject({ editor: null, text: 'Plan' });
-    expect(rows[2]!.readOnly).toContain('read-only');
+    expect(rows[2]).toMatchObject({ editor: 'relation', text: 'Plan', readOnly: null });
     expect(relationIds({ item: {} as ReplicaItem, typeId: '', defs, values: new Map([['r', { value: ['i1', 'i2'], revision: 1 }]]) })).toEqual(['i1', 'i2']);
   });
 });

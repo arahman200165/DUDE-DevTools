@@ -63,7 +63,7 @@ export function SaveSphereStructurePanel({ itemId }: { readonly itemId: string }
           <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{row.name}</Label>
           {!open && <Label accessibilityLabel={row.accessibilityLabel} selectable>{row.text}{href === null && row.kind === 'url' && row.value !== null ? ' (not a web link)' : ''}</Label>}
           {row.readOnly !== null && <Label muted style={{ fontSize: theme.metrics.textUiSm }}>{row.readOnly}</Label>}
-          {open && row.editor !== null && <PropertyEditor def={{ id: row.id, name: row.name, kind: row.kind, config: props.defs.find(def => def.id === row.id)!.config }} editor={row.editor} value={row.value} draft={row.draft} onCommit={write(row.id)} onDone={() => setEditing(null)} />}
+          {open && row.editor !== null && <PropertyEditor def={{ id: row.id, name: row.name, kind: row.kind, config: props.defs.find(def => def.id === row.id)!.config }} editor={row.editor} value={row.value} draft={row.draft} itemId={itemId} onCommit={write(row.id)} onDone={() => setEditing(null)} />}
           {!open && row.editor !== null && <View><Button title="Edit" accessibilityLabel={`Edit ${row.name}`} onPress={() => { setEditing(row.id); setMessage(null); }} /></View>}
         </View>;
       })}

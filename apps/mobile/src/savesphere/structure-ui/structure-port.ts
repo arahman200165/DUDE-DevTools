@@ -2,7 +2,7 @@ import type { PropertyDefRecord, ViewRecord, SavedSearchRecord } from '@dude-dev
 import type { SaveSphereReminder } from '@dude-devtools/contracts/hub';
 import type { ReminderState } from '@dude-devtools/savesphere/reminder';
 import type { MobileReplica } from '../replica';
-import type { ReplicaEvaluateRequest, ReplicaItem, ReplicaPropertyValue, ReplicaQueryResult } from '../types';
+import type { ReplicaEvaluateRequest, ReplicaItem, ReplicaItemType, ReplicaPropertyValue, ReplicaQueryResult } from '../types';
 import type { Agenda, DeckRow, QueueResult } from '../structure-reads';
 import { StructureUiError, STRUCTURE_UNAVAILABLE, mapStructureError } from './errors';
 
@@ -13,7 +13,7 @@ import { StructureUiError, STRUCTURE_UNAVAILABLE, mapStructureError } from './er
  * `unavailable` port, which rejects everything the same way.
  */
 
-export type ReplicaForStructure = Pick<MobileReplica, 'structureEdits' | 'structureReads' | 'getItem' | 'createItem' | 'listPropertyDefs' | 'listItemProperties' | 'listViews' | 'listSavedSearches' | 'evaluateView' | 'evaluateSavedSearch'>;
+export type ReplicaForStructure = Pick<MobileReplica, 'structureEdits' | 'structureReads' | 'getItem' | 'listItems' | 'search' | 'createItem' | 'listPropertyDefs' | 'listItemProperties' | 'listViews' | 'listSavedSearches' | 'evaluateView' | 'evaluateSavedSearch'>;
 
 export interface ItemProperties {
   readonly item: ReplicaItem;
@@ -34,6 +34,8 @@ export interface StructurePort {
   itemProperties(itemId: string): Promise<ItemProperties>;
   setProperty(itemId: string, propertyId: string, value: ReplicaPropertyValue | null): Promise<void>;
   titlesOf(itemIds: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
+  /** The items of this device a relation may point to (of `targetTypeId`, or any), matching `query` or most recently changed, without `exclude`. */
+  relationCandidates(targetTypeId: string | null, query: string, exclude: readonly string[]): Promise<ReadonlyArray<{ readonly id: string; readonly title: string }>>;
   remindersOf(itemId: string): Promise<readonly SaveSphereReminder[]>;
   /** The reminders due now on this device (the replica's portable `dueReminders`: quiet hours applied, trashed items left out) and the instant it read them at. */
   dueReminders(): Promise<{ readonly reminders: readonly SaveSphereReminder[]; readonly now: string }>;
@@ -59,6 +61,9 @@ async function run<T>(call: () => Promise<T>): Promise<T> {
 }
 
 const TITLES_MAX = 40;
+const CANDIDATES_MAX = 20;
+const CANDIDATE_PAGE = 500;
+const CANDIDATE_PAGES = 4;
 
 export function createStructurePort(replica: ReplicaForStructure): StructurePort {
   const edits = replica.structureEdits;
@@ -90,6 +95,28 @@ export function createStructurePort(replica: ReplicaForStructure): StructurePort
       for (const id of itemIds.slice(0, TITLES_MAX)) { const item = await replica.getItem(id); out.set(id, item === null || item.trashedAt !== null ? null : item.title); }
       return out;
     }),
+    relationCandidates: (targetTypeId, query, exclude) => run(async () => {
+      const skip = new Set(exclude);
+      const out: { id: string; title: string }[] = [];
+      const take = (items: readonly ReplicaItem[]): void => {
+        for (const item of items) {
+          if (out.length >= CANDIDATES_MAX) return;
+          if (skip.has(item.id) || item.trashedAt !== null || item.conflictOf !== null || (targetTypeId !== null && (item.typeId ?? `builtin:${item.type}`) !== targetTypeId)) continue;
+          out.push({ id: item.id, title: item.title });
+        }
+      };
+      const type = targetTypeId?.startsWith('builtin:') === true ? targetTypeId.slice('builtin:'.length) as ReplicaItemType : undefined;
+      if (query.trim() !== '') {
+        take((await replica.search(query.trim(), { limit: 50, ...(type === undefined ? {} : { type }) })).results.map(hit => hit.item));
+        return out;
+      }
+      for (let page = 0; page < CANDIDATE_PAGES && out.length < CANDIDATES_MAX; page++) {
+        const items = await replica.listItems({ limit: CANDIDATE_PAGE, offset: page * CANDIDATE_PAGE, ...(type === undefined ? {} : { type }) });
+        take(items);
+        if (items.length < CANDIDATE_PAGE) break;
+      }
+      return out;
+    }),
     remindersOf: (itemId) => run(() => reads.listReminders({ itemId })),
     dueReminders: () => run(() => reads.dueReminders()),
     createReminder: (itemId, at) => run(async () => { await edits.createReminder(itemId, at); }),
@@ -113,7 +140,7 @@ export function createStructurePort(replica: ReplicaForStructure): StructurePort
 export function unavailablePort(): StructurePort {
   const reject = (): Promise<never> => Promise.reject(new StructureUiError('unavailable', STRUCTURE_UNAVAILABLE));
   return {
-    available: false, agenda: reject, completeTask: reject, undoComplete: reject, skipTask: reject, undoSkip: reject, createTask: reject, itemProperties: reject, setProperty: reject, titlesOf: reject,
+    available: false, relationCandidates: reject, agenda: reject, completeTask: reject, undoComplete: reject, skipTask: reject, undoSkip: reject, createTask: reject, itemProperties: reject, setProperty: reject, titlesOf: reject,
     remindersOf: reject, dueReminders: reject, createReminder: reject, updateReminder: reject, deleteReminder: reject, journalEntries: reject, onThisDay: reject, openJournal: reject, decks: reject, queue: reject, review: reject,
     undoReview: reject, views: reject, evaluateView: reject, evaluateSavedSearch: reject, defsOf: reject,
   };

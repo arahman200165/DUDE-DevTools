@@ -1204,3 +1204,10 @@ Found running the gate on a real domain (2026-12-31):
 - Native: the four Copilot and summary POSTs get a 125 s window and run off the shared module queue; the background capture session is unchanged.
 - Not built: type and date scope filters, thread export, AI settings readiness. Answers show as plain text (Markdown markers visible).
 - Not verified: no Kotlin compile or JVM test run, no APK, device or real Hub run.
+
+### Milestone 1108
+
+- Android: a Resurfaced screen (the portable engine over the replica, with dismiss, snooze, never and Undo), pin removal, suggestion counts as item chips, a relation picker (item panel and view cells) and a "Waiting to sync" screen.
+- All from the replica: no new Hub route, phone allowlist entry, dependency or permission, and the background capture run is unchanged.
+- As on desktop, resurfacing uses the default settings and has no linked rule or re-rank. Pins can be removed, not set.
+- Not verified: no device, emulator, APK or bundle run; full suites left to CI.

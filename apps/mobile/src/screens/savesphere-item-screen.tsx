@@ -26,6 +26,7 @@ import { useWorkbench } from '../state/workbench-provider';
 import { ActionButton, Button, Label, Screen, Section } from '../ui/primitives';
 import { SaveSphereEditorWebView } from '../ui/savesphere-editor-webview';
 import { SaveStateChip, toneColor } from '../ui/savesphere-parts';
+import { SaveSphereItemPins } from '../ui/savesphere-item-pins';
 import { SaveSphereItemSharing } from '../ui/savesphere-item-sharing';
 
 /** The properties and reminders panel (Milestone 1021) is its own lazy module: nothing of it is in the startup path or this screen's first render. */
@@ -139,6 +140,7 @@ export function SaveSphereItemScreen() {
       {loaded.notebooks.length > 0 && <Label accessibilityLabel={`Notebooks: ${loaded.notebooks.join(', ')}`}>Notebooks: {loaded.notebooks.join(', ')}</Label>}
       <SaveSphereItemSharing item={item} />
     </View>
+    <SaveSphereItemPins item={item} />
     {reason !== null && <Section title="Needs review">
       <Label style={{ color: toneColor(theme, 'warn') }}>{reason.text}</Label>
       <Label muted>{reason.hint}</Label>

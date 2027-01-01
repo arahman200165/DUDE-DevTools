@@ -222,11 +222,11 @@ export function queueBanner(state: QueueState): string | null {
 }
 
 /**
- * The suggestions slot (PD-257, 32-SS5 Milestone 1042). AI proposals are Hub-only (never in the change feed, so never in this replica: there is no suggestion count here) and the Hub's proposal routes are owner-only, while
+ * The suggestions slot (PD-257, 32-SS5 Milestone 1042). AI proposals are Hub-only (never in the change feed; only their count arrives, on the item's mark row) and the Hub's proposal routes are owner-only, while
  * this phone holds a device token. So the slot says where suggestions are made and, for a Hub with a public certificate, opens the Hub's own web inbox in the browser through the ONE `handOff` of the Ask screen (the URL is
  * built by `resolveAsk`; nothing but the stored public domain is used, never an item, a title or text). It makes no Hub call and the vault never reaches it.
  */
-export const SUGGESTIONS_SLOT = { title: 'Suggestions', text: 'AI suggestions for notebooks, tags and links are made on your Hub and stay there, so they are not shown on this phone. Filing, tagging, snoozing, archiving and trashing here work as usual.' } as const;
+export const SUGGESTIONS_SLOT = { title: 'Suggestions', text: 'AI suggestions for notebooks, tags and links are made on your Hub and stay there; this phone shows only how many an item has. Filing, tagging, snoozing, archiving and trashing here work as usual.' } as const;
 export const SUGGESTIONS_OPEN_LABEL = 'Review suggestions in your Hub';
 export const SUGGESTIONS_PINNED_NOTE = 'To review them, open your Hub from a computer: a browser cannot verify the pinned certificate this phone uses.';
 export const SUGGESTIONS_OFFLINE_NOTE = 'Connect this phone to your Hub (Settings, Connection) and suggestions can be reviewed in its web inbox.';
