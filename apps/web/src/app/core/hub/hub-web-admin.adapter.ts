@@ -297,6 +297,7 @@ export function createHubWebAdmin(options: HubWebAdminOptions): HubAdminPort {
     previewSummary: (target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryPreviewResponse> => summaryCall((c) => c.saveSphereSummaryPreview(undefined, target)),
     getSummary: (target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryGetResponse> => viaClient((c) => c.saveSphereGetSummary(undefined, target)),
     deleteSummary: (id: string): Promise<SaveSphereSummaryDeleteResponse> => viaClient((c) => c.saveSphereDeleteSummary(undefined, id)),
+    markItemOpened: (itemId: string) => viaClient((c) => c.saveSphereMarkItemOpened(undefined, itemId)),
     getRelatedItems: (itemId: string): Promise<SaveSphereRelatedResponse> => viaClient((c) => c.saveSphereItemRelated(undefined, itemId)),
     getItemNearDuplicates: (itemId): Promise<SaveSphereNearDuplicatesResponse> => viaClient((c) => c.saveSphereItemNearDuplicates(undefined, itemId)),
     getMailAllowlist: (): Promise<MailAllowlistResponse> => viaClient((c) => c.saveSphereGetMailAllowlist(undefined)),

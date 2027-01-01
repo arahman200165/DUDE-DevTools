@@ -4,12 +4,13 @@ import Type from 'typebox';
 import {
   HUB_SAVESPHERE_PROPERTIES_PATH, HUB_SAVESPHERE_PROPERTIES_REORDER_PATH, HUB_SAVESPHERE_TYPES_PATH, HUB_SAVESPHERE_TYPES_REORDER_PATH, SAVESPHERE_PROPERTY_KIND_CHANGE_ACTION,
   SAVESPHERE_PROPERTY_KIND_CHANGE_CONSEQUENCE_CLASS, SAVESPHERE_STRUCTURE_ID_PATTERN, SAVESPHERE_TYPE_MOVE_ACTION, SAVESPHERE_TYPE_MOVE_CONSEQUENCE_CLASS, SaveSphereErrorEnvelope,
-  SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse, SaveSphereItemPropertyPutRequest, SaveSphereItemTypeEntry,
+  SaveSphereItemPropertiesPatchRequest, SaveSphereItemComputedResponse, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse, SaveSphereItemPropertyPutRequest, SaveSphereItemTypeEntry,
   SaveSpherePropertyCreateRequest, SaveSpherePropertyDef, SaveSpherePropertyDeleteResponse, SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangePreviewRequest,
   SaveSpherePropertyKindChangeRequest, SaveSpherePropertyKindChangeResponse, SaveSpherePropertyListQuery, SaveSpherePropertyReorderRequest, SaveSpherePropertyUpdateRequest,
   SaveSpherePropertiesResponse, SaveSpherePropertyBulkSetPreview, SaveSpherePropertyBulkSetPreviewRequest, SaveSphereTypeCreateRequest, SaveSphereTypeDetailResponse, SaveSphereTypeListQuery, SaveSphereTypeMovePreview, SaveSphereTypeMovePreviewRequest,
   SaveSphereTypeMoveRequest, SaveSphereTypeMoveResponse, SaveSphereTypeReorderRequest, SaveSphereTypeUpdateRequest, SaveSphereTypesResponse, HUB_SAVESPHERE_PATHS,
 } from '@dude-devtools/contracts/hub';
+import type { SaveSphereQueryComputedValue } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
 import { SaveSphereError } from '../../savesphere/context.js';
 import type { NotesServices } from '../../savesphere/index.js';
@@ -188,6 +189,18 @@ export function registerSaveSphereStructureRoutes(app: FastifyInstance, options:
 
   typed.post(`${HUB_SAVESPHERE_PROPERTIES_PATH}/:id/bulk-set/preview`, { preHandler, schema: { params: StructureParams, body: SaveSpherePropertyBulkSetPreviewRequest, response: { 200: SaveSpherePropertyBulkSetPreview, ...ERRORS } } },
     async (request, reply) => run(reply, (notes) => reply.code(200).send(notes.structure.itemProperties.previewBulkSet(request.params.id, request.body.value, request.body.itemIds))));
+
+  typed.get(`${HUB_SAVESPHERE_PATHS.items}/:id/computed`, { preHandler, schema: { params: ItemParams, response: { 200: SaveSphereItemComputedResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, (notes) => {
+      // The read refuses a vault or unknown item before anything is evaluated.
+      const { typeId } = notes.structure.itemProperties.get(request.params.id);
+      const evaluator = notes.structure.computed.evaluator(options.now());
+      const computed: Record<string, SaveSphereQueryComputedValue> = {};
+      for (const def of notes.structure.computed.schemaState().defs) {
+        if (def.typeId === typeId && evaluator.appliesTo(request.params.id, def.id)) computed[def.id] = evaluator.computedValue(request.params.id, def.id) as SaveSphereQueryComputedValue;
+      }
+      return reply.code(200).send({ computed });
+    }));
 
   // ---- One item's property values --------------------------------------------------------------------------------------------------------------
 

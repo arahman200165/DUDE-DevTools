@@ -8,6 +8,7 @@ import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SaveSphereCanvasViewComponent } from './savesphere-canvas-view';
 import { ItemCommentsPanel } from '../../../shared/components/item-comments/item-comments-panel';
 import { injectOwnerItemComments } from '../comments/owner-item-comments';
+import { recordOpenedItem } from '../record-opened';
 
 /**
  * `/savesphere/:itemId/canvas` -- the canvas page (32-SS4, Milestone 991 part A, PD-233; inside shell exception #15, under the SaveSphere destination). A `canvas` item opens here: the page reads the item through `SaveSphereStore`
@@ -48,6 +49,7 @@ export class SaveSphereCanvasPage {
   });
 
   constructor() {
+    recordOpenedItem(this.itemId);
     effect(() => {
       const id = this.itemId();
       if (id !== null) untracked(() => { if (this.store.detailItem()?.id !== id || this.store.detailStatus() === 'error') void this.store.openItem(id); });

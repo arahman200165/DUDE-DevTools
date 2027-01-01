@@ -9,7 +9,7 @@ import {
   SaveSphereBlobParams, SaveSphereBlobQuery, SaveSphereCollection, SaveSphereCollectionCreateRequest,
   SaveSphereCollectionItemsQuery, SaveSphereCollectionListQuery, SaveSphereCollectionReorderRequest, SaveSphereCollectionTreeResponse, SaveSphereCollectionUpdateRequest,
   SaveSphereCollectionsResponse, SaveSphereDocAddressQuery, SaveSphereDocPullQuery, SaveSphereDocPullResponse, SaveSphereDocPushRequest, SaveSphereDocPushResponse, SaveSphereDocStateResponse,
-  SaveSphereErrorEnvelope, SaveSphereFeedQuery, SaveSphereFeedResponse, SaveSphereItem, SaveSphereItemCreateRequest, SaveSphereItemListQuery, SaveSphereItemPage,
+  SaveSphereErrorEnvelope, SaveSphereItemOpenedResponse, SaveSphereFeedQuery, SaveSphereFeedResponse, SaveSphereItem, SaveSphereItemCreateRequest, SaveSphereItemListQuery, SaveSphereItemPage,
   SaveSphereItemUpdateRequest, SaveSphereItemUpdateResult, SaveSphereLink, SaveSphereLinkCreateRequest, SaveSphereLinkUpdateRequest, SaveSphereLinksResponse,
   SaveSphereMembershipAddedResponse, SaveSphereMembershipRemovedResponse, SaveSpherePageQuery, SaveSphereTag, SaveSphereTagAddedResponse, SaveSphereTagMergeRequest,
   SaveSphereSearchQuery, SaveSphereSearchResponse, SaveSphereTagMergeResponse, SaveSphereTagNameRequest, SaveSphereTagRemovedResponse, SaveSphereTagsResponse,
@@ -253,6 +253,12 @@ export function registerSaveSphereRoutes(app: FastifyInstance, options: SaveSphe
       }
       return reply.code(200).send(result);
     }),
+  );
+
+  typed.post(
+    `${ITEM}/opened`,
+    { preHandler, schema: { params: IdParams, response: { 200: SaveSphereItemOpenedResponse, ...ERRORS } } },
+    async (request, reply) => run(reply, (notes) => reply.code(200).send(notes.items.markOpened(request.params.id, actorOf(request)))),
   );
 
   typed.post(

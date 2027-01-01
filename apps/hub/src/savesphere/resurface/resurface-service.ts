@@ -46,7 +46,7 @@ const READ_SMALL = 5_000;
 const RECENT_ACTIVITY = 20;
 const CHUNK = 400;
 
-interface ItemRow { id: string; type: string; title: string; archived: number; trashed_at: string | null; created_at: string; updated_at: string; resurface: string }
+interface ItemRow { id: string; type: string; title: string; archived: number; trashed_at: string | null; created_at: string; updated_at: string; resurface: string; last_opened_at: string | null }
 
 export function createResurfaceService(deps: ResurfaceServiceDeps): ResurfaceService {
   const { ctx } = deps;
@@ -54,7 +54,7 @@ export function createResurfaceService(deps: ResurfaceServiceDeps): ResurfaceSer
 
   function gather(now: string, tz: string): Omit<Parameters<typeof computeResurfacing>[0], 'settings' | 'ignoreCaps' | 'quietHours'> & { rows: ItemRow[] } {
     const rows = db.prepare(
-      `SELECT i.id, i.type, i.title, i.archived, i.trashed_at, i.created_at, i.updated_at, i.resurface FROM items i
+      `SELECT i.id, i.type, i.title, i.archived, i.trashed_at, i.created_at, i.updated_at, i.resurface, i.last_opened_at FROM items i
         WHERE i.trashed_at IS NULL AND i.archived = 0 AND i.conflict_of IS NULL AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = i.id) ORDER BY i.id LIMIT ?`,
     ).all(READ_ITEMS) as unknown as ItemRow[];
     const items: ResurfaceItem[] = rows.map((row) => ({
@@ -88,7 +88,8 @@ export function createResurfaceService(deps: ResurfaceServiceDeps): ResurfaceSer
       const found = db.prepare(`SELECT from_item_id, to_item_id FROM links WHERE to_item_id IS NOT NULL AND from_item_id IN (${chunk.map(() => '?').join(', ')}) ORDER BY from_item_id, to_item_id LIMIT ?`).all(...chunk, READ_SMALL) as unknown as Array<{ from_item_id: string; to_item_id: string }>;
       for (const row of found) links.push({ fromId: row.from_item_id, toId: row.to_item_id });
     }
-    return { now, tz, items, links, reminders, cardState, tasks, journalEntries, activity: [], rows };
+    const activity = rows.flatMap((row) => (row.last_opened_at === null ? [] : [{ itemId: row.id, at: row.last_opened_at }]));
+    return { now, tz, items, links, reminders, cardState, tasks, journalEntries, activity, rows };
   }
 
   function rerank(result: ResurfaceResult, rows: readonly ItemRow[]): { candidates: ResurfaceCandidate[]; status: SaveSphereResurfaceResponse['rerank'] } {

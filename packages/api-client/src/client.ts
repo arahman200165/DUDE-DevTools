@@ -28,7 +28,7 @@ import {
   saveSphereItemHistoryPath, saveSphereItemHistoryComparePath, saveSphereItemVersionRestorePath, saveSphereItemNamedVersionPath, SaveSphereHistoryVersion, SaveSphereNameVersionRequest,
   HUB_SAVESPHERE_TRASH_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_PURGE_PATH, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse,
   HUB_SAVESPHERE_TYPES_PATH, HUB_SAVESPHERE_TYPES_REORDER_PATH, HUB_SAVESPHERE_PROPERTIES_PATH, HUB_SAVESPHERE_PROPERTIES_REORDER_PATH,
-  saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSpherePropertyBulkSetPreviewPath, saveSphereItemPropertiesPath, saveSphereItemPropertyPath,
+  saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSpherePropertyBulkSetPreviewPath, saveSphereItemPropertiesPath, saveSphereItemComputedPath, saveSphereItemOpenedPath, SaveSphereItemComputedResponse, SaveSphereItemOpenedResponse, saveSphereItemPropertyPath,
   SaveSphereItemTypeEntry, SaveSphereTypesResponse, SaveSphereTypeDetailResponse, SaveSphereTypeMovePreview, SaveSphereTypeMoveResponse, SaveSpherePropertyDef, SaveSpherePropertiesResponse, SaveSpherePropertyDeleteResponse,
   SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse, SaveSpherePropertyBulkSetPreview, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
   HUB_SAVESPHERE_VIEWS_PATH, HUB_SAVESPHERE_VIEWS_REORDER_PATH, HUB_SAVESPHERE_QUERY_EVALUATE_PATH, saveSphereViewPath, saveSphereViewEvaluatePath, SaveSphereQueryIssues, SaveSphereView, SaveSphereViewsResponse, SaveSphereQueryResult,
@@ -690,6 +690,10 @@ export interface HubClient {
    * validator refuses is 400 `invalid-value` and nothing in the request is written; a property the item's type does not have is 409 `unknown-property`; a formula or rollup is 409 `computed-property`.
    */
   saveSphereGetItemProperties(auth: Bearer, itemId: string): Promise<SaveSphereItemPropertiesResponse>;
+  /** Every formula and rollup of the item's type, worked out on the Hub (Milestone 1097). */
+  saveSphereItemComputed(auth: Bearer, itemId: string): Promise<SaveSphereItemComputedResponse>;
+  /** Records that the owner opened the item, for resurfacing (Milestone 1097). */
+  saveSphereMarkItemOpened(auth: Bearer, itemId: string): Promise<SaveSphereItemOpenedResponse>;
   saveSphereUpdateItemProperties(auth: Bearer, itemId: string, body: SaveSphereItemPropertiesPatchRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
   saveSphereSetItemProperty(auth: Bearer, itemId: string, propertyId: string, body: SaveSphereItemPropertyPutRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
   /**
@@ -1560,6 +1564,8 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSpherePropertyKindChangePreview: (auth, id, body) => call(SaveSpherePropertyKindChangePreview, { method: 'POST', path: saveSpherePropertyKindChangePreviewPath(id), body }, auth),
     saveSpherePropertyKindChange: (auth, id, body) => call(SaveSpherePropertyKindChangeResponse, { method: 'POST', path: saveSpherePropertyKindChangePath(id), body }, auth),
     saveSpherePropertyBulkSetPreview: (auth, id, body) => call(SaveSpherePropertyBulkSetPreview, { method: 'POST', path: saveSpherePropertyBulkSetPreviewPath(id), body }, auth),
+    saveSphereItemComputed: (auth, itemId) => call(SaveSphereItemComputedResponse, { method: 'GET', path: saveSphereItemComputedPath(itemId) }, auth),
+    saveSphereMarkItemOpened: (auth, itemId) => call(SaveSphereItemOpenedResponse, { method: 'POST', path: saveSphereItemOpenedPath(itemId) }, auth),
     saveSphereGetItemProperties: (auth, itemId) => call(SaveSphereItemPropertiesResponse, { method: 'GET', path: saveSphereItemPropertiesPath(itemId) }, auth),
     saveSphereUpdateItemProperties: (auth, itemId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PATCH', path: saveSphereItemPropertiesPath(itemId), body }, auth),
     saveSphereSetItemProperty: (auth, itemId, propertyId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PUT', path: saveSphereItemPropertyPath(itemId, propertyId), body }, auth),

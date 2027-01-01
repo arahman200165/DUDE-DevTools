@@ -1115,3 +1115,11 @@ Found running the gate on a real domain (2026-12-31):
 - **Lists:** a `title` filter on the item list (Hub web only), notebook item counts (subtree), and `GET /uploads` with resume or discard. A resumed upload becomes a file item, even one begun as an attachment.
 - **Mirror:** file items get a page linking the file, bookmarks keep their `url`, and an open desktop editor refreshes after an incoming edit. Still open: task, journal, flashcard, person and event items are not mirrored; guest typed-link records are unknown to the mirror.
 - Not verified: browser, device or real mirror folder; lazy chunk budgets, full suites and builds (CI). `markdown-to-doc.spec` front-matter CRLF case fails on this checkout only (the fixture is CRLF here, LF in git).
+
+### Milestone 1097
+
+- **Thread export:** "Export thread" on the Ask page saves one thread as Markdown, read again from the Hub (citations to gone or vaulted items are already dropped there). Threads are still **not** in library export or backups, and there is no export-all.
+- **Last opened:** `items.last_opened_at` (migration 52), written at most once a day by `POST /items/:id/opened` (audit `savesphere.item-opened`) from the Hub web item, canvas and PDF pages. It feeds the stale resurfacing rule, travels in library export, and goes with the row on a vault move. Desktop and Android neither record nor receive it.
+- **Large rollups:** `GET /items/:id/computed` works the values out on the Hub; the property panel uses it for a value past the page's 300-item read budget.
+- **Not built: backlink (reverse-side) rollups.** No rollup can name another type's relation today, on any client (PD-244 and PD-245 assumed it). Adding it changes the formula bridge, the Hub's recompute walk, the desktop, Android and guest evaluators and the editor, so it needs its own decision.
+- Not verified: browser pass (button, page-open calls), full suites, builds.

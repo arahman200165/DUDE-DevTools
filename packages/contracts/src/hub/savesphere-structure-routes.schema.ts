@@ -49,6 +49,7 @@ export const saveSpherePropertyKindChangePreviewPath = (id: string): string => `
 export const saveSpherePropertyKindChangePath = (id: string): string => `${saveSpherePropertyPath(id)}/kind-change`;
 export const saveSpherePropertyBulkSetPreviewPath = (id: string): string => `${saveSpherePropertyPath(id)}/bulk-set/preview`;
 export const saveSphereItemPropertiesPath = (itemId: string): string => `${saveSphereItemPath(itemId)}/properties`;
+export const saveSphereItemComputedPath = (itemId: string): string => `${saveSphereItemPath(itemId)}/computed`;
 export const saveSphereItemPropertyPath = (itemId: string, propertyId: string): string => `${saveSphereItemPropertiesPath(itemId)}/${seg(propertyId)}`;
 
 /** The confirmation actions of the two-step routes and their consequence class tags (the vocabulary of `@dude-devtools/domain` `ConsequenceClass`). */

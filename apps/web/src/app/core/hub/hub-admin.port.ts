@@ -326,6 +326,8 @@ export interface HubAdminPort {
   getSummary?(target: SaveSphereSummaryTarget): Promise<SaveSphereSummaryGetResponse>;
   deleteSummary?(id: string): Promise<SaveSphereSummaryDeleteResponse>;
   getRelatedItems?(itemId: string): Promise<SaveSphereRelatedResponse>;
+  /** Records that the owner opened the item, for resurfacing (Milestone 1097). Hub web only. */
+  markItemOpened?(itemId: string): Promise<unknown>;
   getItemNearDuplicates?(itemId: string): Promise<SaveSphereNearDuplicatesResponse>;
 
   /**

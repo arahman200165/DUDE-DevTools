@@ -34,7 +34,12 @@ import { isItemId } from './ask-view';
             <aside><app-ask-threads-panel /></aside>
             <div class="flex max-w-3xl flex-col gap-3">
               <p class="text-ui text-text-muted">Answers come from your own notes and never from the vault. The Copilot has no tools: it cannot change, fetch or send anything. Every claim shows the item it came from, and a claim no note backs is marked Unsupported.</p>
-              @if (store.threadTitle() !== '') { <h2 class="text-ui-sm font-semibold uppercase tracking-wider text-text-muted" data-testid="ask-thread-title">{{ store.threadTitle() }}</h2> }
+              @if (store.threadTitle() !== '') {
+                <div class="flex items-center gap-2">
+                  <h2 class="min-w-0 flex-1 text-ui-sm font-semibold uppercase tracking-wider text-text-muted" data-testid="ask-thread-title">{{ store.threadTitle() }}</h2>
+                  <button type="button" class="dude-chip dude-chip-off" [disabled]="store.busy()" (click)="store.exportThread()" data-testid="ask-thread-export">Export thread</button>
+                </div>
+              }
               <div class="flex flex-col gap-2" aria-label="Conversation" data-testid="ask-turns">
                 @for (turn of store.turns(); track turn.id) { <app-ask-answer [turn]="turn" /> }
               </div>

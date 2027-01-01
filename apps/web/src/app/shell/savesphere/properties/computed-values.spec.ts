@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { propertyDef } from '../types/testing/structure-fixtures';
-import { ITEM_BUDGET, INCOMPLETE_TEXT, computeProperties, formatComputed, formatEpoch, type ItemRead } from './computed-values';
+import { ITEM_BUDGET, INCOMPLETE_TEXT, computeProperties, formatComputed, formatEpoch, formatHubValue, type ItemRead } from './computed-values';
 
 const NOW = Date.UTC(2026, 11, 13, 10, 0, 0);
 const def = (id: string, typeId: string, kind: Parameters<typeof propertyDef>[2] extends infer O ? (O extends { kind?: infer K } ? K : never) : never, config: object = {}, position = 0) =>
@@ -106,5 +106,13 @@ describe('formatting', () => {
     expect(formatComputed(['a', 'b'], { t: 'list', of: { t: 'text' } }).text).toBe('a, b');
     const long = formatComputed(Array.from({ length: 60 }, (_, i) => i), { t: 'list', of: { t: 'number' } });
     expect(long.text.endsWith('and 10 more')).toBe(true);
+  });
+});
+
+describe('formatHubValue', () => {
+  it('words a Hub value like a page one', () => {
+    expect(formatHubValue({ ok: true, value: 50 })).toMatchObject({ status: 'value', text: '50' });
+    expect(formatHubValue({ ok: true, value: ['2026-12-13T00:00:00.000Z', true] })).toMatchObject({ text: '2026-12-13, Yes' });
+    expect(formatHubValue({ ok: false, code: 'fanout', message: 'm' })).toMatchObject({ status: 'error', code: 'fanout', label: 'Too many related items' });
   });
 });

@@ -1,5 +1,6 @@
 import { SAVESPHERE_COPILOT_LIMITS } from '@dude-devtools/contracts/hub';
 import type {
+  SaveSphereCopilotThread,
   SaveSphereAiSettings,
   SaveSphereCopilotAskRequest,
   SaveSphereCopilotAskResponse,
@@ -432,3 +433,27 @@ export const THREAD_LIMITS_NOTE =
   `A thread holds up to ${ASK_LIMITS.maxTurns} questions, and up to ${ASK_LIMITS.maxThreads} threads are kept: starting another then removes the one you used least recently. Threads stay on your Hub, are never synced or exported, and you can delete them here.`;
 
 export const deleteAllLabel = (count: number): string => `Delete all ${count.toLocaleString('en-US')} ${count === 1 ? 'thread' : 'threads'}`;
+
+/** One thread as Markdown (Milestone 1097): each question, its answer and the notes its claims cite, by title. Only what the thread read answers with. */
+export function threadMarkdown(thread: SaveSphereCopilotThread): string {
+  const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+  const out: string[] = [`# ${oneLine(thread.title)}`, '', `Ask SaveSphere, ${thread.createdAt.slice(0, 10)}, ${thread.model}`];
+  for (const turn of thread.messages) {
+    out.push('', `## ${oneLine(turn.question)}`, '');
+    if (turn.source === 'general-knowledge') out.push('_From general knowledge, not from your notes._', '');
+    else if (turn.mixed) out.push('_Partly from general knowledge._', '');
+    out.push(turn.answer.trim());
+    const cited = new Map<string, string>();
+    for (const claim of turn.claims) for (const citation of claim.citations) cited.set(citation.itemId, `${oneLine(citation.title) || 'Untitled'}${citation.guestWritten === true ? ' (written by a guest)' : ''}`);
+    if (cited.size > 0) out.push('', 'Sources:', '', ...[...cited.values()].map((title) => `- ${title}`));
+    const unsupported = turn.claims.filter((claim) => claim.unsupported);
+    if (unsupported.length > 0) out.push('', 'Unsupported by your notes:', '', ...unsupported.map((claim) => `- ${oneLine(claim.text)}`));
+  }
+  return `${out.join('\n')}\n`;
+}
+
+/** A safe file name from the thread title. */
+export function threadFileName(title: string): string {
+  const slug = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return `thread-${slug || 'untitled'}.md`;
+}

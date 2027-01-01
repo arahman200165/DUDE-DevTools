@@ -209,6 +209,11 @@ export interface ItemsService {
    * (it is not a content edit) and no audit row of its own: the caller audits. `changed` is false, and nothing is written, when the value is the same. A vault or unknown item is `not-found`.
    */
   setResurface(id: string, attr: ResurfaceAttr | null, actor: SaveSphereActor): { changed: boolean; item: ItemView };
+  /**
+   * The owner opened the item (Milestone 1097), for resurfacing. Written at most once a UTC day, with its audit row; no revision, no feed row and no `updated_at` move. A trashed item is not recorded; a vault or
+   * unknown item is `not-found`.
+   */
+  markOpened(id: string, actor: SaveSphereActor): { recorded: boolean };
   get(id: string): ItemView | undefined;
   /** Several items in the order of `ids` (an unknown id is skipped): one query for the rows, one for their tags and one for their collections. */
   getMany(ids: readonly string[]): ItemView[];
@@ -757,6 +762,19 @@ export function createItemsService(ctx: SaveSphereContext, hooks: { docs?: () =>
         appendFeed(db, { kind: 'item', id, op: 'upsert', revision, at, deviceId: deviceIdOf(actor) });
         return { changed: true, item: viewOf(id) };
       });
+    },
+
+    markOpened(id, actor) {
+      const row = db.prepare('SELECT trashed_at, last_opened_at FROM items WHERE id = ? AND NOT EXISTS (SELECT 1 FROM vault_items v WHERE v.id = items.id)').get(id) as { trashed_at: string | null; last_opened_at: string | null } | undefined;
+      if (row === undefined) throw new SaveSphereError('not-found', 'That item does not exist.');
+      const now = ctx.now();
+      const at = iso(now);
+      if (row.trashed_at !== null || row.last_opened_at?.slice(0, 10) === at.slice(0, 10)) return { recorded: false };
+      commit(ctx, () => {
+        db.prepare('UPDATE items SET last_opened_at = ? WHERE id = ?').run(at, id);
+        auditEvent(ctx, { event: 'savesphere.item-opened', actor, at: now, dedupeKey: `item.opened:${id}:${at.slice(0, 10)}`, detail: { itemId: id } });
+      });
+      return { recorded: true };
     },
 
     setResurface(id, attr, actor) {

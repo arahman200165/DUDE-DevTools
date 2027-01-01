@@ -32,7 +32,7 @@ async function populate(hub: UploadHub): Promise<Record<string, string>> {
       : type === 'bookmark' ? ss.notes.items.createCaptured({ type, ...input }, OWNER_ACTOR) : ss.notes.items.create({ type, ...input }, OWNER_ACTOR)).id;
     hub.clock.t += 60_000;
   }
-  run(hub, "UPDATE items SET inbox_at = ?, inbox_reason = 'capture', pins = '{\"title\":true}', source_meta = ?, snoozed_until = ? WHERE id = ?", AT, JSON.stringify({ from: ids['book'] }), AT, ids['bookmark']!);
+  run(hub, "UPDATE items SET inbox_at = ?, inbox_reason = 'capture', pins = '{\"title\":true}', source_meta = ?, snoozed_until = ?, last_opened_at = ? WHERE id = ?", AT, JSON.stringify({ from: ids['book'] }), AT, AT, ids['bookmark']!);
 
   // A user type with a property of every stored shape, on a custom note.
   run(hub, "INSERT INTO item_types(id, name, icon, base_kind, default_notebook_id, position, created_at, updated_at) VALUES('type-book', 'Book', 'x', 'note', ?, 20, ?, ?)", book.id, AT, AT);
@@ -106,7 +106,7 @@ async function populate(hub: UploadHub): Promise<Record<string, string>> {
 
 /** Every library table the export carries, as plain data in a stable order. */
 const TABLES: ReadonlyArray<[string, string]> = [
-  ['items', 'SELECT id, type, type_id, title, inbox_at, inbox_reason, snoozed_until, source_meta, pins, resurface, owner_edited, created_at, updated_at FROM items ORDER BY id'],
+  ['items', 'SELECT id, type, type_id, title, inbox_at, inbox_reason, snoozed_until, source_meta, pins, resurface, last_opened_at, owner_edited, created_at, updated_at FROM items ORDER BY id'],
   ['collections', 'SELECT id, name, is_deck FROM collections ORDER BY id'],
   ['links', 'SELECT id, from_item_id, to_item_id, kind, target_text FROM links ORDER BY id'],
   ['item_types', 'SELECT id, name, icon, base_kind, default_notebook_id, builtin, position, created_at, updated_at FROM item_types ORDER BY id'],

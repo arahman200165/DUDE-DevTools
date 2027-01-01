@@ -43,6 +43,10 @@ export const HUB_SAVESPHERE_PATHS = {
 
 const seg = encodeURIComponent;
 export const saveSphereItemPath = (id: string): string => `${HUB_SAVESPHERE_PATHS.items}/${seg(id)}`;
+/** `POST` records that the owner opened the item (Milestone 1097; owner only, audited `savesphere.item-opened` at most once a day). */
+export const saveSphereItemOpenedPath = (id: string): string => `${saveSphereItemPath(id)}/opened`;
+export const SaveSphereItemOpenedResponse = Type.Object({ recorded: Type.Boolean() }, { additionalProperties: false });
+export type SaveSphereItemOpenedResponse = Static<typeof SaveSphereItemOpenedResponse>;
 export const saveSphereItemTrashPath = (id: string): string => `${saveSphereItemPath(id)}/trash`;
 export const saveSphereItemRestorePath = (id: string): string => `${saveSphereItemPath(id)}/restore`;
 export const saveSphereItemResolveReviewPath = (id: string): string => `${saveSphereItemPath(id)}/resolve-review`;

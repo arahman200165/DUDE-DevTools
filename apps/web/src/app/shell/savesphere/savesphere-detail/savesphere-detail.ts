@@ -43,6 +43,7 @@ import { SaveSphereMoveToVault } from '../vault/savesphere-move-to-vault';
 import type { ShareSubject } from '../sharing/share-model';
 import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
 import { SaveSphereShareMarks } from '../sharing/savesphere-share-marks';
+import { recordOpenedItem } from '../record-opened';
 
 /** Idle time after the last keystroke before a title edit is sent (it is also sent on blur, Enter and when the page is left). */
 const TITLE_DEBOUNCE_MS = 800;
@@ -128,6 +129,7 @@ export class SaveSphereDetail {
   protected readonly settled = this.store.saveSettled;
 
   constructor() {
+    recordOpenedItem(this.itemId);
     // Which collections are smart (nothing is read where the host has no Hub).
     this.searches.ensureLoaded();
     // The notebook and tag pickers: the page may be opened by its address, without the list having loaded them.

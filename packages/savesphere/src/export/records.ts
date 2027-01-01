@@ -5,7 +5,7 @@
  */
 export const EXPORT_RECORD_SECTIONS = {
   /** The item columns the item record does not name (applied to the imported item). */
-  itemState: { table: 'items', columns: ['id', 'type_id', 'inbox_at', 'inbox_reason', 'snoozed_until', 'source_meta', 'pins', 'owner_edited', 'resurface'] },
+  itemState: { table: 'items', columns: ['id', 'type_id', 'inbox_at', 'inbox_reason', 'snoozed_until', 'source_meta', 'pins', 'owner_edited', 'resurface', 'last_opened_at'] },
   collectionState: { table: 'collections', columns: ['id', 'is_deck'] },
   itemTypes: { table: 'item_types', columns: ['id', 'name', 'icon', 'base_kind', 'body_template', 'default_notebook_id', 'builtin', 'position', 'revision', 'created_at', 'updated_at', 'deleted_at', 'needs_review', 'conflict_of'] },
   propertyDefs: { table: 'property_defs', columns: ['id', 'type_id', 'name', 'kind', 'config', 'builtin', 'position', 'revision', 'created_at', 'updated_at', 'deleted_at', 'needs_review', 'conflict_of'] },

@@ -194,6 +194,10 @@ export const SaveSphereQueryComputedValue = Type.Union([
 ]);
 export type SaveSphereQueryComputedValue = Static<typeof SaveSphereQueryComputedValue>;
 
+/** `GET /items/:id/computed` (32-SS6, Milestone 1097; owner only): every formula and rollup of the item's type, worked out on the Hub, so a rollup past a page's read budget still has a value. */
+export const SaveSphereItemComputedResponse = Type.Object({ computed: Type.Record(StructureId, SaveSphereQueryComputedValue) }, { additionalProperties: false });
+export type SaveSphereItemComputedResponse = Static<typeof SaveSphereItemComputedResponse>;
+
 export const SaveSphereQueryRow = Type.Object(
   {
     item: SaveSphereItem,

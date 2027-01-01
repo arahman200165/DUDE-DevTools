@@ -12,6 +12,7 @@ import { SaveSpherePdfReader } from '../savesphere-pdf-reader/savesphere-pdf-rea
 import { SaveSpherePdfExport } from './savesphere-pdf-export';
 import { ItemCommentsPanel } from '../../../shared/components/item-comments/item-comments-panel';
 import { injectOwnerItemComments } from '../comments/owner-item-comments';
+import { recordOpenedItem } from '../record-opened';
 
 type BytesState =
   | { readonly status: 'idle' }
@@ -87,6 +88,7 @@ export class SaveSpherePdfPage {
   private loadedKey: string | null = null;
 
   constructor() {
+    recordOpenedItem(this.itemId);
     effect(() => {
       const id = this.itemId();
       if (id !== null) untracked(() => { if (this.store.detailItem()?.id !== id || this.store.detailStatus() === 'error') void this.store.openItem(id); });

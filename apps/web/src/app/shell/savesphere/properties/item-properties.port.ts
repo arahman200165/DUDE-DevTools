@@ -1,5 +1,5 @@
 import type {
-  SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse, SaveSpherePropertyBulkSetPreview, SaveSpherePropertyBulkSetPreviewRequest,
+  SaveSphereItemComputedResponse, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse, SaveSpherePropertyBulkSetPreview, SaveSpherePropertyBulkSetPreviewRequest,
 } from '@dude-devtools/contracts/hub';
 
 /**
@@ -14,6 +14,8 @@ export interface SaveSphereItemPropertiesPort {
   getItemProperties(itemId: string): Promise<SaveSphereItemPropertiesResponse>;
   /** Sets or clears values (`null` clears), each at the revision the editor saw; the Hub merges a stale one and says so in the result. All or nothing. */
   updateItemProperties(itemId: string, body: SaveSphereItemPropertiesPatchRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
+  /** Every formula and rollup of the item's type as the Hub works it out (Milestone 1097): used for a value past this page's read budget. Absent where there is no Hub route. */
+  getItemComputed?(itemId: string): Promise<SaveSphereItemComputedResponse>;
   /** What setting one value on a selection would change, computed by the Hub. Absent where there is no Hub route (a desktop replica): the caller reads each item instead. */
   previewBulkSet?(propertyId: string, body: SaveSpherePropertyBulkSetPreviewRequest): Promise<SaveSpherePropertyBulkSetPreview>;
 }

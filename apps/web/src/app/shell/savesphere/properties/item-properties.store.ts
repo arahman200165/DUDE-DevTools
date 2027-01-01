@@ -4,7 +4,7 @@ import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { SaveSphereStructureStore } from '../types/structure.store';
 import { liveDefs } from '../types/property-model';
-import { computeProperties, type ComputedView, type ItemRead } from './computed-values';
+import { computeProperties, formatHubValue, type ComputedView, type ItemRead } from './computed-values';
 import { SAVESPHERE_ITEM_PROPERTIES } from './item-properties.token';
 import { mapLimit } from './map-limit';
 import { describeFailure, describeWrite, type WriteOutcome } from './property-conflict';
@@ -340,9 +340,21 @@ export class SaveSphereItemPropertiesStore {
       itemId, typeId, defs: this.structure.allDefs(), own, now: () => Date.now(),
       loadItem: (id) => this.readStored(id),
     });
+    const filled = await this.fillFromHub(itemId, views);
     if (request !== this.computeRequest) return;
-    this.computedState.set(views);
+    this.computedState.set(filled);
     this.computingState.set(false);
+  }
+
+  /** A value past this page's read budget is taken from the Hub, which reads more (saved values only). A failed read keeps "incomplete". */
+  private async fillFromHub(itemId: string, views: ReadonlyMap<string, ComputedView>): Promise<ReadonlyMap<string, ComputedView>> {
+    if (this.port.getItemComputed === undefined || ![...views.values()].some((view) => view.status === 'incomplete')) return views;
+    try {
+      const { computed } = await this.port.getItemComputed(itemId);
+      return new Map([...views].map(([id, view]) => [id, view.status === 'incomplete' && computed[id] !== undefined ? formatHubValue(computed[id]) : view]));
+    } catch {
+      return views;
+    }
   }
 
   /** The stored values of another item, for a rollup: `'missing'` when it no longer exists (or is the vault's). */

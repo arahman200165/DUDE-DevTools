@@ -2,7 +2,7 @@ import { SAVESPHERE_COPILOT_REFUSAL_REASONS } from '@dude-devtools/contracts/hub
 import { COPILOT_REFUSAL_CODES } from '../../../core/hub/hub-web-admin.adapter';
 import {
   EMPTY_SCOPE, GENERAL_KNOWLEDGE_LABEL, MIXED_LABEL, NOTES_LABEL, THREAD_LIMITS_NOTE, UNSUPPORTED_FLAG, answerView, askPayload, blocksToPlainText, capLine, copilotReadiness, dayEndIso, dayStartIso, deleteAllLabel,
-  disclosureView, errorView, formatMicroUsd, isRefusalReason, liveTurnView, plural, previewPayload, questionProblem, refusalView, requestKey, scopeProblem, scopeToPayload, sentLine, storedTurnView, threadRows,
+  disclosureView, errorView, formatMicroUsd, isRefusalReason, liveTurnView, plural, previewPayload, questionProblem, refusalView, requestKey, scopeProblem, scopeToPayload, sentLine, storedTurnView, threadFileName, threadMarkdown, threadRows,
 } from './ask-view';
 import type { AskRequestInput, AskScopeFilters } from './ask-view';
 import { ID_A, ID_B, ID_OTHER, aiSettings, answer, cloudPreview, preview, thread, threadSummary } from './testing/ask-fixtures';
@@ -248,5 +248,17 @@ describe('threads', () => {
     expect(THREAD_LIMITS_NOTE).toContain('never synced or exported');
     expect(deleteAllLabel(1)).toBe('Delete all 1 thread');
     expect(deleteAllLabel(12)).toBe('Delete all 12 threads');
+  });
+});
+
+describe('thread export', () => {
+  it('writes questions, answers and cited titles, and a safe file name', () => {
+    const text = threadMarkdown(thread(undefined, 2));
+    expect(text).toContain('# About tomatoes');
+    expect(text).toContain('## Question 2?');
+    expect(text).toContain('Sources:\n\n- Garden notes');
+    expect(text).not.toContain(ID_A);
+    expect(threadFileName('What: about/tomatoes?')).toBe('thread-what-about-tomatoes.md');
+    expect(threadFileName('***')).toBe('thread-untitled.md');
   });
 });

@@ -1,9 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { SaveSphereAiSettings, SaveSphereCopilotPreviewResponse, SaveSphereCopilotThreadSummary } from '@dude-devtools/contracts/hub';
+import { downloadFile } from '../../../shared/utils/download-file';
 import { HubAdminError } from '../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import {
-  ASK_LIMITS, EMPTY_SCOPE, askPayload, copilotReadiness, disclosureView, errorView, isRefusalReason, liveTurnView, previewPayload, questionProblem, refusalView, requestKey, scopeProblem, storedTurnView, threadRows,
+  ASK_LIMITS, EMPTY_SCOPE, askPayload, copilotReadiness, disclosureView, errorView, isRefusalReason, liveTurnView, previewPayload, questionProblem, refusalView, requestKey, scopeProblem, storedTurnView, threadFileName, threadMarkdown, threadRows,
 } from './ask-view';
 import type { AskScopeFilters, AskTurnView, DisclosureView, RefusalView } from './ask-view';
 
@@ -243,6 +244,20 @@ export class AskStore {
   }
 
   /** The first click asks, the second deletes. Any other action cancels the ask (`cancelDelete`). */
+  /** Saves the open thread as a Markdown file, read again from the Hub so a citation to an item that has since gone is not in it. */
+  async exportThread(): Promise<void> {
+    const id = this.threadId();
+    if (id === null || this.busy()) return;
+    this.error.set('');
+    try {
+      const thread = await this.admin.getCopilotThread!(id);
+      downloadFile(new TextEncoder().encode(threadMarkdown(thread)), threadFileName(thread.title), 'text/markdown;charset=utf-8');
+      this.notice.set('Thread exported.');
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
   async deleteThread(id: string): Promise<void> {
     if (this.confirmingDelete() !== id) {
       this.confirmingDelete.set(id);

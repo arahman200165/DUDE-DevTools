@@ -260,6 +260,7 @@ export const AUDIT_EVENT_LABELS: Readonly<Record<string, string>> = {
   'savesphere.vault-rotated': 'Vault key rotated',
   'savesphere.vault-destroyed': 'Vault permanently destroyed',
   'savesphere.item-moved-to-vault': 'Item moved into the vault',
+  'savesphere.item-opened': 'Item opened',
   'savesphere.vault-file-added': 'File added to the vault',
   'savesphere.vault-file-read': 'Vault file opened',
   'savesphere.vault-file-deleted': 'Vault file permanently deleted',

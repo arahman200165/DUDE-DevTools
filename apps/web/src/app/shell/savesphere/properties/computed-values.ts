@@ -1,4 +1,4 @@
-import type { SaveSpherePropertyDef } from '@dude-devtools/contracts/hub';
+import type { SaveSpherePropertyDef, SaveSphereQueryComputedValue } from '@dude-devtools/contracts/hub';
 import { toFormulaTypeDefs } from '@dude-devtools/savesphere';
 import {
   compileSchema, createMemo, evaluateProperty, type CompiledProperty, type ErrorCode, type FormulaHost, type Ty, type TypeDef, type Value,
@@ -65,6 +65,25 @@ export function formatComputed(value: Value, ty: Ty): ComputedView & { status: '
     return { status: 'value', text: value.length === 0 ? EMPTY_TEXT : shown.join(', '), list: shown };
   }
   return { status: 'value', text: formatScalar(value, ty), list: null };
+}
+
+/** A value the Hub worked out (Milestone 1097), in the words this page uses. A date arrives as ISO-8601 text. */
+export function formatHubValue(result: SaveSphereQueryComputedValue): ComputedView {
+  if (!result.ok) {
+    const code = Object.prototype.hasOwnProperty.call(ERROR_LABELS, result.code) ? (result.code as ErrorCode) : 'internal';
+    return { status: 'error', code, label: ERROR_LABELS[code], message: result.message ?? ERROR_LABELS[code] };
+  }
+  const scalar = (value: string | number | boolean | null): string => {
+    if (value === null) return EMPTY_TEXT;
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return formatEpoch(Date.parse(value));
+    return String(value);
+  };
+  const value = result.value;
+  if (!Array.isArray(value)) return { status: 'value', text: scalar(value), list: null };
+  const shown = value.slice(0, LIST_PREVIEW_MAX).map(scalar);
+  if (value.length > LIST_PREVIEW_MAX) shown.push(`and ${value.length - LIST_PREVIEW_MAX} more`);
+  return { status: 'value', text: value.length === 0 ? EMPTY_TEXT : shown.join(', '), list: shown };
 }
 
 export interface ComputeInput {
