@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import type { HubClient } from '@dude-devtools/api-client';
 import {
@@ -105,6 +106,12 @@ const vaultRow = (page: Page, title: string) => page.getByTestId('vault-list').g
 const vaultFileBytes = (page: Page, name: string): Promise<Buffer> =>
   downloadBytes(page, () => page.getByTestId('vault-files').getByRole('button', { name: `Download ${name}` }).click());
 
+/** A secure note's text is secret: the open item shows a mask until "Show" is pressed (PD-175). */
+async function expectNoteBody(page: Page, text: string): Promise<void> {
+  await page.getByTestId('vault-reveal-body').click();
+  await expect(page.getByTestId('vault-value-body')).toContainText(text);
+}
+
 async function writeNote(page: Page, api: HubClient, title: string, body: string, file: typeof KEPT_FILE): Promise<string> {
   const { id } = await api.saveSphereCreateItem(undefined, { type: 'note', title });
   await page.goto(`/savesphere/${id}`);
@@ -180,7 +187,7 @@ test('Move to vault previews, needs the acknowledgement, and takes the text and 
   await expectVaultLocked(source.api);
   await unlockVaultPage(work);
   await vaultRow(work, MOVED_TITLE).click();
-  await expect(work.getByTestId('vault-value-body')).toContainText('A private quokka sentence.');
+  await expectNoteBody(work, 'A private quokka sentence.');
   expect(await vaultFileBytes(work, MOVED_FILE.name)).toEqual(MOVED_FILE.buffer);
   await lockVault(work);
 });
@@ -206,7 +213,7 @@ test('export with the vault is reviewed, sealed with a passphrase and downloaded
   await download.saveAs(packageFile);
   await expectVaultLocked(source.api);
   // The vault part is sealed: nothing of it is readable in the package file.
-  expect(readFileSync(packageFile).includes('quokka')).toBe(false);
+  expect(gunzipSync(readFileSync(packageFile)).includes('quokka')).toBe(false);
 });
 
 test('a second, empty Hub imports the package: the library, its file and the vault arrive byte for byte', async () => {
@@ -244,6 +251,6 @@ test('a second, empty Hub imports the package: the library, its file and the vau
   await vaultRow(page, 'Passport').click();
   expect(await vaultFileBytes(page, VAULT_FILE.name)).toEqual(VAULT_FILE.buffer);
   await vaultRow(page, MOVED_TITLE).click();
-  await expect(page.getByTestId('vault-value-body')).toContainText('A private quokka sentence.');
+  await expectNoteBody(page, 'A private quokka sentence.');
   expect(await vaultFileBytes(page, MOVED_FILE.name)).toEqual(MOVED_FILE.buffer);
 });
