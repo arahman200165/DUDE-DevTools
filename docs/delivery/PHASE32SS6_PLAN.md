@@ -1266,3 +1266,4 @@ Found running the gate on a real domain (2026-12-31):
 - Agent-run passes recorded in the [acceptance document](PHASE32SS6_ACCEPTANCE.md#agent-run-passes-milestone-1114), from CI logs, PageSpeed Insights and the public site; nothing was built or tested locally.
 - Passed: 32-SS1 S17, the elevated `hub-integration` spec (32-SS4 H3, 32-SS5 H7) and 32-DX P3. Docker, manifest and browser passes are partial and stay owed.
 - Not done: the ONNX telemetry capture (no CI step exists for it) and the manual `sync-e2e` run.
+- Later: CI job `ort-telemetry` added for OWED-ORT-TELEMETRY (pinned model fetch, the image's embed worker with `--network none`, then a packet capture in the container's network namespace with a positive control, plus a 180 s lingering run). It is a `publish` gate and is not path-skipped. Never run; the pass stays owed. A send delayed past that window or to a later process would not be seen.

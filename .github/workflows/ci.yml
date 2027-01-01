@@ -288,6 +288,34 @@ jobs:
         if: failure()
         run: docker logs hub || true
 
+  # OWED-ORT-TELEMETRY (32-SS5 pass H2): the Linux onnxruntime-node in the Hub image must embed with no network and attempt no
+  # traffic with one. The script's positive control fails the job when the capture cannot see traffic. The model is fetched
+  # by the Hub's own pinned, checksummed installer.
+  ort-telemetry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ^24.24.0
+          cache: npm
+
+      - name: Pin npm version
+        run: npm install -g npm@11.21.3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build hub image
+        run: docker build -f apps/hub/Dockerfile -t dude-devtools-hub .
+
+      - name: Embed with no network, then with every packet captured
+        run: node scripts/ort-telemetry-capture.mjs --image dude-devtools-hub
+
   hub-e2e:
     runs-on: ubuntu-latest
     steps:
@@ -820,7 +848,7 @@ jobs:
   # The only job that writes releases, so nothing is published unless every gate and the packaging passed. mobile-build and
   # mobile-native may be skipped (see `changes`); a failed or cancelled job anywhere upstream still stops the release.
   publish:
-    needs: [changes, checks, unit, desktop-tests, web, docker-smoke, hub-e2e, hub-s3, backup-scale, hub-service, mobile-checks, mobile-build, mobile-native, sync-e2e, package, mobile-package]
+    needs: [changes, checks, unit, desktop-tests, web, docker-smoke, ort-telemetry, hub-e2e, hub-s3, backup-scale, hub-service, mobile-checks, mobile-build, mobile-native, sync-e2e, package, mobile-package]
     # Master pushes and manual full-verification runs (a manual run always runs the Android journeys, so its draft is the fully tested one).
     if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request' }}
     runs-on: windows-latest

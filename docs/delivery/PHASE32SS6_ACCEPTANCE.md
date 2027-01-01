@@ -206,7 +206,7 @@ Figures from `53104544009`: Hub suite on Linux 7,301 passed, 49 skipped; Electro
 
 | Pass | Reason | Who can run it |
 |---|---|---|
-| 32-SS5 H2 (OWED-ORT-TELEMETRY), the telemetry capture | No CI step runs the embedding in the image or captures traffic, and an image build and model download are not allowed on this PC. Until it passes, the Linux and Docker build is not described as "nothing leaves the host" | A new CI job (model run with `--network none`, and a capture), or the owner |
+| 32-SS5 H2 (OWED-ORT-TELEMETRY), the telemetry capture | The CI job `ort-telemetry` now exists (`scripts/ort-telemetry-capture.mjs`); its verdict is pending its first run, so the pass stays owed and the Linux and Docker build is not described as "nothing leaves the host" | CI, on the next push |
 | 32-SS5 H1 (OWED-HUB-SERVICE-ACCOUNT-SIDECARS), 32-SS4 H1 (OWED-SERVICE-ACCOUNT) | Temporary elevated services and heavy model runs on the owner's PC | The owner |
 | 32-SS5 H3 (OWED-REF-HOST-RETIME), M4; H4 (OWED-RECORDINGS-REAL); H6 (OWED-MODEL-LICENCE) | Needs the reference host, real recordings or a real corpus; the licence record is a decision | The owner |
 | 32-SS5 G1 (OWED-GRAPH-DEVICE-FPS), 32-SS4 F1, I1 (OWED-CANVAS-FPS) | Needs a physical display and input method | The owner |
