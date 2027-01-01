@@ -236,7 +236,7 @@
               }
             }
 
-            @if (hubWeb && item.trashedAt === null) {
+            @if (canGraph && item.trashedAt === null) {
               @defer (on immediate) {
                 <app-savesphere-local-graph [itemId]="item.id" [openToken]="graphToken()" />
               } @placeholder {

@@ -347,3 +347,21 @@ describe('views, saved searches and smart collections (Milestone 1013)', () => {
     }
   });
 });
+
+describe('the graph parameters (Milestone 1103)', () => {
+  it('accepts the documented shapes', () => {
+    expect(ok('savesphere.graph.local', { itemId: 'n1' })).toEqual({ itemId: 'n1' });
+    expect(ok('savesphere.graph.local', { itemId: 'n1', depth: 3 })).toEqual({ itemId: 'n1', depth: 3 });
+    expect(ok('savesphere.graph.global', {})).toEqual({});
+    const query = { types: ['note'], tags: ['a b'], collectionIds: ['c1'], expand: ['unfiled', 'other'], from: '2026-01-01', to: '2026-12-31', q: 'x', showOrphans: false };
+    expect(ok('savesphere.graph.global', query)).toEqual(query);
+  });
+
+  it('refuses hostile values', () => {
+    for (const value of [{ itemId: '../x' }, { itemId: 'n1', depth: 0 }, { itemId: 'n1', depth: 4 }, { itemId: 'n1', depth: 1.5 }, { itemId: 'n1', depth: '2' }, { depth: 1 }]) refused('savesphere.graph.local', value);
+    for (const value of [
+      { types: 'note' }, { types: [1] }, { types: [''] }, { tags: ['x'.repeat(129)] }, { collectionIds: ['../x'] }, { expand: ['cluster:x'] }, { expand: Array.from({ length: 201 }, (_, i) => `c${i}`) },
+      { from: 5 }, { to: 'x'.repeat(41) }, { q: 'x'.repeat(257) }, { showOrphans: 'true' }, { limit: 1 }, { orphans: true },
+    ]) refused('savesphere.graph.global', value);
+  });
+});

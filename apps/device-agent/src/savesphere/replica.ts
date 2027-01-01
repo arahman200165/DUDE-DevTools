@@ -14,6 +14,7 @@ import type { ReplicaContext } from './replica-context.js';
 import { isoNow, readItem } from './replica-context.js';
 import * as docs from './replica-docs.js';
 import * as feed from './replica-feed.js';
+import * as graph from './replica-graph.js';
 import * as outbox from './replica-outbox.js';
 import * as query from './replica-query.js';
 import * as saves from './replica-save-state.js';
@@ -125,6 +126,9 @@ export interface SaveSphereReplica {
   search(q: string, options?: SearchOptions): SearchPage;
   backlinks(itemId: string, options?: { includeTrashed?: boolean }): query.BacklinkRow[];
   listLinks(itemId: string): query.LinkRow[];
+  /** The graph over this device's rows (32-SS6, Milestone 1103). */
+  localGraph(itemId: string, depth?: number): ReturnType<typeof graph.localGraph>;
+  globalGraph(q: Parameters<typeof graph.globalGraph>[1]): ReturnType<typeof graph.globalGraph>;
   listAttachments(itemId: string): query.AttachmentRow[];
   getAttachment(attachmentId: string): query.AttachmentRow | null;
   /** PD-164 save state per item (see `replica-save-state.ts`); without ids, every item that is not settled. */
@@ -332,6 +336,8 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     search: (q, o) => query.searchItems(db, q, o),
     backlinks: (itemId, o) => query.backlinks(db, itemId, o),
     listLinks: (itemId) => query.listLinks(db, itemId),
+    localGraph: (itemId, depth) => graph.localGraph(db, itemId, depth),
+    globalGraph: (q) => graph.globalGraph(db, q),
     listAttachments: (itemId) => query.listAttachments(db, itemId),
     getAttachment: (id) => query.getAttachment(db, id),
     itemSaveStates: (ids, limit) => saves.itemSaveStates(db, ids, limit),

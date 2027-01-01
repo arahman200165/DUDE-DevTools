@@ -1165,3 +1165,11 @@ Found running the gate on a real domain (2026-12-31):
 - Duplicate toast: the defect was the recorded limit that an Agent restart announced a due batch again. Announced keys are now kept in the Device State Store.
 - Changing a reminder's time stays Hub web only.
 - Not verified: no Electron or real Hub run, no build or bundle budget check; full suites left to CI.
+
+### Milestone 1103
+
+- The desktop has the local graph and the global graph (PD-289 lists "graph"; desktop is no longer excluded by PD-251's "Hub web only"), with the Hub web screens and palette commands.
+- No owner bridge op: both come from the replica (`savesphere.graph.local|global`) through a portable read model (`@dude-devtools/savesphere` `graph-read.ts`, for Android 1111 too), so they work offline without a signed-in owner.
+- The replica reads every live item and link per request; the Hub's SQL service is unchanged, so the two implementations can drift.
+- Layout Worker under `dude-devtools-app://`: checked by reading code only. `.js` is served as `text/javascript`, the main window sets no CSP, and it is the same module-Worker pattern as the tool workers.
+- Not verified: no Electron run, no build or bundle budget check; full suites left to CI.

@@ -6,7 +6,7 @@ import { SAVESPHERE } from './savesphere.token';
 
 /**
  * Command Palette source for the graph (32-SS5, Milestone 1020, PD-251): `Open graph` (the lazy global graph route) and, on the page of an item, `Show local graph` (opens that item with its graph section open). They
- * exist only where the inbox does (Hub web, where the graph route is), reach no code of the lazy graph chunks or the layout Worker, read nothing on startup and keep nothing: the open item is read from the router URL
+ * exist only where the graph route is (Hub web, and a desktop whose replica answers it), reach no code of the lazy graph chunks or the layout Worker, read nothing on startup and keep nothing: the open item is read from the router URL
  * when the palette lists its commands. Nothing here writes: the graph is read only.
  */
 @Injectable()
@@ -15,7 +15,7 @@ export class SaveSphereGraphCommandSource implements CommandSource {
   private readonly router = inject(Router);
 
   commands(): readonly PaletteCommand[] {
-    if (!this.port.available || !this.port.capabilities.inbox) return [];
+    if (!this.port.available || (!this.port.capabilities.inbox && this.port.capabilities.graphLocal !== true)) return [];
     const commands: PaletteCommand[] = [
       {
         id: 'savesphere:open-graph', kind: 'savesphere', title: 'Open graph', keywords: ['graph', 'links', 'network', 'connections', 'map', 'backlinks', 'savesphere'],

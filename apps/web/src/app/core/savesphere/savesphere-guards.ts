@@ -20,9 +20,16 @@ export const saveSphereInboxMatch: CanMatchFn = async () => {
   return port.available && port.capabilities.inbox;
 };
 
+/** Where the graph exists (32-SS6, Milestone 1103): Hub web, and a desktop whose replica answers it. */
+export const saveSphereGraphMatch: CanMatchFn = async () => {
+  const port = inject(SAVESPHERE);
+  if (port.ready !== undefined) await port.ready;
+  return port.available && (port.capabilities.inbox || port.capabilities.graphLocal === true);
+};
+
 /**
  * Matches only where the inbox SCREEN exists (32-SS5, Milestone 1022, PD-261): Hub web (`inbox`) and a desktop whose replica answers the inbox methods (`inboxLocal`, offline). Only `savesphere/inbox` uses it: capture
- * and the graph keep `saveSphereInboxMatch` (Hub web only).
+ * keeps `saveSphereInboxMatch` (Hub web only).
  */
 export const saveSphereInboxScreenMatch: CanMatchFn = async () => {
   const port = inject(SAVESPHERE);
@@ -32,7 +39,7 @@ export const saveSphereInboxScreenMatch: CanMatchFn = async () => {
 
 /**
  * Matches only where the structure screens exist (32-SS5, Milestone 1021): Hub web, and a desktop whose preload carries the structure methods. The Agenda, Reminders, Journal and Review routes use it instead of the
- * inbox match, so they exist offline on a desktop with a replica while the inbox, the capture page and the graph stay Hub web only.
+ * inbox match, so they exist offline on a desktop with a replica while the capture page stays Hub web only.
  */
 export const saveSphereStructureMatch: CanMatchFn = async () => {
   const port = inject(SAVESPHERE);

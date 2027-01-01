@@ -9,6 +9,7 @@ import {
 } from '../../../core/savesphere/savesphere-filters';
 import { searchIgnoredFilters, SEARCH_QUERY_MAX, type SearchDateField } from '../../../core/savesphere/savesphere-search';
 import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
+import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SaveSphereTrashStore } from '../../../core/savesphere/savesphere-trash.store';
 import { Disclosure } from '../../../shared/components/disclosure/disclosure';
@@ -54,6 +55,7 @@ export class SaveSphereList {
   protected readonly searches = inject(SaveSphereSearchesStore);
   /** Capture (the box and the drop zone) exists on Hub web only (`capabilities.inbox`). */
   protected readonly canCapture = inject(SaveSphereCaptureStore).available;
+  protected readonly canGraph = this.canCapture || inject(SAVESPHERE).capabilities.graphLocal === true;
   /** Types are defined on the Hub: a desktop replica holds them read only, so the Types page is not offered there (Milestone 1021). */
   protected readonly structure = inject(SaveSphereStructureStore);
   private readonly router = inject(Router);

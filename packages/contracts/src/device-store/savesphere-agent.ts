@@ -1,6 +1,7 @@
 import { Value } from 'typebox/value';
 import type { SaveSphereBookmark } from '../hub/savesphere-capture.schema.js';
 import type { SaveSphereAttachment } from '../hub/savesphere-attachments.schema.js';
+import type { SaveSphereGraphResponse } from '../hub/savesphere-item-graph-routes.schema.js';
 import { SAVESPHERE_COMMENT_LIMITS, SaveSphereCommentAnchorInput } from '../hub/savesphere-comments.schema.js';
 import type { SaveSphereComment, SaveSphereCommentThread } from '../hub/savesphere-comments.schema.js';
 import { SAVESPHERE_REPLICA_MARK_KINDS } from '../hub/savesphere-replica.schema.js';
@@ -34,6 +35,17 @@ export const SAVESPHERE_DERIVED_MAX = { passages: 10_000, links: 10_000, passage
 export const SAVESPHERE_SAVE_STATES_MAX_IDS = 200;
 /** Item ids one `savesphere.changed` event names before it says `itemsTruncated` and the renderer reloads what it shows. */
 export const SAVESPHERE_CHANGE_ITEMS_MAX = 200;
+/** The global graph filters on a replica (the Hub route's query as lists). */
+export interface SaveSphereLocalGraphQuery {
+  types?: string[];
+  tags?: string[];
+  collectionIds?: string[];
+  from?: string;
+  to?: string;
+  q?: string;
+  showOrphans?: boolean;
+  expand?: string[];
+}
 /** The candidate set of a computed filter or sort on a replica, and the members a smart collection shows (PD-246; the Hub's `SAVESPHERE_QUERY_CANDIDATE_SCAN_MAX`, repeated here). */
 export const SAVESPHERE_LOCAL_QUERY_CANDIDATE_MAX = 5000;
 /** The most rows one replica view page holds (`SAVESPHERE_STRUCTURE_LIMITS.viewPageSizeMax`). */
@@ -378,6 +390,9 @@ export interface SaveSphereAgentMethodMap {
   /** An ad hoc query (`validateQuery` on the Agent checks every field; a `saved-search` source expands here). */
   'savesphere.query.evaluate': { params: { query: Record<string, unknown>; searchMode?: SaveSphereLocalSearchMode }; result: SaveSphereLocalQueryResult };
   'savesphere.links.list': { params: { itemId: string }; result: SaveSphereLocalLink[] };
+  /** The graph over this device's copy (32-SS6, Milestone 1103, PD-289): the Hub graph routes' answer, computed offline. `not-found` for an item that is not live here. */
+  'savesphere.graph.local': { params: { itemId: string; depth?: number }; result: SaveSphereGraphResponse };
+  'savesphere.graph.global': { params: SaveSphereLocalGraphQuery; result: SaveSphereGraphResponse };
   'savesphere.backlinks.list': { params: { itemId: string; includeTrashed?: boolean }; result: SaveSphereLocalBacklink[] };
   'savesphere.attachments.list': { params: { itemId: string }; result: SaveSphereLocalAttachment[] };
   /** Adopts a finished upload of this device as a note's attachment (32-SS6, Milestone 1100). Online only: the Hub holds the record; the replica syncs it back. */
@@ -696,6 +711,29 @@ const evaluateByKey = <K extends 'viewId' | 'savedSearchId'>(idKey: K): SaveSphe
   return request === null ? bad('cursor, pageSize (1 to 200) or searchMode is not valid.') : { ok: true, params: { [idKey]: o[idKey] as string, ...request } as { [P in K]: string } & SaveSphereLocalEvaluateRequest };
 };
 
+/** The graph filters: closed, with the Hub route's bounds (200 entries a list). */
+const graphQuery: SaveSphereParser<SaveSphereLocalGraphQuery> = (v) => {
+  const o = closed(v, ['types', 'tags', 'collectionIds', 'from', 'to', 'q', 'showOrphans', 'expand']);
+  if (o === null) return bad('Expected { types?, tags?, collectionIds?, from?, to?, q?, showOrphans?, expand? }.');
+  const params: Record<string, unknown> = {};
+  for (const [key, itemMax, idShape] of [['types', 32, true], ['tags', 128, false], ['collectionIds', 64, true], ['expand', 64, true]] as const) {
+    if (o[key] === undefined) continue;
+    const list = stringList(o[key], itemMax, 200, idShape);
+    if (list === null) return bad(`${key} is not a valid list.`);
+    params[key] = list;
+  }
+  for (const [key, max] of [['from', 40], ['to', 40], ['q', 256]] as const) {
+    const value = o[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || value.length > max) return bad(`${key} is not valid.`);
+    params[key] = value;
+  }
+  if (o['showOrphans'] !== undefined) {
+    if (!isBool(o['showOrphans'])) return bad('showOrphans is not valid.');
+    params['showOrphans'] = o['showOrphans'];
+  }
+  return { ok: true, params: params as SaveSphereLocalGraphQuery };
+};
 const includeDeletedOnly: SaveSphereParser<{ includeDeleted?: boolean }> = (v) => {
   const o = closed(v, ['includeDeleted']);
   if (o === null || (o['includeDeleted'] !== undefined && !isBool(o['includeDeleted']))) return bad('Expected { includeDeleted? }.');
@@ -854,6 +892,15 @@ export const SAVESPHERE_METHODS = {
     },
   },
   'savesphere.links.list': { channel: 'dude:savesphere:links:list', arity: 1, parse: itemIdOnly },
+  'savesphere.graph.local': {
+    channel: 'dude:savesphere:graph:local', arity: 1,
+    parse: (v) => {
+      const o = closed(v, ['itemId', 'depth']);
+      if (o === null || !isId(o['itemId']) || (o['depth'] !== undefined && !isInt(o['depth'], 1, 3))) return bad('Expected { itemId, depth? } with a depth of 1 to 3.');
+      return { ok: true, params: { itemId: o['itemId'], ...(o['depth'] === undefined ? {} : { depth: o['depth'] as number }) } };
+    },
+  },
+  'savesphere.graph.global': { channel: 'dude:savesphere:graph:global', arity: 1, parse: graphQuery },
   'savesphere.backlinks.list': {
     channel: 'dude:savesphere:backlinks:list', arity: 1,
     parse: (v) => {

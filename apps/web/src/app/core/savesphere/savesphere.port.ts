@@ -98,6 +98,8 @@ export interface SaveSphereCapabilities {
    * carries the inbox methods. It is NOT `inbox`: capture, the bookmark panel, the graph and the home panels stay Hub web only. Optional so a port literal written before Milestone 1022 still compiles; absent means false.
    */
   readonly inboxLocal?: boolean;
+  /** The graph answered from the desktop replica (32-SS6, Milestone 1103, PD-289). Hub web has the graph through `inbox`. */
+  readonly graphLocal?: boolean;
   /**
    * How the permanent purge is confirmed (32-SS5, Milestone 1044, PD-261). Absent: the Hub web flow (the owner ticks "I understand"). `typed`: the desktop flow, which is
    * stricter (Destructive-Action Contract): more than one item needs the owner to type `PURGE <count>`, exactly one needs only the explicit delete button.

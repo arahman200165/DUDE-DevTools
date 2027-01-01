@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { Route, UrlSegment } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
-import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch } from './savesphere-guards';
+import { saveSphereAvailableMatch, saveSphereGraphMatch, saveSphereInboxMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch } from './savesphere-guards';
 import { SAVESPHERE } from './savesphere.token';
 import type { SaveSphereCapabilities, SaveSpherePort } from './savesphere.port';
 
@@ -45,5 +45,14 @@ describe('SaveSphere route guards (Milestone 1021)', () => {
     expect(await match(saveSphereInboxScreenMatch, { available: true, capabilities: { ...NONE, structure: true } })).toBe(false);
     expect(await match(saveSphereInboxScreenMatch, { available: false, capabilities: { ...NONE, inboxLocal: true } })).toBe(false);
     expect(await match(saveSphereInboxMatch, { available: true, capabilities: { ...NONE, inboxLocal: true } })).toBe(false);
+  });
+});
+
+describe('the graph match (Milestone 1103)', () => {
+  it('exists on Hub web and on a desktop whose replica answers the graph', async () => {
+    expect(await match(saveSphereGraphMatch, { available: true, capabilities: { ...NONE, inbox: true } })).toBe(true);
+    expect(await match(saveSphereGraphMatch, { available: true, capabilities: { ...NONE, graphLocal: true } })).toBe(true);
+    expect(await match(saveSphereGraphMatch, { available: true, capabilities: { ...NONE, structure: true, inboxLocal: true } })).toBe(false);
+    expect(await match(saveSphereGraphMatch, { available: false, capabilities: { ...NONE, graphLocal: true } })).toBe(false);
   });
 });

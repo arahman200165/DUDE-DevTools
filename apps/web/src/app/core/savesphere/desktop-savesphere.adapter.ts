@@ -256,14 +256,14 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
       return replicaIsAvailable(status());
     },
     // The structure screens are offline-first on a desktop: they exist when the preload carries the Milestone 1021 methods (a build before it does not).
-    // The inbox screen exists when the preload carries the Milestone 1022 inbox methods; `inbox` itself stays false (capture, the bookmark panel and the graph are Hub web only).
+    // The inbox screen exists when the preload carries the Milestone 1022 inbox methods; `inbox` itself stays false (capture and the bookmark panel are Hub web only).
     get capabilities(): SaveSphereCapabilities {
       const b = bridge();
       const inbox = typeof b?.listInbox === 'function' && typeof b.inboxCount === 'function' && typeof b.triageInbox === 'function';
       const structure = typeof b?.taskAgenda !== 'function' ? (inbox ? { ...NO_CAPABILITIES, inboxLocal: true } : NO_CAPABILITIES) : (inbox ? STRUCTURE_AND_INBOX_CAPABILITIES : STRUCTURE_CAPABILITIES);
       // Mark reviewed and adding files (Milestone 1100) exist when the preload carries their methods.
       const attach = typeof b?.uploadAttachmentPiece === 'function' && typeof b.addAttachment === 'function';
-      const base = { ...structure, markReviewed: typeof b?.resolveReview === 'function', ...(attach ? { attachments: true } : {}) };
+      const base = { ...structure, markReviewed: typeof b?.resolveReview === 'function', ...(typeof b?.graphGlobal === 'function' ? { graphLocal: true } : {}), ...(attach ? { attachments: true } : {}) };
       // The purge (Milestone 1044) is offered when the preload carries the owner-session purge methods, with the typed confirmation; signing in is checked at preview time.
       return hasPurgeBridge(options.hubBridge?.()) ? { ...base, purge: true, purgeConfirmation: 'typed' } : base;
     },

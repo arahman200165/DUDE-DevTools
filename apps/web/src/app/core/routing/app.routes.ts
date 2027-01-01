@@ -7,7 +7,7 @@ import { settingsUnsavedChangesGuard } from '../../shell/settings/settings-unsav
 import { hubSessionGuard } from '../hub/hub-guards';
 import { categoryPageGuard, landingRedirectGuard, publicPageGuard } from './landing-redirect.guard';
 import { hubRoutes } from './hub.routes';
-import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereDesktopVaultMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
+import { saveSphereAvailableMatch, saveSphereInboxMatch, saveSphereGraphMatch, saveSphereDesktopVaultMatch, saveSphereInboxScreenMatch, saveSphereStructureMatch, saveSphereVaultMatch } from '../savesphere/savesphere-guards';
 
 // The Pipelines, Smart Paste, Workspace, History, Quick Run, Projects, Settings, Browse Tools, Insights and
 // SaveSphere routes below are the deliberate exceptions to "never edit this file to wire up a feature"
@@ -137,10 +137,10 @@ export const routes: Routes = [
         canMatch: [saveSphereAvailableMatch, saveSphereStructureMatch],
         loadComponent: withLoadFallback('SaveSphereReviewPage', () => import('../../shell/savesphere/review/savesphere-review-page/savesphere-review-page').then((m) => m.SaveSphereReviewPage)),
       },
-      // The graph (32-SS5, Milestone 1020, PD-251): lazy, Hub web only; the layout Worker is its own lazy chunk. Declared before `savesphere/:itemId`.
+      // The graph (32-SS5, Milestone 1020, PD-251): lazy, Hub web and desktop (Milestone 1103); the layout Worker is its own lazy chunk. Declared before `savesphere/:itemId`.
       {
         path: 'savesphere/graph',
-        canMatch: [saveSphereAvailableMatch, saveSphereInboxMatch],
+        canMatch: [saveSphereAvailableMatch, saveSphereGraphMatch],
         loadComponent: withLoadFallback('SaveSphereGraphPage', () => import('../../shell/savesphere/graph/savesphere-graph-page/savesphere-graph-page').then((m) => m.SaveSphereGraphPage)),
       },
       // AI processing (32-SS5, Milestone 1027): lazy, Hub web only (it needs the owner session); declared before `savesphere/:itemId`.

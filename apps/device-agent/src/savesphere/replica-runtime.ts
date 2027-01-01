@@ -622,6 +622,8 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     'savesphere.savedSearches.evaluate': (p) => need().evaluateSavedSearch(p.savedSearchId, { cursor: p.cursor, pageSize: p.pageSize, searchMode: p.searchMode }),
     'savesphere.query.evaluate': (p) => need().evaluateQuery(p.query, { searchMode: p.searchMode }),
     'savesphere.links.list': (p) => need().listLinks(p.itemId),
+    'savesphere.graph.local': (p) => need().localGraph(p.itemId, p.depth),
+    'savesphere.graph.global': (p) => need().globalGraph(p),
     'savesphere.backlinks.list': (p) => need().backlinks(p.itemId, { includeTrashed: p.includeTrashed }),
     'savesphere.attachments.list': (p) => need().listAttachments(p.itemId),
     'savesphere.items.create': (p) => local(() => need().createItem({ type: 'note', ...p })),

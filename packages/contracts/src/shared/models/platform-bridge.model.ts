@@ -551,6 +551,9 @@ export interface DesktopSaveSphereBridge {
   inboxCount?(): SaveSphereCall<'savesphere.inbox.count'>;
   triageInbox?(params: SaveSphereParams<'savesphere.inbox.triage'>): SaveSphereCall<'savesphere.inbox.triage'>;
   listLinks(params: SaveSphereParams<'savesphere.links.list'>): SaveSphereCall<'savesphere.links.list'>;
+  /** The graph over this device's copy (32-SS6, Milestone 1103). Optional: a preload before it has no graph. */
+  graphLocal?(params: SaveSphereParams<'savesphere.graph.local'>): SaveSphereCall<'savesphere.graph.local'>;
+  graphGlobal?(params: SaveSphereParams<'savesphere.graph.global'>): SaveSphereCall<'savesphere.graph.global'>;
   listBacklinks(params: SaveSphereParams<'savesphere.backlinks.list'>): SaveSphereCall<'savesphere.backlinks.list'>;
   listAttachments(params: SaveSphereParams<'savesphere.attachments.list'>): SaveSphereCall<'savesphere.attachments.list'>;
   createItem(params?: SaveSphereParams<'savesphere.items.create'>): SaveSphereCall<'savesphere.items.create'>;

@@ -40,7 +40,12 @@ describe('SaveSphereGraphCommandSource', () => {
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/savesphere', ID], { queryParams: { graph: expect.stringMatching(/^[0-9a-z]+$/) } });
   });
 
-  it('is absent where there is no inbox (the graph is Hub web only)', () => {
+  it('is offered on a desktop whose replica answers the graph', () => {
+    const { source } = setup('/savesphere', { capabilities: { history: false, purge: false, markReviewed: false, vault: false, inbox: false, graphLocal: true } });
+    expect(source.commands().map((c) => c.title)).toEqual(['Open graph']);
+  });
+
+  it('is absent where there is neither an inbox nor a replica graph', () => {
     const { source } = setup('/savesphere', { capabilities: { history: false, purge: false, markReviewed: false, vault: false, inbox: false } });
     expect(source.commands()).toEqual([]);
   });

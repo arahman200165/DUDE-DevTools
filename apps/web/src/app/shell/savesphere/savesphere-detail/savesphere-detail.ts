@@ -6,6 +6,7 @@ import { map } from 'rxjs';
 import { COLLECTIONS_PER_ITEM_MAX } from '@dude-devtools/savesphere/limits';
 import { isShareableItemType } from '@dude-devtools/savesphere/sharing/targets';
 import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
+import { SAVESPHERE } from '../../../core/savesphere/savesphere.token';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { MARK_REVIEWED_NEEDS_HUB, reviewReason } from '../../../core/savesphere/savesphere-conflicts';
 import { isRecording, parseSeekRequest } from '../../../core/savesphere/savesphere-transcript';
@@ -73,6 +74,8 @@ export class SaveSphereDetail {
 
   /** Tasks and reminders (32-SS5, Milestone 1016) are Hub web only; their panels are deferred chunks, so a host without the Hub never loads them. */
   protected readonly hubWeb = inject(SaveSphereCaptureStore).available;
+  /** The local graph section: Hub web, and a desktop whose replica answers it (Milestone 1103). */
+  protected readonly canGraph = this.hubWeb || inject(SAVESPHERE).capabilities.graphLocal === true;
   /** "Make flashcards" is on Hub web and (Milestone 1102) a desktop with the owner bridge. */
   protected readonly canMakeCards = this.hubWeb || ((port) => port.kind === 'desktop' && port.canManage === true)(inject(SAVESPHERE_REVIEW_PORT));
   /** The AI sections: Hub web, and a desktop whose owner bridge answers them (32-SS6, Milestone 1099). */

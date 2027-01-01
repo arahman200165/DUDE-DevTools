@@ -1,17 +1,20 @@
 import { InjectionToken, inject } from '@angular/core';
 import { loadHubClient } from '../../../core/hub/hub-client-loader';
+import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
 import { PlatformService } from '../../../core/platform/platform.service';
-import { createHubWebGraph, createUnavailableGraph } from './graph.adapter';
+import { createDesktopReplicaGraph, createHubWebGraph, createUnavailableGraph } from './graph.adapter';
 import type { SaveSphereGraphPort } from './graph.port';
 import { GraphLayoutCache } from './layout/graph-layout-cache';
 import { createDefaultTransport, type LayoutTransportFactory } from './layout/graph-layout-client';
 
-/** The graph port of the current host: only Hub web is real (a desktop renderer holds no Hub credential). */
+/** The graph port of the current host: Hub web asks the Hub, a desktop asks its replica (Milestone 1103). */
 export const SAVESPHERE_GRAPH_PORT = new InjectionToken<SaveSphereGraphPort>('DUDE-DevTools SaveSphere graph', {
   providedIn: 'root',
   factory: () => {
     const platform = inject(PlatformService);
-    return platform.hostKind === 'hub-web' ? createHubWebGraph({ loadApiClient: loadHubClient }) : createUnavailableGraph();
+    if (platform.hostKind === 'hub-web') return createHubWebGraph({ loadApiClient: loadHubClient });
+    const bridge = inject(PLATFORM_BRIDGE);
+    return bridge.get()?.savesphere?.graphGlobal === undefined ? createUnavailableGraph() : createDesktopReplicaGraph(() => bridge.get()?.savesphere);
   },
 });
 
