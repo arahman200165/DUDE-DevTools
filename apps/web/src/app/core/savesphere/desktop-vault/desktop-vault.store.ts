@@ -44,6 +44,8 @@ export class DesktopVaultStore {
   private readonly nowState = signal(Date.now());
   readonly items = signal<readonly DesktopVaultItemSummary[]>([]);
   readonly selected = signal<DesktopVaultItem | null>(null);
+  /** The search hits shown instead of the list, or null without a query. */
+  readonly searchHits = signal<readonly DesktopVaultItemSummary[] | null>(null);
   readonly editor = signal<{ readonly mode: 'closed' } | { readonly mode: 'create' } | { readonly mode: 'edit' }>({ mode: 'closed' });
   readonly revealed = signal<string | null>(null);
   readonly busy = signal<string | null>(null);
@@ -114,6 +116,7 @@ export class DesktopVaultStore {
   /** Drops every decrypted value and the clipboard copy. */
   clearPlaintext(): void {
     this.items.set([]);
+    this.searchHits.set(null);
     this.selected.set(null);
     this.editor.set({ mode: 'closed' });
     this.revealed.set(null);
@@ -122,7 +125,8 @@ export class DesktopVaultStore {
     void this.clipboard.flush();
   }
 
-  private async run<T>(label: string, work: (bridge: DesktopVaultBridge) => Promise<DesktopHubResult<T>>): Promise<T | null> {
+  /** One bridge request with the busy label and the fixed-sentence error; null when refused. */
+  async run<T>(label: string, work: (bridge: DesktopVaultBridge) => Promise<DesktopHubResult<T>>): Promise<T | null> {
     const bridge = this.bridge();
     if (bridge === undefined) return null;
     this.busy.set(label);

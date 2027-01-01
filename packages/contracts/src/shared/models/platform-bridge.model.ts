@@ -910,6 +910,10 @@ export interface DesktopVaultBridge {
   restore(params: { readonly id: string }): Promise<DesktopHubResult<DesktopVaultItemSummary>>;
   copy(params: { readonly id: string; readonly field: string }): Promise<DesktopHubResult<{ readonly value: string }>>;
   onStateChanged(callback: (status: DesktopVaultStatus) => void): () => void;
+  // Search (titles and non-secret fields) and an item's earlier revisions (32-SS6, Milestone 1105).
+  search(params: { readonly q: string }): Promise<DesktopHubResult<{ readonly items: readonly DesktopVaultItemSummary[] }>>;
+  listRevisions(params: { readonly id: string }): Promise<DesktopHubResult<{ readonly revisions: readonly { readonly revision: number; readonly createdAt: string }[] }>>;
+  getRevision(params: { readonly id: string; readonly revision: number }): Promise<DesktopHubResult<DesktopVaultItem>>;
   // The files of an item (32-SS6, Milestone 1088). A chunk crosses as base64; main never gets a path from the renderer.
   listFiles(params: { readonly id: string }): Promise<DesktopHubResult<{ readonly files: readonly DesktopVaultFile[] }>>;
   beginFile(params: { readonly id: string; readonly name: string; readonly type: string; readonly size: number }): Promise<DesktopHubResult<{ readonly fileId: string; readonly chunkBytes: number; readonly chunkCount: number }>>;

@@ -11,9 +11,9 @@ describe('the desktop vault Agent grammar', () => {
     expect(AGENT_METHODS).toContain('vault.mint');
     expect(AGENT_METHODS).toContain('vault.call');
     expect([...VAULT_AGENT_OPS]).toEqual(['status', 'unlock', 'lock', 'list', 'get', 'create', 'update', 'trash', 'restore', 'copy',
-      'listFiles', 'beginFile', 'putFileChunk', 'completeFile', 'getFileChunk', 'previewFileDelete', 'deleteFile']);
+      'listFiles', 'beginFile', 'putFileChunk', 'completeFile', 'getFileChunk', 'previewFileDelete', 'deleteFile', 'search', 'listRevisions', 'getRevision']);
     expect(Object.keys(VAULT_OP_PARSERS).sort()).toEqual([...VAULT_AGENT_OPS].sort());
-    for (const forbidden of ['create-vault', 'rotate', 'destroy', 'previewDestroy', 'move', 'unlockRecovery', 'search', 'revisions']) expect((VAULT_AGENT_OPS as readonly string[]).includes(forbidden)).toBe(false);
+    for (const forbidden of ['create-vault', 'rotate', 'destroy', 'previewDestroy', 'move', 'unlockRecovery']) expect((VAULT_AGENT_OPS as readonly string[]).includes(forbidden)).toBe(false);
   });
 
   it('accepts the good shapes and returns plain objects', () => {
@@ -42,6 +42,14 @@ describe('the desktop vault Agent grammar', () => {
       ['getFileChunk', { ...file, index: -1 }], ['deleteFile', file], ['deleteFile', { ...file, confirmToken: '' }], ['deleteFile', { ...file, confirmToken: 'a b' }],
     ];
     for (const [op, value] of bad) expect(VAULT_OP_PARSERS[op](value).ok, `${op} ${JSON.stringify(value)}`).toBe(false);
+  });
+
+  it('takes a bounded search query and positive revision numbers only (Milestone 1105)', () => {
+    expect(VAULT_OP_PARSERS.search({ q: 'bank' })).toEqual({ ok: true, params: { q: 'bank' } });
+    expect(VAULT_OP_PARSERS.listRevisions({ id: ID })).toEqual({ ok: true, params: { id: ID } });
+    expect(VAULT_OP_PARSERS.getRevision({ id: ID, revision: 2 })).toEqual({ ok: true, params: { id: ID, revision: 2 } });
+    for (const bad of [{}, { q: '' }, { q: 'x'.repeat(201) }, { q: 1 }, { q: 'a', trashed: true }]) expect(VAULT_OP_PARSERS.search(bad).ok, JSON.stringify(bad)).toBe(false);
+    for (const revision of [0, -1, 1.5, '1', 1e9]) expect(VAULT_OP_PARSERS.getRevision({ id: ID, revision }).ok, String(revision)).toBe(false);
   });
 
   it('refuses hostile payloads', () => {

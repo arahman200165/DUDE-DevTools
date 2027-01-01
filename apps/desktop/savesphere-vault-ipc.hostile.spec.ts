@@ -74,7 +74,7 @@ const BAD_IDS = [
   ID.replace('-8000-', '-zzzz-'), 'x'.repeat(100_000), `${ID}\0`, 'javascript:alert(1)', 'C:\\Windows\\win.ini',
 ];
 const BASES: Record<string, Record<string, unknown>> = {
-  unlock: { password: PASSWORD }, list: { trashed: true }, get: { id: ID }, create: { type: 'secure-note', title: 't' }, update: { id: ID, title: 't' }, trash: { id: ID }, restore: { id: ID }, copy: { id: ID, field: 'body' },
+  unlock: { password: PASSWORD }, list: { trashed: true }, get: { id: ID }, create: { type: 'secure-note', title: 't' }, update: { id: ID, title: 't' }, trash: { id: ID }, restore: { id: ID }, copy: { id: ID, field: 'body' }, search: { q: 'bank' }, listRevisions: { id: ID }, getRevision: { id: ID, revision: 1 },
 };
 const WITH_ARG = Object.keys(BASES);
 
@@ -103,7 +103,9 @@ function corpus(method: string): Array<[string, unknown]> {
     }
   }
   if (method === 'unlock') for (const password of ['', 'x'.repeat(1025), 'x'.repeat(VAULT_REQUEST_MAX_BYTES + 1), `${PASSWORD}\0`.repeat(300)]) out.push([`password length ${password.length}`, { password }]);
-  if (['get', 'trash', 'restore', 'copy', 'update'].includes(method)) for (const id of BAD_IDS) out.push([`id ${id.slice(0, 24)}`, { ...base, id }]);
+  if (['get', 'trash', 'restore', 'copy', 'update', 'listRevisions', 'getRevision'].includes(method)) for (const id of BAD_IDS) out.push([`id ${id.slice(0, 24)}`, { ...base, id }]);
+  if (method === 'search') for (const q of ['', 'x'.repeat(201)]) out.push([`q length ${q.length}`, { q }]);
+  if (method === 'getRevision') for (const revision of [-1, 1.5, 1e9, '1']) out.push([`revision ${String(revision)}`, { ...base, revision }]);
   if (method === 'copy') for (const field of [...STRING_LOOKALIKES, 'Body', ' body', 'body ', 'password\0', 'a'.repeat(5000)]) out.push([`field ${field.slice(0, 24)}`, { ...base, field }]);
   if (method === 'create') {
     for (const type of ['note', 'file', 'task', 'canvas', 'SECURE-NOTE', ' secure-note', ...STRING_LOOKALIKES]) out.push([`type ${type}`, { ...base, type }]);
@@ -170,17 +172,21 @@ describe('every channel refuses a hostile payload with a fixed sentence and neve
 
   it('a hostile arity (extra or missing arguments) is bad-request on every channel, and never reaches the Agent', async () => {
     const { host, vaultCalls } = fakeHost();
-    const { call, reg } = register(host);
-    await call('unlock', good, { password: PASSWORD });
+    let registration = register(host);
+    await registration.call('unlock', good, { password: PASSWORD });
     const before = vaultCalls().length;
     for (const method of VAULT_METHOD_NAMES) {
+      // A new limiter per method, so the sweep never meets it.
+      await registration.reg.session.lock('manual');
+      registration = register(host);
       const arity = VAULT_REQUESTS[method].arity;
       for (const args of [Array.from({ length: arity + 1 }, () => ({})), Array.from({ length: arity + 5 }, () => 'x'), ...(arity === 1 ? [[]] : [])]) {
-        expect(await call(method, good, ...args), `${method} with ${args.length} arguments`).toEqual({ ok: false, error: { code: 'bad-request', message: FIXED['bad-request'] } });
+        expect(await registration.call(method, good, ...args), `${method} with ${args.length} arguments`).toEqual({ ok: false, error: { code: 'bad-request', message: FIXED['bad-request'] } });
       }
     }
-    expect(vaultCalls().length).toBe(before);
-    await reg.session.lock('manual');
+    // Nothing but the lock of the first session reached the Agent.
+    expect(vaultCalls().slice(before).filter((c) => c.params.op !== 'lock')).toEqual([]);
+    await registration.reg.session.lock('manual');
   });
 
   it('a locked session never calls the Agent for any well-formed request but the mint, and a hostile unlock never reaches the mint', async () => {
@@ -188,7 +194,7 @@ describe('every channel refuses a hostile payload with a fixed sentence and neve
     const { call } = register(host);
     for (const [label, payload] of corpus('unlock').slice(0, 29)) expect(CLOSED(await call('unlock', good, payload)), label).toBe(true);
     expect(vaultCalls()).toEqual([]);
-    for (const method of ['list', 'get', 'create', 'update', 'trash', 'restore', 'copy']) expect(await call(method, good, BASES[method])).toMatchObject({ ok: false, error: { code: 'vault-locked' } });
+    for (const method of ['list', 'get', 'create', 'update', 'trash', 'restore', 'copy', 'search', 'listRevisions', 'getRevision']) expect(await call(method, good, BASES[method])).toMatchObject({ ok: false, error: { code: 'vault-locked' } });
     expect(vaultCalls()).toEqual([]);
   });
 });

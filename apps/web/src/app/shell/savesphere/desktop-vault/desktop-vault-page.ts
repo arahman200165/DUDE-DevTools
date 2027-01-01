@@ -5,16 +5,18 @@ import { VAULT_FIELD_SPECS, VAULT_TYPE_LABELS, idleNote, itemRowText } from '../
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 import { PasswordField } from '../../../shared/components/password-field/password-field';
 import { DesktopVaultItemFiles } from './desktop-vault-item-files';
+import { DesktopVaultRevisions } from './desktop-vault-revisions';
+import { DesktopVaultSearch } from './desktop-vault-search';
 
 /**
  * `/savesphere/vault` on the desktop app (32-SS5, Milestone 1043, PD-261, PD-264): a small lazy page over `window.dude.savesphereVault`. Unlock with the owner password (never persisted: the field is cleared at submit),
- * a list of titles that exists only after unlock and only in this page's memory, the open item with masked secrets (Reveal for 30 seconds), a plain secure note to create or edit, the item's encrypted files (add, download, delete; Milestone 1088), Copy through the timed-clear clipboard
+ * a list of titles that exists only after unlock and only in this page's memory, the open item with masked secrets (Reveal for 30 seconds), a plain secure note to create or edit, the item's encrypted files (add, download, delete; Milestone 1088), search and earlier revisions (Milestone 1105), Copy through the timed-clear clipboard
  * guard, Lock now and the idle countdown. Online only: offline, not connected or without the agent it says the vault is unavailable and offers nothing. There is no palette command, shortcut or Home panel for any of
  * it, and nothing here reaches search, Ask or the Copilot. Hub web has the full vault page (create, recovery key, rotate, destroy); a vault token cannot do those, so this page does not offer them.
  */
 @Component({
   selector: 'app-desktop-vault-page',
-  imports: [DesktopVaultItemFiles, PasswordField, RouterLink, StatusGlyph],
+  imports: [DesktopVaultItemFiles, DesktopVaultRevisions, DesktopVaultSearch, PasswordField, RouterLink, StatusGlyph],
   template: `
     <section class="flex h-full flex-col" aria-labelledby="dvault-title" data-testid="desktop-vault">
       <header class="border-b-2 border-border px-3 py-2">
@@ -30,7 +32,7 @@ import { DesktopVaultItemFiles } from './desktop-vault-item-files';
         @if (idle(); as note) {
           <p class="mt-0.5 text-ui-xs text-text-muted" data-testid="dvault-idle">{{ note }}</p>
         }
-        <p class="mt-0.5 text-ui-xs text-text-muted">Encrypted on your Hub. This device holds what you open in memory only, for as long as the vault stays unlocked; nothing is saved to disk, synced or searched.</p>
+        <p class="mt-0.5 text-ui-xs text-text-muted">Encrypted on your Hub. This device holds what you open in memory only, for as long as the vault stays unlocked; nothing is saved to disk, synced or indexed.</p>
       </header>
 
       <div class="sr-only" role="status" aria-live="polite" data-testid="dvault-notice">{{ store.notice() }}</div>
@@ -66,18 +68,21 @@ import { DesktopVaultItemFiles } from './desktop-vault-item-files';
           <div class="flex h-full min-h-0">
             <nav class="flex w-64 shrink-0 flex-col border-r border-border" aria-label="Vault items">
               <div class="flex items-center justify-between border-b border-border px-2 py-1">
-                <span class="text-ui-xs text-text-muted">{{ store.items().length }} {{ store.items().length === 1 ? 'item' : 'items' }}</span>
+                <span class="text-ui-xs text-text-muted">{{ rows().length }} {{ rows().length === 1 ? 'item' : 'items' }}</span>
                 <button type="button" class="dude-chip dude-chip-on" data-testid="dvault-new" (click)="newNote()">New secure note</button>
               </div>
+              @defer (on immediate) {
+                <app-desktop-vault-search />
+              }
               <ul class="min-h-0 flex-1 overflow-y-auto" data-testid="dvault-list">
-                @for (item of store.items(); track item.id) {
+                @for (item of rows(); track item.id) {
                   <li>
                     <button type="button" class="block w-full truncate px-2 py-1 text-left text-ui hover:bg-panel-elevated" [class.bg-panel-elevated]="store.selected()?.id === item.id" (click)="store.open(item.id)">
                       <span class="text-ui-xs text-text-muted">{{ typeLabels[item.type] }}</span> {{ rowText(item) }}
                     </button>
                   </li>
                 } @empty {
-                  <li class="px-2 py-2 text-ui text-text-muted">The vault is empty.</li>
+                  <li class="px-2 py-2 text-ui text-text-muted">{{ store.searchHits() === null ? 'The vault is empty.' : 'Nothing matches that search.' }}</li>
                 }
               </ul>
             </nav>
@@ -139,6 +144,7 @@ import { DesktopVaultItemFiles } from './desktop-vault-item-files';
                   </dl>
                   @defer (on immediate) {
                     <app-desktop-vault-item-files class="mt-3 block" [itemId]="item.id" [readOnly]="item.trashedAt !== null" (activity)="store.noteActivity()" (failed)="store.refreshStatus()" />
+                    <app-desktop-vault-revisions class="mt-3 block" [itemId]="item.id" [revision]="item.revision" [readOnly]="item.trashedAt !== null" />
                   }
                 </article>
               } @else {
@@ -157,6 +163,7 @@ export class DesktopVaultPage {
   protected readonly noBridge = DESKTOP_VAULT_UNAVAILABLE_TEXT;
   protected readonly rowText = itemRowText;
   protected readonly specs = (type: keyof typeof VAULT_FIELD_SPECS) => VAULT_FIELD_SPECS[type];
+  protected readonly rows = computed(() => this.store.searchHits() ?? this.store.items());
   protected readonly idle = computed(() => {
     const remaining = this.store.remainingMs();
     return remaining === null ? null : idleNote(remaining);

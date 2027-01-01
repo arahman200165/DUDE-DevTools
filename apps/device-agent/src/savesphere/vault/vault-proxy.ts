@@ -122,5 +122,8 @@ function run(api: HubClient, token: string, op: VaultAgentOp, p: VaultOpParams[V
       const f = p as VaultOpParams['deleteFile'];
       return api.saveSphereVaultDeleteFile(token, f.id, f.fileId, f.confirmToken);
     }
+    case 'search': return api.saveSphereVaultSearch(token, (p as VaultOpParams['search']).q);
+    case 'listRevisions': return api.saveSphereVaultListRevisions(token, (p as VaultOpParams['listRevisions']).id);
+    case 'getRevision': return api.saveSphereVaultGetRevision(token, (p as VaultOpParams['getRevision']).id, (p as VaultOpParams['getRevision']).revision);
   }
 }

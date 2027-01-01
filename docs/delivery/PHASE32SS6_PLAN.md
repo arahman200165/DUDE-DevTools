@@ -1182,3 +1182,10 @@ Found running the gate on a real domain (2026-12-31):
 - Fixed: the desktop document link dropped a change flushed as its page closed (note, canvas and layer).
 - pdf.js worker under `dude-devtools-app://`: checked by reading code only (module Worker `.js` served as `text/javascript`, no CSP, no cMap, font or wasm URLs configured).
 - Not verified: no Electron or real Hub run, no build or bundle budget check; only the added or changed specs ran.
+
+### Milestone 1105
+
+- The desktop vault searches (titles and non-secret fields, as on Hub web) and lists and restores revisions, over three new IPC and Agent ops (`search`, `listRevisions`, `getRevision`). Query, hits and revisions are in memory only and dropped on lock.
+- Not on desktop: "Move to vault". PD-289 does not list it and 1088 left it Hub web only. No vault trash view or type filter either (not in PD-289).
+- Regenerated the data scope inventory, which also picks up a line shift left by 1104.
+- Not verified: no Electron or real Hub run, no build or bundle budget check (the desktop vault chunk has a 19,500-byte ceiling); only the added or changed specs ran.

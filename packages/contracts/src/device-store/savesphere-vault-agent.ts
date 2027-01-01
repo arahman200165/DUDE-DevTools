@@ -3,7 +3,7 @@ import { SAVESPHERE_VAULT_DESKTOP_LOCK_REASONS, SAVESPHERE_VAULT_ITEM_MAX_BYTES,
   SAVESPHERE_VAULT_FILE_NAME_FORBIDDEN, SAVESPHERE_VAULT_FILE_TYPE_FORBIDDEN } from '../hub/savesphere-vault.schema.js';
 import type {
   SaveSphereVaultCopyResponse, SaveSphereVaultDesktopLockReason, SaveSphereVaultItem, SaveSphereVaultItemSummary, SaveSphereVaultItemType, SaveSphereVaultListResponse, SaveSphereVaultLockResponse,
-  SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse, SaveSphereVaultFile, SaveSphereVaultFileBeginResponse, SaveSphereVaultFileChunk, SaveSphereVaultFileChunkAck,
+  SaveSphereVaultStatus, SaveSphereVaultTokenResponse, SaveSphereVaultUpdateResponse, SaveSphereVaultRevisionsResponse, SaveSphereVaultFile, SaveSphereVaultFileBeginResponse, SaveSphereVaultFileChunk, SaveSphereVaultFileChunkAck,
   SaveSphereVaultFileDeletePreview, SaveSphereVaultFileDeleteResponse, SaveSphereVaultFileListResponse,
 } from '../hub/savesphere-vault.schema.js';
 
@@ -23,7 +23,8 @@ import type {
  */
 
 /** The ops a vault token may use (the Hub refuses the token on create, recovery, rotate and destroy, so they are not here, and neither is anything that is not the vault). */
-export const VAULT_AGENT_OPS = ['status', 'unlock', 'lock', 'list', 'get', 'create', 'update', 'trash', 'restore', 'copy', 'listFiles', 'beginFile', 'putFileChunk', 'completeFile', 'getFileChunk', 'previewFileDelete', 'deleteFile'] as const;
+export const VAULT_AGENT_OPS = ['status', 'unlock', 'lock', 'list', 'get', 'create', 'update', 'trash', 'restore', 'copy', 'listFiles', 'beginFile', 'putFileChunk', 'completeFile', 'getFileChunk', 'previewFileDelete', 'deleteFile',
+  'search', 'listRevisions', 'getRevision'] as const;
 export type VaultAgentOp = (typeof VAULT_AGENT_OPS)[number];
 
 /** `dvt_` plus 256 random bits, base64url (the Hub's `VAULT_TOKEN_PREFIX` and body). */
@@ -33,6 +34,7 @@ export const VAULT_PASSWORD_MAX = 1024;
 /** A Hub id (`SAVESPHERE_ID_PATTERN`) of a vault item, which is a UUID the Hub made: this side accepts only that shape. */
 export const VAULT_ITEM_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const VAULT_TITLE_MAX = 200;
+export const VAULT_QUERY_MAX = 200;
 /** One field value (a note body is the long one) and a whole item, in characters (the Hub applies the exact byte limits again, per field). */
 export const VAULT_FIELD_MAX_CHARS = SAVESPHERE_VAULT_NOTE_BODY_MAX_BYTES;
 export const VAULT_ITEM_MAX_CHARS = SAVESPHERE_VAULT_ITEM_MAX_BYTES;
@@ -56,6 +58,10 @@ export type VaultOpParams = {
   getFileChunk: { id: string; fileId: string; index: number };
   previewFileDelete: { id: string; fileId: string };
   deleteFile: { id: string; fileId: string; confirmToken: string };
+  /** Titles and non-secret fields only (the Hub's rule); the query is never kept. */
+  search: { q: string };
+  listRevisions: { id: string };
+  getRevision: { id: string; revision: number };
 };
 export type VaultOpResults = {
   status: SaveSphereVaultStatus;
@@ -75,6 +81,9 @@ export type VaultOpResults = {
   getFileChunk: SaveSphereVaultFileChunk;
   previewFileDelete: SaveSphereVaultFileDeletePreview;
   deleteFile: SaveSphereVaultFileDeleteResponse;
+  search: SaveSphereVaultListResponse;
+  listRevisions: SaveSphereVaultRevisionsResponse;
+  getRevision: SaveSphereVaultItem;
 };
 
 /** The closed failure codes of the vault methods (the Agent's `vault-*` RPC codes and main's renderer codes share them). */
@@ -257,6 +266,21 @@ export const VAULT_OP_PARSERS: { readonly [O in VaultAgentOp]: (value: unknown) 
     const p = idsAnd(v, ['id', 'fileId', 'confirmToken']);
     const token = p?.['confirmToken'];
     return p === null || typeof token !== 'string' || !CONFIRM_TOKEN_RE.test(token) ? bad('Expected { id, fileId, confirmToken }.') : { ok: true, params: { id: p['id'] as string, fileId: p['fileId'] as string, confirmToken: token } };
+  },
+  search: (v) => {
+    const q = isPlain(v) && keysWithin(v, ['q']) && Object.keys(v).length === 1 ? v['q'] : null;
+    return typeof q === 'string' && q.length >= 1 && q.length <= VAULT_QUERY_MAX ? { ok: true, params: { q } } : bad('Expected { q } of 1 to 200 characters.');
+  },
+  listRevisions: (v) => {
+    const p = idsAnd(v, ['id']);
+    return p === null ? bad('Expected { id } with a vault item id.') : { ok: true, params: { id: p['id'] as string } };
+  },
+  getRevision: (v) => {
+    const p = idsAnd(v, ['id', 'revision']);
+    const revision = p?.['revision'];
+    return p === null || typeof revision !== 'number' || !Number.isInteger(revision) || revision < 1 || revision > 999_999_999
+      ? bad('Expected { id, revision }.')
+      : { ok: true, params: { id: p['id'] as string, revision } };
   },
 };
 

@@ -53,7 +53,7 @@ describe('the vault proxy', () => {
     ]);
     expect(log[1]!.args[1]).toEqual({ client: 'desktop' });
     expect(log[2]!.args[1]).toEqual({ client: 'desktop', reason: 'idle' });
-    expect(VAULT_AGENT_OPS).toHaveLength(17);
+    expect(VAULT_AGENT_OPS).toHaveLength(20);
   });
 
   it('carries the file ops with the vault token, decoding a chunk up and encoding it back, and refuses a malformed one', async () => {
@@ -72,6 +72,17 @@ describe('the vault proxy', () => {
       await expect(call(op, params)).rejects.toMatchObject({ code: 'invalid' });
     }
     expect(log).toHaveLength(7);
+  });
+
+  it('carries vault search and revisions with the vault token (Milestone 1105)', async () => {
+    const { proxy, log } = rig();
+    const call = (op: string, params: unknown) => proxy.call({ token: TOKEN, op, params });
+    await call('search', { q: 'bank' });
+    await call('listRevisions', { id: ID });
+    await call('getRevision', { id: ID, revision: 3 });
+    expect(log.map((e) => [e.via, e.fn, ...e.args])).toEqual([
+      ['plain', 'saveSphereVaultSearch', TOKEN, 'bank'], ['plain', 'saveSphereVaultListRevisions', TOKEN, ID], ['plain', 'saveSphereVaultGetRevision', TOKEN, ID, 3],
+    ]);
   });
 
   it('refuses anything outside the table before a Hub call: unknown op, rotate/destroy/create-vault, a bad token, extra keys, bad params', async () => {

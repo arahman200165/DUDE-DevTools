@@ -24,12 +24,13 @@ const label = (v: unknown): string => { try { return typeof v === 'object' ? JSO
 const deep = (n: number): unknown => { let v: unknown = {}; for (let i = 0; i < n; i++) v = { a: v }; return v; };
 const GOOD: Record<string, unknown> = { status: {}, unlock: {}, lock: { reason: 'idle' }, list: { trashed: true }, get: { id: ID }, create: { type: 'secure-note', title: 't' }, update: { id: ID, title: 't' }, trash: { id: ID }, restore: { id: ID }, copy: { id: ID, field: 'body' },
   listFiles: { id: ID }, beginFile: { id: ID, name: 'a.pdf', type: 'application/pdf', size: 3 }, putFileChunk: { id: ID, fileId: FILE_ID, index: 0, data: 'QUJD' }, completeFile: { id: ID, fileId: FILE_ID },
-  getFileChunk: { id: ID, fileId: FILE_ID, index: 0 }, previewFileDelete: { id: ID, fileId: FILE_ID }, deleteFile: { id: ID, fileId: FILE_ID, confirmToken: 'confirm-token_1' } };
+  getFileChunk: { id: ID, fileId: FILE_ID, index: 0 }, previewFileDelete: { id: ID, fileId: FILE_ID }, deleteFile: { id: ID, fileId: FILE_ID, confirmToken: 'confirm-token_1' },
+  search: { q: 'bank' }, listRevisions: { id: ID }, getRevision: { id: ID, revision: 1 } };
 
 /** Values of the generic bad list that are ordinary values for that one parameter, so the grammar accepts them (a long run of x is valid base64 well inside a chunk; the Hub checks a chunk's exact length). */
 const VALID_ANYWAY: ReadonlyArray<[op: string, key: string, value: unknown]> = [
   ['create', 'title', '__proto__'], ['update', 'title', '__proto__'], ['beginFile', 'name', '__proto__'], ['putFileChunk', 'data', 'x'.repeat(300_000)], ['beginFile', 'type', '__proto__'], ['beginFile', 'size', 0],
-  ['putFileChunk', 'index', 0], ['getFileChunk', 'index', 0], ['deleteFile', 'confirmToken', '__proto__'],
+  ['putFileChunk', 'index', 0], ['getFileChunk', 'index', 0], ['deleteFile', 'confirmToken', '__proto__'], ['search', 'q', '__proto__'],
 ];
 
 /** The file ops' own limits (Milestone 1088): ids, names, types, sizes, chunk indexes, base64 and the delete token. */
@@ -41,6 +42,8 @@ const BAD_FILE_VALUES: ReadonlyArray<[keyof typeof GOOD, string, readonly unknow
   ['putFileChunk', 'data', ['', 'QUJ', 'QU=D', 'A===', 'QUJD\n', 'QUJ-', 'QUJ_', 'QUJD'.repeat(2_000_000)]],
   ['getFileChunk', 'index', [-1, 1.5, 128, '0']],
   ['deleteFile', 'confirmToken', ['', 'x'.repeat(257), 'a b', 'a\r\nb', 'a/b', 1]],
+  ['search', 'q', ['', 'x'.repeat(201), 1]],
+  ['getRevision', 'revision', [-1, 1.5, 1e9, '1']],
 ];
 
 function callCorpus(): Array<[string, unknown]> {
