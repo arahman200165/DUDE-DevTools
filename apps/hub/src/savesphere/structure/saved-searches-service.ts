@@ -1,4 +1,4 @@
-import { SAVED_SEARCHES_MAX, groupToKey, isItemId, isValidSavedSearchName, planReorder, queryInputFromStored, validateQuery } from '@dude-devtools/savesphere';
+import { SAVED_SEARCHES_MAX, groupToKey, isItemId, isValidSavedSearchName, planReorder, pruneStaleQueryReferences, queryInputFromStored, validateQuery } from '@dude-devtools/savesphere';
 import type { QueryPropertyDef, SavedSearchRecord, SavesphereQuery, ViewQuery } from '@dude-devtools/savesphere';
 import { SAVESPHERE_SAVED_SEARCHES_REORDER_MAX } from '@dude-devtools/contracts/hub';
 import { appendFeed } from '../change-feed.js';
@@ -7,7 +7,6 @@ import type { SaveSphereActor, SaveSphereContext } from '../context.js';
 import { structureError } from './issues.js';
 import type { ComputedColumnsService } from './computed-columns.js';
 import { sanitizeStoredQuery } from './stored-shape.js';
-import { pruneStaleReferences } from './views-service.js';
 
 /**
  * Saved searches (32-SS5, Milestone 1013, PD-246): a name plus a query (text, filters, sorts, group), re-run on open. At most 100 live ones (`SAVED_SEARCHES_MAX`); a name is 1 to 120 characters, trimmed, and NOT
@@ -82,7 +81,7 @@ export function createSavedSearchesService(ctx: SaveSphereContext, hooks: { comp
   /** Validates a stored query (source `all`) after pruning stale references; returns the canonical query. */
   function validated(query: ViewQuery): SavesphereQuery {
     const defs = liveDefs();
-    const raw = pruneStaleReferences(queryInputFromStored({ source: { kind: 'all' }, query }), liveMap(defs), allDefIds(), false);
+    const raw = pruneStaleQueryReferences(queryInputFromStored({ source: { kind: 'all' }, query }), liveMap(defs), allDefIds(), false);
     const result = validateQuery(raw, defs);
     if (!result.ok) throw new InvalidQueryError(result.issues);
     return result.query;
@@ -204,7 +203,7 @@ export function createSavedSearchesService(ctx: SaveSphereContext, hooks: { comp
       const asked: { pageSize?: number; cursor?: string | null } = {};
       if (request.pageSize !== undefined) asked.pageSize = request.pageSize;
       if (request.cursor !== undefined) asked.cursor = request.cursor;
-      return pruneStaleReferences(queryInputFromStored(parts, asked), liveMap(defs), allDefIds(), true);
+      return pruneStaleQueryReferences(queryInputFromStored(parts, asked), liveMap(defs), allDefIds(), true);
     },
 
     link(id, collectionId, actor) {

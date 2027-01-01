@@ -133,4 +133,22 @@ describe('app-savesphere-bulk-property-panel (the two-step boundary)', () => {
     expect(q('savesphere-bulk-preview')).toBeNull();
     expect(properties.getItemProperties).not.toHaveBeenCalled();
   });
+
+  it('takes the preview from the Hub where the host has it, and shows a refusal without writing', async () => {
+    const previewBulkSet = vi.fn(async () => ({ total: 3, changes: [{ itemId: 'a', basedOnRevision: 0, base: null }], unchanged: 2, overwrites: 0, unreadable: [] }));
+    const { q, click, choose, properties } = await render({ properties: { previewBulkSet } });
+    await choose('done');
+    await click('savesphere-bulk-preview');
+    expect(previewBulkSet).toHaveBeenCalledWith('status', { value: 'done', itemIds: ['a', 'b', 'c'] });
+    expect(properties.getItemProperties).not.toHaveBeenCalled();
+    expect(properties.updateItemProperties).not.toHaveBeenCalled();
+    expect(q('savesphere-bulk-confirm')!.textContent).toContain('Set on 1 item');
+
+    previewBulkSet.mockRejectedValueOnce(new Error('refused'));
+    await choose('todo');
+    await click('savesphere-bulk-preview');
+    expect(q('savesphere-bulk-error')).not.toBeNull();
+    expect(q('savesphere-bulk-confirm')).toBeNull();
+    expect(properties.updateItemProperties).not.toHaveBeenCalled();
+  });
 });

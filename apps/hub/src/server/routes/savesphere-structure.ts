@@ -7,7 +7,7 @@ import {
   SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse, SaveSphereItemPropertyPutRequest, SaveSphereItemTypeEntry,
   SaveSpherePropertyCreateRequest, SaveSpherePropertyDef, SaveSpherePropertyDeleteResponse, SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangePreviewRequest,
   SaveSpherePropertyKindChangeRequest, SaveSpherePropertyKindChangeResponse, SaveSpherePropertyListQuery, SaveSpherePropertyReorderRequest, SaveSpherePropertyUpdateRequest,
-  SaveSpherePropertiesResponse, SaveSphereTypeCreateRequest, SaveSphereTypeDetailResponse, SaveSphereTypeListQuery, SaveSphereTypeMovePreview, SaveSphereTypeMovePreviewRequest,
+  SaveSpherePropertiesResponse, SaveSpherePropertyBulkSetPreview, SaveSpherePropertyBulkSetPreviewRequest, SaveSphereTypeCreateRequest, SaveSphereTypeDetailResponse, SaveSphereTypeListQuery, SaveSphereTypeMovePreview, SaveSphereTypeMovePreviewRequest,
   SaveSphereTypeMoveRequest, SaveSphereTypeMoveResponse, SaveSphereTypeReorderRequest, SaveSphereTypeUpdateRequest, SaveSphereTypesResponse, HUB_SAVESPHERE_PATHS,
 } from '@dude-devtools/contracts/hub';
 import type { OwnerContext } from '../../auth/owner-auth.js';
@@ -183,6 +183,11 @@ export function registerSaveSphereStructureRoutes(app: FastifyInstance, options:
       const { property, total, converted, lossy, dropped } = notes.structure.properties.applyKindChange(request.params.id, request.body.kind, request.body.config, plan.digest, actorOf(request));
       return reply.code(200).send({ property, total, converted, lossy, dropped });
     }));
+
+  // ---- One value on a selection: the preview (reads only; the writes are the per-item PATCH) ------------------------------------------------------
+
+  typed.post(`${HUB_SAVESPHERE_PROPERTIES_PATH}/:id/bulk-set/preview`, { preHandler, schema: { params: StructureParams, body: SaveSpherePropertyBulkSetPreviewRequest, response: { 200: SaveSpherePropertyBulkSetPreview, ...ERRORS } } },
+    async (request, reply) => run(reply, (notes) => reply.code(200).send(notes.structure.itemProperties.previewBulkSet(request.params.id, request.body.value, request.body.itemIds))));
 
   // ---- One item's property values --------------------------------------------------------------------------------------------------------------
 

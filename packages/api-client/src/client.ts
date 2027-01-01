@@ -28,9 +28,9 @@ import {
   saveSphereItemHistoryPath, saveSphereItemHistoryComparePath, saveSphereItemVersionRestorePath, saveSphereItemNamedVersionPath, SaveSphereHistoryVersion, SaveSphereNameVersionRequest,
   HUB_SAVESPHERE_TRASH_PATH, HUB_SAVESPHERE_PURGE_PREVIEW_PATH, HUB_SAVESPHERE_PURGE_PATH, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse,
   HUB_SAVESPHERE_TYPES_PATH, HUB_SAVESPHERE_TYPES_REORDER_PATH, HUB_SAVESPHERE_PROPERTIES_PATH, HUB_SAVESPHERE_PROPERTIES_REORDER_PATH,
-  saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSphereItemPropertiesPath, saveSphereItemPropertyPath,
+  saveSphereTypePath, saveSphereTypeMoveItemsPreviewPath, saveSphereTypeMoveItemsPath, saveSpherePropertyPath, saveSpherePropertyKindChangePreviewPath, saveSpherePropertyKindChangePath, saveSpherePropertyBulkSetPreviewPath, saveSphereItemPropertiesPath, saveSphereItemPropertyPath,
   SaveSphereItemTypeEntry, SaveSphereTypesResponse, SaveSphereTypeDetailResponse, SaveSphereTypeMovePreview, SaveSphereTypeMoveResponse, SaveSpherePropertyDef, SaveSpherePropertiesResponse, SaveSpherePropertyDeleteResponse,
-  SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
+  SaveSpherePropertyKindChangePreview, SaveSpherePropertyKindChangeResponse, SaveSpherePropertyBulkSetPreview, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesWriteResponse,
   HUB_SAVESPHERE_VIEWS_PATH, HUB_SAVESPHERE_VIEWS_REORDER_PATH, HUB_SAVESPHERE_QUERY_EVALUATE_PATH, saveSphereViewPath, saveSphereViewEvaluatePath, SaveSphereQueryIssues, SaveSphereView, SaveSphereViewsResponse, SaveSphereQueryResult,
   HUB_SAVESPHERE_SAVED_SEARCHES_PATH, HUB_SAVESPHERE_SAVED_SEARCHES_REORDER_PATH, saveSphereSavedSearchPath, saveSphereSavedSearchEvaluatePath, saveSphereSavedSearchSmartCollectionPath, saveSphereCollectionMembersPath,
   saveSphereCollectionFreezePreviewPath, saveSphereCollectionFreezeConfirmPath, saveSphereCollectionFreezeUndoPath, SaveSphereSavedSearch, SaveSphereSavedSearchesResponse, SaveSphereSmartCollection,
@@ -96,7 +96,7 @@ import type {
   SaveSphereLinkCreateRequest, SaveSphereAttachmentCreateRequest, SaveSphereBlobDisposition, SaveSphereSearchOptions, SaveSphereHistorySettingsRequest, SaveSphereLinkFetchSettingsRequest, SaveSphereArchiveSettingsRequest, SaveSphereInboxListOptions, SaveSphereInboxTriageRequest, SaveSphereInboxBulkTriageRequest, SaveSphereInboxSnoozeRequest, SaveSpherePurgePreviewRequest, SaveSpherePurgeRequest,
   SaveSphereExportPreviewRequest, SaveSphereExportRequest, SaveSphereImportPreviewRequest, SaveSphereImportRequest, SaveSphereImportStageRequest,
   SaveSphereTypeCreateRequest, SaveSphereTypeUpdateRequest, SaveSphereTypeReorderRequest, SaveSphereTypeMovePreviewRequest, SaveSphereTypeMoveRequest, SaveSpherePropertyCreateRequest, SaveSpherePropertyUpdateRequest,
-  SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
+  SaveSpherePropertyReorderRequest, SaveSpherePropertyKindChangePreviewRequest, SaveSpherePropertyKindChangeRequest, SaveSpherePropertyBulkSetPreviewRequest, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertyPutRequest,
   SaveSphereViewCreateRequest, SaveSphereViewUpdateRequest, SaveSphereViewReorderRequest, SaveSphereViewEvaluateRequest, SaveSphereQueryRequest,
   SaveSphereSavedSearchCreateRequest, SaveSphereSavedSearchUpdateRequest, SaveSphereSavedSearchReorderRequest, SaveSphereSavedSearchEvaluateRequest, SaveSphereSmartCollectionCreateRequest,
   SaveSphereSmartCollectionFreezeRequest, SaveSphereSmartCollectionFreezeUndoRequest, SaveSphereTaskCompleteRequest, SaveSphereTaskCompleteUndoRequest, SaveSphereTaskSkipRequest, SaveSphereTaskSkipUndoRequest,
@@ -679,6 +679,8 @@ export interface HubClient {
   saveSphereReorderProperties(auth: Bearer, body: SaveSpherePropertyReorderRequest): Promise<SaveSpherePropertiesResponse>;
   saveSpherePropertyKindChangePreview(auth: Bearer, id: string, body: SaveSpherePropertyKindChangePreviewRequest): Promise<SaveSpherePropertyKindChangePreview>;
   saveSpherePropertyKindChange(auth: Bearer, id: string, body: SaveSpherePropertyKindChangeRequest): Promise<SaveSpherePropertyKindChangeResponse>;
+  /** What setting one value on a selection would change (reads only). */
+  saveSpherePropertyBulkSetPreview(auth: Bearer, id: string, body: SaveSpherePropertyBulkSetPreviewRequest): Promise<SaveSpherePropertyBulkSetPreview>;
   /**
    * One item's property values (32-SS5, Milestone 1007, PD-244; owner only; a vault item is 409 `vault-type`). `saveSphereGetItemProperties` reads the stored values (a formula or rollup is computed where it is
    * read, never stored) and the READ-ONLY `source_meta` block. `saveSphereUpdateItemProperties` sets or clears several values (`value: null` clears) and `saveSphereSetItemProperty` one; each change carries the
@@ -1554,6 +1556,7 @@ export function createHubClient(transport: HubTransport, opts: HubClientOptions)
     saveSphereReorderProperties: (auth, body) => call(SaveSpherePropertiesResponse, { method: 'POST', path: HUB_SAVESPHERE_PROPERTIES_REORDER_PATH, body }, auth),
     saveSpherePropertyKindChangePreview: (auth, id, body) => call(SaveSpherePropertyKindChangePreview, { method: 'POST', path: saveSpherePropertyKindChangePreviewPath(id), body }, auth),
     saveSpherePropertyKindChange: (auth, id, body) => call(SaveSpherePropertyKindChangeResponse, { method: 'POST', path: saveSpherePropertyKindChangePath(id), body }, auth),
+    saveSpherePropertyBulkSetPreview: (auth, id, body) => call(SaveSpherePropertyBulkSetPreview, { method: 'POST', path: saveSpherePropertyBulkSetPreviewPath(id), body }, auth),
     saveSphereGetItemProperties: (auth, itemId) => call(SaveSphereItemPropertiesResponse, { method: 'GET', path: saveSphereItemPropertiesPath(itemId) }, auth),
     saveSphereUpdateItemProperties: (auth, itemId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PATCH', path: saveSphereItemPropertiesPath(itemId), body }, auth),
     saveSphereSetItemProperty: (auth, itemId, propertyId, body) => call(SaveSphereItemPropertiesWriteResponse, { method: 'PUT', path: saveSphereItemPropertyPath(itemId, propertyId), body }, auth),

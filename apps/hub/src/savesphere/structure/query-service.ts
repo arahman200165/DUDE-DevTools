@@ -1,5 +1,5 @@
 import {
-  HUB_SQL_DIALECT, compileQuerySql, evaluateQuery, expandSavedSearch, pageFromSqlRows, propertyValueFromColumns, queryHash, queryInputFromStored, validateQuery,
+  HUB_SQL_DIALECT, compileQuerySql, evaluateQuery, expandSavedSearch, pageFromSqlRows, propertyValueFromColumns, queryHash, pruneStaleQueryReferences, queryInputFromStored, validateQuery,
 } from '@dude-devtools/savesphere';
 import type {
   ItemPropertyValue, QueryDataset, QueryGroupBucket, QueryItem, QueryIssue, QueryPropertyDef, SavesphereQuery, SqlPlan,
@@ -10,7 +10,6 @@ import type { ItemsService, ItemView } from '../items-service.js';
 import type { ComputedColumnsService } from './computed-columns.js';
 import type { SavedSearchesService } from './saved-searches-service.js';
 import type { ViewsService } from './views-service.js';
-import { pruneStaleReferences } from './views-service.js';
 
 /**
  * Query evaluation on the Hub (32-SS5, Milestone 1011, PD-245, PD-246): `POST /views/:id/evaluate` and `POST /query/evaluate`. The query is validated against the live definitions (a failure is an
@@ -87,7 +86,7 @@ export function createQueryService(ctx: SaveSphereContext, deps: { items: ItemsS
     const live = new Map(defs.filter((d) => (d.deletedAt ?? null) === null && (d.conflictOf ?? null) === null).map((d) => [d.id, d]));
     const known = new Set((db.prepare('SELECT id FROM property_defs').all() as unknown as Array<{ id: string }>).map((r) => r.id));
     const stored = parseJson(row.query) as { text?: string; filters?: unknown[]; sorts?: unknown[]; groupBy?: string | null } | null;
-    const saved = validate(pruneStaleReferences(queryInputFromStored({ query: stored ?? {}, source: { kind: 'all' } }), live, known, true), defs);
+    const saved = validate(pruneStaleQueryReferences(queryInputFromStored({ query: stored ?? {}, source: { kind: 'all' } }), live, known, true), defs);
     const expanded = expandSavedSearch(query, saved);
     if (!expanded.ok) throw new InvalidQueryError(expanded.issues);
     return expanded.query;

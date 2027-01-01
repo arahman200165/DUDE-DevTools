@@ -2,7 +2,7 @@ import { toFtsQuery } from './fts-query.js';
 import { ITEM_BASE_KINDS } from './item.js';
 import { QUERY_CANDIDATE_SCAN_MAX } from './limits.js';
 import {
-  decodeQueryCursor, encodeQueryCursor, isComputedDef, isQueryVolatile, propertyFamily, queryHash, queryMentionsTrash, resolveDayRange,
+  decodeQueryCursor, encodeQueryCursor, isComputedDef, isQueryVolatile, propertyFamily, queryHash, queryMentionsTrash, resolveDayRange, addDays,
 } from './query-model.js';
 import type {
   DayRange, QueryCondition, QueryCursorKey, QueryFilterGroup, QueryGroupBucket, QueryIssue, QueryPropertyCondition, QueryPropertyDef, QueryScalarFamily, QuerySort, SavesphereQuery,
@@ -22,6 +22,8 @@ import { isBuiltinItemTypeId } from './structure.js';
  * `candidateLimit` candidate item IDs by every other condition (and the relevance score when the query has text), and `residual` is the rest of the query (the unresolved groups, every sort, the group and the
  * paging), to be evaluated in memory with `evaluateQuery(residual, dataset, host, { preFiltered: true, identity: query })` over the candidates and the formula engine.
  */
+
+import { startOfZonedDay, todayOf } from './query-zone.js';
 
 export interface SqlDialectContext {
   readonly name: string;
@@ -220,7 +222,7 @@ export function compileQuerySql(query: SavesphereQuery, ctx: QuerySqlContext): Q
         }
       case 'checkbox': return withX('{x} = ?', c.value === true ? 1 : 0);
       case 'date': {
-        const range = resolveDayRange(c as never, ctx.now);
+        const range = resolveDayRange(c as never, todayOf(ctx.now, query.timeZone));
         return range === null ? FALSE_FRAG : withDate(x, range);
       }
       case 'select':
@@ -232,15 +234,22 @@ export function compileQuerySql(query: SavesphereQuery, ctx: QuerySqlContext): Q
   };
   /** A day-range test over a scalar fragment (its parameters repeat with each use). */
   const withDate = (x: Frag, range: DayRange): Frag => {
-    const parts: Frag[] = [];
-    if (range.from !== null) parts.push({ sql: `substr(${x.sql}, 1, 10) >= ?`, params: [...x.params, range.from] });
-    if (range.to !== null) parts.push({ sql: `substr(${x.sql}, 1, 10) <= ?`, params: [...x.params, range.to] });
-    return joinFrags(parts, ' AND ');
+    const days: Frag[] = [];
+    if (range.from !== null) days.push({ sql: `substr(${x.sql}, 1, 10) >= ?`, params: [...x.params, range.from] });
+    if (range.to !== null) days.push({ sql: `substr(${x.sql}, 1, 10) <= ?`, params: [...x.params, range.to] });
+    const byDay = joinFrags(days, ' AND ');
+    if (query.timeZone === undefined) return byDay;
+    // A calendar date is its own day; an instant is compared with the instants at which the zone's days start.
+    const instants: Frag[] = [];
+    if (range.from !== null) instants.push({ sql: `${x.sql} >= ?`, params: [...x.params, startOfZonedDay(range.from, query.timeZone)] });
+    if (range.to !== null) instants.push({ sql: `${x.sql} < ?`, params: [...x.params, startOfZonedDay(addDays(range.to, 1), query.timeZone)] });
+    const byInstant = joinFrags(instants, ' AND ');
+    return { sql: `CASE WHEN length(${x.sql}) <= 10 THEN (${byDay.sql}) ELSE (${byInstant.sql}) END`, params: [...x.params, ...byDay.params, ...byInstant.params] };
   };
   const itemDate = (column: string, op: QueryCondition & { field: 'date' }): Frag => {
     if (op.op === 'empty') return f(`${column} IS NULL`);
     if (op.op === 'not-empty') return f(`${column} IS NOT NULL`);
-    const range = resolveDayRange(op, ctx.now);
+    const range = resolveDayRange(op, todayOf(ctx.now, query.timeZone));
     return range === null ? FALSE_FRAG : withDate(f(column), range);
   };
 

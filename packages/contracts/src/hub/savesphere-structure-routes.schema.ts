@@ -27,6 +27,7 @@ import {
  * - `POST   /properties/reorder`             the order of one type's properties.  Audit `savesphere.property-changed`.
  * - `POST   /properties/:id/kind-change/preview`   two-step, step one: counts, samples and a single-use, 60-second token; writes nothing.
  * - `POST   /properties/:id/kind-change`     step two: converts the values and changes the definition in one transaction.  Audit `savesphere.property-changed`.
+ * - `POST   /properties/:id/bulk-set/preview` what setting one value on a selection would change (reads only; the writes are the per-item PATCH below).
  * - `GET    /items/:id/properties`           the item's stored values and the read-only `source_meta` block.
  * - `PATCH  /items/:id/properties`           set or clear several values at `basedOnRevision` each; answers the merged result and any conflict.  Audit `savesphere.item-updated` (ids and counts only).
  * - `PUT    /items/:id/properties/:propertyId`   set or clear one value (the same merge); `value: null` clears.
@@ -46,6 +47,7 @@ export const saveSphereTypeMoveItemsPath = (id: string): string => `${saveSphere
 export const saveSpherePropertyPath = (id: string): string => `${HUB_SAVESPHERE_PROPERTIES_PATH}/${seg(id)}`;
 export const saveSpherePropertyKindChangePreviewPath = (id: string): string => `${saveSpherePropertyPath(id)}/kind-change/preview`;
 export const saveSpherePropertyKindChangePath = (id: string): string => `${saveSpherePropertyPath(id)}/kind-change`;
+export const saveSpherePropertyBulkSetPreviewPath = (id: string): string => `${saveSpherePropertyPath(id)}/bulk-set/preview`;
 export const saveSphereItemPropertiesPath = (itemId: string): string => `${saveSphereItemPath(itemId)}/properties`;
 export const saveSphereItemPropertyPath = (itemId: string, propertyId: string): string => `${saveSphereItemPropertiesPath(itemId)}/${seg(propertyId)}`;
 
@@ -56,6 +58,8 @@ export const SAVESPHERE_PROPERTY_KIND_CHANGE_ACTION = 'savesphere.property-kind-
 export const SAVESPHERE_PROPERTY_KIND_CHANGE_CONSEQUENCE_CLASS = ['database-write'] as const;
 /** Most items one move request takes; a larger type is moved in several previewed passes (`truncated` says there are more). */
 export const SAVESPHERE_TYPE_MOVE_MAX_ITEMS = 500;
+/** Items one bulk "Set property" preview takes. */
+export const SAVESPHERE_PROPERTY_BULK_SET_MAX_ITEMS = 200;
 /** Samples a kind-change preview lists (the totals always cover every value). */
 export const SAVESPHERE_KIND_CHANGE_SAMPLES_MAX = 10;
 /** Properties one type holds (`PROPERTIES_PER_TYPE_MAX`), and so the most one item can carry, change or list. */
@@ -295,6 +299,25 @@ export const SaveSphereItemPropertiesResponse = Type.Object({
   sourceMeta: Type.Union([SaveSphereSourceMetaBlock, Type.Null()]),
 });
 export type SaveSphereItemPropertiesResponse = Static<typeof SaveSphereItemPropertiesResponse>;
+
+// ---- One value on a selection (32-SS6, Milestone 1095) ------------------------------------------------------------------------------------------------
+
+export const SaveSpherePropertyBulkSetPreviewRequest = Type.Object(
+  { value: NullableValue, itemIds: Type.Array(Id, { minItems: 1, maxItems: SAVESPHERE_PROPERTY_BULK_SET_MAX_ITEMS }) },
+  { additionalProperties: false },
+);
+export type SaveSpherePropertyBulkSetPreviewRequest = Static<typeof SaveSpherePropertyBulkSetPreviewRequest>;
+
+/** What the Hub found, writing nothing: the items that would change (each with the revision and value to base the write on), and those that cannot. */
+export const SaveSpherePropertyBulkSetPreview = Type.Object({
+  total: Count,
+  changes: Type.Array(Type.Object({ itemId: Id, basedOnRevision: Type.Integer({ minimum: 0 }), base: NullableValue }), { maxItems: SAVESPHERE_PROPERTY_BULK_SET_MAX_ITEMS }),
+  unchanged: Count,
+  /** Changes that replace or clear a value the item has now. */
+  overwrites: Count,
+  unreadable: Type.Array(Type.Object({ itemId: Id, message: Type.String() }), { maxItems: SAVESPHERE_PROPERTY_BULK_SET_MAX_ITEMS }),
+});
+export type SaveSpherePropertyBulkSetPreview = Static<typeof SaveSpherePropertyBulkSetPreview>;
 
 /**
  * One change: set `value` or clear it (`null`). `basedOnRevision` is the revision of the value the editor saw (0: none). At the current revision the write applies as written; at an older one it is merged three

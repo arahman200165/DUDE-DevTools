@@ -1,12 +1,12 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import type { SaveSphereItem } from '@dude-devtools/contracts/hub';
 import { StatusGlyph } from '../../../../shared/components/status-glyph/status-glyph';
-import { applyDone, beginApply, beginPreview, canConfirm, closeFlow, idleFlow, previewArrived, setAcknowledged, type TwoStepState } from '../../types/confirm-flow';
+import { applyDone, beginApply, beginPreview, canConfirm, closeFlow, idleFlow, previewArrived, previewFailed, setAcknowledged, type TwoStepState } from '../../types/confirm-flow';
 import { PROPERTY_KIND_LABELS, liveDefs } from '../../types/property-model';
 import { SaveSphereStructureStore } from '../../types/structure.store';
 import { SAVESPHERE_ITEM_PROPERTIES } from '../item-properties.token';
 import {
-  BULK_MAX_ITEMS, applyBulk, bulkAcknowledgementText, bulkNeedsAcknowledgement, bulkResultText, bulkRows, bulkSelection, planBulk, readBulk, summarizeBulk,
+  BULK_MAX_ITEMS, applyBulk, bulkAcknowledgementText, bulkNeedsAcknowledgement, bulkReadFailure, bulkResultText, bulkRows, bulkSelection, previewBulk, summarizeBulk,
   type BulkPreview, type BulkRequest, type BulkSummary,
 } from '../property-bulk';
 import { commitValue, isEditable, type StoredValue } from '../property-values';
@@ -16,7 +16,7 @@ type BulkFlow = TwoStepState<BulkRequest, BulkPreview, BulkSummary>;
 
 /**
  * "Set property" on a selection (32-SS5, Milestone 1010; PD-244; the Destructive-Action Contract): two steps, for the selected items of ONE type. Choose a property and a value (the same typed editors as the item
- * panel), press Preview: it READS the property of every selected item and writes nothing, and says how many items change, how many already hold the value and how many existing values it would replace or clear.
+ * panel), press Preview: the property of every selected item is READ (by the Hub in one request where it can) and nothing is written, and says how many items change, how many already hold the value and how many existing values it would replace or clear.
  * Only then can "Set" be pressed, and it is disabled unless a preview of exactly this request is fresh (under 60 seconds) and, where existing values are replaced, the acknowledgement is ticked. Set sends one request
  * per item, each at the revision the preview saw, with bounded concurrency (a value changed meanwhile is merged and said so), and ends in a summary that lists every item that failed. State machine:
  * `types/confirm-flow.ts`; the planner and the runner: `property-bulk.ts`. A formula or rollup is not offered: it is computed.
@@ -125,8 +125,12 @@ export class SaveSphereBulkPropertyPanel {
     if (started === this.flow()) return;
     this.now.set(Date.now());
     this.flow.set(started);
-    const readings = await readBulk(request, this.port);
-    this.flow.update((state) => previewArrived(state, planBulk(request, readings), 'client-preview', Date.now()));
+    try {
+      const preview = await previewBulk(request, this.port);
+      this.flow.update((state) => previewArrived(state, preview, 'client-preview', Date.now()));
+    } catch (error) {
+      this.flow.update((state) => previewFailed(state, bulkReadFailure(error)));
+    }
   }
 
   protected acknowledge(event: Event): void {

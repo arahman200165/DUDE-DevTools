@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Editor } from '@tiptap/core';
 import type { ChecklistLine } from '@dude-devtools/savesphere';
@@ -6,7 +6,7 @@ import { StatusGlyph } from '../../../../shared/components/status-glyph/status-g
 import { CONVERT_REFUSALS, STATUS_LABELS, convertPlan, convertRefusal, type ConvertPlan } from '../tasks-model';
 import { SaveSphereTasksStore, type NoteTaskChip } from '../tasks.store';
 import { TASKS_ENVIRONMENT } from '../tasks.token';
-import { checklistLineAt } from './checklist-line';
+import { CONVERT_SHORTCUT_ARIA, checklistLineAt, isConvertShortcut } from './checklist-line';
 
 /**
  * Convert to task (32-SS5, Milestone 1015; PD-247): beside the editor toolbar. With the caret in a checklist line it offers "Convert to task": a preview of the task the line would become (the cleaned title, the
@@ -33,6 +33,9 @@ export class SaveSphereConvertTask {
   protected readonly busy = signal(false);
   protected readonly message = signal<{ readonly kind: 'info' | 'error'; readonly text: string } | null>(null);
   protected readonly statusLabels = STATUS_LABELS;
+  protected readonly shortcut = CONVERT_SHORTCUT_ARIA;
+  private readonly injector = inject(Injector);
+  private readonly createButton = viewChild<ElementRef<HTMLButtonElement>>('createButton');
 
   /** The chip of the line the caret is in, when it was already converted. */
   protected readonly lineChip = computed(() => {
@@ -54,10 +57,21 @@ export class SaveSphereConvertTask {
       const read = (): void => {
         if (!editor.isDestroyed) this.line.set(checklistLineAt(editor.state.selection.$from));
       };
+      // Capture phase: the editor's own Enter keys never see the shortcut.
+      const dom = editor.view.dom;
+      const onKey = (event: KeyboardEvent): void => {
+        if (!this.editable() || !isConvertShortcut(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.review();
+        if (this.plan() !== null) afterNextRender(() => this.createButton()?.nativeElement.focus(), { injector: this.injector });
+      };
+      dom.addEventListener('keydown', onKey, true);
       editor.on('selectionUpdate', read);
       editor.on('transaction', read);
       read();
       onCleanup(() => {
+        dom.removeEventListener('keydown', onKey, true);
         editor.off('selectionUpdate', read);
         editor.off('transaction', read);
       });
@@ -77,7 +91,7 @@ export class SaveSphereConvertTask {
   protected review(): void {
     const line = this.line();
     this.message.set(null);
-    if (line === null || this.refusal() !== null) return;
+    if (line === null || this.busy() || this.refusal() !== null) return;
     const plan = convertPlan(line, this.noteId(), { now: this.env.now().toISOString(), tz: this.env.timeZone });
     this.plan.set(plan);
   }

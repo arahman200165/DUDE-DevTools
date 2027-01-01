@@ -11,6 +11,8 @@
           data-testid="savesphere-convert-button"
           [disabled]="refusal() !== null || busy() || plan() !== null"
           [attr.aria-describedby]="'savesphere-convert-hint'"
+          [attr.aria-keyshortcuts]="shortcut"
+          title="Ctrl+Shift+Enter"
           (mousedown)="$event.preventDefault()"
           (click)="review()"
         >Convert to task</button>
@@ -37,7 +39,7 @@
         <p class="text-ui-xs text-text-muted">{{ notice }}</p>
       }
       <div class="mt-1 flex flex-wrap items-center gap-1">
-        <button type="button" class="dude-chip dude-chip-on" data-testid="savesphere-convert-create" [disabled]="busy() || !current.preview.canSave" (click)="create()">{{ busy() ? 'Creating…' : 'Create task' }}</button>
+        <button #createButton type="button" class="dude-chip dude-chip-on" data-testid="savesphere-convert-create" [disabled]="busy() || !current.preview.canSave" (click)="create()">{{ busy() ? 'Creating…' : 'Create task' }}</button>
         <button type="button" class="dude-chip dude-chip-off" [disabled]="busy()" (click)="cancel()">Cancel</button>
       </div>
     </div>

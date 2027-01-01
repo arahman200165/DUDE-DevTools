@@ -74,6 +74,9 @@
         @case ('applying') {
           <p class="text-text-muted">Setting the property…</p>
         }
+        @case ('failed') {
+          <p class="flex items-start gap-1.5 text-error" data-testid="savesphere-bulk-error"><app-status-glyph class="mt-0.5" kind="error" /><span>{{ flow().error }}</span></p>
+        }
         @case ('done') {
           <p class="flex items-start gap-1.5 text-text" data-testid="savesphere-bulk-result"><app-status-glyph class="mt-0.5" [kind]="summary()!.failures.length > 0 ? 'warning' : 'success'" /><span>{{ resultText() }}</span></p>
         }

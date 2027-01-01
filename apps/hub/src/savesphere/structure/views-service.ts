@@ -1,4 +1,4 @@
-import { VIEW_PAGE_SIZE_DEFAULT, VIEW_PAGE_SIZE_MAX, groupToKey, isItemId, isValidViewName, isViewKind, isViewPageSize, planReorder, queryInputFromStored, validateQuery } from '@dude-devtools/savesphere';
+import { VIEW_PAGE_SIZE_DEFAULT, VIEW_PAGE_SIZE_MAX, groupToKey, isItemId, isValidViewName, isViewKind, isViewPageSize, planReorder, pruneStaleQueryReferences, queryInputFromStored, validateQuery } from '@dude-devtools/savesphere';
 import type { QueryIssue, QueryPropertyDef, SavesphereQuery, ViewKind, ViewQuery, ViewRecord, ViewSource } from '@dude-devtools/savesphere';
 import { SAVESPHERE_VIEWS_REORDER_MAX } from '@dude-devtools/contracts/hub';
 import { appendFeed } from '../change-feed.js';
@@ -50,44 +50,6 @@ export const toViewRecord = (row: ViewRow): ViewRecord => ({
   pageSize: row.page_size, position: row.position, revision: row.revision, createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at, needsReview: row.needs_review === 1, conflictOf: row.conflict_of,
 });
 
-/**
- * Removes from a raw stored query what no longer exists. `live` are the live definitions; `known` every definition id ever stored (a deleted one included): with `dropUnknown` a reference the definition set does not
- * hold at all is pruned too (evaluation), otherwise only references to deleted definitions are (a save: a typo is still refused as `unknown-property`). Select options the definition dropped are removed from
- * `is`, `is-not`, `any-of`, `has`, `has-any` and `has-all` operands; a condition left with no operand goes.
- */
-export function pruneStaleReferences(raw: Record<string, unknown>, live: ReadonlyMap<string, QueryPropertyDef>, known: ReadonlySet<string>, dropUnknown: boolean): Record<string, unknown> {
-  const gone = (id: unknown): boolean => typeof id === 'string' && !live.has(id) && (dropUnknown || known.has(id));
-  const optionIds = (id: string): Set<string> | null => {
-    const def = live.get(id);
-    if (def === undefined || (def.kind !== 'select' && def.kind !== 'multi-select')) return null;
-    return new Set(((def.config as { options?: Array<{ id: string }> }).options ?? []).map((option) => option.id));
-  };
-  const out: Record<string, unknown> = { ...raw };
-  const prunedFilters = (Array.isArray(raw.filters) ? raw.filters : []).map((group) => {
-    if (!isRecord(group) || !Array.isArray(group.conditions)) return group;
-    const conditions = group.conditions.flatMap((condition: unknown) => {
-      if (!isRecord(condition) || condition.field !== 'property') return [condition];
-      if (gone(condition.propertyId)) return [];
-      const options = typeof condition.propertyId === 'string' ? optionIds(condition.propertyId) : null;
-      if (options === null) return [condition];
-      const next: Record<string, unknown> = { ...condition };
-      if (typeof next.value === 'string' && (next.op === 'is' || next.op === 'is-not' || next.op === 'has') && !options.has(next.value)) return [];
-      if (Array.isArray(next.values)) {
-        const kept = next.values.filter((v) => typeof v === 'string' && options.has(v));
-        if (kept.length === 0) return [];
-        next.values = kept;
-      }
-      return [next];
-    });
-    return { ...group, conditions };
-  });
-  if (raw.filters !== undefined) out.filters = prunedFilters;
-  if (Array.isArray(raw.sorts)) out.sorts = raw.sorts.filter((sort) => !(isRecord(sort) && sort.by === 'property' && gone(sort.propertyId)));
-  if (isRecord(raw.group) && gone(raw.group.propertyId)) delete out.group;
-  if (Array.isArray(raw.visibleProperties)) out.visibleProperties = raw.visibleProperties.filter((id) => !gone(id));
-  return out;
-}
-
 export function createViewsService(ctx: SaveSphereContext, hooks: { computed: ComputedColumnsService }): ViewsService {
   const { db } = ctx;
 
@@ -111,7 +73,7 @@ export function createViewsService(ctx: SaveSphereContext, hooks: { computed: Co
   function validated(parts: { source: ViewSource; query: ViewQuery; visibleProperties: readonly string[]; pageSize: number }): SavesphereQuery {
     const defs = liveDefs();
     const live = new Map(defs.filter((d) => (d.deletedAt ?? null) === null && (d.conflictOf ?? null) === null).map((d) => [d.id, d]));
-    const raw = pruneStaleReferences(queryInputFromStored(parts), live, allDefIds(), false);
+    const raw = pruneStaleQueryReferences(queryInputFromStored(parts), live, allDefIds(), false);
     const result = validateQuery(raw, defs);
     if (!result.ok) throw new InvalidQueryError(result.issues);
     if (result.query.source.kind === 'saved-search') {
@@ -250,7 +212,7 @@ export function createViewsService(ctx: SaveSphereContext, hooks: { computed: Co
     storedQueryInput(view, request = {}) {
       const defs = liveDefs();
       const live = new Map(defs.filter((d) => (d.deletedAt ?? null) === null && (d.conflictOf ?? null) === null).map((d) => [d.id, d]));
-      return pruneStaleReferences(queryInputFromStored(storedParts(view), request), live, allDefIds(), true);
+      return pruneStaleQueryReferences(queryInputFromStored(storedParts(view), request), live, allDefIds(), true);
     },
   };
 }

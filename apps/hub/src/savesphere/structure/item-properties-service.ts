@@ -63,6 +63,8 @@ export interface ItemPropertiesService {
   /** The stored values of the item's type, the read-only `source_meta` block, and (for a live item) a first on-demand promotion of the keys that match a property. */
   get(itemId: string): ItemPropertiesView;
   write(itemId: string, changes: readonly PropertyChangeInput[], actor: SaveSphereActor): PropertyWriteResponse;
+  /** What setting (or, with null, clearing) one property on a selection would change. Reads only. */
+  previewBulkSet(propertyId: string, value: unknown, itemIds: readonly string[]): BulkSetPreview;
   /** Copies the `source_meta` keys that match a property of the item's type into properties (idempotent; never deletes `source_meta`). Returns the values written. */
   promoteItem(itemId: string): number;
   /** The queue job's step: promotes the items of one type, at most `limit` per call, after the id `after`. `next` is where to continue (null: done). */
@@ -82,6 +84,14 @@ function parseSourceMeta(text: string | null): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+export interface BulkSetPreview {
+  total: number;
+  changes: Array<{ itemId: string; basedOnRevision: number; base: ItemPropertyValue | null }>;
+  unchanged: number;
+  overwrites: number;
+  unreadable: Array<{ itemId: string; message: string }>;
 }
 
 export interface ItemPropertiesHooks {
@@ -208,6 +218,37 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
     return response;
   }
 
+  function previewBulkSet(propertyId: string, value: unknown, itemIds: readonly string[]): BulkSetPreview {
+    const typeRow = typeRowOfItem(db);
+    const out: BulkSetPreview = { total: 0, changes: [], unchanged: 0, overwrites: 0, unreadable: [] };
+    const defsOfType = new Map<string, ReturnType<typeof loadLiveDefs>>();
+    for (const itemId of new Set(itemIds)) {
+      out.total += 1;
+      const refuse = (message: string): void => { out.unreadable.push({ itemId, message }); };
+      const item = itemRow(db, itemId);
+      if (item === undefined) { refuse('That item does not exist.'); continue; }
+      let defs = defsOfType.get(item.typeRowId);
+      if (defs === undefined) { defs = loadLiveDefs(db, item.typeRowId); defsOfType.set(item.typeRowId, defs); }
+      const def = defs.find((candidate) => candidate.id === propertyId);
+      if (def === undefined) { refuse('That property is not defined on the type of this item.'); continue; }
+      if (isComputedPropertyKind(def.kind)) throw new SaveSphereError('computed-property', `"${def.name}" is computed: it has no stored value to write.`);
+      let target: ItemPropertyValue | null = null;
+      if (value !== null) {
+        const checked = validatePropertyValue(def, value, { typeRowOfItem: typeRow });
+        if (!checked.ok) throw new SaveSphereError('invalid-value', `The value of "${def.name}" is not valid (${checked.code}): ${checked.message}`);
+        if (def.id === RECURRENCE_PROPERTY_ID && !validateRecurrenceValue(checked.value).ok) throw new SaveSphereError('invalid-value', `The value of "${def.name}" is not a recurrence rule this app understands.`);
+        if (def.kind === 'relation' && Array.isArray(checked.value) && checked.value.includes(itemId)) { refuse('An item cannot relate to itself.'); continue; }
+        target = checked.value;
+      }
+      const stored = readStoredValue(db, itemId, def.id, def.kind as PropertyKind);
+      const base = stored?.value ?? null;
+      if (propertyValuesEqual(target, base)) { out.unchanged += 1; continue; }
+      out.changes.push({ itemId, basedOnRevision: stored?.revision ?? clearedRevision(db, itemId, def.id), base });
+      if (base !== null) out.overwrites += 1;
+    }
+    return out;
+  }
+
   /** The stored values of an item's live definitions, in definition order. */
   function valuesOf(itemId: string, defs: readonly PropertyDefRecord[]): ItemPropertiesView['values'] {
     const out: ItemPropertiesView['values'] = [];
@@ -258,6 +299,7 @@ export function createItemPropertiesService(ctx: SaveSphereContext, hooks: ItemP
     },
 
     write,
+    previewBulkSet,
     promoteItem,
 
     promoteType(typeId, options = {}) {

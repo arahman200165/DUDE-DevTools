@@ -1,6 +1,11 @@
 import type { ChecklistLine } from '@dude-devtools/savesphere';
 import { BLOCK_ID_ATTR } from '@dude-devtools/savesphere-doc';
 
+/** The keyboard way to "Convert to task" (Milestone 1095): Ctrl or Cmd, Shift, Enter. It opens the preview; it never creates. */
+export const CONVERT_SHORTCUT_ARIA = 'Control+Shift+Enter Meta+Shift+Enter';
+export const isConvertShortcut = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>): boolean =>
+  event.key === 'Enter' && event.shiftKey && (event.ctrlKey || event.metaKey) && !event.altKey;
+
 /** The part of a ProseMirror position this reader needs (a `ResolvedPos`, and a fake in specs). */
 export interface LinePosition {
   readonly depth: number;

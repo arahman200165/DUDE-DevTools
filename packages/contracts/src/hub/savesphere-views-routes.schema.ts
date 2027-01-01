@@ -133,6 +133,8 @@ export const SaveSphereQueryRequest = Type.Object(
     visibleProperties: Type.Optional(Type.Array(StructureId, { maxItems: Limits.viewVisiblePropertiesMax })),
     pageSize: Type.Optional(PageSize),
     cursor: Type.Optional(Type.Union([Cursor, Type.Null()])),
+    /** The IANA zone instants are compared in (Milestone 1095). Absent: the UTC day. */
+    timeZone: Type.Optional(Type.String({ maxLength: 64 })),
   },
   { additionalProperties: false },
 );

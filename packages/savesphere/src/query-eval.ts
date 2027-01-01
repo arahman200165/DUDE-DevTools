@@ -5,6 +5,7 @@ import {
   compareBinary, compareNoCase, dateBucketOf, dayOf, decodeQueryCursor, encodeQueryCursor, foldAscii, isComputedDef, isQueryCandidateType, isQueryVolatile, propertyFamily, queryHash, queryMentionsTrash,
   resolveDayRange,
 } from './query-model.js';
+import { dayInZone, todayOf } from './query-zone.js';
 import type {
   ComputedResult, ComputedScalar, DayRange, QueryCondition, QueryCursorKey, QueryGroupBucket, QueryIssue, QueryPropertyCondition, QueryPropertyDef, QueryRow, QueryScalarFamily, QuerySort, SavesphereQuery,
 } from './query-model.js';
@@ -143,7 +144,7 @@ export function evaluateQuery(query: SavesphereQuery, dataset: QueryDataset, hos
 
   const dayMatches = (value: Scalar | readonly unknown[], range: DayRange): boolean => {
     if (typeof value !== 'string') return false;
-    const day = dayOf(value);
+    const day = query.timeZone === undefined ? dayOf(value) : dayInZone(value, query.timeZone);
     return (range.from === null || day >= range.from) && (range.to === null || day <= range.to);
   };
 
@@ -178,7 +179,7 @@ export function evaluateQuery(query: SavesphereQuery, dataset: QueryDataset, hos
       }
       case 'checkbox': return (v === true) === c.value;
       case 'date': {
-        const range = resolveDayRange(c as never, host.now);
+        const range = resolveDayRange(c as never, todayOf(host.now, query.timeZone));
         return range !== null && dayMatches(v, range);
       }
       case 'select': {
@@ -213,7 +214,7 @@ export function evaluateQuery(query: SavesphereQuery, dataset: QueryDataset, hos
         const value = c.dateField === 'created' ? item.createdAt : c.dateField === 'updated' ? item.updatedAt : item.trashedAt;
         if (c.op === 'empty') return value === null;
         if (c.op === 'not-empty') return value !== null;
-        const range = resolveDayRange(c, host.now);
+        const range = resolveDayRange(c, todayOf(host.now, query.timeZone));
         return range !== null && dayMatches(value, range);
       }
       case 'type':

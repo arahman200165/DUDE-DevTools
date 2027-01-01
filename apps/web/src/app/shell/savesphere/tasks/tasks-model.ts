@@ -54,11 +54,10 @@ const openStatus: SaveSphereQueryCondition[] = [
 ];
 
 /**
- * The query of one bucket (PD-246 over task items). Dates in the Hub's query model compare on the UTC day, so `today` is the owner's LOCAL calendar date (`YYYY-MM-DD`) passed as an absolute operand: a task
- * whose due is a date (an all-day task) is exact; one whose due is an instant lands in the bucket of its UTC day, and the row itself is re-read with the owner's zone (`taskOfRow`, `bucketOf`) for its overdue
- * styling. Open buckets sort by due date, oldest first (a task with no due sorts last); Done sorts by completion, newest first.
+ * The query of one bucket (PD-246 over task items). `today` is the owner's LOCAL calendar date (`YYYY-MM-DD`) passed as an absolute operand, and the query names the owner's zone, so a due instant lands in the
+ * bucket of its local day (Milestone 1095); an all-day due is its own day. Open buckets sort by due date, oldest first (a task with no due sorts last); Done sorts by completion, newest first.
  */
-export function agendaQuery(bucket: AgendaBucket, today: string, cursor: string | null = null): SaveSphereQueryRequest {
+export function agendaQuery(bucket: AgendaBucket, today: string, timeZone: string, cursor: string | null = null): SaveSphereQueryRequest {
   const due = (op: 'before' | 'on' | 'after'): SaveSphereQueryCondition => ({ field: 'property', propertyId: PROP_DUE, op, value: today });
   const conditions: SaveSphereQueryCondition[] =
     bucket === 'done' ? [kindIsTask, { field: 'property', propertyId: PROP_STATUS, op: 'any-of', values: ['done', 'cancelled'] }]
@@ -70,7 +69,7 @@ export function agendaQuery(bucket: AgendaBucket, today: string, cursor: string 
     bucket === 'done' ? [{ by: 'property', propertyId: PROP_COMPLETED_AT, dir: 'desc' }, { by: 'updated', dir: 'desc' }]
     : bucket === 'no-date' ? [{ by: 'created', dir: 'desc' }]
     : [{ by: 'property', propertyId: PROP_DUE, dir: 'asc' }, { by: 'title', dir: 'asc' }];
-  return { source: { kind: 'all' }, text: '', filters: [{ mode: 'and', conditions }], sorts, group: null, visibleProperties: VISIBLE, pageSize: AGENDA_PAGE_SIZE, cursor };
+  return { source: { kind: 'all' }, text: '', filters: [{ mode: 'and', conditions }], sorts, group: null, visibleProperties: VISIBLE, pageSize: AGENDA_PAGE_SIZE, cursor, timeZone };
 }
 
 /** The tasks a note's checklist lines became: every task item that links to the note. */

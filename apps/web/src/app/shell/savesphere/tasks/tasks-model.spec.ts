@@ -18,15 +18,15 @@ const context = { now: NOW, tz: NY };
 describe('agenda bucket queries', () => {
   it('every bucket is a valid PD-246 query over the built-in task properties, paged at 50', () => {
     for (const bucket of AGENDA_BUCKETS) {
-      const validation = validateQuery(agendaQuery(bucket.id, '2026-12-11'), defs);
+      const validation = validateQuery(agendaQuery(bucket.id, '2026-12-11', 'UTC'), defs);
       expect(validation.ok, `${bucket.id}: ${JSON.stringify(validation.ok ? '' : validation.issues)}`).toBe(true);
-      expect(agendaQuery(bucket.id, '2026-12-11').pageSize).toBe(AGENDA_PAGE_SIZE);
+      expect(agendaQuery(bucket.id, '2026-12-11', 'UTC').pageSize).toBe(AGENDA_PAGE_SIZE);
     }
   });
 
   it('a note-tasks query is valid and a cursor is carried through', () => {
     expect(validateQuery(noteTasksQuery('019a0000-0000-7000-8000-000000000001'), defs).ok).toBe(true);
-    expect(agendaQuery('today', '2026-12-11', 'abc').cursor).toBe('abc');
+    expect(agendaQuery('today', '2026-12-11', 'UTC', 'abc').cursor).toBe('abc');
   });
 
   /** The evaluator is the parity oracle of the Hub's SQL, so running the bucket queries over a few tasks proves which bucket each lands in. */
@@ -47,7 +47,7 @@ describe('agenda bucket queries', () => {
       return propertyId === PROP_STATUS ? t.status : propertyId === PROP_DUE ? t.due : propertyId === PROP_COMPLETED_AT ? t.done : undefined;
     };
     const idsOf = (bucket: AgendaBucket): string[] => {
-      const validation = validateQuery(agendaQuery(bucket, '2026-12-11'), defs);
+      const validation = validateQuery(agendaQuery(bucket, '2026-12-11', 'UTC'), defs);
       if (!validation.ok) throw new Error('invalid');
       const result = evaluateQuery(validation.query as SavesphereQuery, { items, collections: [], links: [], defs, valueOf: value, textScores: () => null }, { now: NOW, computedValue: () => ({ ok: true, value: null }) });
       if (!result.ok) throw new Error('refused');

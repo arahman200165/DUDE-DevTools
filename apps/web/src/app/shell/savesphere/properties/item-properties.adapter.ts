@@ -40,6 +40,7 @@ export function createHubWebItemProperties(options: HubWebItemPropertiesOptions)
     available: true,
     getItemProperties: (itemId) => run((c) => c.saveSphereGetItemProperties(undefined, itemId)),
     updateItemProperties: (itemId, body) => run((c) => c.saveSphereUpdateItemProperties(undefined, itemId, body)),
+    previewBulkSet: (propertyId, body) => run((c) => c.saveSpherePropertyBulkSetPreview(undefined, propertyId, body)),
   };
 }
 

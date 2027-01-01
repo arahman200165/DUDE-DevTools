@@ -13,7 +13,7 @@ import type { ItemPropertyValue, PropertyConfig, PropertyDefKind } from './struc
  * - **Groups.** Filter groups are ANDed; the conditions of a group are combined by its `mode` (`and` or `or`). A group with no condition matches everything.
  * - **Text.** `text` goes through `toFtsQuery` (every term quoted) and matches an item whose title or any passage matches; text that holds no searchable term matches nothing. Relevance sorts best match first.
  * - **Case.** Text comparisons fold ASCII only (SQLite's `NOCASE` and `LIKE`), never Unicode, so every store agrees.
- * - **Dates** compare on the UTC day (the first ten characters). Relative dates resolve against the caller's `now` (the clock is injected, never read here); the week starts on Monday.
+ * - **Dates** compare on the UTC day (the first ten characters) unless the query names a `timeZone`, which reads instants on that zone's day. Relative dates resolve against the caller's `now` (the clock is injected, never read here); the week starts on Monday.
  * - **Empty.** A value is empty when it is missing, or an empty string, or an empty list. A missing checkbox is false. `is-not` and `not-contains` style operators match an empty value.
  * - **Order.** The sort is the explicit sorts, then the item ID ascending. An empty sort key sorts LAST in both directions. Text keys compare in `NOCASE` order (ASCII folded, then by code point), everything else
  *   in its natural order. With a group, the group's order keys lead (so a page holds contiguous groups).
@@ -160,6 +160,8 @@ export interface SavesphereQuery {
   visibleProperties: string[];
   pageSize: number;
   cursor: string | null;
+  /** The IANA zone instants are read in for day comparisons (32-SS6, Milestone 1095). Absent: the UTC day. */
+  timeZone?: string;
 }
 
 /** A property definition as the query model needs it (a `PropertyDefRecord` is assignable). A computed definition carries the result type the formula checker found and whether it is volatile (reads `now()` or `today()`, directly or through others). */

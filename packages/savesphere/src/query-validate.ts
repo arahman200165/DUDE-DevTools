@@ -52,10 +52,24 @@ const OPERAND_KEYS: Record<string, readonly string[]> = {
 
 const sortedUnique = (values: string[]): string[] => [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
+function checkTimeZone(value: unknown, c: Collector): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === 'string' && value.length <= 64) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: value });
+      return value;
+    } catch {
+      // reported below
+    }
+  }
+  c.add('invalid-value', 'timeZone', 'The time zone is not one this device knows.');
+  return undefined;
+}
+
 export function validateQuery(raw: unknown, defs: readonly QueryPropertyDef[]): QueryValidation {
   const c = new Collector();
   if (!isRecord(raw)) return { ok: false, issues: [{ code: 'invalid-shape', path: '', message: 'A query is an object.' }] };
-  c.onlyKeys(raw, ['source', 'text', 'filters', 'sorts', 'group', 'visibleProperties', 'pageSize', 'cursor'], '');
+  c.onlyKeys(raw, ['source', 'text', 'filters', 'sorts', 'group', 'visibleProperties', 'pageSize', 'cursor', 'timeZone'], '');
   const byId = new Map<string, QueryPropertyDef>();
   for (const def of defs) if ((def.deletedAt ?? null) === null && (def.conflictOf ?? null) === null) byId.set(def.id, def);
 
@@ -67,10 +81,11 @@ export function validateQuery(raw: unknown, defs: readonly QueryPropertyDef[]): 
   const visibleProperties = checkVisible(raw.visibleProperties, byId, c);
   const pageSize = checkPageSize(raw.pageSize, c);
   const cursor = checkCursor(raw.cursor, c);
+  const timeZone = checkTimeZone(raw.timeZone, c);
   if (c.issues.length > 0 || source === null || text === null || filters === null || sorts === null || group === undefined || visibleProperties === null || pageSize === null || cursor === undefined) {
     return { ok: false, issues: c.issues };
   }
-  return { ok: true, query: { source, text, filters, sorts, group, visibleProperties, pageSize, cursor } };
+  return { ok: true, query: { source, text, filters, sorts, group, visibleProperties, pageSize, cursor, ...(timeZone === undefined ? {} : { timeZone }) } };
 }
 
 function checkSource(value: unknown, c: Collector): QuerySource | null {

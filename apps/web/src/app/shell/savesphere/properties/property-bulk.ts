@@ -1,4 +1,4 @@
-import type { SaveSphereItem, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesWriteResponse } from '@dude-devtools/contracts/hub';
+import type { SaveSphereItem, SaveSphereItemPropertiesResponse, SaveSphereItemPropertiesPatchRequest, SaveSphereItemPropertiesWriteResponse, SaveSpherePropertyBulkSetPreview, SaveSpherePropertyBulkSetPreviewRequest } from '@dude-devtools/contracts/hub';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { sourceOfSelection, typeRowIdOfItem } from '../types/move-model';
 import { mapLimit } from './map-limit';
@@ -6,7 +6,7 @@ import { sameValue, type StoredValue } from './property-values';
 
 /**
  * The planner of "Set property..." on a selection (32-SS5, Milestone 1010; PD-244; the Destructive-Action Contract in `docs/architecture/SECURITY_ARCHITECTURE.md`): a bulk write overwrites values, so it is two
- * steps. Step one READS the property of every selected item (nothing is written) and says how many items change, how many already hold the value, how many existing values it overwrites and which could not be read. Step
+ * steps. Step one READS the property of every selected item (the Hub computes it in one request where the host has the route, Milestone 1095; nothing is written) and says how many items change, how many already hold the value, how many existing values it overwrites and which could not be read. Step
  * two writes ONE request per item (the Hub's `PATCH /items/:id/properties`, each at the revision step one saw, so a value changed meanwhile is merged and said so, never overwritten blindly) with bounded
  * concurrency, and ends in a summary that names every item that failed. The two-step state machine is `types/confirm-flow.ts`; this file is the pure part. No signal, no Hub client.
  */
@@ -172,6 +172,7 @@ export const bulkPatchBody = (request: BulkRequest, change: BulkChange): SaveSph
 export interface BulkPorts {
   readonly getItemProperties: (itemId: string) => Promise<SaveSphereItemPropertiesResponse>;
   readonly updateItemProperties: (itemId: string, body: SaveSphereItemPropertiesPatchRequest) => Promise<SaveSphereItemPropertiesWriteResponse>;
+  readonly previewBulkSet?: (propertyId: string, body: SaveSpherePropertyBulkSetPreviewRequest) => Promise<SaveSpherePropertyBulkSetPreview>;
 }
 
 /** Step one: reads the property of every item, with bounded concurrency. Never rejects; an item that cannot be read is a `failed` reading. */
@@ -183,6 +184,13 @@ export function readBulk(request: BulkRequest, ports: Pick<BulkPorts, 'getItemPr
       return { itemId, status: 'failed', message: bulkReadFailure(error) };
     }
   });
+}
+
+/** Step one, whole: the Hub's preview where there is one (it rejects a value it would not take), else this device reads every item. Writes nothing. */
+export async function previewBulk(request: BulkRequest, ports: Pick<BulkPorts, 'getItemProperties' | 'previewBulkSet'>): Promise<BulkPreview> {
+  if (ports.previewBulkSet === undefined) return planBulk(request, await readBulk(request, ports));
+  const preview = await ports.previewBulkSet(request.propertyId, { value: request.value, itemIds: [...request.itemIds] });
+  return { ...preview, changes: preview.changes.map((change) => ({ ...change, base: change.base as StoredValue | null })) };
 }
 
 /** Step two: one request per changing item, with bounded concurrency. Never rejects; an item that fails is a `failed` result with the fixed sentence. */

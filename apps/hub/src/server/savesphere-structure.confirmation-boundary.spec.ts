@@ -191,3 +191,18 @@ describe('property kind change: confirmation boundary', () => {
     expect(formula.json.confirmToken).toBeUndefined();
   });
 });
+
+describe('set one property on a selection: the preview', () => {
+  it('reads only: it changes and audits nothing, and says what each item would base its write on', async () => {
+    const w = await world();
+    const before = snapshot();
+    const ids = [...w.items.map((item) => item.id), 'missing'];
+    const res = await t.call('POST', `${B}/properties/${w.fromNote.id}/bulk-set/preview`, { value: '10', itemIds: ids });
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({ total: 3, unchanged: 1, overwrites: 1, changes: [{ itemId: w.items[1].id, basedOnRevision: 1, base: 'abc' }], unreadable: [{ itemId: 'missing' }] });
+    expect(snapshot()).toBe(before);
+    const invalid = await t.call('POST', `${B}/properties/${w.fromStatus.id}/bulk-set/preview`, { value: 'nope', itemIds: ids });
+    expect([invalid.status, reasonOf(invalid)]).toEqual([400, 'invalid-value']);
+    expect(snapshot()).toBe(before);
+  });
+});

@@ -1101,3 +1101,8 @@ Found running the gate on a real domain (2026-12-31):
 - **Journal templates:** a `<!-- week -->` line in the journal type's template starts the weekly entry's part; the built-in one now has both.
 - **Quick-add recurrence:** captures every phrase the rule engine reads, including after-completion, "monthly on the 15th" and "every last friday".
 - Not verified: browser pass, lazy chunk budgets (CI); no spec drives the journal button or the editor append.
+- Part 2 of 2. **Convert to task:** Ctrl/Cmd+Shift+Enter on a checklist line opens the preview with Create focused; creating stays a second step. The source chip still comes from the note's links, not the document.
+- **Bulk preview:** `POST /properties/:id/bulk-set/preview` computes "Set property" on the Hub (reads only), refuses an invalid value before any write, and bases a cleared value on its true revision. The writes are still one `PATCH` per item; a desktop replica keeps the per-item reads.
+- **Time-zone due buckets:** a query may name a `timeZone`; instants then compare on that zone's day (Hub and both replicas, DST included). The Agenda, home agenda and "Insert today's tasks" name it. Saved views, search and date group headings still use the UTC day.
+- **Duplicate pruning:** the Hub's own copy of the stale-reference pruner is gone; `pruneStaleQueryReferences` is the only one.
+- Not verified: browser pass (the shortcut and focus have no component spec), devices, full suites, chunk budgets (CI).

@@ -61,7 +61,7 @@ describe('POST /items with the built-in kinds and a type (Milestone 1009)', () =
 });
 
 describe('credentials', () => {
-  it('refuses an anonymous caller (401), a cookie without CSRF (403) and a device token (403) on every one of the 18 routes; accepts the owner bearer', async () => {
+  it('refuses an anonymous caller (401), a cookie without CSRF (403) and a device token (403) on every one of the 19 routes; accepts the owner bearer', async () => {
     const type = await newType('Guarded');
     const prop = await newProperty(type.id, 'Note', 'text');
     const item = await newNote(type.id);
@@ -71,11 +71,11 @@ describe('credentials', () => {
       ['POST', `${B}/types/${type.id}/move-items`, { toTypeId: type.id, confirmToken: 'c' }],
       ['GET', `${B}/properties?typeId=${type.id}`], ['POST', `${B}/properties`, { typeId: type.id, name: 'x', kind: 'text' }], ['PATCH', `${B}/properties/${prop.id}`, { name: 'z' }],
       ['DELETE', `${B}/properties/${prop.id}`], ['POST', `${B}/properties/reorder`, { typeId: type.id, orderedIds: [] }],
-      ['POST', `${B}/properties/${prop.id}/kind-change/preview`, { kind: 'number' }], ['POST', `${B}/properties/${prop.id}/kind-change`, { kind: 'number', confirmToken: 'c' }],
+      ['POST', `${B}/properties/${prop.id}/kind-change/preview`, { kind: 'number' }], ['POST', `${B}/properties/${prop.id}/bulk-set/preview`, { value: 'x', itemIds: ['i'] }], ['POST', `${B}/properties/${prop.id}/kind-change`, { kind: 'number', confirmToken: 'c' }],
       ['GET', `${B}/items/${item.id}/properties`], ['PATCH', `${B}/items/${item.id}/properties`, { changes: [{ propertyId: prop.id, value: 'x', basedOnRevision: 0 }] }],
       ['PUT', `${B}/items/${item.id}/properties/${encodeURIComponent(prop.id)}`, { value: 'x', basedOnRevision: 0 }],
     ];
-    expect(probes).toHaveLength(18);
+    expect(probes).toHaveLength(19);
     const before = t.rows('SELECT COUNT(*) AS n FROM change_feed');
     for (const [method, path, body] of probes) {
       const anonymous = await t.h.call(method, path, { noOrigin: true, ...(body === undefined ? {} : { body }) });

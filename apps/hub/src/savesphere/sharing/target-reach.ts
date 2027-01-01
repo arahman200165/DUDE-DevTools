@@ -1,10 +1,9 @@
 import { SAVESPHERE_SMART_COLLECTION_MEMBERS_MAX } from '@dude-devtools/contracts/hub';
-import { isShareableItemType, queryInputFromStored, validateQuery } from '@dude-devtools/savesphere';
+import { isShareableItemType, pruneStaleQueryReferences, queryInputFromStored, validateQuery } from '@dude-devtools/savesphere';
 import type { QueryPropertyDef, ShareTargetKind, ViewQuery, ViewSource } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { InvalidQueryError } from '../context.js';
 import type { StructureServices } from '../structure/index.js';
-import { pruneStaleReferences } from '../structure/views-service.js';
 
 /**
  * What a share target reaches (32-SS6, Milestones 1056 and 1057, PD-271): shared by the grant resolver (live shares) and the share dialog's "one step away" list (a proposed target), so both mean the same.
@@ -96,7 +95,7 @@ export function createTargetReach(options: { db: Db; engine?: () => ReachEngine 
     const live = new Map(defs.filter((d) => (d.deletedAt ?? null) === null && (d.conflictOf ?? null) === null).map((d) => [d.id, d]));
     const known = new Set((db.prepare('SELECT id FROM property_defs').all() as unknown as Array<{ id: string }>).map((r) => r.id));
     const input = queryInputFromStored({ source, query: query as ViewQuery });
-    const pruned = pruneStaleReferences(input, live, known, true);
+    const pruned = pruneStaleQueryReferences(input, live, known, true);
     // A dropped condition or operand widens what the query matches.
     if (JSON.stringify(pruned.filters) !== JSON.stringify(input.filters)) return null;
     return validateQuery(pruned, defs).ok ? pruned : null;

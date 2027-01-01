@@ -213,6 +213,7 @@ const ARGS: Record<string, readonly unknown[]> = {
   saveSphereReorderProperties: ['t', { typeId: ID, orderedIds: [] }],
   saveSpherePropertyKindChangePreview: ['t', ID, { kind: 'number' }],
   saveSpherePropertyKindChange: ['t', ID, { kind: 'number', confirmToken: 'c' }],
+  saveSpherePropertyBulkSetPreview: ['t', ID, { value: 'x', itemIds: [ID] }],
   saveSphereGetItemProperties: ['t', ID],
   saveSphereUpdateItemProperties: ['t', ID, { changes: [{ propertyId: ID, value: 'x', basedOnRevision: 0 }] }],
   saveSphereSetItemProperty: ['t', ID, ID, { value: 'x', basedOnRevision: 0 }],

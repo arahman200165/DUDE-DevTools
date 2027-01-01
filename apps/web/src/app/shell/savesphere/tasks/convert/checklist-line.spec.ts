@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checklistLineAt, type LineNode, type LinePosition } from './checklist-line';
+import { checklistLineAt, isConvertShortcut, type LineNode, type LinePosition } from './checklist-line';
 
 const node = (name: string, attrs: Record<string, unknown> = {}, text = '', first: LineNode | null = null): LineNode => ({ type: { name }, attrs, textContent: text, firstChild: first });
 
@@ -21,5 +21,16 @@ describe('checklistLineAt', () => {
   it('is null outside a checklist item', () => {
     expect(checklistLineAt(at(node('doc'), node('paragraph', { blockId: 'b' }, 'plain')))).toBeNull();
     expect(checklistLineAt(at(node('doc'), node('bulletList'), node('listItem'), node('paragraph')))).toBeNull();
+  });
+});
+
+describe('isConvertShortcut', () => {
+  const key = (over: Partial<KeyboardEvent>) => ({ key: 'Enter', ctrlKey: false, metaKey: false, shiftKey: true, altKey: false, ...over });
+  it('is Ctrl or Cmd with Shift and Enter, and nothing else', () => {
+    expect(isConvertShortcut(key({ ctrlKey: true }))).toBe(true);
+    expect(isConvertShortcut(key({ metaKey: true }))).toBe(true);
+    expect(isConvertShortcut(key({}))).toBe(false);
+    expect(isConvertShortcut(key({ ctrlKey: true, shiftKey: false }))).toBe(false);
+    expect(isConvertShortcut(key({ ctrlKey: true, altKey: true }))).toBe(false);
   });
 });

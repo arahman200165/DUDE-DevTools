@@ -122,7 +122,7 @@ export class SaveSphereTasksStore {
     this.nowState.set(this.env.now().toISOString());
     if (options.silent !== true || this.bucketsState()[bucket].status !== 'loaded') this.patchBucket(bucket, { status: 'loading', error: null });
     try {
-      const result = await this.port.evaluate(agendaQuery(bucket, this.today()));
+      const result = await this.port.evaluate(agendaQuery(bucket, this.today(), this.timeZone));
       if (request !== this.requests[bucket]) return;
       this.patchBucket(bucket, { status: 'loaded', page: pageFromResult(result), error: null, loadingMore: false, moreError: null });
     } catch (error) {
@@ -141,7 +141,7 @@ export class SaveSphereTasksStore {
     const request = this.requests[bucket];
     this.patchBucket(bucket, { loadingMore: true, moreError: null });
     try {
-      const result = await this.port.evaluate(agendaQuery(bucket, this.today(), cursor));
+      const result = await this.port.evaluate(agendaQuery(bucket, this.today(), this.timeZone, cursor));
       if (request !== this.requests[bucket]) return;
       this.patchBucket(bucket, { page: appendPage(this.bucketsState()[bucket].page, result), loadingMore: false });
     } catch (error) {

@@ -2,8 +2,7 @@ import type { QueryPropertyDef } from './query-model.js';
 
 /**
  * Stale references of a stored query (32-SS5, Milestone 1013, PD-246). A view or saved search outlives the definitions it names: a property is deleted, a select option is dropped. Every store that evaluates a
- * stored query (the Hub, the Agent replica, the Android replica) first removes what no longer exists so the query still runs, exactly as the Hub's `pruneStaleReferences` does; this is the same rule in the
- * portable package so the replicas share it (the Hub keeps its own copy until it adopts this one).
+ * stored query (the Hub, the Agent replica, the Android replica) first removes what no longer exists so the query still runs, and this is the one copy of that rule.
  */
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -53,7 +53,7 @@ export class SaveSphereHomeAgendaStore {
     if (this.statusState() !== 'loaded') this.statusState.set('loading');
     const today = localToday(now, this.timeZone);
     try {
-      const [overdue, due] = await Promise.all([this.port.evaluate(agendaQuery('overdue', today)), this.port.evaluate(agendaQuery('today', today))]);
+      const [overdue, due] = await Promise.all([this.port.evaluate(agendaQuery('overdue', today, this.timeZone)), this.port.evaluate(agendaQuery('today', today, this.timeZone))]);
       if (request !== this.request) return;
       this.overdueState.set(overdue.rows.map(taskOfRow));
       this.todayState.set(due.rows.map(taskOfRow));
