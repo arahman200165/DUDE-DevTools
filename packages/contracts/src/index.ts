@@ -59,7 +59,7 @@ export {
 } from "./device-store/savesphere-vault-agent.js";
 export type { OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerFailureCode, OwnerCallParsed, OwnerAgentMethodMap, OwnerTransferRefusal, OwnerAiRefusal, OwnerStructureRefusal } from "./device-store/owner-bridge.js";
 export {
-  OWNER_BRIDGE_OPS, OWNER_TRANSFER_REFUSALS, OWNER_AI_REFUSALS, OWNER_STRUCTURE_REFUSALS, isConcurrentOwnerCall, OWNER_EXPORT_PIECE_BYTES, OWNER_UPLOAD_PIECE_BYTES, OWNER_AGENT_METHODS, OWNER_CALL_TIMEOUT_MS, OWNER_PARAMS_MAX_BYTES, OWNER_RESULT_MAX_BYTES, OWNER_PASSWORD_MAX, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES,
+  OWNER_BRIDGE_OPS, OWNER_TRANSFER_REFUSALS, OWNER_AI_REFUSALS, OWNER_STRUCTURE_REFUSALS, isConcurrentOwnerCall, OWNER_EXPORT_PIECE_BYTES, OWNER_UPLOAD_PIECE_BYTES, OWNER_AGENT_METHODS, OWNER_CALL_TIMEOUT_MS, OWNER_CREATE_ITEM_TYPES, OWNER_DECK_EXPORT_TIMEOUT_MS, OWNER_DECK_PARTIAL, isDeckExportRequest, OWNER_PARAMS_MAX_BYTES, OWNER_RESULT_MAX_BYTES, OWNER_PASSWORD_MAX, OWNER_FAILURE_CODES, OWNER_FAILURE_MESSAGES,
   isOwnerOp, isOwnerFailureCode, ownerRpcCode, ownerFailureOfRpcCode, parseOwnerCall, ownerResultProblem,
 } from "./device-store/owner-bridge.js";
 export {

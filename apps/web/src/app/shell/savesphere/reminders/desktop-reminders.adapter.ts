@@ -1,21 +1,25 @@
 import type { SaveSphereReminderSettings } from '@dude-devtools/contracts/hub';
 import { mapLimit } from '../properties/map-limit';
+import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
+import { createDesktopOwnerStructure } from '../desktop-owner-structure';
 import { mapRemindersError } from './reminders-errors';
 import type { SaveSphereRemindersPort } from './reminders.port';
 import { needsHub, runOnDesktop, type DesktopStructureHost } from '../desktop-structure';
 
-export const REMINDERS_DESKTOP_NEEDS_HUB = 'Reminder settings and recalculating after a time-zone change need the Hub: open DUDE-DevTools from your Hub in a browser.';
+export const REMINDERS_DESKTOP_NEEDS_HUB = 'Changing the time of a reminder needs the Hub: open DUDE-DevTools from your Hub in a browser.';
+
+export const REMINDERS_DEFAULTS_SHOWN = 'These are this computer\'s defaults, not your Hub settings, because the Hub could not be read. Sign in, then open this screen again before saving.';
 
 const TITLE_CONCURRENCY = 6;
 
-/** The settings a replica applies (it is not sent the owner's): the default due reminder, no quiet hours, and the zone this computer is in. */
+/** What the screens show when the owner's settings cannot be read: the defaults, in the zone this computer is in (so no time-zone prompt shows). */
 const settingsOfThisDevice = (timeZone: string): SaveSphereReminderSettings => ({ defaultOffsetsMinutes: [0], quietHours: null, ownerTimeZone: timeZone });
 
 /**
  * Desktop reminders adapter (32-SS5, Milestone 1021): the reminders port answered from the Agent-owned replica, so listing, creating a custom reminder, snoozing, dismissing and deleting work with no Hub (each is one
- * outbox operation; the Hub's last-writer-wins merge settles it when the device syncs). A reminder that comes from a task's due date is derived on the device too and follows the task. What has no replica operation
- * rejects with one fixed sentence: changing a reminder's time, the settings (the replica applies the defaults, and the zone prompt never shows because the owner zone is this computer's) and the time-zone recalculation. No
- * title or content is sent anywhere; the replica only answers this window.
+ * outbox operation; the Hub's last-writer-wins merge settles it when the device syncs). A reminder that comes from a task's due date is derived on the device too and follows the task. The settings and the time-zone
+ * recalculation go to the Hub over the owner bridge (32-SS6, Milestone 1102); signed out or offline the settings read as this computer's defaults. Changing a reminder's time still needs Hub web. No title or
+ * content is sent anywhere else.
  */
 export function createDesktopReminders(host: DesktopStructureHost, timeZone: () => string): SaveSphereRemindersPort {
   const run = async <T>(call: Promise<T>): Promise<T> => {
@@ -25,6 +29,9 @@ export function createDesktopReminders(host: DesktopStructureHost, timeZone: () 
       throw mapRemindersError(error);
     }
   };
+  const hub = createDesktopOwnerStructure(host, mapRemindersError);
+  // True while the settings shown are this computer's defaults: saving them would overwrite the owner's real ones.
+  let shownDefaults = false;
   return {
     kind: 'desktop',
     get available(): boolean {
@@ -40,9 +47,25 @@ export function createDesktopReminders(host: DesktopStructureHost, timeZone: () 
       return run(runOnDesktop(host, (b) => b.updateReminder?.({ id, state, ...(body.snoozedUntil === undefined ? {} : { snoozedUntil: body.snoozedUntil }) })).then((r) => r.reminder));
     },
     remove: (id) => run(runOnDesktop(host, (b) => b.deleteReminder?.({ id })).then(() => undefined)),
-    reschedule: needsHub(REMINDERS_DESKTOP_NEEDS_HUB),
-    settings: () => Promise.resolve(settingsOfThisDevice(timeZone())),
-    updateSettings: needsHub(REMINDERS_DESKTOP_NEEDS_HUB),
+    reschedule: (body) => run(hub.write('reminders.reschedule', { body })),
+    settings: () =>
+      run(
+        hub.read(
+          async () => {
+            const settings = await hub.call('reminders.settings', {});
+            shownDefaults = false;
+            return settings;
+          },
+          async () => {
+            shownDefaults = true;
+            return settingsOfThisDevice(timeZone());
+          },
+        ),
+      ),
+    updateSettings: (body) =>
+      shownDefaults
+        ? Promise.reject(new SaveSphereError('unreachable', REMINDERS_DEFAULTS_SHOWN))
+        : run(hub.write('reminders.updateSettings', { body })),
     titles: (ids) =>
       run(
         (async () => {

@@ -27,7 +27,7 @@ import { SAVESPHERE_SHARING } from '../../savesphere/sharing/sharing.token';
  * Settings > SaveSphere (32-SS3; PD-189, PD-193; Reminders from 32-SS5 Milestone 1016 and Notifications from Milestone 1039, each a lazy `@defer` panel beside Text recognition; the Notifications panel is also on a desktop). Hub web: the capture tokens and the extension-origin allowlist (Milestone 900 part B), Mail (907 part B: counters, sender allowlist and the Cloudflare setup) and,
  * from Milestone 908 part B, the Gmail and Microsoft connections and (909) the IMAP mailbox and, from Milestone 913, Import and export (the importers, the DUDE-DevTools-format export and import, lazy under `@defer`), behind the owner gate like Devices and Security (the routes need the owner session, so those panels only exist, and only load, while there is
  * one). The Ink panel (Milestone 970, PD-221: the per-device "Draw with finger or mouse" switch and the default tool, colour and widths) is likewise owner-free. The Work device switch is a per-device setting with no owner session behind it, so it is shown first and also on the desktop, where it is, with the read-only "Import a folder" action (913) and the "Markdown mirror"
- * card (919 part B, previewed two-step `filesystem-write`; each renders nothing where its bridge is absent) and, from Milestone 1087, the DUDE-DevTools-format export and import behind the owner gate (the other Hub panels have no desktop adapter).
+ * card (919 part B, previewed two-step `filesystem-write`; each renders nothing where its bridge is absent) and, behind the owner gate, the reminder settings (Milestone 1102) and from Milestone 1087 the DUDE-DevTools-format export and import (the other Hub panels have no desktop adapter).
  */
 @Component({
   selector: 'app-savesphere-settings',
@@ -71,10 +71,15 @@ import { SAVESPHERE_SHARING } from '../../savesphere/sharing/sharing.token';
           <app-savesphere-notification-settings />
           <app-savesphere-folder-import-panel />
           <app-savesphere-mirror-panel />
-          @if (canTransfer) {
+          @if (canTransfer || canRemind) {
             <app-owner-gate />
             @if (session.signedIn()) {
-              <app-savesphere-import-export-section />
+              @if (canRemind) {
+                @defer (on immediate) { <app-savesphere-reminder-settings-panel /> }
+              }
+              @if (canTransfer) {
+                <app-savesphere-import-export-section />
+              }
             }
           }
         }
@@ -89,4 +94,6 @@ export class SaveSphereSettings {
   protected readonly canShare = inject(SAVESPHERE_SHARING) !== null;
   /** A desktop with the package bridge (Milestone 1087): export and import, once the owner is signed in. */
   protected readonly canTransfer = !this.hubWeb && inject(PLATFORM_BRIDGE).get()?.saveSpherePackage !== undefined;
+  /** A desktop with the owner bridge (Milestone 1102): the reminder settings, once the owner is signed in. */
+  protected readonly canRemind = !this.hubWeb && inject(PLATFORM_BRIDGE).get()?.owner !== undefined;
 }

@@ -13,7 +13,7 @@ import { registerOwnerBridgeHandlers } from './owner-bridge';
 const own = { id: 'own' };
 const foreign = { id: 'foreign' };
 const window = { webContents: own } as any;
-const CHANNELS = ['dude:owner:call', 'dude:owner:stepUp'];
+const CHANNELS = ['dude:owner:call', 'dude:owner:saveDeck', 'dude:owner:stepUp'];
 const STATE = { enabled: true, paused: false, aiGuestDefault: 'read' };
 const PASSWORD = 'sentinel-password-9f2c';
 

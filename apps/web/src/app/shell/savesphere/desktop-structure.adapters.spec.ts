@@ -84,10 +84,12 @@ describe('desktop tasks adapter', () => {
     expect(clearProperty).toHaveBeenCalledWith({ itemId: 'new', propertyId: 'q' });
   });
 
-  it('has no soft-limit summary and no convert link, and says so', async () => {
-    const port = createDesktopTasks(setup().host);
+  it('links a converted line back through the replica and has no soft-limit summary', async () => {
+    const createLink = vi.fn(() => ok({}));
+    const port = createDesktopTasks(setup({ createLink }).host);
+    await port.linkToSource('t', 'n', 'b');
+    expect(createLink).toHaveBeenCalledWith({ fromItemId: 't', toItemId: 'n', kind: 'source', label: null, toBlockId: 'b' });
     await expect(port.summary()).rejects.toMatchObject({ kind: 'unavailable' });
-    await expect(port.linkToSource('t', 'n', 'b')).rejects.toMatchObject({ kind: 'unavailable' });
   });
 });
 
@@ -116,7 +118,18 @@ describe('desktop reminders adapter', () => {
     expect(await port.settings()).toEqual({ defaultOffsetsMinutes: [0], quietHours: null, ownerTimeZone: 'Europe/London' });
     await expect(port.update('r1', { at: AT } as never)).rejects.toMatchObject({ kind: 'unavailable' });
     await expect(port.reschedule({ kind: 'zone-changed' } as never)).rejects.toMatchObject({ kind: 'unavailable' });
-    await expect(port.updateSettings({} as never)).rejects.toMatchObject({ kind: 'unavailable' });
+    // The defaults were shown, so saving them over the owner's settings is refused.
+    await expect(port.updateSettings({} as never)).rejects.toMatchObject({ kind: 'unreachable' });
+  });
+
+  it('reads, saves and reschedules on the Hub over the owner bridge', async () => {
+    const settings = { defaultOffsetsMinutes: [60], quietHours: null, ownerTimeZone: 'UTC' };
+    const call = vi.fn(async (op: string) => ({ ok: true, result: op === 'reminders.reschedule' ? { tasks: 1, upserted: 1, removed: 0 } : settings }));
+    const port = createDesktopReminders({ ...setup({ syncNow: vi.fn(async () => undefined) }).host, owner: () => ({ call }) as never }, () => 'Europe/London');
+    expect(await port.settings()).toEqual(settings);
+    await port.updateSettings({ defaultOffsetsMinutes: [60] });
+    expect(call).toHaveBeenCalledWith('reminders.updateSettings', { body: { defaultOffsetsMinutes: [60] } });
+    expect(await port.reschedule({ kind: 'zone-changed', newTz: 'Europe/London' })).toMatchObject({ upserted: 1 });
   });
 
   it('reads item titles through the replica and leaves out items it does not hold', async () => {
@@ -182,6 +195,16 @@ describe('desktop review adapter', () => {
     await expect(port.exportDeck({} as never)).rejects.toMatchObject({ kind: 'unavailable' });
     await expect(port.updateSettings({} as never)).rejects.toMatchObject({ kind: 'unavailable' });
     expect((await port.settings()).newPerDay).toBeGreaterThan(0);
+  });
+
+  it('saves a deck through the desktop (a cancel is not an error) and words the deck limit', async () => {
+    const saveDeck = vi.fn(async (): Promise<unknown> => ({ ok: true, result: { saved: false } }));
+    const port = createDesktopReview({ ...setup().host, owner: () => ({ call: vi.fn(), saveDeck }) as never }, () => 'UTC');
+    expect(port.canManage).toBe(true);
+    await expect(port.saveDeck!({ format: 'csv', deckId: 'd1', name: 'Deck' })).resolves.toBe(false);
+    expect(saveDeck).toHaveBeenCalledWith({ format: 'csv', deckId: 'd1', name: 'Deck' });
+    saveDeck.mockResolvedValueOnce({ ok: false, error: { code: 'limit-exceeded', message: 'x' } });
+    await expect(port.saveDeck!({ format: 'csv', name: 'Deck' })).rejects.toMatchObject({ message: expect.stringContaining('50,000') });
   });
 });
 

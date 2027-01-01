@@ -19,6 +19,7 @@ import { SAVESPHERE_DOC_TRANSPORT } from '../../../core/savesphere/savesphere-do
 import { SAVESPHERE_INK_RECOGNIZER } from '../../../core/savesphere/savesphere-ink-recognizer.token';
 import { SaveSphereCaptureStore } from '../../../core/savesphere/savesphere-capture.store';
 import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
+import { PlatformService } from '../../../core/platform/platform.service';
 import { StatusGlyph } from '../../../shared/components/status-glyph/status-glyph';
 import { SaveSphereStateChip } from '../savesphere-state-chip/savesphere-state-chip';
 import { SaveSphereConvertTask } from '../tasks/convert/savesphere-convert-task';
@@ -123,8 +124,8 @@ export class SaveSphereEditor {
   private readonly generation = signal(0);
   protected readonly session = signal<SaveSphereDocSession | null>(null);
   private readonly editor = signal<Editor | null>(null);
-  /** Convert to task (Milestone 1015, PD-247) is offered where the Hub is (Hub web); its UI is a deferred, lazy chunk. */
-  protected readonly canConvertTasks = inject(SaveSphereCaptureStore).available;
+  /** Convert to task (Milestone 1015, PD-247) is offered on Hub web and (Milestone 1102) a desktop; its UI is a deferred, lazy chunk. */
+  protected readonly canConvertTasks = inject(SaveSphereCaptureStore).available || inject(PlatformService).hostKind === 'desktop';
   protected readonly taskEditor = computed(() => this.editor());
   private doc: Y.Doc | null = null;
   private commands: EditorCommands | null = null;

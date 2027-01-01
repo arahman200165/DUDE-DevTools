@@ -6,13 +6,11 @@ import { TASKS_NEED_HUB, type SaveSphereTasksPort, type TaskState } from './task
 import { mapTasksError } from './tasks-errors';
 import { mapQueryReplicaError, needsHub, runOnDesktop, toHubQueryResult, type DesktopStructureHost } from '../desktop-structure';
 
-export const TASKS_DESKTOP_NEEDS_HUB = 'Turning a checklist line into a task needs the Hub: open DUDE-DevTools from your Hub in a browser.';
-
 /**
  * Desktop tasks adapter (32-SS5, Milestone 1021): the tasks port answered from the Agent-owned replica over `window.dude.savesphere`, so the Agenda, completing, skipping and undoing, quick add and the task panel work with
  * no Hub; every change is written locally with its outbox operation and reaches the Hub when the device syncs (a refusal or a merge then shows in Settings > Sync > SaveSphere). The Agenda buckets are the same ordinary queries
- * the Hub evaluates, run over the local rows (`evaluateQuery`). What has no replica operation says so with a fixed sentence: the soft-limit summary (the banner simply does not show) and linking a converted checklist
- * line back to its note block (that needs the Hub's link authoring; the convert control is Hub web only). Holds nothing: no cache, no storage, no logging.
+ * the Hub evaluates, run over the local rows (`evaluateQuery`). A converted checklist line links back to its note block with a replica link (32-SS6, Milestone 1102),
+ * so converting works offline too. The soft-limit summary has no replica operation (the banner simply does not show). Holds nothing: no cache, no storage, no logging.
  */
 export function createDesktopTasks(host: DesktopStructureHost): SaveSphereTasksPort {
   const run = async <T>(call: Promise<T>): Promise<T> => {
@@ -68,7 +66,8 @@ export function createDesktopTasks(host: DesktopStructureHost): SaveSphereTasksP
           }
         })(),
       ),
-    linkToSource: needsHub(TASKS_DESKTOP_NEEDS_HUB),
+    linkToSource: (taskId, noteId, blockId) =>
+      run(runOnDesktop(host, (b) => b.createLink?.({ fromItemId: taskId, toItemId: noteId, kind: 'source', label: null, toBlockId: blockId })).then(() => undefined)),
     sourceLinks: (noteId) =>
       run(
         runOnDesktop(host, (b) => b.listBacklinks({ itemId: noteId })).then((links) =>

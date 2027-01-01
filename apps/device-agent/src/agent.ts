@@ -30,6 +30,7 @@ import { createCaptureRuntime } from './savesphere/capture/capture-runtime.js';
 import type { CaptureRuntime } from './savesphere/capture/capture-runtime.js';
 import { createMirrorRuntime } from './savesphere/mirror/mirror-runtime.js';
 import { createNotifySweeper } from './savesphere/notify/notify-sweeper.js';
+import { announcedMemory } from './savesphere/notify/notify-memory.js';
 import type { NotifySweeper } from './savesphere/notify/notify-sweeper.js';
 import { readNotifyPreferences } from './savesphere/notify/notify-preferences.js';
 import { readNotifySnapshot } from './savesphere/notify/notify-snapshot.js';
@@ -157,6 +158,7 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
       notify = createNotifySweeper({
         read: (nowIso) => replica.read((db) => readNotifySnapshot(db, nowIso)),
         preferences: () => readNotifyPreferences(store.db),
+        memory: announcedMemory(store.db),
         now,
         emit: (toast) => {
           const targets = [...connections];

@@ -13,7 +13,7 @@ import type {
 export interface SaveSphereReviewPort {
   readonly kind: 'hub-web' | 'desktop' | 'unavailable';
   readonly available: boolean;
-  /** Whether making cards, resetting scheduling, the deck export and the daily limits exist here (Hub web: yes; a desktop replica reviews offline but has no operation for them, Milestone 1021). Absent means true. */
+  /** Whether making cards, resetting scheduling, the deck export and the daily limits exist here (Hub web, and a desktop with the owner bridge from Milestone 1102). Absent means true. */
   readonly canManage?: boolean;
   decks(): Promise<SaveSphereDecksResponse>;
   queue(deckId: string, limit?: number): Promise<SaveSphereQueueResponse>;
@@ -26,6 +26,8 @@ export interface SaveSphereReviewPort {
   undoReset(body: SaveSphereCardsResetUndoRequest): Promise<SaveSphereCardsResetUndoResponse>;
   /** A deck (and its sub-decks; every deck without `deckId`) as an Anki package, a Markdown list or a CSV: the file bytes with the Hub's file name and media type (Milestone 1019). */
   exportDeck(options: { format: SaveSphereDeckExportFormat; deckId?: string }): Promise<{ bytes: Uint8Array; fileName: string; mediaType: string }>;
+  /** A desktop saves the deck itself, to a file the owner picks (32-SS6, Milestone 1102); false when cancelled. Used instead of `exportDeck` where present. */
+  saveDeck?(options: { format: SaveSphereDeckExportFormat; deckId?: string; name: string }): Promise<boolean>;
   settings(): Promise<SaveSphereSrsSettings>;
   updateSettings(body: SaveSphereSrsSettingsUpdate): Promise<SaveSphereSrsSettings>;
 }

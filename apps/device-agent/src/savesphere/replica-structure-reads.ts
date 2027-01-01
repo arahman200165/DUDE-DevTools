@@ -1,4 +1,4 @@
-import { SRS_NEW_PER_DAY_DEFAULT, SRS_REVIEWS_PER_DAY_DEFAULT } from '@dude-devtools/persistence';
+import { rememberedCardLimits } from './replica-study-settings.js';
 import { bucketOf, dueInstantOf, dueReminders, localDateOf, onThisDay } from '@dude-devtools/savesphere';
 import type { AgendaBucket } from '@dude-devtools/savesphere';
 import { cardSidesFromPassages, selectDueCards } from '@dude-devtools/savesphere-srs';
@@ -18,7 +18,7 @@ import { ReplicaError } from './replica-types.js';
  * - **Decks.** A deck is a live collection with the Hub's deck flag (`collections.is_deck`, fed with the collection since replica version 6) that holds at least one card, counting its descendants' cards, as the Hub's deck list does.
  * - **Card sides.** The Agent holds no document, only the passages the renderer derived from it (`passages`, `origin = 'doc'`). A queue card's front and back are rendered from those passages in document order with the Hub's own
  *   `parseCards` and `renderCloze` (`cardSidesFromPassages`), so a heading is `## text` and inline formatting is plain text; an item whose passages this device has not derived yet shows its title as the front and an empty back.
- * - **Settings.** The reminder and daily-limit settings are not synced to replicas: the context's `reminderSettings` and the defaults apply.
+ * - **Settings.** The reminder and daily-limit settings are not synced to replicas: what this device last saw over the owner bridge applies (`replica-study-settings.ts`), else the defaults.
  */
 
 const AGENDA_BUCKETS: readonly AgendaBucket[] = ['overdue', 'today', 'upcoming', 'no-date', 'done'];
@@ -85,7 +85,7 @@ export function createStructureReads(ctx: ReplicaContext): StructureReads {
     return { doneNew, doneReview };
   }
 
-  const limits = (): { newPerDay: number; reviewsPerDay: number } => ({ newPerDay: SRS_NEW_PER_DAY_DEFAULT, reviewsPerDay: SRS_REVIEWS_PER_DAY_DEFAULT });
+  const limits = (): { newPerDay: number; reviewsPerDay: number } => rememberedCardLimits(db);
 
   function cardsOf(deckId: string | null): CardRow[] {
     const columns = CARD_COLUMNS.split(', ').map((c) => `s.${c}`).join(', ');

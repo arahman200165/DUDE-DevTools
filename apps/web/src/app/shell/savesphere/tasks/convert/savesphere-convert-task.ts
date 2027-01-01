@@ -12,7 +12,7 @@ import { CONVERT_SHORTCUT_ARIA, checklistLineAt, isConvertShortcut } from './che
  * Convert to task (32-SS5, Milestone 1015; PD-247): beside the editor toolbar. With the caret in a checklist line it offers "Convert to task": a preview of the task the line would become (the cleaned title, the
  * date and priority it understood), then Create, which makes a task item and links it back to the note block through the line's stable block ID (PD-128). The line stays as it is; the task shows next to it as a
  * chip in "Tasks from this note". Only a line the owner chooses is converted: no checklist is ever scanned. The chip list is read from the note's links, so the Yjs document is not edited (a task chip attribute
- * would be a document schema change, PD-223). Lazy (`@defer` in the editor); Hub web only.
+ * would be a document schema change, PD-223). Lazy (`@defer` in the editor); Hub web and (Milestone 1102) a desktop, where the task and its link are replica operations.
  */
 @Component({
   selector: 'app-savesphere-convert-task',

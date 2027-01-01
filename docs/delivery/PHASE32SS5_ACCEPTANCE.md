@@ -296,7 +296,7 @@ Sources: PD-260, Milestone 1040. A packaged desktop app with the Agent running a
 - [ ] **Focus Assist.** Turn Focus Assist on. Record whether the toast is shown or held (it is not detectable by the app).
 - [ ] **Resume.** Sleep the machine past the due time and resume. Pass: the batch is announced after resume or unlock, within the 15-minute wake cap.
 - [ ] **Blocked.** Block the app's notifications in Windows. Pass: Settings reads "Desktop notifications are blocked by the system; reminders still appear in the bell."
-- [ ] **Restart.** Restart the Agent with a due batch pending. Record whether the batch is announced once more (a recorded limit).
+- [ ] **Restart.** Restart the Agent with a due batch pending. Pass: the batch is not announced again (fixed in 32-SS6 Milestone 1102).
 
 **Result: OWED.**
 

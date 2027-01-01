@@ -1,5 +1,6 @@
 import type { OwnerOp, OwnerOpParams, OwnerOpResult } from '@dude-devtools/contracts';
 import type { DesktopHubResult, DesktopOwnerBridge, DesktopSaveSphereBridge } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
+import type { SaveSphereItem, SaveSphereItemCreateRequest } from '@dude-devtools/contracts/hub';
 import { SaveSphereError, type SaveSpherePort } from './savesphere.port';
 import { NEEDS_HUB_MESSAGE, localToCollection, localToItem, localToLink, mapReplicaError } from './savesphere-replica-map';
 
@@ -15,7 +16,10 @@ export interface DesktopAuthoringDeps {
 
 export type DesktopAuthoring = Pick<SaveSpherePort,
   'createCollection' | 'updateCollection' | 'trashCollection' | 'restoreCollection' | 'reorderCollections' | 'renameTag' | 'mergeTags' | 'createLink' | 'updateLinkLabel' | 'deleteLink' | 'resolveReview'
-  | 'uploadFile' | 'addAttachment' | 'trashAttachment' | 'restoreAttachment'>;
+  | 'uploadFile' | 'addAttachment' | 'trashAttachment' | 'restoreAttachment'> & {
+  /** An item of a kind the replica cannot create (journal, flashcard, person, event), made on the Hub by the signed-in owner (Milestone 1102). */
+  createHubItem(body: SaveSphereItemCreateRequest): Promise<SaveSphereItem>;
+};
 
 const needsHub = (): SaveSphereError => new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub');
 
@@ -69,6 +73,9 @@ export function createDesktopAuthoring(deps: DesktopAuthoringDeps): DesktopAutho
     updateCollection: (id, body) => collection(run((b) => b.updateCollection, { id, ...(body.name === undefined ? {} : { name: body.name }), ...(body.parentId === undefined ? {} : { parentId: body.parentId }) })),
     trashCollection: (id) => collection(run((b) => b.setCollectionTrashed, { id, trashed: true })),
     restoreCollection: (id) => collection(run((b) => b.setCollectionTrashed, { id, trashed: false })),
+    createHubItem: async (body) => owner('items.create', {
+      body: { type: body.type as OwnerOpParams<'items.create'>['body']['type'], ...(body.collectionIds === undefined ? {} : { collectionIds: body.collectionIds }) },
+    }),
     reorderCollections: (body) => owner('collections.reorder', { body }),
     renameTag: async (id, name) => owner('tags.rename', { id: hubTag(id), body: { name } }),
     mergeTags: async (sourceId, targetId) => owner('tags.merge', { id: hubTag(sourceId), body: { targetId: hubTag(targetId) }, confirm: true }),

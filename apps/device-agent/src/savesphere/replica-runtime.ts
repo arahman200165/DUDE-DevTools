@@ -19,6 +19,8 @@ import { createManagerHubPort } from './replica-hub-port.js';
 import { SyncStop, classifySyncError, createReplicaSyncDriver } from './replica-sync.js';
 import type { ReplicaSyncDriver, ReplicaSyncStatus, SaveSphereHubPort, SyncBackoff, SyncLimits } from './replica-sync.js';
 import { ReplicaError } from './replica-types.js';
+import { rememberSettings } from './replica-study-settings.js';
+import type { RememberedSettings } from './replica-study-settings.js';
 import type { ReplicaChange } from './replica-types.js';
 
 /**
@@ -88,6 +90,8 @@ export interface ReplicaRuntime {
   flush(): void;
   /** Runs a READ-ONLY function over the open replica's database (the reminder sweeper, Milestone 1040); null while SaveSphere is off, not enabled or not open on this device. Never opens or creates the file. */
   read<T>(fn: (db: Db) => T): T | null;
+  /** Keeps the reminder settings or card limits the owner just read or saved over the owner bridge (Milestone 1102); nothing when no copy is open. Never throws. */
+  rememberSettings(kind: RememberedSettings, value: unknown): void;
 }
 
 const SYNC_BLOCKS: ReadonlySet<string> = new Set(['standalone', 'revoked', 'needs-reconcile', 'hub-outdated', 'paused', 'needs-first-sync']);
@@ -782,6 +786,10 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     read(fn) {
       if (!started || !categoryOn() || replica === null || !replica.state().enabled) return null;
       return fn(replica.db);
+    },
+    rememberSettings(kind, value) {
+      if (!started || !categoryOn() || replica === null) return;
+      try { rememberSettings(replica.db, kind, value); } catch { /* the defaults apply */ }
     },
   };
 }

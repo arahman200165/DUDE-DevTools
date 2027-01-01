@@ -18,7 +18,7 @@ export interface SaveSphereStructurePort {
   readonly editable?: boolean;
   /** Set while the type list shown is this device's copy rather than the Hub's (desktop, Milestone 1101): counts are unknown and changes will be refused. */
   readonly deviceCopyNote?: () => string | null;
-  /** The base kinds this host can create an item of; absent means every one the picker offers (a desktop replica creates notes and tasks). */
+  /** The base kinds this host can create an item of; absent means every one the picker offers (a desktop replica creates notes and tasks; the owner bridge adds the other built-in kinds). */
   readonly creatableBaseKinds?: readonly string[];
   listTypes(): Promise<SaveSphereTypesResponse>;
   getType(id: string): Promise<SaveSphereTypeDetailResponse>;

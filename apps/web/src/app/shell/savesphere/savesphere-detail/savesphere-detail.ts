@@ -32,6 +32,7 @@ import { SaveSphereStateChip } from '../savesphere-state-chip/savesphere-state-c
 import { SaveSphereTagInput } from '../savesphere-tag-input/savesphere-tag-input';
 import { SaveSphereSearchesStore } from '../searches/searches.store';
 import { SaveSphereRemindersPanel } from '../reminders/savesphere-reminders-panel/savesphere-reminders-panel';
+import { SAVESPHERE_REVIEW_PORT } from '../review/review.token';
 import { SaveSphereMakeCardsPanel } from '../review/savesphere-make-cards-panel/savesphere-make-cards-panel';
 import { SaveSphereLocalGraph } from '../graph/savesphere-local-graph/savesphere-local-graph';
 import { SaveSphereTaskPanel } from '../tasks/savesphere-task-panel/savesphere-task-panel';
@@ -72,6 +73,8 @@ export class SaveSphereDetail {
 
   /** Tasks and reminders (32-SS5, Milestone 1016) are Hub web only; their panels are deferred chunks, so a host without the Hub never loads them. */
   protected readonly hubWeb = inject(SaveSphereCaptureStore).available;
+  /** "Make flashcards" is on Hub web and (Milestone 1102) a desktop with the owner bridge. */
+  protected readonly canMakeCards = this.hubWeb || ((port) => port.kind === 'desktop' && port.canManage === true)(inject(SAVESPHERE_REVIEW_PORT));
   /** The AI sections: Hub web, and a desktop whose owner bridge answers them (32-SS6, Milestone 1099). */
   protected readonly aiSections = this.hubWeb || inject(HUB_ADMIN).askCopilot !== undefined;
   /** `?remind=<token>` (Ctrl+K "Remind me about this...") opens the "Remind me..." form of the reminders panel; a new token opens it again. */

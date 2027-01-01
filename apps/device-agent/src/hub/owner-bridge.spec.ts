@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
@@ -157,5 +158,29 @@ describe('library authoring over the owner bridge (Milestone 1100)', () => {
     expect(saveSphereMergeTags).not.toHaveBeenCalled();
     expect(await call('hub.owner.call', { op: 'tags.merge', params: { id: ID, body: { targetId: ID }, confirm: true } })).toMatchObject({ ok: true, result: { moved: 2 } });
     expect(saveSphereMergeTags).toHaveBeenCalledWith(expect.anything(), ID, ID);
+  });
+});
+
+describe('deck export and remembered settings on the Agent (Milestone 1102)', () => {
+  const partial = (): string => join(tempDir(), '.dude-deck-0123456789abcdef.partial');
+
+  it('writes the deck into the new partial file and never onto one that is there', async () => {
+    const saveSphereExportDeck = vi.fn(async () => ({ bytes: new Uint8Array([1, 2, 3]), fileName: 'd.csv', mediaType: 'text/csv' }));
+    const { call } = server({ saveSphereExportDeck });
+    const path = partial();
+    expect(await call('hub.owner.deckExport', { format: 'csv', deckId: ID, path })).toMatchObject({ ok: true, result: { written: 3 } });
+    expect(saveSphereExportDeck).toHaveBeenCalledWith('owner-token', { format: 'csv', deckId: ID });
+    expect(await call('hub.owner.deckExport', { format: 'csv', deckId: null, path })).toMatchObject({ ok: false, error: { code: 'owner-bridge-failed' } });
+    expect([...readFileSync(path)]).toEqual([1, 2, 3]);
+  });
+
+  it('refuses any other path, format or deck id before the Hub is asked', async () => {
+    const saveSphereExportDeck = vi.fn();
+    const { call } = server({ saveSphereExportDeck });
+    for (const params of [{ format: 'csv', deckId: null, path: join(tempDir(), 'notes.csv') }, { format: 'csv', deckId: null, path: '.dude-deck-0123456789abcdef.partial' },
+      { format: 'exe', deckId: null, path: partial() }, { format: 'csv', deckId: '../x', path: partial() }]) {
+      expect((await call('hub.owner.deckExport', params)).ok).toBe(false);
+    }
+    expect(saveSphereExportDeck).not.toHaveBeenCalled();
   });
 });

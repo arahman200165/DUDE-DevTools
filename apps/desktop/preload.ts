@@ -115,6 +115,7 @@ const bridge: PlatformBridge = {
   owner: {
     call: (op, params) => ipcRenderer.invoke('dude:owner:call', op, params),
     stepUp: (password) => ipcRenderer.invoke('dude:owner:stepUp', password),
+    saveDeck: (request) => ipcRenderer.invoke('dude:owner:saveDeck', request),
   },
   hub: {
     status: () => ipcRenderer.invoke('dude:hub:status'),

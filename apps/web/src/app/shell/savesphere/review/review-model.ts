@@ -254,7 +254,7 @@ export const DECK_EXPORT_FORMATS: readonly { readonly format: SaveSphereDeckExpo
   { format: 'csv', label: 'CSV', hint: 'A spreadsheet with front, back, deck and tags columns.' },
 ];
 
-export const deckExportDoneText = (format: SaveSphereDeckExportFormat): string => `Exported the deck as ${DECK_EXPORT_FORMATS.find((f) => f.format === format)?.label ?? 'a file'}. Your browser saved the file.`;
+export const deckExportDoneText = (format: SaveSphereDeckExportFormat, where = 'Your browser saved the file.'): string => `Exported the deck as ${DECK_EXPORT_FORMATS.find((f) => f.format === format)?.label ?? 'a file'}. ${where}`;
 export const DECK_EXPORT_NOTE = 'The vault is never part of a deck export.';
 
 export const RESET_EXPLAIN = 'Resetting makes every card of the deck new again, on every device. The review history is kept (each review is cancelled by a new entry, never deleted), and the reset can be undone right after.';

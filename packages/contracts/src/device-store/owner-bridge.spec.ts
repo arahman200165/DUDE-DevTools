@@ -24,6 +24,8 @@ const ALLOWED = [
   'types.list', 'types.create', 'types.update', 'types.delete', 'types.reorder', 'types.movePreview', 'types.move',
   'properties.list', 'properties.create', 'properties.update', 'properties.delete', 'properties.reorder', 'properties.kindChangePreview', 'properties.kindChange',
   'views.list', 'views.create', 'views.update', 'views.delete', 'views.reorder',
+  'items.create', 'reminders.settings', 'reminders.updateSettings', 'reminders.reschedule',
+  'cards.makePreview', 'cards.make', 'cards.resetPreview', 'cards.reset', 'cards.resetUndo', 'cards.settings', 'cards.updateSettings',
 ];
 
 describe('the desktop owner bridge allowlist', () => {
@@ -109,6 +111,22 @@ describe('the desktop owner bridge allowlist', () => {
     expect(ownerResultProblem('types.move', { refused: 'stale-plan' })).toBeNull();
     expect(ownerResultProblem('types.create', { refused: 'the Hub said something' })).toBe('failed');
     expect(ownerResultProblem('types.create', { refused: 'name-taken', detail: 'x' })).toBe('failed');
+  });
+
+  it('takes the study and reminder calls only in their Hub shapes, an apply only with its preview token', () => {
+    for (const [name, params] of [
+      ['items.create', { body: { type: 'person' } }], ['items.create', { body: { type: 'journal', collectionIds: [ID] } }], ['reminders.updateSettings', { body: { quietHours: null } }],
+      ['cards.makePreview', { body: { noteId: ID, deckId: ID2 } }], ['cards.make', { body: { noteId: ID, deckId: ID2, confirmToken: 'abcdefghijklmnopqrstuvwxyz012345' } }], ['cards.updateSettings', { body: { newPerDay: 5 } }],
+    ] as const) expect(parseOwnerCall(name, params), `${name} ${JSON.stringify(params)}`).toMatchObject({ ok: true });
+    for (const [name, params] of [
+      ['items.create', { body: { type: 'vault-login' } }], ['items.create', { body: { type: 'note' } }], ['items.create', { body: { type: 'person', file: {} } }], ['reminders.settings', { body: {} }],
+      ['reminders.updateSettings', { body: { secret: 1 } }], ['reminders.reschedule', { body: { kind: 'all' } }], ['cards.makePreview', { body: { noteId: '../x', deckId: ID } }], ['cards.make', { body: { noteId: ID, deckId: ID2 } }],
+      ['cards.reset', { body: { deckId: ID } }], ['cards.resetPreview', { body: { deckId: ID, itemId: ID2 } }], ['cards.resetUndo', { body: {} }], ['cards.settings', { path: '/x' }], ['cards.updateSettings', { body: { newPerDay: -1 } }],
+    ] as const) expect(parseOwnerCall(name, params), `${name} ${JSON.stringify(params)}`).toEqual({ ok: false, code: 'invalid' });
+    expect(ownerResultProblem('cards.reset', { refused: 'stale-plan' })).toBeNull();
+    expect(ownerResultProblem('cards.make', { refused: 'the Hub said something' })).toBe('failed');
+    expect(AGENT_METHODS).toContain('hub.owner.deckExport');
+    expect(isConcurrentOwnerCall({ method: 'hub.owner.deckExport' })).toBe(true);
   });
 
   it('has a fixed sentence and a round-tripping RPC code for every failure', () => {

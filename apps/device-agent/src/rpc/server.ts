@@ -696,7 +696,15 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
     'vault.mint': (p) => vault((proxy) => proxy.mint(p)),
     'vault.call': (p) => vault((proxy) => proxy.call(p)),
     // The desktop owner bridge (32-SS6, Milestone 1081): the allowlisted owner calls, with the bearer this Agent holds. It re-parses every request and checks every answer.
-    'hub.owner.call': (p) => ownerBridge((bridge) => bridge.call(p)),
+    'hub.owner.call': async (p) => {
+      const result = await ownerBridge((bridge) => bridge.call(p));
+      // The Hub does not sync these settings to replicas, so the copy here keeps what the owner last read or saved on this device (Milestone 1102).
+      const op = (p as { op?: unknown }).op;
+      if (op === 'reminders.settings' || op === 'reminders.updateSettings') deps.replica?.rememberSettings('reminders', result);
+      else if (op === 'cards.settings' || op === 'cards.updateSettings') deps.replica?.rememberSettings('cards', result);
+      return result;
+    },
+    'hub.owner.deckExport': (p) => ownerBridge((bridge) => bridge.deckExport(p)),
     'hub.owner.stepUp': (p) => ownerBridge((bridge) => bridge.stepUp(p)),
     'hub.owner.exportPiece': (p) => ownerBridge((bridge) => bridge.exportPiece(p)),
     'hub.owner.importUploadPiece': (p) => ownerBridge((bridge) => bridge.importUploadPiece(p)),

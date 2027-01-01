@@ -387,7 +387,7 @@ export interface SaveSphereAgentMethodMap {
   'savesphere.collections.create': { params: { name: string; parentId: string | null }; result: SaveSphereLocalCollection };
   'savesphere.collections.update': { params: { id: string; name?: string; parentId?: string | null }; result: SaveSphereLocalCollection };
   'savesphere.collections.setTrashed': { params: { id: string; trashed: boolean }; result: SaveSphereLocalCollection };
-  'savesphere.links.create': { params: { fromItemId: string; toItemId: string; kind: 'related' | 'source'; label: string | null }; result: SaveSphereLocalLink };
+  'savesphere.links.create': { params: { fromItemId: string; toItemId: string; kind: 'related' | 'source'; label: string | null; toBlockId?: string }; result: SaveSphereLocalLink };
   'savesphere.links.update': { params: { linkId: string; label: string | null }; result: SaveSphereLocalLink };
   'savesphere.links.remove': { params: { linkId: string }; result: { removed: true } };
   /** A note only (a file needs an upload on the Hub). The row is written locally with its outbox operation in one transaction. */
@@ -1161,7 +1161,8 @@ export const SAVESPHERE_METHODS = {
   'savesphere.collections.setTrashed': { channel: 'dude:savesphere:collections:setTrashed', arity: 1, parse: commentParams<{ id: string; trashed: boolean }>({ id: isId, trashed: isBool }) },
   'savesphere.links.create': {
     channel: 'dude:savesphere:links:create', arity: 1,
-    parse: commentParams<{ fromItemId: string; toItemId: string; kind: 'related' | 'source'; label: string | null }>({ fromItemId: isId, toItemId: isId, kind: (k) => k === 'related' || k === 'source', label: isNullableText }),
+    // `toBlockId` (Milestone 1102): the checklist line a converted task links back to.
+    parse: commentParams<{ fromItemId: string; toItemId: string; kind: 'related' | 'source'; label: string | null; toBlockId?: string }>({ fromItemId: isId, toItemId: isId, kind: (k) => k === 'related' || k === 'source', label: isNullableText, toBlockId: (b) => b === undefined || isId(b) }),
   },
   'savesphere.links.update': { channel: 'dude:savesphere:links:update', arity: 1, parse: commentParams<{ linkId: string; label: string | null }>({ linkId: isId, label: isNullableText }) },
   'savesphere.links.remove': { channel: 'dude:savesphere:links:remove', arity: 1, parse: commentParams<{ linkId: string }>({ linkId: isId }) },

@@ -280,6 +280,8 @@ export function createDesktopSaveSphere(options: DesktopSaveSphereOptions): Desk
       return localToItem(await itemOrThrow(id));
     },
     async createItem(body) {
+      // Spelled out, not imported from the contracts barrel: this adapter is in the initial bundle.
+      if (['journal', 'flashcard', 'person', 'event'].includes(body.type) && body.file === undefined) return (await authoring()).createHubItem(body);
       if ((body.type !== 'note' && body.type !== 'task') || body.file !== undefined) throw new SaveSphereError('unavailable', NEEDS_HUB_MESSAGE, 'needs-hub');
       return localToItem(await run((b) => b.createItem({
         ...(body.type === 'task' ? { type: body.type } : {}),

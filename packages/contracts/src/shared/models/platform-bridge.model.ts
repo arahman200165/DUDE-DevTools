@@ -238,6 +238,8 @@ export type DesktopProvisionProgress =
 export interface DesktopOwnerBridge {
   call<O extends OwnerOp>(op: O, params: OwnerOpParams<O>): Promise<DesktopHubResult<OwnerOpResult<O>>>;
   stepUp(password: string): Promise<DesktopHubResult<{ readonly ok: true; readonly until: string }>>;
+  /** Saves a flashcard deck (every deck with `deckId` null) to a file the owner picks in main's save dialog (32-SS6, Milestone 1102); `saved` is false when cancelled. Absent on older builds. */
+  saveDeck?(request: { readonly format: 'apkg' | 'markdown' | 'csv'; readonly deckId: string | null; readonly name: string }): Promise<DesktopHubResult<{ readonly saved: boolean }>>;
 }
 
 export interface DesktopHubBridge {

@@ -14,8 +14,8 @@ import type { NotifySnapshot } from './notify-snapshot.js';
  *   something was deferred, capped at 15 minutes so a missed signal costs at most that. It also recomputes when the replica changes or finishes a sync, when a desktop connects, when preferences may have changed and
  *   when the machine resumes (`resume` report from main). A timer that fires late (suspend, a clock jump either way) is just a sweep: nothing is remembered about elapsed time.
  * - **Idempotent.** Each due thing has a key (reminder id and its due instant, task and due, card and due); a toast goes out only when a delivered kind has a key that was not announced before, and every key of the
- *   delivered kinds is then remembered (bounded). Nothing is ever dropped by quiet hours or the pause: those keys stay unannounced and are announced when allowed. The memory is the Agent process's: **after an Agent restart
- *   a due batch can be announced once more.** No store migration. With no desktop connected there is nobody to raise the toast, so nothing is remembered and the next sweep tries again.
+ *   delivered kinds is then remembered (bounded). Nothing is ever dropped by quiet hours or the pause: those keys stay unannounced and are announced when allowed. The memory is kept in the Device State Store
+ *   (`meta`, Milestone 1102), so an Agent restart does not announce the same batch again. No store migration. With no desktop connected there is nobody to raise the toast, so nothing is remembered and the next sweep tries again.
  * - **Reports.** Main says what happened (`shown`, `denied` when the system could not show it, `resume`). Shown toasts and denials are counted and reported to the Hub's
  *   audit (`notification-shown`, `permission-denied`) with the device credential, retried later while the Hub is unreachable; `savesphere.notify.status` shows the denials too.
  * - **With the Agent not running nothing fires** (there is no OS-level scheduler): the bell shows what is due the next time the app starts.
@@ -50,6 +50,8 @@ export interface NotifySweeperDeps {
   /** Records the count of refused toasts with the Hub; resolves true when recorded. Absent or false: the count stays local. */
   report?(event: 'notification-shown' | 'permission-denied', count: number): Promise<boolean>;
   timers?: NotifyTimers;
+  /** Where the announced keys are kept, so an Agent restart does not announce a due batch again (Milestone 1102). Keys are ids and instants only. */
+  memory?: { load(): readonly string[]; save(keys: readonly string[]): void };
 }
 
 export interface SweepResult {
@@ -82,7 +84,7 @@ function nextLocalMidnightMs(nowMs: number, tz: string): number {
 export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
   const timers = deps.timers ?? realTimers;
   const zone = (): string => deps.timeZone?.() ?? hostTimeZone();
-  const announced = new Set<string>();
+  const announced = new Set<string>(deps.memory?.load().slice(-NOTIFY_REMEMBER_MAX));
   let started = false;
   let handle: unknown = null;
   let armedFor = Number.POSITIVE_INFINITY;
@@ -99,6 +101,8 @@ export function createNotifySweeper(deps: NotifySweeperDeps): NotifySweeper {
       announced.add(key);
     }
     while (announced.size > NOTIFY_REMEMBER_MAX) announced.delete(announced.values().next().value as string);
+    // Written only when a toast goes out; a store that cannot take it costs one repeat after a restart.
+    try { deps.memory?.save([...announced]); } catch { /* kept in memory */ }
   };
 
   function arm(at: number, force = false): void {

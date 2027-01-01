@@ -21,6 +21,7 @@ import * as structure from './replica-structure.js';
 import { createStructureEdits } from './replica-structure-edits.js';
 import type { StructureEdits } from './replica-structure-edits.js';
 import { createStructureReads } from './replica-structure-reads.js';
+import { rememberedReminderSettings } from './replica-study-settings.js';
 import type { StructureReads } from './replica-structure-reads.js';
 import { createInboxReads } from './replica-inbox-reads.js';
 import type { InboxReads } from './replica-inbox-reads.js';
@@ -206,7 +207,7 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     now: options.now ?? (() => new Date()),
     newId: options.newId ?? randomUUID,
     blobs: options.blobs,
-    reminderSettings: options.reminderSettings ?? (() => DEFAULT_REMINDER_SETTINGS),
+    reminderSettings: options.reminderSettings ?? (() => rememberedReminderSettings(db) ?? DEFAULT_REMINDER_SETTINGS),
     emit(change) {
       for (const listener of listeners) {
         try { listener(change); } catch { /* a listener must never break a write */ }

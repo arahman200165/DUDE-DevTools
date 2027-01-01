@@ -1156,3 +1156,12 @@ Found running the gate on a real domain (2026-12-31):
 - The "New of type" picker on desktop offers notes, tasks and owner types only: the replica cannot create a journal, flashcard, person or event item.
 - Gallery covers now load on desktop (from the replica's attachments).
 - Not verified: no Electron or real Hub run, no build or bundle budget check; full suites left to CI.
+
+### Milestone 1102
+
+- Desktop converts a checklist line to a task offline (replica `links.create` takes the block), makes and resets flashcards, sets daily limits and reminder settings, reschedules after a zone change, and saves a deck to a picked file (partial file, then rename). 11 owner bridge ops and a main-only Agent download.
+- "New of type" on desktop now offers journal, flashcard, person and event: the Hub creates them for the signed-in owner (`items.create`), then a sync. Offline they still cannot be created.
+- The Hub does not sync reminder settings or card limits to replicas: this device keeps what the owner last read or saved over the bridge; a change made elsewhere applies once those screens are opened here.
+- Duplicate toast: the defect was the recorded limit that an Agent restart announced a due batch again. Announced keys are now kept in the Device State Store.
+- Changing a reminder's time stays Hub web only.
+- Not verified: no Electron or real Hub run, no build or bundle budget check; full suites left to CI.

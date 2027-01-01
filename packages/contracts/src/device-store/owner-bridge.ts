@@ -19,6 +19,15 @@ import {
 import {
   SaveSphereExportDeleteResponse, SaveSphereExportJob, SaveSphereExportJobParams, SaveSphereExportJobsResponse, SaveSphereExportPreview, SaveSphereExportPreviewRequest, SaveSphereExportRequest,
 } from '../hub/savesphere-export.schema.js';
+import { SaveSphereItem } from '../hub/savesphere-notes.schema.js';
+import {
+  SaveSphereReminderSettings, SaveSphereReminderSettingsUpdate, SaveSphereRemindersRescheduleRequest, SaveSphereRemindersRescheduleResponse,
+} from '../hub/savesphere-reminders-routes.schema.js';
+import {
+  SAVESPHERE_DECK_EXPORT_FORMATS, SaveSphereCardsMakeConfirmRequest, SaveSphereCardsMakePreview, SaveSphereCardsMakeRequest, SaveSphereCardsMakeResponse, SaveSphereCardsResetConfirmRequest,
+  SaveSphereCardsResetPreview, SaveSphereCardsResetRequest, SaveSphereCardsResetResponse, SaveSphereCardsResetUndoRequest, SaveSphereCardsResetUndoResponse, SaveSphereSrsSettings, SaveSphereSrsSettingsUpdate,
+} from '../hub/savesphere-srs-routes.schema.js';
+import type { SaveSphereDeckExportFormat } from '../hub/savesphere-srs-routes.schema.js';
 import {
   SAVESPHERE_IMPORT_REFUSALS, SaveSphereImportJob, SaveSphereImportJobParams, SaveSphereImportJobsResponse, SaveSphereImportPreview, SaveSphereImportPreviewRequest, SaveSphereImportRequest,
 } from '../hub/savesphere-import.schema.js';
@@ -114,6 +123,9 @@ const shareId = SaveSphereShareParams.properties.shareId;
 const structureId = Type.String({ pattern: SAVESPHERE_STRUCTURE_ID_PATTERN });
 const linkId = SaveSpherePublicLinkParams.properties.linkId;
 const guestParams = SaveSphereGuestParams.properties;
+
+/** The built-in kinds a desktop replica cannot create, so the Hub does (32-SS6, Milestone 1102). */
+export const OWNER_CREATE_ITEM_TYPES = ['journal', 'flashcard', 'person', 'event'] as const;
 
 export const OWNER_BRIDGE_OPS = {
   // Sharing: the switch, pause, the Sharing screen (which carries guest activity), share marks, "Treat as mine" and the invite mail account.
@@ -223,6 +235,18 @@ export const OWNER_BRIDGE_OPS = {
   'views.update': op(object({ id: structureId, body: SaveSphereViewUpdateRequest }), orStructureRefused(SaveSphereView)),
   'views.delete': op(object({ id: structureId }), orStructureRefused(SaveSphereView)),
   'views.reorder': op(object({ body: SaveSphereViewReorderRequest }), orStructureRefused(SaveSphereViewsResponse)),
+  // Study and reminders (Milestone 1102): an item of a kind only the Hub creates, the reminder settings, flashcard making and reset (each a preview then a confirm token) and the daily limits.
+  'items.create': op(object({ body: object({ type: Type.String({ enum: [...OWNER_CREATE_ITEM_TYPES] }), collectionIds: Type.Optional(Type.Array(structureId, { maxItems: 50 })) }) }), SaveSphereItem),
+  'reminders.settings': op(none, SaveSphereReminderSettings),
+  'reminders.updateSettings': op(object({ body: SaveSphereReminderSettingsUpdate }), SaveSphereReminderSettings),
+  'reminders.reschedule': op(object({ body: SaveSphereRemindersRescheduleRequest }), SaveSphereRemindersRescheduleResponse),
+  'cards.makePreview': op(object({ body: SaveSphereCardsMakeRequest }), orStructureRefused(SaveSphereCardsMakePreview)),
+  'cards.make': op(object({ body: SaveSphereCardsMakeConfirmRequest }), orStructureRefused(SaveSphereCardsMakeResponse)),
+  'cards.resetPreview': op(object({ body: SaveSphereCardsResetRequest }), orStructureRefused(SaveSphereCardsResetPreview)),
+  'cards.reset': op(object({ body: SaveSphereCardsResetConfirmRequest }), orStructureRefused(SaveSphereCardsResetResponse)),
+  'cards.resetUndo': op(object({ body: SaveSphereCardsResetUndoRequest }), orStructureRefused(SaveSphereCardsResetUndoResponse)),
+  'cards.settings': op(none, SaveSphereSrsSettings),
+  'cards.updateSettings': op(object({ body: SaveSphereSrsSettingsUpdate }), SaveSphereSrsSettings),
 };
 
 /** One piece of an export package or of an import upload: small enough for the pipe and the Hub transport, and short enough not to hold up other calls. */
@@ -283,7 +307,7 @@ export const isOwnerOp = (value: unknown): value is OwnerOp => typeof value === 
 export function isConcurrentOwnerCall(message: unknown): boolean {
   const frame = message as { method?: unknown; params?: { op?: unknown } } | null;
   // A piece of a file upload is as slow as the network, so it holds up nothing either.
-  if (frame?.method === 'savesphere.attach.piece') return true;
+  if (frame?.method === 'savesphere.attach.piece' || frame?.method === 'hub.owner.deckExport') return true;
   const name = frame?.method === 'hub.owner.call' ? frame.params?.op : undefined;
   return isOwnerOp(name) && (OWNER_BRIDGE_OPS[name] as OwnerOpDef).concurrent === true;
 }
@@ -333,6 +357,14 @@ export function ownerResultProblem(name: OwnerOp, result: unknown): 'too-large' 
   return bytesOf(result) > OWNER_RESULT_MAX_BYTES ? 'too-large' : null;
 }
 
+/** The longest a deck export may take: the Hub builds the whole file inside the request. */
+export const OWNER_DECK_EXPORT_TIMEOUT_MS = SLOW_TRANSFER.timeoutMs;
+/** The partial file name main gives the Agent for a deck export; nothing else is written. */
+export const OWNER_DECK_PARTIAL = /^\.dude-deck-[0-9a-f]{16}\.partial$/;
+/** The closed shape of one deck save asked of main or the Agent. */
+export const isDeckExportRequest = (format: unknown, deckId: unknown): format is SaveSphereDeckExportFormat =>
+  (SAVESPHERE_DECK_EXPORT_FORMATS as readonly unknown[]).includes(format) && (deckId === null || (typeof deckId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(deckId)));
+
 export interface OwnerAgentMethodMap {
   /** One allowlisted owner call with the owner bearer held on this Agent. */
   'hub.owner.call': { params: { op: OwnerOp; params: unknown }; result: unknown };
@@ -341,6 +373,8 @@ export interface OwnerAgentMethodMap {
   /** Main only (32-SS6, Milestone 1087): the bytes of a finished export from `offset`; main writes them to the file the owner chose. */
   'hub.owner.exportPiece': { params: { id: string; offset: number }; result: { bytes: Uint8Array; size: number } };
   /** Main only: sends the next part of the package at `path` (a file the owner picked) through the resumable upload; `uploadId` resumes. */
+  /** Main only (Milestone 1102): downloads a deck (every deck with `deckId` null) into `path`, a new partial file main named beside the file the owner picked. */
+  'hub.owner.deckExport': { params: { format: SaveSphereDeckExportFormat; deckId: string | null; path: string }; result: { written: number } };
   'hub.owner.importUploadPiece': { params: { path: string; uploadId: string | null }; result: { uploadId: string; receivedBytes: number; totalBytes: number; done: boolean } };
 }
-export const OWNER_AGENT_METHODS = ['hub.owner.call', 'hub.owner.stepUp', 'hub.owner.exportPiece', 'hub.owner.importUploadPiece'] as const satisfies readonly (keyof OwnerAgentMethodMap)[];
+export const OWNER_AGENT_METHODS = ['hub.owner.call', 'hub.owner.stepUp', 'hub.owner.exportPiece', 'hub.owner.importUploadPiece', 'hub.owner.deckExport'] as const satisfies readonly (keyof OwnerAgentMethodMap)[];

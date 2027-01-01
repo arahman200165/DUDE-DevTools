@@ -363,9 +363,14 @@ export class SaveSphereReviewStore {
     this.exportingState.set(deckId);
     this.exportMessageState.set(null);
     try {
-      const file = await this.port.exportDeck({ format, deckId });
-      this.env.download(file.bytes, file.fileName, file.mediaType);
-      this.exportMessageState.set({ deckId, ok: true, text: deckExportDoneText(format) });
+      if (this.port.saveDeck !== undefined) {
+        const name = this.decks().find((deck) => deck.id === deckId)?.name ?? 'deck';
+        if (!(await this.port.saveDeck({ format, deckId, name }))) return null;
+      } else {
+        const file = await this.port.exportDeck({ format, deckId });
+        this.env.download(file.bytes, file.fileName, file.mediaType);
+      }
+      this.exportMessageState.set({ deckId, ok: true, text: deckExportDoneText(format, this.port.saveDeck === undefined ? undefined : 'It is saved where you chose.') });
       return null;
     } catch (error) {
       const text = mapReviewError(error).message;

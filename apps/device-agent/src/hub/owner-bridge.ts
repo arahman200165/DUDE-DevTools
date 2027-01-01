@@ -2,10 +2,12 @@ import { HubApiError, HubProtocolError } from '@dude-devtools/api-client';
 import type { HubClient } from '@dude-devtools/api-client';
 import {
   OWNER_AI_REFUSALS, OWNER_BRIDGE_OPS, OWNER_EXPORT_PIECE_BYTES, OWNER_FAILURE_MESSAGES, OWNER_PASSWORD_MAX, OWNER_STRUCTURE_REFUSALS, OWNER_TRANSFER_REFUSALS, ownerResultProblem, ownerRpcCode, parseOwnerCall,
+  isDeckExportRequest,
 } from '@dude-devtools/contracts';
 import type { OwnerAiRefusal, OwnerFailureCode, OwnerOp, OwnerOpDef, OwnerOpParams, OwnerOpResult, OwnerStructureRefusal, OwnerTransferRefusal } from '@dude-devtools/contracts';
 import { HubManagerError } from './errors.js';
 import type { OwnerSession } from './owner-session.js';
+import { isDeckPartialPath, writeDeckPartial } from '../savesphere/write-deck-partial.js';
 import { uploadPackagePiece } from '../savesphere/import/stage-import-file.js';
 import type { PackagePieceResult } from '../savesphere/import/stage-import-file.js';
 import { HubTransportError } from './pinned-transport.js';
@@ -113,6 +115,17 @@ export const OWNER_OP_RUNNERS: Runners = {
   'views.update': (api, t, p) => structureRefusable(() => api.saveSphereUpdateView(t, p.id, p.body)),
   'views.delete': (api, t, p) => structureRefusable(() => api.saveSphereDeleteView(t, p.id)),
   'views.reorder': (api, t, p) => structureRefusable(() => api.saveSphereReorderViews(t, p.body)),
+  'items.create': (api, t, p) => api.saveSphereCreateItem(t, p.body),
+  'reminders.settings': (api, t) => api.saveSphereReminderSettings(t),
+  'reminders.updateSettings': (api, t, p) => api.saveSphereUpdateReminderSettings(t, p.body),
+  'reminders.reschedule': (api, t, p) => api.saveSphereRescheduleReminders(t, p.body),
+  'cards.makePreview': (api, t, p) => structureRefusable(() => api.saveSphereCardsMakePreview(t, p.body)),
+  'cards.make': (api, t, p) => structureRefusable(() => api.saveSphereCardsMakeConfirm(t, p.body)),
+  'cards.resetPreview': (api, t, p) => structureRefusable(() => api.saveSphereCardsResetPreview(t, p.body)),
+  'cards.reset': (api, t, p) => structureRefusable(() => api.saveSphereCardsResetConfirm(t, p.body)),
+  'cards.resetUndo': (api, t, p) => structureRefusable(() => api.saveSphereUndoCardsReset(t, p.body)),
+  'cards.settings': (api, t) => api.saveSphereCardsSettings(t),
+  'cards.updateSettings': (api, t, p) => api.saveSphereUpdateCardsSettings(t, p.body),
 };
 
 /** A refused type, property or view change with a closed reason becomes data, so the screens word it; only the reason crosses. */
@@ -198,12 +211,14 @@ export class OwnerBridgeError extends Error {
 
 const refuse = (code: OwnerFailureCode): OwnerBridgeError => new OwnerBridgeError(code);
 const PIECE_TIMEOUT_MS = 60_000;
+const DECK_TIMEOUT_MS = 300_000;
 
 export interface OwnerBridge {
   call(params: unknown): Promise<unknown>;
   stepUp(params: unknown): Promise<{ ok: true; until: string }>;
   exportPiece(params: unknown): Promise<{ bytes: Uint8Array; size: number }>;
   importUploadPiece(params: unknown): Promise<PackagePieceResult>;
+  deckExport(params: unknown): Promise<{ written: number }>;
 }
 
 /** `session` is read per call, so nothing outlives it; a throw from it (no Hub runtime) is `unavailable`. */
@@ -250,6 +265,13 @@ export function createOwnerBridge(session: () => Pick<OwnerSession, 'withOwner'>
       const piece = await withOwner((api, token) => api.saveSphereExportDownload(token, id, { range: { start, end: start + OWNER_EXPORT_PIECE_BYTES - 1 } }), false, PIECE_TIMEOUT_MS);
       if (piece.start !== start) throw refuse('failed');
       return { bytes: piece.bytes, size: piece.size };
+    },
+    async deckExport(raw) {
+      const { format, deckId, path } = (raw ?? {}) as { format?: unknown; deckId?: unknown; path?: unknown };
+      if (!isDeckExportRequest(format, deckId) || !isDeckPartialPath(path)) throw refuse('invalid');
+      const file = await withOwner((api, token) => api.saveSphereExportDeck(token, { format, ...(deckId === null ? {} : { deckId: deckId as string }) }), false, DECK_TIMEOUT_MS);
+      try { await writeDeckPartial(path, file.bytes); } catch { throw refuse('failed'); }
+      return { written: file.bytes.length };
     },
     async importUploadPiece(raw) {
       const { path, uploadId } = (raw ?? {}) as { path?: unknown; uploadId?: unknown };

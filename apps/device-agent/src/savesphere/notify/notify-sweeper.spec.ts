@@ -1,4 +1,6 @@
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
+import { announcedMemory } from './notify-memory.js';
 import { defaultNotifyPreferences } from '@dude-devtools/savesphere';
 import type { NotifyPreferences, Reminder } from '@dude-devtools/savesphere';
 import type { SaveSphereToastRequest } from '@dude-devtools/contracts';
@@ -314,5 +316,25 @@ describe('PRIVACY: a real replica full of sentinel titles', () => {
     expect(frames[0]).not.toContain('Quarterly');
     expect(JSON.parse(frames[0]!).toast).toEqual({ kind: 'mixed', count: 2, title: 'DUDE-DevTools', text: '2 things need your attention', deepLink: '/app' });
     expect(JSON.stringify(sweeper.status())).not.toContain(SENTINEL);
+  });
+});
+
+describe('the sweeper across an Agent restart (Milestone 1102)', () => {
+  it('does not announce the same batch again, and still announces something new', () => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;');
+    const clock = new Clock('2026-12-18T10:00:00Z');
+    let snapshot = snap({ items: [item(A), item(B)], reminders: [reminder(A, '2026-12-18T09:55:00Z')] });
+    const toasts: SaveSphereToastRequest[] = [];
+    const agent = () => createNotifySweeper({
+      read: () => snapshot, preferences: () => defaultNotifyPreferences(), now: clock.now, timeZone: () => 'UTC', timers: clock.timersApi,
+      emit: (toast) => { toasts.push(toast); return true; }, memory: announcedMemory(db),
+    });
+    agent().sweep();
+    expect(agent().sweep().fired).toBe(false);
+    snapshot = snap({ items: [item(A), item(B)], reminders: [reminder(A, '2026-12-18T09:55:00Z'), reminder(B, '2026-12-18T09:56:00Z')] });
+    expect(agent().sweep().fired).toBe(true);
+    expect(toasts).toHaveLength(2);
+    db.close();
   });
 });

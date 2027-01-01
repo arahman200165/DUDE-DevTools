@@ -226,7 +226,7 @@
               }
             }
 
-            @if (hubWeb && item.trashedAt === null && (item.type === 'note' || item.type === 'journal')) {
+            @if (canMakeCards && item.trashedAt === null && (item.type === 'note' || item.type === 'journal')) {
               @defer (on immediate) {
                 <app-savesphere-make-cards-panel [itemId]="item.id" [editable]="store.detailEditable()" [openToken]="cardsToken()" />
               } @placeholder {

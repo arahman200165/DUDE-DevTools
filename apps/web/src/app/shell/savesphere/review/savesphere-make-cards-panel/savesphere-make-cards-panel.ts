@@ -13,7 +13,7 @@ let nextId = 0;
  * created, explicitly, by its own button), then Preview: the Hub plans the cards from the note's `Q:`/`A:` pairs and `{{c1::cloze}}` deletions and answers the plan (the cards with their two sides, the lines it skipped
  * with the reason), changing and auditing nothing. Only then can Make cards be pressed; it sends the SAME note and deck with the preview's single-use token, and is disabled once the preview is 60 seconds old (the
  * countdown is shown). Nothing is focused when the panel opens and no shortcut makes cards. The result says how many were made and skipped and offers "Review now". The AI is not involved. Rendered inside an
- * `@defer` of the detail screen: none of it is in the initial bundle. Hub web only.
+ * `@defer` of the detail screen: none of it is in the initial bundle. Hub web and (Milestone 1102) a desktop with the owner bridge.
  */
 @Component({
   selector: 'app-savesphere-make-cards-panel',

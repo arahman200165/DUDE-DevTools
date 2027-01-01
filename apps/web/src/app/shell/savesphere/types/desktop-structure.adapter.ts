@@ -1,6 +1,7 @@
 import type { SaveSphereItemTypeEntry } from '@dude-devtools/contracts/hub';
 import { SaveSphereError } from '../../../core/savesphere/savesphere.port';
 import { needsHub, runOnDesktop, type DesktopStructureHost } from '../desktop-structure';
+import { OWNER_CREATE_ITEM_TYPES } from '@dude-devtools/contracts';
 import { createDesktopOwnerStructure } from '../desktop-owner-structure';
 import { mapStructureError } from './structure-errors';
 import type { SaveSphereStructurePort } from './structure.port';
@@ -64,7 +65,8 @@ export function createDesktopStructure(host: DesktopStructureHost): SaveSphereSt
       return host.available;
     },
     editable: authoring,
-    creatableBaseKinds: ['note', 'task'],
+    // A replica creates notes and tasks; the Hub creates the other built-in kinds for the signed-in owner (Milestone 1102).
+    creatableBaseKinds: authoring ? ['note', 'task', ...OWNER_CREATE_ITEM_TYPES] : ['note', 'task'],
     deviceCopyNote: () => (deviceCopy ? STRUCTURE_DEVICE_COPY : null),
     ...reads,
   };
