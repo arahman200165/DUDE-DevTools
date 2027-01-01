@@ -1,10 +1,30 @@
 # Phase 32-SS6 implementation and acceptance evidence
 
-**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, but the Milestone 1085 sharing gate is NOT passed.** It needs the owner's OWED-SHARE-OUTSIDE pass, which has not been run and cannot be waived ([PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release)). Half 2 (wrap-up, Milestones 1086 to 1118) is not built. SaveSphere is not declared released.
+**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, but the Milestone 1085 sharing gate is NOT passed.** It needs the owner's OWED-SHARE-OUTSIDE pass, which has not been run and cannot be waived ([PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release)). Half 2 (wrap-up) is built through Milestone 1115; the owner's results and their fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
 
 **Not yet run:** a real guest, a real Google account, an outside network, a real Cloudflare Tunnel or public-mode Hub for sharing, a physical Android device or emulator, and the desktop sharing screens in Electron against a real Hub. The only run against a real compiled Hub in a browser is the Milestone 1084 drill, with a fake Google provider on one machine.
 
-The decisions are [PD-268 to PD-295](PHASE32SS6_PLAN.md#decisions), the per-milestone record is [Deviations and implementation notes](PHASE32SS6_PLAN.md#deviations-and-implementation-notes), and the owner's setup steps are in [Turning sharing on](../savesphere/SHARING_SETUP.md). Milestone 1115 adds the grouped owner sessions for the whole phase.
+The decisions are [PD-268 to PD-295](PHASE32SS6_PLAN.md#decisions), the per-milestone record is [Deviations and implementation notes](PHASE32SS6_PLAN.md#deviations-and-implementation-notes), and the owner's setup steps are in [Turning sharing on](../savesphere/SHARING_SETUP.md). Every open owner pass of the whole program is grouped in [Owner sessions](#owner-sessions-milestone-1115).
+
+## Summary: what is left for the owner
+
+Nine sessions, about **29 hours** of hands-on time in all (a rough estimate, not measured), plus some overnight and multi-day waits. Do them in this order. Session 0 takes ten minutes and holds the one pass that cannot be waived.
+
+| Session | Time | What you need | Blocks the release? | If you waive it, SaveSphere ships with |
+|---|---|---|---|---|
+| [0. Close the sharing gate](#session-0-close-the-sharing-gate) | 10 min | The Hub, the link made on 2026-12-31, the phone | Yes, cannot be waived | Not possible |
+| [1. Update this PC and protect the data](#session-1-update-this-pc-and-protect-the-data) | 4 h | This PC (installed Hub and desktop), a second drive, one S3-type bucket | Yes, unless waived | Upgrade, backup, vault move and desktop vault unproven on real data |
+| [2. Phone](#session-2-phone) | 5 h and one night | Galaxy S25 Ultra, USB cable, a Hub reachable by the phone | Yes, unless waived | Nothing on Android ever seen running on a real phone |
+| [3. Second computer](#session-3-second-computer) | 3 h | A second Windows machine | Yes, unless waived | Restore after losing this PC, and two-desktop merge, unproven |
+| [4. Real accounts and keys](#session-4-real-accounts-and-provider-keys) | 4 h and 8 days of waiting | Domain, Google, Microsoft, Cloudflare, an Anthropic key, a local model | Yes, unless waived | Sign-in, mail and AI proven against fakes only |
+| [5. Pen, tablet and display](#session-5-pen-tablet-and-physical-display) | 2.5 h | Galaxy Tab, Windows pen device, a local physical screen | Yes, unless waived | Pen input and frame rates unmeasured |
+| [6. Screen walk on this PC](#session-6-screen-walk-on-this-pc) | 4 h | Browsers, the desktop app, a screen reader | Yes, unless waived (some items may slip) | Layouts, themes, keyboard and screen reader never looked at |
+| [7. Your own exports and judgement](#session-7-your-own-exports-third-party-apps-and-judgement) | 4 h | Real exports, Anki, Acrobat, recordings, your notes | Yes, for each importer you intend to claim | Importers, citation quality and transcription unproven on real data |
+| [8. Heavy runs, leftovers and decisions](#session-8-heavy-runs-leftovers-and-decisions) | 2.5 h | Administrator terminal, Docker, preferably a second machine | Yes, unless waived (S16 and L8 may slip) | Packaged and Docker limits unmeasured |
+
+**Waiving.** Everything except OWED-SHARE-OUTSIDE may be waived. A waiver is only yours: add a dated entry under [Dated scope entries (PD-140)](PHASE32SS_PLAN.md#dated-scope-entries-pd-140) naming the pass ids, why, and the consequence you accept (the last column above, narrowed to what you skip), then mark the row Waived with that date. A waived pass is not a passed pass: the release notes must not claim that capability as tested. A whole session may be waived in one entry if it names every id.
+
+**Already done** (do not redo): E1; O1 except the one-day expiry step; 32-SS1 S17; the elevated `hub-integration` spec (32-SS4 H3, 32-SS5 H7); 32-SS2 V11; 32-DX P1 to P6. Partial results are listed in [Agent-run passes](#agent-run-passes-milestone-1114).
 
 ## Implemented scope
 
@@ -60,6 +80,158 @@ Every owed item stays **OWED** until its script below is run and recorded. O1 ca
 | G3 | OWED-GOOGLE-OWNER-PUBLISHED | Gmail re-consent after publishing |
 | G4 | OWED-GOOGLE-INVITE-SEND | A real invite email |
 | B1 | none | Browser, theme and screen reader passes |
+
+## Owner sessions (Milestone 1115)
+
+Each step is an action and what you should see. Tick it when it passes. A result that differs is a Fail: note it in words and it is fixed in Milestone 1117. Record counts, versions and timings only, never content, addresses, links, keys or passwords. A step that names an older id (for example "SS1 S11") is that script, read with the corrections below; fill that document's Results row too.
+
+Labels and routes were checked against the source at Milestone 1115, not by running the apps.
+
+### Corrections to the older scripts
+
+| Where they say | Read instead |
+|---|---|
+| `dude-hub`, `DUDE-Hub-Setup.exe`, `%ProgramData%\DUDE\Hub`, "DUDE Hub backups" | `dude-devtools-hub`, `DUDE-DevTools-Hub-Setup.exe`, `%ProgramData%\DUDE-DevTools\Hub`, "DUDE-DevTools Hub backups" |
+| SS1 S11 step 8: no blob cleanup command | `dude-devtools-hub blobs cleanup` (preview), then `--confirm <token>` (files unused for 7 days) |
+| SS2 V8: no export or import screens; V1: a search hit does not scroll | Screens are in Settings > SaveSphere > Import and export (Hub web and desktop; Android has none by decision) |
+| SS2 V6 step 13: screenshots show the vault | The vault screens are now screenshot-protected (blank) |
+| SS4 A1: Android has no "New canvas"; W3: the desktop only views PDFs | Android has **New canvas**; the desktop annotates and exports annotated copies |
+| SS5 A3: Android hands off to the browser | Android has a native **Ask**; the decision is made. Test Ask in the app instead (Session 2) |
+| SS5 G1, K2: graph and deck export are Hub web only | Desktop has both graphs and deck export; Android has the global graph |
+| SS5 owner decisions: summaries 409, no unpin, no thread export, no desktop Ask, no vault move, no audit route, inherited gaps | All built (Milestones 1088 to 1113). Only related-items speed, citation limits, waivers and the release label remain |
+
+### Session 0: close the sharing gate
+
+Do this before updating the Hub.
+
+- [ ] **O1 expiry.** On the outside phone (mobile data), reload the one-day public link created on 2026-12-31. Expect "This link is not available". Record it in the O1 row, then mark **Milestone 1085 sharing gate passed**.
+- [ ] If the link is lost: in the Hub web open SaveSphere > **Sharing** and confirm the link is listed as ended; or make a new one-day link on a throwaway note and repeat after a day.
+
+### Session 1: update this PC and protect the data
+
+Most likely to lose data, so first. Use throwaway notes. Covers SS1 S1, S2, S9, S11, S14, S19 and S20 (optional), SS5 H2, SS2 V7, SS5 D1 to D3, SS6 D1, and what Milestones 1086 to 1105 left unrun on a real Hub or desktop.
+
+**Get the build** (no local build is needed):
+
+- [ ] **Back up first.** With the Hub you have now: `dude-devtools-hub backup destination add --folder <second drive folder> --label "Second drive"`, then `dude-devtools-hub backup run`. Expect the destination listed and verified.
+- [ ] **Push `master`** (this also publishes the public site; it is your call). Wait for the CI run to be green, including the new `ort-telemetry` job (that is SS5 H2: record its verdict words). Download `DUDE-DevTools-Setup-<version>.exe`, `DUDE-DevTools-Hub-Setup.exe` and the APK from the draft release, and check them against `SHA256SUMS.txt`.
+- [ ] **Two-desktop drills.** On GitHub: Actions > CI > Run workflow. Expect `sync-e2e` green (it has never run; also covers the parity drill).
+
+**Upgrade:**
+
+- [ ] **Desktop only.** Run the desktop setup and leave **Update the Hub too** off. Start the app. Expect it to open with your data, sync, and show a notice with **Update Hub**.
+- [ ] **Hub.** Press **Update Hub** and approve the administrator prompt. Expect success, `dude-devtools-hub provision status` all `ready` (including `vector`), and your notes, vault and sharing list intact. If the update reports exit 4, follow [Restore steps](../WINDOWS_SETUP.md#restoring-a-pre-upgrade-copy) and record a Fail.
+- [ ] **No orphan tunnel.** `dude-devtools-hub service stop`: `tasklist` shows no `cloudflared.exe`. Start it again; `network tunnel status` reads ready.
+
+**Backups and wizard (SS1 S1, S2, S11, S14):**
+
+- [ ] SS1 S1 step 4 (`check:hub-service`, Administrator terminal, installed Hub stopped): CI runs the staged version, so run it only on a second machine or waive. Check S1 steps 1 to 3 on the installed Hub: every component `ready`.
+- [ ] SS1 S9: run the anonymous `curl` probes against your domain (expect 401 or 403 on every listed route, 200 only on the public ones), then stop the service and reload a tab that was signed in. Expect "Your DUDE-DevTools Hub is offline" with a Retry button.
+- [ ] `dude-devtools-hub backup run`, then `backup drill`. Expect `passed` for every destination.
+- [ ] Desktop: Settings > Environment & Hub > **Set up this Hub's platform** > Start. Expect one administrator prompt; in the Backups step **Add the bucket** (R2, S3 or B2) works and a run verifies. No secret appears on any command line.
+- [ ] In the same wizard: **Turn the tunnel off…**, preview, confirm; then turn it on again. Apply the power change, then **Put the earlier power settings back…**. Expect each to preview first and to take effect.
+- [ ] Settings > Environment & Hub > **Platform**: stop the tunnel from Cloudflare's side (or block `cloudflared`) for a while. Expect one "The Hub tunnel is down" notification and a `tunnel` job.
+- [ ] SS1 S11 steps 6, 7 and 10 (failure notification, retention, new passphrase). S19 and S20 (Google Drive, OneDrive) are optional.
+
+**Vault and transfer (Milestones 1086 to 1090, SS2 V7):**
+
+- [ ] Hub web: create the vault (`/savesphere/vault` > **Set up the vault**), print the recovery key. Make a throwaway note with text, a tag, a comment and one attached file; share it with nobody.
+- [ ] Open the note, press **Move to vault**, unlock, read the preview, tick the box, press **Move to vault**. Expect the note gone from the library and search; in the vault a secure note (press **Show** to read) and the file under **Files**; downloading the file gives identical bytes; the vault is locked again.
+- [ ] In the vault item, **Add files** with a file over 100 MiB, download it, then delete it (preview, confirm, password). Expect identical bytes and no partial file left after a cancelled download.
+- [ ] Settings > SaveSphere > Import and export: **Export to the DUDE-DevTools format** with the vault included: **Review the export**, **Build the package**, **Save to this PC...**. Expect a saved file; it holds no vault text in the clear. Keep it for Session 3. Also export a single notebook.
+- [ ] Note history: type a name and press **Save version**. Expect it listed and kept.
+
+**Desktop (SS6 D1, SS5 D1 to D3):**
+
+- [ ] Settings > Environment & Hub > **Sign in as the environment owner**. Then run [D1](#d1-desktop-sharing-and-comments).
+- [ ] SS5 D1 (desktop vault: unlock, locks, wrong passwords, offline). Also search the vault and restore an older revision. Add, download and delete a vault file: expect the same results as on the web.
+- [ ] SS5 D2 (purge: typed `PURGE 3`, expiry, counts). SS5 D3 (toast; set one date-only task: it counts from 09:00; restart the Agent: no repeat).
+- [ ] Desktop parity, signed in: **Ask** a question; make a notebook and a link offline; add a file to a note; create a type and a view; convert a checklist line to a task (Ctrl+Shift+Enter); review a flashcard and save a deck; open **Graph**; highlight a PDF offline and **Export annotated copy**; **New canvas**. Expect each to work, sync, and show on the Hub web.
+
+### Session 2: phone
+
+Install the APK from Session 1 over the old build (this is the replica upgrade). Covers SS6 A1 to A4, SS2 V6, SS3 L1, SS4 A1 to A7, SS5 A1 to A5, SS1 S5.
+
+- [ ] **Upgrade** ([A3](#a3-android-replica-upgrade)) and SS3 L1 boot check. Expect the app to open with nothing lost. Pair through the tunnel address (SS1 S5): expect "Public certificate authority".
+- [ ] **Owner sign-in and sharing:** [A1](#a1-phone-owner-sign-in-owed-android-biometric-key) (skip the Gradle step), [A2](#a2-changed-and-weak-biometrics-owed-android-biometric-reenroll-owed-android-biometric-weak), [A4](#a4-android-sharing-screens). A2 removes fingerprints and the screen lock, so do it last if that is inconvenient.
+- [ ] **Home screen:** open **Capture, Inbox, Resurfaced, Graph, Ask, Sharing**, the structure buttons and **Vault** in turn. Expect every screen to open.
+- [ ] **Ask:** ask a question, reopen the thread, summarize a note, open related items. Expect an answer with citations; a vault item is never cited (airplane mode: a plain offline message).
+- [ ] **New features:** dismiss and snooze a resurfaced item and undo; remove a pin; set a relation; make an offline edit and see **Waiting to sync (1)** clear after reconnecting; **New canvas** offline; select ink and **Convert to text** then undo; turn **Work device** on and capture (expect it labeled work); pan and pinch the Graph (expect a screenshot to be blank).
+- [ ] **Vault:** open a vault item, add a file, save it to a folder, delete one. Expect identical bytes; leaving the app for over 2 minutes locks it; SS5 A2 (blank screenshot and recents).
+- [ ] **Notifications:** Notification settings: change the quiet window, then check it on the Hub web. Turn on reminder and review alerts and run SS5 A1 (includes one night). A date-only task is announced at 09:00.
+- [ ] **Capture:** SS3 L1 share sheet, widget, tile and closed-app upload. SS2 V6 steps 2 to 9 and 11 (search, editor, offline merge).
+- [ ] **Ink, PDF, scanner, canvas:** SS4 A1 to A6, then A7 (frame rate). SS5 A4 and A5 (large library timing, structure screens, TalkBack, font scale 1.5).
+- [ ] **Maestro** (optional, phone on USB): the `live` flows named in SS2 V6, SS3 L1, SS5 A2, and `live/savesphere-parity`.
+
+### Session 3: second computer
+
+Covers SS1 S12, S13 and S2 step 3, SS2 V5 and V8, SS5 H3 if this machine is the reference host.
+
+- [ ] SS2 V5: enroll the second desktop to the Hub and do the offline merge, conflict copy and wipe steps. Expect no lost edit.
+- [ ] SS1 S13 steps 1 to 5: grant a standby and pull. Expect only encrypted files in the folder; **Stop letting this computer pull…** in the wizard ends it.
+- [ ] SS1 S12: stop this PC's Hub (a real second-machine test must not run both), restore the backup on the second machine from the folder, then from the bucket (`backup restore --kind s3 ... --credentials-stdin`). Expect sign-in with the old password, a new instance, sharing **paused**, vault files present and readable after the recovery key. Then restart this PC's Hub and record that you retired the test restore.
+- [ ] SS1 S2 step 3 (wizard as a standard user). If this is the reference host, SS5 H3 (benchmarks); otherwise H3 is waived or run on that host.
+- [ ] On the restored or a fresh Hub, import the Session 1 package: Settings > SaveSphere > Import and export > **Import a DUDE-DevTools package** > **Choose package file...** > **Upload and review** > **Start the import**. Expect the same item counts, files, comments and (with the passphrase) vault items.
+- [ ] SS1 S13 step 6 (promotion from the standby folder), optional after S12.
+
+### Session 4: real accounts and provider keys
+
+Covers SS6 G1 to G4, SS1 S3 (rest), S4, S6, S7, S8, S10, SS3 L2 and L3, SS5 M1 and M2. Publishing the Google client needs a finished Branding page, which asks for a privacy policy page the site does not have: record it if Google refuses.
+
+- [ ] SS6 **G1** first (client still in Testing). Then publish the client and run **G2**, **G3** (check again on day 8) and **G4** ([script](#g1-to-g4-real-google)).
+- [ ] SS1 S6 (link, sign in, refused account, unlink) and S7 (Google blocked in the hosts file: password sign-in still works; remove the lines after).
+- [ ] SS1 S3 steps 5 to 7 (phone reachability, `www` redirect, forged header), S4, S10 (large resumable upload). S8 (direct public mode) needs a port forward: waive it if you will only ever use the tunnel.
+- [ ] SS3 L2 (Cloudflare `save@`) and L3 for each mail service you use.
+- [ ] SS5 M1 (email digest) and M2 (local model and Anthropic, cap of a few dollars). Expect costs in the ledger at **SaveSphere > AI settings** and a refused call over the cap. Also record one cloud handwriting and one scan result.
+
+### Session 5: pen, tablet and physical display
+
+- [ ] SS4 T1 (Galaxy Tab), W1 to W4 (Windows pen; on W3 also annotate in the desktop app), F1 (display frame rate), I1 (input methods), and SS5 G1 (graph frame rate, Hub web and desktop). Expect each script's pass criterion.
+
+### Session 6: screen walk on this PC
+
+Covers SS6 B1, SS2 V1 to V4, V9, V10, SS3 L4 to L6, SS4 B1, SS5 B1.
+
+- [ ] SS2 V1 to V4 (list, editor, history and purge, panels and read cache).
+- [ ] SS1 S15 (the Platform panel in light, dark and high contrast, narrow width, screen reader; view only).
+- [ ] Direct loads, typed in the address bar on the Hub web: `/savesphere` and under it `inbox`, `capture`, `agenda`, `reminders`, `journal`, `review`, `resurfaced`, `graph`, `ask`, `ai`, `processing`, `sharing` and `vault`, a note, a canvas, a PDF; `/shared` and a public link. Expect each to render. Reload one offline after a visit.
+- [ ] New in this phase: set a column width and reload; **Insert today's tasks** in the journal; quick-add "monthly on the 15th"; bulk **Set property** previews before writing; a `$x$` formula and a code block highlight; backlinks show the passage; resume an unfinished upload; **Export thread** on Ask; a rollup over items that link here (Tasks through "Project") counts correctly and shows "Private" to a guest; an M4A or Opus recording transcribes; the show or hide button on password fields works.
+- [ ] Share dialog, Sharing screen, guest pages and a comment thread in Chrome or Edge, Firefox and the phone browser ([B1](#b1-browser-theme-and-screen-reader-passes)), including photo orientation and media playback.
+- [ ] Every new screen in dark, light, high contrast and forced colors, keyboard only, and a screen reader on the share dialog, Ask and the bell (SS2 V9; may slip).
+- [ ] Desktop: SS3 L4 (watched folders, start at login), L5 (mirror and external editor; expect task, journal, card, person and event items not mirrored), L6 panels; quick capture follows the app's colors.
+
+### Session 7: your own exports, third-party apps and judgement
+
+- [ ] SS3 R1 to R10, one importer at a time, each with a re-run that changes nothing. OneNote may run for hours unattended.
+- [ ] SS4 S1 (Samsung Notes export) and V1 (Acrobat, Edge, Samsung Notes on an annotated copy).
+- [ ] SS5 K1 and K2 (real Anki decks, Anki desktop and AnkiDroid).
+- [ ] SS5 M3 (20 questions plus adversarial ones: give a verdict), M4 (search on your real library: p95 under 200 ms keyword, 1 s hybrid, and whether results below the new 0.5 similarity floor are missed or noise; related items target 1.5 s).
+- [ ] SS5 H4 (real recordings).
+
+### Session 8: heavy runs, leftovers and decisions
+
+Several of these build images or run benchmarks, which writes a lot to disk. Run them on the second machine, ask for CI steps instead, or waive.
+
+- [ ] **E2** in an Administrator terminal, Hub service stopped, over 5% of the drive free: [script](#e2-elevated-hub-browser-suites). Expect `70-platform` 8 of 8.
+- [ ] SS1 S16 and S18; SS4 A0 (the Gradle suites and WebView checks CI does not run, plus the `dude-devtools-secure-screen` tests of SS6 A1), H1 and H2; SS5 H1 and H5; SS3 L7 and L8. H1 creates temporary services; SS3 L8 needs Linux.
+- [ ] SS5 H6: record the embedding model licence choice (a decision, no run).
+- [ ] **32-DX P7:** PR 502751 has merged. On a machine or VM without the app: `winget install arahman200165.DUDE-DevTools`. Expect the published version to install and start.
+- [ ] **Outreach** ([OUTREACH.md](OUTREACH.md)): post or skip. It does not gate SaveSphere.
+- [ ] **Decisions:** accept or change related-items speed and the citation check's limits; record every waiver; choose the release label. Note for the record, not gates: an Android export screen stays unbuilt, the Hub update keeps no old binaries, and six desktop sync failures seen once have not recurred.
+
+### Where every open id is
+
+| Phase | Ids | Session |
+|---|---|---|
+| 32-SS6 | O1: 0; D1: 1; A1 to A4: 2; G1 to G4: 4; B1: 6; E2: 8 | 0 to 8 |
+| 32-SS1 | S1, S2, S9, S11, S14, S19, S20: 1; S5: 2; S12, S13: 3; S3, S4, S6, S7, S8, S10: 4; S15: 6; S16, S18: 8 | 1 to 8 |
+| 32-SS2 | V7: 1; V6: 2; V5, V8: 3; V1 to V4, V9, V10: 6 | 1 to 6 |
+| 32-SS3 | L1: 2; L2, L3: 4; L4 to L6: 6; R1 to R10: 7; L7, L8: 8 | 2 to 8 |
+| 32-SS4 | A1 to A7: 2; T1, W1 to W4, F1, I1: 5; B1: 6; S1, V1: 7; A0, H1, H2: 8 | 2 to 8 |
+| 32-SS5 | D1 to D3, H2: 1; A1 to A5: 2; H3: 3; M1, M2: 4; G1: 5; B1: 6; K1, K2, M3, M4, H4: 7; H1, H5, H6: 8 | 1 to 8 |
+| 32-DX | P7, outreach: 8 | 8 |
+
+## Guided owner script
 
 ## Guided owner script
 
@@ -247,6 +419,8 @@ Recorded in the as-built notes; none is a gate failure by itself.
 - A browser still running the previous service worker shows the owner app at `/shared` until it updates.
 
 ## Results
+
+One row per SS6 pass. Rows of the earlier phases are filled in their own documents.
 
 | Pass | Status | Date | Machine and versions | Evidence (counts and words only) |
 |---|---|---|---|---|

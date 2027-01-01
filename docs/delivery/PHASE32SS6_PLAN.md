@@ -1267,3 +1267,9 @@ Found running the gate on a real domain (2026-12-31):
 - Passed: 32-SS1 S17, the elevated `hub-integration` spec (32-SS4 H3, 32-SS5 H7) and 32-DX P3. Docker, manifest and browser passes are partial and stay owed.
 - Not done: the ONNX telemetry capture (no CI step exists for it) and the manual `sync-e2e` run.
 - Later: CI job `ort-telemetry` added for OWED-ORT-TELEMETRY (pinned model fetch, the image's embed worker with `--network none`, then a packet capture in the container's network namespace with a positive control, plus a 180 s lingering run). It is a `publish` gate and is not path-skipped. Never run; the pass stays owed. A send delayed past that window or to a later process would not be seen.
+
+### Milestone 1115
+
+- [Owner sessions](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115): nine sessions over every open SS1 to SS6 pass, 32-DX P7 and outreach, with corrections to older scripts that later milestones outdated. Earlier phase documents were not edited.
+- The grouping follows equipment and risk, not the group names listed in PD-293.
+- Not verified: UI labels and routes were spot-checked in the source, not run; times are estimates.
