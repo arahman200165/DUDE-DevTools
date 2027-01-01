@@ -115,7 +115,7 @@ Most likely to lose data, so first. Use throwaway notes. Covers SS1 S1, S2, S9, 
 
 - [ ] **Back up first.** With the Hub you have now: `dude-devtools-hub backup destination add --folder <second drive folder> --label "Second drive"`, then `dude-devtools-hub backup run`. Expect the destination listed and verified.
 - [ ] **Push `master`** (this also publishes the public site; it is your call). Wait for the CI run to be green (its `ort-telemetry` job covers SS5 H2, already passed). Download `DUDE-DevTools-Setup-<version>.exe`, `DUDE-DevTools-Hub-Setup.exe` and the APK from the draft release, and check them against `SHA256SUMS.txt`.
-- [ ] **Two-desktop drills.** On GitHub: Actions > CI > Run workflow. Expect `sync-e2e` green (it has never run; also covers the parity drill).
+- [x] **Two-desktop drills.** Passed 2027-01-01 on `13f58789` ([record](#two-desktop-drills-2027-01-01)). Nothing to do.
 
 **Upgrade:**
 
@@ -380,11 +380,16 @@ Figures from `53104544009`: Hub suite on Linux 7,301 passed, 49 skipped; Electro
 | 32-SS5 H1 (OWED-HUB-SERVICE-ACCOUNT-SIDECARS), 32-SS4 H1 (OWED-SERVICE-ACCOUNT) | Temporary elevated services and heavy model runs on the owner's PC | The owner |
 | 32-SS5 H3 (OWED-REF-HOST-RETIME), M4; H4 (OWED-RECORDINGS-REAL); H6 (OWED-MODEL-LICENCE) | Needs the reference host, real recordings or a real corpus; the licence record is a decision | The owner |
 | 32-SS5 G1 (OWED-GRAPH-DEVICE-FPS), 32-SS4 F1, I1 (OWED-CANVAS-FPS) | Needs a physical display and input method | The owner |
-| `sync-e2e`, the two-desktop drills | Runs only when the workflow is started by hand, which changes GitHub state and was not asked for | The owner, or an agent the owner asks: `gh workflow run ci.yml --ref master` |
 | SS6 O1, the link-expiry step | Needs the owner's Hub, link and outside device. The wait has now elapsed or is about to (link made 2026-12-31, 1 day) | The owner |
 | 32-DX P7, WinGet catalog install | [PR #502751](https://github.com/microsoft/winget-pkgs/pull/502751) merged on 2027-01-01, so the step is unblocked; the install changes the owner's PC | The owner |
 | 32-SS3 L8 | Needs a running container or Linux host with `yt-dlp` | The owner |
 | Every other owed pass (devices, installed desktop, real Google, mail and AI accounts, real exports and third-party apps, outreach) | Needs hardware, accounts or data that only the owner has | The owner |
+
+### Two-desktop drills (2027-01-01)
+
+Run [53173026054](https://github.com/arahman200165/DUDE-DevTools/actions/runs/53173026054) (manual, `13f58789`): every job passed and `sync-e2e` ran all 32 tests in the five `e2e/sync` files, the first time the suite passed. One Android shard dropped its adb connection during setup and passed on the second attempt. Draft release `v2.0.1541`.
+
+The suite had never run before. Fixes needed, all to tests or CI and none to the product's behaviour: one export in `savesphere-srs` that Playwright could not parse; the job did not build `windows-sys.exe`, so no desktop could pair; a replica feed read without `feedVersion`; two wrong expectations in the parity drill (a title shown twice in the graph, a secure note body hidden until Reveal); and the restore drill not waiting out the Hub's credential rate limit. Two real desktops over a network are still owed (Session 3).
 
 ## Known limits
 
