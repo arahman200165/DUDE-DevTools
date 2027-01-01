@@ -197,3 +197,41 @@ describe('a library holding one of each round trips', () => {
     expect(count(source, "SELECT COUNT(*) AS n FROM links WHERE kind = 'property' AND target_text <> 'prop-rel'")).toBe(1);
   }, 120_000);
 });
+
+describe('a reverse rollup round trips (Milestone 1097)', () => {
+  it('keeps its direction and follows the relation and target, into an empty Hub and merged as copies', async () => {
+    const source = await fresh();
+    const { types, properties, itemProperties, computed } = source.ss!.notes.structure;
+    const typed = (typeId: string, title: string): string => {
+      const id = source.ss!.notes.items.create({ type: 'note', title }, OWNER_ACTOR).id;
+      run(source, 'UPDATE items SET type_id = ? WHERE id = ?', typeId, id);
+      return id;
+    };
+    const project = types.create({ name: 'Project' }, OWNER_ACTOR).id;
+    const task = types.create({ name: 'Chore' }, OWNER_ACTOR).id;
+    const rel = properties.create({ typeId: task, name: 'Project', kind: 'relation', config: { targetTypeId: project } }, OWNER_ACTOR).id;
+    const est = properties.create({ typeId: task, name: 'Est', kind: 'number' }, OWNER_ACTOR).id;
+    const total = properties.create({ typeId: project, name: 'Total', kind: 'rollup', config: { relationPropertyId: rel, targetPropertyId: est, aggregate: 'sum', reverse: true } }, OWNER_ACTOR).id;
+    const p1 = typed(project, 'P1');
+    for (const points of [3, 4]) itemProperties.write(typed(task, 'T' + points), [{ propertyId: rel, value: [p1], basedOnRevision: 0 }, { propertyId: est, value: points, basedOnRevision: 0 }], OWNER_ACTOR);
+    expect(computed.evaluator(source.clock.t).computedValue(p1, total)).toMatchObject({ value: 7 });
+    const { file } = await exportPackage(source);
+
+    const check = (hub: UploadHub, rollupId: string): void => {
+      const { config, type_id } = hub.rows<{ config: string; type_id: string }>('SELECT config, type_id FROM property_defs WHERE id = ?', rollupId)[0]!;
+      const { relationPropertyId, targetPropertyId, reverse } = JSON.parse(config) as Record<string, string>;
+      expect(reverse).toBe(true);
+      const owners = hub.rows<{ id: string; type_id: string }>('SELECT id, type_id FROM property_defs WHERE id IN (?, ?)', relationPropertyId!, targetPropertyId!);
+      expect(owners).toHaveLength(2);
+      expect(owners[0]!.type_id).toBe(owners[1]!.type_id);
+      const item = hub.rows<{ id: string }>("SELECT id FROM items WHERE title = 'P1' AND type_id = ?", type_id)[0]!.id;
+      expect(hub.ss!.notes.structure.computed.evaluator(hub.clock.t).computedValue(item, rollupId)).toMatchObject({ value: 7 });
+    };
+    const empty = await fresh();
+    expect(await importInto(empty, file, 'into-empty')).toMatchObject({ status: 'complete', error: null });
+    check(empty, total);
+    expect(await importInto(source, file, 'merge-as-copies')).toMatchObject({ status: 'complete', error: null });
+    check(source, total);
+    check(source, source.rows<{ id: string }>("SELECT id FROM property_defs WHERE kind = 'rollup' AND id <> ?", total)[0]!.id);
+  }, 180_000);
+});
