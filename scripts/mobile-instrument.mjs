@@ -51,7 +51,13 @@ const startEdge = dir => new Promise((resolve, reject) => {
   child.on('exit', code => { clearTimeout(timer); reject(new Error(`The tunnel edge exited (${code}) before it was ready. Is openssl installed?`)); });
 });
 const installUserCa = () => {
-  const asRoot = adbRun('root');
+  // adb can drop the connection shortly after the emulator's framework restarts, so a failed `root` is retried.
+  let asRoot = adbRun('root');
+  for (let attempt = 1; attempt < 5 && (asRoot.error || asRoot.status !== 0) && !/cannot run as root|production builds/i.test(`${asRoot.stdout}${asRoot.stderr}`); attempt++) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    adbRun('wait-for-device');
+    asRoot = adbRun('root');
+  }
   if (asRoot.error || asRoot.status !== 0 || /cannot run as root|production builds/i.test(`${asRoot.stdout}${asRoot.stderr}`)) throw new Error(`adb root is required to install the throwaway CA into the user trust store: ${asRoot.stdout}${asRoot.stderr}`);
   rooted = true;
   const waited = adbRun('wait-for-device');
