@@ -4,7 +4,7 @@ import { createReminderAlarms } from '../savesphere/notify/alarm-runtime';
 import { nativeAlarms } from '../savesphere/notify/alarm-native';
 import type { AlarmStatus } from '../savesphere/notify/alarm-native';
 import { PERMISSION_BUTTON, describeReminderNotifications } from '../savesphere/notify/reminder-notify-model';
-import { deviceTimeZone } from '../savesphere/notify/use-reminder-alarms';
+import { reminderAlarmDeps } from '../savesphere/notify/use-reminder-alarms';
 import { useSaveSphere } from '../savesphere/use-savesphere';
 import { useWorkbench } from '../state/workbench-provider';
 import { ActionButton, Button, Label, Section } from './primitives';
@@ -30,10 +30,7 @@ export function SaveSphereReminderNotifications() {
   }, [native, runtime]);
   const rearm = useCallback(async (options?: { exactOptIn?: boolean }) => {
     if (native === null || runtime === null) return;
-    await createReminderAlarms({
-      native, now: () => new Date(), timeZone: deviceTimeZone, reminders: () => runtime.replica.structureReads.armableReminders(),
-      preferences: async () => (toolSettings === undefined ? null : toolSettings.get('savesphere.notify', 'preferences')),
-    }).rearm(options);
+    await createReminderAlarms(reminderAlarmDeps(native, runtime, toolSettings)).rearm(options);
   }, [native, runtime, toolSettings]);
 
   useEffect(() => { void refresh(); }, [refresh, revision]);

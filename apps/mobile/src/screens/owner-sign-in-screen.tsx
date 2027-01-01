@@ -26,7 +26,7 @@ export function OwnerSignInScreen() {
   return <Screen>
     <Section title="Owner sign-in">
       <Label testID="owner-sign-in-state" accessibilityLiveRegion="polite" style={{ fontWeight: '700' }}>{headline}</Label>
-      <Label muted>Signing in lets this phone manage sharing and comments and use the Copilot and summaries. It does not unlock the vault. You can end it here, or under Devices on your Hub.</Label>
+      <Label muted>Signing in lets this phone manage sharing and comments, change notification settings and use the Copilot and summaries. It does not unlock the vault. You can end it here, or under Devices on your Hub.</Label>
       {view.credentialExpiresAt !== null && <Label muted>Your password is asked again after {view.credentialExpiresAt.slice(0, 10)}.</Label>}
       {view.message !== null && <Label accessibilityRole="alert" testID="owner-sign-in-message">{view.message}</Label>}
       {view.state === 'stored' && <Button testID="owner-sign-in-biometric" title={view.busy ? 'Signing in…' : 'Sign in with biometrics'} selected disabled={view.busy} onPress={() => { void owner.unlock(); }} />}

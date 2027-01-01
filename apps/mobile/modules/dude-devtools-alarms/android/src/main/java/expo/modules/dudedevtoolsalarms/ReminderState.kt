@@ -14,7 +14,7 @@ interface KeyValueStore {
 }
 
 /**
- * What the module keeps on the device, in ONE private SharedPreferences file that the backup rules exclude (`sharedpref` domain): the armed alarms (reminder id and instant), the owner's exact-timing choice, the
+ * What the module keeps on the device, in ONE private SharedPreferences file that the backup rules exclude (`sharedpref` domain): the armed alarms (reminder id and instant), the task, card and review alarms (kind, instant, count, at most one item id), the owner's exact-timing choice, the
  * local counter of notifications the system refused, and the announced set (a reminder id and the instant it was announced for, so a second sweep, a second boot broadcast or a re-arm never announces it again).
  * **No title, no text, no property, no item id beyond the reminder ids**: those embed an item id and nothing else.
  */
@@ -36,6 +36,15 @@ class ReminderState(private val store: KeyValueStore) {
     store.putString(ARMED, JSONArray().also { array -> items.forEach { array.put(JSONObject().put("id", it.id).put("at", it.atMs)) } }.toString())
   }
 
+  fun nudges(): List<NudgeItem> = try {
+    val array = JSONArray(store.getString(NUDGES) ?: "[]")
+    (0 until array.length()).map { val o = array.getJSONObject(it); NudgeItem(o.getString("id"), o.getLong("at"), o.getString("kind"), o.getInt("count"), if (o.isNull("itemId")) null else o.getString("itemId")) }
+  } catch (_: Exception) { emptyList() }
+
+  fun setNudges(items: List<NudgeItem>) {
+    store.putString(NUDGES, JSONArray().also { array -> items.forEach { array.put(JSONObject().put("id", it.id).put("at", it.atMs).put("kind", it.kind).put("count", it.count).put("itemId", it.itemId ?: JSONObject.NULL)) } }.toString())
+  }
+
   private fun announcedMap(): Map<String, Long> = try {
     val o = JSONObject(store.getString(ANNOUNCED) ?: "{}")
     o.keys().asSequence().associateWith { o.getLong(it) }
@@ -55,5 +64,6 @@ class ReminderState(private val store: KeyValueStore) {
     private const val DENIED = "denied_count"
     private const val ARMED = "armed"
     private const val ANNOUNCED = "announced"
+    private const val NUDGES = "nudges"
   }
 }

@@ -6,7 +6,7 @@ import { bucketOf } from '@dude-devtools/savesphere/task';
 import type { AgendaBucket } from '@dude-devtools/savesphere/task';
 import { cardSidesFromPassages, selectDueCards } from '@dude-devtools/savesphere-srs';
 import type { QueueCard } from '@dude-devtools/savesphere-srs';
-import type { ArmableReminder } from './notify/alarm-plan';
+import type { ArmableDue, ArmableReminder } from './notify/alarm-plan';
 import type { ReplicaContext } from './context';
 import { isoNow } from './context';
 import { CARD_COLUMNS, COMPLETION_COLUMNS, REMINDER_COLUMNS, cardScheduler, readLocalTask, readStoredProperty, toCompletionRecord, toReminder, toReminderRecord } from './structure-store';
@@ -54,6 +54,8 @@ export interface StructureReads {
   dueReminders(): Promise<{ reminders: SaveSphereReminder[]; now: string }>;
   /** Every pending or snoozed reminder on a live, unarchived, unconflicted, non-vault item, joined to its item (ids, kinds, instants and flags only): what the local alarms are planned from (Milestone 1040, PD-260). */
   armableReminders(): Promise<ArmableReminder[]>;
+  /** Open tasks with a due value and cards that are not new, of live, unarchived, unconflicted, non-vault items: ids and instants only (the task and card alarms, 32-SS6, Milestone 1109). */
+  armableDue(): Promise<ArmableDue>;
   journalEntries(range: { from: string; to: string }): Promise<Array<{ id: string; date: string; period: 'day' | 'week' }>>;
   journalOnThisDay(input: { today: string; maxYears?: number }): Promise<Array<{ id: string; date: string; yearsAgo: number }>>;
   listDecks(options?: { tz?: string }): Promise<DeckRow[]>;
@@ -157,6 +159,17 @@ export function createStructureReads(ctx: ReplicaContext): StructureReads {
       return rows.map((r) => ({
         id: r.id, itemId: r.item_id, itemType: r.item_type, kind: r.kind, at: r.at, state: r.state, snoozedUntil: r.snoozed_until, trashedAt: r.item_trashed_at, archived: r.item_archived !== 0, conflictOf: r.item_conflict_of,
       }));
+    },
+
+    async armableDue() {
+      const live = "i.trashed_at IS NULL AND i.archived = 0 AND i.conflict_of IS NULL AND i.type NOT LIKE 'vault%'";
+      const tasks: Array<{ itemId: string; due: string }> = [];
+      for (const { id } of await db.all<{ id: string }>(`SELECT i.item_id AS id FROM items i WHERE i.type = 'task' AND ${live} ORDER BY i.item_id LIMIT 20000`)) {
+        const task = await readLocalTask(db, id);
+        if (task.due !== null && (task.status === 'todo' || task.status === 'doing')) tasks.push({ itemId: id, due: task.due });
+      }
+      const cards = await db.all<{ itemId: string; due: string }>(`SELECT s.item_id AS itemId, s.due AS due FROM card_state s JOIN items i ON i.item_id = s.item_id WHERE s.state <> 'new' AND ${live} ORDER BY s.due LIMIT 20000`);
+      return { tasks, cards: cards.map(({ itemId, due }) => ({ itemId, due })) };
     },
 
     async journalEntries(range) {

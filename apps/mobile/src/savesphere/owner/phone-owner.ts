@@ -6,7 +6,7 @@ import type { MobileHubEnrollment } from '../../hub/types';
 /**
  * The phone's owner sign-in (32-SS6, Milestone 1082, PD-283). The password, typed once, is exchanged by the native module for a 30-day credential it keeps behind a strong biometric; this
  * controller never sees it, only the 15-minute owner tokens, which live in memory and are dropped when the app goes to the background. A password entry gives the current token 5 minutes of
- * step-up (needed to create an invite or a public link); a biometric never does. The token opens only sharing, comments, the Copilot, summaries and related items: `withOwnerToken` is how
+ * step-up (needed to create an invite or a public link); a biometric never does. The token opens only sharing, comments, the Copilot, summaries, related items and notification preferences: `withOwnerToken` is how
  * those screens call them.
  */
 export interface PhoneOwnerTarget { readonly hubUrl: string; readonly pins: readonly string[]; readonly publicCaDomain: string | null; readonly deviceId: string; readonly deviceToken: string }

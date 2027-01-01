@@ -1,4 +1,5 @@
-import { effectiveInstantMs, deliverAt } from '@dude-devtools/savesphere/reminder';
+import { bucketOf, defaultLocalDateOf } from '@dude-devtools/savesphere/task';
+import { effectiveInstantMs, deliverAt, dueInstantOf } from '@dude-devtools/savesphere/reminder';
 import type { QuietHours, Reminder, ReminderState } from '@dude-devtools/savesphere/reminder';
 import { decideDelivery } from '@dude-devtools/savesphere/notify/delivery';
 import type { NotifyPreferences } from '@dude-devtools/savesphere/notify/model';
@@ -11,7 +12,10 @@ import type { NotifyPreferences } from '@dude-devtools/savesphere/notify/model';
  * The Kotlin twin (`ReminderPlanner` in `modules/dude-devtools-alarms`) re-runs the same rules at boot from the same local rows; `alarm-golden.spec.ts` and the checked-in `planner-golden.json` fail if the two drift.
  *
  * **Never planned:** a reminder whose item is not a live, unarchived, unconflicted, non-vault item (the replica holds no vault item, and a vault type is refused anyway); a fired or dismissed reminder; a reminder a channel
- * rule blocks (it stays pending and shows in the bell). Kinds other than reminders (tasks due, cards, review) have no alarm in this milestone: they appear in the bell and Home panels only.
+ * rule blocks (it stays pending and shows in the bell).
+ *
+ * **Tasks, cards and review** (32-SS6, Milestone 1109, PD-290) are planned here only (`planNudges`): an alarm carries a kind, a count and at most one item id, and the module shows exactly that without recounting. The replica changes
+ * only while the app is on screen (PD-096), which is when the plan is made again.
  */
 
 /** The nearest reminders armed at one time. Android allows many alarms, but the inexact quota under Doze is a handful per hour (`allow_while_idle_compat_quota=7`), and a reminder that is not armed is re-planned at the next start or sync. */
@@ -111,4 +115,71 @@ export function planAlarms(input: AlarmPlanInput): AlarmPlan {
     dueItemIds: due.map((p) => p.row.itemId),
     blocked,
   };
+}
+
+/** What the local replica holds that can come due, besides reminders: ids and instants only. */
+export interface ArmableDue {
+  readonly tasks: ReadonlyArray<{ readonly itemId: string; readonly due: string }>;
+  readonly cards: ReadonlyArray<{ readonly itemId: string; readonly due: string }>;
+}
+
+export type NudgeKind = 'task' | 'cards' | 'review';
+/** One alarm for a kind: at `at` there are `count` things of it due; `itemId` only when the notification may open that one item. */
+export interface Nudge { readonly id: string; readonly at: string; readonly kind: NudgeKind; readonly count: number; readonly itemId: string | null }
+
+/** The next instants armed per kind. A later one is planned at the next start or sync. */
+export const NUDGES_PER_KIND = 8;
+
+export interface NudgePlanInput {
+  readonly due: ArmableDue;
+  /** The resurfacing candidates of `atMs` (the next local midnight): they come due together then. */
+  readonly review: { readonly atMs: number; readonly itemIds: readonly string[] } | null;
+  readonly prefs: NotifyPreferences;
+  readonly now: string;
+  readonly tz: string;
+}
+
+/** The next local midnight after `nowMs` in `tz`. */
+export function nextLocalMidnightMs(nowMs: number, tz: string): number {
+  const today = defaultLocalDateOf(new Date(nowMs).toISOString(), tz);
+  const next = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return dueInstantOf(next, tz, '00:00') ?? nowMs + 86_400_000;
+}
+
+/** When an open task starts to count as due: the start of its local due day (the portable `bucketOf` says `today` from then), or null for an unreadable value. */
+function taskDueMs(due: string, now: string, tz: string): number | null {
+  if (bucketOf({ status: 'todo', due }, now, tz) === 'no-date') return null;
+  return dueInstantOf(due.length === 10 ? due : defaultLocalDateOf(due, tz), tz, '00:00');
+}
+
+export function planNudges(input: NudgePlanInput): Nudge[] {
+  const nowMs = Date.parse(input.now);
+  if (Number.isNaN(nowMs)) return [];
+  const task: Array<{ itemId: string; ms: number }> = [];
+  for (const row of input.due.tasks) {
+    const ms = taskDueMs(row.due, input.now, input.tz);
+    if (ms !== null) task.push({ itemId: row.itemId, ms });
+  }
+  const cards = input.due.cards.map((row) => ({ itemId: row.itemId, ms: Date.parse(row.due) })).filter((row) => !Number.isNaN(row.ms));
+  const review = input.review === null ? [] : [...new Set(input.review.itemIds)].map((itemId) => ({ itemId, ms: input.review!.atMs }));
+
+  const out: Nudge[] = [];
+  for (const [kind, rows] of [['task', task], ['cards', cards], ['review', review]] as const) {
+    const sorted = [...rows].sort((a, b) => a.ms - b.ms);
+    const instants: number[] = [];
+    for (const row of sorted) {
+      // Quiet hours defer to the end of the window, so several due instants can share one alarm; a thing whose window has not ended yet is still announced then.
+      const decision = decideDelivery(input.prefs, ALARM_CHANNEL, kind, row.ms, input.tz);
+      const at = decision.deliver ? row.ms : decision.deferUntil?.getTime();
+      if (at === undefined) break;
+      if (at <= nowMs || instants.at(-1) === at) continue;
+      if (instants.length === NUDGES_PER_KIND) break;
+      instants.push(at);
+    }
+    for (const at of instants) {
+      const due = sorted.filter((row) => row.ms <= at);
+      out.push({ id: `due:${kind}:${at}`, at: new Date(at).toISOString(), kind, count: due.length, itemId: due.length === 1 && kind !== 'cards' ? due[0]!.itemId : null });
+    }
+  }
+  return out;
 }

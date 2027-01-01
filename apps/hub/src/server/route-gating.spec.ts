@@ -546,6 +546,8 @@ describe('route gating, a live phone owner token (full Hub)', () => {
     const registered = new Set(fx.routes.map((r) => key(r.method, r.url)));
     expect(PHONE_OWNER_ROUTES.filter((entry) => !registered.has(entry))).toEqual([]);
     expect(PHONE_OWNER_ROUTES.length).toBe(new Set(PHONE_OWNER_ROUTES).size);
+    // Notifications (PD-290): the preferences only, never the test preview, the event report or the digest.
+    expect(PHONE_OWNER_ROUTES.filter((entry) => entry.includes('/notifications/'))).toEqual(['GET /api/v1/savesphere/notifications/preferences', 'PUT /api/v1/savesphere/notifications/preferences']);
   });
 
   it('is refused on every route that is not listed, and opens no socket', async () => {

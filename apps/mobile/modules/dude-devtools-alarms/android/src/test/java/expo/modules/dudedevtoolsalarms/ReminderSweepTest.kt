@@ -121,6 +121,34 @@ class ReminderSweepTest {
     assertFalse(rig.port.armed.containsKey("rem:064"))
   }
 
+  @Test fun taskCardAndReviewAlarmsAreArmedAndAnnouncedByCountOnly() {
+    val rig = Rig(FakeSource(emptyList()), clock = now)
+    rig.state.setNudges(listOf(
+      NudgeItem("due:task:1", Fixtures.ms("2026-12-18T13:00:00.000Z"), "task", 1, itemA),
+      NudgeItem("due:cards:2", Fixtures.ms("2026-12-18T15:00:00.000Z"), "cards", 4, null),
+    ))
+    rig.sweep()
+    assertEquals(setOf("due:task:1", "due:cards:2"), rig.port.armed.keys)
+    assertTrue(rig.notifier.posted.isEmpty())
+    rig.clock = Fixtures.ms("2026-12-18T13:00:00.000Z")
+    rig.sweep()
+    assertEquals("1 task is due today", rig.notifier.posted.single().text)
+    assertEquals("/savesphere/$itemA", rig.notifier.posted.single().deepLink)
+    // A repeated broadcast announces nothing twice.
+    assertFalse(rig.sweep().posted)
+    rig.clock = Fixtures.ms("2026-12-18T15:00:00.000Z")
+    rig.sweep()
+    assertEquals("5 things need your attention", rig.notifier.posted.last().text)
+    assertEquals("/app", rig.notifier.posted.last().deepLink)
+  }
+
+  @Test fun aReminderAndATaskComingDueTogetherShareOneNotification() {
+    val rig = Rig(FakeSource(listOf(row("rem:past", itemA, "2026-12-18T09:00:00.000Z"))), clock = now)
+    rig.state.setNudges(listOf(NudgeItem("due:task:1", now, "task", 2, null)))
+    rig.sweep()
+    assertEquals("3 things need your attention", rig.notifier.posted.single().text)
+  }
+
   @Test fun theAnnouncedSetIsBounded() {
     val state = ReminderState(MemoryStore())
     state.markAnnounced((0 until 400).associate { "rem:$it" to it.toLong() })

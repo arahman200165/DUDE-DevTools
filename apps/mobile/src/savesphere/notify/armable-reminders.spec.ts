@@ -62,6 +62,15 @@ describe('armableReminders (the local read the alarms are planned from)', () => 
     expect(text).not.toContain('medication');
   });
 
+  it('lists open due tasks and reviewed cards of live items only, as ids and instants (the task and card alarms)', async () => {
+    const replica = await seed();
+    const db = opened.at(-1)!;
+    for (const n of [1, 2, 3, 4]) await db.run("INSERT INTO item_properties (item_id, property_id, value_date, updated_at) VALUES (?, 'builtin:task:due', '2026-12-19', ?)", ITEM(n), NOW);
+    const due = await replica.structureReads.armableDue();
+    expect(due.tasks).toEqual([{ itemId: ITEM(1), due: '2026-12-19' }]);
+    expect(due.cards).toEqual([]);
+  });
+
   it('plans from the real rows: the snooze end is the instant, and nothing but ids and instants is armed', async () => {
     const replica = await seed();
     const plan = planAlarms({ reminders: await replica.structureReads.armableReminders(), prefs: parseNotifyPreferences(null), now: NOW, tz: 'UTC' });

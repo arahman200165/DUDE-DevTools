@@ -8,7 +8,7 @@ import type { AlarmStatus } from './alarm-native';
 export const INEXACT_TIMING_TEXT = 'Timing: approximate. A reminder can arrive late, by up to about three quarters of the time that was left when it was set (about 45 seconds for a one-minute lead, much longer for a reminder set hours ahead).';
 export const EXACT_TIMING_TEXT = 'Timing: exact, to the minute. You allowed this in Android\'s Alarms & reminders settings.';
 export const FORCE_STOP_TEXT = 'If you force-stop the app, or your phone\'s battery saver puts it to sleep, no reminder arrives until you open it again. Reminders you missed show in the bell as overdue; none is lost.';
-export const PRIVACY_TEXT = 'A notification says only how many reminders are due, never a title, and a locked screen shows only the app name. Pause, quiet hours and which reminders notify follow your notification settings, which reach this phone through settings sync.';
+export const PRIVACY_TEXT = 'A notification says only how many reminders, tasks, cards or review items are due, never a title, and a locked screen shows only the app name. Pause, quiet hours and what notifies follow your notification settings below.';
 export const PERMISSION_BUTTON = 'Turn on reminder notifications';
 export const EXACT_SWITCH_ON = 'Exact timing is on';
 export const EXACT_SWITCH_OFF = 'Use exact timing';

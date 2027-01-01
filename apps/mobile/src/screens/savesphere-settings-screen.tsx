@@ -9,6 +9,7 @@ import {
 } from '../savesphere/replica-settings';
 import { useSaveSphere } from '../savesphere/use-savesphere';
 import { ActionButton, Button, Field, Label, Screen, Section } from '../ui/primitives';
+import { SaveSphereNotifyPreferences } from '../ui/savesphere-notify-preferences';
 import { SaveSphereReminderNotifications } from '../ui/savesphere-reminder-notifications';
 import { SaveSphereScanSettingsLine } from '../ui/savesphere-scan';
 import { toneColor } from '../ui/savesphere-parts';
@@ -92,6 +93,7 @@ export function SaveSphereSettingsScreen() {
     </Section>
     <SaveSphereScanSettingsLine />
     <SaveSphereReminderNotifications />
+    <SaveSphereNotifyPreferences />
     <SaveSphereTransferSection connection={workbench.connection} />
     <Section title="Android security for the vault">
       {vaultSecurityNotes(SAVESPHERE_VAULT_TOKEN_TTL_SECONDS).map(line => <Label key={line} muted>{line}</Label>)}

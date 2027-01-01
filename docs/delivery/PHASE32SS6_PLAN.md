@@ -282,6 +282,7 @@ As built the phone has a device credential only, plus the vault's password-minte
 
 - Android gains resurfacing, pins and suggestion counts, relation editing, pending-sync state, notification preferences with the quiet window, alarms for tasks, cards and review, new canvas, "Convert to text", a work-device switch and the global graph.
 - *Amended by spike 1053:* the Android global graph is computed on the phone from the replica with the portable graph core, because the phone's owner credential does not reach graph routes.
+- *Amended at Milestone 1109:* the phone route allowlist (PD-283) also holds `GET` and `PUT /savesphere/notifications/preferences`, and nothing else of notifications.
 
 ### PD-291 — Gaps with a decision attached
 
@@ -1211,3 +1212,11 @@ Found running the gate on a real domain (2026-12-31):
 - All from the replica: no new Hub route, phone allowlist entry, dependency or permission, and the background capture run is unchanged.
 - As on desktop, resurfacing uses the default settings and has no linked rule or re-rank. Pins can be removed, not set.
 - Not verified: no device, emulator, APK or bundle run; full suites left to CI.
+
+### Milestone 1109
+
+- Android: a Notification settings section (pause, quiet window, the Android channel and its four kinds), read from and saved to the Hub with the owner sign-in and copied to the phone's setting. The phone allowlist gains those two routes only. It does not unlock by itself: a change made on the Hub reaches the phone when the section is next opened (or through settings sync, which is still unproven).
+- Task, card and review alarms are planned in the app (next 8 instants per kind, quiet hours applied) and handed to the module as kind, instant, count and at most one item ID. Boot and alarm receivers show them without recounting. Same inexact/exact tiers; no new permission; the notification text is the portable builder's.
+- A date-only task counts from local midnight, as on desktop, unless quiet hours defer it. Review is on the phone only, off by default, worked out for the next midnight. A time-zone change keeps the planned instants until the app is next opened.
+- Not applied: the reminder settings' own quiet window (unchanged from 1040).
+- Not verified: no Kotlin compile or JVM test run, no APK, device or real Hub run.

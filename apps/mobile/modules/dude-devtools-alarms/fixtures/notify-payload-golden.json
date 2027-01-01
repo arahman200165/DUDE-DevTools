@@ -199,5 +199,158 @@
       "publicText": "DUDE-DevTools",
       "deepLink": "/savesphere/reminders"
     }
+  ],
+  "kindRows": [
+    {
+      "name": "one task",
+      "counts": {
+        "task": 1
+      },
+      "ids": {
+        "task": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ]
+      },
+      "shownCount": 1,
+      "text": "1 task is due today",
+      "deepLink": "/savesphere/0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+    },
+    {
+      "name": "one task without an id",
+      "counts": {
+        "task": 1
+      },
+      "ids": {
+        "task": []
+      },
+      "shownCount": 1,
+      "text": "1 task is due today",
+      "deepLink": "/savesphere/agenda"
+    },
+    {
+      "name": "several task",
+      "counts": {
+        "task": 5
+      },
+      "ids": {
+        "task": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ]
+      },
+      "shownCount": 5,
+      "text": "5 tasks are due today",
+      "deepLink": "/savesphere/agenda"
+    },
+    {
+      "name": "one cards",
+      "counts": {
+        "cards": 1
+      },
+      "ids": {
+        "cards": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ]
+      },
+      "shownCount": 1,
+      "text": "1 card is due",
+      "deepLink": "/savesphere/review"
+    },
+    {
+      "name": "one cards without an id",
+      "counts": {
+        "cards": 1
+      },
+      "ids": {
+        "cards": []
+      },
+      "shownCount": 1,
+      "text": "1 card is due",
+      "deepLink": "/savesphere/review"
+    },
+    {
+      "name": "several cards",
+      "counts": {
+        "cards": 5
+      },
+      "ids": {
+        "cards": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ]
+      },
+      "shownCount": 5,
+      "text": "5 cards are due",
+      "deepLink": "/savesphere/review"
+    },
+    {
+      "name": "one review",
+      "counts": {
+        "review": 1
+      },
+      "ids": {
+        "review": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ]
+      },
+      "shownCount": 1,
+      "text": "1 item to review",
+      "deepLink": "/savesphere/0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+    },
+    {
+      "name": "one review without an id",
+      "counts": {
+        "review": 1
+      },
+      "ids": {
+        "review": []
+      },
+      "shownCount": 1,
+      "text": "1 item to review",
+      "deepLink": "/savesphere/resurfaced"
+    },
+    {
+      "name": "several review",
+      "counts": {
+        "review": 5
+      },
+      "ids": {
+        "review": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ]
+      },
+      "shownCount": 5,
+      "text": "5 items to review",
+      "deepLink": "/savesphere/resurfaced"
+    },
+    {
+      "name": "two kinds",
+      "counts": {
+        "reminder": 1,
+        "task": 1
+      },
+      "ids": {
+        "reminder": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a01"
+        ],
+        "task": [
+          "0198a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a02"
+        ]
+      },
+      "shownCount": 2,
+      "text": "2 things need your attention",
+      "deepLink": "/app"
+    },
+    {
+      "name": "four kinds",
+      "counts": {
+        "reminder": 2,
+        "task": 3,
+        "cards": 4,
+        "review": 5
+      },
+      "ids": {},
+      "shownCount": 14,
+      "text": "14 things need your attention",
+      "deepLink": "/app"
+    }
   ]
 }

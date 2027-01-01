@@ -30,7 +30,21 @@ export function payloadGolden() {
       rows.push({ count, idsName: set.name, ids: set.ids, shownCount: payload.count, title: payload.title, text: payload.text, publicText: payload.publicText, deepLink: payload.deepLink });
     }
   }
-  return { listPath: NOTIFY_LIST_PATH.reminder, rows };
+  const cases: Array<{ name: string; counts: Record<string, number>; ids: Record<string, string[]> }> = [
+    ...(['task', 'cards', 'review'] as const).flatMap((kind) => [
+      { name: `one ${kind}`, counts: { [kind]: 1 }, ids: { [kind]: [A] } },
+      { name: `one ${kind} without an id`, counts: { [kind]: 1 }, ids: { [kind]: [] } },
+      { name: `several ${kind}`, counts: { [kind]: 5 }, ids: { [kind]: [A] } },
+    ]),
+    { name: 'two kinds', counts: { reminder: 1, task: 1 }, ids: { reminder: [A], task: [B] } },
+    { name: 'four kinds', counts: { reminder: 2, task: 3, cards: 4, review: 5 }, ids: {} },
+  ];
+  const kindRows = cases.map(({ name, counts, ids }) => {
+    const payload = buildNotificationPayload({ channel: 'android-notification', counts, ids });
+    if (payload === null) throw new Error('unexpected null payload');
+    return { name, counts, ids, shownCount: payload.count, text: payload.text, deepLink: payload.deepLink };
+  });
+  return { listPath: NOTIFY_LIST_PATH.reminder, rows, kindRows };
 }
 
 export function deepLinkGolden() {

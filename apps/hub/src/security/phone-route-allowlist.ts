@@ -1,5 +1,5 @@
 /**
- * Every owner route the Android owner token (`dpt_`) may reach (PD-283 as amended: sharing, comments, Copilot, summaries, related items). Deny by default: a route added to the Hub is refused
+ * Every owner route the Android owner token (`dpt_`) may reach (PD-283 as amended: sharing, comments, Copilot, summaries, related items; PD-290: notification preferences). Deny by default: a route added to the Hub is refused
  * until it is named here, which is a security decision. `route-gating.spec.ts` proves it both ways (every entry is registered and accepts the token; every other route refuses it).
  * Paths are Fastify route patterns as registered. HEAD counts as GET.
  */
@@ -23,6 +23,8 @@ export const PHONE_OWNER_ROUTES: readonly string[] = [
   ...['POST /copilot/ask', 'POST /copilot/preview', 'GET /copilot/threads', 'DELETE /copilot/threads', 'GET /copilot/threads/:id', 'DELETE /copilot/threads/:id',
     'GET /summaries', 'POST /summaries', 'POST /summaries/preview', 'DELETE /summaries/:id', 'GET /items/:id/related',
   ].map(saveSphere),
+  // The owner's notification preferences and quiet window (PD-290, Milestone 1109). Not the test preview; the event report stays on the device credential.
+  ...['GET /notifications/preferences', 'PUT /notifications/preferences'].map(saveSphere),
 ];
 
 export function isPhoneOwnerRoute(method: string | undefined, url: string | undefined): boolean {

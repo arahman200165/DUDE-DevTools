@@ -20,8 +20,8 @@ export interface ArmReport { readonly armed: number; readonly exact: number; rea
 
 /** The module as the JavaScript side uses it. Only ids and instants go in; nothing with content comes out. */
 export interface AlarmNativePort {
-  /** `entries` is JSON `[{id, at}]`. */
-  arm(entries: string, exactOptIn: boolean): ArmReport;
+  /** `entries` is JSON `[{id, at}]` (reminders); `nudges` is JSON `[{id, at, kind, count, itemId}]` (tasks, cards, review). */
+  arm(entries: string, exactOptIn: boolean, nudges: string): ArmReport;
   status(): AlarmStatus;
   resetDeniedCount(): void;
   /** Opens the system "Alarms & reminders" screen of this app (SDK 31 and later); false where there is none. */
@@ -32,7 +32,7 @@ export interface AlarmNativePort {
 }
 
 interface NativeAlarmsModule {
-  arm(entries: string, exactOptIn: boolean): ArmReport;
+  arm(entries: string, exactOptIn: boolean, nudges: string): ArmReport;
   status(): AlarmStatus;
   resetDeniedCount(): void;
   openExactAlarmSettings(): boolean;
@@ -46,7 +46,7 @@ export function nativeAlarms(): AlarmNativePort | null {
   const native = requireOptionalNativeModule<NativeAlarmsModule>('DudeDevToolsAlarms');
   if (native === null) return null;
   return {
-    arm: (entries, exactOptIn) => native.arm(entries, exactOptIn),
+    arm: (entries, exactOptIn, nudges) => native.arm(entries, exactOptIn, nudges),
     status: () => native.status(),
     resetDeniedCount: () => native.resetDeniedCount(),
     openExactAlarmSettings: () => native.openExactAlarmSettings(),

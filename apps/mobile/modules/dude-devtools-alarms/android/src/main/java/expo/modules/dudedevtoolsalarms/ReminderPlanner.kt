@@ -19,6 +19,15 @@ data class ReminderRow(
 
 data class ArmItem(val id: String, val atMs: Long)
 
+/** A task, card or review alarm (PD-290), planned by `planNudges` in JavaScript: at [atMs] there are [count] things of [kind] due; [itemId] only when the notification may open that one item. */
+data class NudgeItem(val id: String, val atMs: Long, val kind: String, val count: Int, val itemId: String?) {
+  companion object {
+    val KINDS = setOf("task", "cards", "review")
+    /** Three kinds of at most eight instants each. */
+    const val CAP = 24
+  }
+}
+
 data class PlanResult(val arm: List<ArmItem>, val dueIds: List<String>, val dueItemIds: List<String>, val blocked: Int)
 
 /**

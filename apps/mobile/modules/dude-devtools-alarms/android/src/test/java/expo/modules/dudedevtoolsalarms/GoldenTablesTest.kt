@@ -28,6 +28,23 @@ class GoldenTablesTest {
     }
   }
 
+  @Test fun everyKindAndTheCombinedPayloadMatchThePortableBuilder() {
+    val rows = (Fixtures.json("notify-payload-golden.json") as JSONObject).getJSONArray("kindRows")
+    assertTrue(rows.length() > 8)
+    for (i in 0 until rows.length()) {
+      val row = rows.getJSONObject(i)
+      val name = row.getString("name")
+      val countsDoc = row.getJSONObject("counts")
+      val idsDoc = row.getJSONObject("ids")
+      val counts = countsDoc.keys().asSequence().associateWith { countsDoc.getLong(it) }
+      val ids = idsDoc.keys().asSequence().associateWith { Fixtures.strings(idsDoc.getJSONArray(it)) }
+      val payload = ReminderPayload.buildAll(counts, ids)!!
+      assertEquals(name, row.getString("text"), payload.text)
+      assertEquals(name, row.getString("deepLink"), payload.deepLink)
+      assertEquals(name, row.getInt("shownCount"), payload.count)
+    }
+  }
+
   @Test fun noCountIsNoPayload() {
     assertNull(ReminderPayload.build(0, emptyList()))
     assertNull(ReminderPayload.build(-3, emptyList()))

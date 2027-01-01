@@ -11,9 +11,10 @@ export function routeForNotifyPath(path: string | null): string | null {
   if (path === null || !isNotifyDeepLink(path)) return null;
   switch (path) {
     case '/savesphere/reminders':
-    case '/savesphere/resurfaced':
     case '/app':
       return HOME_ROUTE;
+    case '/savesphere/resurfaced':
+      return '/savesphere/resurfaced';
     case '/savesphere/agenda':
       return '/savesphere/agenda';
     case '/savesphere/review':
