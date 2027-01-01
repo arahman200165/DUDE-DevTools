@@ -31,6 +31,32 @@ function write(hub: UploadHub, itemId: string, guest: boolean, edit: (fragment: 
 const restricted = (hub: UploadHub): Array<{ text: string; ai_class: number }> =>
   hub.rows<{ text: string; ai_class: number }>('SELECT text, ai_class FROM doc_blocks WHERE ai_class > 0 ORDER BY text');
 
+describe('a title a guest typed as [[Title]] (PD-274)', () => {
+  it('still resolves nowhere after a full or a notebook export is imported beside an item of that name', async () => {
+    const source = await fresh();
+    const { items, collections } = source.ss!.notes;
+    const notebook = collections.create({ name: 'Shared' }, OWNER_ACTOR).id;
+    const id = items.create({ type: 'note', title: 'Guest page', collectionIds: [notebook] }, OWNER_ACTOR).id;
+    const client = replica(source.ss!.docs.diffSince(id, Y.encodeStateVector(new Y.Doc())));
+    for (const update of client.edit((x) => { addTextWikilink(addParagraph(x, 'p1', 'see '), 'Private diary'); })) {
+      source.ss!.docs.applyUpdate(id, update, null, { guest: { guestId: 'guest-mallory', clients: [client.doc.clientID], typedTitles: ['Private diary'] } });
+    }
+    source.ss!.docs.materializer.run(id);
+
+    for (const request of [{}, { notebookId: notebook }]) {
+      const dest = await fresh();
+      const own = dest.ss!.notes.items.create({ type: 'note', title: 'Private diary' }, OWNER_ACTOR).id;
+      const uploadId = await uploadFile(dest, (await exportPackage(source, request)).file);
+      expect(await dest.ss!.imports!.start({ uploadId, mode: 'merge-as-copies' }, callerFor(dest), principalFor(dest)).done).toMatchObject({ status: 'complete', error: null });
+      dest.ss!.docs.materializer.flush();
+      expect(dest.rows('SELECT title, guest_id FROM guest_typed_links')).toEqual([{ title: 'Private diary', guest_id: 'imported' }]);
+      // Neither at import nor when the owner's item is renamed to it again.
+      for (const title of ['Something else', 'Private diary']) dest.ss!.notes.items.update(own, { basedOnRevision: dest.ss!.notes.items.get(own)!.revision, patch: { title } }, OWNER_ACTOR);
+      expect(dest.rows("SELECT to_item_id FROM links WHERE target_text = 'Private diary'")).toEqual([{ to_item_id: null }]);
+    }
+  }, 300_000);
+});
+
 describe('a notebook export with guest-written content', () => {
   let source: UploadHub;
   let work: string;

@@ -67,7 +67,7 @@ function cutToScope(db: Db, records: ExportRecords, scope: ExportScope, tags: Re
   const outside = (entry: unknown): boolean => typeof entry === 'string' && allItems.has(entry) && !itemIds.has(entry);
   const keep = (name: ExportRecordSection, column: string, ids: ReadonlySet<unknown>): void => { records[name] = records[name].filter((row) => ids.has(row[column])); };
 
-  for (const name of ['itemProperties', 'reminders', 'cardStates', 'cardReviews', 'bookmarks', 'derivedArtifacts', 'recognitionPages', 'recognitionFlags', 'derivedPassages', 'annotationLayers', 'commentThreads', 'guestRanges'] as const) keep(name, 'item_id', itemIds);
+  for (const name of ['itemProperties', 'reminders', 'cardStates', 'cardReviews', 'bookmarks', 'derivedArtifacts', 'recognitionPages', 'recognitionFlags', 'derivedPassages', 'annotationLayers', 'commentThreads', 'guestRanges', 'guestTypedLinks'] as const) keep(name, 'item_id', itemIds);
   keep('taskCompletions', 'task_id', itemIds);
   keep('itemState', 'id', itemIds);
   keep('collectionState', 'id', collectionIds);

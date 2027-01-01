@@ -386,6 +386,7 @@ export function createImportService(ctx: SaveSphereContext, deps: ImportServiceD
     for (const [from, to] of attachmentMap) idMap.set(from, to);
     const records = createRecordsWriter({ ctx, records: structure.records, remap, idMap, at });
     records.writeDefinitions();
+    records.writeGuestTypedLinks();
 
     // Links (before the documents, so the materializer finds each wikilink's row and keeps it).
     const insertLink = db.prepare(

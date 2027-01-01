@@ -1,7 +1,7 @@
 /**
  * The row sections of `structure.json` (format 2, Milestone 1086, PD-286): everything of the owner's structure that is not an item, collection, tag, link or attachment record. A section is a closed list of
  * columns of one Hub table, carried as stored (a JSON column stays its JSON text), so a new column is one word here. NEVER a vault table: vault content travels only as `vault.enc`.
- * The guest sections carry only what restores the AI restriction on guest-written content (Milestone 1087): an `ai_policy` in place of the shares and no guest ID, name or contact detail.
+ * The guest sections carry only what restores a restriction on guest-written content (Milestone 1087): an `ai_policy` in place of the shares and no guest ID, name or contact detail.
  */
 export const EXPORT_RECORD_SECTIONS = {
   /** The item columns the item record does not name (applied to the imported item). */
@@ -29,6 +29,8 @@ export const EXPORT_RECORD_SECTIONS = {
   comments: { table: 'comments', columns: ['id', 'thread_id', 'author_kind', 'author_id', 'author_name', 'body', 'revision', 'created_at', 'edited_at'] },
   guestRanges: { table: 'guest_ranges', columns: ['doc_id', 'item_id', 'client', 'clock_from', 'clock_to', 'ai_policy', 'source'] },
   guestPrints: { table: 'guest_prints', columns: ['kind', 'hash', 'doc_id', 'item_id', 'ai_policy'] },
+  /** The titles guests typed as `[[Title]]`, which never resolve in that item (PD-274). */
+  guestTypedLinks: { table: 'guest_typed_links', columns: ['item_id', 'title'] },
   /** What is not a document: `target` says which column set (`GUEST_VALUE_TARGETS`), `property_id` is set for `property` only. */
   guestValues: { table: '', columns: ['target', 'id', 'property_id', 'ai_policy'] },
 } as const;

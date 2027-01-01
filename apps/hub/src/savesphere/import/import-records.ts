@@ -20,6 +20,8 @@ export interface RecordsWriter {
   writeDefinitions(): void;
   /** Everything that hangs off an item. Call after the items, their attachments and their documents are written. */
   writeItemData(): void;
+  /** The titles guests typed, so that they stay unresolved. Call once the items exist and before any link is resolved (the documents). */
+  writeGuestTypedLinks(): void;
   /** Annotation layer rows, so that their documents can be written; returns each row's remapped item and document. Call after the attachments. */
   writeLayers(): Array<{ itemId: string; docId: string }>;
   /** Comments and guest marks, then every passage is classified again. Call last. */
@@ -187,6 +189,15 @@ export function createRecordsWriter({ ctx, records, remap, idMap, at }: RecordsW
         noteDerivedPassagesChanged(db, itemId, at);
       }
       for (const itemId of withValues) rebuildPropertyPassages(db, itemId);
+    },
+
+    writeGuestTypedLinks() {
+      // Only ever adds, on items this import created: a file cannot lift a restriction the library already holds.
+      const typed = db.prepare('INSERT OR IGNORE INTO guest_typed_links(item_id, title, guest_id, added_at) VALUES(?, ?, ?, ?)');
+      for (const source of records.guestTypedLinks) {
+        const row = translate(source);
+        typed.run(row['item_id']!, row['title']!, IMPORTED_GUEST, new Date(at).toISOString());
+      }
     },
 
     writeLayers() {

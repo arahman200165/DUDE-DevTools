@@ -404,6 +404,7 @@ function checkAdditions(structure: ExportStructure, manifest: ExportManifest, la
   for (const row of records.guestRanges) {
     if (!policy(row['ai_policy']) || docsOf.get(row['doc_id'] as string) !== row['item_id'] || !Number.isSafeInteger(row['client']) || !Number.isSafeInteger(row['clock_from']) || !Number.isSafeInteger(row['clock_to'])) bad();
   }
+  for (const row of records.guestTypedLinks) if (typeof row['title'] !== 'string' || row['title'] === '') bad();
   for (const row of records.guestPrints) if (!policy(row['ai_policy']) || typeof row['hash'] !== 'string' || typeof row['doc_id'] !== 'string') bad();
   const owners: Record<(typeof GUEST_VALUE_TARGETS)[number], ReadonlySet<unknown>> = {
     title: items, property: items, tag: new Set(structure.tags.map((t) => t.id)), collection: new Set(structure.collections.map((c) => c.id)), attachment: new Set(attachments.keys()),
