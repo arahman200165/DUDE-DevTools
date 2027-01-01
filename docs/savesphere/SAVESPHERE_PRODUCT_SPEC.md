@@ -58,7 +58,7 @@ Principles:
 - **Android app.** The existing DUDE Android app gains a SaveSphere area (32-SS2), the share target, a home-screen widget and a Quick Settings tile for capture (32-SS3), and native pen ink and document scanning through local Kotlin modules, with PDF viewing and annotation in a locked WebView bundle (32-SS4, [PD-127](../delivery/PHASE32SS_PLAN.md), [PD-222, PD-225 and PD-228](../delivery/PHASE32SS4_PLAN.md)).
 - **Windows desktop.** The Electron desktop hosts the same destination, quick capture, watched folders and the Markdown mirror (32-SS3), and Windows pen ink (32-SS4); Hub web in a browser can also write ink with a pen ([PD-221](../delivery/PHASE32SS4_PLAN.md#pd-221--inking-on-every-pen-capable-surface)).
 - **Web and PWA.** The Hub-served web app, installable as a PWA, is the surface for the Linux laptop and the office PC, and the PWA share target is a capture channel (32-SS3).
-- **Guest view and public page (32-SS6, planned).** Invited guests use a separate view at `/shared`; public-link visitors use a read-only page at `/s/` ([Sharing](#sharing)).
+- **Guest view and public page (32-SS6, built; not released).** Invited guests use a separate view at `/shared`; public-link visitors use a read-only page at `/s/` ([Sharing](#sharing)).
 - **The GitHub Pages companion** stays anonymous and Hub-less ([PD-122](../delivery/PHASE32SS_PLAN.md)); it has no SaveSphere content.
 
 All surfaces follow the [DUDE UX Specification](../product/UX_SPEC.md): token-only theming in every theme, contrast mode and palette, keyboard reachability and screen-reader support.
@@ -276,7 +276,7 @@ Defined by [PD-138](../delivery/PHASE32SS_PLAN.md) (32-SS2).
 
 ## Sharing
 
-Defined by [PD-139](../delivery/PHASE32SS_PLAN.md) and refined by [PD-268 to PD-285](../delivery/PHASE32SS6_PLAN.md#decisions) (32-SS6, **planned, not built**). Until 32-SS6 is built, SaveSphere has exactly one user, the owner. Sharing is meant for a few close people, and stays switched off until its security gate passes.
+Defined by [PD-139](../delivery/PHASE32SS_PLAN.md) and refined by [PD-268 to PD-285](../delivery/PHASE32SS6_PLAN.md#decisions) (32-SS6, **built; the sharing gate and the release declaration are pending the owner's passes**; the [as-built summary](../delivery/PHASE32SS6_PLAN.md#as-built-summary) wins where this section says planned). With sharing off, which is the default, SaveSphere has exactly one user, the owner. Sharing is meant for a few close people.
 
 - **What can be shared.** Single items, notebooks, smart collections and saved searches, database views and task lists. Vault items, journal entries, flashcards, Copilot threads, AI settings, devices, admin pages and tool state are never shared.
 - **Guests.** The owner invites a named Google account by email, with a one-time link that can be copied or emailed. Guests sign in with Google only and see a separate guest view, plus the browser-capable developer tools.

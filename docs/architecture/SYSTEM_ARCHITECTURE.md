@@ -501,7 +501,7 @@ The Hub is the user-owned control plane. It does not introduce a vendor-hosted "
 | Job Queue and Workers (planned, 32-SS1) | Durable, leased, retried background work for extraction, OCR, transcription, embedding, import, mirror and backup jobs in isolated workers. Hub-internal work only: owner- or device-initiated privileged execution stays Phase 88 |
 | Ingress Supervisor (planned, 32-SS1) | Supervises the managed Cloudflare Tunnel (`cloudflared`) as the Hub's first child process ([PD-120](../delivery/PHASE32SS_PLAN.md)) |
 | Identity Providers (planned, 32-SS1) | Google OIDC sign-in and linked owner accounts next to the password path ([PD-121](../delivery/PHASE32SS_PLAN.md)) |
-| SaveSphere Services (planned, 32-SS2 to 32-SS6) | Content store, full-text and vector search, ingest API, AI provider interface and Copilot, reminders, vault, guests and public links ([SaveSphere architecture](../savesphere/SAVESPHERE_ARCHITECTURE.md)) |
+| SaveSphere Services (built, 32-SS2 to 32-SS6; not yet released) | Content store, full-text and vector search, ingest API, AI provider interface and Copilot, reminders, vault, guests and public links ([SaveSphere architecture](../savesphere/SAVESPHERE_ARCHITECTURE.md)) |
 
 #### Hub should be independent of the Electron window
 

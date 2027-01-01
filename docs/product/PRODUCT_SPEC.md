@@ -230,11 +230,11 @@ The Hub provides:
 - canonical persistence;
 - backup coordination;
 - future remote-job coordination;
-- SaveSphere storage, search, capture ingest and AI services (planned, Phases 32-SS1 to 32-SS6).
+- SaveSphere storage, search, capture ingest and AI services (built in Phases 32-SS1 to 32-SS6, not yet released).
 
 ### SaveSphere
 
-The owner's personal knowledge system, planned as Phases 32-SS1 to 32-SS6. It is a Hub-backed shell destination (`/savesphere`) for capturing, preserving, organizing and retrieving notes, files, handwriting, PDFs, links, messages and email from every surface. It is not a registry tool. See [SaveSphere documentation](../savesphere/README.md).
+The owner's personal knowledge system, built in Phases 32-SS1 to 32-SS6 and not yet released. It is a Hub-backed shell destination (`/savesphere`) for capturing, preserving, organizing and retrieving notes, files, handwriting, PDFs, links, messages and email from every surface. It is not a registry tool. See [SaveSphere documentation](../savesphere/README.md).
 
 ### DUDE Desktop Client
 
@@ -507,7 +507,7 @@ The original exclusions are preserved here so none of their rationale disappears
 - **DUDE-operated hosted snippet service** — a user-operated/self-hosted snippet-sharing service is in Phase 32; a DUDE-hosted service is not part of the current direction.
 - **Extension marketplace / plugin installation from remote sources** — Phase 56 introduces a Local Plugin SDK; Phase 57 proposes signed, permission-declared extensions. Remote extension code must never become arbitrary native-code execution. A DUDE-hosted marketplace backend remains conditional; local/self-hosted catalogs are compatible with the current boundary.
 - **Third-party authentication** — optional external OAuth may be enabled by a Hub owner, but a self-contained owner authentication and recovery path is required. Phase 32-SS1 plans Google OIDC as the owner's primary sign-in, with linked accounts; Phase 32-SS6 plans Google-only sign-in for invited SaveSphere guests. The Argon2id password and recovery codes remain a complete fallback, so no external OAuth provider is mandatory ([PD-121](../delivery/PHASE32SS_PLAN.md)). Enterprise SSO and source-hosting integrations remain later scope (Phase 86).
-- **Personal notes and knowledge management** — not part of the weekend scope, and until 2026-10-25 present only as developer-knowledge items (Phase 68). Now planned as SaveSphere, Phases 32-SS1 to 32-SS6 ([PD-116–PD-140](../delivery/PHASE32SS_PLAN.md)), under the scope ceiling in [Durable Product Boundaries](../DUDE_PRD.md#durable-product-boundaries).
+- **Personal notes and knowledge management** — not part of the weekend scope, and until 2026-10-25 present only as developer-knowledge items (Phase 68). Now SaveSphere, Phases 32-SS1 to 32-SS6 (built, not yet released) ([PD-116–PD-140](../delivery/PHASE32SS_PLAN.md)), under the scope ceiling in [Durable Product Boundaries](../DUDE_PRD.md#durable-product-boundaries).
 - **Mobile-first layout** — desktop is not redesigned around a phone. A separate React Native mobile-native client with approximately 30–50 compatible tools moves to Phases 31H–31I; Phase 91 becomes mobile depth and continuity.
 - **Firefox-specific / Safari-specific optimization** — moved to distant Phase 92 Universal Web Platform rather than being permanently excluded.
 - **Monaco-style full IDE workspace** — the literal permanent exclusion is retired, but replaced by the stronger identity boundary in [Durable Product Boundaries](../DUDE_PRD.md#durable-product-boundaries): Phase 77–80 may add editor/LSP/terminal/project surfaces without turning DUDE into a conventional IDE clone.

@@ -13,7 +13,7 @@ Related: [DUDE — Product Requirements](../DUDE_PRD.md) · [Quality and Release
 - [Roadmap Direction](#roadmap-direction)
 - [Completed Phases](#completed-phases)
 - [Post-Phase-31 Priority — Self-Hosted Distributed Foundation (Complete)](#near-term-roadmap)
-- [SaveSphere Program — Phases 32-SS1 to 32-SS6, with Phase 32-DX inserted (32-SS1 to 32-SS3 Complete; 32-SS4 built, closure gated on physical passes; 32-SS5 built, release declaration owed; 32-SS6 Planned)](#savesphere-program)
+- [SaveSphere Program — Phases 32-SS1 to 32-SS6, with Phase 32-DX inserted (32-SS1 to 32-SS3 Complete; 32-SS4 built, closure gated on physical passes; 32-SS5 built, release declaration owed; 32-SS6 built, gate and declaration pending)](#savesphere-program)
 - [Core Expansion Roadmap](#core-expansion-roadmap)
 - [Utility Catalog Backlog (Unscheduled)](#utility-catalog-backlog)
 - [Long-Horizon Roadmap](#long-horizon-roadmap)
@@ -34,7 +34,7 @@ Related: [DUDE — Product Requirements](../DUDE_PRD.md) · [Quality and Release
 |---|---|
 | Phases 0–31 | Complete; Phase 31 closed at Milestone 614 |
 | Phases 31A–31J | Distributed foundation and collaboration depth, delivered in order; 31A (Milestone 615) and 31B (Milestones 616–627) and 31C (Milestones 628–648) and 31D (Milestones 649–662) and 31E (Milestones 663–682) and 31F (Milestones 683–699) and 31G (Milestones 700–719) complete, 31H (Milestones 720–728) and 31I (Milestones 729–786) complete; DUDE 2.0 was declared at Milestone 786 on 2026-10-23, with 31H's carried passes recorded in the 31I gate (the missing-Keystore and corrupt/full-storage cases are automated-only under PD-098); 31J (Milestones 787–815) complete on 2026-10-24 ([decisions PD-099–PD-115](PHASE31J_PLAN.md), [acceptance](PHASE31J_ACCEPTANCE.md); its physical and installed passes are owed and do not gate Phase 32) |
-| Phases 32-SS1 to 32-SS6 | Next: the SaveSphere program, planned 2026-10-25 ([decisions PD-116–PD-140](PHASE32SS_PLAN.md), [entries](#savesphere-program)); 32-SS1 (Hub platform) is complete at Milestone 855, with its live passes owed and not gating 32-SS2 ([plan](PHASE32SS1_PLAN.md), [acceptance](PHASE32SS1_ACCEPTANCE.md)); 32-SS2 (Notes Core) is complete at Milestone 888 (Milestones 860–888, decisions PD-155–PD-180), with its live passes owed and not gating 32-SS3 ([plan and as-built summary](PHASE32SS2_PLAN.md#ss2-as-built-summary), [acceptance](PHASE32SS2_ACCEPTANCE.md)); 32-SS3 (Capture and Inbox) is complete at Milestone 924 (Milestones 889–924, closed 2026-12-12, decisions PD-181–PD-204), with the owner's real-export runs and the live passes owed and not gating 32-SS4 ([plan and as-built summary](PHASE32SS3_PLAN.md#ss3-as-built-summary), [acceptance](PHASE32SS3_ACCEPTANCE.md)); Phase 32-DX (Discoverability and Public Presence) is complete at Milestone 941 with the owner-approved steps and live passes owed ([acceptance](PHASE32DX_ACCEPTANCE.md)), and 32-SS4 (Ink and PDF) is built at Milestone 997 (Milestones 962–997, 2026-12-10 to 2026-12-13, decisions PD-217–PD-239), with its closure gated on the physical device passes, the owner's real Samsung Notes export and the other owed proofs ([plan and as-built summary](PHASE32SS4_PLAN.md#as-built-summary), [acceptance](PHASE32SS4_ACCEPTANCE.md)); **32-SS5 (Structure and Copilot) is built at Milestone 1047** (2026-12-18; Milestones 1000–1047, decisions PD-242–PD-267, [plan and as-built summary](PHASE32SS5_PLAN.md#as-built-summary), [acceptance and release checklist](PHASE32SS5_ACCEPTANCE.md)), with its owed passes gating the SaveSphere release declaration ([PD-265](PHASE32SS5_PLAN.md)); **32-SS6 (Sharing and wrap-up) is next, planned** (Milestones 1048–1118, decisions PD-268–PD-295, [plan](PHASE32SS6_PLAN.md)), and the single release declaration, including sharing, closes it |
+| Phases 32-SS1 to 32-SS6 | Next: the SaveSphere program, planned 2026-10-25 ([decisions PD-116–PD-140](PHASE32SS_PLAN.md), [entries](#savesphere-program)); 32-SS1 (Hub platform) is complete at Milestone 855, with its live passes owed and not gating 32-SS2 ([plan](PHASE32SS1_PLAN.md), [acceptance](PHASE32SS1_ACCEPTANCE.md)); 32-SS2 (Notes Core) is complete at Milestone 888 (Milestones 860–888, decisions PD-155–PD-180), with its live passes owed and not gating 32-SS3 ([plan and as-built summary](PHASE32SS2_PLAN.md#ss2-as-built-summary), [acceptance](PHASE32SS2_ACCEPTANCE.md)); 32-SS3 (Capture and Inbox) is complete at Milestone 924 (Milestones 889–924, closed 2026-12-12, decisions PD-181–PD-204), with the owner's real-export runs and the live passes owed and not gating 32-SS4 ([plan and as-built summary](PHASE32SS3_PLAN.md#ss3-as-built-summary), [acceptance](PHASE32SS3_ACCEPTANCE.md)); Phase 32-DX (Discoverability and Public Presence) is complete at Milestone 941 with the owner-approved steps and live passes owed ([acceptance](PHASE32DX_ACCEPTANCE.md)), and 32-SS4 (Ink and PDF) is built at Milestone 997 (Milestones 962–997, 2026-12-10 to 2026-12-13, decisions PD-217–PD-239), with its closure gated on the physical device passes, the owner's real Samsung Notes export and the other owed proofs ([plan and as-built summary](PHASE32SS4_PLAN.md#as-built-summary), [acceptance](PHASE32SS4_ACCEPTANCE.md)); **32-SS5 (Structure and Copilot) is built at Milestone 1047** (2026-12-18; Milestones 1000–1047, decisions PD-242–PD-267, [plan and as-built summary](PHASE32SS5_PLAN.md#as-built-summary), [acceptance and release checklist](PHASE32SS5_ACCEPTANCE.md)), with its owed passes gating the SaveSphere release declaration ([PD-265](PHASE32SS5_PLAN.md)); **32-SS6 (Sharing and wrap-up) is built through Milestone 1116** (decisions PD-268–PD-295, [plan and as-built summary](PHASE32SS6_PLAN.md#as-built-summary)), with its sharing gate and the single release declaration, including sharing, pending the owner's passes ([acceptance](PHASE32SS6_ACCEPTANCE.md)) |
 | Phase 32-DX | Complete at Milestone 941 (Milestones 925–941, 2026-12-09 to 2026-12-10), inserted between 32-SS3 and 32-SS4: decisions PD-205–PD-216; the repository rename (B4) and repository settings (F7) were **done on 2026-12-10** with the owner's approval; the phase is pushed and live, the owner's steps are done, and the live passes are closed except the WinGet catalog install and the outreach posts ([plan](PHASE32DX_PLAN.md#as-built-milestones-925941), [acceptance](PHASE32DX_ACCEPTANCE.md), [entry](#phase-32-dx)); 32-SS4 followed and is built |
 | Phase 32 | Begins after 32-SS6; every phase from 31A through 31J is complete |
 | Phases 33–100 | Retained long-horizon scope, subject to dependencies and product boundaries |
@@ -146,7 +146,7 @@ Backup/transfer is deliberately moved ahead of mobile delivery, and security con
 
 - **During 31A–31J (all complete):** one phase at a time, including its full scope and exit gate, before moving to the next lettered phase. Maintenance, regression fixes and security fixes to shipped work remain permitted.
 - **Phase 32 entry gate:** every phase from 31A through 31J is complete (met 2026-10-24) **and** 32-SS1 to 32-SS6 are complete (added 2026-10-25, [PD-117](PHASE32SS_PLAN.md)). All REST Client and request-collection work stays in Phase 32.
-- **After 31J (now):** the [SaveSphere program](#savesphere-program) proceeds one phase at a time, each with its exit gate; 32-SS1 (Milestone 855) and 32-SS2 (Milestone 888) are complete, each with live passes owed, and 32-SS3 (Milestone 924, 2026-12-12) is complete with its real-export runs and live passes owed; Phase 32-DX (inserted between 32-SS3 and 32-SS4 on 2026-12-09, [PD-205](PHASE32DX_PLAN.md)) is complete at Milestone 941 with its owner-approved steps and live passes owed, and 32-SS4 is built at Milestone 997 with its closure gated on the physical passes ([plan](PHASE32SS4_PLAN.md), [acceptance](PHASE32SS4_ACCEPTANCE.md)); 32-SS5 is built at Milestone 1047, with its owed passes gating the release declaration ([plan](PHASE32SS5_PLAN.md), [acceptance](PHASE32SS5_ACCEPTANCE.md)); 32-SS6 (sharing and wrap-up) is planned as Milestones 1048–1118 ([plan](PHASE32SS6_PLAN.md)) and ends with the release declaration. After 32-SS6 begin the retained Phase 32 backlog. Local listeners, raw protocols, mTLS, mutation-sensitive features and durable snippet sharing keep their own security/acceptance gates.
+- **After 31J (now):** the [SaveSphere program](#savesphere-program) proceeds one phase at a time, each with its exit gate; 32-SS1 (Milestone 855) and 32-SS2 (Milestone 888) are complete, each with live passes owed, and 32-SS3 (Milestone 924, 2026-12-12) is complete with its real-export runs and live passes owed; Phase 32-DX (inserted between 32-SS3 and 32-SS4 on 2026-12-09, [PD-205](PHASE32DX_PLAN.md)) is complete at Milestone 941 with its owner-approved steps and live passes owed, and 32-SS4 is built at Milestone 997 with its closure gated on the physical passes ([plan](PHASE32SS4_PLAN.md), [acceptance](PHASE32SS4_ACCEPTANCE.md)); 32-SS5 is built at Milestone 1047, with its owed passes gating the release declaration ([plan](PHASE32SS5_PLAN.md), [acceptance](PHASE32SS5_ACCEPTANCE.md)); 32-SS6 (sharing and wrap-up) is built through Milestone 1116, with its gate and the release declaration pending ([plan](PHASE32SS6_PLAN.md)) and ends with the release declaration. After 32-SS6 begin the retained Phase 32 backlog. Local listeners, raw protocols, mTLS, mutation-sensitive features and durable snippet sharing keep their own security/acceptance gates.
 
 <a id="phase-31a"></a>
 
@@ -377,9 +377,9 @@ These are relative engineering-effort estimates from planning, not elapsed-time 
 
 <a id="savesphere-program"></a>
 
-## SaveSphere Program — Phases 32-SS1 to 32-SS6, with Phase 32-DX inserted (32-SS1 to 32-SS3 Complete; 32-SS4 built, closure gated on physical passes; 32-SS5 built, release declaration owed; 32-SS6 Planned)
+## SaveSphere Program — Phases 32-SS1 to 32-SS6, with Phase 32-DX inserted (32-SS1 to 32-SS3 Complete; 32-SS4 built, closure gated on physical passes; 32-SS5 built, release declaration owed; 32-SS6 built, gate and declaration pending)
 
-**Decision (2026-10-25):** SaveSphere, the owner's personal knowledge system, is built inside DUDE as six inserted phases, **32-SS1 to 32-SS6**. They run strictly in order after 31J and before Phase 32 ([PD-117](PHASE32SS_PLAN.md)). As with 31A–31J, the inserted identifiers keep every historical Phase 0–31J reference and every retained Phase 32–100 identifier. The decisions are [PD-116–PD-140](PHASE32SS_PLAN.md), the product and design are in [SaveSphere documentation](../savesphere/README.md), and the release checklist is the [SaveSphere First Release Definition of Done](QUALITY_AND_RELEASE.md#savesphere-first-release-definition-of-done--all-planned). 32-SS1 and 32-SS2 are built (below; 32-SS2 is Milestones 860–888, decisions PD-155–PD-180), 32-SS3 is built (PD-181–PD-204; Milestones 889–924), 32-SS4 is built (PD-217–PD-239; Milestones 962–997, [plan](PHASE32SS4_PLAN.md), [acceptance](PHASE32SS4_ACCEPTANCE.md)) with its closure gated on the physical passes, 32-SS5 is built (PD-242–PD-267; Milestones 1000–1047, [plan](PHASE32SS5_PLAN.md), [acceptance](PHASE32SS5_ACCEPTANCE.md)) with the release declaration owed, and 32-SS6 is planned (PD-268–PD-295; Milestones 1048–1118, [plan](PHASE32SS6_PLAN.md)). Each phase gets its milestone numbers, a decisions section and an acceptance document when it is planned. Any further capability enters scope only by a dated decision ([PD-140](PHASE32SS_PLAN.md)).
+**Decision (2026-10-25):** SaveSphere, the owner's personal knowledge system, is built inside DUDE as six inserted phases, **32-SS1 to 32-SS6**. They run strictly in order after 31J and before Phase 32 ([PD-117](PHASE32SS_PLAN.md)). As with 31A–31J, the inserted identifiers keep every historical Phase 0–31J reference and every retained Phase 32–100 identifier. The decisions are [PD-116–PD-140](PHASE32SS_PLAN.md), the product and design are in [SaveSphere documentation](../savesphere/README.md), and the release checklist is the [SaveSphere First Release Definition of Done](QUALITY_AND_RELEASE.md#savesphere-first-release-definition-of-done--all-planned). 32-SS1 and 32-SS2 are built (below; 32-SS2 is Milestones 860–888, decisions PD-155–PD-180), 32-SS3 is built (PD-181–PD-204; Milestones 889–924), 32-SS4 is built (PD-217–PD-239; Milestones 962–997, [plan](PHASE32SS4_PLAN.md), [acceptance](PHASE32SS4_ACCEPTANCE.md)) with its closure gated on the physical passes, 32-SS5 is built (PD-242–PD-267; Milestones 1000–1047, [plan](PHASE32SS5_PLAN.md), [acceptance](PHASE32SS5_ACCEPTANCE.md)) with the release declaration owed, and 32-SS6 is built through Milestone 1116 (PD-268–PD-295; [plan](PHASE32SS6_PLAN.md)) with its sharing gate and the release declaration pending the owner's passes. Each phase gets its milestone numbers, a decisions section and an acceptance document when it is planned. Any further capability enters scope only by a dated decision ([PD-140](PHASE32SS_PLAN.md)).
 
 The required sequence is **31J → 32-SS1 → 32-SS2 → 32-SS3 → 32-DX → 32-SS4 → 32-SS5 → 32-SS6 → Phase 32**. Phase 32-DX is not part of SaveSphere; it is inserted into the same sequence by [PD-205](PHASE32DX_PLAN.md) (2026-12-09) and keeps its own label, so no SaveSphere identifier changes. There is one SaveSphere release declaration, at the end of 32-SS6, and it includes sharing ([PD-117](PHASE32SS_PLAN.md)). Maintenance, regression and security fixes to shipped work remain permitted throughout. The 31J owed passes did not gate 32-SS1, the 32-SS1 owed passes do not gate 32-SS2, and the 32-SS2 owed passes do not gate 32-SS3, and the 32-SS3 owed passes gate neither 32-DX nor 32-SS4 ([PD-201](PHASE32SS3_PLAN.md)). Unlike them, the 32-SS4 physical passes gate that phase's closure ([PD-237](PHASE32SS4_PLAN.md)); they do not gate starting 32-SS5.
 
@@ -539,11 +539,11 @@ Dated scope entries of 2026-12-13 (PD-140): formulas and rollups (PD-245), the c
 
 <a id="phase-32-ss6"></a>
 
-### Phase 32-SS6 — SaveSphere Sharing and Wrap-up (Planned)
+### Phase 32-SS6 — SaveSphere Sharing and Wrap-up (Built; gate and release declaration pending)
 
 **Depends on:** 32-SS5 built (Milestone 1047). Its owed passes, and those of the earlier phases, do not gate starting; they are run or waived inside this phase.
 
-**Status:** planned, nothing built. Decisions PD-268–PD-295 and Milestones **1048–1118** are in the [Phase 32-SS6 plan](PHASE32SS6_PLAN.md). It is the last SaveSphere phase, in two halves: the wrap-up starts only after the sharing gate (Milestone 1085).
+**Status:** built through Milestone 1116; **the sharing gate (Milestone 1085) is not passed and the release is not declared**, both pending the owner's passes. Decisions PD-268–PD-295 and Milestones **1048–1118** are in the [Phase 32-SS6 plan](PHASE32SS6_PLAN.md), what shipped in its [as-built summary](PHASE32SS6_PLAN.md#as-built-summary) and what is owed in [acceptance](PHASE32SS6_ACCEPTANCE.md). It is the last SaveSphere phase, in two halves; the wrap-up started on the owner's go-ahead of 2026-12-31, ahead of the sharing gate.
 
 **Half 1, sharing (1048–1085).** Sharing stays behind an owner switch, off by default, until the sharing gate passes.
 
@@ -569,6 +569,35 @@ Dated scope entries of 2026-12-13 (PD-140): formulas and rollups (PD-245), the c
 - the real outside-network pass: a guest on an outside network signs in, edits, comments and is revoked, and a public link opens and expires. This pass cannot be waived.
 
 The release is declared at Milestone 1118, once every other owed pass is run or waived. SaveSphere-content participants are delivered here; Phase 53 keeps general workbench participants.
+
+<a id="savesphere-backlog"></a>
+
+### SaveSphere backlog (unscheduled, [PD-292](PHASE32SS6_PLAN.md#pd-292--deferred-items-get-a-home))
+
+Recorded, not built, and in no phase. Bringing one into scope needs a dated [PD-140](PHASE32SS_PLAN.md) entry.
+
+**Deferred by PD-292:**
+
+- the `.sdocx` parser;
+- DOCX and EPUB text extraction and thumbnails;
+- the Android external-editor round trip;
+- non-English AI and OCR;
+- calendar sync and `.ics`;
+- "Edit as ink";
+- searchable-PDF export;
+- annotating DOCX and images;
+- push notifications;
+- the S3 blob tier;
+- code signing with MS Store packaging.
+
+**Left open by the 32-SS6 build** ([notes](PHASE32SS6_PLAN.md#deviations-and-implementation-notes)):
+
+- desktop has no "Move to vault" (Hub web only), and Android has neither it nor export and import screens (the latter needs a decision on the phone's routes);
+- desktop notes cannot create a File item or paste an image into the note body;
+- Android alarms do not apply the reminder settings' own quiet window;
+- an existing `vectors.db` gets the faster filtered search only after its vectors are rebuilt;
+- an intermittent end-to-end failure (the vault transfer drill once found an empty note body), cause unknown;
+- the `glob` Dependabot advisory and the Expo dependency upgrade ([dependency notes](../SECURITY.md)).
 
 ## Core Expansion Roadmap
 

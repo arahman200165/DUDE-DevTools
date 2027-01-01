@@ -1,6 +1,6 @@
 # Phase 32-SS6 implementation decisions: Sharing and SaveSphere wrap-up
 
-Status: **IN PROGRESS. Half 1, sharing (Milestones 1048 to 1085), is built; its gate is NOT passed: one step of the owner's OWED-SHARE-OUTSIDE pass, the 1-day link expiry check (run after 1 January 2027), is left. Half 2 started on the owner's go-ahead of 2026-12-31; Milestone 1086 (export format 2) is built.** Setup: [Turning sharing on](../savesphere/SHARING_SETUP.md). Evidence and owed passes: [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
+Status: **BUILT through Milestone 1116; the sharing gate is NOT passed and SaveSphere is not declared released.** Both halves are built (sharing, Milestones 1048 to 1085; wrap-up, 1086 to 1116). The [PD-294](#pd-294--closure-and-release) BUILT status is pending: it needs the owner's OWED-SHARE-OUTSIDE pass (left: the 1-day link expiry check, run after 1 January 2027) and a green automated gate. Milestone 1117 (the owner's session results and their fixes) and the declaration part of 1118 are open. What shipped is in the [as-built summary](#as-built-summary); setup is in [Turning sharing on](../savesphere/SHARING_SETUP.md), evidence and owed passes in [acceptance](PHASE32SS6_ACCEPTANCE.md). Decisions PD-268 to PD-295 and Milestones 1048 to 1118 (approved by the owner 2026-12-29) follow owner Q&A and a read of the docs and as-built code. Where a later as-built entry contradicts a decision, the entry wins.
 
 32-SS6 is the last SaveSphere phase. It has two halves:
 
@@ -59,7 +59,52 @@ It refines [PD-117](PHASE32SS_PLAN.md#decisions), [PD-121](PHASE32SS_PLAN.md#dec
 
 ## As built (summary)
 
-Added at Milestone 1118. Empty on purpose.
+Recorded at Milestone 1118 (2027-01-01) from the per-milestone entries [below](#deviations-and-implementation-notes) and the repository. It supersedes the planned map and structure where they differ; where an entry contradicts a decision, the entry wins. **Built means coded and specced. It does not mean run live**, and this section is not a release declaration.
+
+### Status
+
+| Item | State |
+|---|---|
+| Half 1, sharing (1048 to 1085) | Built. **Sharing gate not passed**: the owner's 1-day link expiry check (OWED-SHARE-OUTSIDE) is left |
+| Half 2, wrap-up (1086 to 1116) | Built. It started on the owner's go-ahead of 2026-12-31, ahead of the sharing gate |
+| Automated gate for the whole phase | Closing-gate fixes are in (1116); a fully green CI run of the last commit is not recorded here |
+| Owner sessions (1117) | Open: every pass is run or waived by the owner ([sessions](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115)) |
+| Release declaration (1118) | Not made |
+
+### What shipped
+
+| Milestones | Track | As built |
+|---|---|---|
+| 1048 to 1053 | Decisions and spikes | Five spikes, all go, four with plan changes, no fallback |
+| 1054 to 1060 | A, identity and grants | Guest principals, invitations and Google sign-in, one grant resolver and guest read model, "Private item", guest search, files, export and history, owner routes, isolation gate |
+| 1061 to 1067 | B, links and guest app | Public links, photo metadata removal, the guest app at `/shared`, the public page at `/s/`, guest tools mode |
+| 1068 to 1077 | C, editing and comments | Guest document socket and editors, guest writes and task work, presence, anchored comments, guest provenance and AI policy |
+| 1078 to 1085 | D, owner surfaces | Share dialog, Sharing screen, activity, bell, digest and invite email, desktop and Android sharing and comments, Android owner sign-in, exit suites |
+| 1086 to 1092 | E, data and correctness | Export format 2 with round trip, notebook export, vault move with vault files and unpin, tombstone compaction, audit route, named versions, restore from a bucket, search, AI and audio fixes |
+| 1093 to 1098 | F, Hub and web | Wizard off-switches and S3, auth order, DNS pinning, editor, list and view gaps, thread export, reverse rollups |
+| 1099 to 1106 | G, desktop parity | Ask and suggestions, authoring, types and views, tasks and flashcards, graph, PDF annotation and new canvas, vault search and revisions |
+| 1107 to 1112 | H, Android parity | Native Ask and summaries, resurfacing and relations, notifications and alarms, new canvas and "Convert to text", global graph |
+| 1113 to 1116 | I, closing | End-to-end and Maestro suites, agent-run passes, grouped owner sessions, whole-phase exit suites and closing-gate fixes |
+
+Storage reached `savesphere.db` migration 53, `dude-devtools.db` 0017, device store 0011, desktop replica version 7 and Android schema 8. Export format 2 and vault export part format 2 replace format 1, which is refused.
+
+### Where the built shape differs from the decisions as worded
+
+- **Guest and vault work** follows the spike amendments: state shown to a guest is prepared first (ID-only wikilinks, mirror fix, recognition scrub), and the desktop owner bridge was built before the parity tracks used it.
+- **Vault move** (1088) deletes history, formatting, ink, layout and shares; files move into the vault, encrypted. It is **Hub web only**. Export or import with the vault, and the move, unlock in place and lock again (1113).
+- **Android export and import screens are not built** (1087): the routes do not accept the phone's credential, and widening that needs an owner decision. Android links to Hub web.
+- **Reverse rollups** were added to PD-291 by the owner (2026-12-31).
+- **Canvas size** is enforced by the Hub (1094), replacing PD-233's choice.
+- **ONNX Runtime telemetry.** The official Linux `onnxruntime-node` build in the Hub image uploads telemetry by default, and the CI capture saw outbound traffic from it before `552f3b9a`. The Hub now sets `ORT_DISABLE_TELEMETRY=1` before loading the runtime. The `ort-telemetry` job of CI run 53118895010 (commit `552f3b9a`) passed: no packet in the captured worker and 180 s lingering runs. That closes OWED-ORT-TELEMETRY (32-SS5 H2) for the Linux image; a send later than that window would not be seen.
+
+### Known limits and not verified
+
+- Sharing limits are listed in [Known limits](PHASE32SS6_ACCEPTANCE.md#known-limits).
+- Nothing of the wrap-up half has been run on a physical Android device, in the installed desktop app against a real Hub, or against a real bucket, mail account, AI provider or mirror folder.
+- The 0.5 search similarity floor is not tuned on a real corpus, and the 1.5 s related-items target is not measured on the reference host.
+- An existing `vectors.db` keeps its old chunk size (correct, slower) until its vectors are rebuilt.
+- The vault transfer drill lost a note body once and passed on the same code one run earlier; the cause is not established.
+- Items left unbuilt are in the roadmap's [SaveSphere backlog](ROADMAP.md#savesphere-backlog).
 
 ## Decisions
 
@@ -1298,3 +1343,9 @@ Found running the gate on a real domain (2026-12-31):
 - The CI miss (scope tag p95 1044 ms of 1000) was not SQL: every filtered search scans with k = 800, and sqlite-vec picks each chunk's best k by one linear pass per pick, so at the default chunk of 1,024 rows k = 800 cost twice k = 200. New and rebuilt `vectors.db` use chunks of 128 rows; equal distances are now ordered by rowid.
 - No schema version bump: an existing `vectors.db` keeps its chunks (correct, slower) until the vectors are rebuilt.
 - Microbenchmark (100,000 rows, in memory): k = 800 71 to 41.5 ms, k = 200 35 to 40.6 ms; same hits. The 50,000-item spec was not run here; CI is the proof.
+
+### Milestone 1118
+
+- Docs part only, ahead of the owner's results: the [as-built summary](#as-built-summary), the [SaveSphere backlog](ROADMAP.md#savesphere-backlog) (PD-292), status lines across the docs, the handoff, and the `SECURITY.md` embedding-runtime statement.
+- OWED-ORT-TELEMETRY (32-SS5 H2) recorded as passed from CI run 53118895010 (job `ort-telemetry`, checked through the public API).
+- **Not done:** the release declaration, the sharing gate and Milestone 1117. No owner pass was marked done.

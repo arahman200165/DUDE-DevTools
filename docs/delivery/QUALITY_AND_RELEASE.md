@@ -406,7 +406,7 @@ SaveSphere is built as Phases 32-SS1 to 32-SS6 ([decisions PD-116–PD-140](PHAS
 - [ ] Ingest tokens are scoped, hashed, revocable and refused outside the ingest path. The SSRF suite (private, metadata and IPv6 forms, redirects, DNS rebinding) passes. Mail from senders outside the allowlist, or failing SPF/DKIM, is rejected.
 - [ ] New routes are contract-first with `@dude-devtools/api-client` parity and closed-list audit events, and no credential or content is logged.
 
-**Sharing and wrap-up (32-SS6; planned, not built, [PD-268 to PD-295](PHASE32SS6_PLAN.md))**
+**Sharing and wrap-up (32-SS6; built, gate and release declaration pending, [PD-268 to PD-295](PHASE32SS6_PLAN.md))**
 - [ ] 32-SS6 is BUILT only at a green automated gate with guest isolation (no vault, admin, device, sync, tool state, AI settings or owner realtime, proven by two-way route enumeration and a planted-string leak sweep over responses, socket frames and blobs).
 - [ ] Guest and public-link expiry and revocation take effect, including open editing sockets within 5 seconds, and a restore starts with sharing paused.
 - [ ] Sharing audit coverage holds, and visitor traffic cannot push security events out of the audit log.

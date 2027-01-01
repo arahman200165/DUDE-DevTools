@@ -109,7 +109,7 @@ Checked 2026-12-09 against each project's own README and website. "Not stated" m
 | [Adding a tool](ADDING_A_TOOL.md) | The step-by-step recipe |
 | [Contributing](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) | How to propose changes |
 | [Changelog](CHANGELOG.md) | What changed in each release |
-| [SaveSphere](docs/savesphere/README.md) | The personal knowledge system built on the Hub |
+| [SaveSphere](docs/savesphere/README.md) | The personal knowledge system built on the Hub, including sharing (built, not yet declared released) |
 
 ## License
 

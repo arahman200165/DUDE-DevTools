@@ -1,6 +1,6 @@
 # Phase 32-SS6 implementation and acceptance evidence
 
-**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, but the Milestone 1085 sharing gate is NOT passed.** It needs the owner's OWED-SHARE-OUTSIDE pass, which has not been run and cannot be waived ([PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release)). Half 2 (wrap-up) is built through Milestone 1115; the owner's results and their fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
+**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, but the Milestone 1085 sharing gate is NOT passed.** It needs the owner's OWED-SHARE-OUTSIDE pass, which has not been run and cannot be waived ([PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release)). Half 2 (wrap-up) is built through Milestone 1116, with the as-built docs of 1118; the owner's results and their fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
 
 **Not yet run:** a real guest, a real Google account, an outside network, a real Cloudflare Tunnel or public-mode Hub for sharing, a physical Android device or emulator, and the desktop sharing screens in Electron against a real Hub. The only run against a real compiled Hub in a browser is the Milestone 1084 drill, with a fake Google provider on one machine.
 
@@ -24,7 +24,7 @@ Nine sessions, about **29 hours** of hands-on time in all (a rough estimate, not
 
 **Waiving.** Everything except OWED-SHARE-OUTSIDE may be waived. A waiver is only yours: add a dated entry under [Dated scope entries (PD-140)](PHASE32SS_PLAN.md#dated-scope-entries-pd-140) naming the pass ids, why, and the consequence you accept (the last column above, narrowed to what you skip), then mark the row Waived with that date. A waived pass is not a passed pass: the release notes must not claim that capability as tested. A whole session may be waived in one entry if it names every id.
 
-**Already done** (do not redo): E1; O1 except the one-day expiry step; 32-SS1 S17; the elevated `hub-integration` spec (32-SS4 H3, 32-SS5 H7); 32-SS2 V11; 32-DX P1 to P6. Partial results are listed in [Agent-run passes](#agent-run-passes-milestone-1114).
+**Already done** (do not redo): E1; O1 except the one-day expiry step; 32-SS1 S17; the elevated `hub-integration` spec (32-SS4 H3, 32-SS5 H7); 32-SS2 V11; 32-SS5 H2 (the telemetry capture); 32-DX P1 to P6. Partial results are listed in [Agent-run passes](#agent-run-passes-milestone-1114).
 
 ## Implemented scope
 
@@ -109,12 +109,12 @@ Do this before updating the Hub.
 
 ### Session 1: update this PC and protect the data
 
-Most likely to lose data, so first. Use throwaway notes. Covers SS1 S1, S2, S9, S11, S14, S19 and S20 (optional), SS5 H2, SS2 V7, SS5 D1 to D3, SS6 D1, and what Milestones 1086 to 1105 left unrun on a real Hub or desktop.
+Most likely to lose data, so first. Use throwaway notes. Covers SS1 S1, S2, S9, S11, S14, S19 and S20 (optional), SS2 V7, SS5 D1 to D3, SS6 D1, and what Milestones 1086 to 1105 left unrun on a real Hub or desktop.
 
 **Get the build** (no local build is needed):
 
 - [ ] **Back up first.** With the Hub you have now: `dude-devtools-hub backup destination add --folder <second drive folder> --label "Second drive"`, then `dude-devtools-hub backup run`. Expect the destination listed and verified.
-- [ ] **Push `master`** (this also publishes the public site; it is your call). Wait for the CI run to be green, including the new `ort-telemetry` job (that is SS5 H2: record its verdict words). Download `DUDE-DevTools-Setup-<version>.exe`, `DUDE-DevTools-Hub-Setup.exe` and the APK from the draft release, and check them against `SHA256SUMS.txt`.
+- [ ] **Push `master`** (this also publishes the public site; it is your call). Wait for the CI run to be green (its `ort-telemetry` job covers SS5 H2, already passed). Download `DUDE-DevTools-Setup-<version>.exe`, `DUDE-DevTools-Hub-Setup.exe` and the APK from the draft release, and check them against `SHA256SUMS.txt`.
 - [ ] **Two-desktop drills.** On GitHub: Actions > CI > Run workflow. Expect `sync-e2e` green (it has never run; also covers the parity drill).
 
 **Upgrade:**
@@ -228,7 +228,7 @@ Several of these build images or run benchmarks, which writes a lot to disk. Run
 | 32-SS2 | V7: 1; V6: 2; V5, V8: 3; V1 to V4, V9, V10: 6 | 1 to 6 |
 | 32-SS3 | L1: 2; L2, L3: 4; L4 to L6: 6; R1 to R10: 7; L7, L8: 8 | 2 to 8 |
 | 32-SS4 | A1 to A7: 2; T1, W1 to W4, F1, I1: 5; B1: 6; S1, V1: 7; A0, H1, H2: 8 | 2 to 8 |
-| 32-SS5 | D1 to D3, H2: 1; A1 to A5: 2; H3: 3; M1, M2: 4; G1: 5; B1: 6; K1, K2, M3, M4, H4: 7; H1, H5, H6: 8 | 1 to 8 |
+| 32-SS5 | D1 to D3: 1 (H2 passed); A1 to A5: 2; H3: 3; M1, M2: 4; G1: 5; B1: 6; K1, K2, M3, M4, H4: 7; H1, H5, H6: 8 | 1 to 8 |
 | 32-DX | P7, outreach: 8 | 8 |
 
 ## Guided owner script
@@ -348,6 +348,7 @@ Figures from `53104544009`: Hub suite on Linux 7,301 passed, 49 skipped; Electro
 |---|---|---|
 | 32-SS1 S17, first green CI runs of the new jobs | **Passed** | `53083434381`: `hub-s3`, `backup-scale`, `docker-smoke` with the platform step, `hub-e2e`, `hub-service`, and `mobile-native` on API 29 and 36 (shard 1 runs `--tunnel-edge`). `53104544009` repeats the non-Android jobs; `70-platform` passed 8 of 8 on Linux there |
 | 32-SS4 H3 (OWED-HUB-INTEGRATION) and 32-SS5 H7, elevated `hub-integration` spec | **Passed** | `53104544009`, `package` job on `windows-latest`: 3 of 3, including the certificate pin rotation |
+| 32-SS5 H2 (OWED-ORT-TELEMETRY), added at Milestone 1118 | **Passed** | [53118895010](https://github.com/arahman200165/DUDE-DevTools/actions/runs/53118895010) (`552f3b9a`), job `ort-telemetry`: success, so the capture saw its positive control and no packet from the embed worker or the 180 s lingering run. Earlier captures saw traffic, until the Hub set `ORT_DISABLE_TELEMETRY=1`. The run as a whole failed on `backup-scale` (a search budget), a different job |
 | 32-DX P3, PageSpeed re-run after Milestone 960 | **Passed** | PageSpeed Insights on `https://dudetools.top`, table below. Layout shift, the only earlier failure (0.82 mobile, 0.323 desktop), is now 0 to 0.01 |
 
 | Page | Form | Performance / Accessibility / Best practices / SEO | FCP | LCP | TBT | CLS | Speed Index |
@@ -376,7 +377,6 @@ Figures from `53104544009`: Hub suite on Linux 7,301 passed, 49 skipped; Electro
 
 | Pass | Reason | Who can run it |
 |---|---|---|
-| 32-SS5 H2 (OWED-ORT-TELEMETRY), the telemetry capture | The CI job `ort-telemetry` now exists (`scripts/ort-telemetry-capture.mjs`); its verdict is pending its first run, so the pass stays owed and the Linux and Docker build is not described as "nothing leaves the host" | CI, on the next push |
 | 32-SS5 H1 (OWED-HUB-SERVICE-ACCOUNT-SIDECARS), 32-SS4 H1 (OWED-SERVICE-ACCOUNT) | Temporary elevated services and heavy model runs on the owner's PC | The owner |
 | 32-SS5 H3 (OWED-REF-HOST-RETIME), M4; H4 (OWED-RECORDINGS-REAL); H6 (OWED-MODEL-LICENCE) | Needs the reference host, real recordings or a real corpus; the licence record is a decision | The owner |
 | 32-SS5 G1 (OWED-GRAPH-DEVICE-FPS), 32-SS4 F1, I1 (OWED-CANVAS-FPS) | Needs a physical display and input method | The owner |

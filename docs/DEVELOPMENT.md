@@ -151,7 +151,7 @@ Start with [the master PRD](DUDE_PRD.md) for product direction, invariants, curr
 - [Product behavior](product/PRODUCT_SPEC.md) and [UX](product/UX_SPEC.md).
 - [System architecture](architecture/SYSTEM_ARCHITECTURE.md), [data and sync](architecture/DATA_SYNC_ARCHITECTURE.md), and [security architecture](architecture/SECURITY_ARCHITECTURE.md).
 - [Roadmap](delivery/ROADMAP.md) and [quality/release acceptance](delivery/QUALITY_AND_RELEASE.md).
-- [SaveSphere](savesphere/README.md) (the personal knowledge system, built through 32-SS5) and its [program decisions](delivery/PHASE32SS_PLAN.md).
+- [SaveSphere](savesphere/README.md) (the personal knowledge system, built through 32-SS6; the release is not declared) and its [program decisions](delivery/PHASE32SS_PLAN.md).
 - [Delivery history](history/DELIVERY_HISTORY.md) and [decision provenance](history/DECISION_LOG.md).
 
 The [root PRD index](../DUDE_PRD.md) preserves former section references.

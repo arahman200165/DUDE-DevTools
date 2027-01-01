@@ -67,7 +67,7 @@ The gate is [PD-265](PHASE32SS5_PLAN.md#pd-265--closure-and-the-first-release-ga
 | The vault never leaks, on every new surface | The vault-leak suites | OWED-ANDROID-FLAG-SECURE-DEVICE (A2), OWED-DESKTOP-VAULT-LIVE (D1) |
 | Desktop purge is destructive-safe | The three boundary specs | OWED-DESKTOP-PURGE-LIVE (D2) |
 | Structure survives offline use on every client | The merge matrices and convergence suites | OWED-ANDROID-FORMULA-DEVICE (A4), the Android structure screens (A5) |
-| The local embedding model sends nothing | The runtime and model specs | OWED-ORT-TELEMETRY (H2), OWED-MODEL-LICENCE (H6) |
+| The local embedding model sends nothing | The runtime and model specs | OWED-MODEL-LICENCE (H6); H2 (OWED-ORT-TELEMETRY) passed 2027-01-01 |
 | The Hub packages run on the owner's host | `check:dockerfiles` and the file layout | OWED-HUB-SERVICE-ACCOUNT-SIDECARS (H1), OWED-DOCKER-GLIBC-RECHECK (H5), OWED-RECORDINGS-REAL (H4) |
 | Flashcards interoperate with Anki | The hostile corpus and the round trip | OWED-ANKI-REAL-DECKS (K1), OWED-ANKI-DESKTOP-OPEN (K2) |
 | The graph is usable at 5,000 nodes | The layout budget and the Hub read budget | OWED-GRAPH-DEVICE-FPS (G1) |
@@ -113,7 +113,7 @@ Every pass is a guided script below. The first column is the script, the second 
 | D2 | OWED-DESKTOP-PURGE-LIVE | Desktop purge against a real Hub | PD-261, Milestone 1044 | Run or waive | OWED |
 | D3 | none | The desktop toast on a real Windows desktop | PD-260, Milestone 1040 | Run or waive | OWED |
 | H1 | OWED-HUB-SERVICE-ACCOUNT-SIDECARS | Transcription and the embedding runtime under the Hub's service account | PD-256, Milestones 1003, 1028 and 1030 | Run or waive | OWED |
-| H2 | OWED-ORT-TELEMETRY | The Linux `onnxruntime-node` build sends nothing | PD-264, Milestones 1002 and 1028 | Run or waive | OWED |
+| H2 | OWED-ORT-TELEMETRY | The Linux `onnxruntime-node` build sends nothing | PD-264, Milestones 1002 and 1028 | Run or waive | PASSED (CI, 2027-01-01) |
 | H3 | OWED-REF-HOST-RETIME | The benchmarks on the PD-255 reference Hub host | PD-255, Milestones 1029 and 1046 | Run or waive | OWED |
 | H4 | OWED-RECORDINGS-REAL | Real recordings through transcription | PD-256, Milestone 1030 | Run or waive | OWED |
 | H5 | OWED-DOCKER-GLIBC-RECHECK | The whole Docker runtime stage on the glibc base (a build-time check) | Milestone 1030 | Run or waive | OWED |
@@ -315,11 +315,11 @@ Sources: Milestones 1002, 1003, 1028 and 1030. **Elevated** (Run as administrato
 
 Sources: PD-255, PD-264, Milestones 1002 and 1028. Until this passes, the Linux and Docker build is not described as "nothing leaves the host".
 
-- [ ] **No network.** Build the image (`docker build -f apps/hub/Dockerfile -t dude-devtools-hub .`) and run the embedding with `--network none` (the spike's `docker-scripts/run.sh` under `docs/delivery/spikes/ss5/vectors/`). Pass: the model runs.
-- [ ] **Packet capture.** Run it with a capture on the container's interface. Pass: no outbound attempt, or the model still runs with the Microsoft 1DS endpoints blocked.
-- [ ] **Record.** Send back: attempted connections by count and host class only.
+- [x] **No network.** Build the image (`docker build -f apps/hub/Dockerfile -t dude-devtools-hub .`) and run the embedding with `--network none` (the spike's `docker-scripts/run.sh` under `docs/delivery/spikes/ss5/vectors/`). Pass: the model runs.
+- [x] **Packet capture.** Run it with a capture on the container's interface. Pass: no outbound attempt, or the model still runs with the Microsoft 1DS endpoints blocked.
+- [x] **Record.** Send back: attempted connections by count and host class only.
 
-**Result: OWED.**
+**Result: PASSED** (2027-01-01). Run by CI, not by hand: job `ort-telemetry` of run [53118895010](https://github.com/arahman200165/DUDE-DevTools/actions/runs/53118895010) (commit `552f3b9a`), on the Linux Docker image: it runs `--network none`, then a packet capture with a positive control and a 180 s lingering run, and fails on any packet. Before that commit the runtime did send traffic; the Hub now sets `ORT_DISABLE_TELEMETRY=1`.
 
 ### H3. The benchmarks on the PD-255 reference Hub host (OWED-REF-HOST-RETIME)
 
@@ -498,7 +498,7 @@ Fill one row per pass in the commit that runs it. The result cells are blank: no
 | D2 Desktop purge (OWED-DESKTOP-PURGE-LIVE) | Release | OWED | | | | |
 | D3 Desktop toast | Release | OWED | | | | |
 | H1 Service-account sidecars (OWED-HUB-SERVICE-ACCOUNT-SIDECARS) | Release | OWED | | | | |
-| H2 ORT telemetry (OWED-ORT-TELEMETRY) | Release | OWED | | | | |
+| H2 ORT telemetry (OWED-ORT-TELEMETRY) | Release | PASSED | 2027-01-01 | CI, Linux Docker image, `552f3b9a` | Run 53118895010, job `ort-telemetry` success | |
 | H3 Reference-host re-time (OWED-REF-HOST-RETIME) | Release | OWED | | | | |
 | H4 Real recordings (OWED-RECORDINGS-REAL) | Release | OWED | | | | |
 | H5 Docker glibc recheck (OWED-DOCKER-GLIBC-RECHECK) | Release | OWED | | | | |
