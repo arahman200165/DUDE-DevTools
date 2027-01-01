@@ -12,7 +12,7 @@ const item = (over: Partial<ReplicaItem> = {}): ReplicaItem => ({
 });
 const canvasDoc = (over: Partial<MaterializedDoc> = {}): MaterializedDoc => ({ itemId: 'cv-1', docId: 'canvas:cv-1', kind: 'canvas', snapshot: null, updates: [], pending: [], baseSeq: 0, lastSeq: 0, ...over });
 
-function setup(initial: { item?: ReplicaItem | null; doc?: MaterializedDoc | null; kind?: 'note' | 'canvas'; focusBlockId?: string; openItem?: (id: string, block?: string) => void } = {}) {
+function setup(initial: { item?: ReplicaItem | null; doc?: MaterializedDoc | null; kind?: 'note' | 'canvas'; focusBlockId?: string; openItem?: (id: string, block?: string) => void; ink?: boolean } = {}) {
   const state = { item: initial.item === undefined ? item() : initial.item, doc: initial.doc === undefined ? canvasDoc() : initial.doc };
   const listeners = new Set<(change: ReplicaChange) => void>();
   const materialized: DocTarget[] = [];
@@ -45,6 +45,7 @@ function setup(initial: { item?: ReplicaItem | null; doc?: MaterializedDoc | nul
       posted.push(parsed.message);
     },
     openItem: (id, block) => { opened.push([id, block]); initial.openItem?.(id, block); },
+    ...(initial.ink === true ? { ink: {} as never } : {}),
   });
   const toNative = async (message: ToNativeMessage): Promise<void> => {
     const encoded = encodeToNative(message);
@@ -199,6 +200,18 @@ describe('the tool bar', () => {
     for (const command of ['tool-ink', 'tool-rectangle', 'tool-text', 'undo', 'redo', 'delete', 'duplicate'] as const) expect(ro.controller.canvasCommand(command), command).toBe(false);
     for (const command of ['tool-select', 'tool-hand', 'fit', 'zoom-in', 'zoom-out'] as const) expect(ro.controller.canvasCommand(command), command).toBe(true);
     expect(ro.ofType('canvas-command').map(m => m.command)).toEqual(['tool-select', 'tool-hand', 'fit', 'zoom-in', 'zoom-out']);
+  });
+});
+
+describe('the ink palette on a canvas', () => {
+  it('deletes the selection with the canvas Delete command, and never while read-only', async () => {
+    for (const [initial, expected] of [[{}, ['delete']], [{ item: item({ trashedAt: T0 }) }, []]] as const) {
+      const h = setup({ ...initial, ink: true });
+      await h.ready();
+      h.controller.inkCommand('delete-selection');
+      expect(h.ofType('canvas-command').map(m => m.command)).toEqual(expected);
+      expect(h.ofType('ink-command')).toEqual([]);
+    }
   });
 });
 

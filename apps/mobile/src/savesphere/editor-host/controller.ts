@@ -785,6 +785,8 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     inkCommand(command, paper) {
       if (disposed || current.phase !== 'open' || !current.editable || options.ink === undefined) return;
       setStatus({ notice: null });
+      // The canvas page takes its deletion as the toolbar's Delete (one undo step); it has no `ink-command`.
+      if (isCanvas) { if (command === 'delete-selection') send({ type: 'canvas-command', command: 'delete' }); return; }
       send(command === 'set-paper' ? (paper === undefined ? { type: 'ink-command', command } as ToEditorMessage : { type: 'ink-command', command, paper }) : { type: 'ink-command', command });
     },
     nativeStrokeFinished(event) {

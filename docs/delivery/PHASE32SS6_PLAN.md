@@ -1226,6 +1226,7 @@ Found running the gate on a real domain (2026-12-31):
 - Android: "New canvas" on the SaveSphere home (offline), "Convert to text" for a lasso selection in notes and for selected ink on a canvas (ink kept there), and a Work device switch in Settings > SaveSphere.
 - The recognizer now returns each line's stroke IDs (Kotlin and bridge); without them a note selection could never be converted on the phone. The result-frame ceiling rose to 384 KiB. The three WebView bundles were rebuilt.
 - Work device labels captures `work` and reports the mode. The employer reminder has nothing to guard on the phone (no watched folders, mirror or Microsoft connection). The switch is a device-wide marker file, not the per-environment settings table.
+- Follow-up fix: the canvas ink palette's "Delete selection" was ignored by the page; the app now sends the canvas Delete command (no confirm, one Undo step, as the toolbar Delete).
 - No new route, allowlist entry, dependency or permission.
 - Not verified: no Kotlin compile or JVM test run, bundle specs and budgets left to CI, no APK, device, ML Kit or real Hub run.
 
