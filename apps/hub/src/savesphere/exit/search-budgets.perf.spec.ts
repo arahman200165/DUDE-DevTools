@@ -36,8 +36,8 @@ const QUERIES = 100;
 const FTS_BUDGET_MS = 200;
 const HYBRID_BUDGET_MS = 1_000;
 const RETRIEVAL_ALLOWANCE_MS = 500;
-/** Related items run up to six brute-force kNN scans (`NEAR_DUPLICATE_QUERY_VECTORS`) and have no PD-255 budget; the bound is the MEASURED cost at 400,000 rows (p95 3.0 s on this host) plus headroom, recorded as an open finding. */
-const RELATED_BUDGET_MS = 4_500;
+/** PD-291 (Milestone 1091): related items targets p95 1.5 s, with 3 query vectors spread over the item. Not yet measured since that change; a miss here is a finding, not a bound to raise. */
+const RELATED_BUDGET_MS = 1_500;
 const RESURFACE_ENGINE_BUDGET_MS = 500;
 const RESURFACE_ROUTE_BUDGET_MS = 1_500;
 const DUE_PURE_BUDGET_MS = 500;

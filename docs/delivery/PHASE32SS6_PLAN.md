@@ -1273,3 +1273,11 @@ Found running the gate on a real domain (2026-12-31):
 - [Owner sessions](PHASE32SS6_ACCEPTANCE.md#owner-sessions-milestone-1115): nine sessions over every open SS1 to SS6 pass, 32-DX P7 and outreach, with corrections to older scripts that later milestones outdated. Earlier phase documents were not edited.
 - The grouping follows equipment and risk, not the group names listed in PD-293.
 - Not verified: UI labels and routes were spot-checked in the source, not run; times are estimates.
+
+### Milestone 1116
+
+- Added `savesphere/exit/guest-vault-exit-ss6.spec.ts` (guests and public links against backlink passages, reverse rollups and moved vault items) and `savesphere-ss6-asbuilt-audit.spec.ts` (PD-291, PD-294, PD-295, the map, OWED ids).
+- The offline matrix gained sharing management, comments, export and import, and move to vault (18 surfaces).
+- The related-items bound in the performance spec is now the PD-291 1.5 s. That spec is manual (`npm run test:perf`), not in CI, and has not been run since Milestone 1091.
+- Removed a doubled heading in the acceptance document. No product defect was found.
+- Run here: only the new and changed specs except the performance spec. The full suites are left to CI.

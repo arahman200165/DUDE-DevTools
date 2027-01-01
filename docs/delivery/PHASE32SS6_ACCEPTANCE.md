@@ -233,8 +233,6 @@ Several of these build images or run benchmarks, which writes a lot to disk. Run
 
 ## Guided owner script
 
-## Guided owner script
-
 Record counts, words, versions and timings only. Never record a title, note text, comment text, an email address, a link, a token or a password. A Fail is a defect to fix and rerun.
 
 **Common setup.** A Hub built from a tree that includes Milestone 1085, set up with [Turning sharing on](../savesphere/SHARING_SETUP.md). Use throwaway items.

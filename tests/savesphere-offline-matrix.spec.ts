@@ -6,6 +6,7 @@ import {
   computeResurfacing, decideDelivery, defaultNotifyPreferences, defaultResurfaceSettings, readGlobalGraph,
 } from '@dude-devtools/savesphere';
 import type { Reminder } from '@dude-devtools/savesphere';
+import { VAULT_OP_PARSERS } from '@dude-devtools/contracts';
 import { HubManagerError } from '../apps/device-agent/src/hub/errors.js';
 import { dueIdsOf, readNotifySnapshot } from '../apps/device-agent/src/savesphere/notify/notify-snapshot.js';
 import { vaultFailureOf } from '../apps/device-agent/src/savesphere/vault/vault-proxy.js';
@@ -16,6 +17,8 @@ import { createPanelsController } from '../apps/mobile/src/savesphere/ask-ui/ite
 import { suggestionsSlotView } from '../apps/mobile/src/savesphere/inbox-ui/inbox-model';
 import { planAlarms, planNudges } from '../apps/mobile/src/savesphere/notify/alarm-plan';
 import { createResurfacePort } from '../apps/mobile/src/savesphere/resurface-ui/resurface-port';
+import { createSharingPort } from '../apps/mobile/src/savesphere/sharing-ui/sharing-port';
+import { transferView } from '../apps/mobile/src/savesphere/transfer-ui/transfer-model';
 import { classifyFailure } from '../apps/mobile/src/savesphere/vault/failures';
 import { createDesktopHubAdmin } from '../apps/web/src/app/core/hub/desktop-hub-admin.adapter';
 import type { HubAdminPort } from '../apps/web/src/app/core/hub/hub-admin.port';
@@ -23,23 +26,30 @@ import { createHubWebAdmin } from '../apps/web/src/app/core/hub/hub-web-admin.ad
 import { createUnavailableHubAdmin } from '../apps/web/src/app/core/hub/unavailable-hub-admin.adapter';
 import { createDesktopSaveSphere } from '../apps/web/src/app/core/savesphere/desktop-savesphere.adapter';
 import { createHubWebSaveSphere } from '../apps/web/src/app/core/savesphere/hub-web-savesphere.adapter';
+import { createHubWebSaveSphereVault } from '../apps/web/src/app/core/savesphere/hub-web-savesphere-vault.adapter';
 import { createUnavailableSaveSphere } from '../apps/web/src/app/core/savesphere/unavailable-savesphere.adapter';
+import { createUnavailableSaveSphereVault } from '../apps/web/src/app/core/savesphere/unavailable-savesphere-vault.adapter';
+import { createHubWebComments } from '../apps/web/src/app/shell/savesphere/comments/comments.adapter';
+import { createDesktopComments } from '../apps/web/src/app/shell/savesphere/comments/desktop-comments.adapter';
 import type { SaveSpherePort } from '../apps/web/src/app/core/savesphere/savesphere.port';
 import type { DesktopStructureHost } from '../apps/web/src/app/shell/savesphere/desktop-structure';
 import { createDesktopReplicaGraph, createHubWebGraph, createUnavailableGraph } from '../apps/web/src/app/shell/savesphere/graph/graph.adapter';
 import { createDesktopReminders } from '../apps/web/src/app/shell/savesphere/reminders/desktop-reminders.adapter';
 import { createDesktopResurface } from '../apps/web/src/app/shell/savesphere/resurface/desktop-resurface.adapter';
 import { createHubWebResurface, createUnavailableResurface } from '../apps/web/src/app/shell/savesphere/resurface/resurface.adapter';
+import { createDesktopSharing } from '../apps/web/src/app/shell/savesphere/sharing/desktop-sharing.adapter';
+import { createHubWebSharing } from '../apps/web/src/app/shell/savesphere/sharing/sharing.adapter';
 import { openRigs } from './savesphere-structure-rigs.js';
 import type { Rigs } from './savesphere-structure-rigs.js';
 
 /**
- * THE FULL OFFLINE MATRIX FOR 32-SS5 (Milestone 1046, PD-258 to PD-261, PD-135, PD-265), brought up to the 32-SS6 client parity (Milestone 1112; PD-288 to PD-290): every SS5 surface against every environment, each
+ * THE FULL OFFLINE MATRIX FOR 32-SS5 (Milestone 1046, PD-258 to PD-261, PD-135, PD-265), brought up to the 32-SS6 client parity (Milestone 1112; PD-288 to PD-290) and extended with the 32-SS6 surfaces (Milestone 1116:
+ * sharing management, comments, export and import, move to vault; PD-276, PD-279, PD-286, PD-287): every surface against every environment, each
  * cell an expected behavior written from the plan and asserted against the REAL decision code of that client: the three web ports (`createHubWebSaveSphere`, `createDesktopSaveSphere` over a stub bridge, `createUnavailableSaveSphere`) and their admin and resurfacing twins, the desktop
  * adapters (resurfacing, graph, reminders, Copilot) over bridges onto the Agent replica, the portable rule functions (`computeResurfacing`, `decideDelivery`, `readGlobalGraph`), the Android Ask, summary, resurfacing,
  * inbox and alarm code and vault failure map, the Agent's toast and vault failure rules, the Hub's phone route allowlist,
  * and a REAL Agent replica and a REAL Android replica (real migrations over SQLite, `tests/savesphere-structure-rigs.ts`, no Hub at all). A cell no pure function can assert is `manual`, names the OWED pass that
- * will, and the spec checks that pass exists in the plan's open-items lists; the spec also checks that the table is complete (14 surfaces x 8 environments) so a new surface or environment cannot be added without a cell.
+ * will, and the spec checks that pass exists in the plan's open-items lists; the spec also checks that the table is complete (18 surfaces x 8 environments) so a new surface or environment cannot be added without a cell.
  *
  * Outcomes: `works` (the surface runs there, live or from the replica), `needs-hub` (it is there and says it needs a reachable Hub, no stale or invented data), `browser-hand-off` (Android opens the Hub's page in
  * the phone's browser), `no-browser-link` (Android cannot, because a pinned certificate is not browser-verifiable), `hub-side` (nothing to run on this client: the Hub does it), `absent` (the surface does not exist there).
@@ -53,7 +63,7 @@ const ENVIRONMENTS = ['hub-web-online', 'hub-web-hub-unreachable', 'desktop-with
 type Env = (typeof ENVIRONMENTS)[number];
 const SURFACES = [
   'ask', 'summaries-and-related', 'resurfacing-rules', 'resurfacing-ai-rerank', 'bell', 'os-notification', 'email-digest', 'vault', 'purge', 'inbox-suggestions', 'inbox-triage',
-  'structure', 'graph', 'no-ai-provider',
+  'structure', 'graph', 'no-ai-provider', 'sharing-management', 'comments', 'export-import', 'vault-move',
 ] as const;
 type Surface = (typeof SURFACES)[number];
 
@@ -78,10 +88,16 @@ const EXPECTED: Record<Surface, readonly [Cell, Cell, Cell, Cell, Cell, Cell, Ce
   'structure':              ['works', 'needs-hub', 'works', 'works', 'works', 'works', 'works', 'absent'],
   'graph':                  ['works', 'needs-hub', 'works', 'works', 'works', 'works', 'works', 'absent'],
   'no-ai-provider':         ['works', 'needs-hub', 'works', 'works', 'works', 'works', 'works', 'absent'],
+  'sharing-management':     ['works', 'needs-hub', 'works', 'needs-hub', 'works', 'works', 'needs-hub', 'absent'],
+  'comments':               ['works', 'needs-hub', 'works', 'works', 'works', 'works', 'works', 'absent'],
+  'export-import':          ['works', 'needs-hub', 'works', 'needs-hub', 'browser-hand-off', 'no-browser-link', 'needs-hub', 'absent'],
+  'vault-move':             ['works', 'needs-hub', 'absent', 'absent', 'absent', 'absent', 'absent', 'absent'],
 };
 
 /** Where the as-built product differs from the plans' wording (each is asserted below). The SS5 gaps for Android resurfacing and the desktop and Android graph are closed by PD-289 and PD-290. */
 const DEVIATIONS = {
+  'export-import@android': 'PD-286 as amended: the Android export and import screens are waived; the link from Android Settings to Hub web stands.',
+  'vault-move@desktop-android': 'PD-287 (Milestone 1088): Move to vault is on Hub web only.',
   'resurfacing-rules@desktop-android': 'PD-259: a replica has no linked rule and uses the default settings (Milestones 1038 and 1108).',
   'resurfacing-ai-rerank@desktop-android': 'The re-rank is a Hub task over the Hub vectors: a desktop lists with `rerank: off` and the phone list has no re-rank at all.',
   'bell@android': 'PD-260 says the in-app bell is on every client; on Android the in-app channel is the Home and Reminders screens; the channel rule is the same `decideDelivery`.',
@@ -394,6 +410,74 @@ const PROBES: Record<Surface, (env: Env) => Promise<Cell> | Cell> = {
     const result = computeResurfacing(resurfaceInput());
     return result.candidates.length > 0 ? 'works' : 'absent';
   },
+  async 'sharing-management'(env) {
+    if (env === 'web-pwa-no-hub') return createUnavailableSaveSphere().available ? 'works' : 'absent';
+    if (env.startsWith('hub-web')) {
+      const gateway = createHubWebSharing({ loadApiClient: env === 'hub-web-online' ? neverLoader : failingLoader, requestStepUp: ownerStepUp });
+      if (env === 'hub-web-online') return 'works';
+      return (await rejects(() => gateway.state())) ? 'needs-hub' : 'works';
+    }
+    if (isDesktop(env)) {
+      // Milestone 1081: the owner bridge only; a share is never managed from the replica.
+      const owner = { call: () => Promise.resolve(env === 'desktop-with-hub' ? { ok: true, result: {} } : { ok: false, error: { code: 'offline', message: '' } }) };
+      const gateway = createDesktopSharing({ owner: () => owner as never, localItem: async () => null, hubUrl: async () => null, requestStepUp: ownerStepUp });
+      return (await rejects(() => gateway.state())) ? 'needs-hub' : 'works';
+    }
+    const port = createSharingPort({ withOwnerToken: <T>(run: (client: never, token: string) => Promise<T>) => (androidConnection(env).kind === 'connected' ? run({ saveSphereSharingState: async () => ({}) } as never, 'dpt_x') : Promise.reject(new TypeError('network request failed'))) }, rigs.android);
+    return (await rejects(() => port.state())) ? 'needs-hub' : 'works';
+  },
+  async comments(env) {
+    if (env === 'web-pwa-no-hub') return createUnavailableSaveSphere().available ? 'works' : 'absent';
+    if (env.startsWith('hub-web')) {
+      const gateway = createHubWebComments({ loadApiClient: env === 'hub-web-online' ? neverLoader : failingLoader });
+      if (env === 'hub-web-online') return 'works';
+      return (await rejects(() => gateway.list('it-0'))) ? 'needs-hub' : 'works';
+    }
+    // Desktop and Android write a comment into their own replica and read it back, with no Hub.
+    const write = { itemId: 'it-0', anchor: { kind: 'item' as const }, body: 'offline comment' };
+    if (isDesktop(env)) {
+      const threads = () => rigs.agent.listCommentThreads('it-0');
+      const bridge = {
+        listComments: () => ok({ threads: threads() }),
+        createComment: async (p: typeof write) => { const { threadId } = await rigs.agent.ownerEdits.createCommentThread(p); return ok({ thread: threads().find((t) => t.id === threadId) ?? null }); },
+      };
+      const gateway = createDesktopComments(() => bridge as never);
+      return withoutNetwork(async () => { const made = await gateway.create('it-0', write.anchor, write.body); return (await gateway.list('it-0')).some((t) => t.id === made.id) ? 'works' : 'absent'; });
+    }
+    return withoutNetwork(async () => {
+      const { threadId } = await rigs.android.ownerEdits.createCommentThread(write);
+      return (await rigs.android.listCommentThreads('it-0')).some((t) => t.id === threadId) ? 'works' : 'absent';
+    });
+  },
+  async 'export-import'(env) {
+    if (env === 'web-pwa-no-hub') return createUnavailableHubAdmin().previewDudeExport === undefined ? 'absent' : 'works';
+    if (env.startsWith('hub-web')) {
+      const admin = createHubWebAdmin({ loadApiClient: env === 'hub-web-online' ? neverLoader : failingLoader });
+      if (admin.previewDudeExport === undefined) return 'absent';
+      if (env === 'hub-web-online') return 'works';
+      return (await rejects(() => admin.previewDudeExport!({ includeVault: false }))) ? 'needs-hub' : 'works';
+    }
+    if (isDesktop(env)) {
+      const owner = { call: () => Promise.resolve(env === 'desktop-with-hub' ? { ok: true, result: {} } : { ok: false, error: { code: 'offline', message: '' } }) };
+      const admin = createDesktopHubAdmin(() => undefined, { transfer: { owner: () => owner as never, files: () => undefined, requestStepUp: ownerStepUp } });
+      if (admin.previewDudeExport === undefined) return 'absent';
+      return (await rejects(() => admin.previewDudeExport!({ includeVault: false }))) ? 'needs-hub' : 'works';
+    }
+    // Android has no screen of its own: a link to Hub web where a browser can verify the certificate.
+    const view = transferView(androidConnection(env) as never);
+    return view.plan.kind === 'browser' && view.url !== null ? 'browser-hand-off' : view.plan.kind === 'pinned' ? 'no-browser-link' : 'needs-hub';
+  },
+  async 'vault-move'(env) {
+    if (env === 'web-pwa-no-hub') return (await rejects(() => createUnavailableSaveSphereVault().previewMove('it-0'))) ? 'absent' : 'works';
+    if (env.startsWith('hub-web')) {
+      const vault = createHubWebSaveSphereVault({ loadApiClient: env === 'hub-web-online' ? neverLoader : failingLoader });
+      if (env === 'hub-web-online') return typeof vault.previewMove === 'function' ? 'works' : 'absent';
+      return (await rejects(() => vault.previewMove('it-0'))) ? 'needs-hub' : 'works';
+    }
+    // The desktop vault's closed op table has no move, and no Android code names the move routes.
+    if (isDesktop(env)) return Object.keys(VAULT_OP_PARSERS).some((op) => /move/i.test(op)) ? 'works' : 'absent';
+    return /saveSphereVaultMove|VaultMovePreview/.test(mobileText()) ? 'works' : 'absent';
+  },
 };
 
 const cellOf = (surface: Surface, env: Env): Cell => EXPECTED[surface][ENVIRONMENTS.indexOf(env)] as Cell;
@@ -402,7 +486,7 @@ describe('the offline matrix is complete', () => {
   it('has a cell for every surface and every environment, and no extra', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual([...SURFACES].sort());
     expect(Object.keys(PROBES).sort()).toEqual([...SURFACES].sort());
-    expect(SURFACES).toHaveLength(14);
+    expect(SURFACES).toHaveLength(18);
     expect(ENVIRONMENTS).toHaveLength(8);
     for (const surface of SURFACES) {
       expect(EXPECTED[surface], surface).toHaveLength(ENVIRONMENTS.length);
