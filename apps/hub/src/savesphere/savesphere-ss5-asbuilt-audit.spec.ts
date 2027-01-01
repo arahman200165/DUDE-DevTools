@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ITEM_TYPES, VAULT_ITEM_TYPES } from '@dude-devtools/savesphere';
 import { AI_TASKS, TASK_SLOTS } from '@dude-devtools/savesphere-ai';
-import { HUB_AUDIT_EVENTS } from '@dude-devtools/contracts/hub';
+import { HUB_AUDIT_EVENTS, SAVESPHERE_NOTIFY_CONSENTS } from '@dude-devtools/contracts/hub';
 import { SETTING_DEFINITIONS } from '@dude-devtools/persistence';
 import type { Db } from '@dude-devtools/sqlite-store';
 import { hubPaths } from '../config/data-dir.js';
@@ -24,8 +24,9 @@ import { VECTORS_DB_FILE } from './ai/vectors/vector-constants.js';
  *  - the PD-266 table of `docs/delivery/PHASE32SS5_PLAN.md`: every row is claimed by EXACTLY ONE entry here (a row added without an entry fails; an entry whose row is gone fails). Rows the earlier tracks built are
  *    claimed by an entry that checks the minimal wiring in code and CITES the Track A, B or C suite that proves it (the cited file must exist; Track C's own audit is not repeated), and the Track D rows (the Home
  *    placeholders, the Android permission rows, the bundle budget, the carried SS4 items) are asserted here in code and configuration;
- *  - PD-267 "Inherited gaps": every "closes" claim and every "stays open" bullet is claimed by exactly one entry; a gap that stays open is asserted STILL open in code (so a gap closed silently, or one that quietly
- *    changed, fails here) and is recorded in the plan's "Open items after Track D" list;
+ *  - PD-267 "Inherited gaps": every "closes" claim and every "stays open" bullet is claimed by exactly one entry, and each bullet is recorded in the plan's "Open items after Track D" list (SS5's history). What the
+ *    code must say today is asserted per entry: a gap still open is asserted STILL open (so one closed silently, or one that quietly changed, fails here); a gap 32-SS6 closed is asserted closed, next to the
+ *    decision of `PHASE32SS6_PLAN.md` that closes it;
  *  - every `OWED-*` id the plan mentions: each is in the table below and is declared in that final list (nothing is left owed only in a milestone entry), and the acceptance document of Milestone 1047.
  *
  * The acceptance document `docs/delivery/PHASE32SS5_ACCEPTANCE.md` does not exist until Milestone 1047 writes it; its assertions are in the describe block "acceptance document (activated by Milestone 1047)" and run as
@@ -62,6 +63,7 @@ function section(markdown: string, heading: string): string {
 const PLAN = read('docs/delivery/PHASE32SS5_PLAN.md');
 const PD266 = tableAfter(PLAN, '### PD-266');
 const PD267 = section(PLAN, '### PD-267');
+const SS6_PLAN = read('docs/delivery/PHASE32SS6_PLAN.md');
 const PD267_CLOSES = /32-SS5 closes: ([^\n]+)/.exec(PD267)?.[1] ?? '';
 const PD267_OPEN = PD267.slice(PD267.indexOf('These stay open')).split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
 const OPEN_ITEMS_AT = PLAN.indexOf('**Open items after Track D**');
@@ -293,24 +295,34 @@ const CLOSES: ReadonlyArray<{ claim: string; entry: string }> = [
   { claim: 'the `source_meta` promotion', entry: 'source-meta' },
 ];
 
-/** Gaps that STAY OPEN: the bullet it claims, the assertion that the gap is still open in code, and the phrase the final open-items list must carry. */
+/** The gaps SS5 left open: the bullet it claims, the assertion of its state in code today (still open, or closed by the 32-SS6 decision it cites), and the phrase SS5's final open-items list carries. */
 const STAYS_OPEN: ReadonlyArray<{ id: string; bullet: string; recorded: RegExp; check: () => void }> = [
   {
     id: 'convert-to-text-palette', bullet: 'the Android "Convert to text" palette entry', recorded: /Convert to text/,
-    check: () => { for (const f of walkSources('apps/mobile/src')) expect(read(f), f).not.toMatch(/Convert to text/); },
+    // Closed by 32-SS6 (PD-290, Milestone 1110): both Android palettes offer it.
+    check: () => {
+      expect(section(SS6_PLAN, '### PD-290')).toMatch(/"Convert to text"/);
+      for (const f of ['apps/mobile/src/savesphere/editor-host/canvas-toolbar.ts', 'apps/mobile/src/ui/savesphere-ink-palette.tsx']) expect(read(f), f).toMatch(/Convert to text/);
+    },
   },
   {
     id: 'client-to-hub-audit-events', bullet: 'the `handwriting-model-consent` and `image-links-upgraded` audit events', recorded: /handwriting-model-consent/,
+    // Still open. 32-SS6 (PD-291, Milestone 1090) added the client-to-Hub audit path, but the only consent it records is the exact-alarm one: neither event exists.
     check: () => {
       const events: readonly string[] = HUB_AUDIT_EVENTS;
       for (const name of ['handwriting-model-consent', 'image-links-upgraded']) expect(events.filter((e) => e.includes(name)), name).toEqual([]);
+      expect([...SAVESPHERE_NOTIFY_CONSENTS]).toEqual(['exact-alarms']);
     },
   },
   {
     id: 'replica-attach-idempotency', bullet: 'a Hub-side idempotency key for replica attachment attach', recorded: /idempotency key for replica attachment/,
+    // Closed by 32-SS6 (Milestone 1089) without a key: attaching the same bytes, name, role and author again answers the live attachment already there.
     check: () => {
-      expect(withoutComments(read('apps/hub/src/server/routes/savesphere-replica.ts'))).not.toMatch(/idempotenc/i);
-      expect(withoutComments(read('apps/hub/src/savesphere/attachments-service.ts'))).not.toMatch(/idempotenc/i);
+      expect(section(SS6_PLAN, '### Milestone 1089')).toMatch(/answer the live attachment already there/);
+      const service = withoutComments(read('apps/hub/src/savesphere/attachments-service.ts'));
+      expect(service).toMatch(/a\.item_id = \? AND a\.role = \? AND a\.name = \? AND a\.trashed_at IS NULL/);
+      expect(service).toMatch(/return toRecord\(rowOf\(same\.id\)!\)/);
+      expect(read('apps/hub/src/savesphere/attachments-service.spec.ts')).toMatch(/answers the attachment already there when the same file is attached again/);
     },
   },
   {
@@ -324,8 +336,10 @@ const STAYS_OPEN: ReadonlyArray<{ id: string; bullet: string; recorded: RegExp; 
       const mobile = JSON.parse(read('apps/mobile/package.json')) as { dependencies?: Record<string, string> };
       expect(Object.keys(mobile.dependencies ?? {}).filter((d) => /firebase|fcm|onesignal|apns|expo-notifications/i.test(d))).toEqual([]);
       for (const kind of JOB_KINDS) expect(kind, 'no push job kind').not.toMatch(/push|fcm|apns/i);
-      // No global graph on Android: the graph screens are Hub web only.
-      expect(readdirSync(file('apps/mobile/src/savesphere')).filter((n) => /graph/i.test(n))).toEqual([]);
+      // The Android global graph is the one part of this bullet 32-SS6 closed (PD-290, Milestone 1111): the phone computes it from its replica with the portable graph core.
+      expect(section(SS6_PLAN, '### PD-290')).toMatch(/global graph is computed on the phone from the replica/);
+      expect(withoutComments(read('apps/mobile/src/screens/savesphere-graph-screen.tsx'))).toMatch(/readGlobalGraph\(/);
+      expect(withoutComments(read('apps/mobile/src/savesphere/replica.ts'))).toMatch(/graphSource: \(\) => readGraphSource\(db\)/);
       // No guest principal, share or public link in 32-SS5 (32-SS6 adds them from Milestone 1054). This reads the schema AS SS5 SHIPPED IT: both databases migrated only as far as SS5's last migration
       // (savesphere.db 38, dude-devtools.db 14). A later phase cannot change what those prefixes create, because a shipped migration is never edited.
       for (const table of ss5Tables()) expect(table).not.toMatch(/guest|share|public_link/i);
@@ -349,7 +363,7 @@ describe('the PD-267 inherited gaps are each claimed by exactly one entry', () =
     expect(PD267_CLOSES.replace(/\.$/, '').split(/,\s+(?:and\s+)?/).filter((p) => p.trim().length > 0 && !/^\(PD-\d+\)/.test(p))).toHaveLength(CLOSES.length);
   });
 
-  it('every stay-open bullet is claimed once, every entry has its bullet, and each gap is still open in code', () => {
+  it('every stay-open bullet is claimed once, every entry has its bullet, and each gap is in the state the code and the later decisions say', () => {
     for (const bullet of PD267_OPEN) expect(STAYS_OPEN.filter((g) => bullet.includes(g.bullet)), bullet).toHaveLength(1);
     for (const gap of STAYS_OPEN) expect(PD267_OPEN.filter((b) => b.includes(gap.bullet)), gap.id).toHaveLength(1);
     for (const gap of STAYS_OPEN) gap.check();

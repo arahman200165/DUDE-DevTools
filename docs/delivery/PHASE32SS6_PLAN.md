@@ -1244,3 +1244,5 @@ Found running the gate on a real domain (2026-12-31):
 - Cells corrected: desktop Ask, summaries and suggestion review work with a Hub; Android resurfacing and the desktop and Android graph work offline; the AI re-rank is absent on desktop and Android. No product defect found and no product code changed.
 - The SS5 plan text is left as history; the spec cites the SS6 decisions that supersede it.
 - Not verified: only this spec and its lint ran; no device or Electron run.
+- Second gate fix (Hub suite): the content-free payload gate learned the per-kind golden rows of 1109 (constant test data) and pins their shape; the SS5 as-built audit now checks "Convert to text", attach-once and the Android global graph as closed (1110, 1089, 1111).
+- Still open: no `handwriting-model-consent` or `image-links-upgraded` audit event; the 1090 audit route records only the exact-alarm consent.

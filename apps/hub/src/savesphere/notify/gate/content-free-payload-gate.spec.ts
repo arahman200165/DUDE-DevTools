@@ -210,7 +210,11 @@ describe('the Android Kotlin golden tables', () => {
   const KEYS = new Set([
     'accept', 'reject', 'listPath', 'rows', 'count', 'idsName', 'ids', 'shownCount', 'title', 'text', 'publicText', 'deepLink', 'name', 'now', 'tz', 'prefs', 'id', 'itemId', 'itemType', 'kind', 'at', 'state', 'snoozedUntil',
     'trashedAt', 'archived', 'conflictOf', 'expected', 'arm', 'dueIds', 'dueItemIds', 'blocked', 'pauseAll', 'channels', 'android-notification', 'enabled', 'kinds', 'reminder', 'quietHours', 'start', 'end',
+    // The per-kind and combined payload rows (Milestone 1109): a case label, and per-kind counts and ids. Their values are pinned below.
+    'kindRows', 'counts', ...NOTIFY_KINDS,
   ]);
+  const KIND_LABEL = /^((one|several) (task|cards|review)( without an id)?|(two|four) kinds)$/;
+  const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const walk = (value: unknown, visit: (key: string, value: unknown) => void, key = ''): void => {
     if (Array.isArray(value)) { for (const v of value) walk(v, visit, key); return; }
     if (typeof value === 'object' && value !== null) { for (const [k, v] of Object.entries(value)) { visit(k, v); walk(v, visit, k); } return; }
@@ -227,6 +231,24 @@ describe('the Android Kotlin golden tables', () => {
         if (key === 'itemId') expect(String(value), `${file}.itemId`).toMatch(/^[0-9a-f-]{36}$/i);
       });
       expectClean(readFileSync(`${dir}${file}`, 'utf8'), file);
+    }
+  });
+
+  it('holds only a closed case label, numbers and ids as the input of every per-kind payload row', () => {
+    const { kindRows } = JSON.parse(readFileSync(`${dir}notify-payload-golden.json`, 'utf8')) as { kindRows: Array<Record<string, Record<string, unknown>>> };
+    expect(kindRows.length).toBeGreaterThan(8);
+    for (const row of kindRows) {
+      expect(Object.keys(row).sort()).toEqual(['counts', 'deepLink', 'ids', 'name', 'shownCount', 'text']);
+      expect(String(row['name'])).toMatch(KIND_LABEL);
+      expect(typeof row['shownCount']).toBe('number');
+      for (const [kind, count] of Object.entries(row['counts']!)) {
+        expect(NOTIFY_KINDS).toContain(kind);
+        expect(Number.isInteger(count), `${kind} count`).toBe(true);
+      }
+      for (const [kind, ids] of Object.entries(row['ids']!)) {
+        expect(NOTIFY_KINDS).toContain(kind);
+        for (const id of ids as unknown[]) expect(String(id)).toMatch(UUID);
+      }
     }
   });
 });
