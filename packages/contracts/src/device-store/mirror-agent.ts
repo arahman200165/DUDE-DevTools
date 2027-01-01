@@ -14,12 +14,16 @@ export const MIRROR_JOURNAL_STATES = ['written', 'needs-attention', 'recycled', 
 export type MirrorJournalState = (typeof MIRROR_JOURNAL_STATES)[number];
 
 /** Closed reasons for `needs-attention`, shown to the owner as fixed sentences (never free text, never a path). */
-export const MIRROR_JOURNAL_REASONS = ['edited-outside', 'path-occupied', 'file-missing', 'attachment-unavailable', 'attachment-failed', 'recycle-unavailable', 'move-blocked', 'conflict', 'too-large', 'front-matter-refused'] as const;
+export const MIRROR_JOURNAL_REASONS = ['edited-outside', 'path-occupied', 'file-missing', 'attachment-unavailable', 'attachment-failed', 'recycle-unavailable', 'move-blocked', 'conflict', 'too-large', 'front-matter-refused', 'removed-kept'] as const;
 export type MirrorJournalReason = (typeof MIRROR_JOURNAL_REASONS)[number];
 
 export const MIRROR_JOURNAL_BATCH_MAX = 200;
 export const MIRROR_JOURNAL_PAGE_MAX = 500;
 export const MIRROR_REL_PATH_MAX = 1024;
+/** The most other files one row remembers; the oldest are dropped past it. */
+export const MIRROR_ROW_FILES_MAX = 1000;
+/** One more file the mirror wrote for an item (an attachment copy, an ink SVG, a canvas sidecar, a conflict copy) and the hash of what it wrote there. */
+export interface MirrorJournalFile { path: string; hash: string }
 export const MIRROR_FRONT_MATTER_STORE_MAX = 64 * 1024;
 /** The longest base body the journal keeps (PD-204: a file over 2 MiB is never applied, so it never has a base). */
 export const MIRROR_BASE_BODY_MAX_CHARS = 2 * 1024 * 1024;
@@ -45,7 +49,14 @@ export interface MirrorJournalRecord {
    * `lookup` with `withBase`, never by `page`.
    */
   baseBody?: string | null;
+  /**
+   * The other files written for the item. On a write these are ADDED to what the row already holds (a conflict copy is added by the store itself); a row is only ever forgotten whole. Absent from a row with none.
+   */
+  files?: MirrorJournalFile[];
 }
+
+/** A journal row of an item the Hub permanently removed (moved to the vault, or purged). `shared`: paths among its files that a row of a surviving item also holds. */
+export type MirrorRemovedRecord = MirrorJournalRecord & { shared?: string[] };
 
 export interface MirrorJournalCounts {
   byState: Record<MirrorJournalState, number>;
@@ -85,6 +96,12 @@ export interface MirrorAgentMethodMap {
   /** Forgets one item's row (`itemId`) or the whole grant's journal and cursor (no `itemId`): the grant was revoked. Never touches a file. */
   'mirror.journal.forget': { params: { grantId: string; itemId?: string }; result: { removed: number } };
   'mirror.journal.counts': { params: { grantId: string }; result: MirrorJournalCounts };
+  /**
+   * The grant's rows whose item this replica LEARNED FROM THE HUB'S FEED was permanently removed (never a row that is merely missing from the replica). `after`/`next` page over those item ids.
+   */
+  'mirror.journal.removed': { params: { grantId: string; after: string | null; limit: number }; result: { entries: MirrorRemovedRecord[]; next: string | null } };
+  /** Which of these items were permanently removed, by the same proof. */
+  'mirror.items.removed': { params: { itemIds: string[] }; result: { itemIds: string[] } };
   'mirror.cursor.get': { params: { grantId: string }; result: MirrorCursorRecord };
   'mirror.cursor.set': { params: { grantId: string; cursor: string | null; done: boolean }; result: { ok: true } };
 }
@@ -120,7 +137,7 @@ export function isMirrorRelPath(v: unknown): v is string {
 }
 
 function parseRecord(value: unknown): MirrorJournalRecord | null {
-  const o = closed(value, ['itemId', 'path', 'textHash', 'frontMatterRaw', 'writtenAt', 'state', 'reason', 'conflictPath', 'conflictHash', 'baseBody']);
+  const o = closed(value, ['itemId', 'path', 'textHash', 'frontMatterRaw', 'writtenAt', 'state', 'reason', 'conflictPath', 'conflictHash', 'baseBody', 'files']);
   if (o === null || !isMirrorItemId(o['itemId']) || !isMirrorRelPath(o['path']) || typeof o['textHash'] !== 'string' || !SHA_RE.test(o['textHash'])) return null;
   if (o['frontMatterRaw'] !== null && !(typeof o['frontMatterRaw'] === 'string' && o['frontMatterRaw'].length <= MIRROR_FRONT_MATTER_STORE_MAX)) return null;
   if (!isInt(o['writtenAt'], 0, Number.MAX_SAFE_INTEGER)) return null;
@@ -129,7 +146,17 @@ function parseRecord(value: unknown): MirrorJournalRecord | null {
   if (o['conflictPath'] !== null && !isMirrorRelPath(o['conflictPath'])) return null;
   if (o['conflictHash'] !== null && !(typeof o['conflictHash'] === 'string' && SHA_RE.test(o['conflictHash']))) return null;
   if (o['baseBody'] !== undefined && o['baseBody'] !== null && !(typeof o['baseBody'] === 'string' && o['baseBody'].length <= MIRROR_BASE_BODY_MAX_CHARS)) return null;
+  const files: MirrorJournalFile[] = [];
+  if (o['files'] !== undefined) {
+    if (!Array.isArray(o['files']) || o['files'].length > MIRROR_ROW_FILES_MAX) return null;
+    for (const value of o['files']) {
+      const file = closed(value, ['path', 'hash']);
+      if (file === null || !isMirrorRelPath(file['path']) || typeof file['hash'] !== 'string' || !SHA_RE.test(file['hash'])) return null;
+      files.push({ path: file['path'], hash: file['hash'] });
+    }
+  }
   return {
+    ...(o['files'] === undefined ? {} : { files }),
     itemId: o['itemId'], path: o['path'], textHash: o['textHash'], frontMatterRaw: o['frontMatterRaw'] as string | null, writtenAt: o['writtenAt'], state: o['state'] as MirrorJournalState,
     reason: o['reason'] as MirrorJournalReason | null, conflictPath: o['conflictPath'] as string | null, conflictHash: o['conflictHash'] as string | null,
     ...(o['baseBody'] === undefined ? {} : { baseBody: o['baseBody'] as string | null }),
@@ -199,6 +226,22 @@ export const MIRROR_METHODS = {
       const o = closed(v, ['grantId']);
       return o !== null && isMirrorGrantId(o['grantId']) ? { ok: true, params: { grantId: o['grantId'] } } : bad('Expected { grantId }.');
     }) satisfies MirrorParser<{ grantId: string }>,
+  },
+  'mirror.journal.removed': {
+    parse: ((v) => {
+      const o = closed(v, ['grantId', 'after', 'limit']);
+      if (o === null || !isMirrorGrantId(o['grantId']) || !isInt(o['limit'], 1, MIRROR_JOURNAL_BATCH_MAX)) return bad('Expected { grantId, after, limit (1 to 200) }.');
+      if (o['after'] !== null && !isMirrorItemId(o['after'])) return bad('after is not valid.');
+      return { ok: true, params: { grantId: o['grantId'], after: o['after'] as string | null, limit: o['limit'] } };
+    }) satisfies MirrorParser<{ grantId: string; after: string | null; limit: number }>,
+  },
+  'mirror.items.removed': {
+    parse: ((v) => {
+      const o = closed(v, ['itemIds']);
+      return o !== null && Array.isArray(o['itemIds']) && o['itemIds'].length <= MIRROR_JOURNAL_BATCH_MAX && o['itemIds'].every(isMirrorItemId)
+        ? { ok: true, params: { itemIds: [...(o['itemIds'] as string[])] } }
+        : bad('Expected { itemIds (at most 200) }.');
+    }) satisfies MirrorParser<{ itemIds: string[] }>,
   },
   'mirror.cursor.get': {
     parse: ((v) => {

@@ -35,6 +35,8 @@ import type { VaultService } from './vault-service.js';
 const PENDING_KEY = 'vault_move_pending';
 const PREVIEW_DIGEST_VERSION = 'savesphere.vault-move/v1';
 
+export const MIRROR_WARNING = 'Markdown mirror folders on your computers: DUDE permanently deletes the unchanged files it wrote for this item the next time it runs there and syncs. Files you edited, moved, renamed or copied stay and hold the plain text, as do the folders of a mirror you already stopped.';
+export const OTHER_COPIES_WARNING = 'Other copies cannot be scrubbed: the Windows Recycle Bin, cloud-synced or backed-up versions of a mirror folder, copies made for an external editor, and anything you exported, printed or sent.';
 export const BACKUPS_WARNING = 'Older backups, and the copy made before a Hub upgrade, still hold the plain text until they expire or you delete them.';
 
 export interface VaultMoveDeps {
@@ -172,6 +174,8 @@ export function createVaultMoveService(ctx: SaveSphereContext, deps: VaultMoveDe
     };
     const warnings = [
       BACKUPS_WARNING,
+      MIRROR_WARNING,
+      OTHER_COPIES_WARNING,
       'Devices that keep an offline copy remove it at their next sync; until then they still hold it.',
       'Formatting, handwriting strokes, canvas layout, history, sharing and reminders are not kept. The vault note holds the text and the files.',
       'Other notes that link to this one keep the title they typed. Saved Copilot answers that reword it without citing it cannot be found.',

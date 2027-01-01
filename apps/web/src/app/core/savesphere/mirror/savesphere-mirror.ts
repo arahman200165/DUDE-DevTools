@@ -18,7 +18,7 @@ export const MIRROR_NOTEBOOKS_MAX = 500;
 
 /** The promise every mirror screen makes, in one place. */
 export const MIRROR_STANDING_SENTENCE =
-  'SaveSphere never overwrites or deletes your files. When an item is moved to the trash, its file goes to the Windows Recycle Bin. Stopping leaves every file where it is.';
+  'SaveSphere never overwrites your files. When an item is moved to the trash, its file goes to the Windows Recycle Bin. When an item is moved to the vault or purged, the unchanged files SaveSphere wrote for it are permanently deleted. Stopping leaves every file where it is.';
 /** The one line that says what the incoming side does (Milestone 920). */
 export const MIRROR_INCOMING_SENTENCE =
   'Changes you make to these files in another app are brought back into SaveSphere. If a passage was changed on both sides, SaveSphere writes a conflict copy beside the file and changes nothing.';
@@ -289,6 +289,7 @@ export function toMirrorStatusView(grant: DesktopMirrorGrantStatus, format: (iso
 
 /** One fixed sentence for every closed reason; nothing a file said is ever shown as a sentence. */
 export const MIRROR_ATTENTION_WORDS: Readonly<Record<string, string>> = {
+  'removed-kept': 'This item was moved to the vault or purged, but this file was changed or could not be deleted, so it is still here in plain text. Delete it yourself.',
   conflict: 'Changed in the note and in the file. A conflict copy was written beside it; the file itself was not touched.',
   'edited-outside': 'Edited in another app while the note changed too. A copy of the note was written beside it.',
   'path-occupied': 'Another file already has this name, so it was left alone.',

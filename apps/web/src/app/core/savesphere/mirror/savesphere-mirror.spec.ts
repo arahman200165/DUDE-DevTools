@@ -130,7 +130,8 @@ describe('mirror error words', () => {
     for (const code of ['folder-unavailable', 'replica-unavailable', 'agent-unavailable', 'write-failed', 'recycle-unavailable'] as const) expect(MIRROR_LAST_ERROR_WORDS[code]).toBeTruthy();
   });
   it('the standing sentence promises no overwrite, no delete, the Recycle Bin and that stopping leaves files', () => {
-    expect(MIRROR_STANDING_SENTENCE).toContain('never overwrites or deletes');
+    expect(MIRROR_STANDING_SENTENCE).toContain('never overwrites your files');
+    expect(MIRROR_STANDING_SENTENCE).toContain('permanently deleted');
     expect(MIRROR_STANDING_SENTENCE).toContain('Recycle Bin');
     expect(MIRROR_STANDING_SENTENCE).toContain('Stopping leaves every file where it is');
   });

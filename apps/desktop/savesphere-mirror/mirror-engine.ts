@@ -1,5 +1,5 @@
 import { MIRROR_BASE_BODY_MAX_CHARS } from '@dude-devtools/contracts';
-import type { MirrorJournalReason, MirrorJournalRecord } from '@dude-devtools/contracts';
+import type { MirrorJournalFile, MirrorJournalReason, MirrorJournalRecord, MirrorRemovedRecord } from '@dude-devtools/contracts';
 import type { DesktopMirrorPushPayload } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import {
   MIRROR_STATE_DIR, MirrorEchoGuard, blobLinksToMirrorPaths, composeMirrorFile, emitMirrorFrontMatter, inkLinksToMirrorPaths, isMirrorCanvasPath, isVaultItemType, mirrorContentHash, mirrorFoldKey, mirrorInkSidecarPath,
@@ -20,7 +20,9 @@ import type { MirrorAttachmentSource, MirrorFs, MirrorGrant, MirrorJournalPort, 
  *    `rename` is the one a plain `rename` cannot close; it is recorded as a limitation). A path that is occupied by something the journal does not know, or a file somebody edited since we wrote it, gets a
  *    conflict-safe sibling `<name> (conflict <device> <time>).md` and the item is flagged `needs-attention`; the original is untouched and the incoming side (920) decides what the edit means.
  *  - **Moves, never deletes.** A renamed or re-filed item is moved inside the folder (`rename`). A trashed item's file goes to the Windows Recycle Bin through `MirrorTrashPort`; when that is unavailable
- *    the push is refused with `recycle-unavailable`. There is no delete verb anywhere (`MirrorFs`).
+ *    the push is refused with `recycle-unavailable`.
+ *  - **One permanent delete** (`remove`, Milestone 1116): an item moved to the vault or purged has its copies deleted for good (the Recycle Bin would keep the plaintext). Only files the journal says the mirror
+ *    wrote, only while each still holds exactly what was written; anything else stays and is reported as `removed-kept`.
  *  - **Atomic.** Content is written to a private temp file under `.savesphere/tmp` and renamed into place (same volume), so a reader never sees half a file.
  *  - **Contained.** Every path is validated (`mirrorPathRefusal`), resolved by `resolveInRoot` (rejects `..`, drive-relative and absolute input) and checked directory by directory for links and junctions
  *    before anything is written; the mirror never touches anything outside its folder. The vault is never mirrored (`isVaultItemType`, and only notes, bookmarks, canvases and file items have a layout).
@@ -35,6 +37,7 @@ export type MirrorEngineReason = MirrorJournalReason | 'not-mirrored' | 'out-of-
 /** What happened to the SVG sidecars of a push (Milestone 969, PD-223): they are read-only copies, so a file somebody edited is put back and counted, never read. */
 export interface MirrorSidecarStats { written: number; replaced: number; editsIgnored: number }
 export interface MirrorEngineResult { readonly outcome: MirrorEngineOutcome; readonly reason?: MirrorEngineReason; readonly sidecars?: Readonly<MirrorSidecarStats> }
+export interface MirrorRemovalResult { readonly outcome: 'removed' | 'needs-attention' | 'refused'; readonly reason?: MirrorEngineReason }
 export interface MirrorEngineLogEvent { readonly kind: 'sidecar-edit-ignored'; readonly grantId: string; readonly path: string }
 
 export const MIRROR_TEXT_MAX_BYTES = 16 * 1024 * 1024;
@@ -122,13 +125,18 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
 
   // ---- attachments ---------------------------------------------------------------------------------------------------------------------
 
-  async function placeAttachments(grant: MirrorGrant, plan: MirrorFilePlan): Promise<MirrorJournalReason | null> {
+  async function placeAttachments(grant: MirrorGrant, plan: MirrorFilePlan, prev: MirrorJournalRecord | null, wrote: MirrorJournalFile[]): Promise<MirrorJournalReason | null> {
     let worst: MirrorJournalReason | null = null;
     for (const att of plan.attachments) {
       const target = absOf(grant, att.path);
       const existing = await fs.lstat(target);
       // content addressed: the name carries the start of the hash, so a file that is already there is the attachment (a different file under the name is never replaced)
-      if (existing !== null) { if (existing.kind !== 'file') worst = 'attachment-failed'; continue; }
+      if (existing !== null) {
+        if (existing.kind !== 'file') { worst = 'attachment-failed'; continue; }
+        // claimed for the item when it holds the attachment's bytes (hashed once: the journal remembers it)
+        if (prev?.files?.some((f) => f.path === att.path && f.hash === att.sha256) !== true && (await fs.hashFile(target)).sha256 === att.sha256) wrote.push({ path: att.path, hash: att.sha256 });
+        continue;
+      }
       await ensureDirFor(grant, att.path);
       const tmp = tempRel(`a-${att.sha256.slice(0, 24)}`);
       await ensureDirFor(grant, tmp, true);
@@ -154,6 +162,7 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
       if ((await fs.hashFile(tempAbs)).sha256 !== att.sha256) { worst = 'attachment-failed'; continue; }
       if ((await fs.lstat(target)) !== null) continue;
       await fs.rename(tempAbs, target);
+      wrote.push({ path: att.path, hash: att.sha256 });
     }
     return worst;
   }
@@ -165,11 +174,12 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
    * (atomically, only over the exact bytes just read), and when it is not what the engine last wrote it was edited outside, which is counted and logged and never read back. A stale file of a deleted block is left
    * (the engine has no delete verb). A link or a directory in the way is left alone.
    */
-  async function placeSidecars(grant: MirrorGrant, plan: MirrorFilePlan, sidecars: DesktopMirrorPushPayload['inkSidecars'], stats: MirrorSidecarStats): Promise<void> {
+  async function placeSidecars(grant: MirrorGrant, plan: MirrorFilePlan, sidecars: DesktopMirrorPushPayload['inkSidecars'], stats: MirrorSidecarStats, wrote: MirrorJournalFile[]): Promise<void> {
     for (const sidecar of sidecars ?? []) {
       const rel = mirrorInkSidecarPath(plan.directory, plan.fileName, sidecar.blockId);
       if (rel === null) continue;
-      await placeReadOnly(grant, rel, encoder.encode(sidecar.svg), stats);
+      const bytes = encoder.encode(sidecar.svg);
+      if ((await placeReadOnly(grant, rel, bytes, stats)) !== 'blocked') wrote.push({ path: rel, hash: deps.sha256Hex(bytes) });
     }
   }
 
@@ -281,12 +291,13 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
     const before = stats.written + stats.replaced;
     const placed = [await placeReadOnly(grant, svgPath, svgBytes, stats), await placeReadOnly(grant, jsonPath, jsonBytes, stats)];
     const occupied = placed.includes('blocked');
+    const files = [[svgPath, svgBytes, placed[0]], [jsonPath, jsonBytes, placed[1]]].flatMap(([path, bytes, result]) => (result === 'blocked' ? [] : [{ path: path as string, hash: deps.sha256Hex(bytes as Uint8Array) }]));
     const flag: MirrorJournalReason | null = occupied ? 'path-occupied' : blocked ? 'move-blocked' : null;
     const hash = deps.sha256Hex(svgBytes);
     const now = deps.now();
     await record(grant, {
       itemId: payload.itemId, path: svgPath, textHash: hash, frontMatterRaw: null, writtenAt: stats.written + stats.replaced > before ? now : prev?.writtenAt ?? now,
-      state: flag === null ? 'written' : 'needs-attention', reason: flag, conflictPath: null, conflictHash: null,
+      state: flag === null ? 'written' : 'needs-attention', reason: flag, conflictPath: null, conflictHash: null, files,
     });
     if (flag !== null) return { outcome: 'needs-attention', reason: flag };
     return { outcome: moved ? 'moved' : stats.written + stats.replaced > before ? 'written' : 'unchanged' };
@@ -310,8 +321,11 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
       return { outcome: 'skipped', reason: 'not-mirrored' };
     }
 
-    const attachReason = await placeAttachments(grant, plan);
-    await placeSidecars(grant, plan, payload.inkSidecars, sidecarStats);
+    const journaled: MirrorJournalFile[] = [];
+    const attachReason = await placeAttachments(grant, plan, prev, journaled);
+    await placeSidecars(grant, plan, payload.inkSidecars, sidecarStats, journaled);
+    // Journaled at once for an item that has a row, so no later early return can leave a file the journal does not know. A new item's files go with its first row.
+    if (prev !== null && journaled.length > 0) await record(grant, { ...prev, files: journaled });
 
     const names = payload.collectionIds.map((id) => notebooks.find((n) => n.id === id)?.name).filter((n): n is string => n !== undefined);
     const frontMatterRaw = emitMirrorFrontMatter(
@@ -325,7 +339,7 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
     const hash = mirrorContentHash(text, deps.sha256Hex);
     const tempName = shortIdOf(payload.itemId, 16);
     const now = deps.now();
-    const base: MirrorJournalRecord = { itemId: payload.itemId, path: plan.path, textHash: hash, frontMatterRaw, writtenAt: now, state: 'written', reason: null, conflictPath: null, conflictHash: null, baseBody: payload.body.length <= MIRROR_BASE_BODY_MAX_CHARS ? payload.body : null };
+    const base: MirrorJournalRecord = { ...(journaled.length === 0 ? {} : { files: journaled }), itemId: payload.itemId, path: plan.path, textHash: hash, frontMatterRaw, writtenAt: now, state: 'written', reason: null, conflictPath: null, conflictHash: null, baseBody: payload.body.length <= MIRROR_BASE_BODY_MAX_CHARS ? payload.body : null };
     const settled = (path: string, written: boolean): MirrorJournalRecord => ({ ...base, path, writtenAt: written ? now : prev?.writtenAt ?? now, ...(attachReason === null ? {} : { state: 'needs-attention' as const, reason: attachReason }) });
 
     // ---- a new file (never mirrored, or its file went to the Recycle Bin earlier) ---------------------------------------------------------
@@ -417,7 +431,67 @@ export function createMirrorEngine(deps: MirrorEngineDeps) {
     return { outcome: moved ? 'moved' : wrote ? 'written' : 'unchanged', ...(flag === null ? {} : { reason: flag }) };
   }
 
+  // ---- a permanently removed item ------------------------------------------------------------------------------------------------------
+
+  async function removeInner(grant: MirrorGrant, row: MirrorRemovedRecord): Promise<MirrorRemovalResult> {
+    await rootCheck(grant);
+    // what the journal says the mirror wrote: the note or canvas file last, so its hash wins over an older entry for the same path
+    const written = new Map<string, string>((row.files ?? []).map((f) => [f.path, f.hash]));
+    if (row.conflictPath !== null && row.conflictHash !== null) written.set(row.conflictPath, row.conflictHash);
+    written.set(row.path, row.textHash);
+    const shared = new Set(row.shared ?? []);
+    const kept: MirrorJournalFile[] = [];
+    const inkDirs = new Set<string>();
+    for (const [rel, hash] of written) {
+      if (shared.has(rel)) continue;
+      try {
+        await chainCheck(grant, rel);
+        const target = absOf(grant, rel);
+        const stat = await fs.lstat(target);
+        if (stat !== null) {
+          if (stat.kind !== 'file' || (await fs.hashFile(target)).sha256 !== hash) { kept.push({ path: rel, hash }); continue; }
+          await fs.removeFile(target);
+        }
+        if (dirOf(rel).endsWith('.ink')) inkDirs.add(dirOf(rel));
+        echo(grant.id).forget(rel);
+      } catch (error) {
+        if (error instanceof MirrorPortError) throw error;
+        kept.push({ path: rel, hash });
+      }
+    }
+    // the engine's own temp files of this item (a write that did not finish leaves one)
+    const temps = [shortIdOf(row.itemId, 16), ...[...written.values()].flatMap((hash) => [`a-${hash.slice(0, 24)}`, `s-${hash.slice(0, 24)}`])];
+    for (const name of temps) {
+      try {
+        await chainCheck(grant, tempRel(name), true);
+        const target = absOf(grant, tempRel(name), true);
+        if ((await fs.lstat(target)) !== null) await fs.removeFile(target);
+      } catch (error) { if (error instanceof MirrorPortError) throw error; }
+    }
+    for (const dir of inkDirs) await fs.removeEmptyDir(absOf(grant, dir));
+    const first = kept[0];
+    if (first === undefined) {
+      await deps.journal.forget(grant.id, row.itemId);
+      return { outcome: 'removed' };
+    }
+    await record(grant, {
+      itemId: row.itemId, path: first.path, textHash: first.hash, frontMatterRaw: null, writtenAt: row.writtenAt, state: 'needs-attention', reason: 'removed-kept', conflictPath: null, conflictHash: null, baseBody: null,
+      files: kept,
+    });
+    return { outcome: 'needs-attention', reason: 'removed-kept' };
+  }
+
   return {
+    /** Permanently deletes the unchanged copies of an item that was moved to the vault or purged. Call only with a row from `journal.removed`. A failure leaves the row for the next sweep. */
+    async purgeCopies(grant: MirrorGrant, row: MirrorRemovedRecord): Promise<MirrorRemovalResult> {
+      try {
+        return await removeInner(grant, row);
+      } catch (error) {
+        if (error instanceof MirrorRefusal) return { outcome: 'refused', reason: error.reason };
+        if (error instanceof MirrorPortError) throw error;
+        return { outcome: 'refused', reason: 'write-failed' };
+      }
+    },
     /** Writes (or moves, or recycles) the file of one item for one grant. Throws `MirrorPortError` only when the journal (the Agent) cannot be reached; every other failure is a closed refusal. */
     async push(grant: MirrorGrant, payload: DesktopMirrorPushPayload): Promise<MirrorEngineResult> {
       const sidecarStats: MirrorSidecarStats = { written: 0, replaced: 0, editsIgnored: 0 };

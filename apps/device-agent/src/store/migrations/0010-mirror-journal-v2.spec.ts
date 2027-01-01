@@ -44,9 +44,10 @@ describe('device store migration 0010 mirror journal v2', () => {
     migrate(db, 10);
     let n = 0;
     for (const state of ['written', 'needs-attention', 'recycled', 'released', 'gone']) insert(db, { item: `item-state-${n++}`, state });
-    for (const reason of MIRROR_JOURNAL_REASONS) insert(db, { item: `item-reason-${n++}`, state: 'needs-attention', reason });
+    const reasons = MIRROR_JOURNAL_REASONS.filter((r) => r !== 'removed-kept'); // added by 0011
+    for (const reason of reasons) insert(db, { item: `item-reason-${n++}`, state: 'needs-attention', reason });
     for (const reason of ['conflict', 'too-large', 'front-matter-refused']) expect(MIRROR_JOURNAL_REASONS).toContain(reason);
-    expect(allRows(db.prepare('SELECT 1 FROM mirror_journal'))).toHaveLength(5 + MIRROR_JOURNAL_REASONS.length);
+    expect(allRows(db.prepare('SELECT 1 FROM mirror_journal'))).toHaveLength(5 + reasons.length);
     expect(() => insert(db, { item: 'item-bad-state', state: 'weird' })).toThrow();
     expect(() => insert(db, { item: 'item-bad-reason', state: 'needs-attention', reason: 'because' })).toThrow();
   });

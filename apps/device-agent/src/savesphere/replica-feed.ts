@@ -1,4 +1,5 @@
 import type { SaveSphereAttachment, SaveSphereBookmark, SaveSphereCollection, SaveSphereItem, SaveSphereLink, SaveSphereReplicaItemPassages, SaveSphereTag } from '@dude-devtools/contracts/hub';
+import { forgetRemovedItem, rememberRemovedItem } from './mirror/removed-items.js';
 import { getRow, transaction } from '@dude-devtools/sqlite-store';
 import { boundReplicaPassages, docKindOfId, isItemBaseKind, noteBodyDocId, normalizeTagName, passageAnchor } from '@dude-devtools/savesphere';
 import type { ReplicaContext } from './replica-context.js';
@@ -293,7 +294,7 @@ export interface FeedPage {
 }
 
 /** Applies one feed page and its cursor in one transaction. `entities` holds whatever `feedRefs` asked for; an entity missing from it is gone on the Hub and a tombstone follows. */
-export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: ReplicaEntities): ApplyFeedResult {
+export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: ReplicaEntities, options: { fromHubFeed?: boolean } = {}): ApplyFeedResult {
   const { db } = ctx;
   const itemIds = new Set<string>();
   const removedBlobs: string[] = [];
@@ -309,12 +310,14 @@ export function applyFeedPage(ctx: ReplicaContext, page: FeedPage, entities: Rep
       tombstones++;
       for (const a of db.prepare('SELECT attachment_id FROM attachments WHERE item_id = ?').all(id) as Array<{ attachment_id: string }>) goneAttachments.add(a.attachment_id);
       removedBlobs.push(...removeItem(ctx, id));
+      // Only a delete the Hub itself wrote proves a permanent removal; a resync's own deletes prove nothing.
+      if (options.fromHubFeed !== false) rememberRemovedItem(db, id, isoNow(ctx));
       itemIds.add(id);
     }
     for (const item of entities.items ?? []) {
       if (!c.items.has(item.id)) continue;
       if (!upsertItem(ctx, item)) refusedVault++;
-      else itemIds.add(item.id);
+      else { forgetRemovedItem(db, item.id); itemIds.add(item.id); }
     }
     // After the items, so a bookmark whose item arrived on this very page is kept; one for an item this replica does not hold (or that is not a bookmark) is dropped.
     for (const bookmark of entities.bookmarks ?? []) {

@@ -113,6 +113,9 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
     } else if (row === null) deps.noteTooLarge(grant.id, rel);
   }
 
+  /** Whether the item was moved to the vault or purged: its files are then never read back into the library. */
+  const isRemoved = async (itemId: string): Promise<boolean> => (await journal.removedAmong([itemId])).length > 0;
+
   /** The decision for a file that exists, given its journal row (or none). */
   async function decideFile(grant: MirrorGrant, rel: string, abs: string, size: number, row: MirrorJournalRecord | null): Promise<MirrorIncomingOutcome> {
     if (size > DESKTOP_MIRROR_INCOMING_TEXT_MAX_BYTES) { await noteTooLarge(grant, rel, row); return { kind: 'skipped', reason: 'too-large' }; }
@@ -120,7 +123,7 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
     try { hash = (await fs.hashFile(abs)).sha256; } catch (error) { return error instanceof MirrorFsError && error.code === 'locked' ? { kind: 'retry' } : { kind: 'skipped', reason: 'unreadable' }; }
     if (engine.echo(grant.id).isEcho(rel, hash)) return { kind: 'skipped', reason: 'echo' };
     if (row !== null) {
-      if (row.state === 'released') return { kind: 'skipped', reason: 'released' };
+      if (row.state === 'released' || row.reason === 'removed-kept' || (await isRemoved(row.itemId))) return { kind: 'skipped', reason: 'released' };
       const sameFile = mirrorFoldKey(row.path) === mirrorFoldKey(rel);
       if (sameFile && row.textHash === hash && (row.state === 'written' || row.state === 'needs-attention')) return { kind: 'skipped', reason: 'unchanged' };
       if (sameFile && row.state === 'needs-attention' && row.reason === 'conflict' && row.conflictHash === hash) return { kind: 'skipped', reason: 'already-conflict' };
@@ -140,6 +143,7 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
       const parsed = parseMirrorFrontMatter(split.frontMatterRaw);
       const id = parsed.ok ? parsed.fields.savesphereId : undefined;
       if (id !== undefined) {
+        if (row === null && (await isRemoved(id))) return { kind: 'skipped', reason: 'released' };
         const found = (await journal.lookup(grant.id, [id], { withBase: true }))[0] ?? null;
         if (found !== null && mirrorFoldKey(found.path) !== mirrorFoldKey(rel) && !deps.hasPending(grant.id, found.itemId)) {
           const oldAbs = guards.absOf(grant, found.path);
@@ -158,7 +162,7 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
   function missing(row: MirrorJournalRecord | null): MirrorIncomingOutcome {
     if (row === null) return { kind: 'skipped', reason: 'no-row' };
     // a file we sent to the Recycle Bin, one that is already gone, one released from the mirror: nothing to do (the reverse-echo guard)
-    if (!ACTIVE.has(row.state)) return { kind: 'skipped', reason: 'unchanged' };
+    if (!ACTIVE.has(row.state) || row.reason === 'removed-kept') return { kind: 'skipped', reason: 'unchanged' };
     return { kind: 'gone-candidate', itemId: row.itemId };
   }
 
@@ -197,7 +201,8 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
     const abs = guards.absOf(grant, rel);
     await guards.rootCheck(grant);
     const row = await journal.lookupPath(grant.id, rel);
-    if (row === null || !ACTIVE.has(row.state) || deps.hasPending(grant.id, row.itemId)) return false;
+    if (row === null || !ACTIVE.has(row.state) || row.reason === 'removed-kept' || deps.hasPending(grant.id, row.itemId)) return false;
+    if (await isRemoved(row.itemId)) return false;
     if ((await fs.lstat(abs)) !== null) return false;
     deps.emit(grant, { grantId: grant.id, kind: 'gone', path: row.path, oldPath: null, itemId: row.itemId, journalState: row.state, fileText: null, fileHash: null, baseBody: null, frontMatterRaw: null, readAt: deps.now() });
     return true;
@@ -325,6 +330,7 @@ export function createMirrorIncoming(deps: MirrorIncomingDeps) {
   async function applyResult(grant: MirrorGrant, pending: MirrorIncomingDraft, result: DesktopMirrorIncomingResult): Promise<'done' | 'retry'> {
     const prev = pending.itemId === null ? null : (await journal.lookup(grant.id, [pending.itemId]))[0] ?? null;
     const writtenAt = pending.readAt;
+    if (pending.itemId !== null && (await isRemoved(pending.itemId))) return 'done'; // removed while the event waited: nothing is journaled over the removal
     switch (result.outcome) {
       case 'applied':
       case 'created': {

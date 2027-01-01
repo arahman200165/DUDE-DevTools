@@ -36,6 +36,8 @@ export function createAgentMirrorJournal(host: HostGetter = getDeviceStoreHost):
     attention: (grantId, limit) => call('mirror.journal.attention', { grantId, limit }),
     record: async (grantId, entries) => { await call('mirror.journal.record', { grantId, entries: [...entries] }); },
     forget: async (grantId, itemId) => (await call('mirror.journal.forget', { grantId, ...(itemId === undefined ? {} : { itemId }) })).removed,
+    removed: (grantId, after, limit) => call('mirror.journal.removed', { grantId, after, limit }),
+    removedAmong: async (itemIds) => (await call('mirror.items.removed', { itemIds: [...itemIds] })).itemIds,
     counts: (grantId) => call('mirror.journal.counts', { grantId }),
     getCursor: (grantId) => call('mirror.cursor.get', { grantId }),
     setCursor: async (grantId, cursor, done) => { await call('mirror.cursor.set', { grantId, cursor, done }); },

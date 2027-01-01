@@ -53,6 +53,9 @@ export async function mirrorEnvelope<T>(work: () => Promise<T>): Promise<Envelop
 }
 
 /** The handlers over a service (exported so the bridge spec can drive them without Electron). `ownerId` is the calling window's `webContents.id`. */
+/** How often the journal is checked for removed items. */
+export const MIRROR_SWEEP_MS = 30_000;
+
 export function createMirrorHandlers(service: MirrorService, incoming?: Pick<MirrorIncomingService, 'take' | 'resolve'>, reveal?: (absolutePath: string) => void) {
   return {
     takeIncoming: (args: readonly unknown[]) => { const p = args.length <= 1 ? parseTakeParams(args[0]) : null; return p === null || incoming === undefined ? Promise.resolve(BAD) : mirrorEnvelope(() => incoming.take(p.limit)); },
@@ -115,8 +118,13 @@ export function registerMirrorHandlers(window: BrowserWindow): void {
     status: (grantId) => incomingService.status(grantId),
   });
   void service.startIncoming().catch(() => undefined);
+  // Copies of items moved to the vault or purged are deleted at start (what happened while the app was closed) and then as the replica learns of them.
+  const sweep = (): void => { void service.sweepRemoved().catch(() => undefined); };
+  sweep();
+  const sweepTimer = setInterval(sweep, MIRROR_SWEEP_MS);
+
   powerMonitor.on('resume', () => { void service.grantsSnapshot().then((grants) => { for (const grant of grants) { startWatch(grant); incomingService.rescan(grant.id); } }).catch(() => undefined); });
-  app.on('before-quit', () => { for (const handle of watchers.values()) handle.close(); watchers.clear(); incomingService.stopAll(); });
+  app.on('before-quit', () => { clearInterval(sweepTimer); for (const handle of watchers.values()) handle.close(); watchers.clear(); incomingService.stopAll(); });
   const handlers = createMirrorHandlers(service, incomingService, (absolute) => shell.showItemInFolder(absolute));
   ipcMain.handle(MIRROR_CHANNELS.status, (event, ...args: unknown[]) => (isTrustedSender(event) ? handlers.status(args) : Promise.resolve(FORBIDDEN)));
   ipcMain.handle(MIRROR_CHANNELS.preview, (event, ...args: unknown[]) => (isTrustedSender(event) ? handlers.preview(event.sender.id, args) : Promise.resolve(FORBIDDEN)));

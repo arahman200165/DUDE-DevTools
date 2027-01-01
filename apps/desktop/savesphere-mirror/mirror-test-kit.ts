@@ -72,6 +72,15 @@ export function createMemMirrorFs(root: string = MIRROR_TEST_ROOT) {
       if (hooks.lockedRead === path) throw new MirrorFsError('locked');
       return e.bytes.length > maxBytes ? null : new Uint8Array(e.bytes);
     },
+    async removeFile(path) {
+      calls.push(`removeFile ${path}`);
+      if (hooks.lockedRead === path) throw new MirrorFsError('locked');
+      if (entries.get(path)?.kind !== 'dir') entries.delete(path);
+    },
+    async removeEmptyDir(path) {
+      calls.push(`removeEmptyDir ${path}`);
+      if (![...entries.keys()].some((p) => p.startsWith(path + sepOf(path)))) entries.delete(path);
+    },
     async rename(from, to) {
       calls.push(`rename ${from} -> ${to}`);
       hooks.beforeRename?.(from, to);
@@ -98,6 +107,8 @@ export function createMemJournal() {
   const rows = new Map<string, MirrorJournalRecord>();
   const cursors = new Map<string, MirrorCursorRecord>();
   const behaviour: { down?: boolean } = {};
+  /** Items the fake replica has proven removed. */
+  const removedItems = new Set<string>();
   const key = (grantId: string, itemId: string): string => `${grantId}\u0000${itemId}`;
   const guard = (): void => { if (behaviour.down === true) throw new MirrorPortError('agent-unavailable'); };
   const withBase = (r: MirrorJournalRecord, include: boolean): MirrorJournalRecord => { const { baseBody, ...rest } = r; return include ? { ...rest, baseBody: baseBody ?? null } : { ...rest }; };
@@ -121,7 +132,10 @@ export function createMemJournal() {
       for (const r of list) {
         const old = rows.get(key(grantId, r.itemId));
         // like the Agent: an undefined base keeps the stored one, null clears it
-        rows.set(key(grantId, r.itemId), { ...r, ...(r.baseBody === undefined ? (old?.baseBody === undefined ? {} : { baseBody: old.baseBody }) : {}) });
+        // and files only ever accumulate, a conflict copy that is no longer named included
+        const files = new Map((old?.files ?? []).map((f) => [f.path, f.hash] as const));
+        for (const f of [...(r.files ?? []), ...(old?.conflictPath != null && old.conflictHash != null && old.conflictPath !== r.conflictPath ? [{ path: old.conflictPath, hash: old.conflictHash }] : [])]) files.set(f.path, f.hash);
+        rows.set(key(grantId, r.itemId), { ...r, ...(files.size === 0 ? {} : { files: [...files].map(([path, hash]) => ({ path, hash })) }), ...(r.baseBody === undefined ? (old?.baseBody === undefined ? {} : { baseBody: old.baseBody }) : {}) });
       }
     },
     async forget(grantId, itemId) {
@@ -131,6 +145,18 @@ export function createMemJournal() {
       if (itemId === undefined) cursors.delete(grantId);
       return removed;
     },
+    async removed(grantId, after, limit) {
+      guard();
+      const ids = [...removedItems].sort().filter((id) => after === null || id > after).slice(0, limit);
+      const entries = ids.flatMap((id) => {
+        const row = rows.get(key(grantId, id));
+        if (row === undefined) return [];
+        const shared = (row.files ?? []).map((f) => f.path).filter((path) => [...rows].some(([k, other]) => k.startsWith(`${grantId}\u0000`) && other.itemId !== id && !removedItems.has(other.itemId) && other.files?.some((f) => f.path === path) === true));
+        return [{ ...withBase(row, false), ...(shared.length === 0 ? {} : { shared }) }];
+      });
+      return { entries, next: ids.length === limit ? ids[ids.length - 1]! : null };
+    },
+    async removedAmong(ids) { guard(); return ids.filter((id) => removedItems.has(id)); },
     async counts(grantId) {
       guard();
       const byState = { written: 0, 'needs-attention': 0, recycled: 0, released: 0, gone: 0 };
@@ -142,7 +168,7 @@ export function createMemJournal() {
     async getCursor(grantId) { guard(); return cursors.get(grantId) ?? { cursor: null, done: false }; },
     async setCursor(grantId, cursor, done) { guard(); cursors.set(grantId, { cursor, done }); },
   };
-  return { port, rows, cursors, behaviour, row: (grantId: string, itemId: string): MirrorJournalRecord | undefined => rows.get(key(grantId, itemId)) };
+  return { port, rows, cursors, behaviour, removedItems, row: (grantId: string, itemId: string): MirrorJournalRecord | undefined => rows.get(key(grantId, itemId)) };
 }
 
 export function createMemTrash(mem: MemMirrorFs) {

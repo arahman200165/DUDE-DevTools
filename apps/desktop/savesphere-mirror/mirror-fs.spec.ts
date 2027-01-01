@@ -13,16 +13,21 @@ beforeAll(() => { base = mkdtempSync(join(tmpdir(), 'dude-mirrorfs-')); });
 afterAll(() => { rmSync(base, { recursive: true, force: true }); });
 const strip = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-describe('the mirror file system has no way to delete or overwrite', () => {
+describe('the mirror file system cannot overwrite, and deletes only through its two removal verbs', () => {
   it('exposes exactly the listed verbs', () => {
     expect(Object.keys(createNodeMirrorFs()).sort()).toEqual([...MIRROR_FS_VERBS].sort());
-    expect([...MIRROR_FS_VERBS]).toEqual(['lstat', 'hashFile', 'mkdirp', 'writeTemp', 'writeNew', 'rename', 'readdir', 'readFile']);
+    expect([...MIRROR_FS_VERBS]).toEqual(['lstat', 'hashFile', 'mkdirp', 'writeTemp', 'writeNew', 'rename', 'readdir', 'readFile', 'removeFile', 'removeEmptyDir']);
     expect(Object.keys(createMemMirrorFs().fs).sort()).toEqual([...MIRROR_FS_VERBS].sort());
   });
 
-  it('no mirror module contains a deleting, truncating, linking or permission call', () => {
+  it('no mirror module but the file system itself contains a deleting call, and none truncates, links or changes permissions', () => {
     const forbidden = /\b(unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|truncate|truncateSync|ftruncate|copyFile|copyFileSync|cp|cpSync|symlink|symlinkSync|link|linkSync|chmod|chown|utimes|writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream|trashItem|emptyDir|removeSync|remove)\s*\(/;
-    for (const name of ['mirror-fs.ts', 'mirror-engine.ts', 'mirror-service.ts', 'mirror-paths.ts', 'mirror-validation.ts', 'mirror-ports.ts', 'agent-mirror-port.ts', 'mirror-bridge.ts', 'mirror-guard.ts', 'mirror-incoming.ts', 'mirror-incoming-service.ts', 'mirror-watcher.ts']) {
+    expect(strip(readFileSync(join(__dirname, 'mirror-fs.ts'), 'utf8')).match(/\bfs\.(unlink|rmdir|rm)\(/g)).toEqual(['fs.unlink(', 'fs.rmdir(']);
+    // the engine reaches the two verbs only in `removeInner`, the one path for a permanently removed item
+    const engine = strip(readFileSync(join(__dirname, 'mirror-engine.ts'), 'utf8'));
+    const outside = engine.slice(0, engine.indexOf('async function removeInner')) + engine.slice(engine.indexOf('async purgeCopies(grant'));
+    expect(outside).not.toMatch(/fs\.remove(File|EmptyDir)/);
+    for (const name of ['mirror-engine.ts', 'mirror-service.ts', 'mirror-paths.ts', 'mirror-validation.ts', 'mirror-ports.ts', 'agent-mirror-port.ts', 'mirror-bridge.ts', 'mirror-guard.ts', 'mirror-incoming.ts', 'mirror-incoming-service.ts', 'mirror-watcher.ts']) {
       expect(strip(readFileSync(join(__dirname, name), 'utf8')), name).not.toMatch(forbidden);
     }
   });

@@ -1,7 +1,8 @@
 import { MIRROR_METHODS } from '@dude-devtools/contracts';
 import type { MirrorAgentMethod, MirrorAgentMethodMap } from '@dude-devtools/contracts';
 import type { Db } from '@dude-devtools/sqlite-store';
-import { attentionMirrorEntries, forgetMirror, getMirrorCursor, lookupMirrorEntries, lookupMirrorPath, lookupMirrorPaths, mirrorCounts, pageMirrorEntries, recordMirrorEntries, setMirrorCursor } from '../../store/repos/mirror-journal.repo.js';
+import { attentionMirrorEntries, forgetMirror, getMirrorCursor, lookupMirrorEntries, lookupMirrorPath, lookupMirrorPaths, mirrorCounts, pageMirrorEntries, recordMirrorEntries, removedMirrorEntries, setMirrorCursor } from '../../store/repos/mirror-journal.repo.js';
+import { pageRemovedItems, removedItemsAmong } from './removed-items.js';
 
 /**
  * The Markdown mirror's journal service (32-SS3, Milestone 919 part B, PD-195). Desktop main owns the folder grant, the engine and every file write; the Agent only keeps the durable
@@ -17,6 +18,8 @@ export interface MirrorRuntimeDeps {
   /** This device's id; null before the store has an identity. */
   deviceId: () => string | null;
   now?: () => number;
+  /** Runs a read over the open replica; null while there is none (then nothing is known to be removed). */
+  readReplica?: <T>(fn: (db: Db) => T) => T | null;
 }
 
 export interface MirrorRuntime {
@@ -70,6 +73,17 @@ export function createMirrorRuntime(deps: MirrorRuntimeDeps): MirrorRuntime {
       case 'mirror.journal.counts': {
         const p = parsed.params as MirrorAgentMethodMap['mirror.journal.counts']['params'];
         return mirrorCounts(db, device(), p.grantId);
+      }
+      case 'mirror.journal.removed': {
+        const p = parsed.params as MirrorAgentMethodMap['mirror.journal.removed']['params'];
+        const ids = deps.readReplica?.((replica) => pageRemovedItems(replica, p.after, p.limit)) ?? [];
+        const entries = removedMirrorEntries(db, device(), p.grantId, ids, (others) => deps.readReplica?.((replica) => removedItemsAmong(replica, others)) ?? new Set<string>());
+        return { entries, next: ids.length === p.limit ? ids[ids.length - 1] : null };
+      }
+      case 'mirror.items.removed': {
+        const p = parsed.params as MirrorAgentMethodMap['mirror.items.removed']['params'];
+        device(); // like every mirror method: a device without an identity answers no-device
+        return { itemIds: [...(deps.readReplica?.((replica) => removedItemsAmong(replica, p.itemIds)) ?? [])] };
       }
       case 'mirror.cursor.get': {
         const p = parsed.params as MirrorAgentMethodMap['mirror.cursor.get']['params'];

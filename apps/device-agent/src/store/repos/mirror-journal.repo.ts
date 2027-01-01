@@ -1,5 +1,5 @@
-import { MIRROR_ATTENTION_LIMIT_MAX, MIRROR_BASE_BODY_MAX_CHARS, MIRROR_FRONT_MATTER_STORE_MAX, MIRROR_JOURNAL_BATCH_MAX, MIRROR_JOURNAL_REASONS, MIRROR_JOURNAL_STATES } from '@dude-devtools/contracts';
-import type { MirrorAttentionEntry, MirrorCursorRecord, MirrorJournalReason, MirrorJournalRecord, MirrorJournalState } from '@dude-devtools/contracts';
+import { MIRROR_ATTENTION_LIMIT_MAX, MIRROR_BASE_BODY_MAX_CHARS, MIRROR_FRONT_MATTER_STORE_MAX, MIRROR_JOURNAL_BATCH_MAX, MIRROR_JOURNAL_REASONS, MIRROR_JOURNAL_STATES, MIRROR_ROW_FILES_MAX } from '@dude-devtools/contracts';
+import type { MirrorAttentionEntry, MirrorCursorRecord, MirrorJournalFile, MirrorJournalReason, MirrorJournalRecord, MirrorJournalState, MirrorRemovedRecord } from '@dude-devtools/contracts';
 import { allRows, getRow, transaction } from '@dude-devtools/sqlite-store';
 import type { Db } from '@dude-devtools/sqlite-store';
 
@@ -16,12 +16,15 @@ const SHA_RE = /^[0-9a-f]{64}$/;
 
 interface Row {
   device_id: string; grant_id: string; item_id: string; path: string; text_hash: string; front_matter: string | null; written_at: number; state: MirrorJournalState;
-  reason: string | null; conflict_path: string | null; conflict_hash: string | null; base_body?: string | null;
+  reason: string | null; conflict_path: string | null; conflict_hash: string | null; base_body?: string | null; files?: string | null;
 }
+
+const filesOf = (raw: string | null | undefined): MirrorJournalFile[] => (raw === null || raw === undefined ? [] : (JSON.parse(raw) as MirrorJournalFile[]));
 
 const toRecord = (r: Row): MirrorJournalRecord => ({
   itemId: r.item_id, path: r.path, textHash: r.text_hash, frontMatterRaw: r.front_matter, writtenAt: r.written_at, state: r.state, reason: r.reason as MirrorJournalReason | null,
   conflictPath: r.conflict_path, conflictHash: r.conflict_hash,
+  ...(r.files === null || r.files === undefined ? {} : { files: filesOf(r.files) }),
 });
 /** The record WITH its base body (Milestone 920); `toRecord` alone never carries the key (page and plain lookup stay light). */
 const toRecordWithBase = (r: Row): MirrorJournalRecord => ({ ...toRecord(r), baseBody: r.base_body ?? null });
@@ -48,11 +51,18 @@ function isValid(deviceId: string, grantId: string, e: MirrorJournalRecord): boo
 export function recordMirrorEntry(db: Db, deviceId: string, grantId: string, entry: MirrorJournalRecord): boolean {
   if (!isValid(deviceId, grantId, entry)) return false;
   const keep = entry.baseBody === undefined;
+  // The files a row remembers only grow (a row is forgotten whole): what it held, what this write adds, and a conflict copy this write no longer names, the newest hash per path.
+  const held = getRow<{ files: string | null; conflict_path: string | null; conflict_hash: string | null }>(db.prepare('SELECT files, conflict_path, conflict_hash FROM mirror_journal WHERE device_id = ? AND grant_id = ? AND item_id = ?'), deviceId, grantId, entry.itemId);
+  const files = new Map(filesOf(held?.files).map((f) => [f.path, f.hash] as const));
+  const added = [...(entry.files ?? [])];
+  if (held?.conflict_path != null && held.conflict_hash != null && held.conflict_path !== entry.conflictPath) added.push({ path: held.conflict_path, hash: held.conflict_hash });
+  for (const file of added) if (file.path.length >= 1 && file.path.length <= 4096 && SHA_RE.test(file.hash)) { files.delete(file.path); files.set(file.path, file.hash); }
+  const stored = files.size === 0 ? null : JSON.stringify([...files].slice(-MIRROR_ROW_FILES_MAX).map(([path, hash]) => ({ path, hash })));
   db.prepare(
-    `INSERT INTO mirror_journal(device_id, grant_id, item_id, path, text_hash, front_matter, written_at, state, reason, conflict_path, conflict_hash, base_body) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO mirror_journal(device_id, grant_id, item_id, path, text_hash, front_matter, written_at, state, reason, conflict_path, conflict_hash, base_body, files) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(device_id, grant_id, item_id) DO UPDATE SET path = excluded.path, text_hash = excluded.text_hash, front_matter = excluded.front_matter, written_at = excluded.written_at,
-       state = excluded.state, reason = excluded.reason, conflict_path = excluded.conflict_path, conflict_hash = excluded.conflict_hash${keep ? '' : ', base_body = excluded.base_body'}`,
-  ).run(deviceId, grantId, entry.itemId, entry.path, entry.textHash, entry.frontMatterRaw, entry.writtenAt, entry.state, entry.reason, entry.conflictPath, entry.conflictHash, entry.baseBody ?? null);
+       state = excluded.state, reason = excluded.reason, conflict_path = excluded.conflict_path, conflict_hash = excluded.conflict_hash, files = excluded.files${keep ? '' : ', base_body = excluded.base_body'}`,
+  ).run(deviceId, grantId, entry.itemId, entry.path, entry.textHash, entry.frontMatterRaw, entry.writtenAt, entry.state, entry.reason, entry.conflictPath, entry.conflictHash, entry.baseBody ?? null, stored);
   return true;
 }
 
@@ -74,6 +84,24 @@ export function lookupMirrorEntries(db: Db, deviceId: string, grantId: string, i
     if (row !== undefined) out.push(withBase ? toRecordWithBase(row) : toRecord(row));
   }
   return out;
+}
+
+/**
+ * The rows of a grant among `itemIds` (items the caller knows were permanently removed), each with the paths that a row of ANOTHER item (one not in `removed`) also holds: a shared attachment copy stays.
+ */
+export function removedMirrorEntries(db: Db, deviceId: string, grantId: string, itemIds: readonly string[], removed: (ids: readonly string[]) => ReadonlySet<string>): MirrorRemovedRecord[] {
+  const rows = lookupMirrorEntries(db, deviceId, grantId, itemIds);
+  if (rows.length === 0) return rows;
+  const holders = new Map<string, string[]>();
+  for (const other of allRows<{ item_id: string; files: string }>(db.prepare('SELECT item_id, files FROM mirror_journal WHERE device_id = ? AND grant_id = ? AND files IS NOT NULL'), deviceId, grantId)) {
+    for (const file of filesOf(other.files)) { const list = holders.get(file.path); if (list === undefined) holders.set(file.path, [other.item_id]); else list.push(other.item_id); }
+  }
+  const survivors = [...new Set([...holders.values()].flat())];
+  const gone = removed(survivors);
+  return rows.map((row) => {
+    const shared = (row.files ?? []).map((f) => f.path).filter((path) => holders.get(path)?.some((id) => id !== row.itemId && !gone.has(id)) === true);
+    return shared.length === 0 ? row : { ...row, shared };
+  });
 }
 
 /** The row whose path equals this one, ignoring case; an exact-case match wins when several differ only by case. */

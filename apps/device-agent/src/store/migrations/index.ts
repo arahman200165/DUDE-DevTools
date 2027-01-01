@@ -9,8 +9,9 @@ import { migration0007 } from './0007-capture-queue.js';
 import { migration0008 } from './0008-watch-journal-v2.js';
 import { migration0009 } from './0009-mirror-journal.js';
 import { migration0010 } from './0010-mirror-journal-v2.js';
+import { migration0011 } from './0011-mirror-journal-files.js';
 
 export type { Migration };
 
 /** Append only; never edit a shipped migration. */
-export const MIGRATIONS: readonly Migration[] = [migration0001, migration0002, migration0003, migration0004, migration0005, migration0006, migration0007, migration0008, migration0009, migration0010];
+export const MIGRATIONS: readonly Migration[] = [migration0001, migration0002, migration0003, migration0004, migration0005, migration0006, migration0007, migration0008, migration0009, migration0010, migration0011];

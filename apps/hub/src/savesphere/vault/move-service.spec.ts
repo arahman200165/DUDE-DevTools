@@ -126,6 +126,7 @@ describe('vault move (PD-287)', () => {
     expect(preview).toMatchObject({ itemId, comments: 1, copilotThreads: 1, exportPackages: 1 });
     expect(preview.files.map((f) => f.name)).toEqual([`${MARKER}.pdf`, 'shared.txt']);
     expect(preview.warnings[0]).toMatch(/Older backups.*still hold the plain text/);
+    expect(preview.warnings.join('\n')).toMatch(/Markdown mirror folders on your computers[\s\S]*Recycle Bin/);
 
     const moved = await fx.move.apply(fx.caller(), { itemId, confirmToken: preview.confirmToken, moveFiles: true });
     expect(moved.cleanupPending).toBe(false);

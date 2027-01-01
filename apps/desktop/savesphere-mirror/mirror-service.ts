@@ -6,6 +6,7 @@ import type { MirrorNotebook, MirrorScope } from '@dude-devtools/savesphere';
 import { ConfirmationStore, digestOf } from '../mutation-core';
 import type { StoredPlanBase } from '../mutation-core';
 import { normalizeRoot, resolveInRoot } from '../fs-paths';
+import type { MirrorRemovedRecord } from '@dude-devtools/contracts';
 import type { MirrorEngine } from './mirror-engine';
 import { mirrorRootKey, mirrorRootRefusal, mirrorRootsOverlap } from './mirror-paths';
 import { MirrorPortError } from './mirror-ports';
@@ -29,6 +30,7 @@ export const MIRROR_PREVIEW_COLLISION_CHECK_MAX = 2000;
 export const MIRROR_ID_CACHE_MS = 30_000;
 export const MIRROR_ATTENTION_DEFAULT = 20;
 export const MIRROR_ATTENTION_MAX = 50;
+const MIRROR_REMOVED_PAGE = 200;
 
 /** What the incoming side (Milestone 920) gives the grant: it follows the grants and reports its own status. */
 export interface MirrorIncomingHooks {
@@ -228,6 +230,9 @@ export function createMirrorService(deps: MirrorServiceDeps) {
 
   async function push(payload: DesktopMirrorPushPayload): Promise<DesktopMirrorPushResult> {
     await ensureLoaded();
+    // a push built before the item was vaulted or purged must not write its copies again
+    const gone = await deps.journal.removedAmong([payload.itemId]).catch(() => []);
+    if (gone.length > 0) return { grants: grants.map((g) => ({ grantId: g.id, outcome: 'skipped' as const, reason: 'not-mirrored' })) };
     const results: Array<DesktopMirrorPushResult['grants'][number]> = [];
     for (const grant of [...grants]) {
       const result = await queued(grant.id, async () => {
@@ -249,6 +254,30 @@ export function createMirrorService(deps: MirrorServiceDeps) {
     }
     deps.onChange();
     return { grants: results };
+  }
+
+  /**
+   * Deletes the copies of items that were moved to the vault or purged (Milestone 1116). Driven by the journal, so a removal made while the app was closed is found too. An item that is only missing from the
+   * replica is never listed (`journal.removed`). A failure is tried again at the next sweep.
+   */
+  async function sweepRemoved(): Promise<void> {
+    await ensureLoaded();
+    let handled = 0;
+    for (const grant of [...grants]) {
+      await queued(grant.id, async () => {
+        let after: string | null = null;
+        do {
+          const page: { entries: MirrorRemovedRecord[]; next: string | null } = await deps.journal.removed(grant.id, after, MIRROR_REMOVED_PAGE);
+          for (const row of page.entries) {
+            if (!grants.some((g) => g.id === grant.id)) return;
+            const result = await deps.engine.purgeCopies(grant, row);
+            if (result.outcome === 'removed' || row.reason !== 'removed-kept') handled += 1;
+          }
+          after = page.next;
+        } while (after !== null);
+      }).catch(() => undefined);
+    }
+    if (handled > 0) deps.onChange();
   }
 
   // ---- initial sync ----------------------------------------------------------------------------------------------------------------------
@@ -362,7 +391,7 @@ export function createMirrorService(deps: MirrorServiceDeps) {
   }
 
   return {
-    preview, confirm, revoke, push, initialSync, status, attention, conflictFile, startIncoming,
+    preview, confirm, revoke, push, sweepRemoved, initialSync, status, attention, conflictFile, startIncoming,
     /** Runs `work` after everything queued for the grant (the outgoing pushes and the incoming answers share one queue). */
     exclusive: <T>(grantId: string, work: () => Promise<T>): Promise<T> => queued(grantId, work),
     setIncoming(hooks: MirrorIncomingHooks): void { incomingHooks = hooks; },

@@ -5,8 +5,8 @@ import type { MirrorDirEntry } from './mirror-ports';
 import type { MirrorEntryKind, MirrorFs, MirrorFsErrorCode } from './mirror-ports';
 
 /**
- * The only file-system access of the Markdown mirror (32-SS3, Milestone 919 part B, PD-195): `lstat`, `hashFile`, `mkdirp`, `writeTemp`, `writeNew` and `rename`. There is no verb that deletes, truncates,
- * links or overwrites a file the mirror did not make (`mirror-fs.spec.ts` asserts the verb list and that no module of this directory contains a deleting call). `writeNew` opens with the exclusive flag, so
+ * The only file-system access of the Markdown mirror (32-SS3, Milestone 919 part B, PD-195): `lstat`, `hashFile`, `mkdirp`, `writeTemp`, `writeNew` and `rename`, plus `removeFile` and `removeEmptyDir` for the
+ * copies of a permanently removed item (Milestone 1116). No verb truncates, links or overwrites a file the mirror did not make (`mirror-fs.spec.ts` asserts the verb list and that only this module deletes). `writeNew` opens with the exclusive flag, so
  * it fails with `exists` instead of replacing; `writeTemp` writes the engine's own temp file under `.savesphere/tmp` (a leftover is overwritten by the next write that needs it, never deleted).
  */
 
@@ -71,6 +71,12 @@ export function createNodeMirrorFs(): MirrorFs {
     },
     async rename(from, to) {
       try { await fs.rename(from, to); } catch (error) { fail(error); }
+    },
+    async removeFile(path) {
+      try { await fs.unlink(path); } catch (error) { if (classifyMirrorError(error) !== 'missing') fail(error); }
+    },
+    async removeEmptyDir(path) {
+      try { await fs.rmdir(path); } catch { /* not empty, or not there */ }
     },
     async readdir(dir) {
       try {

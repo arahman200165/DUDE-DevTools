@@ -1,4 +1,4 @@
-import type { MirrorAttentionEntry, MirrorJournalCounts, MirrorJournalRecord, MirrorCursorRecord } from '@dude-devtools/contracts';
+import type { MirrorAttentionEntry, MirrorJournalCounts, MirrorJournalRecord, MirrorCursorRecord, MirrorRemovedRecord } from '@dude-devtools/contracts';
 import type { MirrorNotebook } from '@dude-devtools/savesphere';
 
 /**
@@ -18,7 +18,8 @@ export interface MirrorStat { readonly kind: MirrorEntryKind; readonly size: num
 export interface MirrorDirEntry { readonly name: string; readonly kind: MirrorEntryKind }
 
 /**
- * The only file-system access of the mirror: NO verb deletes, truncates, links or overwrites a file the mirror did not make. A temp file is the engine's OWN (`writeTemp`, inside `.savesphere/tmp`);
+ * The only file-system access of the mirror: NO verb truncates, links or overwrites a file the mirror did not make. The two deleting verbs (`removeFile`, `removeEmptyDir`) serve ONE case: the copies of an item
+ * that was permanently removed (moved to the vault, or purged), which the Recycle Bin would keep in plain text. A temp file is the engine's OWN (`writeTemp`, inside `.savesphere/tmp`);
  * `rename` moves a file (the engine checks the destination first); `writeNew` and `copyNew` fail with `exists` instead of replacing. A leftover temp file is overwritten by the next write that
  * needs it; it is never deleted. `mirror-fs.spec.ts` asserts the verb list and that no module contains a deleting call.
  */
@@ -39,8 +40,12 @@ export interface MirrorFs {
   readdir(dir: string): Promise<MirrorDirEntry[]>;
   /** READ ONLY (Milestone 920): the whole file, or null when it is larger than `maxBytes` (nothing is read past the bound). Throws `MirrorFsError`. */
   readFile(path: string, maxBytes: number): Promise<Uint8Array | null>;
+  /** Permanently deletes one file (never a directory; a link is removed itself, never followed). A missing file is fine. Only `engine.remove` and its temp cleanup call it. */
+  removeFile(path: string): Promise<void>;
+  /** Removes a directory only when it is empty; anything else is left, silently. */
+  removeEmptyDir(path: string): Promise<void>;
 }
-export const MIRROR_FS_VERBS = ['lstat', 'hashFile', 'mkdirp', 'writeTemp', 'writeNew', 'rename', 'readdir', 'readFile'] as const;
+export const MIRROR_FS_VERBS = ['lstat', 'hashFile', 'mkdirp', 'writeTemp', 'writeNew', 'rename', 'readdir', 'readFile', 'removeFile', 'removeEmptyDir'] as const;
 
 export class MirrorPortError extends Error {
   constructor(readonly code: 'agent-unavailable' | 'replica-unavailable' | 'internal') { super(code); this.name = 'MirrorPortError'; }
@@ -59,12 +64,16 @@ export interface MirrorJournalPort {
   record(grantId: string, entries: readonly MirrorJournalRecord[]): Promise<void>;
   /** Forgets one item's row or the whole grant's journal and cursor. Never touches a file. */
   forget(grantId: string, itemId?: string): Promise<number>;
+  /** The grant's rows of items PROVEN permanently removed (see `mirror.journal.removed`). */
+  removed(grantId: string, after: string | null, limit: number): Promise<{ entries: MirrorRemovedRecord[]; next: string | null }>;
+  /** Which of these items are proven permanently removed. */
+  removedAmong(itemIds: readonly string[]): Promise<string[]>;
   counts(grantId: string): Promise<MirrorJournalCounts>;
   getCursor(grantId: string): Promise<MirrorCursorRecord>;
   setCursor(grantId: string, cursor: string | null, done: boolean): Promise<void>;
 }
 
-/** The Recycle Bin: the ONLY way a mirrored file ever leaves the folder. Rejects when the platform cannot do it; the caller then refuses with a closed reason and never deletes. */
+/** The Recycle Bin: where a trashed item's file goes. Rejects when the platform cannot do it; the caller then refuses with a closed reason and never deletes. */
 export interface MirrorTrashPort {
   moveToRecycleBin(absolutePath: string): Promise<void>;
 }

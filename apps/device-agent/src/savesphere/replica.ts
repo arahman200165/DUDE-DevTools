@@ -287,7 +287,7 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     resync(gone) {
       const cursor = stateRow().feed_seq;
       // The cursor moves to 0 only after the removals: a crash between the two asks again.
-      feed.applyFeedPage(ctx, { entries: resyncDeletes(gone, cursor), nextSeq: cursor, headSeq: 0 }, {});
+      feed.applyFeedPage(ctx, { entries: resyncDeletes(gone, cursor), nextSeq: cursor, headSeq: 0 }, {}, { fromHubFeed: false });
       db.prepare('UPDATE replica_state SET feed_seq = 0 WHERE id = 1').run();
     },
     feedRefs: (entries) => feed.feedRefs(entries, stateRow().feed_seq),

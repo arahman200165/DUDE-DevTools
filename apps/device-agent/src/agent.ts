@@ -190,7 +190,7 @@ export async function runAgent(options: RunAgentOptions): Promise<RunningAgent> 
       });
       try { capture.start(); } catch { /* the store stays usable; the queue reports its own state */ }
       // Markdown mirror journal (32-SS3, Milestone 919, PD-195): durable paths, hashes and front matter only; desktop main owns the folder and every file write.
-      const mirror = createMirrorRuntime({ db: store.db, deviceId: () => readDeviceRecord(store.db, config.capabilities).deviceId, now: () => now().getTime() });
+      const mirror = createMirrorRuntime({ db: store.db, deviceId: () => readDeviceRecord(store.db, config.capabilities).deviceId, now: () => now().getTime(), readReplica: (fn) => replica.read(fn) });
       return {
         server: createRpcServer(store, { now, randomBytes: bytes, storeDir: options.storeDir, hub, sync, standby, replica, capture, mirror, notify: sweeper }),
         store,

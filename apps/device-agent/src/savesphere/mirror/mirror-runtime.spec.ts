@@ -165,12 +165,12 @@ describe('Markdown mirror journal runtime (Agent side, PD-195)', () => {
     const r = rig(null);
     for (const method of MIRROR_AGENT_METHODS) {
       const params = { 'mirror.journal.lookup': { grantId: 'g', itemIds: [] }, 'mirror.journal.lookupPath': { grantId: 'g', path: 'a.md' }, 'mirror.journal.lookupPaths': { grantId: 'g', paths: [] }, 'mirror.journal.attention': { grantId: 'g', limit: 1 }, 'mirror.journal.page': { grantId: 'g', after: null, limit: 1 },
-        'mirror.journal.record': { grantId: 'g', entries: [] }, 'mirror.journal.forget': { grantId: 'g' }, 'mirror.journal.counts': { grantId: 'g' }, 'mirror.cursor.get': { grantId: 'g' },
+        'mirror.journal.record': { grantId: 'g', entries: [] }, 'mirror.journal.forget': { grantId: 'g' }, 'mirror.journal.counts': { grantId: 'g' }, 'mirror.journal.removed': { grantId: 'g', after: null, limit: 1 }, 'mirror.items.removed': { itemIds: [] }, 'mirror.cursor.get': { grantId: 'g' },
         'mirror.cursor.set': { grantId: 'g', cursor: null, done: false } }[method];
       await expect(r.runtime.call(method, params), method).rejects.toMatchObject({ code: 'no-device' });
     }
     await expect(r.runtime.call('mirror.nope' as never, {})).rejects.toMatchObject({ code: 'unknown-method' });
     await expect(r.runtime.call('toString' as never, {})).rejects.toMatchObject({ code: 'unknown-method' });
-    expect(MIRROR_AGENT_METHODS).toEqual(['mirror.journal.lookup', 'mirror.journal.lookupPaths', 'mirror.journal.attention', 'mirror.journal.lookupPath', 'mirror.journal.page', 'mirror.journal.record', 'mirror.journal.forget', 'mirror.journal.counts', 'mirror.cursor.get', 'mirror.cursor.set']);
+    expect(MIRROR_AGENT_METHODS).toEqual(['mirror.journal.lookup', 'mirror.journal.lookupPaths', 'mirror.journal.attention', 'mirror.journal.lookupPath', 'mirror.journal.page', 'mirror.journal.record', 'mirror.journal.forget', 'mirror.journal.counts', 'mirror.journal.removed', 'mirror.items.removed', 'mirror.cursor.get', 'mirror.cursor.set']);
   });
 });

@@ -7,6 +7,7 @@ import { openHubDb } from '../db/open-hub-db.js';
 import { audit, listAudit } from '../security/audit.js';
 import { drainAuditOutbox } from '../savesphere-db/audit-outbox.js';
 import { openSaveSphereDb } from '../savesphere-db/open.js';
+import { compactFeed, feedFloor } from './change-feed.js';
 import { SaveSphereError, appendFeed, createNotesServices, readFeed } from './index.js';
 import type { MetadataOpEnvelope } from './index.js';
 import { DEVICE_A, OWNER, openNotesFixture } from './notes-fixture.js';
@@ -159,5 +160,22 @@ describe('audit hand-over', () => {
       store.store.close();
       hub.hub.close();
     }
+  });
+});
+
+describe('feed compaction', () => {
+  it('never removes the delete row of an item: a Markdown mirror deletes its copies on that proof alone (Milestone 1116)', () => {
+    fx = openNotesFixture();
+    const collection = fx.collections.create({ name: 'Nb' }, OWNER);
+    const at = Date.parse('2026-10-31T00:00:00.000Z');
+    fx.db.exec('BEGIN');
+    appendFeed(fx.db, { kind: 'item', id: 'item-removed-1', op: 'delete', revision: 2, at, deviceId: null });
+    appendFeed(fx.db, { kind: 'tag', id: 'tag-removed-1', op: 'delete', revision: 0, at, deviceId: null });
+    fx.db.exec('COMMIT');
+    const head = readFeed(fx.db, 0).nextSeq;
+    const result = compactFeed(fx.db, '2099-01-01T00:00:00.000Z');
+    expect(result.floor).toBe(head);
+    expect(feedFloor(fx.db)).toBe(head);
+    expect(readFeed(fx.db, 0).entries.map((e) => `${e.entityKind}:${e.entityId}:${e.op}`)).toEqual([`collection:${collection.id}:upsert`, 'item:item-removed-1:delete']);
   });
 });

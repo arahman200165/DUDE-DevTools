@@ -1281,3 +1281,4 @@ Found running the gate on a real domain (2026-12-31):
 - The related-items bound in the performance spec is now the PD-291 1.5 s. That spec is manual (`npm run test:perf`), not in CI, and has not been run since Milestone 1091.
 - Removed a doubled heading in the acceptance document. No product defect was found.
 - Run here: only the new and changed specs except the performance spec. The full suites are left to CI.
+- Review fix (mirror): the unchanged mirror files of a vaulted or purged item are now deleted for good (edited ones stay, `removed-kept`). Proof is the Hub's item `delete` feed row, which is no longer compacted; a missing item is never deleted. Device store migration 0011 journals every written file. Files moved, renamed or copied by the owner, Recycle Bin copies and stopped mirrors keep the text (the move preview says so). A file the owner dropped in that became an item is treated as the item's file. Not run live on Windows.
