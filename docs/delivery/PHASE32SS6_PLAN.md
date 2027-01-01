@@ -1286,3 +1286,9 @@ Found running the gate on a real domain (2026-12-31):
 - Review fix (guest-typed titles): an export (whole or one notebook) carries `guest_typed_links` as item and title; an import writes them for its own new items under the anonymised guest `imported`, before any link is resolved, so a guest's typed `[[Title]]` stays unresolved. An import only adds restrictions. The new section is required, so a package made before this change is refused.
 - Closing gate fixes (run 53111698695): the mirror removal method is `removeCopies` (the purge boundary gate forbids naming a purge in mirror modules); the vault-leak verb pin lists the two removal verbs and that only the removal path reaches them; the two test worlds use the real Agent journal over a real replica, with vault-removal round-trip coverage; the standing sentence says an edited file is kept.
 - The embedding model download failed in CI (`host-not-allowed`): Hugging Face now redirects to `us.aws.cdn.hf.co`. The download list adds `us.aws.cdn.hf.co`, `us.gcp.cdn.hf.co` and `transfer.xethub-eu.hf.co`, exact names from the Hugging Face firewall list. The `ort-telemetry` job stopped there, before any capture, so OWED-ORT-TELEMETRY is still unanswered.
+
+### Milestone 1116 (closing gate, second round)
+
+- The `ort-telemetry` capture showed real outbound traffic from the Linux runtime; `loadOrt` now sets the documented `ORT_DISABLE_TELEMETRY=1` before loading it. OWED-ORT-TELEMETRY stays owed until the CI capture passes.
+- An import start with a spent or unknown token is answered `confirmation-required` before the upload is looked up.
+- The vault transfer drill lost a note body once (it passed on the same code one run earlier); the cause is not established. The drill now checks that each Hub holds the text before going on.

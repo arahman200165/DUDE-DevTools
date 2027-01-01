@@ -13,8 +13,9 @@ import { EMBEDDING_DIMENSION, EMBEDDING_POOLING, EMBED_THREADS_MAX, EMBED_THREAD
  * - **Batch size 1**, `intraOpNumThreads` 2 to 4 (`clampThreads`), `interOpNumThreads` 1, sequential execution, the CPU provider only (no DirectML: `DirectML.dll` is not staged).
  * - **Pooling.** bge-small-en-v1.5 pools the CLS token (its `1_Pooling/config.json`), then the vector is L2-normalized. `poolAndNormalize` also does the mean pooling of the MiniLM family (the spike's `lib-embed.mjs`
  *   supports both); the production path is CLS.
- * - **Telemetry.** The Linux build of ONNX Runtime prints a 1DS telemetry initialization at start and the JS API has no session option to switch it off (spike 1002); it is NOT proven that the Linux build sends nothing
- *   (OWED-ORT-TELEMETRY), and nothing here claims it.
+ * - **Telemetry.** Since 1.31 the official non-Windows builds of ONNX Runtime upload 1DS telemetry by default (the `ort-telemetry` CI capture saw it from the Linux image). The JS API has no option for it; the documented
+ *   switch (ONNX Runtime `docs/Privacy.md`) is the environment variable `ORT_DISABLE_TELEMETRY=1`, set before the runtime initializes, so `loadOrt` sets it before it loads the add-on. The CI capture is the proof
+ *   (OWED-ORT-TELEMETRY); nothing here claims more than it shows.
  */
 
 /** The slice of the `onnxruntime-node` API this module uses. */
@@ -51,9 +52,11 @@ export function locateOrtRoot(deps: { sea?: boolean; execPath?: string; scriptPa
   return undefined;
 }
 
-/** Loads `onnxruntime-node` as `require` would from a file inside `root`. Undefined when it is not there or its native binding does not load (a closed answer: no path or message escapes). */
+/** Loads `onnxruntime-node`, with its telemetry switched off, as `require` would from a file inside `root`. Undefined when it is not there or its native binding does not load (a closed answer: no path or message escapes). */
 export function loadOrt(root: string | undefined): OrtModule | undefined {
   if (root === undefined) return undefined;
+  // Before the native library loads: it reads this once, when it initializes, and then creates no uploader, event or device id.
+  process.env['ORT_DISABLE_TELEMETRY'] = '1';
   try {
     const loaded = createRequire(path.join(root, 'noop.cjs'))('onnxruntime-node') as OrtModule;
     return typeof loaded.InferenceSession?.create === 'function' && typeof loaded.Tensor === 'function' ? loaded : undefined;

@@ -1,7 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { quantizeInt8, VECTOR_DEFAULT_INT8_SCALE } from '../vectors/vector-constants.js';
-import { clampThreads, createEmbedSession, locateOrtRoot, poolAndNormalize } from './ort-session.js';
+import { clampThreads, createEmbedSession, loadOrt, locateOrtRoot, poolAndNormalize } from './ort-session.js';
 import type { OrtModule } from './ort-session.js';
 
 /** Milestone 1028 (PD-254, PD-255): pooling and normalizing exactly as the spike's `lib-embed.mjs` does, the session options (path, batch 1, 2 to 4 threads) and the quantization the vector store applies to the result. */
@@ -37,6 +39,25 @@ describe('poolAndNormalize', () => {
     const cosFloat = dot(a, b);
     const cosInt = dot(qa, qb) / (norm(qa) * norm(qb));
     expect(Math.abs(cosFloat - cosInt)).toBeLessThan(0.02);
+  });
+});
+
+describe('loadOrt', () => {
+  it('switches ONNX Runtime telemetry off before the add-on is loaded, whatever the environment said', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'dude-devtools-ort-env-'));
+    const saved = process.env['ORT_DISABLE_TELEMETRY'];
+    try {
+      const dir = path.join(root, 'node_modules', 'onnxruntime-node');
+      mkdirSync(dir, { recursive: true });
+      // A stand-in add-on that records what it saw at load time.
+      writeFileSync(path.join(dir, 'index.js'), 'exports.seen = process.env.ORT_DISABLE_TELEMETRY; exports.InferenceSession = { create() {} }; exports.Tensor = function () {};');
+      process.env['ORT_DISABLE_TELEMETRY'] = '0';
+      expect((loadOrt(root) as unknown as { seen: string }).seen).toBe('1');
+    } finally {
+      if (saved === undefined) delete process.env['ORT_DISABLE_TELEMETRY'];
+      else process.env['ORT_DISABLE_TELEMETRY'] = saved;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

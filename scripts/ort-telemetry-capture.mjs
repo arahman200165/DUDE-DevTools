@@ -9,7 +9,8 @@
 //   3. captured          the worker with a network, every packet of its network namespace captured; there must be none
 //   4. lingering         the same runtime kept alive after the inference (a delayed upload would show); none either
 // The capture is taken inside the network namespace (-i any), so loopback and DNS attempts are seen too. Only ICMPv6 and
-// IGMP (kernel housekeeping) are ignored. Output is content free: counts and host classes, no addresses and no text.
+// IGMP (kernel housekeeping) are ignored. Output is content free: counts and host classes, and on a failure the names looked up,
+// the destinations and the runtime's own telemetry lines (the only inputs are the fixed test passages above).
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -68,8 +69,8 @@ function container(args, { input, timeoutMs }) {
   });
 }
 
-/** Lines of stderr that mention the telemetry initialization of spike 1002, as a count only. */
-const telemetryLines = (stderr) => stderr.split('\n').filter((line) => /1DS|telemetry/i.test(line)).length;
+/** Lines of stderr that mention the runtime's telemetry. */
+const telemetryLines = (stderr) => stderr.split('\n').filter((line) => /1DS|telemetry/i.test(line));
 
 async function embed(network, label) {
   const passages = ['A short passage about baking bread at home.', 'A second passage about configuring a reverse proxy.'];
@@ -93,6 +94,7 @@ async function embed(network, label) {
 
 // The session options of ort-session.ts, then the process stays alive.
 const lingerScript = `
+process.env.ORT_DISABLE_TELEMETRY = '1'; // as loadOrt does
 const ort = require('node:module').createRequire('${install}/ort-native/noop.cjs')('onnxruntime-node');
 (async () => {
   const session = await ort.InferenceSession.create('/model/model_quantized.onnx', { graphOptimizationLevel: 'all', executionProviders: ['cpu'], intraOpNumThreads: 4, interOpNumThreads: 1, executionMode: 'sequential' });
@@ -125,6 +127,17 @@ async function control(network) {
 
 const read = (file, filter) => run('sudo', ['tcpdump', '-r', file, '-n', '-q', '-t', filter]).split('\n').filter((line) => line.trim() !== '');
 const allTraffic = '(ip or ip6) and not icmp6 and not igmp';
+
+/** What a failed capture was trying to reach: the names looked up and the outbound destinations with their packet counts. */
+function destinations(pcap) {
+  const names = new Set(run('sudo', ['tcpdump', '-r', pcap, '-n', '-t', 'port 53']).split('\n').flatMap((line) => [...line.matchAll(/\b(?:A|AAAA|HTTPS|SRV)\? (\S+?)\.? /g)].map((match) => match[1])));
+  const sent = new Map();
+  for (const line of read(pcap, `(${allTraffic}) and not port 53`)) {
+    const match = /(?:^|\s)Out\s+IP6?\s+\S+ > (\S+?):\s/.exec(line);
+    if (match) sent.set(match[1], (sent.get(match[1]) ?? 0) + 1);
+  }
+  return `names looked up: ${[...names].join(', ') || 'none'}; sent to: ${[...sent].map(([to, packets]) => `${to} (${packets})`).join(', ') || 'none'}`;
+}
 
 /** Captures every packet of the holder's network namespace while `action` runs in a container that shares it. */
 async function captured(label, action) {
@@ -180,13 +193,17 @@ try {
   if (syn === 0 || dns === 0) throw new Error('The capture cannot see traffic, so an empty capture would prove nothing.');
 
   const offlineLines = await embed('none', 'offline');
-  report(`no network (--network none): the embedding ran; telemetry lines on stderr: ${offlineLines}`);
+  report(`no network (--network none): the embedding ran; telemetry lines on stderr: ${offlineLines.length}`);
 
   for (const [label, action] of [['worker', (network) => embed(network, 'worker')], ['lingering', linger]]) {
     const { pcap, value } = await captured(label, action);
     const packets = read(pcap, allTraffic).length;
-    report(`${label} run with a network: ${packets} packets (${classes(pcap)}); telemetry lines on stderr: ${value}`);
-    if (packets !== 0) failed = true;
+    report(`${label} run with a network: ${packets} packets (${classes(pcap)}); telemetry lines on stderr: ${value.length}`);
+    if (packets !== 0) {
+      failed = true;
+      report(`${label} ${destinations(pcap)}`);
+      for (const line of value) report(`${label} runtime line: ${line.trim().slice(0, 300)}`);
+    }
   }
   report(failed ? 'FAIL: the embedding run attempted network traffic.' : `PASS: no network traffic (lingering window ${lingerSeconds} s).`);
 } catch (error) {

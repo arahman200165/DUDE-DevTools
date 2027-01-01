@@ -35,6 +35,15 @@ export class ConfirmationStore {
     return token;
   }
 
+  /**
+   * Whether the token is one this store issued and that is neither spent nor expired. It spends nothing and checks no action, session or digest: a route that has cheaper
+   * refusals to make before consuming asks this first, so a spent or made-up token is still answered as a confirmation failure. Only `consume` authorizes.
+   */
+  isPending(token: string, now: number): boolean {
+    const value = this.staged.get(sha256(token).toString('hex'));
+    return value !== undefined && value.expires >= now;
+  }
+
   /** Single-use consume that says why it failed: a changed digest is distinguishable from an unknown/expired/foreign token. */
   consumeDetailed(input: ConsumeInput): 'ok' | 'invalid' | 'digest-mismatch' {
     if (typeof input.token !== 'string' || input.token.length === 0) return 'invalid';

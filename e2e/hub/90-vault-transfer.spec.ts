@@ -112,11 +112,19 @@ async function expectNoteBody(page: Page, text: string): Promise<void> {
   await expect(page.getByTestId('vault-value-body')).toContainText(text);
 }
 
-async function writeNote(page: Page, api: HubClient, title: string, body: string, file: typeof KEPT_FILE): Promise<string> {
+/** The ids the Hub's search finds for a word: what the Hub holds of a note's body, not what an editor shows. */
+const foundIds = (api: HubClient, word: string) => async (): Promise<string[]> => (await api.saveSphereSearch(undefined, word)).results.map((hit) => hit.item.id);
+
+/** Writes a note through the editor, and goes on only once the Hub holds the text: a later step must not be where lost typing shows up. */
+async function writeNote(page: Page, api: HubClient, title: string, body: string, word: string, file: typeof KEPT_FILE): Promise<string> {
   const { id } = await api.saveSphereCreateItem(undefined, { type: 'note', title });
   await page.goto(`/savesphere/${id}`);
-  await page.locator('.ProseMirror').first().click();
+  const editor = page.locator('.ProseMirror').first();
+  await editor.click();
+  await expect(editor).toBeFocused();
   await page.keyboard.type(body);
+  await expect(editor).toContainText(body);
+  await expect.poll(foundIds(api, word), { timeout: 30_000 }).toContain(id);
   await page.locator('input[aria-label="Choose files to attach"]').setInputFiles(file);
   await expect(page.getByTestId('savesphere-attachments').getByRole('link', { name: file.name })).toBeVisible({ timeout: 30_000 });
   return id;
@@ -165,8 +173,8 @@ test('the vault holds an item with an encrypted file, downloads the same bytes, 
 });
 
 test('Move to vault previews, needs the acknowledgement, and takes the text and the file out of the library', async () => {
-  keptId = await writeNote(work, source.api, KEPT_TITLE, 'Departure is on the ninth.', KEPT_FILE);
-  movedId = await writeNote(work, source.api, MOVED_TITLE, 'A private quokka sentence.', MOVED_FILE);
+  keptId = await writeNote(work, source.api, KEPT_TITLE, 'Departure is on the ninth.', 'ninth', KEPT_FILE);
+  movedId = await writeNote(work, source.api, MOVED_TITLE, 'A private quokka sentence.', 'quokka', MOVED_FILE);
 
   await work.getByTestId('savesphere-move-preview').click();
   await unlockInPlace(work);
@@ -241,6 +249,8 @@ test('a second, empty Hub imports the package: the library, its file and the vau
   // The library keeps its identifiers; the note that moved into the vault is not part of it.
   expect((await target.api.saveSphereGetItem(undefined, keptId)).title).toBe(KEPT_TITLE);
   await expect(target.api.saveSphereGetItem(undefined, movedId)).rejects.toMatchObject({ status: 404 });
+  // The Hub's own copy first, so a failure says whether the package or the page lost the body.
+  await expect.poll(foundIds(target.api, 'ninth'), { timeout: 30_000 }).toContain(keptId);
   await page.goto(`/savesphere/${keptId}`);
   await expect(page.locator('.ProseMirror').first()).toContainText('Departure is on the ninth.', { timeout: 30_000 });
   const attachment = page.getByTestId('savesphere-attachments').getByRole('link', { name: KEPT_FILE.name });

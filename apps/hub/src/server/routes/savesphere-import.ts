@@ -115,12 +115,15 @@ export function registerSaveSphereImportRoutes(app: FastifyInstance, options: Sa
         const importRequest = {
           uploadId, ...(mode === undefined ? {} : { mode }), ...(exportPassphrase === undefined ? {} : { exportPassphrase }), ...(skipVault === undefined ? {} : { skipVault }),
         };
+        const unconfirmed = (): FastifyReply => saveSphereFail(reply, 403, 'forbidden', 'The confirmation is missing, expired, already used or belongs to another package or session.', 'confirmation-required');
+        // A spent or made-up token is answered as that, not by what the request checks find afterwards (a finished import releases its upload).
+        if (!options.confirmations.isPending(confirmToken, options.now())) return unconfirmed();
         // Cheap request checks before the token is spent, so a typo or a library that is not empty does not cost a new preview.
         service.precheck(importRequest, callerOf(request), principal);
         const verdict = options.confirmations.consumeDetailed({
           token: confirmToken, action: SAVESPHERE_IMPORT_ACTION, digest: service.digestFor(uploadId, principal), bindingId: ownerOf(request).sessionHash, now: options.now(),
         });
-        if (verdict === 'invalid') return saveSphereFail(reply, 403, 'forbidden', 'The confirmation is missing, expired, already used or belongs to another package or session.', 'confirmation-required');
+        if (verdict === 'invalid') return unconfirmed();
         if (verdict === 'digest-mismatch') return saveSphereFail(reply, 409, 'conflict', 'The package changed since the preview. Preview the import again.', 'stale-plan');
         const { job } = service.start(importRequest, callerOf(request), principal);
         return reply.code(202).send(job);

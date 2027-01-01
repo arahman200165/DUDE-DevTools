@@ -44,3 +44,15 @@ describe('ConfirmationStore', () => {
     expect(store.pending).toBe(1);
   });
 });
+
+describe('ConfirmationStore.isPending', () => {
+  it('says only whether the token is unspent and unexpired, and spends nothing', () => {
+    const store = new ConfirmationStore();
+    const token = store.issue(base);
+    expect(store.isPending(token, base.now + CONFIRMATION_TTL_MS)).toBe(true);
+    expect(store.isPending(token, base.now + CONFIRMATION_TTL_MS + 1)).toBe(false);
+    expect(store.isPending('q'.repeat(43), base.now)).toBe(false);
+    expect(store.consume({ ...base, token })).toBe(true);
+    expect(store.isPending(token, base.now)).toBe(false);
+  });
+});
