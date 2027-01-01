@@ -90,6 +90,23 @@ describe.skipIf(!realLibraryLoads)(`the vector store over the real sqlite-vec li
     expect((await h.store.knnBatch([vectors[7] as Float32Array], 1))[0]![0]!.itemId).toBe('item-7');
   });
 
+  it('chunks a new store finely and orders equal distances by rowid, in the thread and in the worker', async () => {
+    const h = harness();
+    h.store.ensureModel(TEST_MODEL);
+    const [v, other] = seededVectors(2) as [Float32Array, Float32Array];
+    // 300 identical vectors span three chunks; one different vector sits among them.
+    h.store.upsert(Array.from({ length: 300 }, (_, i) => entry(`item-${i}`, 'b', i === 5 ? other : v)));
+    const db = new DatabaseSync(h.file, { readOnly: true });
+    try {
+      expect((db.prepare("SELECT sql FROM sqlite_master WHERE name = 'block_vec'").get() as { sql: string }).sql).toContain('chunk_size=128');
+    } finally {
+      db.close();
+    }
+    const rowids = h.store.knn(v, 299).map((hit) => hit.rowid);
+    expect(rowids).toEqual(Array.from({ length: 300 }, (_, i) => i + 1).filter((n) => n !== 6));
+    expect((await h.store.knnBatch([v], 299))[0]!.map((hit) => hit.rowid)).toEqual(rowids);
+  });
+
   it('is exact: recall@10 is 1.0 against a brute-force scan over 2,000 rows, with the distances of the scan', () => {
     const h = harness();
     h.store.ensureModel(TEST_MODEL);

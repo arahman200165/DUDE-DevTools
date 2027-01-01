@@ -24,7 +24,7 @@ parentPort.on('message', ({ id, file, library, queries, k }) => {
         if (row === undefined) continue;
         hits.push({ rowid: Number(hit.rowid), distance: hit.distance, itemId: row.item_id, blockId: row.block_id, seq: Number(row.seq), chunk: Number(row.chunk), kind: row.kind, contentHash: row.content_hash });
       }
-      return hits;
+      return hits.sort((a, b) => a.distance - b.distance || a.rowid - b.rowid);
     });
     db.exec('COMMIT');
     parentPort.postMessage({ id, results });

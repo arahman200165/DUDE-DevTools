@@ -4,7 +4,7 @@ import { openSqliteDatabase, transaction } from '@dude-devtools/sqlite-store';
 import { loadSqliteVecInto } from '../../../db/sqlite-vec.js';
 import { createKnnWorker } from './knn-worker.js';
 import type { SqliteVecState } from '../../../db/sqlite-vec.js';
-import { VECTOR_KNN_K_MAX, VECTOR_QUANTIZATIONS, VECTOR_SCHEMA_VERSION, dequantizeInt8, quantizeInt8 } from './vector-constants.js';
+import { VECTOR_CHUNK_SIZE, VECTOR_KNN_K_MAX, VECTOR_QUANTIZATIONS, VECTOR_SCHEMA_VERSION, dequantizeInt8, quantizeInt8 } from './vector-constants.js';
 import type { VectorQuantization } from './vector-constants.js';
 
 /**
@@ -108,7 +108,7 @@ export interface VectorStore {
   deleteStale(itemId: string, live: ReadonlyArray<{ blockId: string; seq: number; contentHash: string }>): number;
   /** Removes every chunk of the named passages of an item. */
   deletePassages(itemId: string, passages: ReadonlyArray<{ blockId: string; seq: number }>): number;
-  /** The `k` nearest passages (exact scan), nearest first. The query vector is quantized with the stored scale. */
+  /** The `k` nearest passages (exact scan), nearest first, equal distances by rowid. The query vector is quantized with the stored scale. */
   knn(query: ArrayLike<number>, k: number, filter?: KnnFilter): KnnHit[];
   /** The `k` nearest passages of each query, scanned in a worker thread (Milestone 1091): the call a request path uses, so a scan never stalls the Hub. */
   knnBatch(queries: ReadonlyArray<ArrayLike<number>>, k: number): Promise<KnnHit[][]>;
@@ -202,7 +202,7 @@ export function createVectorStore(options: VectorStoreOptions): VectorStore {
     transaction(connection, () => {
       connection.exec(SCHEMA_META);
       connection.exec(SCHEMA_MAP);
-      connection.exec(`CREATE VIRTUAL TABLE block_vec USING vec0(embedding int8[${next.dimension}])`);
+      connection.exec(`CREATE VIRTUAL TABLE block_vec USING vec0(embedding int8[${next.dimension}], chunk_size=${VECTOR_CHUNK_SIZE})`);
       const put = connection.prepare('INSERT INTO vector_meta(key, value) VALUES(?, ?)');
       const values: Record<(typeof META_KEYS)[number], string> = {
         schema_version: String(VECTOR_SCHEMA_VERSION), model_id: next.modelId, dimension: String(next.dimension), quantization: next.quantization, scale: String(next.scale),
@@ -366,7 +366,8 @@ export function createVectorStore(options: VectorStoreOptions): VectorStore {
       if (row === undefined) continue;
       hits.push({ rowid: rowidOf(hit.rowid), distance: hit.distance, itemId: row.item_id, blockId: row.block_id, seq: Number(row.seq), chunk: Number(row.chunk), kind: row.kind, contentHash: row.content_hash });
     }
-    return hits;
+    // The library's order among equal distances depends on its chunking, so ties are ordered by rowid.
+    return hits.sort((a, b) => a.distance - b.distance || a.rowid - b.rowid);
   }
 
   const scanner = createKnnWorker<KnnHit>();

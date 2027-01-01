@@ -14,8 +14,8 @@ import { applyLinkBoost, fuseRanks, topHitIds } from './rrf.js';
  * `vectors.db`, fused by reciprocal rank fusion (`rrf.ts`) with a bounded link boost, behind one function.
  *
  * **Legs.** (a) The keyword leg IS `SearchService.search` (the best 200): its filters, its vault exclusion, its trash handling and its snippet builder, unchanged. (b) The vector leg embeds the query on this Hub (the local model
- * through the 1028 embedder; nothing leaves the host), asks `VectorStore.knnBatch` (a worker thread) for `k = 200` passages (800 when the query has a narrowing filter, because the filter is applied AFTER the scan: the scan costs the same for any
- * `k`), drops those under the relevance floor and maps the rest to items in application code. **Concurrency.** The keyword leg runs on the Hub thread and the scan does not; what also overlaps is the query embedding, which runs in
+ * through the 1028 embedder; nothing leaves the host), asks `VectorStore.knnBatch` (a worker thread) for `k = 200` passages (800 when the query has a narrowing filter, because the filter is applied AFTER the scan: the scan costs about the same for any
+ * `k` used here, see `VECTOR_CHUNK_SIZE`), drops those under the relevance floor and maps the rest to items in application code. **Concurrency.** The keyword leg runs on the Hub thread and the scan does not; what also overlaps is the query embedding, which runs in
  * a child process (the 1028 worker path) and is started BEFORE the keyword leg, so the keyword leg runs while the child works (the child's spawn steps need event-loop turns, so a long keyword leg delays them; the overlap is
  * real but not complete). An embedded query is remembered (64 queries) so a repeated search embeds nothing.
  *

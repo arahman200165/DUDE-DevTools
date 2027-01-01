@@ -1292,3 +1292,9 @@ Found running the gate on a real domain (2026-12-31):
 - The `ort-telemetry` capture showed real outbound traffic from the Linux runtime; `loadOrt` now sets the documented `ORT_DISABLE_TELEMETRY=1` before loading it. OWED-ORT-TELEMETRY stays owed until the CI capture passes.
 - An import start with a spent or unknown token is answered `confirmation-required` before the upload is looked up.
 - The vault transfer drill lost a note body once (it passed on the same code one run earlier); the cause is not established. The drill now checks that each Hub holds the text before going on.
+
+### Milestone 1116 (search budgets)
+
+- The CI miss (scope tag p95 1044 ms of 1000) was not SQL: every filtered search scans with k = 800, and sqlite-vec picks each chunk's best k by one linear pass per pick, so at the default chunk of 1,024 rows k = 800 cost twice k = 200. New and rebuilt `vectors.db` use chunks of 128 rows; equal distances are now ordered by rowid.
+- No schema version bump: an existing `vectors.db` keeps its chunks (correct, slower) until the vectors are rebuilt.
+- Microbenchmark (100,000 rows, in memory): k = 800 71 to 41.5 ms, k = 200 35 to 40.6 ms; same hits. The 50,000-item spec was not run here; CI is the proof.
