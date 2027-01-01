@@ -4,6 +4,7 @@ import type { SaveSphereSummaryTargetKind } from '@dude-devtools/contracts/hub';
 import { AskRendered } from '../ask/ask-rendered';
 import { SummaryStore } from './summary.store';
 import { NEEDS_HUB_TEXT, targetHeading } from './summary-view';
+import { SaveSphereHubPageLink } from '../savesphere-hub-page-link';
 
 /**
  * "Summary" of an item, a notebook or a collection (32-SS5, Milestone 1037, PD-258; Hub web only, lazy behind `@defer`). It starts closed and reads nothing until it is opened (`openToken`, from Ctrl+K "Summarize this item",
@@ -13,7 +14,7 @@ import { NEEDS_HUB_TEXT, targetHeading } from './summary-view';
  */
 @Component({
   selector: 'app-savesphere-summary-panel',
-  imports: [RouterLink, AskRendered],
+  imports: [SaveSphereHubPageLink, RouterLink, AskRendered],
   providers: [SummaryStore],
   template: `
     @if (!store.available) {
@@ -108,7 +109,7 @@ import { NEEDS_HUB_TEXT, targetHeading } from './summary-view';
             <div role="status" aria-live="polite" class="min-h-4 text-ui text-text-muted" data-testid="summary-status">{{ status() }}</div>
             @if (store.refusal(); as refusal) {
               <p class="text-ui text-text" role="alert" data-testid="summary-refusal">{{ refusal.text }}
-                @if (refusal.action === 'settings') { <a routerLink="/savesphere/ai" class="text-accent underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="summary-refusal-link">{{ refusal.actionLabel }}</a> }
+                @if (refusal.action === 'settings') { <app-savesphere-hub-page-link testId="summary-refusal-link" [label]="refusal.actionLabel ?? 'Open the AI settings'" /> }
               </p>
             }
             @if (store.error()) { <p class="text-ui text-error" role="alert" data-testid="summary-error">{{ store.error() }}</p> }

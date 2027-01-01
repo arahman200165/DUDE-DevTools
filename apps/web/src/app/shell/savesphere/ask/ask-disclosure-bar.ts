@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { AskStore } from './ask.store';
+import { SaveSphereHubPageLink } from '../savesphere-hub-page-link';
 
 /**
  * What a question would send, shown BEFORE it is sent (32-SS5, Milestone 1036, PD-258, PD-252): it is the answer of the Hub's preview route, which runs the retrieval and the prompt and never calls a provider. For a CLOUD
@@ -9,7 +9,7 @@ import { AskStore } from './ask.store';
  */
 @Component({
   selector: 'app-ask-disclosure-bar',
-  imports: [RouterLink],
+  imports: [SaveSphereHubPageLink],
   template: `
     @if (store.disclosure(); as view) {
       <section class="flex flex-col gap-1 rounded-sm border border-border bg-panel px-2 py-1.5 text-ui" aria-label="What will be sent" data-testid="ask-disclosure">
@@ -24,7 +24,7 @@ import { AskStore } from './ask.store';
         @for (note of view.notes; track note) { <p class="text-ui-xs text-text-muted" data-testid="ask-disclosure-note">{{ note }}</p> }
         @if (view.refusal; as refusal) {
           <p class="text-text" data-testid="ask-disclosure-refusal">{{ refusal.text }}
-            @if (refusal.action === 'settings') { <a routerLink="/savesphere/ai" class="text-accent underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="ask-settings-link">{{ refusal.actionLabel }}</a> }
+            @if (refusal.action === 'settings') { <app-savesphere-hub-page-link testId="ask-settings-link" [label]="refusal.actionLabel ?? 'Open the AI settings'" /> }
           </p>
         } @else if (view.needsExplicitSend) {
           <p class="text-ui-xs text-text-muted" data-testid="ask-disclosure-hint">Nothing has been sent. Check the list above, then press Send.</p>

@@ -1,9 +1,9 @@
 import { Component, computed, effect, ElementRef, inject, input, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { AskDisclosureBar } from './ask-disclosure-bar';
 import { AskScopePanel } from './ask-scope-panel';
 import { AskStore } from './ask.store';
 import { ASK_LIMITS } from './ask-view';
+import { SaveSphereHubPageLink } from '../savesphere-hub-page-link';
 
 /**
  * The question box of the Ask panel (32-SS5, Milestone 1036, PD-258): the textarea (Ctrl/Cmd+Enter asks), the scope filters, the disclosure of what would be sent and the Ask / Send button. THE SEND RULE lives in the
@@ -12,12 +12,12 @@ import { ASK_LIMITS } from './ask-view';
  */
 @Component({
   selector: 'app-ask-composer',
-  imports: [RouterLink, AskScopePanel, AskDisclosureBar],
+  imports: [SaveSphereHubPageLink, AskScopePanel, AskDisclosureBar],
   template: `
     <form class="flex flex-col gap-2" (submit)="$event.preventDefault(); store.submit()" data-testid="ask-composer">
       @if (!store.readiness().ready && store.readiness().view; as setup) {
         <p class="rounded-sm border border-border bg-panel px-2 py-1.5 text-ui text-text" data-testid="ask-setup">{{ setup.text }}
-          <a routerLink="/savesphere/ai" class="text-accent underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="ask-setup-link">Open the AI settings</a>
+          <app-savesphere-hub-page-link testId="ask-setup-link" label="Open the AI settings" />
         </p>
       }
       @if (store.threadFull()) {
@@ -43,7 +43,7 @@ import { ASK_LIMITS } from './ask-view';
       <div role="status" aria-live="polite" class="min-h-4 text-ui text-text-muted" data-testid="ask-status">{{ status() }}</div>
       @if (store.refusal(); as refusal) {
         <p class="text-ui text-text" role="alert" data-testid="ask-refusal">{{ refusal.text }}
-          @if (refusal.action === 'settings') { <a routerLink="/savesphere/ai" class="text-accent underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="ask-refusal-link">{{ refusal.actionLabel }}</a> }
+          @if (refusal.action === 'settings') { <app-savesphere-hub-page-link testId="ask-refusal-link" [label]="refusal.actionLabel ?? 'Open the AI settings'" /> }
           @if (refusal.action === 'new-thread') { <button type="button" class="dude-chip dude-chip-on" (click)="store.newThread()" data-testid="ask-refusal-new">{{ refusal.actionLabel }}</button> }
         </p>
       }

@@ -9,6 +9,7 @@ import {
   meterPercent, neverTagsFor, organizeErrorText, organizeOutcome, rejectOutcomeText, rejectRequest, toggleNever, undoOutcomeText,
   type EditDraft, type SuggestionFieldRow,
 } from './organize-view';
+import { SaveSphereHubPageLink } from '../savesphere-hub-page-link';
 import { SaveSphereFilingGuard } from '../sharing/savesphere-filing-guard';
 
 type Kind = SaveSphereOrganizeFieldKind;
@@ -28,7 +29,7 @@ interface Editing {
  */
 @Component({
   selector: 'app-savesphere-inbox-suggestions',
-  imports: [RouterLink],
+  imports: [SaveSphereHubPageLink, RouterLink],
   template: `
     <section class="flex flex-col gap-2" aria-label="AI suggestions for this item" data-testid="suggestions">
       <div role="status" aria-live="polite" class="text-ui" data-testid="suggestions-notice">
@@ -36,7 +37,7 @@ interface Editing {
           <p [class]="n.kind === 'error' ? 'text-error' : 'text-text'" [attr.role]="n.kind === 'error' ? 'alert' : null">
             {{ n.text }}
             @if (noticeLink(); as link) {
-              <a [routerLink]="link === 'settings' ? '/savesphere/ai' : '/savesphere/processing'" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="suggestions-notice-link">{{ link === 'settings' ? 'Open the AI settings' : 'Open Processing' }}</a>
+              <app-savesphere-hub-page-link [page]="link === 'settings' ? 'ai' : 'processing'" testId="suggestions-notice-link" [label]="link === 'settings' ? 'Open the AI settings' : 'Open Processing'" />
             }
           </p>
         }

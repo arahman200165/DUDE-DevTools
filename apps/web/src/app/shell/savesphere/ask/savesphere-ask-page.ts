@@ -5,6 +5,7 @@ import { AskComposer } from './ask-composer';
 import { AskThreadsPanel } from './ask-threads-panel';
 import { AskStore } from './ask.store';
 import { isItemId } from './ask-view';
+import { SaveSphereHubPageLink } from '../savesphere-hub-page-link';
 
 /**
  * `/savesphere/ask` (32-SS5, Milestone 1036, PD-258): ask a question of your own notes and read an answer whose every claim names the item it came from. Lazy and registered like the AI settings page. It holds one
@@ -14,7 +15,7 @@ import { isItemId } from './ask-view';
  */
 @Component({
   selector: 'app-savesphere-ask',
-  imports: [RouterLink, AskAnswer, AskComposer, AskThreadsPanel],
+  imports: [SaveSphereHubPageLink, RouterLink, AskAnswer, AskComposer, AskThreadsPanel],
   providers: [AskStore],
   template: `
     <section class="flex h-full flex-col" aria-labelledby="savesphere-ask-title" data-testid="ask-page">
@@ -27,7 +28,7 @@ import { isItemId } from './ask-view';
           <div class="flex max-w-2xl flex-col gap-2 text-ui text-text" data-testid="ask-needs-hub">
             <p class="font-semibold">Ask SaveSphere needs your Hub.</p>
             <p>The Copilot runs on your self-hosted Hub and answers from your notes there. This app is not signed in to the Hub's web interface, so it cannot ask. Open your Hub's address in a browser, sign in as the owner and open Ask SaveSphere there.</p>
-            <p class="text-text-muted">It also needs a chat provider: a local model on your machine, or a cloud provider with a spend cap above zero. <a routerLink="/savesphere/ai" class="text-accent underline" data-testid="ask-needs-hub-ai">The AI settings</a> explain how to add one.</p>
+            <p class="text-text-muted">It also needs a chat provider: a local model on your machine, or a cloud provider with a spend cap above zero. <app-savesphere-hub-page-link testId="ask-needs-hub-ai" label="The AI settings" /> explain how to add one.</p>
           </div>
         } @else {
           <div class="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">

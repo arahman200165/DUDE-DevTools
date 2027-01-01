@@ -5,6 +5,7 @@ import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { describeHubError } from '../../hub/hub-utils';
 import { PIN_EXPLANATION, PIN_FIELDS_ORDER, PIN_LABELS, PIN_NOTE, isPinned, organizeOutcome, pinRequest, type OrganizeOutcome } from './organize-view';
 import { SaveSphereInboxSuggestions } from './savesphere-inbox-suggestions';
+import { SaveSphereHubPageLink } from '../savesphere-hub-page-link';
 
 /**
  * "AI organization" on the item page (32-SS5, Milestone 1032, PD-257; Hub web only, lazy behind `@defer`). "Organize with AI" asks the Hub for a fresh proposal (it only QUEUES the job; the answer says in words when nothing
@@ -13,7 +14,7 @@ import { SaveSphereInboxSuggestions } from './savesphere-inbox-suggestions';
  */
 @Component({
   selector: 'app-savesphere-organize-panel',
-  imports: [RouterLink, SaveSphereInboxSuggestions],
+  imports: [SaveSphereHubPageLink, SaveSphereInboxSuggestions],
   template: `
     @if (available) {
       <section class="flex flex-col gap-2 rounded-sm border border-border bg-panel p-2" aria-labelledby="savesphere-organize-h" data-testid="savesphere-organize">
@@ -27,7 +28,7 @@ import { SaveSphereInboxSuggestions } from './savesphere-inbox-suggestions';
             <p class="text-text">
               {{ o.text }}
               @if (o.link !== null) {
-                <a [routerLink]="o.link === 'settings' ? '/savesphere/ai' : '/savesphere/processing'" class="text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent" data-testid="savesphere-organize-link">{{ o.link === 'settings' ? 'Open the AI settings' : 'Open Processing' }}</a>
+                <app-savesphere-hub-page-link [page]="o.link === 'settings' ? 'ai' : 'processing'" testId="savesphere-organize-link" [label]="o.link === 'settings' ? 'Open the AI settings' : 'Open Processing'" />
               }
             </p>
           }
