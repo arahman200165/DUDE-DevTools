@@ -1,4 +1,4 @@
-import { compileSchema, createMemo, evaluateProperty } from '@dude-devtools/savesphere-formula';
+import { LIMITS, compileSchema, createMemo, evaluateProperty } from '@dude-devtools/savesphere-formula';
 import type { CompiledProperty, FormulaHost, Ty, TypeDef, Value } from '@dude-devtools/savesphere-formula';
 import { toFormulaTypeDefs } from '@dude-devtools/savesphere/formula-bridge';
 import type { BridgeDefinition } from '@dude-devtools/savesphere/formula-bridge';
@@ -94,10 +94,12 @@ export function createComputedSchemaCache(db: SqlConnection): () => Promise<Comp
 }
 
 /** The property ids (stored and computed) a set of computed properties can read, transitively: dependencies, rollup relations and rollup targets. */
-export function dependencyClosure(schema: ComputedSchema, computedIds: Iterable<string>): { plain: Set<string>; relations: Set<string>; hasRollup: boolean } {
+export function dependencyClosure(schema: ComputedSchema, computedIds: Iterable<string>): { plain: Set<string>; relations: Set<string>; reverse: Map<string, string>; hasRollup: boolean } {
   const seen = new Set<string>();
   const plain = new Set<string>();
   const relations = new Set<string>();
+  /** Relations read backwards by a reverse rollup: relation property id to the type that owns it. */
+  const reverse = new Map<string, string>();
   let hasRollup = false;
   const stack = [...computedIds];
   const visit = (id: string): void => { if (!seen.has(id)) { seen.add(id); stack.push(id); } };
@@ -108,13 +110,19 @@ export function dependencyClosure(schema: ComputedSchema, computedIds: Iterable<
     if (cp === undefined) continue;
     if (cp.kind === 'formula' || cp.kind === 'rollup') {
       for (const dep of cp.dependencies) visit(dep.id);
-      if (cp.rollup !== undefined) { hasRollup = true; relations.add(cp.rollup.relation.id); visit(cp.rollup.relation.id); visit(cp.rollup.target.id); }
+      if (cp.rollup !== undefined) {
+        hasRollup = true;
+        if (cp.rollup.reverse === true) reverse.set(cp.rollup.relation.id, cp.rollup.relation.typeId);
+        else relations.add(cp.rollup.relation.id);
+        visit(cp.rollup.relation.id);
+        visit(cp.rollup.target.id);
+      }
     } else {
       plain.add(cp.id);
       if (cp.kind === 'relation') relations.add(cp.id);
     }
   }
-  return { plain, relations, hasRollup };
+  return { plain, relations, reverse, hasRollup };
 }
 
 interface RawValueRow { item_id: string; property_id: string; value_text: string | null; value_number: number | null; value_bool: number | null; value_date: string | null; value_json: string | null }
@@ -130,16 +138,33 @@ function rawOf(kind: string, row: RawValueRow): unknown {
 }
 
 /** What the formula host reads: the type row of every item it may ask about (an item that is not here does not exist) and the raw stored values by item and property. */
-export interface FormulaData { typeRows: Map<string, string | null>; values: Map<string, Map<string, unknown>> }
+export interface FormulaData {
+  typeRows: Map<string, string | null>;
+  values: Map<string, Map<string, unknown>>;
+  /** For reverse rollups: relation property id, then target item id, to the live items that link to it. */
+  referrers?: Map<string, Map<string, string[]>>;
+}
 
 /**
  * Reads the data an evaluation of `computedIds` over `rootIds` can reach: the type rows and the stored values of the dependency closure for the roots, then for the items the relations point at, to the rollup depth.
  * An item with no row stays absent from `typeRows` (the engine reports a missing item as such).
  */
 export async function loadFormulaData(db: SqlConnection, schema: ComputedSchema, rootIds: readonly string[], computedIds: Iterable<string>): Promise<FormulaData> {
-  const data: FormulaData = { typeRows: new Map(), values: new Map() };
-  const { plain, relations, hasRollup } = dependencyClosure(schema, computedIds);
+  const data: FormulaData = { typeRows: new Map(), values: new Map(), referrers: new Map() };
+  const { plain, relations, reverse, hasRollup } = dependencyClosure(schema, computedIds);
   const propertyIds = JSON.stringify([...plain]);
+  for (const [relationId, typeId] of reverse) {
+    const index = new Map<string, string[]>();
+    for (const row of await db.all<{ target: string; source: string }>(
+      `SELECT j.value AS target, i.item_id AS source FROM item_properties p JOIN items i ON i.item_id = p.item_id JOIN json_each(p.value_json) j
+       WHERE p.property_id = ? AND COALESCE(i.type_id, 'builtin:' || i.type) = ? AND i.trashed_at IS NULL AND i.conflict_of IS NULL AND j.value <> i.item_id ORDER BY i.item_id`,
+      relationId, typeId,
+    )) {
+      const list = index.get(row.target);
+      if (list === undefined) index.set(row.target, [row.source]); else list.push(row.source);
+    }
+    data.referrers!.set(relationId, index);
+  }
   let frontier = [...new Set(rootIds)];
   for (let level = 0; level < PRELOAD_LEVELS && frontier.length > 0; level++) {
     const next = new Set<string>();
@@ -148,6 +173,9 @@ export async function loadFormulaData(db: SqlConnection, schema: ComputedSchema,
       const ids = JSON.stringify(batch);
       for (const row of await db.all<{ item_id: string; type: string; type_id: string | null }>('SELECT item_id, type, type_id FROM items WHERE item_id IN (SELECT value FROM json_each(?))', ids)) {
         data.typeRows.set(row.item_id, itemTypeRowId({ type: row.type, typeId: row.type_id }) ?? `builtin:${row.type}`);
+      }
+      for (const index of data.referrers!.values()) {
+        for (const id of batch) for (const source of (index.get(id) ?? []).slice(0, LIMITS.maxFanout + 1)) if (!data.typeRows.has(source)) next.add(source);
       }
       if (plain.size === 0) continue;
       for (const row of await db.all<RawValueRow>(
@@ -196,6 +224,9 @@ export function createFormulaHost(data: FormulaData, nowMs: number): FormulaHost
     return Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
   };
   return {
+    getReferrers(itemId, property, limit) {
+      return data.typeRows.has(itemId) ? (data.referrers?.get(property.id)?.get(itemId) ?? []).slice(0, limit) : undefined;
+    },
     getValue(itemId, property) {
       if (!data.typeRows.has(itemId)) return undefined;
       const byProperty = data.values.get(itemId);

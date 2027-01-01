@@ -20,6 +20,7 @@ import { loadAllLiveDefs } from './store.js';
  * - A volatile property (it reads `now()` or `today()`, directly or through others) is never materialized.
  * - Maintenance is trigger-fed: the migration's triggers write `computed_dirty` in the same transaction as every item insert/retype and every `item_properties` write, so no write path can forget. `flush` walks the
  *   dependency graph from each dirty (item, property): a formula re-evaluates on the item itself, a rollup on the item whose relation changed and on every item whose relation points at the changed item.
+ *   A reverse rollup (Milestone 1097) re-evaluates on the items the relation points at; migration 0053 queues `^<relation>` for the targets a link was removed from, or whose linking item was trashed, restored or retyped.
  *   When the walk would touch too much, the affected columns are rebuilt by the backfill instead.
  * - An error result is stored as its typed code with no value, so it filters and sorts as empty (the query model's rule).
  */
@@ -40,7 +41,8 @@ export interface ComputedSchemaState {
   compiled: Map<string, CompiledProperty>;
   /** The definitions as the query model reads them: a computed one with its result type and volatility (absent result type: it did not compile). */
   queryDefs: QueryPropertyDef[];
-  readers: Map<string, Array<{ reader: CompiledProperty; via: string | null }>>;
+  /** By property read: the computed properties that read it; `via` the relation a rollup goes through, `reverse` when it is read backwards (the owners are the items the relation points at). */
+  readers: Map<string, Array<{ reader: CompiledProperty; via: string | null; reverse: boolean }>>;
 }
 
 export interface ReconcileResult { created: string[]; rebuilt: string[]; dropped: string[]; pending: number }
@@ -92,8 +94,8 @@ function rawOf(kind: string, row: RawValueRow): unknown {
   }
 }
 
-/** The formula engine's host over the Hub's tables: stored values by property id, relations from the relation's JSON, a set-based read for a rollup's target. The clock is fixed for the host's life. */
-function createHost(db: Db, nowMs: number): FormulaHost {
+/** The formula engine's host over the Hub's tables: stored values by property id, relations from the relation's JSON (and read backwards for a reverse rollup), a set-based read for a rollup's target. The clock is fixed for the host's life. */
+export function createHubFormulaHost(db: Db, nowMs: number): FormulaHost {
   const value = db.prepare('SELECT p.value_text, p.value_number, p.value_bool, p.value_date, p.value_json FROM items i LEFT JOIN item_properties p ON p.item_id = i.id AND p.property_id = ? WHERE i.id = ?');
   const related = db.prepare(
     `SELECT t.id AS tid, p.value_text, p.value_number, p.value_bool, p.value_date, p.value_json FROM json_each(?) j
@@ -105,7 +107,27 @@ function createHost(db: Db, nowMs: number): FormulaHost {
     const parsed = parseJson(row.value_json);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   };
+  const exists = db.prepare('SELECT 1 AS x FROM items WHERE id = ?');
+  const linking = db.prepare(
+    `SELECT j.value AS target, i.id AS source FROM item_properties p JOIN items i ON i.id = p.item_id JOIN json_each(p.value_json) j
+     WHERE p.property_id = ? AND COALESCE(i.type_id, 'builtin:' || i.type) = ? AND i.trashed_at IS NULL AND i.conflict_of IS NULL AND j.value <> i.id ORDER BY i.id`,
+  );
+  /** Per relation property: target item to the live items that link to it; built once for the host's life. */
+  const referrers = new Map<string, Map<string, string[]>>();
   return {
+    getReferrers(itemId, property, limit) {
+      if (exists.get(itemId) === undefined) return undefined;
+      let index = referrers.get(property.id);
+      if (index === undefined) {
+        index = new Map<string, string[]>();
+        for (const row of linking.all(property.id, property.typeId) as unknown as Array<{ target: string; source: string }>) {
+          const list = index.get(row.target);
+          if (list === undefined) index.set(row.target, [row.source]); else list.push(row.source);
+        }
+        referrers.set(property.id, index);
+      }
+      return (index.get(itemId) ?? []).slice(0, limit);
+    },
     getValue(itemId, property) {
       const row = value.get(property.id, itemId) as RawValueRow | undefined;
       return row === undefined ? undefined : rawOf(property.kind, row);
@@ -169,10 +191,14 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
     const compiled = new Map<string, CompiledProperty>();
     for (const byId of compiledSchema.schema.types.values()) for (const [id, cp] of byId) compiled.set(id, cp);
     const readers: ComputedSchemaState['readers'] = new Map();
-    const read = (id: string, reader: CompiledProperty, via: string | null): void => { const list = readers.get(id) ?? []; list.push({ reader, via }); readers.set(id, list); };
+    const read = (id: string, reader: CompiledProperty, via: string | null, reverse = false): void => { const list = readers.get(id) ?? []; list.push({ reader, via, reverse }); readers.set(id, list); };
     for (const cp of compiled.values()) {
       if (cp.kind === 'formula') for (const dep of cp.dependencies) read(dep.id, cp, null);
-      else if (cp.kind === 'rollup' && cp.rollup !== undefined) { read(cp.rollup.relation.id, cp, null); read(cp.rollup.target.id, cp, cp.rollup.relation.id); }
+      else if (cp.kind === 'rollup' && cp.rollup !== undefined) {
+        const via = cp.rollup.relation.id;
+        if (cp.rollup.reverse === true) { read(via, cp, via, true); read(cp.rollup.target.id, cp, via, true); }
+        else { read(via, cp, null); read(cp.rollup.target.id, cp, via); }
+      }
     }
     const queryDefs: QueryPropertyDef[] = defs.map((def) => {
       const base: QueryPropertyDef = { id: def.id, kind: def.kind, config: def.config, deletedAt: def.deletedAt, conflictOf: def.conflictOf };
@@ -315,6 +341,7 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
       let total = 0;
       let overflow = false;
       const backlinks = db.prepare("SELECT from_item_id FROM links WHERE to_item_id = ? AND kind = 'property' AND target_text = ?");
+      const targetsOf = db.prepare('SELECT j.value AS id FROM item_properties p JOIN json_each(p.value_json) j WHERE p.item_id = ? AND p.property_id = ?');
       const add = (columnId: string, itemId: string): void => {
         if (!columns.has(columnId)) return;
         const set = pairs.get(columnId) ?? new Set<string>();
@@ -326,7 +353,12 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
         if (overflow) break;
         if (row.property_id === '') { for (const id of columns.keys()) add(id, row.item_id); continue; }
         const seen = new Set<string>();
-        const stack: Array<[string, string]> = [[row.property_id, row.item_id]];
+        const stack: Array<[string, string]> = [];
+        if (row.property_id.startsWith('^')) {
+          // Migration 0053: the item gained, lost or may have lost an item that links to it through this relation.
+          const via = row.property_id.slice(1);
+          for (const edge of s.readers.get(via) ?? []) if (edge.reverse && edge.via === via) { add(edge.reader.id, row.item_id); stack.push([edge.reader.id, row.item_id]); }
+        } else stack.push([row.property_id, row.item_id]);
         while (stack.length > 0 && !overflow) {
           const [propertyId, itemId] = stack.pop() as [string, string];
           const key = `${propertyId}\u0000${itemId}`;
@@ -334,7 +366,10 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
           seen.add(key);
           for (const edge of s.readers.get(propertyId) ?? []) {
             if (edge.via === null) { add(edge.reader.id, itemId); stack.push([edge.reader.id, itemId]); continue; }
-            for (const owner of backlinks.all(itemId, edge.via) as unknown as Array<{ from_item_id: string }>) { add(edge.reader.id, owner.from_item_id); stack.push([edge.reader.id, owner.from_item_id]); }
+            const owners = edge.reverse
+              ? (targetsOf.all(itemId, edge.via) as unknown as Array<{ id: string }>).map((owner) => owner.id)
+              : (backlinks.all(itemId, edge.via) as unknown as Array<{ from_item_id: string }>).map((owner) => owner.from_item_id);
+            for (const owner of owners) { add(edge.reader.id, owner); stack.push([edge.reader.id, owner]); }
           }
         }
       }
@@ -345,7 +380,7 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
         db.exec('DELETE FROM computed_dirty');
         return { more: false, evaluated, rebuilt };
       }
-      const host = createHost(db, ctx.now());
+      const host = createHubFormulaHost(db, ctx.now());
       const memo = createMemo();
       for (const [columnId, items] of pairs) for (const itemId of items) { storeCell(s, columns, host, memo, columnId, itemId, at); evaluated += 1; }
       clear();
@@ -383,7 +418,7 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
     const at = iso(ctx.now());
     transaction(db, () => {
       const columns = new Map([[propertyId, column]]);
-      const host = createHost(db, ctx.now());
+      const host = createHubFormulaHost(db, ctx.now());
       const memo = createMemo();
       for (const id of ids) storeCell(s, columns, host, memo, propertyId, id, at);
       if (ids.length < limit) db.prepare("UPDATE computed_columns SET state = 'ready', built_through = ?, updated_at = ? WHERE property_id = ?").run(ids.length === 0 ? column.built_through : ids[ids.length - 1], at, propertyId);
@@ -421,7 +456,7 @@ export function createComputedColumns(ctx: SaveSphereContext): ComputedColumnsSe
 
   function evaluator(nowMs: number): ComputedEvaluator {
     const s = schemaState();
-    const host = createHost(db, nowMs);
+    const host = createHubFormulaHost(db, nowMs);
     const memo = createMemo();
     const typeOf = db.prepare('SELECT type, type_id FROM items WHERE id = ?');
     const types = new Map<string, string | null>();

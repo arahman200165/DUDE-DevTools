@@ -176,7 +176,8 @@ export interface SelectPropertyConfig { options: SelectOption[] }
 export interface DatePropertyConfig { includeTime: boolean; timeZone: DateTimeZoneRule }
 export interface RelationPropertyConfig { targetTypeId: string | null }
 export interface FormulaPropertyConfig { source: string }
-export interface RollupPropertyConfig { relationPropertyId: string; targetPropertyId: string | null; aggregate: RollupAggregate }
+/** `reverse` (32-SS6, Milestone 1097): the relation belongs to another type and targets this one; the rollup reads the items that link here through it. */
+export interface RollupPropertyConfig { relationPropertyId: string; targetPropertyId: string | null; aggregate: RollupAggregate; reverse?: boolean }
 export type EmptyPropertyConfig = Record<string, never>;
 export type PropertyConfig = EmptyPropertyConfig | SelectPropertyConfig | DatePropertyConfig | RelationPropertyConfig | FormulaPropertyConfig | RollupPropertyConfig;
 
@@ -407,8 +408,10 @@ export function sanitizePropertyConfig(kind: PropertyDefKind, raw: unknown): Pro
       const relation = source['relationPropertyId'];
       const target = source['targetPropertyId'] === undefined ? null : source['targetPropertyId'];
       const aggregate = source['aggregate'];
+      const reverse = source['reverse'] === undefined ? false : source['reverse'];
+      if (typeof reverse !== 'boolean') return null;
       if (!isPropertyDefId(relation) || (target !== null && !isPropertyDefId(target)) || !isRollupAggregate(aggregate)) return null;
-      return { relationPropertyId: relation, targetPropertyId: target, aggregate };
+      return { relationPropertyId: relation, targetPropertyId: target, aggregate, ...(reverse ? { reverse } : {}) };
     }
     default:
       return Object.keys(source).length === 0 ? {} : null;

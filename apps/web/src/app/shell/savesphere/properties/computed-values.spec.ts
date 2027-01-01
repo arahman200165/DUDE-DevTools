@@ -116,3 +116,24 @@ describe('formatHubValue', () => {
     expect(formatHubValue({ ok: false, code: 'fanout', message: 'm' })).toMatchObject({ status: 'error', code: 'fanout', label: 'Too many related items' });
   });
 });
+
+describe('reverse rollups (Milestone 1097)', () => {
+  const reverse = [
+    def('proj', 'task', 'relation', { targetTypeId: 'project' }, 0),
+    def('points', 'task', 'number', {}, 1),
+    def('linked', 'project', 'rollup', { relationPropertyId: 'proj', targetPropertyId: 'points', aggregate: 'sum', reverse: true }, 0),
+  ];
+  const loadItem = async (id: string): Promise<ItemRead> => tasks[id] ?? 'missing';
+
+  it('aggregates the items that link here when the host can list them', async () => {
+    const loadReferrers = vi.fn(async () => ['t1', 't2']);
+    const views = await computeProperties({ ...base, defs: reverse, own: new Map(), loadItem, loadReferrers });
+    expect(views.get('linked')).toMatchObject({ status: 'value', text: '50' });
+    expect(loadReferrers).toHaveBeenCalledWith('proj', 'p1');
+  });
+
+  it('is left incomplete, for the Hub to work out, when it cannot', async () => {
+    const views = await computeProperties({ ...base, defs: reverse, own: new Map(), loadItem });
+    expect(views.get('linked')).toMatchObject({ status: 'incomplete' });
+  });
+});

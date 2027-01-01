@@ -21,7 +21,7 @@ export type ComputedView =
 /** The stored values of another item (a property id to the raw stored value), or `'missing'` when the item no longer exists. */
 export type ItemRead = ReadonlyMap<string, unknown> | 'missing';
 
-export const MAX_ROUNDS = 5;
+export const MAX_ROUNDS = 8;
 /** Related items read per page (a relation holds at most 100, and a rollup of a rollup reaches further; past this the value is reported incomplete). */
 export const ITEM_BUDGET = 300;
 export const FETCH_CONCURRENCY = 6;
@@ -36,6 +36,8 @@ export const ERROR_LABELS: Readonly<Record<ErrorCode | 'unreadable', string>> = 
 };
 
 export const INCOMPLETE_TEXT = `Not computed: it reads more related items than one page reads (${ITEM_BUDGET}).`;
+
+export const REFERRERS_TEXT = 'Not computed: the items that link here are counted by the Hub, which could not be read.';
 
 const DAY_MS = 86_400_000;
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -95,6 +97,8 @@ export interface ComputeInput {
   readonly own: ReadonlyMap<string, unknown>;
   /** Reads the stored values of a related item (rejects when the Hub cannot be reached). */
   readonly loadItem: (itemId: string) => Promise<ItemRead>;
+  /** The live items that link to `itemId` through a relation (a reverse rollup). Absent on Hub web, where such a value is left `incomplete` for the Hub to work out. */
+  readonly loadReferrers?: (relationPropertyId: string, itemId: string) => Promise<readonly string[]>;
   readonly now: () => number;
 }
 
@@ -137,10 +141,12 @@ export async function computeProperties(input: ComputeInput): Promise<ReadonlyMa
 
   const known = new Map<string, ItemRead>([[input.itemId, input.own]]);
   const now = input.now();
+  const referrers = new Map<string, readonly string[]>();
   let budget = ITEM_BUDGET;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const needed = new Set<string>();
+    const neededReferrers = new Map<string, [string, string]>();
     const read = (itemId: string): ItemRead | undefined => {
       const found = known.get(itemId);
       if (found === undefined) {
@@ -149,6 +155,13 @@ export async function computeProperties(input: ComputeInput): Promise<ReadonlyMa
       return found;
     };
     const host: FormulaHost = {
+      getReferrers(itemId, relation) {
+        if (known.get(itemId) === 'missing') return undefined;
+        const key = `${relation.id}\u0000${itemId}`;
+        const found = referrers.get(key);
+        if (found === undefined) neededReferrers.set(key, [relation.id, itemId]);
+        return found ?? [];
+      },
       getValue(itemId, property) {
         const found = read(itemId);
         if (found === undefined) return null;
@@ -170,10 +183,16 @@ export async function computeProperties(input: ComputeInput): Promise<ReadonlyMa
     }
     const wanted = [...needed].filter((id) => !known.has(id));
     const fetching = wanted.slice(0, Math.max(0, budget));
-    const settled = wanted.length === 0;
-    if (!settled && (fetching.length > 0 && round < MAX_ROUNDS - 1)) {
+    if (neededReferrers.size > 0 && input.loadReferrers === undefined) {
+      for (const target of targets) out.set(target.id, { status: 'incomplete', text: REFERRERS_TEXT });
+      return out;
+    }
+    const settled = wanted.length === 0 && neededReferrers.size === 0;
+    if (!settled && ((fetching.length > 0 || neededReferrers.size > 0) && round < MAX_ROUNDS - 1)) {
       budget -= fetching.length;
       try {
+        const lists = await mapLimit([...neededReferrers.values()], FETCH_CONCURRENCY, ([relationId, itemId]) => input.loadReferrers!(relationId, itemId));
+        [...neededReferrers.keys()].forEach((key, index) => referrers.set(key, lists[index] as readonly string[]));
         const loaded = await mapLimit(fetching, FETCH_CONCURRENCY, (id) => input.loadItem(id));
         fetching.forEach((id, index) => known.set(id, loaded[index] as ItemRead));
       } catch {

@@ -152,6 +152,9 @@ export class SaveSphereItemPropertiesStore {
       }
       frontier = [...next];
     }
+    // A reverse rollup reads the type that holds the relation, which no relation of these types leads to: load them all.
+    const reverse = (def: SaveSpherePropertyDef): boolean => def.kind === 'rollup' && (def.config as { reverse?: boolean }).reverse === true;
+    if ([...seen].some((id) => this.structure.defsOf(id).some(reverse))) await this.structure.loadAllProperties();
   }
 
   /** The item ids held by relation values now. */
@@ -339,6 +342,7 @@ export class SaveSphereItemPropertiesStore {
     const views = await computeProperties({
       itemId, typeId, defs: this.structure.allDefs(), own, now: () => Date.now(),
       loadItem: (id) => this.readStored(id),
+      ...(this.port.listReferrers === undefined ? {} : { loadReferrers: (propertyId: string, id: string) => this.port.listReferrers!(id, propertyId) }),
     });
     const filled = await this.fillFromHub(itemId, views);
     if (request !== this.computeRequest) return;

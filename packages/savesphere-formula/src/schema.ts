@@ -9,7 +9,7 @@ import type { FormulaError, Ty } from './types.js';
 export type PropertyDef =
   | { id: string; name: string; kind: StoredKind; targetType?: string }
   | { id: string; name: string; kind: 'formula'; expr: string }
-  | { id: string; name: string; kind: 'rollup'; relation: string; target: string; fn: RollupFn };
+  | { id: string; name: string; kind: 'rollup'; relation: string; target: string; fn: RollupFn; reverse?: boolean };
 
 /** One item type: its stable ID and its ordered property definitions. Rollups reach other types through relations. */
 export interface TypeDef { id: string; props: PropertyDef[] }
@@ -64,12 +64,28 @@ export function refKey(r: PropertyRef): string { return keyOf(r.typeId, r.id); }
 function directDeps(def: PropertyDef, typeId: string, defs: Map<string, Map<string, PropertyDef>>): PropertyRef[] {
   if (def.kind === 'formula') return referencedIds(parse(def.expr)).map((id) => ({ typeId, id }));
   if (def.kind === 'rollup') {
+    if (def.reverse === true) {
+      const owner = relationOwner(defs, typeId, def.relation);
+      return [{ typeId: owner, id: def.relation }, { typeId: owner, id: def.target }];
+    }
     const out: PropertyRef[] = [{ typeId, id: def.relation }];
     const rel = defs.get(typeId)?.get(def.relation);
     if (rel !== undefined && rel.kind === 'relation' && typeof rel.targetType === 'string') out.push({ typeId: rel.targetType, id: def.target });
     return out;
   }
   return [];
+}
+
+/** The type that defines the relation a reverse rollup reads (property IDs are unique across types); `typeId` itself when none does, so the reference resolves as unknown. */
+function relationOwner(defs: Map<string, Map<string, PropertyDef>>, typeId: string, relationId: string): string {
+  let other = typeId;
+  for (const [owner, props] of defs) {
+    const def = props.get(relationId);
+    if (def?.kind !== 'relation') continue;
+    if (def.targetType === typeId) return owner;
+    other = owner;
+  }
+  return other;
 }
 
 function indexDefs(types: TypeDef[]): Map<string, Map<string, PropertyDef>> {
@@ -250,10 +266,14 @@ function compileOne(schema: Schema, defs: Map<string, Map<string, PropertyDef>>,
     return { typeId, id: def.id, name, key, kind: 'formula', ty: ck.ty, depth: ck.depth, root: ck.root, volatile: ck.volatile, dependencies: ck.dependencies.map((id) => ({ typeId, id })) };
   }
   if (def.kind === 'rollup') {
-    const rel = schema.resolve(typeId, def.relation);
+    const reverse = def.reverse === true;
+    const owner = reverse ? relationOwner(defs, typeId, def.relation) : typeId;
+    const rel = schema.resolve(owner, def.relation);
     if (rel.kind !== 'relation') return fail('schema', `Rollup "${name}": "${def.relation}" is not a relation`);
     if (rel.targetType === undefined) return fail('schema', `Rollup "${name}": the relation needs a target type`);
-    const tgt = schema.resolve(rel.targetType, def.target);
+    if (reverse && rel.targetType !== typeId) return fail('schema', `Rollup "${name}": "${def.relation}" does not point at this type`);
+    const targetOwner = reverse ? owner : rel.targetType;
+    const tgt = schema.resolve(targetOwner, def.target);
     if (!ROLLUP_FNS.has(def.fn)) return fail('schema', `Unknown rollup function "${String(def.fn)}"`);
     if (tgt.kind === 'relation' && def.fn !== 'count') return fail('schema', `Rollup "${name}": cannot aggregate a relation with ${def.fn}`);
     let ty: Ty;
@@ -276,8 +296,8 @@ function compileOne(schema: Schema, defs: Map<string, Map<string, PropertyDef>>,
     if (depth > LIMITS.maxRollupDepth) return fail('rollup-depth', `Rollup "${name}" chains ${depth} rollups; at most ${LIMITS.maxRollupDepth}`);
     return {
       typeId, id: def.id, name, key, kind: 'rollup', ty, depth, volatile: tgt.volatile,
-      rollup: { relation: rel, target: tgt, fn: def.fn },
-      dependencies: [{ typeId, id: def.relation }, { typeId: rel.targetType, id: def.target }],
+      rollup: { relation: rel, target: tgt, fn: def.fn, ...(reverse ? { reverse: true } : {}) },
+      dependencies: [{ typeId: owner, id: def.relation }, { typeId: targetOwner, id: def.target }],
     };
   }
   if (!STORED_KINDS.has(def.kind)) return fail('schema', `Unknown property kind "${String(def.kind)}"`);

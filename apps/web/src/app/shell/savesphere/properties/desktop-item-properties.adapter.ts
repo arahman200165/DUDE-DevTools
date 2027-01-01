@@ -36,6 +36,8 @@ export function createDesktopItemProperties(host: DesktopStructureHost): SaveSph
           return { itemId, typeId: item.typeId ?? `builtin:${item.type}`, values: values.map((entry) => ({ propertyId: entry.propertyId, value: entry.value, revision: entry.revision, updatedAt: entry.updatedAt })), sourceMeta: null };
         })(),
       ),
+    listReferrers: (itemId, propertyId) =>
+      run((async () => (await runOnDesktop(host, (b) => b.listItemProperties?.({ itemIds: [], referrersOf: { itemId, propertyId } }))).map((entry) => entry.itemId))()),
     updateItemProperties: (itemId, body) =>
       run(
         (async (): Promise<SaveSphereItemPropertiesWriteResponse> => {

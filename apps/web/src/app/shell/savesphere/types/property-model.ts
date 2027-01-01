@@ -89,7 +89,8 @@ export function configSummary(def: Pick<Def, 'kind' | 'config'>, context: Summar
     case 'rollup': {
       const aggregate = ROLLUP_AGGREGATE_LABELS[config['aggregate'] as RollupAggregate] ?? 'Rollup';
       const via = typeof config['relationPropertyId'] === 'string' ? context.propertyName(config['relationPropertyId']) : null;
-      return via === null ? aggregate : `${aggregate} via: ${via}`;
+      const label = config['reverse'] === true ? `${aggregate} of items linking here via` : `${aggregate} via`;
+      return via === null ? aggregate : `${label}: ${via}`;
     }
     default:
       return '';
@@ -180,10 +181,12 @@ export interface PropertyDraft {
   readonly relationPropertyId: string;
   readonly targetPropertyId: string;
   readonly aggregate: RollupAggregate;
+  /** Rollup: `relationPropertyId` is another type's relation pointing here (the items that link here). */
+  readonly reverse: boolean;
 }
 
 export function newDraft(kind: PropertyDefKind): PropertyDraft {
-  return { kind, name: '', options: [], includeTime: false, timeZone: 'owner', targetTypeId: '', formula: '', relationPropertyId: '', targetPropertyId: '', aggregate: 'count' };
+  return { kind, name: '', options: [], includeTime: false, timeZone: 'owner', targetTypeId: '', formula: '', relationPropertyId: '', targetPropertyId: '', aggregate: 'count', reverse: false };
 }
 
 export function draftOfDef(def: Def, context: FormulaContext): PropertyDraft {
@@ -202,7 +205,7 @@ export function draftOfDef(def: Def, context: FormulaContext): PropertyDraft {
     case 'rollup':
       return {
         ...base, name: def.name, relationPropertyId: typeof config['relationPropertyId'] === 'string' ? config['relationPropertyId'] : '',
-        targetPropertyId: typeof config['targetPropertyId'] === 'string' ? config['targetPropertyId'] : '', aggregate: (config['aggregate'] as RollupAggregate | undefined) ?? 'count',
+        targetPropertyId: typeof config['targetPropertyId'] === 'string' ? config['targetPropertyId'] : '', aggregate: (config['aggregate'] as RollupAggregate | undefined) ?? 'count', reverse: config['reverse'] === true,
       };
     default:
       return { ...base, name: def.name };
@@ -212,9 +215,13 @@ export function draftOfDef(def: Def, context: FormulaContext): PropertyDraft {
 /** The relation properties of the type (a rollup goes through one of them). */
 export const relationDefs = (defs: readonly Def[], typeId: string): Def[] => liveDefs(defs).filter((def) => def.typeId === typeId && def.kind === 'relation');
 
-/** The stored properties of the type a relation points to (a rollup aggregates one of them). Null target = no type chosen, so no list. */
-export function rollupTargetChoices(defs: readonly Def[], relation: Def | undefined): Def[] {
-  const targetTypeId = relation === undefined ? null : (relation.config as { targetTypeId?: string | null }).targetTypeId;
+/** The relation properties of any type that point at this one (a reverse rollup reads the items that link here through one of them). */
+export const reverseRelationDefs = (defs: readonly Def[], typeId: string): Def[] =>
+  liveDefs(defs).filter((def) => def.kind === 'relation' && (def.config as { targetTypeId?: string | null }).targetTypeId === typeId);
+
+/** The stored properties of the related items' type (a rollup aggregates one of them): the relation's target, or, read backwards, the relation's own type. Null target = no type chosen, so no list. */
+export function rollupTargetChoices(defs: readonly Def[], relation: Def | undefined, reverse = false): Def[] {
+  const targetTypeId = relation === undefined ? null : reverse ? relation.typeId : (relation.config as { targetTypeId?: string | null }).targetTypeId;
   if (typeof targetTypeId !== 'string') return [];
   return liveDefs(defs).filter((def) => def.typeId === targetTypeId && def.kind !== 'formula');
 }
@@ -232,7 +239,7 @@ export function configOfDraft(draft: PropertyDraft, storedFormula: string): Prop
     case 'formula':
       return { source: storedFormula };
     case 'rollup':
-      return { relationPropertyId: draft.relationPropertyId, targetPropertyId: draft.targetPropertyId === '' ? null : draft.targetPropertyId, aggregate: draft.aggregate };
+      return { relationPropertyId: draft.relationPropertyId, targetPropertyId: draft.targetPropertyId === '' ? null : draft.targetPropertyId, aggregate: draft.aggregate, ...(draft.reverse ? { reverse: true } : {}) };
     default:
       return defaultPropertyConfig(draft.kind);
   }
@@ -268,7 +275,7 @@ export function checkPropertyDraft(draft: PropertyDraft, defs: readonly Def[], t
     if (!formula.ok) errors.formula = formula.diagnostic;
   }
   if (draft.kind === 'rollup') {
-    const rollup = checkRollupChoice({ relationPropertyId: draft.relationPropertyId, targetPropertyId: draft.targetPropertyId === '' ? null : draft.targetPropertyId, aggregate: draft.aggregate }, context);
+    const rollup = checkRollupChoice({ relationPropertyId: draft.relationPropertyId, targetPropertyId: draft.targetPropertyId === '' ? null : draft.targetPropertyId, aggregate: draft.aggregate, reverse: draft.reverse }, context);
     if (!rollup.ok) errors.rollup = rollup.diagnostic;
   }
   const config = configOfDraft(draft, formula?.ok === true ? formula.stored : '');

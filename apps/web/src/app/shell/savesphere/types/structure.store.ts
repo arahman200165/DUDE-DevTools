@@ -197,6 +197,12 @@ export class SaveSphereStructureStore {
     }
   }
 
+  /** Every type's definitions: a reverse rollup reads a relation of another type. */
+  async loadAllProperties(): Promise<void> {
+    if (this.typesState().length === 0) await this.load({ silent: true });
+    await Promise.all(this.typesState().filter((type) => type.deletedAt === null).map((type) => this.loadProperties(type.id)));
+  }
+
   /** Validates (including the formula engine's gate) and saves a property: create when `current` is null, otherwise a name or config edit. Nothing is sent when the check fails (`errors` come from `checkPropertyDraft`). */
   async saveProperty(typeId: string, draft: PropertyDraft, current: SaveSpherePropertyDef | null): Promise<{ readonly text: ActionResult; readonly check: ReturnType<typeof checkPropertyDraft> }> {
     const check = checkPropertyDraft(draft, this.allDefs(), typeId, current);

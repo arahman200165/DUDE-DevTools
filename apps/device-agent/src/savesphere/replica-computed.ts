@@ -109,7 +109,26 @@ export function createReplicaFormulaHost(db: Db, nowMs: number): FormulaHost {
     const parsed = parseJson(row.value_json);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   };
+  const exists = db.prepare('SELECT 1 AS x FROM items WHERE item_id = ?');
+  const linking = db.prepare(
+    `SELECT j.value AS target, i.item_id AS source FROM item_properties p JOIN items i ON i.item_id = p.item_id JOIN json_each(p.value_json) j
+     WHERE p.property_id = ? AND COALESCE(i.type_id, 'builtin:' || i.type) = ? AND i.trashed_at IS NULL AND i.conflict_of IS NULL AND j.value <> i.item_id ORDER BY i.item_id`,
+  );
+  const referrers = new Map<string, Map<string, string[]>>();
   return {
+    getReferrers(itemId, property, limit) {
+      if (exists.get(itemId) === undefined) return undefined;
+      let index = referrers.get(property.id);
+      if (index === undefined) {
+        index = new Map<string, string[]>();
+        for (const row of linking.all(property.id, property.typeId) as unknown as Array<{ target: string; source: string }>) {
+          const list = index.get(row.target);
+          if (list === undefined) index.set(row.target, [row.source]); else list.push(row.source);
+        }
+        referrers.set(property.id, index);
+      }
+      return (index.get(itemId) ?? []).slice(0, limit);
+    },
     getValue(itemId, property) {
       const row = value.get(property.id, itemId) as RawValueRow | undefined;
       return row === undefined ? undefined : rawOf(property.kind, row);

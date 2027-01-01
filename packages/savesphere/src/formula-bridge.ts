@@ -19,7 +19,7 @@ export type FormulaBridgeRollupFn = 'count' | 'sum' | 'min' | 'max' | 'average' 
 export type FormulaBridgeProperty =
   | { id: string; name: string; kind: FormulaBridgeStoredKind; targetType?: string }
   | { id: string; name: string; kind: 'formula'; expr: string }
-  | { id: string; name: string; kind: 'rollup'; relation: string; target: string; fn: FormulaBridgeRollupFn };
+  | { id: string; name: string; kind: 'rollup'; relation: string; target: string; fn: FormulaBridgeRollupFn; reverse?: boolean };
 export interface FormulaBridgeTypeDef { id: string; props: FormulaBridgeProperty[] }
 
 export interface BridgeDefinition {
@@ -40,7 +40,7 @@ export function toFormulaPropertyDef(def: Pick<BridgeDefinition, 'id' | 'name' |
   if (def.kind === 'formula') return { id: def.id, name: def.name, kind: 'formula', expr: (def.config as FormulaPropertyConfig).source ?? '' };
   if (def.kind === 'rollup') {
     const config = def.config as RollupPropertyConfig;
-    return { id: def.id, name: def.name, kind: 'rollup', relation: config.relationPropertyId ?? '', target: config.targetPropertyId ?? '', fn: rollupFnOf(config.aggregate) };
+    return { id: def.id, name: def.name, kind: 'rollup', relation: config.relationPropertyId ?? '', target: config.targetPropertyId ?? '', fn: rollupFnOf(config.aggregate), ...(config.reverse === true ? { reverse: true } : {}) };
   }
   if (def.kind === 'relation') {
     const target = (def.config as RelationPropertyConfig).targetTypeId;

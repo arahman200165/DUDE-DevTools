@@ -51,6 +51,7 @@ import { saveSphereMigration0049 } from './0049-replica-marks.js';
 import { saveSphereMigration0050 } from './0050-feed-compaction.js';
 import { saveSphereMigration0051 } from './0051-vault-files.js';
 import { saveSphereMigration0052 } from './0052-last-opened.js';
+import { saveSphereMigration0053 } from './0053-reverse-rollups.js';
 
 /** The `savesphere.db` sequence. Append only; never edit a shipped migration. Independent of `HUB_MIGRATIONS`. */
 export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
@@ -106,4 +107,5 @@ export const SAVESPHERE_MIGRATIONS: readonly Migration[] = [
   saveSphereMigration0050,
   saveSphereMigration0051,
   saveSphereMigration0052,
+  saveSphereMigration0053,
 ];

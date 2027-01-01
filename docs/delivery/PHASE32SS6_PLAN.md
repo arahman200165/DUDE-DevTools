@@ -291,6 +291,8 @@ As built the phone has a device credential only, plus the vault's password-minte
 - Related items targets p95 of 1.5 s or less on the 50,000-item fixture by using fewer query vectors.
 - The citation check adds negation handling and embedding similarity; its remaining limits stay recorded.
 
+- *Added 2026-12-31 (owner, PD-140; under Milestone 1097, amends PD-244 and PD-245):* a rollup has a second source, **the items that link here** through a relation property of another type (or of its own) that targets this type, for example Tasks through "Project". The config gains `reverse: true`. It reads live items only (never trashed, a conflict copy, the item itself or a vault item), under the same limits (1,000 items, depth 3, cycles refused at save in both directions). A guest sees "Private" when any item that links here is not shared with them.
+
 ### PD-292 — Deferred items get a home
 
 A "SaveSphere backlog" section in the [roadmap](ROADMAP.md) records, without building: the `.sdocx` parser, DOCX and EPUB text extraction and thumbnails, the Android external-editor round-trip, non-English AI and OCR, calendar sync and `.ics`, "Edit as ink", searchable-PDF export, annotating DOCX and images, push notifications, the S3 blob tier, and code signing with MS Store packaging.
@@ -1121,7 +1123,8 @@ Found running the gate on a real domain (2026-12-31):
 - **Thread export:** "Export thread" on the Ask page saves one thread as Markdown, read again from the Hub (citations to gone or vaulted items are already dropped there). Threads are still **not** in library export or backups, and there is no export-all.
 - **Last opened:** `items.last_opened_at` (migration 52), written at most once a day by `POST /items/:id/opened` (audit `savesphere.item-opened`) from the Hub web item, canvas and PDF pages. It feeds the stale resurfacing rule, travels in library export, and goes with the row on a vault move. Desktop and Android neither record nor receive it.
 - **Large rollups:** `GET /items/:id/computed` works the values out on the Hub; the property panel uses it for a value past the page's 300-item read budget.
-- **Not built: backlink (reverse-side) rollups.** No rollup can name another type's relation today, on any client (PD-244 and PD-245 assumed it). Adding it changes the formula bridge, the Hub's recompute walk, the desktop, Android and guest evaluators and the editor, so it needs its own decision.
+- **Backlink (reverse-side) rollups** (PD-140, 2026-12-31): built on the Hub (evaluator, views, materialized columns through migration 53, guest views), desktop replica, Android views and the rollup editor. Hub web takes the item panel value from the Hub; the desktop panel lists the linking items from its replica.
+- A relation value that names the item itself is not counted. Bundle budgets, the browser pass and the on-device passes are not verified.
 - Not verified: browser pass (button, page-open calls), full suites, builds.
 
 ### Milestone 1098 (second gate fix)

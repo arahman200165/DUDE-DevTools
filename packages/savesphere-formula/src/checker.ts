@@ -24,7 +24,8 @@ export interface CompiledProperty {
   depth: number;
   targetType?: string;
   root?: RNode;
-  rollup?: { relation: CompiledProperty; target: CompiledProperty; fn: RollupFn };
+  /** `reverse`: the relation belongs to another type and points at this one; the related items are the ones that link here through it. */
+  rollup?: { relation: CompiledProperty; target: CompiledProperty; fn: RollupFn; reverse?: boolean };
   /** True when the expression, or anything it reads, calls now() or today(); such a value is never materialised. */
   volatile: boolean;
   /** The properties this one reads directly. */

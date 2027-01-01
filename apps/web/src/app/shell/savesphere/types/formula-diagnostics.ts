@@ -77,6 +77,8 @@ export interface RollupChoice {
   readonly relationPropertyId: string;
   readonly targetPropertyId: string | null;
   readonly aggregate: string;
+  /** The relation belongs to another type and points at this one. */
+  readonly reverse?: boolean;
 }
 
 export type RollupCheck =
@@ -89,7 +91,7 @@ export function checkRollupChoice(choice: RollupChoice, context: FormulaContext)
   if (choice.targetPropertyId === null || choice.targetPropertyId === '') return { ok: false, diagnostic: diagnostic('unknown-prop', 'Choose the property of the related items to aggregate.', undefined) };
   const candidate = toFormulaPropertyDef({
     id: context.selfId ?? CANDIDATE_ID, name: 'candidate', kind: 'rollup',
-    config: { relationPropertyId: choice.relationPropertyId, targetPropertyId: choice.targetPropertyId, aggregate: choice.aggregate as 'count' },
+    config: { relationPropertyId: choice.relationPropertyId, targetPropertyId: choice.targetPropertyId, aggregate: choice.aggregate as 'count', ...(choice.reverse === true ? { reverse: true } : {}) },
   });
   const check = checkDefinition(typesOf(context), context.typeId, candidate);
   if (!check.ok) return { ok: false, diagnostic: diagnostic(check.error.code, check.error.message, check.error.pos) };

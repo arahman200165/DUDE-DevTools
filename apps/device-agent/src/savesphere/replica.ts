@@ -153,7 +153,7 @@ export interface SaveSphereReplica {
   /** The property definitions of one type row (`builtin:<kind>` or an owner type id), in display order. */
   listPropertyDefs(typeId: string, options?: structure.StructureListOptions): SaveSpherePropertyDef[];
   /** The stored values of the given items (a cleared or computed value has none). */
-  itemProperties(itemIds: readonly string[]): SaveSphereItemProperty[];
+  itemProperties(itemIds: readonly string[], referrersOf?: { itemId: string; propertyId: string }): SaveSphereItemProperty[];
   listViews(options?: structure.StructureListOptions): SaveSphereView[];
   listSavedSearches(options?: structure.StructureListOptions): SaveSphereSavedSearch[];
   listTags(): ReturnType<typeof query.listTags>;
@@ -345,7 +345,7 @@ export function createSaveSphereReplica(options: SaveSphereReplicaOptions): Save
     smartSearchOf: views.smartSearchOf,
     listItemTypes: (o) => structure.listItemTypes(db, o),
     listPropertyDefs: (typeId, o) => structure.listPropertyDefs(db, typeId, o),
-    itemProperties: (itemIds) => structure.itemProperties(db, itemIds),
+    itemProperties: (itemIds, referrersOf) => (referrersOf === undefined ? structure.itemProperties(db, itemIds) : structure.referrerProperties(db, referrersOf)),
     listViews: (o) => structure.listViews(db, o),
     listSavedSearches: (o) => structure.listSavedSearches(db, o),
     listTags: () => query.listTags(db),

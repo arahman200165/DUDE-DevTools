@@ -16,6 +16,8 @@ export interface SaveSphereItemPropertiesPort {
   updateItemProperties(itemId: string, body: SaveSphereItemPropertiesPatchRequest): Promise<SaveSphereItemPropertiesWriteResponse>;
   /** Every formula and rollup of the item's type as the Hub works it out (Milestone 1097): used for a value past this page's read budget. Absent where there is no Hub route. */
   getItemComputed?(itemId: string): Promise<SaveSphereItemComputedResponse>;
+  /** The live items that link to an item through a relation property (a reverse rollup, Milestone 1097). Desktop only: on Hub web the Hub works such a value out. */
+  listReferrers?(itemId: string, relationPropertyId: string): Promise<readonly string[]>;
   /** What setting one value on a selection would change, computed by the Hub. Absent where there is no Hub route (a desktop replica): the caller reads each item instead. */
   previewBulkSet?(propertyId: string, body: SaveSpherePropertyBulkSetPreviewRequest): Promise<SaveSpherePropertyBulkSetPreview>;
 }

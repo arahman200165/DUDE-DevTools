@@ -15,6 +15,11 @@ export interface FormulaHost {
   /** The target item IDs of a relation property (a reverse relation included); undefined when the item does not exist. */
   getRelated(itemId: string, property: CompiledProperty): readonly string[] | undefined;
   /**
+   * The items that link to `itemId` through `relation` (a reverse rollup): live items of the relation's type (never trashed, a conflict copy or `itemId` itself), at most `limit`; undefined when `itemId` does not exist.
+   * A host without it answers a reverse rollup with the typed `internal` error.
+   */
+  getReferrers?(itemId: string, relation: CompiledProperty, limit: number): readonly string[] | undefined;
+  /**
    * Optional set-based read for a rollup over a stored target property: the raw stored value of `target` for every item `relation` points to
    * (undefined entries are deleted targets), at most `limit` of them; undefined when the item does not exist. The Hub implements it as one join.
    */
@@ -161,15 +166,16 @@ function evalProp(rt: Rt, cp: CompiledProperty, itemId: string): Value {
 }
 
 function evalRollup(rt: Rt, cp: CompiledProperty, itemId: string): Value {
-  const { relation, target, fn } = cp.rollup!;
+  const { relation, target, fn, reverse } = cp.rollup!;
   step(rt);
+  if (reverse === true && rt.host.getReferrers === undefined) return fail('internal', 'This device cannot read the items that link here');
   const computed = target.kind === 'formula' || target.kind === 'rollup';
-  const pushed = !computed && fn !== 'count' && target.kind !== 'relation' && rt.host.getRelatedValues !== undefined
+  const pushed = reverse !== true && !computed && fn !== 'count' && target.kind !== 'relation' && rt.host.getRelatedValues !== undefined
     ? rt.host.getRelatedValues(itemId, relation, target, LIMITS.maxFanout + 1) : null;
-  const ids = pushed !== null ? pushed : rt.host.getRelated(itemId, relation);
+  const ids = pushed !== null ? pushed : reverse === true ? rt.host.getReferrers!(itemId, relation, LIMITS.maxFanout + 1) : rt.host.getRelated(itemId, relation);
   if (ids === undefined) return fn === 'count' || fn === 'sum' || fn === 'percent_checked' ? 0 : fn === 'unique' ? [] : null;
   if (!Array.isArray(ids)) return fail('bad-value', `"${relation.name}" does not hold a list`);
-  if (ids.length > LIMITS.maxFanout) return fail('fanout', `A rollup aggregates at most ${LIMITS.maxFanout} related items (this one reads ${ids.length}${pushed !== null ? ' or more' : ''})`);
+  if (ids.length > LIMITS.maxFanout) return fail('fanout', `A rollup aggregates at most ${LIMITS.maxFanout} related items (this one reads ${ids.length}${pushed !== null || reverse === true ? ' or more' : ''})`);
   if (fn === 'count') { stepN(rt, ids.length); return ids.length; }
   if (pushed !== null) stepN(rt, ids.length);
   let count = 0;

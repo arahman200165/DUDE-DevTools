@@ -93,10 +93,21 @@
         <div class="flex flex-wrap items-end gap-2">
           <div>
             <label for="rollup-relation" class="block text-ui-xs text-text-muted">Relation property</label>
-            <select id="rollup-relation" class="dude-input" (change)="onSelect('relationPropertyId', $event)">
-              <option value="" [selected]="draft().relationPropertyId === ''">{{ relations().length === 0 ? 'No relation property yet' : 'Choose…' }}</option>
-              @for (relation of relations(); track relation.id) {
-                <option [value]="relation.id" [selected]="draft().relationPropertyId === relation.id">{{ relation.name }}</option>
+            <select id="rollup-relation" class="dude-input" (change)="onRelation($event)">
+              <option value="" [selected]="draft().relationPropertyId === ''">{{ relations().length + reverseRelations().length === 0 ? 'No relation property yet' : 'Choose…' }}</option>
+              @if (relations().length > 0) {
+                <optgroup label="Items this one links to">
+                  @for (relation of relations(); track relation.id) {
+                    <option [value]="'out:' + relation.id" [selected]="!draft().reverse && draft().relationPropertyId === relation.id">{{ relation.name }}</option>
+                  }
+                </optgroup>
+              }
+              @if (reverseRelations().length > 0) {
+                <optgroup label="Items that link here through">
+                  @for (relation of reverseRelations(); track relation.id) {
+                    <option [value]="'in:' + relation.id" [selected]="draft().reverse && draft().relationPropertyId === relation.id">{{ relation.label }}</option>
+                  }
+                </optgroup>
               }
             </select>
           </div>

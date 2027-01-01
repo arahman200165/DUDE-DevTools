@@ -640,7 +640,7 @@ export function createReplicaRuntime(deps: ReplicaRuntimeDeps): ReplicaRuntime {
     // -- structure (32-SS5, Milestone 1021): optimistic local writes (one outbox operation each) and local reads that mirror the Hub routes
     'savesphere.types.list': (p) => need().listItemTypes({ includeDeleted: p.includeDeleted }),
     'savesphere.properties.defs': (p) => need().listPropertyDefs(p.typeId, { includeDeleted: p.includeDeleted }),
-    'savesphere.properties.list': (p) => need().itemProperties(p.itemIds),
+    'savesphere.properties.list': (p) => need().itemProperties(p.itemIds, p.referrersOf),
     'savesphere.properties.set': (p) => local(() => need().structureEdits.setProperty(p.itemId, p.propertyId, p.value)),
     'savesphere.properties.clear': (p) => local(() => need().structureEdits.clearProperty(p.itemId, p.propertyId)),
     'savesphere.tasks.complete': (p) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addOption, checkPropertyDraft, configSummary, configOfDraft, createBody, dependentNames, moveOption, newDraft, optionColorOf, optionErrors, propertyDeleteText, propertyLimitReached, propertyRows,
-  recolorOption, removeOption, renameOption, reorderedPropertyIds, rollupTargetChoices, updatePatch, draftOfDef, type OptionDraft,
+  recolorOption, removeOption, renameOption, reorderedPropertyIds, rollupTargetChoices, reverseRelationDefs, updatePatch, draftOfDef, type OptionDraft,
 } from './property-model';
 import { propertyDef } from './testing/structure-fixtures';
 
@@ -133,5 +133,22 @@ describe('checkPropertyDraft', () => {
     ];
     expect(rollupTargetChoices(defs, defs[0]).map((d) => d.id)).toEqual(['s']);
     expect(rollupTargetChoices(defs, undefined)).toEqual([]);
+  });
+});
+
+describe('reverse rollup choices (Milestone 1097)', () => {
+  const own = [
+    propertyDef('builtin:task:proj', 'task', { kind: 'relation', config: { targetTypeId: 'project' } as never }),
+    propertyDef('builtin:task:est', 'task', { kind: 'number' }),
+  ];
+
+  it('offers relations of other types that point here, aggregates their type and keeps the direction in the config', () => {
+    const [relation] = reverseRelationDefs(own, 'project');
+    expect(relation?.id).toBe('builtin:task:proj');
+    expect(rollupTargetChoices(own, relation, true).map((def) => def.id).sort()).toEqual(['builtin:task:est', 'builtin:task:proj']);
+    const draft = { ...newDraft('rollup'), name: 'Total', relationPropertyId: 'builtin:task:proj', targetPropertyId: 'builtin:task:est', aggregate: 'sum' as const, reverse: true };
+    const check = checkPropertyDraft(draft, own, 'project', null);
+    expect(check).toMatchObject({ ok: true, config: { relationPropertyId: 'builtin:task:proj', targetPropertyId: 'builtin:task:est', aggregate: 'sum', reverse: true } });
+    expect(checkPropertyDraft({ ...draft, reverse: false }, own, 'project', null).ok).toBe(false);
   });
 });

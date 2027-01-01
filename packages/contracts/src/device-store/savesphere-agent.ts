@@ -409,7 +409,8 @@ export interface SaveSphereAgentMethodMap {
   // `already-finished`, `not-recurring`, `series-over`, `invalid-time`, `unchanged`, `derived`, `invalid-date`, `nothing-to-undo`, `not-synced` (the journal owner key is not known yet), `not-found`.
   'savesphere.types.list': { params: { includeDeleted?: boolean }; result: SaveSphereItemTypeDef[] };
   'savesphere.properties.defs': { params: { typeId: string; includeDeleted?: boolean }; result: SaveSpherePropertyDef[] };
-  'savesphere.properties.list': { params: { itemIds: string[] }; result: SaveSphereItemProperty[] };
+  /** With `referrersOf` (`itemIds` empty): the values of that relation property on the live items that link to the item (a reverse rollup, Milestone 1097). */
+  'savesphere.properties.list': { params: { itemIds: string[]; referrersOf?: { itemId: string; propertyId: string } }; result: SaveSphereItemProperty[] };
   /** Writes a property value locally and queues `property.set` (an empty text is a clear). `opId` is null when nothing changed. */
   'savesphere.properties.set': { params: { itemId: string; propertyId: string; value: string | number | boolean | string[] }; result: { opId: string | null; itemId: string; propertyId: string } };
   'savesphere.properties.clear': { params: { itemId: string; propertyId: string }; result: { opId: string | null; itemId: string; propertyId: string } };
@@ -711,6 +712,16 @@ const itemIdsOnly: SaveSphereParser<{ itemIds: string[] }> = (v) => {
   return ids === null || ids.length === 0 ? bad('Expected { itemIds } with 1 to 500 ids.') : { ok: true, params: { itemIds: ids } };
 };
 
+const propertyList: SaveSphereParser<{ itemIds: string[]; referrersOf?: { itemId: string; propertyId: string } }> = (v) => {
+  const o = closed(v, ['itemIds', 'referrersOf']);
+  if (o === null || o['referrersOf'] === undefined) return itemIdsOnly(v);
+  const r = closed(o['referrersOf'], ['itemId', 'propertyId']);
+  const none = Array.isArray(o['itemIds']) && o['itemIds'].length === 0;
+  return r === null || !none || !isId(r['itemId']) || !isPropertyId(r['propertyId'])
+    ? bad('Expected { itemIds: [], referrersOf: { itemId, propertyId } }.')
+    : { ok: true, params: { itemIds: [], referrersOf: { itemId: r['itemId'], propertyId: r['propertyId'] } } };
+};
+
 const taskTz: SaveSphereParser<{ taskId: string; tz?: string }> = (v) => {
   const o = closed(v, ['taskId', 'tz']);
   if (o === null || !isId(o['taskId']) || (o['tz'] !== undefined && !isTz(o['tz']))) return bad('Expected { taskId, tz? }.');
@@ -973,7 +984,7 @@ export const SAVESPHERE_METHODS = {
       return { ok: true, params: { typeId: o['typeId'], ...(o['includeDeleted'] === undefined ? {} : { includeDeleted: o['includeDeleted'] }) } };
     },
   },
-  'savesphere.properties.list': { channel: 'dude:savesphere:properties:list', arity: 1, parse: itemIdsOnly },
+  'savesphere.properties.list': { channel: 'dude:savesphere:properties:list', arity: 1, parse: propertyList },
   'savesphere.properties.set': {
     channel: 'dude:savesphere:properties:set', arity: 1,
     parse: (v) => {

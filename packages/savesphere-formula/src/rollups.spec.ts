@@ -387,3 +387,40 @@ describe('host failures are typed errors', () => {
     expect(evaluateProperty(new MemoryHost(), c.schema.get('t', 'g')!, 'a')).toMatchObject({ ok: true, value: NOW });
   });
 });
+
+describe('reverse rollups (the items that link here, Milestone 1097)', () => {
+  const types = (extra: PropertyDef[] = []): TypeDef[] => [
+    { id: 'project', props: [
+      { id: 'n', name: 'Tasks', kind: 'rollup', relation: 'proj', target: 'est', fn: 'count', reverse: true },
+      { id: 'total', name: 'Total', kind: 'rollup', relation: 'proj', target: 'est', fn: 'sum', reverse: true },
+      ...extra,
+    ] },
+    { id: 'task', props: [{ id: 'proj', name: 'Project', kind: 'relation', targetType: 'project' }, { id: 'est', name: 'Estimate', kind: 'number' }] },
+  ];
+  class Linking extends MemoryHost {
+    getReferrers(itemId: string, relation: { id: string }): readonly string[] | undefined {
+      if (!this.items.has(itemId)) return undefined;
+      return [...this.items.values()].filter((item) => item.r[relation.id]?.includes(itemId)).map((item) => item.id);
+    }
+  }
+  const items: ItemRec[] = [{ id: 'p', v: {}, r: {} }, { id: 't1', v: { est: 3 }, r: { proj: ['p'] } }, { id: 't2', v: { est: 4 }, r: { proj: ['p'] } }];
+
+  it('counts and sums the linking items, with dependencies on the other type', () => {
+    const c = compileSchema(types());
+    expect(c.errors).toEqual([]);
+    const host = new Linking(items);
+    expect(evaluateProperty(host, c.schema.get('project', 'n')!, 'p')).toMatchObject({ ok: true, value: 2 });
+    expect(evaluateProperty(host, c.schema.get('project', 'total')!, 'p')).toMatchObject({ ok: true, value: 7 });
+    expect(c.schema.get('project', 'total')!.dependencies).toEqual([{ typeId: 'task', id: 'proj' }, { typeId: 'task', id: 'est' }]);
+    expect(evaluateProperty(new MemoryHost(items), c.schema.get('project', 'n')!, 'p')).toMatchObject({ ok: false, error: { code: 'internal' } });
+  });
+
+  it('refuses a cycle that closes through the reverse direction, and a relation that does not point here', () => {
+    const loop = types([{ id: 'f', name: 'F', kind: 'rollup', relation: 'proj', target: 'back', fn: 'sum', reverse: true }]);
+    loop[1]!.props.push({ id: 'back', name: 'Back', kind: 'rollup', relation: 'proj', target: 'f', fn: 'sum' });
+    expect(detectCycles(loop).length).toBe(1);
+    expect(compileSchema(loop).errors.map((e) => e.code)).toContain('cycle');
+    const wrong: TypeDef[] = [...types(), { id: 'other', props: [{ id: 'x', name: 'X', kind: 'rollup', relation: 'proj', target: 'est', fn: 'sum', reverse: true }] }];
+    expect(compileSchema(wrong).errors).toMatchObject([{ typeId: 'other', prop: 'x', code: 'schema' }]);
+  });
+});

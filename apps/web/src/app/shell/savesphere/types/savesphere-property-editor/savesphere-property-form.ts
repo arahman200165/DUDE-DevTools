@@ -5,7 +5,7 @@ import { StatusGlyph } from '../../../../shared/components/status-glyph/status-g
 import { FORMULA_MAX_CHARS, referencableNames, type FormulaContext } from '../formula-diagnostics';
 import {
   DATE_TIME_ZONE_RULES, PROPERTY_KIND_HINTS, PROPERTY_KIND_LABELS, PROPERTY_KIND_ORDER, ROLLUP_AGGREGATES, ROLLUP_AGGREGATE_LABELS, TIME_ZONE_LABELS, checkPropertyDraft, draftOfDef, liveDefs,
-  newDraft, relationDefs, rollupTargetChoices, type OptionDraft, type PropertyDraft, type PropertyFieldErrors,
+  newDraft, relationDefs, reverseRelationDefs, rollupTargetChoices, type OptionDraft, type PropertyDraft, type PropertyFieldErrors,
 } from '../property-model';
 import { SaveSphereStructureStore } from '../structure.store';
 import { SaveSphereOptionsEditor } from './savesphere-options-editor';
@@ -52,7 +52,14 @@ export class SaveSpherePropertyForm {
   });
   protected readonly names = computed(() => referencableNames(this.context()));
   protected readonly relations = computed(() => relationDefs(this.store.allDefs(), this.typeId()).filter((def) => def.id !== this.def()?.id));
-  protected readonly targetChoices = computed(() => rollupTargetChoices(this.store.allDefs(), this.relations().find((def) => def.id === this.draft().relationPropertyId)));
+  /** Relations of any type that point at this one, labelled with their type. */
+  protected readonly reverseRelations = computed(() => reverseRelationDefs(this.store.allDefs(), this.typeId()).map((def) => ({
+    id: def.id, label: `${this.store.rows().find((row) => row.id === def.typeId)?.name ?? 'Items'}: ${def.name}`,
+  })));
+  protected readonly targetChoices = computed(() => {
+    const { relationPropertyId, reverse } = this.draft();
+    return rollupTargetChoices(this.store.allDefs(), this.store.allDefs().find((def) => def.id === relationPropertyId), reverse);
+  });
   protected readonly targetTypeChoices = computed(() => this.store.rows());
   protected readonly formulaOk = computed(() => {
     const c = this.check();
@@ -69,10 +76,11 @@ export class SaveSpherePropertyForm {
         this.failure.set(null);
       });
     });
-    // A rollup needs the properties of the types its relations reach.
+    // A rollup needs the properties of the types its relations reach, and of the types whose relations point here.
     effect(() => {
       const typeId = this.typeId();
-      if (this.draft().kind === 'rollup' || this.draft().kind === 'relation') untracked(() => this.store.loadRelatedProperties(typeId));
+      if (this.draft().kind === 'rollup') untracked(() => void this.store.loadAllProperties());
+      else if (this.draft().kind === 'relation') untracked(() => this.store.loadRelatedProperties(typeId));
     });
   }
 
@@ -104,8 +112,15 @@ export class SaveSpherePropertyForm {
     this.patch({ aggregate: (event.target as HTMLSelectElement).value as RollupAggregate });
   }
 
-  protected onSelect(field: 'targetTypeId' | 'relationPropertyId' | 'targetPropertyId', event: Event): void {
-    this.patch(field === 'relationPropertyId' ? { relationPropertyId: (event.target as HTMLSelectElement).value, targetPropertyId: '' } : { [field]: (event.target as HTMLSelectElement).value });
+  protected onSelect(field: 'targetTypeId' | 'targetPropertyId', event: Event): void {
+    this.patch({ [field]: (event.target as HTMLSelectElement).value });
+  }
+
+  /** The choice is `<direction>:<relation id>`: a relation to this type itself is offered in both directions. */
+  protected onRelation(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    const split = value.indexOf(':');
+    this.patch({ relationPropertyId: value.slice(split + 1), reverse: value.slice(0, split) === 'in', targetPropertyId: '' });
   }
 
   /** Inserts `prop("Name")` at the end of the formula: a click-through for the names a formula may read. */

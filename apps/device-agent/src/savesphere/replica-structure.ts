@@ -266,6 +266,18 @@ export function listPropertyDefs(db: Db, typeId: string, options: StructureListO
 interface ValueRow { item_id: string; property_id: string; value_text: string | null; value_number: number | null; value_bool: 0 | 1 | null; value_date: string | null; value_json: string | null; base: string | null; revision: number; updated_at: string; kind: string }
 
 /** The stored values of the given items, ordered by item then property. A computed kind has none; a row whose value cannot be read back is left out. */
+export function referrerProperties(db: Db, of: { itemId: string; propertyId: string }): SaveSphereItemProperty[] {
+  const ids = allRows<{ item_id: string }>(
+    db.prepare(
+      `SELECT DISTINCT i.item_id FROM item_properties p JOIN property_defs d ON d.id = p.property_id JOIN items i ON i.item_id = p.item_id JOIN json_each(p.value_json) j
+       WHERE p.property_id = ? AND d.kind = 'relation' AND j.value = ? AND i.item_id <> ? AND COALESCE(i.type_id, 'builtin:' || i.type) = d.type_id AND i.trashed_at IS NULL AND i.conflict_of IS NULL
+       ORDER BY i.item_id LIMIT 1001`,
+    ),
+    of.propertyId, of.itemId, of.itemId,
+  ).map((row) => row.item_id);
+  return itemProperties(db, ids).filter((entry) => entry.propertyId === of.propertyId);
+}
+
 export function itemProperties(db: Db, itemIds: readonly string[]): SaveSphereItemProperty[] {
   const out: SaveSphereItemProperty[] = [];
   for (let at = 0; at < itemIds.length; at += CHUNK) {

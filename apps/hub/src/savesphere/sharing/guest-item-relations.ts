@@ -1,9 +1,11 @@
 import { SAVESPHERE_GUEST_LINK_LIMITS } from '@dude-devtools/contracts/hub';
 import type { SaveSphereGuestBacklink, SaveSphereGuestItemRef, SaveSphereGuestLink, SaveSphereGuestProperty } from '@dude-devtools/contracts/hub';
+import { LIMITS } from '@dude-devtools/savesphere-formula';
 import type { CompiledProperty } from '@dude-devtools/savesphere-formula';
 import { isComputedPropertyKind, itemTypeRowId } from '@dude-devtools/savesphere';
 import type { PropertyDefRecord, PropertyKind, SelectOption } from '@dude-devtools/savesphere';
 import type { Db } from '@dude-devtools/sqlite-store';
+import { createHubFormulaHost } from '../structure/computed-columns.js';
 import type { ComputedSchemaState } from '../structure/computed-columns.js';
 import { loadLiveDefs, readStoredValue } from '../structure/store.js';
 import type { GuestAccess } from './grant-resolver.js';
@@ -55,6 +57,7 @@ export function createGuestItemRelations(options: { db: Db; now?: () => number; 
     const memo = new Map<string, boolean>();
     let budget = WALK_BUDGET;
     const readable = (id: string): boolean => access.item(id) !== null;
+    const host = createHubFormulaHost(db, now());
     const check = (itemId: string, property: CompiledProperty): boolean => {
       const key = `${itemId}\u0000${property.id}`;
       const known = memo.get(key);
@@ -72,7 +75,8 @@ export function createGuestItemRelations(options: { db: Db; now?: () => number; 
         const rollup = property.rollup;
         if (rollup === undefined) ok = false;
         else {
-          const ids = relationIds(itemId, rollup.relation.id);
+          // A reverse rollup reads every item that links here: one the guest cannot read makes the value private.
+          const ids = rollup.reverse === true ? [...(host.getReferrers!(itemId, rollup.relation, LIMITS.maxFanout + 1) ?? [])] : relationIds(itemId, rollup.relation.id);
           // A count reads the relation alone; every other function reads the target property of each related item.
           ok = ids.every(readable) && (rollup.fn === 'count' || ids.every((id) => check(id, rollup.target)));
         }

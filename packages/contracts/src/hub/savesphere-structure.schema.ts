@@ -91,7 +91,7 @@ export type SaveSphereSelectOption = Static<typeof SaveSphereSelectOption>;
 
 /**
  * A definition's `config`, one closed shape per kind: `{}` for text, number, checkbox and url; `{ options }` for select and multi-select; `{ includeTime, timeZone }` for date; `{ targetTypeId }` for relation;
- * `{ source }` for formula; `{ relationPropertyId, targetPropertyId, aggregate }` for rollup. Which shape belongs to which `kind` is checked by the portable `sanitizePropertyConfig` (a oneOf here would not
+ * `{ source }` for formula; `{ relationPropertyId, targetPropertyId, aggregate, reverse? }` for rollup (`reverse`: the items that link here through another type's relation). Which shape belongs to which `kind` is checked by the portable `sanitizePropertyConfig` (a oneOf here would not
  * say which); the schema bounds the union so nothing else can ride in `config`.
  */
 export const SaveSpherePropertyConfig = Type.Union([
@@ -100,7 +100,7 @@ export const SaveSpherePropertyConfig = Type.Union([
   Type.Object({ includeTime: Type.Boolean(), timeZone: strEnum(SAVESPHERE_DATE_TIME_ZONE_RULES) }, { additionalProperties: false }),
   Type.Object({ targetTypeId: NullableStructureId }, { additionalProperties: false }),
   Type.Object({ source: Type.String({ maxLength: SAVESPHERE_STRUCTURE_LIMITS.formulaSourceMaxLength }) }, { additionalProperties: false }),
-  Type.Object({ relationPropertyId: StructureId, targetPropertyId: NullableStructureId, aggregate: strEnum(SAVESPHERE_ROLLUP_AGGREGATES) }, { additionalProperties: false }),
+  Type.Object({ relationPropertyId: StructureId, targetPropertyId: NullableStructureId, aggregate: strEnum(SAVESPHERE_ROLLUP_AGGREGATES), reverse: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
 ]);
 export type SaveSpherePropertyConfig = Static<typeof SaveSpherePropertyConfig>;
 
