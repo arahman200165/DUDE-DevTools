@@ -115,6 +115,12 @@ Everywhere: consume compiled `@dude-devtools/*` package exports, never Angular, 
 
 - **All from the replica, no Hub call.** `savesphere/resurfaced` runs the portable `computeResurfacing` (`resurface-ui/resurface-port.ts`, the twin of the desktop adapter: default settings, no linked rule or re-rank) and writes choices through `ownerEdits.setResurface`. Pins are removed with `ownerEdits.unsetPins`. `savesphere/pending` lists `itemSaveStates()` and offers the foreground sync. Suggestion counts are the item mark's `suggestionCount`.
 
+## New canvas, Convert to text and Work device (32-SS6, Milestone 1110)
+
+- **New canvas** is `replica.createItem({ type: 'canvas' })` from the SaveSphere home: offline, then synced.
+- **Convert to text** runs in the WebViews (`convert-to-text` ink and canvas commands) over the existing recognizer and consent; the page answers with a `notice` frame. Native returns each recognized line's stroke IDs; without them a note selection cannot be converted.
+- **Work device** is the marker file `savesphere-capture/work-device` (device-wide, not per environment). The share intake and the capture queue stamp `account: work` on the envelope at creation; the sync driver reports `workDevice`. The upload worker only copies the field.
+
 ## Kit and tools
 
 - Build screens from `src/kit` (`defineTextTool`, `ToolScreen`, `InputEditor`, `SingleLineField`, `SecretField`, `OptionsSheet`, `KeyValueList`, `OutputViewer`, `useToolPreference`/`useToolPreferences`). The kit never imports a tool engine. Controls keep 48 dp targets and honor font scale 1.5. Reuse the web preference keys; mobile-only values get a new key.

@@ -109,6 +109,8 @@ class CaptureIntake(
       if (text != null) envelope.put("text", text)
       if (url != null) envelope.put("url", url)
       envelope.put("files", entries)
+      // PD-193: a capture made on a Work device is labelled work.
+      if (File(root, CaptureFormat.WORK_MARKER).exists()) envelope.put("account", "work")
       if (failures.isNotEmpty()) {
         val list = JSONArray()
         // The parser keeps at most CAPTURE_FILES_MAX failures; the names are the owner's own file names, the reasons closed codes.

@@ -69,6 +69,8 @@ export interface EditorHostStatus {
   /** When the last local update was stored (ISO), from the controller clock. */
   readonly lastSavedAt: string | null;
   readonly unavailable: string | null;
+  /** The outcome of the owner's last "Convert to text", as the page worded it; cleared by the next palette or tool bar action. */
+  readonly notice: string | null;
 }
 
 /** What the canvas page last reported for the native tool bar (`canvas-state`). */
@@ -274,7 +276,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
   const { replica, itemId } = options;
   const now = options.now ?? (() => new Date());
   const listeners = new Set<(status: EditorHostStatus) => void>();
-  let current: EditorHostStatus = { phase: 'waiting', editable: false, readOnlyReason: null, saveState: 'saved-to-hub', banner: null, lastSavedAt: null, unavailable: null };
+  let current: EditorHostStatus = { phase: 'waiting', editable: false, readOnlyReason: null, saveState: 'saved-to-hub', banner: null, lastSavedAt: null, unavailable: null, notice: null };
   let disposed = false;
   /** The jump to `focusBlockId` happens once, when the note first opens; a later reload or discard keeps the reader where they are. */
   let focusPending = true;
@@ -725,6 +727,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
           });
         case 'error': return enqueue(async () => onEditorError(message.code));
         case 'update-required': return enqueue(async () => onUpdateRequired());
+        case 'notice': if (current.phase === 'open') setStatus({ notice: message.message }); return Promise.resolve();
         case 'ink-rect': onInkRect(message); return Promise.resolve();
         case 'ink-ack': onInkAck(message); return Promise.resolve();
         case 'ink-cancel': onInkCancel(message); return Promise.resolve();
@@ -781,6 +784,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     },
     inkCommand(command, paper) {
       if (disposed || current.phase !== 'open' || !current.editable || options.ink === undefined) return;
+      setStatus({ notice: null });
       send(command === 'set-paper' ? (paper === undefined ? { type: 'ink-command', command } as ToEditorMessage : { type: 'ink-command', command, paper }) : { type: 'ink-command', command });
     },
     nativeStrokeFinished(event) {
@@ -820,6 +824,7 @@ export function createEditorHostController(options: EditorHostControllerOptions)
     canvasCommand(command) {
       if (!isCanvas || disposed || current.phase !== 'open') return false;
       if (!current.editable && !CANVAS_VIEW_COMMANDS.has(command)) return false;
+      setStatus({ notice: null });
       return send({ type: 'canvas-command', command });
     },
     canvasState: () => canvasToolbar,

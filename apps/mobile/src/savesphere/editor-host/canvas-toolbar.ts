@@ -40,6 +40,7 @@ export const CANVAS_ACTION_BUTTONS: readonly CanvasActionButton[] = [
   { command: 'zoom-out', label: 'Zoom out' },
   { command: 'zoom-in', label: 'Zoom in' },
   { command: 'fit', label: 'Fit' },
+  { command: 'convert-to-text', label: 'Convert to text' },
 ];
 
 export interface CanvasToolbarView {
@@ -61,7 +62,8 @@ export function canvasToolbarView(state: CanvasToolbarState | null, editable: bo
       case 'undo': return !editable || !state.canUndo;
       case 'redo': return !editable || !state.canRedo;
       case 'delete':
-      case 'duplicate': return !editable || selected === 0;
+      case 'duplicate':
+      case 'convert-to-text': return !editable || selected === 0;
       default: return false;
     }
   };

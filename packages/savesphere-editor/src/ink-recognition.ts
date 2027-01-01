@@ -88,6 +88,7 @@ export class InkRecognitionScheduler {
   private readonly failures = new Map<string, number>();
   private readonly queue: string[] = [];
   private running: { blockId: string; controller: AbortController } | null = null;
+  private waiters: Array<{ blockId: string; resolve: () => void }> = [];
   private started = false;
   private disposed = false;
 
@@ -124,6 +125,25 @@ export class InkRecognitionScheduler {
     this.arm(blockId, this.idleMs);
   }
 
+  /** The owner asked (Convert to text): read this container now. Resolves when no run of it is queued or in progress; a failure resolves too, and wrote nothing. */
+  recognizeNow(blockId: string): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    const handle = this.armed.get(blockId);
+    if (handle !== undefined) this.timers.clearTimeout(handle);
+    this.armed.delete(blockId);
+    if (!this.isQueuedOrRunning(blockId)) this.queue.push(blockId);
+    return new Promise((resolve) => {
+      this.waiters.push({ blockId, resolve });
+      this.pump();
+    });
+  }
+
+  private settle(): void {
+    const waiting = this.waiters;
+    this.waiters = waiting.filter((w) => !this.disposed && this.isQueuedOrRunning(w.blockId));
+    for (const w of waiting) if (!this.waiters.includes(w)) w.resolve();
+  }
+
   /** True when nothing is armed, queued or running (specs and shutdown). */
   get idle(): boolean {
     return this.armed.size === 0 && this.queue.length === 0 && this.running === null;
@@ -137,6 +157,7 @@ export class InkRecognitionScheduler {
     this.armed.clear();
     this.queue.length = 0;
     this.running?.controller.abort();
+    this.settle();
   }
 
   private emit(event: InkRecognitionEvent): void {
@@ -186,6 +207,7 @@ export class InkRecognitionScheduler {
       })
       .finally(() => {
         this.running = null;
+        this.settle();
         this.pump();
       });
   }

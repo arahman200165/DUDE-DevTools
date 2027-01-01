@@ -26,7 +26,7 @@ describe('the canvas tool bar (Milestone 994 part B)', () => {
 
   it('enables undo, redo, delete and duplicate only when they can do something, and fit and zoom always', () => {
     const none = canvasToolbarView(state(), true);
-    expect(Object.fromEntries(none.actions.map(a => [a.command, a.disabled]))).toEqual({ undo: true, redo: true, delete: true, duplicate: true, 'zoom-out': false, 'zoom-in': false, fit: false });
+    expect(Object.fromEntries(none.actions.map(a => [a.command, a.disabled]))).toEqual({ undo: true, redo: true, delete: true, duplicate: true, 'zoom-out': false, 'zoom-in': false, fit: false, 'convert-to-text': true });
     const some = canvasToolbarView(state({ canUndo: true, canRedo: true, selection: 3 }), true);
     expect(some.actions.every(a => !a.disabled)).toBe(true);
     expect(some.selectionLabel).toBe('3 elements selected');

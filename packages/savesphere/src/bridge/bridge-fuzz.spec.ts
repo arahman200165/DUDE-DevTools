@@ -326,7 +326,7 @@ function oracle(m: Obj): string | null {
       let total = 0;
       for (const line of lines) {
         const l = line as Obj;
-        if (typeof l !== 'object' || l === null || Object.keys(l).length !== 1 || typeof l.text !== 'string' || l.text.length > RECOGNITION_LIMITS.maxLineChars) return 'recognize-result line';
+        if (typeof l !== 'object' || l === null || Object.keys(l).some((k) => k !== 'text' && k !== 'strokeIds') || typeof l.text !== 'string' || l.text.length > RECOGNITION_LIMITS.maxLineChars) return 'recognize-result line';
         total += l.text.length;
       }
       return total <= RECOGNITION_LIMITS.maxTotalChars ? null : 'recognize-result total';
@@ -727,15 +727,17 @@ describe('bridge boundaries (exactly at each documented limit)', () => {
     bad('editor', res({ error: 'boom: C:\\Users\\x\\file' }), 'invalid-field');
     bad('editor', res({}), 'invalid-field');
     bad('editor', res({ lines: [], error: 'failed' }), 'invalid-field');
-    bad('editor', res({ lines: [{ text: 'a', strokeIds: ['s'] }] }), 'invalid-field');
+    ok('editor', res({ lines: [{ text: 'a', strokeIds: ['s'] }] }));
+    bad('editor', res({ lines: [{ text: 'a', strokeIds: [1] }] }), 'invalid-field');
+    bad('editor', res({ lines: [{ text: 'a', strokeIds: Array.from({ length: 4001 }, () => 's') }] }), 'invalid-field');
     bad('editor', res({ lines: [{ txt: 'a' }] }), 'invalid-field');
     bad('editor', res({ lines: ['a'] }), 'invalid-field');
     bad('editor', res({ lines: [{ text: 5 }] }), 'invalid-field');
     bad('editor', res({ lines: [null] }), 'invalid-field');
     bad('editor', res({ lines: 'hello' }), 'invalid-field');
     bad('editor', res({ lines: [line(1)], extra: 1 }), 'invalid-field');
-    // The frame guard: a result past 128 KiB is refused before its fields are looked at.
-    bad('editor', res({ lines: [line(RECOGNITION_LIMITS.maxLineChars)], requestId: 'r', pad: 'p'.repeat(128 * 1024) }), 'frame-too-large');
+    // The frame guard: a result past 384 KiB is refused before its fields are looked at.
+    bad('editor', res({ lines: [line(RECOGNITION_LIMITS.maxLineChars)], requestId: 'r', pad: 'p'.repeat(384 * 1024) }), 'frame-too-large');
     bad('editor', res({ lines: [{ text: '\u0000'.repeat(1000) }, ...Array.from({ length: 30 }, () => ({ text: '\u0000'.repeat(1000) }))] }));
   });
 

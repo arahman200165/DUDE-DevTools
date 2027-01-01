@@ -14,6 +14,7 @@ import { SaveSphereReminderNotifications } from '../ui/savesphere-reminder-notif
 import { SaveSphereScanSettingsLine } from '../ui/savesphere-scan';
 import { toneColor } from '../ui/savesphere-parts';
 import { SaveSphereTransferSection } from '../ui/savesphere-transfer';
+import { SaveSphereWorkDevice } from '../ui/savesphere-work-device';
 
 /**
  * Settings > SaveSphere on Android (Milestone 880, PD-171, PD-174): the category's own consent flow. Turn on, review what a first sync would copy and the budget, confirm
@@ -94,6 +95,7 @@ export function SaveSphereSettingsScreen() {
     <SaveSphereScanSettingsLine />
     <SaveSphereReminderNotifications />
     <SaveSphereNotifyPreferences />
+    <SaveSphereWorkDevice />
     <SaveSphereTransferSection connection={workbench.connection} />
     <Section title="Android security for the vault">
       {vaultSecurityNotes(SAVESPHERE_VAULT_TOKEN_TTL_SECONDS).map(line => <Label key={line} muted>{line}</Label>)}

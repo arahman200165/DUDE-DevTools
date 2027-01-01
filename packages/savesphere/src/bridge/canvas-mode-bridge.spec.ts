@@ -40,7 +40,7 @@ describe('init mode (Milestone 994 part B)', () => {
 
 describe('canvas-command (to the page)', () => {
   it('lists every tool as a command, plus the actions, and nothing else', () => {
-    expect(BRIDGE_CANVAS_COMMANDS).toEqual([...BRIDGE_CANVAS_TOOLS.map(tool => `tool-${tool}`), 'undo', 'redo', 'delete', 'duplicate', 'fit', 'zoom-in', 'zoom-out']);
+    expect(BRIDGE_CANVAS_COMMANDS).toEqual([...BRIDGE_CANVAS_TOOLS.map(tool => `tool-${tool}`), 'undo', 'redo', 'delete', 'duplicate', 'fit', 'zoom-in', 'zoom-out', 'convert-to-text']);
     for (const command of BRIDGE_CANVAS_COMMANDS) {
       const encoded = encodeToEditor({ type: 'canvas-command', command } as ToEditorMessage);
       expect(encoded.ok, command).toBe(true);

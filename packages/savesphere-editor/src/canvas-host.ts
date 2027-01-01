@@ -18,6 +18,8 @@ import {
   InteractionController,
   RemoteUpdateHold,
   cardItemId,
+  convertSelectedInk,
+  type CanvasRecognizer,
   type CanvasAction,
   type ControllerEvent,
   type HoldClock,
@@ -37,6 +39,7 @@ import {
   BRIDGE_CANVAS_ZOOM_MAX,
   BRIDGE_CANVAS_ZOOM_MIN,
   BRIDGE_CANVAS_MAX_SELECTION,
+  BRIDGE_NOTICE_MAX_CHARS,
   BRIDGE_PROTOCOL_VERSION,
   BRIDGE_STATE_CEILING_BYTES,
   BRIDGE_UPDATE_CEILING_BYTES,
@@ -54,6 +57,7 @@ import {
   type ToNativeMessage,
 } from './bridge.js';
 import { CanvasBitmapCache, checkDecodedSize, type DecodedBitmap } from './canvas-bitmap-cache.js';
+import { createBridgeInkRecognizer } from './bridge-recognizer.js';
 import { createBridgeCardPreviewSource, type BridgeCardPreviewSource } from './canvas-card-preview.js';
 import { CanvasInkTool } from './canvas-ink/canvas-ink-tool.js';
 import { CanvasInkRectReporter, NativeCanvasInkReceiver, type CanvasViewSnapshot, type FrameRequester } from './canvas-ink/native-wet.js';
@@ -177,7 +181,7 @@ const COMMAND_ACTIONS: Readonly<Record<string, CanvasAction>> = {
   'zoom-out': { type: 'zoom-out' },
 };
 /** The commands that change the document (a read-only canvas refuses them; fit and zoom are only the view). */
-const WRITING_COMMANDS: ReadonlySet<BridgeCanvasCommand> = new Set(['undo', 'redo', 'delete', 'duplicate']);
+const WRITING_COMMANDS: ReadonlySet<BridgeCanvasCommand> = new Set(['undo', 'redo', 'delete', 'duplicate', 'convert-to-text']);
 
 const clamp = (value: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, value));
 
@@ -204,6 +208,9 @@ export function createCanvasHost(options: CanvasHostOptions): CanvasHost {
   let jumped: string | null = null;
   /** The editor's settings: the tool state outlives one open canvas (the palette sets it before the canvas opens, and a reopened canvas keeps it). */
   const inkToolState = new InkToolState();
+  /** ML Kit lives in native code; nothing is asked of it until the owner presses "Convert to text". */
+  const recognizer = createBridgeInkRecognizer({ post: options.post });
+  let converting: AbortController | null = null;
 
   const send = (message: ToNativeMessage): void => {
     const encoded = encodeToNative(message);
@@ -288,6 +295,8 @@ export function createCanvasHost(options: CanvasHostOptions): CanvasHost {
     if (timer) clearTimeout(timer);
     timer = null;
     pending = [];
+    converting?.abort();
+    converting = null;
     const was = open;
     open = null;
     if (was) {
@@ -534,6 +543,7 @@ export function createCanvasHost(options: CanvasHostOptions): CanvasHost {
     readOnly = value;
     if (!open) return;
     if (!writable()) {
+      converting?.abort();
       open.editing.end({ focusCanvas: false });
       if (open.controller.tool !== 'select' && open.controller.tool !== 'hand') open.controller.setTool('select');
     }
@@ -554,9 +564,28 @@ export function createCanvasHost(options: CanvasHostOptions): CanvasHost {
     open?.rect.notify();
   };
 
+  /** "Convert to text" for the selected ink: a text element beside it in one undo step; the ink stays. A full canvas (10,000 elements) refuses and nothing changes. */
+  const convertInk = async (): Promise<void> => {
+    const current = open;
+    if (!current || converting || !writable()) return;
+    const abort = new AbortController();
+    converting = abort;
+    try {
+      const result = await convertSelectedInk(current.store, current.history, {
+        ids: [...current.controller.selection.list()], recognizer: recognizer as CanvasRecognizer, newId: options.newId ?? (() => globalThis.crypto.randomUUID()), signal: abort.signal,
+      });
+      if (open !== current) return;
+      if (result.ok) current.controller.select([result.textId]);
+      send({ type: 'notice', message: (result.ok ? 'Converted the ink to text. The ink was kept.' : result.message).slice(0, BRIDGE_NOTICE_MAX_CHARS) });
+    } finally {
+      if (converting === abort) converting = null;
+    }
+  };
+
   const runCommand = (command: BridgeCanvasCommand): void => {
     if (!open) return;
     if (WRITING_COMMANDS.has(command) && !writable()) return;
+    if (command === 'convert-to-text') return void convertInk();
     if (command.startsWith('tool-')) {
       open.controller.setTool(command.slice('tool-'.length));
       return;
@@ -617,8 +646,12 @@ export function createCanvasHost(options: CanvasHostOptions): CanvasHost {
         case 'save-state':
           options.onSaveState?.(message.state);
           return;
+        case 'recognize-result':
+        case 'recognizer-status':
+          recognizer.receive(message);
+          return;
         default:
-          // Everything else is the note editor's (ink blocks, images in a note, the recognizer) or an acknowledgement: nothing to do here
+          // Everything else is the note editor's (ink blocks, images in a note) or an acknowledgement: nothing to do here
           return;
       }
     },
@@ -629,6 +662,7 @@ export function createCanvasHost(options: CanvasHostOptions): CanvasHost {
     },
     destroy() {
       teardown();
+      recognizer.dispose();
       imageLoader.destroy();
     },
   };

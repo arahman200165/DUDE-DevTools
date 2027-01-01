@@ -1,4 +1,5 @@
 import type { SaveSphereCaptureEnvelope } from '@dude-devtools/contracts/hub';
+import { WORK_DEVICE_SOURCE_ACCOUNT } from '@dude-devtools/persistence/settings/work-device';
 import type { CaptureChannel } from '@dude-devtools/savesphere/capture';
 import { CAPTURE_QUEUE_FAILURES, type CaptureQueueFailure, type CaptureQueueState, type CaptureQueueStatus } from '@dude-devtools/savesphere/capture-queue';
 import { isUuidV7, uuidv7Timestamp } from '@dude-devtools/savesphere/ids';
@@ -27,6 +28,11 @@ export const CAPTURE_STATE_FILE = 'state.json';
 export const CAPTURE_UPLOAD_STATE_FILE = 'upload-state.json';
 export const CAPTURE_FAILED_FILE = 'failed.json';
 export const CAPTURE_FILES_DIRECTORY = 'files';
+/**
+ * The Work device switch (PD-193, PD-290): an empty file at the queue root, present while the switch is on. It lives here, not in the per-environment settings table, because it describes the phone and the Kotlin
+ * share intake (which runs without JavaScript) reads it. Every capture made while it exists is labelled with the `work` source account.
+ */
+export const CAPTURE_WORK_MARKER = 'work-device';
 export const CAPTURE_FORMAT_VERSION = 1;
 
 /** The channels this app produces: the share path and the in-app capture screen (and the widget and tile, which open it). */
@@ -70,6 +76,8 @@ export interface QueuedCaptureEnvelope {
   readonly remark?: string;
   readonly files: readonly QueuedFile[];
   readonly failures?: readonly CopyFailure[];
+  /** Set to `work` when the capture was made on a Work device; becomes `source.account` on the wire. */
+  readonly account?: typeof WORK_DEVICE_SOURCE_ACCOUNT;
 }
 
 export interface UploadRecord {
@@ -178,6 +186,7 @@ export function parseEnvelope(text: string, key: string): ParseResult<QueuedCapt
     ...(title.value === undefined ? {} : { title: title.value }), ...(body.value === undefined ? {} : { text: body.value }),
     ...(url.value === undefined ? {} : { url: url.value }), ...(remark.value === undefined ? {} : { remark: remark.value }),
     files, ...(failures.length === 0 ? {} : { failures }),
+    ...(raw.account === WORK_DEVICE_SOURCE_ACCOUNT ? { account: WORK_DEVICE_SOURCE_ACCOUNT } : {}),
   });
 }
 export const serializeEnvelope = (envelope: QueuedCaptureEnvelope): string => JSON.stringify(envelope);
@@ -232,7 +241,7 @@ export function toWireEnvelope(envelope: QueuedCaptureEnvelope, uploadIds: reado
   return {
     idempotencyKey: envelope.idempotencyKey,
     channel: envelope.channel,
-    ...(deviceId === null ? {} : { source: { deviceId } }),
+    ...(deviceId === null && envelope.account === undefined ? {} : { source: { ...(deviceId === null ? {} : { deviceId }), ...(envelope.account === undefined ? {} : { account: envelope.account }) } }),
     clientAt: envelope.clientAt,
     ...(envelope.title === undefined ? {} : { title: envelope.title }),
     ...(envelope.text === undefined ? {} : { text: envelope.text }),

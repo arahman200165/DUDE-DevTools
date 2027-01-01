@@ -41,6 +41,8 @@ export interface DurableWorkbenchOptions {
   readonly saveSphere?: SaveSphereRuntime;
   /** Keeps `dude-uploader/target.json` (the background capture uploader's Hub target, no secret in it) equal to the enrollment: written after enrollment, rewritten on every pin or authority change, cleared on disconnect (32-SS3, Milestone 902, PD-186). */
   readonly uploaderTarget?: UploaderTargetWriter;
+  /** The phone's Work device switch (PD-193), passed to the sync driver's state report. */
+  readonly workDevice?: () => Promise<boolean>;
   readonly now: () => number;
   readonly id: () => string;
 }
@@ -246,7 +248,7 @@ export class DurableWorkbench implements WorkbenchBackend {
           return;
         }
         const driver = new MobileSyncDriver({ store: this.store, session: this.session, contextId: context.id, id: this.options.id,
-          now: this.options.now, realtime: this.options.realtime, replica: replica ?? undefined, onState: state => { void this.driverChanged(state).catch(error => this.storageFailure(error)); } });
+          now: this.options.now, realtime: this.options.realtime, replica: replica ?? undefined, workDevice: this.options.workDevice, onState: state => { void this.driverChanged(state).catch(error => this.storageFailure(error)); } });
         this.driver = driver;
         this.saveSphere?.bindDriver({ flushConsent: () => driver.flushReplicaConsent(), syncNow: () => driver.syncNow() });
       }

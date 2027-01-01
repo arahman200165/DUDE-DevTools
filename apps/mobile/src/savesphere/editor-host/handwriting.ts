@@ -79,7 +79,8 @@ export function answerOf(raw: unknown): HandwritingAnswer {
   const clean: BridgeRecognizedLine[] = [];
   for (const line of lines) {
     if (!isRecord(line) || typeof line['text'] !== 'string') return { error: 'failed' };
-    clean.push({ text: line['text'] });
+    const ids = line['strokeIds'];
+    clean.push({ text: line['text'], ...(Array.isArray(ids) ? { strokeIds: ids.filter((id): id is string => typeof id === 'string') } : {}) });
   }
   return { lines: clean };
 }

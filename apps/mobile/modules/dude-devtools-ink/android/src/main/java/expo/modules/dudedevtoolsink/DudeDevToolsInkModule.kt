@@ -45,7 +45,7 @@ class DudeDevToolsInkModule : Module() {
     AsyncFunction("recognize") { strokeSetJson: String, promise: Promise ->
       handwriting.recognize(strokeSetJson) { outcome ->
         when (outcome) {
-          is RecognitionOutcome.Lines -> promise.resolve(mapOf("lines" to outcome.lines.map { mapOf("text" to it) }, "confidence" to null))
+          is RecognitionOutcome.Lines -> promise.resolve(mapOf("lines" to outcome.lines.mapIndexed { i, text -> mapOf("text" to text, "strokeIds" to outcome.strokeIds.getOrElse(i) { emptyList() }) }, "confidence" to null))
           is RecognitionOutcome.Failure -> promise.resolve(mapOf("error" to outcome.code))
         }
       }

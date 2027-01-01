@@ -213,3 +213,19 @@ describe('a card tap', () => {
     expect(h.opened).toEqual([['note-9', undefined]]);
   });
 });
+
+describe('the outcome of Convert to text (Milestone 1110)', () => {
+  it('shows the page notice without pausing editing, and the next tool bar action clears it', async () => {
+    const h = setup();
+    const send = async (message: ToNativeMessage): Promise<void> => {
+      const encoded = encodeToNative(message);
+      if (!encoded.ok) throw new Error(encoded.detail);
+      await h.controller.receive(encoded.frame);
+    };
+    await send({ type: 'ready', protocol: BRIDGE_PROTOCOL_VERSION });
+    await send({ type: 'notice', message: 'Converted the ink to text. The ink was kept.' });
+    expect(h.controller.status()).toMatchObject({ editable: true, banner: null, notice: 'Converted the ink to text. The ink was kept.' });
+    expect(h.controller.canvasCommand('convert-to-text')).toBe(true);
+    expect(h.controller.status().notice).toBeNull();
+  });
+});

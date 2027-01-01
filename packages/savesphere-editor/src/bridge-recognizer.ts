@@ -134,7 +134,7 @@ export function createBridgeInkRecognizer(options: BridgeInkRecognizerOptions): 
       if (message.type === 'recognize-result') {
         const entry = pending.get(message.requestId);
         if (!entry) return;
-        if (message.lines !== undefined && message.error === undefined) entry.resolve({ lines: message.lines.map(line => ({ text: line.text })) });
+        if (message.lines !== undefined && message.error === undefined) entry.resolve({ lines: message.lines.map(line => ({ text: line.text, ...(line.strokeIds === undefined ? {} : { strokeIds: line.strokeIds }) })) });
         else entry.reject(new BridgeRecognizerError(isErrorWord(message.error) ? message.error : 'failed', 'native could not read the strokes'));
         return;
       }

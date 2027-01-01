@@ -49,6 +49,7 @@ export function SaveSphereInkPalette({ state, onTool, onStop, onWidth, onColour,
       <Button title="Undo" onPress={() => onCommand('undo')} />
       <Button title="Redo" onPress={() => onCommand('redo')} />
       {state.active && state.tool === 'lasso' && <Button title="Delete selection" onPress={() => onCommand('delete-selection')} />}
+      {state.active && state.tool === 'lasso' && <Button title="Convert to text" hint="Replaces the selected handwriting with typed text. Undo restores it" onPress={() => onCommand('convert-to-text')} />}
       <Button title="Insert ink block" onPress={() => onCommand('insert-block')} />
     </View>}
     {canvas && state.active && state.tool === 'lasso' && <View style={row}><Button title="Delete selection" onPress={() => onCommand('delete-selection')} /></View>}

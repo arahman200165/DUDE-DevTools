@@ -21,7 +21,8 @@ class RecognizedCandidate(val text: String, val score: Float?)
 
 /** The answer to a recognize call: lines of text, or a closed failure code (`needs-consent`, `declined`, `not-ready`, `invalid`, `too-large`, `empty`, `failed`). */
 sealed class RecognitionOutcome {
-  class Lines(val lines: List<String>) : RecognitionOutcome()
+  /** [strokeIds] names the strokes of each line, in the same order: "Convert to text" needs to know which text a selection stands for. */
+  class Lines(val lines: List<String>, val strokeIds: List<List<String>> = emptyList()) : RecognitionOutcome()
   class Failure(val code: String) : RecognitionOutcome()
 }
 
@@ -183,16 +184,20 @@ class HandwritingService(
     val lines = LineSegmenter.split(input.strokes)
     if (lines.isEmpty()) return done(RecognitionOutcome.Lines(emptyList()))
     val texts = ArrayList<String>()
+    val ids = ArrayList<List<String>>()
     fun next(index: Int, previous: String) {
       // A consent revoked mid-run (declined later) stops the run.
       if (synchronized(lock) { consent } != ModelConsent.ACCEPTED) return done(RecognitionOutcome.Failure("declined"))
-      if (index >= lines.size) return done(RecognitionOutcome.Lines(texts))
+      if (index >= lines.size) return done(RecognitionOutcome.Lines(texts, ids))
       val line = lines[index]
       val height = Math.min(Math.max(line.height, MIN_WRITING_HEIGHT), Math.max(input.height, MIN_WRITING_HEIGHT))
       port.recognizeLine(line.strokes, previous.takeLast(PRE_CONTEXT_CHARS), input.width, height) { candidates, error ->
         if (candidates == null || error != null) return@recognizeLine done(RecognitionOutcome.Failure("failed"))
         val text = CandidateSelector.pick(candidates)
-        if (text.isNotEmpty()) texts.add(text)
+        if (text.isNotEmpty()) {
+          texts.add(text)
+          ids.add(line.strokes.map { it.id })
+        }
         next(index + 1, if (text.isNotEmpty()) text else previous)
       }
     }

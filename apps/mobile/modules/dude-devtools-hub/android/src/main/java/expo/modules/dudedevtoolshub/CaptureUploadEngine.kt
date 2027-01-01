@@ -206,7 +206,9 @@ internal class CaptureUploadEngine(
 
   /** The body of the capture route (`toWireEnvelope` in `format.ts`): the same key on every attempt, this device as the source, the completed upload ids in file order. */
   private fun wireEnvelope(envelope: QueuedEnvelope, uploadIds: List<String>): JSONObject {
-    val body = JSONObject().put("idempotencyKey", envelope.key).put("channel", envelope.channel).put("source", JSONObject().put("deviceId", deviceId)).put("clientAt", envelope.clientAt)
+    val source = JSONObject().put("deviceId", deviceId)
+    envelope.account?.let { source.put("account", it) }
+    val body = JSONObject().put("idempotencyKey", envelope.key).put("channel", envelope.channel).put("source", source).put("clientAt", envelope.clientAt)
     envelope.title?.let { body.put("title", it) }
     envelope.text?.let { body.put("text", it) }
     envelope.url?.let { body.put("url", it) }

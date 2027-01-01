@@ -382,7 +382,7 @@
     },
     {
       "source": "apps/mobile/src/state/durable-backend.ts",
-      "line": 62,
+      "line": 64,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -390,7 +390,7 @@
     },
     {
       "source": "apps/mobile/src/state/durable-backend.ts",
-      "line": 71,
+      "line": 73,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -398,7 +398,7 @@
     },
     {
       "source": "apps/mobile/src/state/durable-backend.ts",
-      "line": 78,
+      "line": 80,
       "namespace": null,
       "key": null,
       "heuristicScope": "local-only",
@@ -3558,7 +3558,7 @@
     },
     {
       "source": "apps/mobile/src/state/durable-backend.ts",
-      "line": 78,
+      "line": 80,
       "operation": "this.store.kvRepository((await this.store.activeContext()).id).set(namespace, key, value, { policy: 'local', scope: 'device' })",
       "namespace": null,
       "key": null,
@@ -3572,7 +3572,7 @@
     },
     {
       "source": "apps/mobile/src/state/durable-backend.ts",
-      "line": 71,
+      "line": 73,
       "operation": "this.store.kvRepository((await this.store.activeContext()).id).set(namespace, key, value, meta)",
       "namespace": null,
       "key": null,
@@ -3586,7 +3586,7 @@
     },
     {
       "source": "apps/mobile/src/state/durable-backend.ts",
-      "line": 62,
+      "line": 64,
       "operation": "this.store.kvRepository((await this.store.activeContext()).id).set(RECENTS_NAMESPACE, key, value, { policy: 'session', scope: 'local-only' })",
       "namespace": null,
       "key": null,

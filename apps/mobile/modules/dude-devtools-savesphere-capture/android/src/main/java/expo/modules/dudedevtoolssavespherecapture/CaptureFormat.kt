@@ -13,6 +13,8 @@ object CaptureFormat {
   const val PARTIAL = ".partial"
   const val ENVELOPE = "envelope.json"
   const val FILES = "files"
+  /** The Work device switch (`CAPTURE_WORK_MARKER` in `format.ts`): an empty file at the queue root while it is on. */
+  const val WORK_MARKER = "work-device"
   const val VERSION = 1
   const val CHANNEL_SHARE = "share-android"
 

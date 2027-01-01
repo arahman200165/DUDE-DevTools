@@ -1,4 +1,5 @@
 import { uuidv7 } from '@dude-devtools/persistence/ids/uuidv7';
+import { getCaptureQueueStore } from '../savesphere/capture/queue';
 import { TOOL_METADATA } from '@dude-devtools/tool-registry';
 import Constants from 'expo-constants';
 import { androidCertificatePin, androidHubTransport, androidPhoneOwner, androidRandomBytes, androidRealtime, androidSigner, cancelCaptureUpload, clearCaptureUploadTarget, scheduleCaptureUpload, setCaptureUploadTarget } from '../hub/native';
@@ -26,6 +27,7 @@ export async function openProductionWorkbench(): Promise<DurableWorkbench> {
       clear: async () => { await clearCaptureUploadTarget(); await Promise.resolve().then(cancelCaptureUpload).catch(() => undefined); },
     });
     const backend = new DurableWorkbench({ store, saveSphere, uploaderTarget, deviceId: identity.deviceId, installId: identity.installId, id, now,
+      workDevice: () => getCaptureQueueStore().workDevice(),
       appVersion: Constants.expoConfig?.version ?? '0.0.0', ports: { signer: androidSigner, transport: androidHubTransport, certificatePin: androidCertificatePin }, realtime: androidRealtime });
     await backend.start();
     backend.installLifecycle(new MobileLifecycle(store, backend.ports, backend.enrollment, {

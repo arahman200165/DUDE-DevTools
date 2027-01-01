@@ -16,6 +16,7 @@ import {
 import { InkLimitError, InkStore, packStrokeData, unpackStrokeData, type InkPoint } from '@dude-devtools/savesphere-ink';
 import {
   BRIDGE_INK_STROKE_MAX_BYTES,
+  BRIDGE_NOTICE_MAX_CHARS,
   BRIDGE_PROTOCOL_VERSION,
   bytesOf,
   bytesToBase64,
@@ -406,6 +407,35 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
     return before ?? first;
   };
 
+  let converting = false;
+  const notice = (message: string): void => send({ type: 'notice', message: message.slice(0, BRIDGE_NOTICE_MAX_CHARS) });
+
+  /** "Convert to text" for the lasso selection (Milestone 974's rules), run because the owner pressed it. A selection not read yet is recognized first. */
+  const convertInkToText = async (): Promise<void> => {
+    if (converting) return;
+    converting = true;
+    const owner = editor;
+    try {
+      let plan = inkRegistry.convertToTextPlan('ready');
+      const blockId = inkRegistry.active()?.blockId;
+      const recognized = plan.waitable && !!blockId;
+      if (recognized) {
+        const recognizer = options.inkRecognition?.recognizer;
+        const availability = recognizer === undefined ? 'none' : await Promise.resolve(recognizer.available()).catch(() => 'unavailable' as const);
+        if (availability !== 'ready') return notice(inkRegistry.convertToTextPlan(availability).message);
+        await recognitionScheduler?.recognizeNow(blockId);
+        if (editor !== owner) return;
+        plan = inkRegistry.convertToTextPlan('ready');
+      }
+      if (!editor?.isEditable || incompatible || locked) return;
+      const result = inkRegistry.convertSelectionToText('ready');
+      notice(result.ok ? 'Converted to text. Undo restores the ink.' : recognized && plan.waitable ? 'The selected handwriting could not be read. Nothing was changed.' : result.message);
+      rectReporter?.invalidate();
+    } finally {
+      converting = false;
+    }
+  };
+
   /** A palette action for the active ink block. Nothing runs in a read-only note. */
   const runInkCommand = (message: Extract<ToEditorMessage, { type: 'ink-command' }>): void => {
     if (!editor || !editor.isEditable || incompatible || locked) return;
@@ -426,6 +456,9 @@ export function createEditorHost(options: EditorHostOptions): EditorHost {
         break;
       case 'delete-selection':
         inkRegistry.deleteSelection();
+        break;
+      case 'convert-to-text':
+        void convertInkToText();
         break;
     }
     rectReporter?.invalidate();

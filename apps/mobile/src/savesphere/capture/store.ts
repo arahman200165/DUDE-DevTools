@@ -1,12 +1,13 @@
 import { NEW_CAPTURE_QUEUE_STATUS, reduceCaptureQueue, type CaptureQueueStatus } from '@dude-devtools/savesphere/capture-queue';
 import { CAPTURE_FILES_MAX, CAPTURE_REMARK_MAX_LENGTH, CAPTURE_URL_MAX_LENGTH } from '@dude-devtools/savesphere/limits';
 import {
-  CAPTURE_ENVELOPE_FILE, CAPTURE_FAILED_FILE, CAPTURE_FORMAT_VERSION, CAPTURE_PARTIAL_FILE, CAPTURE_PARTIAL_SWEEP_AGE_MS, CAPTURE_STATE_FILE, CAPTURE_UPLOAD_STATE_FILE, EMPTY_UPLOAD_STATE,
+  CAPTURE_ENVELOPE_FILE, CAPTURE_FAILED_FILE, CAPTURE_FORMAT_VERSION, CAPTURE_PARTIAL_FILE, CAPTURE_PARTIAL_SWEEP_AGE_MS, CAPTURE_STATE_FILE, CAPTURE_UPLOAD_STATE_FILE, CAPTURE_WORK_MARKER, EMPTY_UPLOAD_STATE,
   captureKeyTime, isCaptureKey, isCaptureTextTooLarge, parseEnvelope, parseFailedMarker, parseQueueStatus, parseUploadState, safeFileName, serializeEnvelope, serializeFailedMarker, serializeQueueStatus,
   serializeUploadState, stagedRelPath,
   type AndroidCaptureChannel, type FailedMarker, type QueuedCaptureEnvelope, type QueuedFile, type UploadRecord, type UploadState,
 } from './format';
 import type { CaptureFs } from './fs';
+import { WORK_DEVICE_SOURCE_ACCOUNT } from '@dude-devtools/persistence/settings/work-device';
 
 /**
  * The capture queue as a store over the file layer (32-SS3, Milestone 902, PD-186). It reads and writes the format documented in `format.ts`, the SAME files the Kotlin share intake and the
@@ -101,6 +102,9 @@ export interface CaptureQueueStore {
   sweep(): Promise<SweepResult>;
   fileSize(key: string, relPath: string): Promise<number | null>;
   filePath(key: string, relPath: string): Promise<string>;
+  /** Whether this phone is set as a Work device (captures made from now on are labelled work). */
+  workDevice(): Promise<boolean>;
+  setWorkDevice(on: boolean): Promise<void>;
 }
 
 const sumBytes = (files: readonly QueuedFile[]): number => files.reduce((total, file) => total + file.size, 0);
@@ -208,8 +212,9 @@ export function createCaptureQueueStore(deps: CaptureQueueStoreDeps): CaptureQue
         await fs.removeDirectory(key).catch(() => undefined);
         throw new CaptureQueueError('file-unreadable', 'A file could not be copied.');
       }
+      const account = (await fs.exists(CAPTURE_WORK_MARKER)) ? { account: WORK_DEVICE_SOURCE_ACCOUNT as typeof WORK_DEVICE_SOURCE_ACCOUNT } : {};
       const envelope: QueuedCaptureEnvelope = {
-        version: CAPTURE_FORMAT_VERSION, idempotencyKey: key, channel, clientAt: new Date(deps.now()).toISOString(),
+        ...account, version: CAPTURE_FORMAT_VERSION, idempotencyKey: key, channel, clientAt: new Date(deps.now()).toISOString(),
         ...(title === undefined ? {} : { title }), ...(text === undefined ? {} : { text }), ...(url === undefined ? {} : { url }), ...(remark === undefined ? {} : { remark }), files,
       };
       await writeAtomic(at(key, CAPTURE_ENVELOPE_FILE), serializeEnvelope(envelope));
@@ -253,6 +258,8 @@ export function createCaptureQueueStore(deps: CaptureQueueStoreDeps): CaptureQue
     scan,
     get,
     create,
+    workDevice: () => fs.exists(CAPTURE_WORK_MARKER),
+    setWorkDevice: (on) => (on ? fs.writeText(CAPTURE_WORK_MARKER, '') : fs.remove(CAPTURE_WORK_MARKER)),
     setStatus: (key, status) => writeAtomic(at(key, CAPTURE_STATE_FILE), serializeQueueStatus(status)),
     async recordUpload(key, relPath, record) {
       const state = await readUploadState(key);

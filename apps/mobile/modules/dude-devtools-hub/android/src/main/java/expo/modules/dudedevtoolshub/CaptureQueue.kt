@@ -46,6 +46,8 @@ internal class QueuedFile(val name: String, val mime: String, val size: Long, va
 /** `envelope.json`: what the Hub is told. The device id is not in it; the poster adds it from the enrollment. */
 internal class QueuedEnvelope(
   val key: String, val channel: String, val clientAt: String, val title: String?, val text: String?, val url: String?, val remark: String?, val files: List<QueuedFile>,
+  /** `work` when the capture was made on a Work device (PD-193). */
+  val account: String? = null,
 )
 
 /** `state.json`: the PD-164 status (the same fields and states as `CaptureQueueStatus` in `@dude-devtools/savesphere/capture-queue`). */
@@ -155,7 +157,8 @@ internal class CaptureQueue(val root: File) {
         require(name.isNotEmpty() && name.length <= 512 && CaptureQueueFormat.isMime(mime) && size >= 0 && (sha256 == null || CaptureQueueFormat.isSha256(sha256)) && CaptureQueueFormat.isStagedRelPath(relPath) && seen.add(relPath)) { "file" }
         QueuedFile(name, mime, size, sha256, relPath)
       }
-      return QueuedEnvelope(key, channel, clientAt, title, text, url, remark, files)
+      val account = if (json.optString("account", "") == "work") "work" else null
+      return QueuedEnvelope(key, channel, clientAt, title, text, url, remark, files, account)
     }
 
     fun parseStatus(text: String): QueueStatus {

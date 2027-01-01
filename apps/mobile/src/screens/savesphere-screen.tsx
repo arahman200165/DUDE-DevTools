@@ -99,6 +99,11 @@ export function SaveSphereScreen() {
   // Share marks of the rows shown (Milestone 1083), from this phone's copy.
   const marks = useItemMarks(query !== null ? search.rows.map(row => row.id) : page.items.map(item => item.id));
   const open = (type: ItemRowModel['type'], id: string, blockId?: string | null) => router.push(itemRoute(type, id, blockId));
+  // Written to this phone and queued, so it works offline; the Hub makes the canvas when it syncs.
+  const newCanvas = () => {
+    if (runtime === null) return;
+    void runtime.replica.createItem({ type: 'canvas' }).then(item => open('canvas', item.id), () => setError('The canvas could not be created on this device.'));
+  };
   const now = Date.now();
   const rows: readonly { readonly row: ItemRowModel; readonly reason?: string }[] = page.items.map(item => ({
     row: toItemRow(item, saves.get(item.id), now), reason: filter.view === 'needs-review' ? reviewReason(item).text : undefined,
@@ -108,6 +113,8 @@ export function SaveSphereScreen() {
   const vaultUnavailable = vaultView?.state === 'unavailable';
   const header = <View style={{ gap: theme.metrics.spaceNormal, padding: theme.metrics.spacePanel }}>
     <Button testID="capture-entry" title="Capture" hint="Save a note, link, photo or file to SaveSphere" onPress={() => router.push('/savesphere/capture')} />
+    {runtime !== null && <Button testID="new-canvas" title="New canvas" hint="Creates an empty canvas and opens it" onPress={newCanvas} />}
+    {error !== undefined && rows.length > 0 && <Label accessibilityRole="alert">{error}</Label>}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.metrics.spaceNormal }}>
       <Button testID={INBOX_ENTRY.testID} title={entryTitle(inboxCount)} accessibilityLabel={inboxCount > 0 ? `Inbox, ${badgeLabel(inboxCount)}` : 'Inbox'} hint={INBOX_ENTRY.hint} onPress={() => router.push(INBOX_ENTRY.route)} />
       <Button testID={RESURFACED_ENTRY.testID} title={RESURFACED_ENTRY.title} hint={RESURFACED_ENTRY.hint} onPress={() => router.push(RESURFACED_ENTRY.route)} />

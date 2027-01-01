@@ -1220,3 +1220,11 @@ Found running the gate on a real domain (2026-12-31):
 - A date-only task is announced at 09:00 local (the portable all-day reminder time, which all-day due reminders use; the desktop task-count toast still counts it from midnight), later if quiet hours cover that. The owner's own all-day time is not synced to the phone. Review is on the phone only, off by default, worked out for the next midnight. A time-zone change keeps the planned instants until the app is next opened.
 - Not applied: the reminder settings' own quiet window (unchanged from 1040).
 - Not verified: no Kotlin compile or JVM test run, no APK, device or real Hub run.
+
+### Milestone 1110
+
+- Android: "New canvas" on the SaveSphere home (offline), "Convert to text" for a lasso selection in notes and for selected ink on a canvas (ink kept there), and a Work device switch in Settings > SaveSphere.
+- The recognizer now returns each line's stroke IDs (Kotlin and bridge); without them a note selection could never be converted on the phone. The result-frame ceiling rose to 384 KiB. The three WebView bundles were rebuilt.
+- Work device labels captures `work` and reports the mode. The employer reminder has nothing to guard on the phone (no watched folders, mirror or Microsoft connection). The switch is a device-wide marker file, not the per-environment settings table.
+- No new route, allowlist entry, dependency or permission.
+- Not verified: no Kotlin compile or JVM test run, bundle specs and budgets left to CI, no APK, device, ML Kit or real Hub run.

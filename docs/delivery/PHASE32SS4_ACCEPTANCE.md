@@ -135,7 +135,7 @@ Sources: Milestones 963, 971, 975, 979, 992. About 30 minutes. The build from A0
 
 ### A3. Galaxy S25 Ultra, convert to text and recognition search (OWED-S25-TAB-INK)
 
-- [ ] On the desktop, write a short sentence in an ink block, select it and use Convert to text. Pass: the text is inserted and the strokes stay. On the phone the Android palette has no "Convert to text" entry (deferred, see the plan); record that as the expected state.
+- [ ] On the desktop, write a short sentence in an ink block, select it and use Convert to text. Pass: the text is inserted and the strokes stay. On the phone, select the sentence with the lasso and use Convert to text (added at Milestone 1110). Pass: the text is inserted, the selected strokes are removed and Undo restores them.
 - [ ] Search the Hub web app and the phone for a word you handwrote. Pass: an `ink` hit appears with its jump to the block. Send back: found or not found, per surface.
 
 **Result: OWED.**

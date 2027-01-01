@@ -78,7 +78,7 @@ export type BridgeInkBrush = (typeof BRIDGE_INK_BRUSHES)[number];
 export const BRIDGE_INK_PAPERS = ['none', 'ruled', 'grid', 'dotted'] as const;
 export type BridgeInkPaper = (typeof BRIDGE_INK_PAPERS)[number];
 /** The ink palette's actions that are not tool state: they run in the editor, on the active ink block. */
-export const BRIDGE_INK_COMMANDS = ['undo', 'redo', 'insert-block', 'set-paper', 'delete-selection'] as const;
+export const BRIDGE_INK_COMMANDS = ['undo', 'redo', 'insert-block', 'set-paper', 'delete-selection', 'convert-to-text'] as const;
 export type BridgeInkCommand = (typeof BRIDGE_INK_COMMANDS)[number];
 /** The phases of a forwarded eraser gesture (the native module's `onEraserGesture` phases). */
 export const BRIDGE_INK_POINTER_PHASES = ['down', 'move', 'up', 'cancel'] as const;
@@ -116,7 +116,7 @@ export type BridgeInitMode = (typeof BRIDGE_INIT_MODES)[number];
 export const BRIDGE_CANVAS_TOOLS = ['select', 'hand', 'rectangle', 'ellipse', 'diamond', 'triangle', 'line', 'connector', 'frame', 'text', 'ink'] as const;
 export type BridgeCanvasTool = (typeof BRIDGE_CANVAS_TOOLS)[number];
 /** What `canvas-command` may ask: choose a tool, or act (undo, redo, delete or duplicate the selection, fit the whole canvas, zoom one step). */
-export const BRIDGE_CANVAS_COMMANDS = [...BRIDGE_CANVAS_TOOLS.map(tool => `tool-${tool}` as const), 'undo', 'redo', 'delete', 'duplicate', 'fit', 'zoom-in', 'zoom-out'] as const;
+export const BRIDGE_CANVAS_COMMANDS = [...BRIDGE_CANVAS_TOOLS.map(tool => `tool-${tool}` as const), 'undo', 'redo', 'delete', 'duplicate', 'fit', 'zoom-in', 'zoom-out', 'convert-to-text'] as const;
 export type BridgeCanvasCommand = (typeof BRIDGE_CANVAS_COMMANDS)[number];
 /** The most elements a `canvas-state` report may claim to have selected (the canvas holds at most 10,000). */
 export const BRIDGE_CANVAS_MAX_SELECTION = 10_000;
@@ -155,8 +155,8 @@ export const BRIDGE_RECOGNIZE_MAX_STROKES = 4_000;
 export const BRIDGE_RECOGNIZE_MAX_TOTAL_POINTS = 200_000;
 /** A frame carrying a recognition request (rounded columns of at most 200,000 points: about 25 characters a point). It stays under the state frame, the guard run before any parse. */
 export const MAX_RECOGNIZE_FRAME_CHARS = 6 * 1024 * 1024;
-/** A frame carrying a recognition result: at most 200 lines of 1,000 characters, 16,000 characters together, with JSON escapes. */
-export const MAX_RECOGNIZE_RESULT_FRAME_CHARS = 128 * 1024;
+/** A frame carrying a recognition result: at most 200 lines of 1,000 characters, 16,000 characters together, with JSON escapes, plus the stroke IDs of up to 4,000 strokes. */
+export const MAX_RECOGNIZE_RESULT_FRAME_CHARS = 384 * 1024;
 /** Why native could not give a reading. Closed words, never an exception text. */
 export const BRIDGE_RECOGNIZE_ERRORS = ['needs-consent', 'declined', 'not-ready', 'invalid', 'too-large', 'empty', 'failed', 'timeout', 'busy', 'unavailable'] as const;
 export type BridgeRecognizeError = (typeof BRIDGE_RECOGNIZE_ERRORS)[number];
@@ -170,7 +170,11 @@ export interface BridgeRecognitionStroke {
 }
 export interface BridgeRecognizedLine {
   text: string;
+  /** The strokes the line covers, when native can say. "Convert to text" needs them to know which text a selection stands for. */
+  strokeIds?: string[];
 }
+/** The longest sentence a `notice` frame carries. */
+export const BRIDGE_NOTICE_MAX_CHARS = 256;
 
 /** The PD-164 vocabulary is `SAVE_STATES` of `save-state.ts`; the bridge carries it unchanged. */
 export type BridgeSaveState = SaveState;
@@ -318,6 +322,8 @@ export type ToNativeMessage =
   | { type: 'request-attachment'; requestId: string; attachmentId: string }
   | { type: 'open-link'; targetItemId: string; targetBlockId?: string }
   | { type: 'error'; code: BridgeErrorCode; message: string }
+  /** The outcome of an action the owner asked for (Convert to text): a fixed sentence native shows. It never pauses editing. */
+  | { type: 'notice'; message: string }
   /** The rect of an ink container in WebView CSS pixels, reported on every scroll, zoom and layout change; `scale` is the device pixel ratio. `visible: false` means no container is under the pen. */
   | { type: 'ink-rect'; blockId: string; visible: boolean; x: number; y: number; width: number; height: number; scale: number }
   /** The stroke is committed and painted dry (two animation frames after the commit): native may remove its wet copy. */
@@ -484,8 +490,13 @@ const recognizedLinesField: Check = value => {
   if (!Array.isArray(value)) return 'must be an array of lines';
   if (value.length > RECOGNITION_LIMITS.maxLines) return `holds more than ${RECOGNITION_LIMITS.maxLines} lines`;
   let total = 0;
+  let ids = 0;
   for (const line of value) {
-    if (!isRecord(line) || Object.keys(line).some(key => key !== 'text')) return 'holds a line that is not { text }';
+    if (!isRecord(line) || Object.keys(line).some(key => key !== 'text' && key !== 'strokeIds')) return 'holds a line that is not { text, strokeIds? }';
+    if (line.strokeIds !== undefined) {
+      if (!Array.isArray(line.strokeIds) || (ids += line.strokeIds.length) > BRIDGE_RECOGNIZE_MAX_STROKES) return `names more than ${BRIDGE_RECOGNIZE_MAX_STROKES} strokes`;
+      if (!line.strokeIds.every(id => typeof id === 'string' && id.length > 0 && id.length <= RECOGNITION_LIMITS.maxStrokeIdChars)) return 'holds a stroke id that is not text';
+    }
     if (typeof line.text !== 'string' || line.text.length > RECOGNITION_LIMITS.maxLineChars) return `holds a line that is not text of at most ${RECOGNITION_LIMITS.maxLineChars} characters`;
     total += line.text.length;
   }
@@ -673,6 +684,7 @@ const TO_NATIVE: Record<string, Shape> = {
   'request-attachment': control({ requestId: idField, attachmentId: idField }),
   'open-link': control({ targetItemId: idField, targetBlockId: optional(idField) }),
   error: control({ code: enumField(BRIDGE_ERROR_CODES), message: stringField(2048, true) }),
+  notice: strictControl({ message: stringField(BRIDGE_NOTICE_MAX_CHARS, true) }),
   'ink-rect': strictControl({ blockId: idField, visible: boolField, x: finiteField(-1e6, 1e6), y: finiteField(-1e6, 1e6), width: finiteField(0, 1e6), height: finiteField(0, 1e6), scale: finiteField(0.1, 16) }),
   'ink-ack': strictControl({ blockId: idField, strokeId: idField }),
   'ink-cancel': strictControl({ blockId: idField, strokeId: idField, reason: enumField(BRIDGE_INK_CANCEL_REASONS) }),

@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, AppState, PixelRatio, ScrollView, View } from 'react-native';
 import { useNavigation } from 'expo-router';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { canvasReadOnlyNote, canvasToolbarView, inkPaletteShouldStop } from '../savesphere/editor-host/canvas-toolbar';
 import { createEditorHostController, type CanvasToolbarState, type EditorHostController, type EditorHostReplica, type EditorHostStatus, type EditorInkState } from '../savesphere/editor-host/controller';
 import type { CardPreviewDeps } from '../savesphere/editor-host/card-previews';
-import { InkContainer, inkHandoff, inkNativeAvailable } from '../savesphere/editor-host/ink-container';
+import { handwritingServiceFor } from '../savesphere/editor-host/handwriting-runtime';
+import { InkContainer, handwritingNative, inkHandoff, inkNativeAvailable } from '../savesphere/editor-host/ink-container';
 import { INITIAL_PALETTE, nativeInkProps, paletteToolSettings, selectColour, selectTool, selectWidth, stopInking, type PaletteState } from '../savesphere/editor-host/ink-palette';
 import type { ImageSourceDeps } from '../savesphere/editor-host/image-source';
 import { loadCanvasHtml } from '../savesphere/canvas-host/load-bundle';
 import { WEBVIEW_SECURITY_PROPS, allowWebViewRequest, editorSource, webViewTextZoom } from '../savesphere/editor-host/security';
 import { useWorkbench } from '../state/workbench-provider';
 import { Button, Label } from './primitives';
+import { SaveSphereHandwritingConsent } from './savesphere-handwriting-consent';
 import { SaveSphereInkPalette } from './savesphere-ink-palette';
 import { toneColor } from './savesphere-parts';
 
@@ -37,7 +39,7 @@ export interface SaveSphereCanvasViewProps {
 }
 
 export function SaveSphereCanvasView({ itemId, focusElementId, replica, openItem, images, onUnavailable }: SaveSphereCanvasViewProps) {
-  const { theme } = useWorkbench();
+  const { theme, deviceSettings } = useWorkbench();
   const navigation = useNavigation();
   const webView = useRef<WebView>(null);
   const [html, setHtml] = useState<string | null>(null);
@@ -57,6 +59,14 @@ export function SaveSphereCanvasView({ itemId, focusElementId, replica, openItem
     return () => { active = false; };
   }, []);
 
+  // "Convert to text" reads the selected ink with the same on-device recognizer and consent as the note editor.
+  const handwriting = useMemo(() => handwritingServiceFor(deviceSettings, handwritingNative()), [deviceSettings]);
+  const consentPrompt = useSyncExternalStore(
+    listener => handwriting?.subscribePrompt(listener) ?? (() => undefined),
+    () => handwriting?.promptVisible() ?? false,
+  );
+  useEffect(() => () => { handwriting?.dismissPrompt(); }, [handwriting]);
+
   useEffect(() => {
     const next = createEditorHostController({
       replica, itemId, snapshotTimeoutMs: 1500, containerKind: 'canvas',
@@ -64,6 +74,7 @@ export function SaveSphereCanvasView({ itemId, focusElementId, replica, openItem
       post: frame => webView.current?.postMessage(frame),
       ink: inkHandoff(), foregroundHex: () => foreground.current,
       cards: { replica },
+      ...(handwriting === null ? {} : { handwriting }),
       ...(callbacks.current.images === undefined ? {} : { images: callbacks.current.images }),
       openItem: id => callbacks.current.openItem(id),
       onStatus: value => {
@@ -74,7 +85,7 @@ export function SaveSphereCanvasView({ itemId, focusElementId, replica, openItem
     setController(next);
     setStatus(next.status());
     return () => { next.dispose(); };
-  }, [replica, itemId, focusElementId]);
+  }, [replica, itemId, focusElementId, handwriting]);
 
   useEffect(() => {
     if (controller === null) return undefined;
@@ -135,6 +146,8 @@ export function SaveSphereCanvasView({ itemId, focusElementId, replica, openItem
         onPaper={() => undefined}
         onCommand={command => controller.inkCommand(command)} />}
     </View>
+    {handwriting !== null && <SaveSphereHandwritingConsent visible={consentPrompt} onAccept={() => handwriting.accept()} onDecline={() => handwriting.decline()} onDismiss={() => handwriting.dismissPrompt()} />}
+    {status?.notice != null && <Label muted accessibilityLiveRegion="polite" style={{ padding: theme.metrics.spaceNormal }}>{status.notice}</Label>}
     {banner !== null && <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ gap: theme.metrics.spaceNormal, padding: theme.metrics.spaceNormal }}>
       <Label style={{ color: toneColor(theme, banner.code === 'read-only' || banner.code === 'malformed-frame' ? 'warn' : 'error') }}>! {banner.message}</Label>
       {banner.blocking && controller !== null && <Button title="Discard the change and reload" onPress={() => { void controller.discard(); }} />}

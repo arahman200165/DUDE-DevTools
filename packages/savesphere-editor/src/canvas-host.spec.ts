@@ -368,3 +368,37 @@ describe('jump to an element', () => {
     expect(sy).toBeLessThan(300);
   });
 });
+
+describe('convert to text on the canvas (Milestone 1110)', () => {
+  const state = (): string => stateOf(store => {
+    store.addInk({ id: 'ink-a', tool: 'pen', brush: 'marker', size: 3, color: 'auto', startTime: 1, points: Array.from({ length: 12 }, (_, i) => ({ x: 20 + i * 4, y: 40, t: i * 6, pressure: 0.5, tilt: 0, orientation: 0 })) });
+  });
+
+  it('asks native to read the selected ink, adds a text element in one step, keeps the ink and says so', async () => {
+    const r = rig();
+    openCanvas(r, { state: state() });
+    const parts = r.host.parts()!;
+    parts.controller.select(['ink-a']);
+    r.send({ type: 'canvas-command', command: 'convert-to-text' });
+    await tick();
+    expect(r.of('recognizer-status-request')).toHaveLength(1);
+    r.send({ type: 'recognizer-status', state: 'ready' });
+    await tick();
+    const request = r.of('recognize-request')[0]!;
+    r.send({ type: 'recognize-result', requestId: request.requestId, lines: [{ text: 'hello', strokeIds: ['ink-a'] }] });
+    await tick();
+    expect(r.of('notice').map(n => n.message)).toEqual(['Converted the ink to text. The ink was kept.']);
+    expect(parts.store.ids().map(id => parts.store.get(id)!.kind).sort()).toEqual(['ink', 'text']);
+    parts.history.undo();
+    expect(parts.store.ids()).toEqual(['ink-a']);
+  });
+
+  it('does nothing on a read-only canvas', async () => {
+    const r = rig();
+    openCanvas(r, { state: state(), readOnly: true });
+    r.host.parts()!.controller.select(['ink-a']);
+    r.send({ type: 'canvas-command', command: 'convert-to-text' });
+    await tick();
+    expect(r.of('recognizer-status-request')).toHaveLength(0);
+  });
+});

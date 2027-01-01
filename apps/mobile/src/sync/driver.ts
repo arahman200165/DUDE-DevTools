@@ -29,6 +29,8 @@ export interface SyncDriverOptions {
   readonly realtime?: MobileRealtimePort;
   /** The SaveSphere replica category (Milestone 880): run after the workbench round on the same cadence, only with its own consent. Absent leaves the driver exactly as before. */
   readonly replica?: ReplicaCategoryEngine;
+  /** The phone's Work device switch (PD-193), reported with the sync state. */
+  readonly workDevice?: () => Promise<boolean>;
   readonly id: () => string;
   readonly now: () => number;
   readonly onState: (state: SyncDriverState) => void;
@@ -66,6 +68,7 @@ export class MobileSyncDriver {
   private socketRunning = false;
   private previewBinding: PreviewBinding | null = null;
   /** The `savesphere` flag of the last state report this driver sent (null: none yet). */
+  private reportedWorkDevice = false;
   private reportedSavesphere: boolean | null = null;
   private state: SyncDriverState = { phase: 'paused', detail: 'Synchronization waits until the app is active.' };
   private readonly boundary: MobileConfirmationBoundary;
@@ -215,14 +218,17 @@ export class MobileSyncDriver {
   }
   /** The owner's `savesphere` category switch (never the enabled/confirmed state): the Hub gates every replica route on the device's own last report of it. */
   private async categoryOn(): Promise<boolean> { return this.options.replica ? this.options.replica.isCategoryOn() : false; }
+  private async workDevice(): Promise<boolean> { try { return await this.options.workDevice?.() === true; } catch { return false; } }
   /** One `PUT /sync/state`. `savesphere` is sent only when on (`wireCategoryFlags`), so a Hub that predates the category never sees the key. */
   private async report(context: StorageContext, categories: readonly MobileCategory[], pending: readonly ClaimedOperation[], savesphere: boolean) {
+    const workDevice = await this.workDevice();
     const reported = await this.options.session.withToken((api, token) => api.syncReportState(token, {
       cursor: context.cursor, pending: pending.length, quarantined: pending.filter(op => op.rejected).length, conflicts: 0, stranded: 0,
       categories: wireCategoryFlags({ ...Object.fromEntries(SYNC_CATEGORY_IDS.map(category => [category, categories.includes(category as MobileCategory)])), savesphere }),
-      lastSyncAt: new Date(this.options.now()).toISOString(), paused: false,
+      lastSyncAt: new Date(this.options.now()).toISOString(), paused: false, ...(workDevice ? { workDevice: true } : {}),
     }));
     this.reportedSavesphere = savesphere;
+    this.reportedWorkDevice = workDevice;
     return reported;
   }
   /**
@@ -246,7 +252,7 @@ export class MobileSyncDriver {
     const context = await this.context(generation);
     // The workbench round reports only with a category selected; a device with SaveSphere alone still has to tell the Hub, and also when it turned the category off.
     const on = await engine.isCategoryOn();
-    if (on !== this.reportedSavesphere && !(on === false && this.reportedSavesphere === null)) {
+    if ((on !== this.reportedSavesphere && !(on === false && this.reportedSavesphere === null)) || await this.workDevice() !== this.reportedWorkDevice) {
       this.assertActive(generation);
       await this.report(context, selected(context.categories), await this.options.store.pending(context.id), on);
     }

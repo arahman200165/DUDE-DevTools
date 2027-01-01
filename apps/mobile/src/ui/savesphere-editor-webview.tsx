@@ -146,6 +146,7 @@ export function SaveSphereEditorWebView({ itemId, focusBlockId, replica, openIte
     </View>}
     {status !== null && status.phase === 'open' && !status.editable && status.readOnlyReason !== null && banner === null &&
       <Label muted accessibilityLiveRegion="polite">{status.readOnlyReason === 'trashed' ? 'This note is in the trash. Restore it to edit.' : 'This note is read-only.'}</Label>}
+    {status?.notice != null && <Label muted accessibilityLiveRegion="polite">{status.notice}</Label>}
     {controller !== null && status !== null && status.phase === 'open' && status.editable && onAttach !== undefined && <SaveSphereAttachActions busy={attaching} message={attachMessage} onAdd={attach} />}
     {controller !== null && status !== null && status.phase === 'open' && status.editable && onAttach !== undefined && <SaveSphereScan origin={{ kind: 'note', itemId }} place={pages => pages.map(page => controller.insertImage(page.sha256, page.alt)).every(Boolean)} />}
     {controller !== null && status !== null && status.phase === 'open' && status.editable && inkNativeAvailable() && <SaveSphereInkPalette

@@ -126,7 +126,7 @@ Pasted, imported and captured HTML is sanitized before it is stored or rendered.
 
 ### Handwriting and hybrid notes (32-SS4)
 
-Decided in [PD-219 to PD-224](../delivery/PHASE32SS4_PLAN.md) (2026-12-10), which amend PD-129's "view-only elsewhere", and built in Milestones 967 to 975 and 983 to 987 (not run with a physical pen). **As built:** the Android palette has no "Convert to text" entry yet (convert to text is on the web, desktop and the canvas); "Show linked images inline" is an editor action with a preview and a confirm.
+Decided in [PD-219 to PD-224](../delivery/PHASE32SS4_PLAN.md) (2026-12-10), which amend PD-129's "view-only elsewhere", and built in Milestones 967 to 975 and 983 to 987 (not run with a physical pen). **As built:** convert to text is on the web, desktop, the canvas and, since 32-SS6 (Milestone 1110), the Android note palette and canvas; "Show linked images inline" is an editor action with a preview and a confirm.
 
 - Vector ink with pressure and tilt is written on any pen-capable surface: the Galaxy S25 Ultra and a Samsung S Pen tablet (a native `androidx.ink` low-latency layer), a Windows pen in the desktop app, and a pen in a browser on Hub web (for example a Surface). Without a pen, ink is view-only, and a per-device **"Draw with finger or mouse"** toggle (off by default) lets touch or a mouse create ink.
 - Ink tools: pen and highlighter; a stroke eraser and a **partial eraser**; a lasso that selects, moves, resizes, recolors, deletes and copies; colors (the default `auto` follows the theme) and three widths per tool; pressure and tilt; undo and redo. While a pen is down or hovering, touch is ignored for drawing (palm rejection), and the S Pen side button or a Windows pen's eraser end erases.

@@ -157,6 +157,7 @@ class HandwritingServiceTest {
     port.answers = mutableListOf(listOf(cand("Hello world, this is a long first line")), listOf(cand("second")))
     val outcome = recognizeOf(twoLineJson()) as RecognitionOutcome.Lines
     assertEquals(listOf("Hello world, this is a long first line", "second"), outcome.lines)
+    assertEquals(listOf(listOf("a"), listOf("b")), outcome.strokeIds)
     assertEquals(2, port.lines.size)
     assertEquals(listOf("a"), port.lines[0].map { it.id })
     assertEquals(listOf("b"), port.lines[1].map { it.id })

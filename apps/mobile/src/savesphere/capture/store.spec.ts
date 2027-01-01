@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createUuidv7Generator } from '@dude-devtools/savesphere/ids';
-import { CAPTURE_PARTIAL_SWEEP_AGE_MS, serializeEnvelope, type QueuedCaptureEnvelope } from './format';
+import { CAPTURE_PARTIAL_SWEEP_AGE_MS, serializeEnvelope, toWireEnvelope, type QueuedCaptureEnvelope } from './format';
 import { createFakeCaptureFs } from './capture-fs.testing';
 import { CaptureQueueError, createCaptureQueueStore } from './store';
 
@@ -258,5 +258,22 @@ describe('the format is the one the Kotlin side writes', () => {
     expect(capture?.envelope.channel).toBe('share-android');
     const typed: QueuedCaptureEnvelope | undefined = capture?.envelope;
     expect(typed?.idempotencyKey).toBe(key);
+  });
+});
+
+describe('the Work device switch (PD-193)', () => {
+  it('labels captures made while it is on, sends the label as the source account, and stops when it is off', async () => {
+    const { store } = setup();
+    await store.setWorkDevice(true);
+    expect(await store.workDevice()).toBe(true);
+    const on = await store.create({ text: 'at work' });
+    expect(on.envelope.account).toBe('work');
+    expect(toWireEnvelope(on.envelope, [], 'dev-1').source).toEqual({ deviceId: 'dev-1', account: 'work' });
+    await store.setWorkDevice(false);
+    const off = await store.create({ text: 'at home' });
+    expect(off.envelope).not.toHaveProperty('account');
+    expect(toWireEnvelope(off.envelope, [], 'dev-1').source).toEqual({ deviceId: 'dev-1' });
+    // the marker is not mistaken for a capture
+    expect((await store.scan()).captures.map(capture => capture.key).sort()).toEqual([on.key, off.key].sort());
   });
 });

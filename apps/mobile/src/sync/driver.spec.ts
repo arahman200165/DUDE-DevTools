@@ -440,6 +440,18 @@ describe('SaveSphere replica category seam (Milestone 880)', () => {
     expect(reports(f)[0]).toMatchObject({ savesphere: true });
     expect(idle.calls).toEqual([]);
   });
+  it('reports the Work device switch, and reports again when it changes', async () => {
+    const f = await syncFixture({ consent: false }); const alone = engineFor(f, { consented: true });
+    let work = false;
+    const driver = new MobileSyncDriver({ store: f.store, session: new MobileDeviceSession(f.ports, enrollment), contextId: f.context.id, id: f.id, now: () => NOW, onState: () => undefined, replica: alone.engine as never, workDevice: async () => work });
+    cleanup.push(() => driver.stop());
+    await driver.setForeground(true);
+    expect(f.hub.requests.filter(r => r.path.endsWith('/sync/state') && r.method === 'PUT').at(-1)!.body).not.toHaveProperty('workDevice');
+    work = true;
+    await driver.syncNow();
+    expect(f.hub.requests.filter(r => r.path.endsWith('/sync/state') && r.method === 'PUT').at(-1)!.body).toMatchObject({ workDevice: true });
+    expect(reports(f)).toHaveLength(2);
+  });
   it('stays absent by default: a driver without an engine never touches SaveSphere', async () => {
     const f = await syncFixture(); await f.driver.setForeground(true);
     expect(f.driver.getState().phase).toBe('live');
