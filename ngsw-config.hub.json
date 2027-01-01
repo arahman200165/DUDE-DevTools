@@ -46,7 +46,8 @@
       "updateMode": "lazy",
       "resources": {
         "files": [
-          "/sandbox/*.html"
+          "/sandbox/*.html",
+          "/privacy.html"
         ]
       }
     },
