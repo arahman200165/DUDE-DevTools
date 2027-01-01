@@ -610,9 +610,9 @@ jobs:
           disable-animations: true
           # The Android 10 image starts zygote before its init sets `heap-size`, so a boot can leave every app on a 16 MB heap.
           # Restarting the framework once, after boot, starts zygote with the property already set.
-          # adb can drop the connection just after that restart ("unable to connect for unroot: closed"), so unroot is retried.
+          # adb can drop the connection just after that restart ("unable to connect for unroot: closed"), so root and unroot are retried.
           script: |
-            [ "${{ matrix.api-level }}" != 29 ] || { adb root && adb wait-for-device && adb shell 'stop; setprop sys.boot_completed 0; start' && timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' && adb shell input keyevent 82 && timeout 60 sh -c 'until adb unroot; do sleep 2; adb wait-for-device; done' && adb wait-for-device; }
+            [ "${{ matrix.api-level }}" != 29 ] || { timeout 60 sh -c 'until adb root; do sleep 2; adb wait-for-device; done' && adb wait-for-device && adb shell 'stop; setprop sys.boot_completed 0; start' && timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' && adb shell input keyevent 82 && timeout 60 sh -c 'until adb unroot; do sleep 2; adb wait-for-device; done' && adb wait-for-device; }
             [ "${{ matrix.shard }}" != 1 ] || node scripts/mobile-instrument.mjs dist/android-acceptance/dude-devtools-hub-debug-androidTest.apk --tunnel-edge
             adb install -r dist/android-acceptance/app-release.apk
             MAESTRO_PATH="$PWD/tmp/mobile-toolchain/maestro/maestro/bin/maestro" node scripts/mobile-e2e.mjs --shard ${{ matrix.shard }}/4
