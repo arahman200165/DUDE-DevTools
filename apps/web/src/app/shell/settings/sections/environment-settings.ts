@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { PAIRING_STRING_PREFIX, parsePairingString } from '@dude-devtools/contracts/hub';
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { HubAdminError, type HubStatus } from '../../../core/hub/hub-admin.port';
+import { LocalHubUpdateService } from '../../../core/hub/local-hub-update.service';
 import { PlatformService } from '../../../core/platform/platform.service';
 import { CopyButton } from '../../../shared/components/copy-button/copy-button';
 import { Disclosure } from '../../../shared/components/disclosure/disclosure';
@@ -15,6 +16,7 @@ import { HubOwnerSession } from './hub/hub-owner-session.service';
 import { HubStatusBadge } from './hub/hub-status-badge';
 import { HubWebActionsPanel } from './hub/hub-web-actions-panel';
 import { HubProvisioningWizard } from './hub/hub-provisioning-wizard';
+import { HubMaintenance } from './hub/hub-maintenance';
 import { LocalHubPanel } from './hub/local-hub-panel';
 import { OwnerGate } from './hub/owner-gate';
 import { SyncSummaryPanel } from './hub/sync-summary-panel';
@@ -52,7 +54,7 @@ function pairingProblemOf(raw: string): string | null {
  */
 @Component({
   selector: 'app-environment-settings',
-  imports: [CopyButton, DesktopNotificationsPanel, Disclosure, HubJobsPanel, HubPlatformPanel, HubProvisioningWizard, HubStatusBadge, HubWebActionsPanel, LocalHubPanel, NgTemplateOutlet, OwnerGate, OwnerRecoveryPanel, PresenceSharingPanel, RouterLink, SaveSphereCachePanel, SyncSummaryPanel],
+  imports: [CopyButton, DesktopNotificationsPanel, Disclosure, HubJobsPanel, HubMaintenance, HubPlatformPanel, HubProvisioningWizard, HubStatusBadge, HubWebActionsPanel, LocalHubPanel, NgTemplateOutlet, OwnerGate, OwnerRecoveryPanel, PresenceSharingPanel, RouterLink, SaveSphereCachePanel, SyncSummaryPanel],
   templateUrl: './environment-settings.html',
 })
 export class EnvironmentSettings {
@@ -68,6 +70,9 @@ export class EnvironmentSettings {
     const status = this.status();
     return status === null ? null : connectionKind(status);
   });
+  private readonly localHub = inject(LocalHubUpdateService);
+  /** An update is restarting the Hub and the device has not reconnected yet: expected, so no error is shown. */
+  protected readonly hubRestarting = computed(() => this.localHub.restarting() && this.status() !== null && this.kind() !== 'online');
   protected readonly stateDetail = computed(() => {
     const kind = this.kind();
     return kind === null ? '' : HUB_CONNECTION_COPY[kind].detail;
@@ -94,7 +99,7 @@ export class EnvironmentSettings {
    */
   protected readonly offerMovedHubReconnect = computed(() => {
     const status = this.status();
-    return status !== null && !this.isHubWeb && status.enrollmentState === 'enrolled' && !this.needsReconnect() && this.kind() === 'offline';
+    return status !== null && !this.isHubWeb && status.enrollmentState === 'enrolled' && !this.needsReconnect() && !this.hubRestarting() && this.kind() === 'offline';
   });
   protected readonly reconnectReason = computed(() => {
     const status = this.status();

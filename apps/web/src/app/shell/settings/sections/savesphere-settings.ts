@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PlatformService } from '../../../core/platform/platform.service';
+import { injectSaveSphereSetupPointer } from '../../../core/savesphere/savesphere-setup-pointer';
 import { PLATFORM_BRIDGE } from '../../../core/platform/platform-bridge.adapter';
 import { HubOwnerSession } from './hub/hub-owner-session.service';
 import { OwnerGate } from './hub/owner-gate';
@@ -34,6 +35,12 @@ import { SAVESPHERE_SHARING } from '../../savesphere/sharing/sharing.token';
   imports: [RouterLink, SaveSphereSharingSwitch, OwnerGate, SaveSphereWorkDevicePanel, SaveSphereInkPanel, SaveSphereCaptureTokensPanel, SaveSphereExtensionOriginsPanel, SaveSphereRecognitionPanel, SaveSphereReminderSettingsPanel, SaveSphereNotificationSettings, SaveSphereMailStatusPanel, SaveSphereMailAllowlistPanel, SaveSphereMailSetupPanel, SaveSphereGmailPanel, SaveSphereMicrosoftPanel, SaveSphereImapPanel, SaveSphereImportExportSection, SaveSphereFolderImportPanel, SaveSphereMirrorPanel],
   template: `
     <div class="flex flex-col gap-4">
+      @if (setupPointer()) {
+        <p data-setting class="rounded-sm border border-warning p-2 text-ui text-text" data-testid="savesphere-off-notice">
+          SaveSphere is hidden on this device until its local copy is turned on.
+          <a class="text-accent underline" routerLink="/settings/sync">Turn it on in Settings &gt; Sync.</a>
+        </p>
+      }
       <app-savesphere-work-device-panel />
       <app-savesphere-ink-panel />
       @if (hubWeb) {
@@ -88,6 +95,8 @@ import { SAVESPHERE_SHARING } from '../../savesphere/sharing/sharing.token';
   `,
 })
 export class SaveSphereSettings {
+  /** A connected desktop whose local copy is off: SaveSphere is hidden there, so say where to turn it on. */
+  protected readonly setupPointer = injectSaveSphereSetupPointer();
   protected readonly session = inject(HubOwnerSession);
   protected readonly hubWeb = inject(PlatformService).hostKind === 'hub-web';
   /** A desktop with the owner bridge (Milestone 1081); the switch says when the owner must sign in first. */

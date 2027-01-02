@@ -10,6 +10,7 @@ export function saveSphereVaultRendererBridge(): DesktopVaultBridge {
     status: () => ipcRenderer.invoke('dude:savesphereVault:status'),
     unlock: (p) => ipcRenderer.invoke('dude:savesphereVault:unlock', p),
     lock: () => ipcRenderer.invoke('dude:savesphereVault:lock'),
+    activity: () => ipcRenderer.invoke('dude:savesphereVault:activity'),
     list: (p) => ipcRenderer.invoke('dude:savesphereVault:list', p),
     get: (p) => ipcRenderer.invoke('dude:savesphereVault:get', p),
     create: (p) => ipcRenderer.invoke('dude:savesphereVault:create', p),

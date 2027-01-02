@@ -4,7 +4,7 @@ import { dialog, ipcMain } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { HUB_TUNNEL_PHRASE } from '@dude-devtools/contracts/hub';
 import type {
-  DesktopHubResult, DesktopProvisionProgress, DesktopProvisionRequest, DesktopProvisionResultMap, DesktopProvisionStatus, DesktopProvisionStepId,
+  DesktopHubMaintenanceRequest, DesktopHubResult, DesktopHubServiceState, DesktopProvisionProgress, DesktopProvisionRequest, DesktopProvisionResultMap, DesktopProvisionStatus, DesktopProvisionStepId,
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import { DeviceStoreError } from './agent-host';
 import type { DeviceStoreHost } from './agent-host';
@@ -40,6 +40,10 @@ export const PROVISION_CONNECT_MS = 5 * 60_000;
 export const PROVISION_SESSION_MS = 4 * 60 * 60_000;
 const REQUEST_TIMEOUT_MS: Partial<Record<DesktopProvisionStepId, number>> = { 'tunnel-off': 330_000, 'power-revert': 200_000, 's3-destination': 400_000, provision: 150_000, 'tunnel-apply': 330_000, oidc: 150_000, 'power-apply': 200_000, backup: 200_000, restart: 150_000 };
 const DEFAULT_REQUEST_TIMEOUT_MS = 90_000;
+/** The session allows 30 minutes for a long maintenance call; main waits a little longer. */
+const MAINTENANCE_LONG_MS = 31 * 60_000;
+for (const step of ['maint-add-folder', 'maint-verify', 'maint-remove-preview', 'maint-remove', 'maint-backup-now', 'maint-drill', 'maint-prune-preview', 'maint-prune', 'maint-passphrase-preview', 'maint-passphrase', 'maint-cleanup-preview', 'maint-cleanup'] as const) REQUEST_TIMEOUT_MS[step] = MAINTENANCE_LONG_MS;
+for (const step of ['maint-restart', 'maint-stop'] as const) REQUEST_TIMEOUT_MS[step] = 150_000;
 const PIPE_NAME = /^dude-devtools-hub-provision-[A-Za-z0-9_-]{32}$/;
 
 /** One accepted connection of the session pipe, as lines. */
@@ -118,6 +122,9 @@ const keysOf = (o: object, required: readonly string[], optional: readonly strin
 const TOKEN_ID = /^[A-Za-z0-9_-]{1,256}$/;
 const HOSTNAME = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,250}[A-Za-z0-9])?$/;
 const CONNECTOR_TOKEN = /^[A-Za-z0-9+/=_-]{32,4096}$/;
+const DESTINATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const IP_ADDRESS = /^[0-9A-Fa-f.:]{2,64}$/;
+const SERVICE_NAME = 'DudeDevToolsHub';
 
 /** Strict, exact-shape validation of a wizard request. Returns the sanitized request (the connector token trimmed) or null. */
 export function parseProvisionRequest(value: unknown): DesktopProvisionRequest | null {
@@ -126,6 +133,7 @@ export function parseProvisionRequest(value: unknown): DesktopProvisionRequest |
   switch (o['step']) {
     case 'status': case 'provision': case 'power-preview': case 'standby-preview': case 'restart':
     case 'tunnel-off-preview': case 'power-revert-preview': case 'standby-revoke-preview':
+    case 'maint-status': case 'maint-backup-now': case 'maint-drill': case 'maint-passphrase-preview': case 'maint-schedule-off': case 'maint-cleanup-preview': case 'maint-restart': case 'maint-stop-preview':
       return keysOf(o, []) ? ({ step: o['step'] } as DesktopProvisionRequest) : null;
     case 'tunnel-preview':
       return keysOf(o, ['hostname', 'acceptUnverifiedReachability']) && isString(o['hostname'], 1, 253) && HOSTNAME.test(o['hostname']) && typeof o['acceptUnverifiedReachability'] === 'boolean'
@@ -171,6 +179,24 @@ export function parseProvisionRequest(value: unknown): DesktopProvisionRequest |
       return keysOf(o, ['passphrase', 'intervalHours']) && isString(o['passphrase'], 1, 1024) && typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 8760
         ? { step: 'backup', passphrase: o['passphrase'], intervalHours: hours } : null;
     }
+    case 'maint-add-folder':
+      return keysOf(o, ['passphrase']) && isString(o['passphrase'], 1, 1024) ? { step: 'maint-add-folder', passphrase: o['passphrase'] } : null;
+    case 'maint-verify': case 'maint-remove-preview': case 'maint-prune-preview':
+      return keysOf(o, ['destination']) && isString(o['destination'], 1, 64) && DESTINATION_ID.test(o['destination']) ? ({ step: o['step'], destination: o['destination'] } as DesktopProvisionRequest) : null;
+    case 'maint-remove': case 'maint-prune':
+      return keysOf(o, ['destination', 'confirmToken']) && isString(o['destination'], 1, 64) && DESTINATION_ID.test(o['destination']) && isString(o['confirmToken'], 1, 256) && TOKEN_ID.test(o['confirmToken'])
+        ? ({ step: o['step'], destination: o['destination'], confirmToken: o['confirmToken'] } as DesktopProvisionRequest) : null;
+    case 'maint-passphrase':
+      return keysOf(o, ['confirmToken', 'passphrase']) && isString(o['confirmToken'], 1, 256) && TOKEN_ID.test(o['confirmToken']) && isString(o['passphrase'], 1, 1024)
+        ? { step: 'maint-passphrase', confirmToken: o['confirmToken'], passphrase: o['passphrase'] } : null;
+    case 'maint-cleanup': case 'maint-stop':
+      return keysOf(o, ['confirmToken']) && isString(o['confirmToken'], 1, 256) && TOKEN_ID.test(o['confirmToken']) ? ({ step: o['step'], confirmToken: o['confirmToken'] } as DesktopProvisionRequest) : null;
+    case 'maint-schedule': {
+      const hours = o['intervalHours'];
+      return keysOf(o, ['intervalHours']) && typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 8760 ? { step: 'maint-schedule', intervalHours: hours } : null;
+    }
+    case 'maint-unblock':
+      return keysOf(o, ['ip']) && isString(o['ip'], 2, 64) && IP_ADDRESS.test(o['ip']) ? { step: 'maint-unblock', ip: o['ip'] } : null;
     default:
       return null;
   }
@@ -230,6 +256,56 @@ const SHAPE = {
   },
 };
 
+const count = (v: unknown): number => num(v) ?? 0;
+const SERVICE_STATES: readonly DesktopHubServiceState[] = ['running', 'stopped', 'starting', 'stopping', 'paused', 'not-installed', 'unknown'];
+const serviceStateOf = (v: unknown): DesktopHubServiceState => SERVICE_STATES.find((state) => state === v) ?? 'unknown';
+const list = <T>(v: unknown, shape: (item: Record<string, unknown>) => T): T[] => (Array.isArray(v) ? v.map((item) => shape(obj(item))) : []);
+const outcomes = (v: unknown): { destination: string; outcome: 'ok' | 'failed' | 'skipped'; reason: string | null }[] =>
+  list(v, (o) => ({ destination: str(o['destination']), outcome: o['outcome'] === 'ok' ? 'ok' : o['outcome'] === 'skipped' ? 'skipped' : 'failed', reason: strOrNull(o['reason']) }));
+
+/** The shaping of each maintenance answer that is not a preview. */
+const MAINTENANCE_SHAPE: Record<string, (r: Record<string, unknown>) => unknown> = {
+  'maint-status': (r) => {
+    const s = r['schedule'] === null || r['schedule'] === undefined ? null : obj(r['schedule']);
+    return {
+      service: serviceStateOf(r['service']),
+      destinations: Array.isArray(r['destinations']) ? list(r['destinations'], (d) => ({
+        id: str(d['id']), kind: str(d['kind']), label: str(d['label']), location: strOrNull(d['location']), lastSuccessAt: strOrNull(d['lastSuccessAt']),
+        lastVerifiedAt: strOrNull(d['lastVerifiedAt']), lastDrillAt: strOrNull(d['lastDrillAt']), lastDrillOutcome: strOrNull(d['lastDrillOutcome']), lastError: strOrNull(d['lastError']),
+      })) : null,
+      schedule: s === null ? null : { intervalHours: num(s['intervalHours']), lastAt: strOrNull(s['lastAt']), lastOk: typeof s['lastOk'] === 'boolean' ? s['lastOk'] : null },
+      blocks: Array.isArray(r['blocks']) ? list(r['blocks'], (b) => ({ ip: str(b['ip']), blockedUntil: str(b['blockedUntil']), reason: str(b['reason']) })) : null,
+    };
+  },
+  'maint-add-folder': (r) => ({ added: r['added'] === true, adopted: r['adopted'] === true }),
+  'maint-verify': (r) => ({ ok: r['ok'] === true, backupId: strOrNull(r['backupId']) }),
+  'maint-remove': (r) => ({ removed: r['removed'] === true, scheduleOff: r['scheduleOff'] === true }),
+  'maint-backup-now': (r) => ({ results: outcomes(r['results']) }),
+  'maint-drill': (r) => ({ results: outcomes(r['results']) }),
+  'maint-prune': (r) => ({ manifests: count(r['manifests']), bytes: count(r['bytes']), kept: count(r['kept']) }),
+  'maint-passphrase': (r) => ({ results: outcomes(r['results']) }),
+  'maint-schedule': (r) => ({ intervalHours: num(r['intervalHours']) }),
+  'maint-schedule-off': () => ({ intervalHours: null }),
+  'maint-cleanup': (r) => ({ deleted: count(r['deleted']), bytes: count(r['bytes']), moreRemain: r['moreRemain'] === true }),
+  'maint-unblock': (r) => ({ cleared: r['cleared'] === true }),
+  'maint-restart': (r) => ({ restarted: r['restarted'] === true }),
+  'maint-stop': (r) => ({ stopped: r['stopped'] === true }),
+};
+
+const PREVIEW_SUMMARY: Record<string, (s: Record<string, unknown>) => unknown> = {
+  'maint-remove-preview': (s) => ({ label: str(s['label']), last: s['last'] === true, turnsOffSchedule: s['turnsOffSchedule'] === true, note: str(s['note']) }),
+  'maint-prune-preview': (s) => ({ keep: Array.isArray(s['keep']) ? s['keep'].length : 0, remove: Array.isArray(s['deleteBackups']) ? s['deleteBackups'].length : 0, bytes: count(s['bytes']) }),
+  'maint-passphrase-preview': (s) => ({ destinations: list(s['destinations'], (d) => str(d['label'])), note: str(s['note']), passphraseWarning: str(s['passphraseWarning']) }),
+  'maint-cleanup-preview': (s) => ({ files: count(s['files']), bytes: count(s['bytes']), unreferencedForDays: count(s['unreferencedForDays']), moreRemain: s['moreRemain'] === true }),
+  'maint-stop-preview': () => ({}),
+};
+
+/** Which preview each destructive maintenance step spends. */
+const APPLIES: Record<string, string> = {
+  'maint-remove': 'maint-remove-preview', 'maint-prune': 'maint-prune-preview', 'maint-passphrase': 'maint-passphrase-preview',
+  'maint-cleanup': 'maint-cleanup-preview', 'maint-stop': 'maint-stop-preview',
+};
+
 const REDACTED = '[removed]';
 /** The values of a request that must never appear in an error: every secret field, whole and trimmed. */
 function secretsOf(request: DesktopProvisionRequest): string[] {
@@ -237,6 +313,7 @@ function secretsOf(request: DesktopProvisionRequest): string[] {
   if (request.step === 'tunnel-apply' && request.connectorToken !== undefined) values.push(request.connectorToken);
   if (request.step === 'oidc') values.push(request.clientSecret);
   if (request.step === 'backup') values.push(request.passphrase);
+  if (request.step === 'maint-add-folder' || request.step === 'maint-passphrase') values.push(request.passphrase);
   if (request.step === 's3-destination') values.push(request.passphrase, request.secretAccessKey, request.accessKeyId);
   return values.filter((v) => v.length >= 4);
 }
@@ -261,9 +338,15 @@ export interface ProvisionController {
   step<S extends DesktopProvisionStepId>(request: Extract<DesktopProvisionRequest, { step: S }>): Promise<DesktopProvisionResultMap[S]>;
   chooseBackupFolder(): Promise<{ canceled: boolean; folder: string | null }>;
   close(reason?: 'window-closed' | 'ended'): { closed: boolean };
+  /** The installed Hub's service state, asked of Windows without elevation. */
+  serviceState(): Promise<{ state: DesktopHubServiceState }>;
+  /** Starts a stopped Hub service with its own elevated command (the session cannot start one: it needs a running Hub to open). */
+  startService(): Promise<{ state: DesktopHubServiceState }>;
   /** TEST: whether a session is open. */
   isOpen(): boolean;
 }
+
+const isMaintenance = (req: DesktopProvisionRequest): req is DesktopHubMaintenanceRequest => req.step.startsWith('maint-');
 
 export function createProvisionController(
   window: BrowserWindow, host: () => DeviceStoreHost | null, deps: ProvisionDeps, send: (progress: DesktopProvisionProgress) => void,
@@ -273,10 +356,13 @@ export function createProvisionController(
   let stepping = false;
   let backupFolder: string | null = null;
   let channel: SessionChannel | null = null;
+  /** The outstanding maintenance previews of this session: one per kind, spent once. */
+  const previews = new Map<string, { token: string; destination: string | null; at: number }>();
+  let starting = false;
   const pending: { tunnel?: { token: string; hostname: string; accept: boolean; at: number }; power?: { token: string; at: number }; standby?: { token: string; deviceId: string; at: number }; tunnelOff?: { token: string; at: number }; powerRevert?: { token: string; at: number }; standbyRevoke?: { token: string; deviceId: string; at: number } } = {};
 
   const emit = (progress: DesktopProvisionProgress): void => { try { send(progress); } catch { /* the window is gone */ } };
-  const forget = (): void => { delete pending.tunnel; delete pending.power; delete pending.standby; delete pending.tunnelOff; delete pending.powerRevert; delete pending.standbyRevoke; };
+  const forget = (): void => { previews.clear(); delete pending.tunnel; delete pending.power; delete pending.standby; delete pending.tunnelOff; delete pending.powerRevert; delete pending.standbyRevoke; };
   const fresh = (at: number): boolean => deps.now() - at <= PROVISION_CONFIRMATION_MS;
 
   const endSession = (reason: 'ended' | 'idle' | 'cancelled' | 'failed' | 'window-closed'): boolean => {
@@ -340,6 +426,8 @@ export function createProvisionController(
 
   const readStatus = async (): Promise<DesktopProvisionStatus> => SHAPE.status(await request('status', {}, [], 120_000), await agentDeviceId());
 
+  const hubDataDir = (): string => path.win32.join(Object.entries(deps.env).find(([k]) => k.toLowerCase() === 'programdata')?.[1] ?? 'C:\\ProgramData', 'DUDE-DevTools', 'Hub');
+
   const open = async (): Promise<DesktopProvisionStatus> => {
     if (deps.platform !== 'win32') throw new DeviceStoreError(LOCAL_HUB_ERRORS.unsupportedPlatform, 'The Hub provisioning wizard is only available on Windows.');
     if (!host()) throw new DeviceStoreError('unavailable', 'The device agent is not running.');
@@ -349,7 +437,7 @@ export function createProvisionController(
     try {
       const installDir = await findHubInstall(deps);
       if (installDir === null) throw new DeviceStoreError(LOCAL_HUB_ERRORS.notInstalled, 'The DUDE-DevTools Hub is not installed on this PC.');
-      const dataDir = path.win32.join(Object.entries(deps.env).find(([k]) => k.toLowerCase() === 'programdata')?.[1] ?? 'C:\\ProgramData', 'DUDE-DevTools', 'Hub');
+      const dataDir = hubDataDir();
       const name = `dude-devtools-hub-provision-${deps.randomBytes(24).toString('base64url')}`;
       if (!PIPE_NAME.test(name)) throw new DeviceStoreError(PROVISION_ERRORS.sessionFailed, 'The elevated session could not be prepared.');
       let created: SessionChannel;
@@ -403,9 +491,36 @@ export function createProvisionController(
     return p as NonNullable<(typeof pending)[K]>;
   };
 
+  const maintenance = async (req: DesktopHubMaintenanceRequest, call: (op: DesktopProvisionStepId, params: Record<string, unknown>) => Promise<unknown>): Promise<unknown> => {
+    const { step, ...params } = req as DesktopHubMaintenanceRequest & Record<string, unknown>;
+    const destination = typeof params['destination'] === 'string' ? params['destination'] : null;
+    const summary = PREVIEW_SUMMARY[step];
+    if (summary !== undefined) {
+      previews.delete(step);
+      const r = obj(await call(step, params));
+      const shaped = { ...confirmation(r), summary: summary(obj(r['summary'])) };
+      previews.set(step, { token: shaped.confirmToken, destination, at: deps.now() });
+      return shaped;
+    }
+    const previewStep = APPLIES[step];
+    if (previewStep !== undefined) {
+      const p = previews.get(previewStep);
+      previews.delete(previewStep);
+      if (!p || !fresh(p.at) || p.token !== params['confirmToken'] || p.destination !== destination) {
+        throw new DeviceStoreError(PROVISION_ERRORS.stalePreview, 'The preview is missing, expired or already used. Preview again.');
+      }
+    }
+    if (step === 'maint-add-folder') {
+      if (backupFolder === null) throw new DeviceStoreError(PROVISION_ERRORS.badRequest, 'Choose the backup folder first.');
+      params['folder'] = backupFolder;
+    }
+    return MAINTENANCE_SHAPE[step]!(obj(await call(step, params)));
+  };
+
   const run = async (req: DesktopProvisionRequest): Promise<unknown> => {
     const secrets = secretsOf(req);
     const call = (op: DesktopProvisionStepId, params: Record<string, unknown>): Promise<unknown> => request(op, params, secrets, REQUEST_TIMEOUT_MS[req.step] ?? DEFAULT_REQUEST_TIMEOUT_MS);
+    if (isMaintenance(req)) return maintenance(req, call);
     switch (req.step) {
       case 'status': return readStatus();
       case 'provision': {
@@ -523,8 +638,42 @@ export function createProvisionController(
     }
   };
 
+  const serviceState = async (): Promise<{ state: DesktopHubServiceState }> => {
+    if (deps.platform !== 'win32') return { state: 'not-installed' };
+    try {
+      const { stdout, code } = await deps.exec('sc.exe', ['query', SERVICE_NAME]);
+      if (code === 1060) return { state: 'not-installed' }; // ERROR_SERVICE_DOES_NOT_EXIST
+      const word = code === 0 ? /STATE\s*:\s*\d+\s+([A-Z_]+)/.exec(stdout)?.[1] : undefined;
+      const states: Record<string, DesktopHubServiceState> = { RUNNING: 'running', STOPPED: 'stopped', START_PENDING: 'starting', STOP_PENDING: 'stopping', PAUSED: 'paused' };
+      return { state: states[word ?? ''] ?? 'unknown' };
+    } catch {
+      return { state: 'unknown' };
+    }
+  };
+
+  const startService = async (): Promise<{ state: DesktopHubServiceState }> => {
+    if (deps.platform !== 'win32') throw new DeviceStoreError(LOCAL_HUB_ERRORS.unsupportedPlatform, 'The Hub service is only available on Windows.');
+    if (starting) throw new DeviceStoreError(LOCAL_HUB_ERRORS.busy, 'The Hub is already being started.');
+    starting = true;
+    try {
+      const installDir = await findHubInstall(deps);
+      if (installDir === null) throw new DeviceStoreError(LOCAL_HUB_ERRORS.notInstalled, 'The DUDE-DevTools Hub is not installed on this PC.');
+      try {
+        await runElevated(deps.exec, path.win32.join(installDir, HUB_EXE), ['service', 'start', '--data-dir', hubDataDir(), '--install-dir', installDir]);
+      } catch (error) {
+        if (error instanceof DeviceStoreError && error.code === 'command-failed') throw new DeviceStoreError('start-failed', 'The Hub service did not start.');
+        throw error;
+      }
+      return await serviceState();
+    } finally {
+      starting = false;
+    }
+  };
+
   return {
     open,
+    serviceState,
+    startService,
     async step(req: DesktopProvisionRequest) {
       if (stepping) throw new DeviceStoreError(LOCAL_HUB_ERRORS.busy, 'Another wizard step is running.');
       stepping = true;
@@ -581,6 +730,8 @@ export function registerProvisionHandlers(
     }
   };
 
+  ipcMain.handle('dude:hub:hubServiceState', (event, ...args: unknown[]) => guarded(event.sender, args.length === 0, () => controller.serviceState()));
+  ipcMain.handle('dude:hub:startHubService', (event, ...args: unknown[]) => guarded(event.sender, args.length === 0, () => controller.startService()));
   ipcMain.handle('dude:hub:provisionOpen', (event, ...args: unknown[]) => guarded(event.sender, args.length === 0, () => controller.open()));
   ipcMain.handle('dude:hub:provisionStep', (event, ...args: unknown[]) => {
     const parsed = args.length === 1 ? parseProvisionRequest(args[0]) : null;

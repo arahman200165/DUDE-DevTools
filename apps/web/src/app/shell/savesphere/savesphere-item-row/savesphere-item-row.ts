@@ -27,12 +27,17 @@ export class SaveSphereItemRow {
   readonly retentionDays = input<number | undefined>(undefined);
   /** Whether a trashed row offers Delete permanently (a host that can purge). */
   readonly canPurge = input(false);
+  /** Whether a trashed row has a tick box for deleting several at once. */
+  readonly selectable = input(false);
+  readonly selected = input(false);
 
   readonly pin = output<void>();
   readonly archive = output<void>();
   readonly trash = output<void>();
   readonly restore = output<void>();
   readonly resolve = output<void>();
+  /** The tick box changed; choosing a row deletes nothing. */
+  readonly selectedChange = output<boolean>();
   /** Opens the purge preview for this one item; never deletes by itself. */
   readonly purge = output<void>();
 
@@ -43,6 +48,9 @@ export class SaveSphereItemRow {
   protected readonly note = computed(() => trashNote(this.item(), Date.now(), this.retentionDays()));
   /** Draggable onto a canvas as an item card (Milestone 993); a trashed row is not. */
   protected readonly draggable = computed(() => canDragAsCard(this.row()));
+  protected onSelect(event: Event): void {
+    this.selectedChange.emit((event.target as HTMLInputElement).checked);
+  }
   protected onDragStart(event: DragEvent): void {
     if (this.draggable()) startItemDrag(event, this.row().id, this.row().title);
   }

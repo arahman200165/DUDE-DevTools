@@ -31,6 +31,9 @@ describe('TopBar', () => {
     setGuestTools(true);
     try {
       expect((await link())?.getAttribute('href')).toBe('/shared');
+      const fixture = TestBed.createComponent(TopBar);
+      await fixture.whenStable();
+      expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="top-bar-guest-sign-in"]')?.getAttribute('href')).toBe('/hub/sign-in');
     } finally {
       setGuestTools(false);
     }

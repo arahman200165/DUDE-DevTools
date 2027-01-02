@@ -1,7 +1,7 @@
 import { HUB_ADMIN } from '../../../core/hub/hub-admin.token';
 import { Component, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { SaveSphereItem, SaveSphereSummaryTarget } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_PURGE_MAX_ITEMS, type SaveSphereItem, type SaveSphereSummaryTarget } from '@dude-devtools/contracts/hub';
 import { nodeDepth } from '../../../core/savesphere/savesphere-collections';
 import { failedOpView } from '../../../core/savesphere/savesphere-conflicts';
 import {
@@ -91,6 +91,10 @@ export class SaveSphereList {
   });
   protected readonly failedOpViews = computed(() => this.store.failedOps().data.map(failedOpView));
   protected readonly queryMax = SEARCH_QUERY_MAX;
+  protected readonly purgeMax = SAVESPHERE_PURGE_MAX_ITEMS;
+  /** Trash multi-select: only rows on screen count. */
+  protected readonly selectedCount = computed(() => this.trashStore.selectedOf(this.store.items()).length);
+  protected readonly allSelected = computed(() => this.selectedCount() > 0 && this.selectedCount() === this.store.items().length);
   protected readonly ignoredFilters = computed(() => searchIgnoredFilters(this.store.filters()));
   /** Uploads that create File items (attachment uploads belong to a detail page). */
   protected readonly fileJobs = computed(() => this.store.uploads().filter((job) => job.purpose.kind === 'file-item'));
@@ -118,6 +122,7 @@ export class SaveSphereList {
       const inTrash = this.store.filters().view === 'trash';
       // Leaving the Trash view drops an open preview: its single-use confirmation must not wait behind another screen.
       untracked(() => (inTrash ? void this.trashStore.loadSummary() : this.trashStore.closePurge()));
+      untracked(() => this.trashStore.clearSelection());
     });
   }
 
@@ -266,6 +271,16 @@ export class SaveSphereList {
   /** Delete permanently is never a one-click delete: it opens the same previewed, acknowledged, step-up purge flow as the bulk button. */
   protected purge(item: SaveSphereItem): void {
     void this.trashStore.startPurgeOf(item);
+  }
+
+  protected toggleAll(event: Event): void {
+    if ((event.target as HTMLInputElement).checked) this.trashStore.selectAll(this.store.items());
+    else this.trashStore.clearSelection();
+  }
+
+  /** Opens the same purge preview for the ticked rows; nothing is deleted here. */
+  protected purgeSelected(): void {
+    void this.trashStore.purgeSelected(this.store.items());
   }
 
   protected resolve(item: SaveSphereItem): Promise<void> {

@@ -16,7 +16,7 @@
     "hub-table": 40,
     "mobile-table": 44,
     "setting-definition": 9,
-    "policy-rule": 781,
+    "policy-rule": 780,
     "entity-codec": 10
   },
   "reviewFlags": [
@@ -4770,7 +4770,7 @@
     },
     {
       "source": "apps/web/src/app/core/platform/onboarding.service.ts",
-      "line": 24,
+      "line": 19,
       "operation": "this.persistence.signal<boolean>(NAMESPACE, 'completed', 'local', false)",
       "namespace": "__onboarding__",
       "key": "completed",
@@ -4784,26 +4784,12 @@
     },
     {
       "source": "apps/web/src/app/core/platform/onboarding.service.ts",
-      "line": 26,
+      "line": 20,
       "operation": "this.persistence.signal<number>(NAMESPACE, 'step', 'local', 0)",
       "namespace": "__onboarding__",
       "key": "step",
       "storage": "PersistenceService",
       "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:__onboarding__:step",
-      "retention": "local",
-      "scope": "environment",
-      "sensitivity": "non-sensitive",
-      "classificationBasis": "policy-rule",
-      "syncConsent": "per category after enrollment and first-sync confirmation (see entity inventory)"
-    },
-    {
-      "source": "apps/web/src/app/core/platform/onboarding.service.ts",
-      "line": 25,
-      "operation": "this.persistence.signal<string | null>(NAMESPACE, 'setupRequestCompleted', 'local', null)",
-      "namespace": "__onboarding__",
-      "key": "setupRequestCompleted",
-      "storage": "PersistenceService",
-      "storageLocation": "Device Store kv (browser localStorage mirror): dude-devtools:v1:__onboarding__:setupRequestCompleted",
       "retention": "local",
       "scope": "environment",
       "sensitivity": "non-sensitive",
@@ -4841,7 +4827,7 @@
     },
     {
       "source": "apps/web/src/app/core/pwa/pwa-install.service.ts",
-      "line": 26,
+      "line": 27,
       "operation": "inject(PersistenceService).signal('__pwa__', 'installHintDismissed', 'local', false)",
       "namespace": "__pwa__",
       "key": "installHintDismissed",
@@ -5615,7 +5601,7 @@
     },
     {
       "source": "apps/web/src/app/shell/sidebar/sidebar.ts",
-      "line": 78,
+      "line": 81,
       "operation": "this.persistence.signal<readonly string[]>('__sidebar__', 'openCategories', 'local', [])",
       "namespace": "__sidebar__",
       "key": "openCategories",

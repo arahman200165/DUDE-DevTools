@@ -76,3 +76,50 @@ describe('desktop vault search and revisions (Milestone 1105)', () => {
     expect(store.selected()?.revision).toBe(4);
   });
 });
+
+describe('desktop vault trash and lock notes', () => {
+  it('lists the trash, restores from it and says on screen why the vault locked', async () => {
+    const { bridge, store, element, settle, find, push } = await open();
+    const trashed = { ...summary('Binned note'), trashedAt: 't' };
+    bridge.list.mockImplementation((async (p: { trashed: boolean }) => ok({ items: p.trashed ? [trashed] : [] })) as never);
+    Object.assign(bridge, { restore: vi.fn(async () => ok(trashed)) });
+    find<HTMLButtonElement>('dvault-view-trash')!.click();
+    await settle();
+    expect(bridge.list).toHaveBeenLastCalledWith({ trashed: true });
+    expect(element.textContent).toContain('Binned note');
+    await store.restore(ID);
+    await settle();
+    expect((bridge as unknown as { restore: ReturnType<typeof vi.fn> }).restore).toHaveBeenCalledWith({ id: ID });
+
+    push({ ...status('locked'), lastLock: 'idle' });
+    await settle();
+    expect(find('dvault-lock-note')?.textContent).toContain('nothing happened');
+    expect(element.textContent).not.toContain('Binned note');
+  });
+});
+
+describe('desktop vault typing counts as activity', () => {
+  it('reports real input, throttled, and nothing by itself', async () => {
+    const { bridge, store, settle, find } = await open();
+    const activity = vi.fn(async () => ok(status('unlocked')));
+    Object.assign(bridge, { activity });
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    try {
+      await settle();
+      expect(activity).not.toHaveBeenCalled();
+      store.startCreate();
+      await settle();
+      const body = find<HTMLTextAreaElement>('dvault-body-input')!;
+      body.value = 'a long note';
+      body.dispatchEvent(new Event('input', { bubbles: true }));
+      body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      await settle();
+      expect(activity).toHaveBeenCalledOnce();
+      expect(store.remainingMs()).toBe(300_000);
+      expect(body.value).toBe('a long note');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});

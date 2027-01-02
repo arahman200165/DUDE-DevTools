@@ -9,10 +9,10 @@ import { VAULT_SEARCH_DEBOUNCE_MS } from '../../../core/savesphere/savesphere-va
 @Component({
   selector: 'app-desktop-vault-search',
   template: `
-    <div role="search" class="border-b border-border px-2 py-1">
+    <div role="search">
       <label for="dvault-search" class="sr-only">Search the vault (titles and non-secret fields)</label>
       <input id="dvault-search" type="search" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Search titles and notes" data-testid="dvault-search"
-        class="w-full rounded-sm border border-border bg-bg px-2 py-1 text-ui text-text" (input)="type($event)" />
+        class="dude-input block w-full" (input)="type($event)" />
     </div>
   `,
 })

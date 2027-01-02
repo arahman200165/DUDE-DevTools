@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
@@ -155,6 +156,16 @@ describe('DUDE-DevTools export panel, desktop saving and notebooks', () => {
     await click(fixture, el, 'dude-export-save');
     expect(saveDudeExport).toHaveBeenCalledWith('exp_1', expect.anything());
     expect(el.textContent).toContain('The package was saved.');
+  });
+
+  it('offers notebooks once the desktop copy becomes ready after the panel opened', async () => {
+    const available = signal(false);
+    TestBed.overrideProvider(SAVESPHERE, { useValue: { get available() { return available(); }, listCollections: async () => ({ collections: [{ id: 'n1', kind: 'notebook', name: 'Work', trashedAt: null }] }) } });
+    const { fixture, el } = await setup();
+    expect(byId(el, 'dude-export-notebook')).toBeNull();
+    available.set(true);
+    await settle(fixture);
+    expect(byId(el, 'dude-export-notebook')).not.toBeNull();
   });
 
   it('sends the chosen notebook with both the preview and the start, never with the vault', async () => {

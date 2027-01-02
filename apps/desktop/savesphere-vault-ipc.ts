@@ -40,7 +40,7 @@ export const VAULT_RATE_WINDOW_MS = 10_000;
 export const VAULT_FILE_RATE_MAX = 600;
 
 type SaveMethod = 'openSaveFile' | 'writeSaveFile' | 'closeSaveFile' | 'abortSaveFile';
-type Method = 'status' | 'unlock' | 'lock' | VaultAgentOp | SaveMethod;
+type Method = 'status' | 'unlock' | 'lock' | 'activity' | VaultAgentOp | SaveMethod;
 interface Row {
   readonly channel: string;
   /** 0: no argument; 1: one plain object. */
@@ -65,6 +65,7 @@ export const VAULT_REQUESTS: { readonly [M in Method]: Row } = {
   status: { channel: `${VAULT_CHANNEL_PREFIX}status`, arity: 0, parse: noArgs },
   unlock: { channel: `${VAULT_CHANNEL_PREFIX}unlock`, arity: 1, parse: VAULT_METHODS['vault.mint'].parse },
   lock: { channel: `${VAULT_CHANNEL_PREFIX}lock`, arity: 0, parse: noArgs },
+  activity: { channel: `${VAULT_CHANNEL_PREFIX}activity`, arity: 0, parse: noArgs },
   list: { channel: `${VAULT_CHANNEL_PREFIX}list`, arity: 1, parse: op('list') },
   get: { channel: `${VAULT_CHANNEL_PREFIX}get`, arity: 1, parse: op('get') },
   create: { channel: `${VAULT_CHANNEL_PREFIX}create`, arity: 1, parse: op('create') },
@@ -219,6 +220,7 @@ export function createVaultHandlers(session: VaultSession, deps: { readonly now:
         case 'status': result = await session.status(); break;
         case 'unlock': result = await session.unlock((parsed.params as { password: string }).password); break;
         case 'lock': result = await session.lock('manual', { remote: true }); break;
+        case 'activity': result = await session.activity(); break;
         case 'openSaveFile':
           if (!session.isUnlocked()) return vaultFail('vault-locked');
           result = await deps.save.open((parsed.params as { name: string }).name);
@@ -290,9 +292,11 @@ export function registerSaveSphereVaultHandlers(
   const onGone = (): void => { void session.lock('renderer-reset', { remote: true }); };
   window.webContents.on('did-start-navigation', onNavigate as never);
   window.webContents.on('render-process-gone', onGone);
-  const onQuit = (): void => { void session.lock('quit', { remote: true }); };
+  const onQuit = (): void => { save.discardAllNow(); void session.lock('quit', { remote: true }); };
   app.on('before-quit', onQuit);
-  window.once('closed', () => { void session.lock('quit'); });
+  // Closing the window normally hides it to the tray: that is "closing the app" to the owner, so it locks too.
+  window.on('hide', () => { void session.lock('quit', { remote: true }); });
+  window.once('closed', () => { void session.lock('quit', { remote: true }); });
 
   return {
     session,

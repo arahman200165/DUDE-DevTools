@@ -219,6 +219,7 @@ describe('HubSignInPage', () => {
       const off = await withGoogle({ enabled: false });
       expect(google(off.el)).toBeNull();
       expect(off.el.querySelector('input[name="password"]')).not.toBeNull();
+      expect(off.el.querySelector('a[href="/shared"]')).not.toBeNull();
     });
 
     it('offers Google first, with the password and recovery under "Other ways to sign in"', async () => {
@@ -253,7 +254,7 @@ describe('HubSignInPage', () => {
       expect(google(el)!.disabled).toBe(false);
     });
 
-    it.each([['failed', 'did not complete'], ['unavailable', 'not available'], ['locked', 'Too many']])('shows the %s outcome of a returned Google attempt and opens the password form', async (value, expected) => {
+    it.each([['failed', 'did not complete'], ['refused', 'was refused'], ['unavailable', 'not available'], ['locked', 'Too many']])('shows the %s outcome of a returned Google attempt and opens the password form', async (value, expected) => {
       const { el } = await withGoogle({ query: { oidc: value } });
       expect(text(el, 'google-notice')).toContain(expected);
       expect(el.querySelector('input[name="password"]')).not.toBeNull();

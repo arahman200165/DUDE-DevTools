@@ -286,13 +286,15 @@ export function registerLocalHubHandlers(window: BrowserWindow, host: () => Devi
         if (error instanceof DeviceStoreError && error.code === 'command-failed') throw new DeviceStoreError(LOCAL_HUB_ERRORS.updateFailed, 'The Hub update did not complete. Check "dude-devtools-hub doctor".');
         throw error;
       }
+      // Wait for the restarted Hub to ANSWER: the installer records the new version before the service is listening, and returning then would
+      // make the app show "connection refused" for an expected restart. A Hub that never answers (another port) falls back to the recorded version.
       let after = before.hubVersion;
       for (let waited = 0; waited <= d.updateWaitMs; waited += 1_000) {
         const probe = await h.call('hub.probeLocal', {}).catch(() => null);
-        const version = await installedVersion(d, probe?.found ? probe.hubVersion : null);
-        if (version !== null && version !== before.hubVersion) { after = version; break; }
+        if (probe?.found && probe.hubVersion !== null && probe.hubVersion !== before.hubVersion) { after = probe.hubVersion; break; }
         await d.sleep(1_000);
       }
+      if (after === before.hubVersion) after = (await installedVersion(d, null)) ?? before.hubVersion;
       return { fromVersion: before.hubVersion, toVersion: after === before.hubVersion ? null : after };
     },
     true,

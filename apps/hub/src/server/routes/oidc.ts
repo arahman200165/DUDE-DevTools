@@ -39,7 +39,7 @@ import { isNewSignInAddress } from './security-alerts.js';
  *
  * Failure contract: Google being unreachable, the secret missing or the block absent is an ordinary value here (`oidc-unavailable`, 503,
  * and a redirect to the password page); nothing in this file can make password or recovery sign-in fail, and nothing throws into a request.
- * Every refusal at the callback is the same redirect (`?oidc=failed`), counted into the per-address `oidc` throttle and the automatic IP
+ * Every refusal at the callback (`?oidc=refused` for a verified account that may not sign in, `?oidc=failed` for everything else) is counted into the per-address `oidc` throttle and the automatic IP
  * block exactly like a wrong password, and audited with at most a short hash fingerprint of the provider subject, never an address.
  */
 
@@ -220,13 +220,13 @@ export function registerOidcRoutes(app: FastifyInstance, options: OidcRouteOptio
 
       function completeSignIn(): FastifyReply {
         // Sign-in: only a `sub` the owner already linked, after a signed-in round trip, ever gets a session. Everything else is the same
-        // generic refusal, whatever the reason, so nothing here reveals whether an account, a link or an owner exists.
+        // `refused` redirect, whatever the reason, so nothing here reveals whether an account, a link or an owner exists.
         const owner = getOwner(db);
         const identityRow = linked.findBySub(identity.sub);
         if (owner === null || identityRow === undefined || identityRow.ownerId !== owner.ownerId) {
           recordFailureKeys(db, keys, now());
           audit(db, { event: 'oidc.refused-account', outcome: 'denied', actorKind: 'anonymous', ip, detail: { purpose: 'signin', subjectTag: fingerprint(identity.sub) }, now: now() });
-          return redirect(reply, signInRedirect('failed'));
+          return redirect(reply, signInRedirect('refused'));
         }
         recordSuccessKeys(db, keys);
         linked.touch(identityRow.id, identity.email);

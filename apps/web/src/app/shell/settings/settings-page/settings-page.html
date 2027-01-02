@@ -48,7 +48,8 @@
       </ng-template>
     </nav>
 
-    <div #content class="min-w-0 flex-1 overflow-y-auto p-4">
+    <!-- `relative`: absolutely positioned content (sr-only live regions) must stay inside this scroller, or it makes the whole window scrollable. -->
+    <div #content class="relative min-w-0 flex-1 overflow-y-auto p-4">
       @if (active(); as item) {
         <div class="mb-4 flex flex-col gap-0.5">
           <h2 class="text-ui-sm font-semibold text-text">{{ item.subtitle ?? item.title }}</h2>

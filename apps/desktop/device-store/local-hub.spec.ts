@@ -40,7 +40,12 @@ function setup(options: { elevatedExit?: number; installed?: boolean; registry?:
     call: async (method: string, params: unknown) => {
       agent.push({ method, params });
       if (method === 'hub.probeLocal' && options.hubDown) return { found: false, bootstrapped: null, hubInstanceId: null, spkiSha256: null, compatibility: null, hubVersion: null };
-      if (method === 'hub.probeLocal') return { found: true, bootstrapped: true, hubInstanceId: 'h', spkiSha256: 's', compatibility: 'compatible', hubVersion: probes.length > 1 ? probes.shift() : (probes[0] ?? options.hubVersion ?? '0.1.0') };
+      if (method === 'hub.probeLocal') {
+        const version = probes.length > 1 ? probes.shift()! : (probes[0] ?? options.hubVersion ?? '0.1.0');
+        // An empty entry is a probe the Hub does not answer (it is restarting).
+        if (version === '') return { found: false, bootstrapped: null, hubInstanceId: null, spkiSha256: null, compatibility: null, hubVersion: null };
+        return { found: true, bootstrapped: true, hubInstanceId: 'h', spkiSha256: 's', compatibility: 'compatible', hubVersion: version };
+      }
       if (method === 'hub.bootstrapLocal') {
         return { recoveryCodes: ['AAAA-BBBB'], token: HANDOFF_TOKEN, status: { state: 'online', lastError: null, lastContactAt: null, ownerSignedIn: true, hubVersion: '0.1.0', recoveryTrusted: false, enrollment: null } };
       }
@@ -160,6 +165,12 @@ describe('local hub handlers', () => {
       DUDE_ELEVATE_FILE: 'C:\\Program Files\\DUDE-DevTools\\resources\\DUDE-DevTools-Hub-Setup.exe',
       DUDE_ELEVATE_ARGS: JSON.stringify(['/S', '/UPDATE']),
     });
+  });
+
+  it('waits for the restarted Hub to answer, even when the installer has already recorded the new version', async () => {
+    const { agent } = setup({ probes: ['0.1.0', '', '0.2.0'], recordedVersion: '0.2.0', bundled: '0.2.0' });
+    expect(await call('dude:hub:updateLocalHub', own)).toEqual({ ok: true, result: { fromVersion: '0.1.0', toVersion: '0.2.0' } });
+    expect(agent.filter((a) => a.method === 'hub.probeLocal')).toHaveLength(3);
   });
 
   it('maps exit 4 (Hub updated, SaveSphere unavailable) to its own error, not success', async () => {

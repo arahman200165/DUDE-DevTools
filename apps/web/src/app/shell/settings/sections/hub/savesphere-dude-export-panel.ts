@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, effect, untracked } from '@angular/core';
 import { SAVESPHERE_EXPORT_ACTION, SAVESPHERE_EXPORT_CONSEQUENCE_CLASS, SAVESPHERE_EXPORT_PASSPHRASE_MAX, SAVESPHERE_EXPORT_VAULT_CONSEQUENCE_CLASS, type SaveSphereExportJob } from '@dude-devtools/contracts/hub';
 import { HubAdminError } from '../../../../core/hub/hub-admin.port';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
@@ -204,14 +204,18 @@ export class SaveSphereDudeExportPanel {
     });
     if (this.supported) {
       void this.load();
-      void this.loadNotebooks();
+      // Not once: on a desktop the replica becomes available after start-up, and its contents change with each sync.
+      effect(() => {
+        const available = this.saveSphere.available;
+        this.saveSphere.replica?.status();
+        if (available) untracked(() => void this.loadNotebooks());
+      });
     }
   }
 
   /** Without the list (no replica on this desktop, Hub unreachable) only the whole library is offered. */
   private async loadNotebooks(): Promise<void> {
     try {
-      if (!this.saveSphere.available) return;
       const { collections } = await this.saveSphere.listCollections();
       this.notebooks.set(collections.filter((c) => c.kind === 'notebook' && c.trashedAt === null).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)));
     } catch {

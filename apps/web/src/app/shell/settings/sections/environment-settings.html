@@ -17,7 +17,7 @@
       <dl class="grid grid-cols-[max-content_1fr] items-center gap-x-3 gap-y-1 text-ui">
         @if (!isHubWeb) {
           <dt class="text-text-muted">State</dt>
-          <dd><app-hub-status-badge [kind]="kind()!" /></dd>
+          <dd><app-hub-status-badge [kind]="hubRestarting() ? 'connecting' : kind()!" /></dd>
         }
         @if (s.hubUrl) {
           <dt class="text-text-muted">Hub URL</dt>
@@ -58,9 +58,13 @@
         }
       </dl>
       @if (!isHubWeb) {
-        <p class="text-ui text-text-muted" data-testid="state-detail">{{ stateDetail() }}</p>
-        @if (s.lastError) {
-          <p class="text-ui text-error" data-testid="last-error">Last error: {{ s.lastError }}</p>
+        @if (hubRestarting()) {
+          <p class="text-ui text-text-muted" role="status" data-testid="hub-restarting">The Hub is restarting after its update. This device reconnects by itself.</p>
+        } @else {
+          <p class="text-ui text-text-muted" data-testid="state-detail">{{ stateDetail() }}</p>
+          @if (s.lastError) {
+            <p class="text-ui text-error" data-testid="last-error">Last error: {{ s.lastError }}</p>
+          }
         }
       }
     </div>
@@ -175,6 +179,7 @@
 
     <app-local-hub-panel [standalone]="status()?.enrollmentState === 'standalone'" (changed)="refresh()" />
     <app-hub-provisioning-wizard [refreshOn]="status()" (changed)="refresh()" />
+    <app-hub-maintenance [refreshOn]="status()" (changed)="refresh()" />
 
     @if (enrolled()) {
       <div data-setting class="flex flex-col gap-2" data-testid="owner-session">

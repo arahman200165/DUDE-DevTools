@@ -49,7 +49,10 @@
   @if (vault.progress(); as progress) {
     <div class="flex flex-wrap items-center gap-2 text-ui-xs text-text-muted" data-testid="vault-file-progress">
       <span>{{ progress.kind === 'upload' ? 'Adding' : 'Downloading' }} {{ progress.name }}: {{ size(progress.done) }} of {{ size(progress.total) }}</span>
-      <progress [value]="progress.done" [max]="progress.total || 1" [attr.aria-label]="(progress.kind === 'upload' ? 'Adding ' : 'Downloading ') + progress.name"></progress>
+      <progress class="h-1.5 accent-accent" [value]="progress.done" [max]="progress.total || 1" [attr.aria-label]="(progress.kind === 'upload' ? 'Adding ' : 'Downloading ') + progress.name"></progress>
+      @if (progress.kind === 'download') {
+        <button type="button" class="dude-chip dude-chip-off" data-testid="vault-file-cancel-download" (click)="vault.cancelDownload()">Cancel<span class="sr-only"> download of {{ progress.name }}</span></button>
+      }
     </div>
   }
   <div class="text-ui-xs text-text-muted" role="status" aria-live="polite" data-testid="vault-files-notice">{{ vault.notice() }}</div>
@@ -58,10 +61,10 @@
   }
 
   @if (!readOnly()) {
-    <label class="flex flex-wrap items-center gap-2 text-ui text-text">
-      <span>Add files</span>
-      <input type="file" multiple class="text-ui-xs text-text-muted" data-testid="vault-file-input" [disabled]="vault.busy() || vault.load() !== 'loaded'" (change)="pick($event)" />
-    </label>
-    <p class="text-ui-xs text-text-muted">Up to 100 files, 512 MiB each. Keep this item open while a file transfers.</p>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="dude-chip dude-chip-off" data-testid="vault-file-add" [disabled]="vault.busy() || vault.load() !== 'loaded'" (click)="fileInput.click()">Add files…</button>
+      <input #fileInput type="file" multiple hidden tabindex="-1" aria-label="Choose files to add to this item" data-testid="vault-file-input" [disabled]="vault.busy() || vault.load() !== 'loaded'" (change)="pick($event)" />
+      <span class="text-ui-xs text-text-muted">Up to 100 files, 512 MiB each. Keep this item open while a file transfers.</span>
+    </div>
   }
 </section>

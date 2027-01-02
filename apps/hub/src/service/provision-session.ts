@@ -4,9 +4,14 @@ import { HUB_TUNNEL_PHRASE, hubTunnelDashboardLines } from '@dude-devtools/contr
 import type { HubTunnelDashboard } from '@dude-devtools/contracts/hub';
 import { AdminCallError, HUB_NOT_RUNNING } from '../admin/admin-client.js';
 import { EXIT_FAILURE, EXIT_OK, EXIT_USAGE, defaultInstallDir, deleteFirewallRule, requireElevated, resolveDeps, serviceDataDir, serviceState, tryAdminStatus } from './common.js';
-import type { ResolvedDeps, ServiceDeps } from './common.js';
+import type { ServiceDeps } from './common.js';
 import { restartIfRunning, runServiceControl } from './lifecycle.js';
 import { auditNativeListeners } from './listeners.js';
+import { MAINTENANCE_HANDLERS, MAINTENANCE_SESSION_OPS } from './provision-session-maintenance.js';
+import { Refusal, asRecord, bad, call, exactly, flag, quiet, record, text, tolerant } from './provision-session-shared.js';
+import type { Handler, ProvisionSessionContext, ProvisionSessionDeps } from './provision-session-shared.js';
+
+export type { ProvisionSessionDeps } from './provision-session-shared.js';
 
 /**
  * `dude-devtools-hub provision --session-pipe <name>` (32-SS1, Milestone 853, PD-153): ONE elevated session driven by the desktop provisioning wizard.
@@ -28,6 +33,7 @@ import { auditNativeListeners } from './listeners.js';
 export const PROVISION_SESSION_OPS = [
   'status', 'provision', 'tunnel-preview', 'tunnel-apply', 'oidc', 'power-preview', 'power-apply', 'backup', 'standby-preview', 'standby-apply', 'restart',
   'tunnel-off-preview', 'tunnel-off', 'power-revert-preview', 'power-revert', 'standby-revoke-preview', 'standby-revoke', 's3-destination',
+  ...MAINTENANCE_SESSION_OPS,
 ] as const;
 export type ProvisionSessionOp = (typeof PROVISION_SESSION_OPS)[number];
 
@@ -36,7 +42,6 @@ export const PROVISION_SESSION_PIPE = /^dude-devtools-hub-provision-[A-Za-z0-9_-
 export const PROVISION_SESSION_LINE_MAX = 64 * 1024;
 export const PROVISION_SESSION_IDLE_MS = 20 * 60_000;
 
-const CALL_MS = 60_000;
 const LONG_CALL_MS = 180_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HOSTNAME_MAX = 253;
@@ -49,37 +54,6 @@ export interface ProvisionSessionOptions {
   idleMs?: number;
 }
 
-export interface ProvisionSessionDeps extends ServiceDeps {
-  /** TEST seam: the stream the session reads requests from and writes answers to (default: the named pipe `\\.\pipe\<pipeName>`). */
-  connect?: (pipeName: string) => Promise<Duplex>;
-}
-
-class Refusal extends Error {
-  constructor(readonly code: string, message: string, readonly detail?: unknown) {
-    super(message);
-  }
-}
-
-const bad = (): Refusal => new Refusal('bad-request', 'The request is not valid.');
-const record = (value: unknown): Record<string, unknown> => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw bad();
-  return value as Record<string, unknown>;
-};
-const exactly = (params: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> => {
-  const input = record(params);
-  for (const key of Object.keys(input)) if (!keys.includes(key) && !optional.includes(key)) throw bad();
-  for (const key of keys) if (!(key in input)) throw bad();
-  return input;
-};
-const text = (value: unknown, min: number, max: number): string => {
-  if (typeof value !== 'string' || value.length < min || value.length > max) throw bad();
-  return value;
-};
-const flag = (value: unknown): boolean => {
-  if (typeof value !== 'boolean') throw bad();
-  return value;
-};
-
 const deviceIdOf = (value: unknown): string => {
   const id = text(value, 36, 36);
   if (!UUID.test(id)) throw bad();
@@ -90,10 +64,6 @@ const hoursOf = (value: unknown): number => {
   return value;
 };
 
-const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {});
-
-interface ProvisionSessionContext { d: ResolvedDeps; dataRoot: string; installDir: string; deps: ProvisionSessionDeps }
-
 async function hostFacts(c: ProvisionSessionContext): Promise<Record<string, unknown>> {
   const facts: Record<string, unknown> = {};
   if (c.d.platform === 'win32') {
@@ -103,23 +73,13 @@ async function hostFacts(c: ProvisionSessionContext): Promise<Record<string, unk
   return facts;
 }
 
-const call = (c: ProvisionSessionContext, method: string, params: unknown, timeoutMs = CALL_MS): Promise<unknown> => c.d.call(c.dataRoot, method, params, timeoutMs);
-
-/** A read that may fail without failing the session: the status view shows what it could read. */
-async function tolerant(c: ProvisionSessionContext, method: string): Promise<Record<string, unknown> | null> {
-  try { return asRecord(await call(c, method, {})); } catch { return null; }
-}
-
 const confirmation = (preview: Record<string, unknown>): { confirmToken: unknown; expiresAt: unknown; consequenceClass: unknown } =>
   ({ confirmToken: preview['confirmToken'], expiresAt: preview['expiresAt'], consequenceClass: preview['consequenceClass'] });
 
-/** Deps for the service commands: their output would go to a console nobody sees. */
-const quiet = (c: ProvisionSessionContext): ServiceDeps => ({ ...c.deps, stdout: () => undefined, stderr: () => undefined });
 const restartToApply = (c: ProvisionSessionContext): Promise<boolean> => restartIfRunning({ dataDir: c.dataRoot, installDir: c.installDir }, quiet(c));
 
-type Handler = (c: ProvisionSessionContext, params: unknown) => Promise<unknown>;
-
 const HANDLERS: Record<ProvisionSessionOp, Handler> = {
+  ...MAINTENANCE_HANDLERS,
   async status(c, params) {
     exactly(params, []);
     const provisioned = asRecord(await call(c, 'provision.status', {}, 120_000));
@@ -301,9 +261,11 @@ export function serveProvisionSession(stream: Duplex, context: ProvisionSessionC
       stream.destroy();
       resolve(code);
     };
+    let running = 0;
     const arm = (): void => {
       if (timer !== undefined) clearTimeout(timer);
-      timer = setTimeout(() => finish(EXIT_OK), idleMs);
+      // An operation that outlasts the idle time (a large backup) is not idleness.
+      timer = setTimeout(() => (running > 0 ? arm() : finish(EXIT_OK)), idleMs);
       timer.unref();
     };
     const reply = (value: unknown): void => { if (!finished) stream.write(`${JSON.stringify(value)}\n`); };
@@ -332,7 +294,8 @@ export function serveProvisionSession(stream: Duplex, context: ProvisionSessionC
         buffer = buffer.slice(newline + 1);
         if (line.length > 0 && line.length <= PROVISION_SESSION_LINE_MAX) {
           arm();
-          chain = chain.then(() => handle(line));
+          running += 1;
+          chain = chain.then(() => handle(line)).finally(() => { running -= 1; arm(); });
         } else if (line.length > 0) reply({ id: null, ok: false, error: { code: 'bad-request', message: 'The request is too large.' } });
         newline = buffer.indexOf('\n');
       }

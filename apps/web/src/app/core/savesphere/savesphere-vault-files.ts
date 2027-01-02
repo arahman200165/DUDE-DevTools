@@ -7,8 +7,10 @@ import type { SaveSphereError } from './savesphere.port';
 
 /**
  * The files of one vault item (32-SS6, Milestone 1088), host-neutral: a host gives a `VaultFilesPort`. Decrypted bytes are never written to browser storage or a
- * cache: an upload holds one chunk at a time, a download streams into the file the owner picks (or, without a save picker, is collected in memory, handed to the
- * browser's own download and its object URL revoked at once). `dispose` (the item closed, the vault locked, the page left) stops both and drops every name.
+ * cache: an upload holds one chunk at a time, a desktop download streams into the file the owner picks (main writes it beside the destination and renames it at the end),
+ * and a browser download is collected in memory and handed to the browser's own download only once the whole file arrived. Nothing exists on disk before that, so a
+ * cancel, a lock or a failure leaves no empty or partial file and overwrites nothing. `cancelDownload` stops one download; `dispose` (the item closed, the vault
+ * locked, the page left) stops everything and drops every name.
  */
 
 export interface VaultUploadSource {
@@ -32,24 +34,14 @@ export interface VaultDownloadSink {
   close(): Promise<void>;
   abort(): Promise<void>;
 }
-/** Answers null when the owner cancelled the save dialog. Call it straight from the click: the picker needs the user activation. */
+/** Answers null when the owner cancelled a save dialog. */
 export type VaultSinkOpener = (name: string, type: string) => Promise<VaultDownloadSink | null>;
 
-interface SaveFilePickerWindow {
-  showSaveFilePicker?(options: { suggestedName: string }): Promise<{ createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> }> }>;
-}
-
-export const openVaultDownloadSink: VaultSinkOpener = async (name, type) => {
-  const picker = (window as unknown as SaveFilePickerWindow).showSaveFilePicker;
-  if (picker !== undefined) {
-    try {
-      const writable = await (await picker.call(window, { suggestedName: name })).createWritable();
-      return { write: (chunk) => writable.write(chunk), close: () => writable.close(), abort: () => writable.abort() };
-    } catch (error) {
-      if ((error as { name?: string }).name === 'AbortError') return null;
-      throw error;
-    }
-  }
+/**
+ * The browser's sink. It does not use `showSaveFilePicker`: that creates (or empties) the chosen file at once, before a byte has arrived, so a stopped download would
+ * leave a 0 byte file and destroy a file the owner meant to replace.
+ */
+export const openVaultDownloadSink: VaultSinkOpener = async (name) => {
   // A Blob per chunk, joined by reference, so the file is not held a second time as typed arrays.
   let parts: Blob[] = [];
   return {
@@ -69,6 +61,7 @@ export const VAULT_FILE_SENTENCES = {
   explain: 'Files are encrypted in the vault. Downloading saves a plain, unencrypted copy on this device.',
   deletePermanent: 'Deleting removes this file from the item permanently. It cannot be undone. Older Hub backups keep their encrypted copy until they expire.',
   deleteExpired: 'The preview is older than 60 seconds, so nothing was deleted. Preview again.',
+  downloadCancelled: 'The download was cancelled. Nothing was saved.',
 } as const;
 
 export function formatFileSize(bytes: number): string {
@@ -102,6 +95,7 @@ export interface VaultFilesDeps {
 }
 
 class Disposed extends Error {}
+class Cancelled extends Error {}
 
 export function createVaultFiles(deps: VaultFilesDeps) {
   const openSink = deps.openSink ?? openVaultDownloadSink;
@@ -113,6 +107,8 @@ export function createVaultFiles(deps: VaultFilesDeps) {
   const notice = signal('');
   const pendingDelete = signal<{ readonly preview: SaveSphereVaultFileDeletePreview; readonly at: number } | null>(null);
   let itemId: string | null = null;
+  // Set only while a download's bytes are still arriving.
+  let stopDownload: (() => void) | null = null;
   // Bumped by `open` and `dispose`: anything started before answers into nothing.
   let generation = 0;
 
@@ -152,6 +148,7 @@ export function createVaultFiles(deps: VaultFilesDeps) {
 
   function dispose(): void {
     generation++;
+    stopDownload = null;
     itemId = null;
     files.set([]);
     load.set('loading');
@@ -227,26 +224,52 @@ export function createVaultFiles(deps: VaultFilesDeps) {
       await run(async (id, mine) => {
         const sink = await openSink(file.name, file.type);
         if (sink === null) return;
+        let cancelled = false;
+        // A cancel answers at once; a chunk still on its way is dropped when it arrives.
+        const stopped = new Promise<never>((_, reject) => {
+          stopDownload = () => {
+            cancelled = true;
+            reject(new Cancelled());
+          };
+        });
+        const live = (): void => {
+          check(mine);
+          if (cancelled) throw new Cancelled();
+        };
         try {
           check(mine);
           let done = 0;
           progress.set({ kind: 'download', name: file.name, done, total: file.size });
-          await deps.port.downloadFile(id, file, async (chunk) => {
-            check(mine);
+          const transfer = deps.port.downloadFile(id, file, async (chunk) => {
+            live();
             await sink.write(chunk);
-            check(mine);
+            live();
             done += chunk.length;
             progress.set({ kind: 'download', name: file.name, done, total: file.size });
             deps.activity?.();
           });
-          check(mine);
+          await Promise.race([transfer, stopped]);
+          stopDownload = null;
+          live();
           await sink.close();
           notice.set('The file was saved.');
         } catch (failure) {
           await sink.abort().catch(() => undefined);
+          if (cancelled && mine === generation) {
+            notice.set(VAULT_FILE_SENTENCES.downloadCancelled);
+            return;
+          }
           throw failure;
+        } finally {
+          if (mine === generation) stopDownload = null;
         }
       });
+    },
+
+    /** Stops the running download: nothing is saved. Does nothing once the whole file has arrived. */
+    cancelDownload(): void {
+      stopDownload?.();
+      stopDownload = null;
     },
 
     /** Step one of a delete: asks the Hub what would go. Nothing is deleted. */

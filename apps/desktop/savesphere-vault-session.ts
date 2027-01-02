@@ -30,6 +30,8 @@ export const VAULT_UNLOCK_FAILURES_MAX = 5;
 export const VAULT_UNLOCK_COOLDOWN_MS = 60_000;
 /** How long a best-effort remote lock may take (quit and suspend must not wait on the network). */
 export const VAULT_REMOTE_LOCK_TIMEOUT_MS = 3_000;
+/** The owner typing or clicking on the vault page reaches the Hub at most this often (both idle clocks restart together). Under the shortest idle timeout. */
+export const VAULT_ACTIVITY_MIN_MS = 15_000;
 export const VAULT_TOKEN_LIFE_MAX_MS = SAVESPHERE_VAULT_TOKEN_TTL_SECONDS.max * 1000;
 
 export class VaultSessionError extends Error {
@@ -68,6 +70,8 @@ export interface VaultSession {
   /** Locks at once, locally and synchronously; with `remote` also tells the Hub, best effort, and resolves when that settled or timed out. */
   lock(reason: DesktopVaultLockReason, options?: { readonly remote?: boolean }): Promise<DesktopVaultStatus>;
   request<O extends VaultAgentOp>(op: O, params: VaultOpParams[O]): Promise<VaultOpResults[O]>;
+  /** Real user input on the vault page: restarts the idle clocks, never unlocks and never extends the token. */
+  activity(): Promise<DesktopVaultStatus>;
   isUnlocked(): boolean;
 }
 
@@ -173,7 +177,7 @@ export function createVaultSession(deps: VaultSessionDeps): VaultSession {
     return answer;
   }
 
-  return {
+  const session: VaultSession = {
     snapshot,
     isUnlocked: () => state === 'unlocked',
 
@@ -261,5 +265,17 @@ export function createVaultSession(deps: VaultSessionDeps): VaultSession {
       if (epoch !== myEpoch) throw new VaultSessionError('vault-locked');
       return result as VaultOpResults[typeof op];
     },
+
+    async activity() {
+      if (state !== 'unlocked' || idleDeadline === null || now() - (idleDeadline - idleMs) < VAULT_ACTIVITY_MIN_MS) return snapshot();
+      // The Hub holds the idle lock that matters for a save, so it must hear too. A list read restarts its clock, is not audited, and its answer is dropped here.
+      try {
+        await session.request('list', {});
+      } catch {
+        // `request` has already locked where that is right.
+      }
+      return snapshot();
+    },
   };
+  return session;
 }

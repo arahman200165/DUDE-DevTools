@@ -72,7 +72,7 @@
       <button type="button" class="dude-chip dude-chip-off" (click)="store.closeItem()">Close</button>
     </div>
 
-    <section aria-labelledby="vault-revisions-title" data-testid="vault-revisions">
+    <section class="border-t border-border pt-2" aria-labelledby="vault-revisions-title" data-testid="vault-revisions">
       <h3 id="vault-revisions-title" class="text-ui font-semibold text-text">Revisions</h3>
       @if (store.revisions().length === 0) {
         <p class="text-ui-xs text-text-muted">No earlier revisions. The last ten versions are kept, encrypted.</p>

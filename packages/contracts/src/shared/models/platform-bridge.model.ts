@@ -131,6 +131,45 @@ export interface DesktopLocalHubUpdateResult {
 }
 
 /**
+ * The Hub maintenance steps of the same elevated session (Milestone 1118). A destructive step is a `*-preview` then the step itself with the preview's
+ * confirmation, which the app holds. The folder of `maint-add-folder` is the one picked in the native dialog, never part of a request.
+ */
+export type DesktopHubMaintenanceRequest =
+  | EachStep<'maint-status' | 'maint-backup-now' | 'maint-drill' | 'maint-passphrase-preview' | 'maint-schedule-off' | 'maint-cleanup-preview' | 'maint-restart' | 'maint-stop-preview'>
+  | EachStep<'maint-add-folder', { readonly passphrase: string }>
+  | EachStep<'maint-verify' | 'maint-remove-preview' | 'maint-prune-preview', { readonly destination: string }>
+  | EachStep<'maint-remove' | 'maint-prune', { readonly destination: string; readonly confirmToken: string }>
+  | EachStep<'maint-passphrase', { readonly confirmToken: string; readonly passphrase: string }>
+  | EachStep<'maint-cleanup' | 'maint-stop', { readonly confirmToken: string }>
+  | EachStep<'maint-schedule', { readonly intervalHours: number }>
+  | EachStep<'maint-unblock', { readonly ip: string }>;
+/** One union member per step, so `Extract<DesktopProvisionRequest, { step: S }>` finds each. */
+type EachStep<S extends string, P extends object = object> = S extends string ? { readonly step: S } & Readonly<P> : never;
+
+/** The Windows service of the Hub installed on this computer, read without elevation. */
+export type DesktopHubServiceState = 'running' | 'stopped' | 'starting' | 'stopping' | 'paused' | 'not-installed' | 'unknown';
+export interface DesktopHubBackupDestination {
+  readonly id: string;
+  readonly kind: string;
+  readonly label: string;
+  readonly location: string | null;
+  readonly lastSuccessAt: string | null;
+  readonly lastVerifiedAt: string | null;
+  readonly lastDrillAt: string | null;
+  readonly lastDrillOutcome: string | null;
+  readonly lastError: string | null;
+}
+export interface DesktopHubMaintenanceStatus {
+  readonly service: DesktopHubServiceState;
+  /** Each part is null when it could not be read (a stopped Hub, or a refusal). */
+  readonly destinations: readonly DesktopHubBackupDestination[] | null;
+  readonly schedule: { readonly intervalHours: number | null; readonly lastAt: string | null; readonly lastOk: boolean | null } | null;
+  readonly blocks: readonly { readonly ip: string; readonly blockedUntil: string; readonly reason: string }[] | null;
+}
+export interface DesktopHubOutcome { readonly destination: string; readonly outcome: 'ok' | 'failed' | 'skipped'; readonly reason: string | null }
+export type DesktopHubMaintenancePreview<S> = DesktopProvisionConfirmation & { readonly summary: S };
+
+/**
  * The desktop Hub provisioning wizard (32-SS1, Milestone 853, PD-153). Main UAC-elevates ONE `dude-devtools-hub provision` session (a named pipe the app
  * creates, so no secret is ever an argument, an environment variable or a file) and serves the wizard's closed steps through it. The renderer
  * never supplies a path, a command or an admin method: `provisionStep` takes one of the shapes below and main validates it. Exposure-widening
@@ -161,7 +200,8 @@ export type DesktopProvisionRequest =
   | { readonly step: 'backup'; readonly passphrase: string; readonly intervalHours: number }
   | { readonly step: 'standby-preview' }
   | { readonly step: 'standby-apply'; readonly confirmToken: string }
-  | { readonly step: 'restart' };
+  | { readonly step: 'restart' }
+  | DesktopHubMaintenanceRequest;
 export type DesktopProvisionStepId = DesktopProvisionRequest['step'];
 
 export interface DesktopProvisionConfirmation {
@@ -221,6 +261,25 @@ export interface DesktopProvisionResultMap {
   readonly 'standby-revoke-preview': DesktopProvisionConfirmation & { readonly summary: { readonly deviceId: string; readonly displayName: string | null; readonly effect: string } };
   readonly 'standby-revoke': { readonly revoked: boolean };
   readonly 's3-destination': { readonly configured: boolean; readonly intervalHours: number; readonly destinations: number; readonly destinationAdded: boolean };
+  readonly 'maint-status': DesktopHubMaintenanceStatus;
+  readonly 'maint-add-folder': { readonly added: boolean; readonly adopted: boolean };
+  readonly 'maint-verify': { readonly ok: boolean; readonly backupId: string | null };
+  readonly 'maint-remove-preview': DesktopHubMaintenancePreview<{ readonly label: string; readonly last: boolean; readonly turnsOffSchedule: boolean; readonly note: string }>;
+  readonly 'maint-remove': { readonly removed: boolean; readonly scheduleOff: boolean };
+  readonly 'maint-backup-now': { readonly results: readonly DesktopHubOutcome[] };
+  readonly 'maint-drill': { readonly results: readonly DesktopHubOutcome[] };
+  readonly 'maint-prune-preview': DesktopHubMaintenancePreview<{ readonly keep: number; readonly remove: number; readonly bytes: number }>;
+  readonly 'maint-prune': { readonly manifests: number; readonly bytes: number; readonly kept: number };
+  readonly 'maint-passphrase-preview': DesktopHubMaintenancePreview<{ readonly destinations: readonly string[]; readonly note: string; readonly passphraseWarning: string }>;
+  readonly 'maint-passphrase': { readonly results: readonly DesktopHubOutcome[] };
+  readonly 'maint-schedule': { readonly intervalHours: number | null };
+  readonly 'maint-schedule-off': { readonly intervalHours: number | null };
+  readonly 'maint-cleanup-preview': DesktopHubMaintenancePreview<{ readonly files: number; readonly bytes: number; readonly unreferencedForDays: number; readonly moreRemain: boolean }>;
+  readonly 'maint-cleanup': { readonly deleted: number; readonly bytes: number; readonly moreRemain: boolean };
+  readonly 'maint-unblock': { readonly cleared: boolean };
+  readonly 'maint-restart': { readonly restarted: boolean };
+  readonly 'maint-stop-preview': DesktopHubMaintenancePreview<Record<string, never>>;
+  readonly 'maint-stop': { readonly stopped: boolean };
 }
 /** Pushed by main so the wizard can show the wait for the Windows administrator prompt and a session that ended by itself. */
 export type DesktopProvisionProgress =
@@ -281,6 +340,8 @@ export interface DesktopHubBridge {
   createPairingCode(host?: string, options?: { readonly reattachDeviceId?: string }): Promise<DesktopHubResult<PairingCodeResponse>>;
   /** Owner session required: the Hub's backup state (view-only). A transferred Hub answers the distinct error code `hub-transferred`. */
   backupStatus(): Promise<DesktopHubResult<BackupStatusResponse>>;
+  /** Owner session required: what of the Hub's platform is already set up (read-only, no administrator prompt). */
+  provisioningStatus(): Promise<DesktopHubResult<HubProvisioningResponse>>;
   renameDevice(deviceId: string, displayName: string): Promise<DesktopHubResult<DeviceInfo>>;
   revokeDevicePreview(deviceId: string): Promise<DesktopHubResult<ConfirmPreview>>;
   revokeDevice(deviceId: string, confirmToken: string): Promise<DesktopHubResult<OkResponse>>;
@@ -352,6 +413,10 @@ export interface DesktopHubBridge {
   setupLocalHub(request: DesktopLocalHubSetupRequest): Promise<DesktopHubResult<DesktopLocalHubSetupResult>>;
   /** Updates the installed Hub from the Hub bundled in this build (UAC-elevated). Codes also include `unsupported-in-dev`, `no-update`, `update-failed`. */
   updateLocalHub(): Promise<DesktopHubResult<DesktopLocalHubUpdateResult>>;
+  /** The installed Hub's Windows service state, without elevation (Milestone 1118). */
+  hubServiceState?(): Promise<DesktopHubResult<{ readonly state: DesktopHubServiceState }>>;
+  /** Starts a stopped Hub service: its own UAC-elevated command. Codes also include `start-failed`. */
+  startHubService?(): Promise<DesktopHubResult<{ readonly state: DesktopHubServiceState }>>;
   /** Opens the enrolled Hub's own web page in the default browser. Takes no URL: main resolves it and only opens `https:`. Codes: `not-enrolled`, `invalid-url`. */
   openWeb(): Promise<DesktopHubResult<{ readonly ok: true }>>;
   /** Step 1: fetches the Hub's public root over the pinned channel and returns its SHA-256 fingerprint plus a 60-second single-use token. Changes nothing. */
@@ -902,6 +967,8 @@ export interface DesktopVaultBridge {
   status(): Promise<DesktopHubResult<DesktopVaultStatus>>;
   unlock(params: { readonly password: string }): Promise<DesktopHubResult<DesktopVaultStatus>>;
   lock(): Promise<DesktopHubResult<DesktopVaultStatus>>;
+  /** The owner typed or clicked on the vault page: restarts the idle clocks while unlocked. Never unlocks. */
+  activity(): Promise<DesktopHubResult<DesktopVaultStatus>>;
   list(params: { readonly trashed?: boolean }): Promise<DesktopHubResult<{ readonly items: readonly DesktopVaultItemSummary[] }>>;
   get(params: { readonly id: string }): Promise<DesktopHubResult<DesktopVaultItem>>;
   create(params: { readonly type: DesktopVaultItemType; readonly title: string; readonly fields?: Readonly<Record<string, string>> }): Promise<DesktopHubResult<DesktopVaultItem>>;

@@ -27,6 +27,9 @@ export const DESKTOP_VAULT_LOCK_NOTES: Readonly<Record<string, string>> = {
   'hub-locked': 'The Hub locked the vault.',
 };
 
+/** How often typing and clicking are reported to main (main throttles the same way). */
+export const DESKTOP_VAULT_ACTIVITY_MS = 15_000;
+
 export interface DesktopVaultNoteDraft { readonly title: string; readonly body: string }
 
 /**
@@ -44,6 +47,8 @@ export class DesktopVaultStore {
   private readonly nowState = signal(Date.now());
   readonly items = signal<readonly DesktopVaultItemSummary[]>([]);
   readonly selected = signal<DesktopVaultItem | null>(null);
+  /** The list shown: the items, or the vault's own trash. */
+  readonly view = signal<'items' | 'trash'>('items');
   /** The search hits shown instead of the list, or null without a query. */
   readonly searchHits = signal<readonly DesktopVaultItemSummary[] | null>(null);
   readonly editor = signal<{ readonly mode: 'closed' } | { readonly mode: 'create' } | { readonly mode: 'edit' }>({ mode: 'closed' });
@@ -62,6 +67,15 @@ export class DesktopVaultStore {
     return Math.max(0, status.idleRemainingMs - (this.nowState() - this.statusAt()));
   });
 
+  /** What is left of the wait after too many wrong passwords, counted down on this page's clock. */
+  readonly retryRemainingMs = computed(() => {
+    const wait = this.status()?.retryAfterMs ?? null;
+    if (wait === null) return null;
+    const left = wait - (this.nowState() - this.statusAt());
+    return left > 0 ? left : null;
+  });
+
+  private activityAt = 0;
   private revealTimer: ReturnType<typeof setTimeout> | undefined;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private off: (() => void) | undefined;
@@ -101,7 +115,10 @@ export class DesktopVaultStore {
     this.status.set(status);
     if (status.state !== 'unlocked') {
       this.clearPlaintext();
-      if (was === 'unlocked') this.notice.set(DESKTOP_VAULT_LOCK_NOTES[status.lastLock ?? 'manual'] ?? 'The vault is locked.');
+      if (was === 'unlocked') {
+        this.error.set(null);
+        this.notice.set(DESKTOP_VAULT_LOCK_NOTES[status.lastLock ?? 'manual'] ?? 'The vault is locked.');
+      }
     } else if (was !== 'unlocked') {
       this.notice.set('The vault is unlocked.');
     }
@@ -116,6 +133,7 @@ export class DesktopVaultStore {
   /** Drops every decrypted value and the clipboard copy. */
   clearPlaintext(): void {
     this.items.set([]);
+    this.view.set('items');
     this.searchHits.set(null);
     this.selected.set(null);
     this.editor.set({ mode: 'closed' });
@@ -133,6 +151,8 @@ export class DesktopVaultStore {
     this.error.set(null);
     try {
       const result = await work(bridge);
+      // Every request that reaches main restarts its idle clock, so the countdown restarts with it.
+      if (result.ok && label !== 'unlock' && label !== 'lock') this.noteActivity();
       if (result.ok) return result.result;
       this.fail(result);
       return null;
@@ -156,9 +176,26 @@ export class DesktopVaultStore {
     else await this.refreshStatus();
   }
 
-  async loadList(trashed = false): Promise<void> {
-    const answer = await this.run('list', (b) => b.list({ trashed }));
-    if (answer !== null) this.items.set(answer.items);
+  async loadList(): Promise<void> {
+    const view = this.view();
+    const answer = await this.run('list', (b) => b.list({ trashed: view === 'trash' }));
+    if (answer !== null && this.view() === view) this.items.set(answer.items);
+  }
+
+  async setView(view: 'items' | 'trash'): Promise<void> {
+    if (this.view() === view) return;
+    this.closeItem();
+    this.items.set([]);
+    this.searchHits.set(null);
+    this.view.set(view);
+    await this.loadList();
+  }
+
+  async restore(id: string): Promise<void> {
+    if ((await this.run('restore', (b) => b.restore({ id }))) === null) return;
+    this.closeItem();
+    this.notice.set('Restored from the vault trash.');
+    await this.loadList();
   }
 
   async open(id: string): Promise<void> {
@@ -166,7 +203,21 @@ export class DesktopVaultStore {
     if (item !== null) { this.selected.set(item); this.revealed.set(null); this.editor.set({ mode: 'closed' }); }
   }
 
-  /** A file request reached main, which restarted the idle clock without pushing a status. */
+  /**
+   * Real user input on the vault page (typing, clicking), so that writing a long note is not idle. Called only from those events, never by a timer. Sends at most
+   * one signal per `DESKTOP_VAULT_ACTIVITY_MS`, and none while the countdown restarted that recently.
+   */
+  async userActivity(): Promise<void> {
+    const bridge = this.bridge();
+    const now = Date.now();
+    if (bridge === undefined || this.status()?.state !== 'unlocked' || now - Math.max(this.statusAt(), this.activityAt) < DESKTOP_VAULT_ACTIVITY_MS) return;
+    this.activityAt = now;
+    const result = await bridge.activity();
+    // Not unlocked any more: main has pushed that already. Never bring back a vault that locked meanwhile.
+    if (result.ok && result.result.state === 'unlocked' && this.status()?.state === 'unlocked') this.adopt(result.result);
+  }
+
+  /** A request reached main, which restarted the idle clock without pushing a status. */
   noteActivity(): void {
     const status = this.status();
     if (status?.state !== 'unlocked') return;
@@ -226,5 +277,9 @@ export class DesktopVaultStore {
     this.clearPlaintext();
     const bridge = this.bridge();
     if (this.status()?.state === 'unlocked' && bridge !== undefined) void bridge.lock();
+    // Nothing listens from here on, so the last status would be stale at the next visit.
+    this.status.set(null);
+    this.error.set(null);
+    this.notice.set('');
   }
 }

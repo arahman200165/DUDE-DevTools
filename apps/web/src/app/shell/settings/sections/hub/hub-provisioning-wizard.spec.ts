@@ -23,9 +23,21 @@ describe('Hub provisioning wizard', () => {
       TestBed.resetTestingModule();
     }
     const m = await mountWizard();
-    expect(textOf(m.el, 'hub-provisioning')).toContain("Set up this Hub's platform");
-    expect(textOf(m.el, 'provision-start')).toBe('Start (Windows will ask for administrator permission once)');
+    // Without an owner session the Hub's state is unknown, so nothing is presented as a setup from scratch.
+    expect(textOf(m.el, 'hub-provisioning')).not.toContain("Set up this Hub's platform");
+    expect(textOf(m.el, 'provision-unknown')).toContain('nothing needs doing');
     expect(m.port.provisionOpen).not.toHaveBeenCalled();
+  });
+
+  it('says a provisioned Hub is already set up, and offers setup as new only for an empty one', async () => {
+    for (const [overall, done, heading] of [['ready', true, "This Hub's platform"], ['degraded', true, "This Hub's platform"], ['not-provisioned', false, "Set up this Hub's platform"]] as const) {
+      const m = await mountWizard({ overrides: { localProvisioningStatus: async () => ({ overall, checkedAt: '', lastRun: null, components: [], secrets: [], commands: [] }) } });
+      expect(textOf(m.el, 'hub-provisioning')).toContain(heading);
+      expect(byId(m.el, 'provision-already') !== null).toBe(done);
+      expect(m.port.provisionOpen).not.toHaveBeenCalled();
+      document.body.replaceChildren();
+      TestBed.resetTestingModule();
+    }
   });
 
   it('Start opens one session and shows what is already ready', async () => {

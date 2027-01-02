@@ -312,6 +312,7 @@ export function registerHubHandlers(
   });
 
   define({ channel: 'dude:hub:owner:backupStatus', method: 'hub.owner.backupStatus', parse: none });
+  define({ channel: 'dude:hub:owner:provisioningStatus', method: 'hub.owner.provisioningStatus', parse: none });
 
   define({
     channel: 'dude:hub:owner:renameDevice', method: 'hub.owner.renameDevice',

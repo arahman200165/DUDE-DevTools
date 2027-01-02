@@ -17,6 +17,14 @@ export async function probeGuestSession(fetchFn: typeof fetch = fetch): Promise<
 }
 
 /**
+ * Pages that never enter guest tools: the Hub's root and its own `/hub/` pages are the owner's way in. A browser holding only a guest
+ * cookie (the owner's phone after trying an invite) gets the sign-in page there, not the public landing page.
+ */
+export function isOwnerEntryPath(pathname: string): boolean {
+  return pathname === '/' || pathname.startsWith('/hub/');
+}
+
+/**
  * Turns on guest tools mode (32-SS6, Milestone 1066, PD-278) when a guest is signed in. The caller has already found that there is no owner session; an owner session always wins. Storage is
  * renamed before the flag is set and before Angular starts.
  */

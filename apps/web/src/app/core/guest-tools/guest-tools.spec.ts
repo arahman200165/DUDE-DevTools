@@ -11,7 +11,7 @@ import { PlatformService } from '../platform/platform.service';
 import { PRESENCE_PORT } from '../presence/presence.port';
 import { SAVESPHERE } from '../savesphere/savesphere.token';
 import { SYNC_PORT } from '../sync/sync.port';
-import { enterGuestTools, probeGuestSession } from './guest-boot';
+import { enterGuestTools, isOwnerEntryPath, probeGuestSession } from './guest-boot';
 import { GUEST_STORAGE_PREFIX, installGuestStorage } from './guest-storage';
 
 function memoryStorage(): Storage {
@@ -114,6 +114,13 @@ describe('entering guest tools mode', () => {
     expect(await enterGuestTools(answer(200, { guest: {} }), install)).toBe(true);
     expect(install).toHaveBeenCalledOnce();
     expect(isGuestTools()).toBe(true);
+  });
+});
+
+describe('owner entry paths', () => {
+  it('keeps the Hub root and /hub/ pages out of guest tools, and nothing else', () => {
+    expect(['/', '/hub/sign-in', '/hub/recover'].map(isOwnerEntryPath)).toEqual([true, true, true]);
+    expect(['/app', '/tools/base64', '/hubble'].map(isOwnerEntryPath)).toEqual([false, false, false]);
   });
 });
 

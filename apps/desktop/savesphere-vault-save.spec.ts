@@ -41,6 +41,19 @@ describe('saving a decrypted vault file', () => {
     expect(await createVaultSaveFiles(async () => null).open('x')).toBeNull();
   });
 
+  it('removes unfinished partials synchronously at quit and leaves the destination alone', async () => {
+    const folder = dir();
+    const target = join(folder, 'keep.txt');
+    writeFileSync(target, 'old');
+    const save = createVaultSaveFiles(async () => target);
+    const pending = await save.open('keep.txt');
+    await save.write(pending!.handle, Buffer.from('half'));
+    save.discardAllNow();
+    expect(readdirSync(folder)).toEqual(['keep.txt']);
+    expect(readFileSync(target, 'utf-8')).toBe('old');
+    await save.abortAll();
+  });
+
   it('leaves an existing file untouched until the save finishes, and after one that fails', async () => {
     const folder = dir();
     const target = join(folder, 'keep.txt');

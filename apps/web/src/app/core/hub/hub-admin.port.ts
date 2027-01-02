@@ -28,7 +28,7 @@ import type {
 import type { AgentDiagnostics } from '@dude-devtools/contracts';
 import type {
   DesktopHubEnrollment, DesktopHubOwnerStatus, DesktopHubProbe, DesktopHubStatus, DesktopLocalHubInfo, DesktopRootCertificatePreview, DesktopLocalHubSetupRequest, DesktopLocalHubSetupResult,
-  DesktopLocalHubUpdateResult, DesktopProvisionProgress, DesktopProvisionRequest, DesktopProvisionResultMap, DesktopProvisionStatus, DesktopProvisionStepId,
+  DesktopHubServiceState, DesktopLocalHubUpdateResult, DesktopProvisionProgress, DesktopProvisionRequest, DesktopProvisionResultMap, DesktopProvisionStatus, DesktopProvisionStepId,
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 
 export type {
@@ -179,6 +179,9 @@ export interface HubAdminPort {
    * Codes: `elevation-cancelled`, `elevation-failed`, `session-failed`, `no-session`, `stale-preview`, `refused`, `busy`, `not-installed`, `unsupported-platform`, `not-enrolled`, `timeout`, `bad-request`, and the Hub's own.
    */
   provisionOpen?(): Promise<DesktopProvisionStatus>;
+  /** Desktop only, Milestone 1118: the installed Hub's service state (unelevated), and the elevated command that starts a stopped one. */
+  hubServiceState?(): Promise<{ readonly state: DesktopHubServiceState }>;
+  startHubService?(): Promise<{ readonly state: DesktopHubServiceState }>;
   provisionStep?<S extends DesktopProvisionStepId>(request: Extract<DesktopProvisionRequest, { readonly step: S }>): Promise<DesktopProvisionResultMap[S]>;
   provisionChooseBackupFolder?(): Promise<{ readonly canceled: boolean; readonly folder: string | null }>;
   provisionClose?(): Promise<{ readonly closed: boolean }>;
@@ -428,6 +431,8 @@ export interface HubAdminPort {
    * so nothing reachable from a browser session can widen exposure.
    */
   provisioningStatus?(): Promise<HubProvisioningResponse>;
+  /** Desktop only: the same read over the Agent's owner session, so the setup wizard can say what is already set up. A separate name keeps the Hub-web Platform panel off the desktop. */
+  localProvisioningStatus?(): Promise<HubProvisioningResponse>;
   tunnelStatus?(): Promise<HubTunnelStatusResponse>;
 
   // Hub-served web build only (rejects `unavailable` elsewhere).

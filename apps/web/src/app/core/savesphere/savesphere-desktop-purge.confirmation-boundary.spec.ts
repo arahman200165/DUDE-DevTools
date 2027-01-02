@@ -360,7 +360,7 @@ describe('Desktop purge is not reachable except from the trash view (Milestone 1
   };
   const text = (file: string): string => readFileSync(resolve(process.cwd(), file), 'utf8');
   /** The calls that start or confirm a purge (not the word "purge" in a keyword or a comment). */
-  const PURGE_CALL = /\b(startPurge|startPurgeOf|confirmPurge|previewPurge|saveSpherePurge|saveSpherePurgePreview|SaveSphereTrashStore)\b|\.purge\(/;
+  const PURGE_CALL = /\b(startPurge|startPurgeOf|confirmPurge|purgeSelected|previewPurge|saveSpherePurge|saveSpherePurgePreview|SaveSphereTrashStore)\b|\.purge\(/;
 
   it('no keyboard shortcut, palette source, deep link, route, notification or toast file contains a call that starts a purge', () => {
     const entryPoints = [
@@ -372,9 +372,10 @@ describe('Desktop purge is not reachable except from the trash view (Milestone 1
   });
 
   it('only the trash view (store, list, panel) and the adapters start or confirm a purge in the web app, and no route or deep link names a purge', () => {
-    const callers = sourceFiles('apps/web/src/app').filter((file) => /\b(startPurge|startPurgeOf|confirmPurge)\b/.test(text(file))).sort();
+    const callers = sourceFiles('apps/web/src/app').filter((file) => /\b(startPurge|startPurgeOf|confirmPurge|purgeSelected)\b/.test(text(file))).sort();
     expect(callers).toEqual([
       'apps/web/src/app/core/savesphere/savesphere-trash.store.ts',
+      'apps/web/src/app/shell/savesphere/savesphere-list/savesphere-list.html',
       'apps/web/src/app/shell/savesphere/savesphere-list/savesphere-list.ts',
       'apps/web/src/app/shell/savesphere/savesphere-purge-panel/savesphere-purge-panel.html',
       'apps/web/src/app/shell/savesphere/savesphere-purge-panel/savesphere-purge-panel.ts',
@@ -388,7 +389,7 @@ describe('Desktop purge is not reachable except from the trash view (Milestone 1
     for (const file of sourceFiles('apps/web/src/app/core/routing')) expect(text(file), file).not.toMatch(/purge/i);
   });
 
-  it('the purge button exists only in the trash view, is never focused by default and the trash view opening starts no purge', () => {
+  it('the purge buttons exist only in the trash view, are never focused by default and the trash view opening starts no purge', () => {
     const list = text('apps/web/src/app/shell/savesphere/savesphere-list/savesphere-list.html');
     const panelHtml = text('apps/web/src/app/shell/savesphere/savesphere-purge-panel/savesphere-purge-panel.html');
     const panelTs = text('apps/web/src/app/shell/savesphere/savesphere-purge-panel/savesphere-purge-panel.ts');
@@ -401,7 +402,9 @@ describe('Desktop purge is not reachable except from the trash view (Milestone 1
     // The list's view effect only reads the summary (or closes an open preview); a purge starts from two click handlers.
     expect(listTs).toMatch(/inTrash \? void this\.trashStore\.loadSummary\(\) : this\.trashStore\.closePurge\(\)/);
     expect(listTs.match(/startPurge/g)).toHaveLength(1);
-    // There is no select-all or bulk toggle in the trash view.
-    expect(list).not.toMatch(/select-all|selectAll|toggle-all|checkAll/i);
+    // Select all and the row ticks only choose; the selected rows are deleted through the same preview, from one button.
+    expect(list.match(/purgeSelected\(\)/g)).toHaveLength(1);
+    expect(list).toMatch(/\(click\)="purgeSelected\(\)"/);
+    expect(list).toMatch(/\(change\)="toggleAll\(\$event\)"/);
   });
 });

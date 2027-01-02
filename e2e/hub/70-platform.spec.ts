@@ -373,7 +373,7 @@ test('6. Google sign-in: link and sign in; wrong sub, nonce, aud and exp are ref
   }
   await idp.control('failure', {});
   const stranger = await viaGoogle({ account: { sub: 'someone-elses-sub', email: 'stranger@example.com' } }); // a valid token for an account nobody linked
-  expect(stranger.callback?.headers['location']).toMatch(/\/hub\/sign-in\?oidc=failed/);
+  expect(stranger.callback?.headers['location']).toMatch(/\/hub\/sign-in\?oidc=refused/);
   expect(await signedIn(stranger.callback!)).toBe(false);
 
   // The real thing works, and only once: the code is single use.

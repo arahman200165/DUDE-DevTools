@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { LocalHubUpdateService } from '../../../core/hub/local-hub-update.service';
 import { HubAdminError, type HubAdminPort } from '../../../core/hub/hub-admin.port';
 import type { FakeLocalHubScenario } from '../../../core/platform/testing/fake-hub';
 import { EnvironmentSettings } from './environment-settings';
@@ -44,6 +45,25 @@ async function acknowledgeCodes(fixture: Parameters<typeof settle>[0], el: HTMLE
 
 describe('Environment & Hub local Hub setup', () => {
   afterEach(() => document.body.replaceChildren());
+
+  it('shows a waiting state, not the connection error, while an update restarts the Hub, and shows errors when the update fails', async () => {
+    const down = { ...ENROLLED_STATUS, connection: 'offline' as const, reachable: false, lastError: 'connect ECONNREFUSED 127.0.0.1:47600' };
+    let fail!: (error: Error) => void;
+    const { fixture, el } = await mount('update-available', {
+      status: async () => down,
+      updateLocalHub: () => new Promise((_, reject) => { fail = reject; }),
+    });
+    expect(text(el, 'last-error')).toContain('ECONNREFUSED');
+    const update = TestBed.inject(LocalHubUpdateService).update().catch(() => undefined);
+    await settle(fixture);
+    expect(byId(el, 'last-error')).toBeNull();
+    expect(text(el, 'hub-restarting')).toContain('restarting');
+    fail(new HubAdminError('update-failed', 'The Hub update did not complete.'));
+    await update;
+    await settle(fixture);
+    expect(byId(el, 'hub-restarting')).toBeNull();
+    expect(text(el, 'last-error')).toContain('ECONNREFUSED');
+  });
 
   it('not installed shows how to add the Hub and no wizard', async () => {
     const { el } = await mount('not-installed');

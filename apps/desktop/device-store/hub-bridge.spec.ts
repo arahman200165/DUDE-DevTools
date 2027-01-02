@@ -62,6 +62,7 @@ const VALID: Record<Exclude<keyof DesktopHubBridge, 'onStatusChanged' | 'onViewC
     invalid: [[1], ['bad host'], ['a'.repeat(256)], [undefined, {}], [undefined, { reattachDeviceId: 'x' }], [undefined, { reattachDeviceId: UUID, extra: 1 }], [undefined, { other: UUID }], [undefined, [UUID]], [undefined, UUID], [undefined, null], ['hub.local', { reattachDeviceId: 5 }], ['hub.local', { reattachDeviceId: UUID }, 1]],
   },
   backupStatus: { channel: 'dude:hub:owner:backupStatus', args: [], invalid: [[1]] },
+  provisioningStatus: { channel: 'dude:hub:owner:provisioningStatus', args: [], invalid: [[1]] },
   renameDevice: { channel: 'dude:hub:owner:renameDevice', args: [UUID, 'Desk'], invalid: [[], ['nope', 'Desk'], [UUID, ''], [UUID, 5], [UUID, 'Desk', 'x']] },
   revokeDevicePreview: { channel: 'dude:hub:owner:revokeDevicePreview', args: [UUID], invalid: [[], ['../x'], [1]] },
   revokeDevice: { channel: 'dude:hub:owner:revokeDevice', args: [UUID, TOKEN], invalid: [[UUID], [UUID, 'a b'], [UUID, 'a'.repeat(129)], ['x', TOKEN]] },
@@ -85,6 +86,8 @@ const VALID: Record<Exclude<keyof DesktopHubBridge, 'onStatusChanged' | 'onViewC
   },
   updateLocalHub: { channel: 'dude:hub:updateLocalHub', args: [], invalid: [[1]] },
   // The provisioning wizard (Milestone 853): its behaviour and the full request grammar are pinned in hub-provision.spec.ts; here only the channel, the sender check and arity.
+  hubServiceState: { channel: 'dude:hub:hubServiceState', args: [], invalid: [[1]] },
+  startHubService: { channel: 'dude:hub:startHubService', args: [], invalid: [[1], ['DudeDevToolsHub']] },
   provisionOpen: { channel: 'dude:hub:provisionOpen', args: [], invalid: [[1], ['x']] },
   provisionStep: {
     channel: 'dude:hub:provisionStep', args: [{ step: 'status' }],
@@ -183,7 +186,7 @@ describe('hub bridge', () => {
   });
 
   // The install step needs a token from a preview; its boundary is covered in hub-web-bridge.confirmation-boundary.spec.ts.
-  it.each(Object.entries(VALID).filter(([name]) => name !== 'installRootCertificate' && !name.startsWith('provision')))('%s forwards valid payloads from this window', async (_name, v) => {
+  it.each(Object.entries(VALID).filter(([name]) => name !== 'installRootCertificate' && !name.startsWith('provision') && !name.endsWith('HubService') && name !== 'hubServiceState'))('%s forwards valid payloads from this window', async (_name, v) => {
     setup((method) => (method === 'hub.status' || method === 'hub.enroll' || method === 'hub.reconnect' ? ENROLLED : method === 'hub.probeLocal' ? { found: true, bootstrapped: true, hubInstanceId: 'h', spkiSha256: 's', compatibility: 'compatible', hubVersion: '0.1.0' }
       : method === 'hub.bootstrapLocal' ? { recoveryCodes: ['A'], status: ENROLLED }
       : method === 'hub.unenroll' ? { ok: true, hubStillListsDevice: false } : method === 'hub.owner.status' || method === 'hub.owner.signIn' ? { signedIn: true, displayName: 'O', expiresAt: null }

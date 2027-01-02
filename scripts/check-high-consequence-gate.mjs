@@ -16,6 +16,7 @@ const coreBoundarySpecs=[
   'apps/web/src/app/shell/settings/sections/security-settings.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/settings/sections/hub/google-accounts-panel.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/settings/sections/hub/hub-provisioning-wizard.confirmation-boundary.spec.ts',
+  'apps/web/src/app/shell/settings/sections/hub/hub-maintenance.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/settings/sections/environment-local-hub.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/settings/sections/environment-settings.confirmation-boundary.spec.ts',
   'apps/web/src/app/shell/settings/sections/environment-hub-web.confirmation-boundary.spec.ts',
@@ -48,7 +49,7 @@ const coreBoundarySpecs=[
   'apps/web/src/app/core/savesphere/savesphere-desktop-purge.confirmation-boundary.spec.ts',
 ];
 run('node_modules/@angular/cli/bin/ng.js',['test',...coreBoundarySpecs.map(spec=>`--include=${spec}`),'--watch=false']);
-run('node_modules/vitest/vitest.mjs',['run','--config','vitest.electron.config.mts','apps/desktop/device-store/store-reset.confirmation-boundary.spec.ts','apps/desktop/device-store/hub-web-bridge.confirmation-boundary.spec.ts','apps/desktop/device-store/hub-provision.confirmation-boundary.spec.ts','apps/device-agent/src/sync/standalone.confirmation-boundary.spec.ts','apps/device-agent/src/rpc/lifecycle.spec.ts',
+run('node_modules/vitest/vitest.mjs',['run','--config','vitest.electron.config.mts','apps/desktop/device-store/store-reset.confirmation-boundary.spec.ts','apps/desktop/device-store/hub-web-bridge.confirmation-boundary.spec.ts','apps/desktop/device-store/hub-provision.confirmation-boundary.spec.ts','apps/desktop/device-store/hub-maintenance.confirmation-boundary.spec.ts','apps/device-agent/src/sync/standalone.confirmation-boundary.spec.ts','apps/device-agent/src/rpc/lifecycle.spec.ts',
   // Watched-folder capture (32-SS3, Milestone 910 part A): Import existing files previews (counts only, nothing sent), only a confirmed single-use token sends; sources are read-only.
   'apps/desktop/watch-capture/import-existing.confirmation-boundary.spec.ts',
   // SaveSphere folder import (32-SS3, Milestone 913): the desktop handler previews (nothing sent, read-only), only a confirmed single-use token zips and uploads.

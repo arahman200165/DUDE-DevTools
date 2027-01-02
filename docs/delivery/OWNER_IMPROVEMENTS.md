@@ -48,3 +48,23 @@ Later the same day: desktop PDF highlight and annotated copy passed; a notebook 
 - G3 started: Gmail linked again through the unverified-app screen on 2027-01-01. **Check on 2027-01-09 that it still works.**
 
 Also passed since the Session 1 note: desktop graph, canvas, task conversion, file attach, new notebook, new type and view, all seen on the web.
+
+## Fixes (2027-01-01, Milestone 1118)
+
+All 18 items were worked on. **Fixed in code with targeted specs; none is verified by the owner yet.** They need a new build, and item 1 also needs the Hub updated.
+
+| Items | What changed |
+|---|---|
+| 1 | New desktop screen: Settings > Environment & Hub > Hub maintenance. Restore and purge stay on the command line |
+| 2 | The Hub setup section reads the Hub's real status; finished guided setup no longer reopens after an installer run (a behaviour change) |
+| 3, 11, 12, 13 | Update waits for the Hub to answer; the export notebook list reloads; a pointer to turn on the desktop copy; Settings scrolling |
+| 4, 16, 17 | No install banner on the Hub web; a refused Google account says so; the Hub root leads to sign-in for a guest-cookie browser |
+| 5, 6, 15, 18 | New and moved notes update the list; task titles use the first line; Trash multi-select |
+| 7 to 10 | Vault restyle, collapsible move preview, download cancel, no empty or partial files |
+| 14 | The desktop Vault button shows. The desktop vault also got fixes found by reading it: locking on close to tray, idle countdown, typing counts as activity, trash and restore |
+
+Causes for items 2 and 3 are partly inferred. Open, noticed while fixing:
+
+- The vault session ends after 15 minutes however much is typed, so a longer unsaved note is lost.
+- On the Hub web, typing does not restart the vault idle clock.
+- A web vault download no longer asks where to save, unless the browser is set to ask (the price of never leaving an empty file).

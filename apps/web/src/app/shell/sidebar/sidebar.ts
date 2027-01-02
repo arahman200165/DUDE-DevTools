@@ -15,6 +15,7 @@ import { ToolLauncherService } from '../../core/registry/tool-launcher.service';
 import { CategoryIcon } from '../../shared/components/category-icon/category-icon';
 import { OfflineAvailability } from '../../shared/components/offline-badge/offline-availability.directive';
 import { SAVESPHERE } from '../../core/savesphere/savesphere.token';
+import { injectSaveSphereSetupPointer } from '../../core/savesphere/savesphere-setup-pointer';
 import { SaveSphereSidebarInboxLink } from '../savesphere/savesphere-sidebar-inbox-link/savesphere-sidebar-inbox-link';
 
 const RECENTS_LIMIT = 5;
@@ -44,6 +45,8 @@ export class Sidebar {
   private readonly launcher = inject(ToolLauncherService);
   /** SaveSphere (exception #15) has no sidebar link where its port is unavailable (Pages, standalone web, desktop for now). */
   protected readonly saveSphere = inject(SAVESPHERE);
+  /** A connected desktop with the local copy off gets a pointer to where it is turned on, instead of nothing. */
+  protected readonly saveSphereSetup = injectSaveSphereSetupPointer();
 
   protected readonly categories = TOOL_CATEGORIES;
   protected readonly meta = CATEGORY_METADATA;

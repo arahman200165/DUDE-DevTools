@@ -82,7 +82,7 @@ describe('Google sign-in routes', () => {
       const url = new URL(callbackUrl);
       const res = await h.call('GET', `/auth/oidc/callback${url.search}`, { cookie: s.cookie, headers: { ...CROSS_SITE_NAVIGATION } });
       expect(res.status).toBe(302);
-      expect(location(res)).toBe('/hub/sign-in?oidc=failed');
+      expect(location(res)).toBe('/hub/sign-in?oidc=refused');
     });
 
     it('a provider failure is an ordinary answer, never a 5xx other than the explained 503', async () => {
@@ -137,16 +137,16 @@ describe('Google sign-in routes', () => {
       expect((await h.call('GET', '/auth/oidc/accounts', { cookie: s.cookie })).json.accounts.map((a: { email: string }) => a.email)).toEqual(['renamed@example.com']);
     });
 
-    it('refuses an account that is not linked, whatever its address, with the generic redirect and no session', async () => {
+    it('refuses an account that is not linked, whatever its address, with the refused redirect and no session', async () => {
       const { h } = await linkedHub();
       const stranger = await h.signInWithGoogle(STRANGER_ACCOUNT);
       expect(stranger.callback.status).toBe(302);
-      expect(location(stranger.callback)).toBe('/hub/sign-in?oidc=failed');
+      expect(location(stranger.callback)).toBe('/hub/sign-in?oidc=refused');
       expect(stranger.callback.setCookie).toBeUndefined();
 
       // The SAME address under another subject is a stranger: identity is the sub, never the address.
       const sameAddress = await h.signInWithGoogle({ sub: 'someone-elses-sub', email: OWNER_ACCOUNT.email });
-      expect(location(sameAddress.callback)).toBe('/hub/sign-in?oidc=failed');
+      expect(location(sameAddress.callback)).toBe('/hub/sign-in?oidc=refused');
       expect(sameAddress.callback.setCookie).toBeUndefined();
 
       const refused = audits(h, 'oidc.refused-account');
@@ -159,7 +159,7 @@ describe('Google sign-in routes', () => {
     it('a Hub with no linked account refuses every Google account the same way (nothing reveals whether any exists)', async () => {
       const h = await start();
       const res = await h.signInWithGoogle(OWNER_ACCOUNT);
-      expect(location(res.callback)).toBe('/hub/sign-in?oidc=failed');
+      expect(location(res.callback)).toBe('/hub/sign-in?oidc=refused');
       const linked = await linkedHub();
       const other = await linked.h.signInWithGoogle(STRANGER_ACCOUNT);
       expect(location(other.callback)).toBe(location(res.callback));

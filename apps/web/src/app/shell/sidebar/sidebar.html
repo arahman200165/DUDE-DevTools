@@ -85,6 +85,11 @@
     @defer (on immediate) {
       <app-savesphere-sidebar-inbox-link />
     }
+  } @else if (saveSphereSetup()) {
+    <a routerLink="/settings/sync" class="mx-2 mt-2 flex flex-col rounded-sm px-2 py-1 text-ui text-text-muted hover:bg-panel-elevated hover:text-text" data-testid="savesphere-setup-pointer">
+      SaveSphere
+      <span class="text-ui-xs">Off on this device. Turn on in Sync…</span>
+    </a>
   }
 
   <nav class="flex-1 overflow-y-auto py-1">

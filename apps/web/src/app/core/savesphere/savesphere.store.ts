@@ -555,7 +555,7 @@ export class SaveSphereStore {
     this.noticeState.set(null);
     try {
       const item = await this.port.createItem({ type: 'note', title: title.slice(0, 300) });
-      this.syncIntoList(item);
+      this.addToList();
       return item;
     } catch (error) {
       this.noticeState.set({ kind: 'error', text: mapSaveSphereError(error).message });
@@ -577,7 +577,7 @@ export class SaveSphereStore {
     this.noticeState.set(null);
     try {
       const item = await create.call(this.port, { title: title.slice(0, 300) });
-      this.syncIntoList(item);
+      this.addToList();
       return item;
     } catch (error) {
       this.noticeState.set({ kind: 'error', text: mapSaveSphereError(error).message });
@@ -1551,11 +1551,28 @@ export class SaveSphereStore {
     this.detailItemState.set(applyPatch(item, this.pendingPatch));
   }
 
+  /**
+   * A new item has no row yet, and `syncIntoList` only replaces or drops rows: the Hub (or replica) is asked again, so the item lands where the current view,
+   * filters and order put it. A list not loaded yet reads it on first visit; one still loading is asked again, because its answer may predate the item.
+   */
+  private addToList(): void {
+    const status = this.listStatusState();
+    if (status !== 'idle') void this.loadList({ silent: status === 'loaded' });
+  }
+
   /** Keeps the shown list right after an edit: updated in place while it still belongs to the view, dropped when it no longer does. */
   private syncIntoList(item: SaveSphereItem): void {
     const view = this.filtersState().view;
     this.itemsState.update((items) => (itemMatchesView(item, view) ? replaceItem(items, item) : removeItem(items, item.id)));
     this.reviewState.update((s) => (item.needsReview ? { ...s, data: replaceItem(s.data, item) } : { ...s, data: removeItem(s.data, item.id) }));
+  }
+
+  /** An item that left the library by another route (Move to vault): every list that still shows it drops it, and the open detail closes. */
+  forgetItem(id: string): void {
+    this.itemsState.update((items) => removeItem(items, id));
+    this.reviewState.update((s) => ({ ...s, data: removeItem(s.data, id) }));
+    this.searchHitsState.update((hits) => hits.filter((hit) => hit.item.id !== id));
+    if (this.confirmed?.id === id) this.closeItem();
   }
 
   private afterRowEdit(item: SaveSphereItem, status: string, words: string): void {

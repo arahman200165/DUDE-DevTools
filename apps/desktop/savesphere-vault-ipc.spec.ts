@@ -37,7 +37,7 @@ const SECRET_TITLE = 'sentinel-secret-title-1043';
 
 const mainFrame = { url: `${APP}savesphere/vault` };
 const own = { isDestroyed: () => false, mainFrame, send: vi.fn(), on: vi.fn() };
-const window = { isDestroyed: () => false, webContents: own, once: vi.fn() } as any;
+const window = { isDestroyed: () => false, webContents: own, once: vi.fn(), on: vi.fn() } as any;
 const goodEvent = { sender: own, senderFrame: mainFrame };
 
 describe('the sender check', () => {
@@ -69,11 +69,11 @@ describe('the sender check', () => {
 describe('the allowlist table', () => {
   it('is exactly its channels under one prefix, one row each, and the preload names the same ones', () => {
     expect(VAULT_METHOD_NAMES.sort()).toEqual([
-      'abortSaveFile', 'beginFile', 'closeSaveFile', 'completeFile', 'copy', 'create', 'deleteFile', 'get', 'getFileChunk', 'getRevision', 'list', 'listFiles', 'listRevisions', 'lock', 'openSaveFile', 'previewFileDelete', 'putFileChunk',
+      'abortSaveFile', 'activity', 'beginFile', 'closeSaveFile', 'completeFile', 'copy', 'create', 'deleteFile', 'get', 'getFileChunk', 'getRevision', 'list', 'listFiles', 'listRevisions', 'lock', 'openSaveFile', 'previewFileDelete', 'putFileChunk',
       'restore', 'search', 'status', 'trash', 'unlock', 'update', 'writeSaveFile',
     ]);
     const channels = VAULT_METHOD_NAMES.map((m) => VAULT_REQUESTS[m].channel);
-    expect(new Set(channels).size).toBe(24);
+    expect(new Set(channels).size).toBe(25);
     for (const channel of channels) expect(channel.startsWith(VAULT_CHANNEL_PREFIX)).toBe(true);
     const bridge = readFileSync(resolve(__dirname, 'savesphere-vault-renderer-bridge.ts'), 'utf-8');
     const named = [...bridge.matchAll(/'(dude:savesphereVault:[A-Za-z]+)'/g)].map((m) => m[1]).filter((c) => c !== 'dude:savesphereVault:stateChanged');
@@ -181,6 +181,41 @@ describe('registration and the full path with a sentinel password, token and pla
     await call('unlock', goodEvent, { password: PASSWORD });
     for (const cb of mock.appListeners.get('before-quit') ?? []) cb();
     expect(await call('status', goodEvent)).toMatchObject({ result: { state: 'locked', lastLock: 'quit' } });
+  });
+
+  it('user activity restarts the idle clocks through one unaudited list read, throttled, and never unlocks', async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, calls } = fakeHost();
+      const { call } = register(host);
+      const ops = () => calls.filter((c) => c.method === 'vault.call').map((c) => c.params.op);
+      await call('activity', goodEvent);
+      expect(ops()).toEqual([]);
+      await call('unlock', goodEvent, { password: PASSWORD });
+      await call('activity', goodEvent);
+      expect(ops()).toEqual(['unlock']);
+      await vi.advanceTimersByTimeAsync(200_000);
+      const answer = await call('activity', goodEvent);
+      expect(ops()).toEqual(['unlock', 'list']);
+      expect(answer).toMatchObject({ ok: true, result: { state: 'unlocked', idleRemainingMs: 300_000 } });
+      // Nothing automatic restarts it: left alone, it still locks.
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(await call('status', goodEvent)).toMatchObject({ result: { state: 'locked', lastLock: 'idle' } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('locks and tells the Hub when the window is hidden to the tray or closed', async () => {
+    for (const [method, event] of [['on', 'hide'], ['once', 'closed']] as const) {
+      window[method].mockClear();
+      const { host, calls } = fakeHost();
+      const { call } = register(host);
+      await call('unlock', goodEvent, { password: PASSWORD });
+      window[method].mock.calls.find((c: unknown[]) => c[0] === event)![1]();
+      expect(await call('status', goodEvent)).toMatchObject({ result: { state: 'locked', lastLock: 'quit' } });
+      expect(calls.some((c) => c.method === 'vault.call' && c.params.op === 'lock' && c.params.params.reason === 'quit')).toBe(true);
+    }
   });
 });
 

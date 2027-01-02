@@ -372,6 +372,18 @@
             }
           </div>
         } @else {
+          @if (store.filters().view === 'trash' && trashStore.purgeAvailable) {
+            <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5" data-testid="savesphere-trash-selection">
+              <label class="flex items-center gap-2 text-ui text-text">
+                <input type="checkbox" data-testid="savesphere-select-all" [checked]="allSelected()" [indeterminate]="selectedCount() > 0 && !allSelected()" (change)="toggleAll($event)" />
+                <span>Select all shown</span>
+              </label>
+              <span class="text-ui-xs text-text-muted" role="status">{{ selectedCount() }} selected@if (selectedCount() > purgeMax) { ; one pass deletes at most {{ purgeMax }} }</span>
+              <button type="button" class="dude-chip dude-chip-off" data-testid="savesphere-purge-selected" [disabled]="selectedCount() === 0 || trashStore.open()" (click)="purgeSelected()">
+                Delete selected permanently…
+              </button>
+            </div>
+          }
           <ul aria-label="Items">
             @for (item of store.items(); track item.id) {
               <li>
@@ -380,6 +392,9 @@
                   [busy]="isBusy(item.id)"
                   [retentionDays]="trashStore.retentionDays()"
                   [canPurge]="trashStore.purgeAvailable"
+                  [selectable]="trashStore.purgeAvailable"
+                  [selected]="trashStore.selected().has(item.id)"
+                  (selectedChange)="trashStore.setSelected(item.id, $event)"
                   (purge)="purge(item)"
                   (pin)="pin(item)"
                   (archive)="archive(item)"

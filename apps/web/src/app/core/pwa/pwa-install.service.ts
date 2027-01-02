@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { PersistenceService } from '../persistence/persistence.service';
+import { isGuestTools } from '../platform/guest-tools-flag';
 import { PlatformService } from '../platform/platform.service';
 
 /** Chromium's `beforeinstallprompt` event, which isn't in lib.dom yet. */
@@ -28,7 +29,11 @@ export class PwaInstallService {
   /** The browser has offered installation and DUDE-DevTools isn't already installed or running as an app. */
   readonly canInstall = computed(() => !!this.deferred() && !this.installedSignal() && !this.runningInstalled);
   readonly installed = computed(() => this.installedSignal() || this.runningInstalled);
-  readonly showHint = computed(() => this.canInstall() && !this.hintDismissed());
+  /**
+   * The one-time Deck hint is the public site's. On the Hub web (an owner's or a guest's browser that is already connected) it is not shown;
+   * Settings › Web & Offline still offers the install.
+   */
+  readonly showHint = computed(() => this.canInstall() && !this.hintDismissed() && this.platform.hostKind !== 'hub-web' && !isGuestTools());
 
   constructor() {
     if (this.platform.isDesktop() || typeof window === 'undefined') return;

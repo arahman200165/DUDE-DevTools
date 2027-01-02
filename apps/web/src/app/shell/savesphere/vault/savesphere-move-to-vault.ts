@@ -1,9 +1,11 @@
-import { Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, Injector, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { SaveSphereVaultMovePreview } from '@dude-devtools/contracts/hub';
 import { SaveSphereCacheService } from '../../../core/savesphere/savesphere-cache.service';
+import { SaveSphereStore } from '../../../core/savesphere/savesphere.store';
 import { SAVESPHERE_VAULT } from '../../../core/savesphere/savesphere-vault.token';
 import { VaultOperationUnlock } from '../../../core/savesphere/vault-operation-unlock';
+import { Disclosure } from '../../../shared/components/disclosure/disclosure';
 import { SaveSphereVaultUnlock } from './savesphere-vault-unlock/savesphere-vault-unlock';
 
 /**
@@ -13,7 +15,9 @@ import { SaveSphereVaultUnlock } from './savesphere-vault-unlock/savesphere-vaul
  */
 @Component({
   selector: 'app-savesphere-move-to-vault',
-  imports: [RouterLink, SaveSphereVaultUnlock],
+  imports: [Disclosure, RouterLink, SaveSphereVaultUnlock],
+  // The preview and the unlock box take the whole row of the item page's action chips.
+  host: { '[class.w-full]': 'preview() !== null || needsUnlock()' },
   template: `
     @if (vault.available) {
       <div class="flex flex-col gap-2">
@@ -27,11 +31,13 @@ import { SaveSphereVaultUnlock } from './savesphere-vault-unlock/savesphere-vaul
             <h3 id="savesphere-move-h" class="text-ui-sm font-semibold">Move "{{ p.title }}" to the vault</h3>
             <p>The text is encrypted as a secure note, and its files are carried into the vault with it. The item is then removed from your library: {{ p.versions }} saved versions, {{ p.comments }} comments, {{ p.shares }} shares, {{ p.publicLinks }} public links, {{ p.copilotThreads }} Copilot conversations and {{ p.exportPackages }} export packages are deleted.</p>
             @if (p.files.length > 0) {
-              <div>
-                <p class="font-semibold">These files move into the vault, encrypted:</p>
-                <ul class="list-disc pl-4">@for (file of p.files; track $index) { <li>{{ file.name }} ({{ file.size }} bytes){{ file.shared ? ', also used by another item: a plain copy stays for it' : '' }}</li> }</ul>
+              @if (sharedCount(p) > 0) {
+                <p data-testid="savesphere-move-shared">{{ sharedCount(p) }} of the files {{ sharedCount(p) === 1 ? 'is' : 'are' }} also used by another item: a plain copy stays for {{ sharedCount(p) === 1 ? 'it' : 'them' }}.</p>
+              }
+              <app-disclosure [label]="'Files that move into the vault (' + p.files.length + ')'" summary="encrypted; plain copies no other item uses are deleted">
+                <ul class="max-h-48 list-disc overflow-y-auto pl-4">@for (file of p.files; track $index) { <li class="break-all">{{ file.name }} ({{ file.size }} bytes){{ file.shared ? ', also used by another item: a plain copy stays for it' : '' }}</li> }</ul>
                 <p class="text-text-muted">Plain copies no other item uses are deleted.</p>
-              </div>
+              </app-disclosure>
             }
             <ul class="list-disc pl-4 text-text-muted" data-testid="savesphere-move-warnings">@for (warning of p.warnings; track $index) { <li>{{ warning }}</li> }</ul>
             <label class="flex items-center gap-1">
@@ -54,6 +60,7 @@ import { SaveSphereVaultUnlock } from './savesphere-vault-unlock/savesphere-vaul
 export class SaveSphereMoveToVault {
   protected readonly vault = inject(SAVESPHERE_VAULT);
   private readonly cache = inject(SaveSphereCacheService);
+  private readonly injector = inject(Injector);
   private readonly router = inject(Router);
 
   readonly itemId = input.required<string>();
@@ -85,6 +92,10 @@ export class SaveSphereMoveToVault {
     this.error.set('');
   }
 
+  protected sharedCount(preview: SaveSphereVaultMovePreview): number {
+    return preview.files.filter((file) => file.shared).length;
+  }
+
   protected acknowledge(event: Event): void {
     this.acknowledged.set((event.target as HTMLInputElement).checked);
   }
@@ -113,6 +124,8 @@ export class SaveSphereMoveToVault {
       await this.claim.release();
       // The browser's optional read cache must not keep the plain copy.
       await this.cache.clearNow();
+      // The library lists already loaded must not keep showing it.
+      this.injector.get(SaveSphereStore).forgetItem(preview.itemId);
       await this.router.navigate(['/savesphere/vault']);
     });
   }

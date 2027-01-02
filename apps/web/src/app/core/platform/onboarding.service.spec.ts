@@ -34,6 +34,15 @@ describe('OnboardingService', () => {
     expect(service.visible()).toBe(true);
   });
 
+  it('does not reopen after the installer ran again over a finished setup', async () => {
+    localStorage.setItem('dude-devtools:v1:__onboarding__:completed', 'true');
+    const bridge = fakeElectronBridge();
+    Object.defineProperty(window, 'dude', { value: { ...bridge, preferences: { ...bridge.preferences, setupRequest: async () => 'new-install' } }, configurable: true });
+    const service = TestBed.inject(OnboardingService);
+    await service.initialize();
+    expect(service.visible()).toBe(false);
+  });
+
   it('stays hidden once completed under the __onboarding__ keys', async () => {
     localStorage.setItem('dude-devtools:v1:__onboarding__:completed', 'true');
     const service = desktop();

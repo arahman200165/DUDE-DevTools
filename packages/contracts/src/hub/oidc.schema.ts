@@ -33,13 +33,14 @@ export const OIDC_UNLINK_ACTION = 'oidc.unlink';
 export const OIDC_UNLINK_CONSEQUENCE_CLASS = ['secret-management'] as const;
 
 /**
- * The only outcomes the callback puts in a redirect, so a probe learns nothing more than "it did not work".
- * `?oidc=` on `/hub/sign-in`: `failed` (every refusal: an unlinked account, a bad, replayed or expired state, a rejected code, a bad token),
+ * The only outcomes the callback puts in a redirect, so a probe learns nothing about the owner.
+ * `?oidc=` on `/hub/sign-in`: `refused` (Google verified the account used and it may not sign in here; the same whether or not any account is
+ * linked), `failed` (a bad, replayed or expired state, a rejected code, a bad token),
  * `unavailable` (Google, the client secret or the configuration cannot serve a sign-in; the password still works) and `locked` (too many
  * failed attempts from this address). `?oidcLink=` on the link flow's return path carries either the single-use completion token or
  * `failed` / `unavailable`.
  */
-export const OIDC_SIGN_IN_RESULTS = ['failed', 'unavailable', 'locked'] as const;
+export const OIDC_SIGN_IN_RESULTS = ['failed', 'refused', 'unavailable', 'locked'] as const;
 export type OidcSignInResult = (typeof OIDC_SIGN_IN_RESULTS)[number];
 export const OIDC_LINK_FAILURES = ['failed', 'unavailable'] as const;
 export const HUB_OIDC_SIGN_IN_PAGE = '/hub/sign-in';

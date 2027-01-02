@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { SaveSphereItem, SaveSpherePurgePreview, SaveSpherePurgeResponse, SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
+import { SAVESPHERE_PURGE_MAX_ITEMS, type SaveSphereItem, type SaveSpherePurgePreview, type SaveSpherePurgeResponse, type SaveSphereTrashSummary } from '@dude-devtools/contracts/hub';
 import { mapPurgeError, mapSaveSphereError, purgeExpiredError } from './savesphere-errors';
 import { isVaultItemType } from '@dude-devtools/savesphere';
 import { DEFAULT_RETENTION_DAYS, describeResult, previewIsFresh, selectionIds, typedConfirmationMatches, type PurgeSelection } from './savesphere-purge';
@@ -54,6 +54,10 @@ export class SaveSphereTrashStore {
   private summaryRequest = 0;
   private flowRequest = 0;
 
+  /** Rows ticked in the Trash view. Only ids; what is purged is their intersection with the rows on screen (`selectedOf`). */
+  private readonly selectedState = signal<ReadonlySet<string>>(new Set());
+
+  readonly selected = this.selectedState.asReadonly();
   readonly summary = this.summaryState.asReadonly();
   readonly flow = this.flowState.asReadonly();
   /** Days before the daily job marks an item purge-eligible: the Hub's own number once the summary is read. */
@@ -89,6 +93,38 @@ export class SaveSphereTrashStore {
       if (request !== this.summaryRequest) return;
       this.summaryState.update((state) => ({ ...state, status: 'error', error: mapSaveSphereError(error) }));
     }
+  }
+
+  // ---- Selection (choosing only; deleting is the purge flow below) ------------------------------------------------------------------------------------
+
+  /** The ticked ids among `shown`: a row that is no longer on screen (restored, filtered away) is never purged by an old tick. Vault items never count. */
+  selectedOf(shown: readonly Pick<SaveSphereItem, 'id' | 'type'>[]): readonly string[] {
+    const ticked = this.selectedState();
+    return shown.filter((item) => ticked.has(item.id) && !isVaultItemType(item.type)).map((item) => item.id);
+  }
+
+  setSelected(id: string, on: boolean): void {
+    this.selectedState.update((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** Ticks every shown row (not pages that are not loaded yet). */
+  selectAll(shown: readonly Pick<SaveSphereItem, 'id' | 'type'>[]): void {
+    this.selectedState.set(new Set(shown.filter((item) => !isVaultItemType(item.type)).map((item) => item.id)));
+  }
+
+  clearSelection(): void {
+    this.selectedState.set(new Set());
+  }
+
+  /** Step one for the ticked rows: the same preview as one row's Delete permanently, at most the Hub's per-request maximum. */
+  purgeSelected(shown: readonly Pick<SaveSphereItem, 'id' | 'type'>[]): Promise<void> {
+    const itemIds = this.selectedOf(shown).slice(0, SAVESPHERE_PURGE_MAX_ITEMS);
+    return itemIds.length === 0 ? Promise.resolve() : this.startPurge({ mode: 'items', itemIds });
   }
 
   // ---- The purge flow --------------------------------------------------------------------------------------------------------------------------------
@@ -155,6 +191,7 @@ export class SaveSphereTrashStore {
       const result = await this.port.purge({ ...(itemIds === undefined ? {} : { itemIds }), confirmToken: flow.preview.confirmToken });
       if (request !== this.flowRequest) return;
       this.flowState.set({ ...flow, phase: 'done', acknowledged: false, typed: '', result, error: null });
+      this.clearSelection();
       this.list.refresh();
       void this.loadSummary();
     } catch (error) {

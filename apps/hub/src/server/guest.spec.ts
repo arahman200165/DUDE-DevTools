@@ -307,7 +307,7 @@ describe('the two sides never cross', () => {
     const sessions = ownerSessions(h);
 
     const asOwner = await h.signInWithGoogle(FRIEND);
-    expect(locationOf(asOwner.callback)).toBe('/hub/sign-in?oidc=failed');
+    expect(locationOf(asOwner.callback)).toBe('/hub/sign-in?oidc=refused');
     expect(sessionSet(asOwner.callback)).toBe(false);
 
     const viaGuest = await h.guestSignIn(OWNER_ACCOUNT);

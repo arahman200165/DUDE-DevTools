@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog } from 'electron';
 import { randomBytes } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { open, rename, rm } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -16,6 +17,8 @@ export interface VaultSaveFiles {
   close(handle: string): Promise<void>;
   abort(handle: string): Promise<void>;
   abortAll(): Promise<void>;
+  /** At quit, when nothing can be awaited: removes every unfinished partial before the process ends. */
+  discardAllNow(): void;
 }
 
 const pickWithDialog = async (defaultPath: string): Promise<string | null> => {
@@ -69,6 +72,11 @@ export function createVaultSaveFiles(pick: (defaultName: string) => Promise<stri
     abort,
     async abortAll() {
       await Promise.all([...files.keys()].map(abort));
+    },
+    discardAllNow() {
+      for (const entry of files.values()) {
+        try { rmSync(entry.partial, { force: true }); } catch { /* the folder is gone */ }
+      }
     },
   };
 }

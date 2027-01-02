@@ -44,6 +44,10 @@ export const OUTCOME_TEXT: Readonly<Record<'done' | 'skipped' | 'needs-attention
 
 export const WIZARD_COPY = {
   heading: "Set up this Hub's platform",
+  headingExisting: "This Hub's platform",
+  alreadySet: 'This Hub is already set up. Nothing needs doing after reinstalling or updating DUDE-DevTools.',
+  unknownSet: 'If you set this Hub up before, nothing needs doing: reinstalling or updating DUDE-DevTools keeps it. Sign in under Owner session to see its status here.',
+  review: 'Review or change setup (Windows will ask for administrator permission once)',
   summary: 'Creates the Hub\'s storage and walks you through the Cloudflare tunnel, Google sign-in, backups, power settings and a standby copy. Every step is optional and safe to run again.',
   start: 'Start (Windows will ask for administrator permission once)',
   waiting: 'Waiting for the Windows administrator prompt…',

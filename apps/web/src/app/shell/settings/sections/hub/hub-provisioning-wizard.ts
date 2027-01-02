@@ -1,15 +1,17 @@
 import { Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { HUB_OIDC_PATHS } from '@dude-devtools/contracts/hub';
-import type { HubProvisioningComponent } from '@dude-devtools/contracts/hub';
+import type { HubProvisioningComponent, HubProvisioningResponse } from '@dude-devtools/contracts/hub';
 import type {
   DesktopProvisionPowerPreview, DesktopProvisionRequest,  DesktopProvisionResultMap, DesktopProvisionStandbyPreview, DesktopProvisionTunnelPreview,
 } from '@dude-devtools/contracts/shared/models/platform-bridge.model';
 import type { AgentStandbyStatus } from '@dude-devtools/contracts';
+import { BackupFolderChoice } from './backup-folder-choice';
 import { HUB_ADMIN } from '../../../../core/hub/hub-admin.token';
 import {
   HUB_ADMIN_UNAVAILABLE, HubAdminError, type LocalHubInfo, type ProvisionProgress, type ProvisionStatus,
 } from '../../../../core/hub/hub-admin.port';
 import { PLATFORM_BRIDGE } from '../../../../core/platform/platform-bridge.adapter';
+import { HubOwnerSession } from './hub-owner-session.service';
 import { StatusGlyph } from '../../../../shared/components/status-glyph/status-glyph';
 import { COMPONENT_TITLES, PLATFORM_CHIPS, chipForComponent, type PlatformChipView } from './hub-platform-status';
 import { OUTCOME_TEXT, STEP_STATE_TEXT, WIZARD_COPY } from './hub-provisioning-wizard-state';
@@ -49,13 +51,17 @@ const INPUT = 'w-full max-w-sm rounded-sm border border-border bg-panel px-2 py-
   template: `
     @if (visible()) {
       <section data-setting class="flex flex-col gap-2" data-testid="hub-provisioning" aria-labelledby="provision-heading" (keydown.escape)="onEscape()">
-        <h3 id="provision-heading" class="text-ui-sm font-semibold text-text">{{ copy.heading }}</h3>
+        <h3 id="provision-heading" class="text-ui-sm font-semibold text-text">{{ hubPlatform() === 'new' ? copy.heading : copy.headingExisting }}</h3>
 
         @switch (phase()) {
           @case ('idle') {
-            <p class="text-ui text-text-muted">{{ copy.summary }}</p>
+            @switch (hubPlatform()) {
+              @case ('ready') { <p class="text-ui text-text" data-testid="provision-already">{{ copy.alreadySet }}</p> }
+              @case ('unknown') { <p class="text-ui text-text-muted" data-testid="provision-unknown">{{ copy.unknownSet }}</p> }
+              @default { <p class="text-ui text-text-muted">{{ copy.summary }}</p> }
+            }
             @if (notice(); as message) { <p class="text-ui text-text" role="status" data-testid="provision-notice">{{ message }}</p> }
-            <div><button #firstControl type="button" [class]="button" data-testid="provision-start" (click)="start()">{{ copy.start }}</button></div>
+            <div><button #firstControl type="button" [class]="button" data-testid="provision-start" (click)="start()">{{ hubPlatform() === 'new' ? copy.start : copy.review }}</button></div>
           }
           @case ('opening') {
             <p class="text-ui text-text-muted" role="status" data-testid="provision-waiting">{{ copy.waiting }}</p>
@@ -338,6 +344,7 @@ export class HubProvisioningWizard implements OnDestroy {
   /** The Hub was restarted or its configuration changed. */
   readonly changed = output<void>();
 
+  private readonly session = inject(HubOwnerSession);
   protected readonly copy = WIZARD_COPY;
   protected readonly button = BUTTON;
   protected readonly quiet = BUTTON_QUIET;
@@ -346,6 +353,17 @@ export class HubProvisioningWizard implements OnDestroy {
   protected readonly minPassphrase = MIN_BACKUP_PASSPHRASE_LENGTH;
 
   private readonly info = signal<LocalHubInfo | null>(null);
+  /** What the Hub reports, read over the owner session; `unknown` until then, so a configured Hub is never offered setup as if it were new. */
+  private readonly overall = signal<HubProvisioningResponse['overall'] | null>(null);
+  protected readonly hubPlatform = computed<'new' | 'ready' | 'attention' | 'unknown'>(() => {
+    switch (this.overall()) {
+      case null: return 'unknown';
+      case 'ready':
+      case 'degraded': return 'ready';
+      case 'needs-attention': return 'attention';
+      default: return 'new';
+    }
+  });
   protected readonly phase = signal<Phase>('idle');
   protected readonly notice = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -403,7 +421,7 @@ export class HubProvisioningWizard implements OnDestroy {
   });
 
   // Backups
-  protected readonly backupFolder = signal<string | null>(null);
+  protected readonly backupFolder = inject(BackupFolderChoice).folder;
   protected readonly passphrase = signal('');
   protected readonly passphraseConfirm = signal('');
   protected readonly backupInterval = signal(DEFAULT_BACKUP_INTERVAL_HOURS);
@@ -440,6 +458,7 @@ export class HubProvisioningWizard implements OnDestroy {
   constructor() {
     effect(() => {
       this.refreshOn();
+      this.session.signedIn();
       untracked(() => void this.loadInfo());
     });
     effect(() => this.firstControl()?.nativeElement.focus());
@@ -462,6 +481,11 @@ export class HubProvisioningWizard implements OnDestroy {
       this.info.set(await this.hub.localHubInfo());
     } catch {
       this.info.set(null);
+    }
+    try {
+      this.overall.set((await this.hub.localProvisioningStatus?.())?.overall ?? null);
+    } catch {
+      this.overall.set(null); // not signed in as the owner, or the Hub is not answering
     }
   }
 

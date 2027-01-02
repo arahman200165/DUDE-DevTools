@@ -1,4 +1,4 @@
-import type { TlsCertificatesResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, PairingCodeResponse, SessionListResponse, AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, RecoveryCodesResponse, SyncCategory, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, HubJobsResponse, HubNotificationsResponse, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, SaveSphereImportRun, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse } from '../hub/index.js';
+import type { TlsCertificatesResponse, ConfirmPreview, DeviceInfo, DeviceListResponse, PairingCodeResponse, SessionListResponse, AuditListResponse, SecurityAlertsResponse, ReachabilityEchoResponse, RecoveryCodesResponse, SyncCategory, SyncSummary, HubDiagnosticsReport, BackupStatusResponse, PresenceActivity, PresenceResponse, HubJobsResponse, HubNotificationsResponse, NotificationEventData, CollabRoom, CollabRoomsResponse, KeepCollabRoomResponse, CollabDocumentsResponse, CollabHistoryResponse, CollabSnapshotResponse, CollabRestoreResponse, SaveSphereImportRun, SaveSphereTrashSummary, SaveSpherePurgePreview, SaveSpherePurgeResponse, HubProvisioningResponse } from '../hub/index.js';
 import { COLLAB_MAX_CONTROL_BYTES, COLLAB_MAX_FRAME_BYTES } from '../hub/collab.schema.js';
 import { isOwnerViewTopic } from '../hub/owner-view-topics.js';
 import type { OwnerViewTopic } from '../hub/owner-view-topics.js';
@@ -424,6 +424,7 @@ export interface AgentMethodMap extends SaveSphereAgentMethodMap, CaptureAgentMe
   'hub.owner.createPairingCode': { params: { host?: string; reattachDeviceId?: string }; result: PairingCodeResponse };
   /** Owner read of the Hub's backup state; a transferred Hub answers the distinct `hub-transferred` error. */
   'hub.owner.backupStatus': { params: Record<string, never>; result: BackupStatusResponse };
+  'hub.owner.provisioningStatus': { params: Record<string, never>; result: HubProvisioningResponse };
   'hub.owner.renameDevice': { params: { deviceId: string; displayName: string }; result: DeviceInfo };
   'hub.owner.revokeDevicePreview': { params: { deviceId: string }; result: ConfirmPreview };
   'hub.owner.revokeDevice': { params: { deviceId: string; confirmToken: string }; result: { ok: true } };
@@ -586,7 +587,7 @@ export const AGENT_METHODS = [
   'hub.status', 'hub.diagnostics', 'hub.probeLocal', 'hub.tlsCertificates', 'hub.reachabilityEcho', 'hub.enroll', 'hub.reconnect', 'hub.bootstrapLocal', 'hub.unenroll', 'hub.owner.signIn', 'hub.owner.signOut', 'hub.owner.status',
   'hub.owner.listDevices', 'hub.owner.syncSummary', 'hub.owner.presence', 'presence.setActivity', 'collab.open', 'collab.send', 'collab.close',
   'collab.rooms.list', 'collab.rooms.create', 'collab.rooms.keep', 'collab.documents.list', 'collab.documents.delete',
-  'collab.history.list', 'collab.history.get', 'collab.history.restore', 'hub.owner.diagnostics', 'hub.owner.createPairingCode', 'hub.owner.backupStatus', 'hub.owner.renameDevice', 'hub.owner.revokeDevicePreview', 'hub.owner.revokeDevice',
+  'collab.history.list', 'collab.history.get', 'collab.history.restore', 'hub.owner.diagnostics', 'hub.owner.createPairingCode', 'hub.owner.backupStatus', 'hub.owner.provisioningStatus', 'hub.owner.renameDevice', 'hub.owner.revokeDevicePreview', 'hub.owner.revokeDevice',
   'hub.owner.setRecoveryTrust', 'hub.owner.setNotificationsAccess', 'hub.owner.listSessions', 'hub.owner.revokeSession', 'hub.owner.revokeAllPreview', 'hub.owner.revokeAll',
   'hub.owner.listAudit', 'hub.owner.listSecurityAlerts', 'hub.owner.markSecurityAlertsSeen', 'hub.owner.recoveryCodesPreview', 'hub.owner.regenerateRecoveryCodes', 'hub.owner.changePassword', 'hub.owner.saveSphereTrashSummary', 'hub.owner.saveSpherePurgePreview', 'hub.owner.saveSpherePurge', 'hub.owner.jobs', 'hub.owner.stageImportFile', 'savesphere.attach.piece', 'notifications.list', 'notifications.markRead', 'notifications.dismiss', 'hub.recoverOwner',
   'sync.status', 'sync.setCategories', 'sync.setPaused', 'sync.now', 'sync.conflicts.list', 'sync.conflicts.resolve',

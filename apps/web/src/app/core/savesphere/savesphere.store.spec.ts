@@ -30,6 +30,18 @@ describe('SaveSphereStore list', () => {
     expect(port.listItems).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a newly created note in the loaded list', async () => {
+    const created = item('n1');
+    const listItems = vi.fn()
+      .mockResolvedValueOnce({ items: [item('a')], nextCursor: null })
+      .mockResolvedValue({ items: [created, item('a')], nextCursor: null });
+    const { store } = setup({ listItems, createItem: vi.fn(async () => created) });
+    await store.loadList();
+    await store.createNote();
+    await vi.waitFor(() => expect(store.items().map((i) => i.id)).toEqual(['n1', 'a']));
+    expect(store.listStatus()).toBe('loaded');
+  });
+
   it('reports an unreachable Hub as an error state, not an endless load', async () => {
     const { store } = setup({ listItems: vi.fn(async () => { throw new SaveSphereError('unreachable', 'down'); }) });
     await store.loadList();

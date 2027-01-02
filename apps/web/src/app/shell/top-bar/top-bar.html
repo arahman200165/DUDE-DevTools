@@ -87,6 +87,8 @@
     @if (guestTools) {
       <!-- A full page load: `/shared` is the separate guest app. -->
       <a href="/shared" class="dude-chip dude-chip-off" data-testid="top-bar-guest-shared">Shared with me</a>
+      <!-- A full page load too: `/hub/` pages never enter guest tools, so the owner can sign in from a browser holding a guest cookie. -->
+      <a href="/hub/sign-in" class="dude-chip dude-chip-off" data-testid="top-bar-guest-sign-in">Owner sign-in</a>
     }
     <app-offline-badge [show]="offline()" />
     <app-update-badge />

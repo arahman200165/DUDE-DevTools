@@ -88,6 +88,13 @@ export type FakeLocalHubScenario = 'not-installed' | 'installed-unbootstrapped' 
  * In-memory Hub for specs: one owner (default password `correct horse battery`), a device list, sessions and a
  * one-shot confirm-token store, so preview/confirm flows can be driven end to end. `calls` records method names.
  */
+export const FAKE_MAINTENANCE_STATUS = {
+  service: 'running' as const,
+  destinations: [{ id: 'd-1', kind: 'local-folder', label: 'Local folder B', location: 'D:/B', lastSuccessAt: null, lastVerifiedAt: null, lastDrillAt: null, lastDrillOutcome: null, lastError: null }],
+  schedule: { intervalHours: 24, lastAt: null, lastOk: null },
+  blocks: [{ ip: '203.0.113.9', blockedUntil: '2027-01-02T00:00:00.000Z', reason: 'flood' }],
+};
+
 export function fakeHub(options: { password?: string; localHub?: FakeLocalHubScenario } = {}): DesktopHubBridge & { readonly calls: string[]; emitProvisionProgress(progress: DesktopProvisionProgress): void } {
   const password = options.password ?? 'correct horse battery';
   const calls: string[] = [];
@@ -233,6 +240,7 @@ export function fakeHub(options: { password?: string; localHub?: FakeLocalHubSce
         reattachDeviceId: options?.reattachDeviceId ?? null,
       })),
     backupStatus: track('backupStatus', async () => needOwner() ?? ok(FAKE_BACKUP_STATUS)),
+    provisioningStatus: track('provisioningStatus', async () => needOwner() ?? ok(FAKE_PROVISION_STATUS.provisioning)),
     renameDevice: track('renameDevice', async (id: string, name: string) => {
       const denied = needOwner();
       if (denied) return denied;
@@ -304,6 +312,8 @@ export function fakeHub(options: { password?: string; localHub?: FakeLocalHubSce
       local.hubVersion = local.bundled!;
       return ok({ fromVersion, toVersion: local.hubVersion });
     }),
+    hubServiceState: track('hubServiceState', async () => ok({ state: 'running' as const })),
+    startHubService: track('startHubService', async () => ok({ state: 'running' as const })),
     provisionOpen: track('provisionOpen', async () => ok(FAKE_PROVISION_STATUS)),
     provisionStep: track('provisionStep', (async (request: { step: string; confirmToken?: string; acknowledgement?: string; hostname?: string }) => {
       switch (request.step) {
@@ -339,6 +349,23 @@ export function fakeHub(options: { password?: string; localHub?: FakeLocalHubSce
         case 'standby-revoke': return consume(request.confirmToken ?? '') ? ok({ revoked: true }) : fail('stale-preview', 'The preview expired.');
         case 's3-destination': return ok({ configured: true, intervalHours: 24, destinations: 1, destinationAdded: true });
         case 'restart': return ok({ restarted: true });
+        case 'maint-status': return ok(FAKE_MAINTENANCE_STATUS);
+        case 'maint-remove-preview': return ok({ ...issue('maint-remove'), consequenceClass: ['system-config'], summary: { label: 'Local folder B', last: true, turnsOffSchedule: true, note: 'Backups already written are NOT deleted.' } });
+        case 'maint-remove': return consume(request.confirmToken ?? '') ? ok({ removed: true, scheduleOff: true }) : fail('stale-preview', 'The preview expired.');
+        case 'maint-prune-preview': return ok({ ...issue('maint-prune'), consequenceClass: ['data-deletion'], summary: { keep: 7, remove: 3, bytes: 2048 } });
+        case 'maint-prune': return consume(request.confirmToken ?? '') ? ok({ manifests: 3, bytes: 2048, kept: 7 }) : fail('stale-preview', 'The preview expired.');
+        case 'maint-passphrase-preview': return ok({ ...issue('maint-passphrase'), consequenceClass: ['secret-management'], summary: { destinations: ['Local folder B'], note: 'Backups open with the new passphrase only.', passphraseWarning: 'Losing it makes the backup unrecoverable.' } });
+        case 'maint-passphrase': return consume(request.confirmToken ?? '') ? ok({ results: [{ destination: 'd-1', outcome: 'ok', reason: null }] }) : fail('stale-preview', 'The preview expired.');
+        case 'maint-cleanup-preview': return ok({ ...issue('maint-cleanup'), consequenceClass: ['data-deletion'], summary: { files: 2, bytes: 4096, unreferencedForDays: 7, moreRemain: false } });
+        case 'maint-cleanup': return consume(request.confirmToken ?? '') ? ok({ deleted: 2, bytes: 4096, moreRemain: false }) : fail('stale-preview', 'The preview expired.');
+        case 'maint-stop-preview': return ok({ ...issue('maint-stop'), consequenceClass: ['process-management'], summary: {} });
+        case 'maint-stop': return consume(request.confirmToken ?? '') ? ok({ stopped: true }) : fail('stale-preview', 'The preview expired.');
+        case 'maint-backup-now': case 'maint-drill': return ok({ results: [{ destination: 'd-1', outcome: 'ok', reason: null }] });
+        case 'maint-restart': return ok({ restarted: true });
+        case 'maint-add-folder': return ok({ added: true, adopted: false });
+        case 'maint-verify': return ok({ ok: true, backupId: 'b1' });
+        case 'maint-unblock': return ok({ cleared: true });
+        case 'maint-schedule': case 'maint-schedule-off': return ok({ intervalHours: 24 });
         default: return fail('bad-request', 'Unknown step.');
       }
     }) as unknown as DesktopHubBridge['provisionStep']),

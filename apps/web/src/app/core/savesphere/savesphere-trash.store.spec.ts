@@ -4,7 +4,7 @@ import { PURGE_TOKEN_TTL_MS } from './savesphere-purge';
 import { SaveSphereTrashStore } from './savesphere-trash.store';
 import { SaveSphereError } from './savesphere.port';
 import { SAVESPHERE } from './savesphere.token';
-import { createFakeSaveSpherePort, purgePreview, purgeResponse, trashSummary } from './testing/fake-savesphere-port';
+import { createFakeSaveSpherePort, item, purgePreview, purgeResponse, trashSummary } from './testing/fake-savesphere-port';
 
 const setup = (overrides: Parameters<typeof createFakeSaveSpherePort>[0] = {}) => {
   TestBed.resetTestingModule();
@@ -246,5 +246,43 @@ describe('SaveSphereTrashStore (Milestone 874)', () => {
       expect(store.flow()).toMatchObject({ phase: 'closed', preview: null, result: null, selection: null });
       expect(store.open()).toBe(false);
     });
+  });
+});
+
+describe('SaveSphereTrashStore multi-select (Destructive-Action Contract)', () => {
+  const shown = [item('a'), item('b'), item('v', { type: 'secure-note' })];
+
+  it('choosing rows, select all and clearing call nothing on the Hub', () => {
+    const { port, store } = setup();
+    store.setSelected('a', true);
+    store.selectAll(shown);
+    expect(store.selectedOf(shown)).toEqual(['a', 'b']);
+    store.setSelected('a', false);
+    expect(store.selectedOf(shown)).toEqual(['b']);
+    store.clearSelection();
+    expect(store.selectedOf(shown)).toEqual([]);
+    expect(port.previewPurge).not.toHaveBeenCalled();
+    expect(port.purge).not.toHaveBeenCalled();
+  });
+
+  it('only previews the ticked rows still on screen, and deletes only after the acknowledgement and confirm', async () => {
+    const { port, store } = setup();
+    store.selectAll(shown);
+    await store.purgeSelected([shown[0]!, shown[2]!]);
+    expect(port.previewPurge).toHaveBeenCalledWith(['a']);
+    expect(port.purge).not.toHaveBeenCalled();
+    await store.confirmPurge();
+    expect(port.purge).not.toHaveBeenCalled();
+    store.setAcknowledged(true);
+    await store.confirmPurge();
+    expect(port.purge).toHaveBeenCalledWith(expect.objectContaining({ itemIds: ['a'] }));
+    expect(store.selected().size).toBe(0);
+  });
+
+  it('asks nothing when no row is ticked', async () => {
+    const { port, store } = setup();
+    await store.purgeSelected(shown);
+    expect(port.previewPurge).not.toHaveBeenCalled();
+    expect(store.open()).toBe(false);
   });
 });

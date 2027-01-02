@@ -11,9 +11,10 @@ import { HubCard } from './hub-card';
 import { HUB_NAVIGATE_EXTERNAL, RetryCountdown, describeHubError, safeReturnUrl } from './hub-utils';
 import { PasswordField } from '../../shared/components/password-field/password-field';
 
-/** What the Hub's callback may put in `?oidc=`; every refusal is the same generic text so nothing says whether an account exists. */
+/** What the Hub's callback may put in `?oidc=`. `refused` is about the account just used only; no text says which account, if any, is the owner's. */
 const GOOGLE_NOTICES: Readonly<Record<string, string>> = {
   failed: 'Google sign-in did not complete. Use your password instead.',
+  refused: 'That Google account was refused: it cannot sign in to this Hub. Try another account, or use the owner password.',
   unavailable: 'Google sign-in is not available right now. Use your password instead.',
   locked: 'Too many failed attempts from this address. Try again later, or use your password.',
 };
@@ -43,6 +44,8 @@ const GOOGLE_NOTICES: Readonly<Record<string, string>> = {
       } @else {
         <ng-container *ngTemplateOutlet="passwordForm" />
       }
+      <!-- A full page load: /shared is the separate guest app, and the Hub's root now shows this page to a browser with only a guest sign-in. -->
+      <p class="text-ui text-text-muted">Invited by the owner? <a href="/shared" class="text-accent underline" data-testid="shared-link">Open Shared with me</a></p>
     </app-hub-card>
 
     <ng-template #passwordForm>

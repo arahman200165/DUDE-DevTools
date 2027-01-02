@@ -1472,7 +1472,9 @@
         "host API: Event",
         "host API: window"
       ],
-      "tests": [],
+      "tests": [
+        "apps/web/src/app/core/pwa/pwa-install.service.spec.ts"
+      ],
       "remainingAdapterCode": "apps/web/src/app/core/pwa/pwa-install.service.ts"
     },
     {

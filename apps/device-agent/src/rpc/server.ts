@@ -618,6 +618,7 @@ export function createRpcServer(store: DeviceStore | null, deps: RpcDeps): RpcSe
       ...(p.reattachDeviceId === undefined ? {} : { reattachDeviceId: str(p.reattachDeviceId, 'reattachDeviceId') }),
     })),
     'hub.owner.backupStatus': () => owner((api, t) => api.backupStatus(t)),
+    'hub.owner.provisioningStatus': () => owner((api, t) => api.provisioningStatus(t)),
     'hub.owner.renameDevice': (p) => owner((api, t) => api.renameDevice(t, str(p.deviceId, 'deviceId'), str(p.displayName, 'displayName'))),
     'hub.owner.revokeDevicePreview': (p) => owner((api, t) => api.revokeDevicePreview(t, str(p.deviceId, 'deviceId'))),
     'hub.owner.revokeDevice': (p) => owner((api, t) => api.revokeDevice(t, str(p.deviceId, 'deviceId'), str(p.confirmToken, 'confirmToken'))),

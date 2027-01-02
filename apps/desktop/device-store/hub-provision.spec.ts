@@ -278,7 +278,7 @@ describe('provision IPC handlers', () => {
   const window = { webContents: { ...own, isDestroyed: () => false, send: (...args: unknown[]) => { mock.sent.push(args); } }, isDestroyed: () => false } as any;
   type Handler = (event: { sender: unknown }, ...args: unknown[]) => Promise<any>;
   const call = (channel: string, sender: unknown, ...args: unknown[]) => (mock.handlers.get(channel) as Handler)({ sender }, ...args);
-  const CHANNELS = ['dude:hub:provisionOpen', 'dude:hub:provisionStep', 'dude:hub:provisionChooseBackupFolder', 'dude:hub:provisionClose'];
+  const CHANNELS = ['dude:hub:provisionOpen', 'dude:hub:provisionStep', 'dude:hub:provisionChooseBackupFolder', 'dude:hub:provisionClose', 'dude:hub:hubServiceState', 'dude:hub:startHubService'];
 
   const mount = () => {
     mock.handlers.clear();
@@ -289,7 +289,7 @@ describe('provision IPC handlers', () => {
     return { t, sender };
   };
 
-  it('registers exactly the four allowlisted channels and pushes progress on the fifth, to this window only', async () => {
+  it('registers exactly its six allowlisted channels and pushes progress on one more, to this window only', async () => {
     const { sender } = mount();
     expect([...mock.handlers.keys()].sort()).toEqual([...CHANNELS].sort());
     expect((await call('dude:hub:provisionOpen', sender)).ok).toBe(true);
