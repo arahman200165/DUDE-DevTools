@@ -1,4 +1,5 @@
-<section class="flex h-full flex-col" aria-labelledby="vault-title" data-testid="savesphere-vault">
+<section class="flex h-full flex-col" aria-labelledby="vault-title" data-testid="savesphere-vault"
+  (keydown)="store.userActivity()" (input)="store.userActivity()" (pointerdown)="store.userActivity()">
   <header class="border-b-2 border-border px-3 py-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h1 id="vault-title" class="text-sm font-semibold tracking-wide text-text">SaveSphere vault</h1>

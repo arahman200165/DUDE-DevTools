@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VAULT_NOTICES, VAULT_REVEAL_MS } from './savesphere-vault';
-import { SaveSphereVaultStore, VAULT_CLIPBOARD, VAULT_SEARCH_DEBOUNCE_MS } from './savesphere-vault.store';
+import { SaveSphereVaultStore, VAULT_ACTIVITY_MS, VAULT_CLIPBOARD, VAULT_SEARCH_DEBOUNCE_MS } from './savesphere-vault.store';
 import { SAVESPHERE_VAULT } from './savesphere-vault.token';
 import { SaveSphereError } from './savesphere.port';
 import { createFakeVaultPort, vaultItem, vaultStatus, vaultSummary } from './testing/fake-vault-port';
@@ -344,5 +344,42 @@ describe('SaveSphereVaultStore (Milestone 883, chunk B2)', () => {
       again.store.leave();
       expect(again.store.recovery().key).toBeNull();
     });
+  });
+});
+
+describe('typing counts as activity on the web vault', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    TestBed.inject(SaveSphereVaultStore).clear();
+    vi.useRealTimers();
+  });
+
+  it('restarts the clock through one list read, throttled, never by itself and never while locked', async () => {
+    const { store, port } = await unlocked();
+    const listed = vi.mocked(port.listItems).mock.calls.length;
+    await store.userActivity();
+    expect(port.listItems).toHaveBeenCalledTimes(listed);
+    await vi.advanceTimersByTimeAsync(VAULT_ACTIVITY_MS * 4);
+    // Nothing happens by itself.
+    expect(port.listItems).toHaveBeenCalledTimes(listed);
+    const before = store.remainingMs()!;
+    await store.userActivity();
+    await store.userActivity();
+    expect(port.listItems).toHaveBeenCalledTimes(listed + 1);
+    expect(store.remainingMs()!).toBeGreaterThan(before);
+    await store.lock();
+    await vi.advanceTimersByTimeAsync(VAULT_ACTIVITY_MS);
+    await store.userActivity();
+    expect(port.listItems).toHaveBeenCalledTimes(listed + 1);
+    expect(port.unlock).not.toHaveBeenCalled();
+  });
+
+  it('a Hub that has already locked drops everything', async () => {
+    const { store, port } = await unlocked();
+    await vi.advanceTimersByTimeAsync(VAULT_ACTIVITY_MS);
+    vi.mocked(port.listItems).mockRejectedValueOnce(lockedError());
+    await store.userActivity();
+    expect(store.state()).toBe('locked');
+    expect(store.selected()).toBeNull();
   });
 });

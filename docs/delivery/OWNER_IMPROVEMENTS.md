@@ -66,5 +66,5 @@ All 18 items were worked on. **Fixed in code with targeted specs; none is verifi
 Causes for items 2 and 3 are partly inferred. Open, noticed while fixing:
 
 - The vault session ends after 15 minutes however much is typed, so a longer unsaved note is lost.
-- On the Hub web, typing does not restart the vault idle clock.
+- Fixed: typing on the Hub web vault page now restarts the idle clock, as on desktop.
 - A web vault download no longer asks where to save, unless the browser is set to ask (the price of never leaving an empty file).

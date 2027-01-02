@@ -23,6 +23,8 @@ export const VAULT_CLIPBOARD = new InjectionToken<Pick<ClipboardGuardDeps, 'writ
 
 /** How long a typed search waits before it is sent. */
 export const VAULT_SEARCH_DEBOUNCE_MS = 250;
+/** How often typing and clicking on the vault page are reported to the Hub. Well under its idle timeout. */
+export const VAULT_ACTIVITY_MS = 15_000;
 const SEARCH_MAX = 200;
 const SIGN_OUT_LOCK_WAIT_MS = 2_000;
 
@@ -111,6 +113,7 @@ export class SaveSphereVaultStore {
   private revealTimer: ReturnType<typeof setTimeout> | undefined;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   private ticks = 0;
+  private activityAt = 0;
   private idleMs = 0;
   private readonly clipboard = createClipboardGuard({
     write: (text) => this.clipboardDeps.write(text),
@@ -526,6 +529,25 @@ export class SaveSphereVaultStore {
       void this.refreshStatus();
     } catch (error) {
       this.destroyState.update((flow) => reduceDestroy(flow, { kind: 'apply-failed', error: mapVaultError(error) }));
+    }
+  }
+
+  /**
+   * Real user input on the vault page (typing, clicking), so that writing a long note is not idle. Called only from those events, never by a timer. The Hub holds
+   * the idle lock, so it must hear: a list read restarts its clock, is not audited and its answer is dropped here. At most one per `VAULT_ACTIVITY_MS`, none while
+   * the countdown restarted that recently, and it never unlocks.
+   */
+  async userActivity(): Promise<void> {
+    const deadline = this.deadlineState();
+    if (this.state() !== 'unlocked' || deadline === null || Date.now() - Math.max(deadline - this.idleMs, this.activityAt) < VAULT_ACTIVITY_MS) return;
+    this.activityAt = Date.now();
+    try {
+      await this.port.listItems({ trashed: false });
+      this.touch();
+    } catch (error) {
+      // Only a lock or a gone session concerns the page, and not while the owner's own lock is on its way.
+      const mapped = mapVaultError(error);
+      if (this.state() === 'unlocked' && this.busyState() !== 'lock' && (isVaultLocked(mapped) || isSessionGone(mapped))) this.handleFailure(error);
     }
   }
 
