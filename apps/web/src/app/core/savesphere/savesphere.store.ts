@@ -25,6 +25,7 @@ import {
   appendPage, applyPatch, describeUpdateStatus, flattenCollections, isEditableLink, itemMatchesView, mergePatches, metaOf, normalizeLinkLabel, patchIsEmpty, removeItem, replaceItem,
   toPickerCandidates, unknownLinkTargets, type CollectionOption, type PickerCandidate,
 } from './savesphere-view-model';
+import { PLATFORM_BRIDGE } from '../platform/platform-bridge.adapter';
 import { SaveSphereCacheService } from './savesphere-cache.service';
 import { SaveSphereError, type SaveSphereFailedOp, type SaveSphereReplicaEvent } from './savesphere.port';
 import { LIVE_REFRESH_DELAY_MS, LIVE_REFRESH_MAX_WAIT_MS, planRefresh } from './savesphere-live-refresh';
@@ -72,8 +73,8 @@ export class SaveSphereStore {
   readonly canCreateCanvas = typeof this.port.createCanvas === 'function';
   /** Whether Mark reviewed can run here (a Hub route: the desktop copy shows a "needs the Hub" sentence instead). */
   readonly canMarkReviewed = this.port.capabilities.markReviewed;
-  /** Whether the personal vault is offered (Hub web only; the vault itself is `SaveSphereVaultStore` and never shares state with this store). */
-  readonly canOpenVault = this.port.capabilities.vault;
+  /** Whether the personal vault is offered: Hub web, and a desktop whose preload carries the vault bridge (its own small page; `capabilities.vault` means the Hub web page only). The vault never shares state with this store. */
+  readonly canOpenVault = this.port.capabilities.vault || inject(PLATFORM_BRIDGE).get()?.savesphereVault !== undefined;
   /** The Agenda, Journal, Review and Reminders entries (Milestone 1021): Hub web, and a desktop whose replica answers the structure methods. */
   readonly canUseStructure = this.port.capabilities.structure === true;
 
