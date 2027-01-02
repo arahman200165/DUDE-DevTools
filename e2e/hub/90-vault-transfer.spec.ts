@@ -180,6 +180,9 @@ test('Move to vault previews, needs the acknowledgement, and takes the text and 
   await unlockInPlace(work);
   const panel = work.getByTestId('savesphere-move');
   await confirmIfAsked(work, () => panel.isVisible());
+  // The file list is a disclosure, collapsed until asked for.
+  await expect(panel).not.toContainText(MOVED_FILE.name);
+  await panel.getByRole('button', { name: /Files that move into the vault/ }).click();
   await expect(panel).toContainText(MOVED_FILE.name);
   await expect(panel.getByTestId('savesphere-move-warnings')).toContainText('backups');
   await expect(panel.getByTestId('savesphere-move-confirm')).toBeDisabled();

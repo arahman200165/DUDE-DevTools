@@ -26,7 +26,7 @@ const ID = '0197c9a0-0000-7000-8000-000000000001';
 const APP = 'dude-devtools-app://app/';
 const mainFrame = { url: `${APP}savesphere/vault` };
 const own = { isDestroyed: () => false, mainFrame, send: vi.fn(), on: vi.fn() };
-const window = { isDestroyed: () => false, webContents: own, once: vi.fn() } as any;
+const window = { isDestroyed: () => false, webContents: own, once: vi.fn(), on: vi.fn() } as any;
 const good = { sender: own, senderFrame: mainFrame };
 
 const FIXED: Record<string, string> = { 'bad-request': 'That request was not valid.', 'too-large': 'That is too large for the vault.' };
@@ -235,7 +235,7 @@ describe('every channel refuses a bad sender before the limiter, the grammar or 
 
   it('a destroyed window refuses every channel too', async () => {
     const { host, calls } = fakeHost();
-    const dead = { isDestroyed: () => true, webContents: own, once: vi.fn() } as any;
+    const dead = { isDestroyed: () => true, webContents: own, once: vi.fn(), on: vi.fn() } as any;
     mock.handlers.clear();
     const gone = registerSaveSphereVaultHandlers(dead, () => APP, () => host);
     for (const method of VAULT_METHOD_NAMES) {
