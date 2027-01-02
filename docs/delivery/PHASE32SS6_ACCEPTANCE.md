@@ -1,8 +1,10 @@
 # Phase 32-SS6 implementation and acceptance evidence
 
-**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, and the Milestone 1085 sharing gate passed on 2027-01-01** with the owner's OWED-SHARE-OUTSIDE pass. The phase is BUILT under [PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release). Half 2 (wrap-up) is built through Milestone 1116, with the as-built docs of 1118; the owner's results and their fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
+**Status: Half 1 (sharing) is built, Milestones 1048 to 1085, and the Milestone 1085 sharing gate passed on 2027-01-01** with the owner's OWED-SHARE-OUTSIDE pass. The phase is BUILT under [PD-294](PHASE32SS6_PLAN.md#pd-294--closure-and-release). Half 2 (wrap-up) is built through Milestone 1116, with the as-built docs of 1118; the owner's Session 1 and 4 results are recorded below (2027-01-01, partial, with [findings](OWNER_IMPROVEMENTS.md)); the other sessions, the fixes (1117) and the declaration (1118) are open. SaveSphere is not declared released.
 
 **Not yet run:** a real guest, a real Google account, an outside network, a real Cloudflare Tunnel or public-mode Hub for sharing, a physical Android device or emulator, and the desktop sharing screens in Electron against a real Hub. The only run against a real compiled Hub in a browser is the Milestone 1084 drill, with a fake Google provider on one machine.
+
+That paragraph describes the automated evidence. The owner passes run since are in [Owner sessions](#owner-sessions-milestone-1115) and [Results](#results).
 
 The decisions are [PD-268 to PD-295](PHASE32SS6_PLAN.md#decisions), the per-milestone record is [Deviations and implementation notes](PHASE32SS6_PLAN.md#deviations-and-implementation-notes), and the owner's setup steps are in [Turning sharing on](../savesphere/SHARING_SETUP.md). Every open owner pass of the whole program is grouped in [Owner sessions](#owner-sessions-milestone-1115).
 
@@ -113,40 +115,60 @@ Most likely to lose data, so first. Use throwaway notes. Covers SS1 S1, S2, S9, 
 
 **Get the build** (no local build is needed):
 
-- [ ] **Back up first.** With the Hub you have now: `dude-devtools-hub backup destination add --folder <second drive folder> --label "Second drive"`, then `dude-devtools-hub backup run`. Expect the destination listed and verified.
+- [x] **Back up first.** With the Hub you have now: `dude-devtools-hub backup destination add --folder <second drive folder> --label "Second drive"`, then `dude-devtools-hub backup run`. Expect the destination listed and verified.
+  - *2027-01-01:* Passed: second-drive backup and restore drill.
 - [ ] **Push `master`** (this also publishes the public site; it is your call). Wait for the CI run to be green (its `ort-telemetry` job covers SS5 H2, already passed). Download `DUDE-DevTools-Setup-<version>.exe`, `DUDE-DevTools-Hub-Setup.exe` and the APK from the draft release, and check them against `SHA256SUMS.txt`.
+  - *2027-01-01:* Partial: Hub and desktop 2.0.1542 installed. The `SHA256SUMS.txt` check was not recorded; the APK is Session 2.
 - [x] **Two-desktop drills.** Passed 2027-01-01 on `13f58789` ([record](#two-desktop-drills-2027-01-01)). Nothing to do.
 
 **Upgrade:**
 
-- [ ] **Desktop only.** Run the desktop setup and leave **Update the Hub too** off. Start the app. Expect it to open with your data, sync, and show a notice with **Update Hub**.
+- [x] **Desktop only.** Run the desktop setup and leave **Update the Hub too** off. Start the app. Expect it to open with your data, sync, and show a notice with **Update Hub**.
+  - *2027-01-01:* Passed. The desktop had no local SaveSphere copy, so a replica upgrade was not exercised. Found: item 2 of [owner improvements](OWNER_IMPROVEMENTS.md).
 - [ ] **Hub.** Press **Update Hub** and approve the administrator prompt. Expect success, `dude-devtools-hub provision status` all `ready` (including `vector`), and your notes, vault and sharing list intact. If the update reports exit 4, follow [Restore steps](../WINDOWS_SETUP.md#restoring-a-pre-upgrade-copy) and record a Fail.
-- [ ] **No orphan tunnel.** `dude-devtools-hub service stop`: `tasklist` shows no `cloudflared.exe`. Start it again; `network tunnel status` reads ready.
+  - *2027-01-01:* Partial: Update Hub succeeded (item 3: a brief connection-refused flash). `provision status` was not recorded.
+- [x] **No orphan tunnel.** `dude-devtools-hub service stop`: `tasklist` shows no `cloudflared.exe`. Start it again; `network tunnel status` reads ready.
+  - *2027-01-01:* Passed.
 
 **Backups and wizard (SS1 S1, S2, S11, S14):**
 
 - [ ] SS1 S1 step 4 (`check:hub-service`, Administrator terminal, installed Hub stopped): CI runs the staged version, so run it only on a second machine or waive. Check S1 steps 1 to 3 on the installed Hub: every component `ready`.
 - [ ] SS1 S9: run the anonymous `curl` probes against your domain (expect 401 or 403 on every listed route, 200 only on the public ones), then stop the service and reload a tab that was signed in. Expect "Your DUDE-DevTools Hub is offline" with a Retry button.
-- [ ] `dude-devtools-hub backup run`, then `backup drill`. Expect `passed` for every destination.
+  - *2027-01-01:* Partial: 7 private routes answered 401 and 3 public routes 200; the offline page showed in Chrome. Edge and Firefox were not tried.
+- [x] `dude-devtools-hub backup run`, then `backup drill`. Expect `passed` for every destination.
+  - *2027-01-01:* Passed, and the drill passed again after the passphrase change.
 - [ ] Desktop: Settings > Environment & Hub > **Set up this Hub's platform** > Start. Expect one administrator prompt; in the Backups step **Add the bucket** (R2, S3 or B2) works and a run verifies. No secret appears on any command line.
+  - *2027-01-01:* Not run: no cloud bucket was added.
 - [ ] In the same wizard: **Turn the tunnel off…**, preview, confirm; then turn it on again. Apply the power change, then **Put the earlier power settings back…**. Expect each to preview first and to take effect.
+  - *2027-01-01:* Partial: the power change and putting it back previewed and applied (owner report, partly at setup). Tunnel off and on was not recorded.
 - [ ] Settings > Environment & Hub > **Platform**: stop the tunnel from Cloudflare's side (or block `cloudflared`) for a while. Expect one "The Hub tunnel is down" notification and a `tunnel` job.
+  - *2027-01-01:* Not run.
 - [ ] SS1 S11 steps 6, 7 and 10 (failure notification, retention, new passphrase). S19 and S20 (Google Drive, OneDrive) are optional.
+  - *2027-01-01:* Partial: the passphrase change (step 10) passed for both destinations; refusal of the old passphrase was not checked. Steps 6 and 7 not run.
 
 **Vault and transfer (Milestones 1086 to 1090, SS2 V7):**
 
-- [ ] Hub web: create the vault (`/savesphere/vault` > **Set up the vault**), print the recovery key. Make a throwaway note with text, a tag, a comment and one attached file; share it with nobody.
-- [ ] Open the note, press **Move to vault**, unlock, read the preview, tick the box, press **Move to vault**. Expect the note gone from the library and search; in the vault a secure note (press **Show** to read) and the file under **Files**; downloading the file gives identical bytes; the vault is locked again.
+- [x] Hub web: create the vault (`/savesphere/vault` > **Set up the vault**), print the recovery key. Make a throwaway note with text, a tag, a comment and one attached file; share it with nobody.
+  - *2027-01-01:* Passed.
+- [x] Open the note, press **Move to vault**, unlock, read the preview, tick the box, press **Move to vault**. Expect the note gone from the library and search; in the vault a secure note (press **Show** to read) and the file under **Files**; downloading the file gives identical bytes; the vault is locked again.
+  - *2027-01-01:* Passed. Found: items 6 to 8.
 - [ ] In the vault item, **Add files** with a file over 100 MiB, download it, then delete it (preview, confirm, password). Expect identical bytes and no partial file left after a cancelled download.
-- [ ] Settings > SaveSphere > Import and export: **Export to the DUDE-DevTools format** with the vault included: **Review the export**, **Build the package**, **Save to this PC...**. Expect a saved file; it holds no vault text in the clear. Keep it for Session 3. Also export a single notebook.
-- [ ] Note history: type a name and press **Save version**. Expect it listed and kept.
+  - *2027-01-01:* Partial **Fail**: add, identical download and delete passed; a download stopped by locking left a 0 byte file (item 10, and item 9: no cancel).
+- [x] Settings > SaveSphere > Import and export: **Export to the DUDE-DevTools format** with the vault included: **Review the export**, **Build the package**, **Save to this PC...**. Expect a saved file; it holds no vault text in the clear. Keep it for Session 3. Also export a single notebook.
+  - *2027-01-01:* Passed, full and single-notebook, vault sealed. Found: item 11 (no single-notebook export on desktop).
+- [x] Note history: type a name and press **Save version**. Expect it listed and kept.
+  - *2027-01-01:* Passed.
 
 **Desktop (SS6 D1, SS5 D1 to D3):**
 
 - [ ] Settings > Environment & Hub > **Sign in as the environment owner**. Then run [D1](#d1-desktop-sharing-and-comments).
+  - *2027-01-01:* Partial: see [D1](#d1-desktop-sharing-and-comments).
 - [ ] SS5 D1 (desktop vault: unlock, locks, wrong passwords, offline). Also search the vault and restore an older revision. Add, download and delete a vault file: expect the same results as on the web.
+  - *2027-01-01:* **Fail**, blocked: the desktop has no way into the vault screen (item 14).
 - [ ] SS5 D2 (purge: typed `PURGE 3`, expiry, counts). SS5 D3 (toast; set one date-only task: it counts from 09:00; restart the Agent: no repeat).
+  - *2027-01-01:* Partial: item-by-item permanent delete passed and the web trash was empty. Typed bulk purge not exercised (items are eligible after 30 days). The toast for a date-only task appeared; no repeat after an Agent restart was not checked.
 - [ ] Desktop parity, signed in: **Ask** a question; make a notebook and a link offline; add a file to a note; create a type and a view; convert a checklist line to a task (Ctrl+Shift+Enter); review a flashcard and save a deck; open **Graph**; highlight a PDF offline and **Export annotated copy**; **New canvas**. Expect each to work, sync, and show on the Hub web.
+  - *2027-01-01:* Partial: offline notebook and link, file attach, new type and view, task conversion, flashcard review, Graph, PDF highlight and annotated copy, and new canvas passed and showed on the web. **Ask** not run (no AI provider); saving a deck not recorded.
 
 ### Session 2: phone
 
@@ -179,10 +201,15 @@ Covers SS1 S12, S13 and S2 step 3, SS2 V5 and V8, SS5 H3 if this machine is the 
 Covers SS6 G1 to G4, SS1 S3 (rest), S4, S6, S7, S8, S10, SS3 L2 and L3, SS5 M1 and M2. Publishing the Google client needs a finished Branding page, which asks for a privacy policy page the site does not have: record it if Google refuses.
 
 - [ ] SS6 **G1** first (client still in Testing). Then publish the client and run **G2**, **G3** (check again on day 8) and **G4** ([script](#g1-to-g4-real-google)).
+  - *2027-01-01:* Partial: G1, G2 (personal account) and G4 (Gmail) passed and the client is In production. G3 started; check on 2027-01-09.
 - [ ] SS1 S6 (link, sign in, refused account, unlink) and S7 (Google blocked in the hosts file: password sign-in still works; remove the lines after).
+  - *2027-01-01:* Partial: S7 passed (`hosts` restored byte for byte); owner Google sign-in works and a non-owner is refused (item 16). Unlink not recorded.
 - [ ] SS1 S3 steps 5 to 7 (phone reachability, `www` redirect, forged header), S4, S10 (large resumable upload). S8 (direct public mode) needs a port forward: waive it if you will only ever use the tunnel.
+  - *2027-01-01:* Partial: "Verify from this browser" over mobile data reported verified (address kind not checked); `www` answers 308; a forged header was served like any request (audit log not checked); a 110 MiB upload through the tunnel read back byte for byte, interruption not tried. S4 and S8 not run.
 - [ ] SS3 L2 (Cloudflare `save@`) and L3 for each mail service you use.
+  - *2027-01-01:* Partial: L3 Gmail basic pass (one labelled thread captured; later replies, label removal and Workspace not checked). L2 `save@` and Microsoft mail not run.
 - [ ] SS5 M1 (email digest) and M2 (local model and Anthropic, cap of a few dollars). Expect costs in the ledger at **SaveSphere > AI settings** and a refused call over the cap. Also record one cloud handwriting and one scan result.
+  - *2027-01-01:* Partial: M1 passed with Gmail (counts only). M2 not run: no Anthropic key or local model, so cloud handwriting and scan results are open too.
 
 ### Session 5: pen, tablet and physical display
 
@@ -304,20 +331,28 @@ Passed 2026-12-30: 3 of 3, Windows 11, repository at Milestone 1085.
 ### D1. Desktop sharing and comments
 
 - [ ] Upgrade an installed desktop that has a replica. Expect it to open and sync.
+  - *2027-01-01:* Not exercised: no replica existed before the upgrade.
 - [ ] Sign in as owner under Settings > Environment & Hub, then create a share, a public link and pause and resume. Expect the invite link to be shown.
+  - *2027-01-01:* Partial: public link, pause and resume passed; an invite link was not recorded.
 - [ ] More than 5 minutes after the last password entry, widen a share and resume sharing. Expect the password prompt, then the change; narrowing, stopping and pausing ask nothing.
-- [ ] Comment offline, reconnect and sync; the comment appears on the web.
+  - *2027-01-01:* Partial: the password prompt appeared; narrowing and stopping were not recorded.
+- [x] Comment offline, reconnect and sync; the comment appears on the web.
+  - *2027-01-01:* Passed.
 
-**Result: OWED.**
+**Result: OWED (partial, 2027-01-01).**
 
 ### G1 to G4. Real Google
 
-- [ ] **G1 (OWED-GOOGLE-GUEST-TESTING).** With the client in Testing and Gmail scopes linked, a guest account that is not a test user signs in. Record success or the refusal.
-- [ ] **G2 (OWED-GOOGLE-GUEST-PUBLISHED).** With the client In production, a guest signs in. Expect no unverified-app screen. Record a personal and, if you can, a Workspace account.
+- [x] **G1 (OWED-GOOGLE-GUEST-TESTING).** With the client in Testing and Gmail scopes linked, a guest account that is not a test user signs in. Record success or the refusal.
+  - *2027-01-01:* Passed.
+- [x] **G2 (OWED-GOOGLE-GUEST-PUBLISHED).** With the client In production, a guest signs in. Expect no unverified-app screen. Record a personal and, if you can, a Workspace account.
+  - *2027-01-01:* Passed with a personal account; no Workspace account tried.
 - [ ] **G3 (OWED-GOOGLE-OWNER-PUBLISHED).** Link Gmail again through the unverified-app screen; it still works on day 8.
-- [ ] **G4 (OWED-GOOGLE-INVITE-SEND).** Email an invite from Gmail, and from Microsoft 365 if you use it. Expect it to arrive outside spam and the link to redeem.
+  - *2027-01-01:* Started: Gmail linked again through the unverified-app screen. Due 2027-01-09.
+- [x] **G4 (OWED-GOOGLE-INVITE-SEND).** Email an invite from Gmail, and from Microsoft 365 if you use it. Expect it to arrive outside spam and the link to redeem.
+  - *2027-01-01:* Passed with Gmail; Microsoft 365 is not used.
 
-**Result: OWED.**
+**Result: G1, G2 and G4 PASSED (2027-01-01); G3 OWED until 2027-01-09.**
 
 ### B1. Browser, theme and screen reader passes
 
@@ -431,8 +466,8 @@ One row per SS6 pass. Rows of the earlier phases are filled in their own documen
 | E1 Elevated `hub-integration` | PASSED | 2026-12-30 | Windows 11 | 3 of 3 |
 | E2 Elevated `e2e/hub` 50 and 70 | OWED (`70-platform` only) | 2026-12-30 | Windows 11 | `50-backup-transfer` 6 of 6; `70-platform` stopped at step 3, too little free disk |
 | A1 to A4 Android | OWED | | | |
-| D1 Desktop | OWED | | | |
-| G1 to G4 Google | OWED | | | |
+| D1 Desktop | OWED (partial) | 2027-01-01 | Windows 11, Hub and desktop 2.0.1542 | Public link, pause, resume, password prompt, offline comment and sync passed. Replica upgrade not exercised |
+| G1 to G4 Google | G1, G2, G4 PASSED; G3 OWED | 2027-01-01 | Published client, Gmail | Guest sign-in in Testing and In production, invite email arrived and redeemed. G3 due 2027-01-09 |
 | B1 Browser and accessibility | OWED | | | |
 | **Milestone 1085 sharing gate passed** | PASSED | 2027-01-01 | Owner, outside network | OWED-SHARE-OUTSIDE complete |
 
