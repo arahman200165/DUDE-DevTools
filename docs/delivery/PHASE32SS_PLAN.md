@@ -269,6 +269,14 @@ Out of scope still (PD-140 applies; new scope needs a dated entry):
 - a global graph on Android;
 - the release label for the first release (decided at the release gate, PD-265).
 
+### 2027-01-01 (Milestone 1118): Hub maintenance in the desktop app
+
+From the owner sessions ([owner improvements](OWNER_IMPROVEMENTS.md) item 1): running the Hub must not need a command line. The owner chose to have it built. Adds scope only as written.
+
+- **Added: a Hub maintenance screen in the desktop app**, under Settings > Environment & Hub, for the Hub installed on the same computer. It covers: service status, start, stop and restart; backup destinations (list, add a folder, verify, remove), back up now, restore drill, retention, passphrase change and schedule; unused file cleanup; and blocked addresses.
+- **How it is allowed to act.** It uses the existing single elevated provisioning session (PD-153): one Windows administrator prompt, a closed list of named operations, and no secret on a command line or in a file. Starting a stopped service is a separate elevated command. Every destructive operation (remove a destination, retention, passphrase change, file cleanup, stop the service) is previewed and then confirmed, per the Destructive-Action Contract.
+- **Not added:** restore and purge (they replace or delete the Hub's data and stay on the command line), Google Drive and OneDrive destinations, TLS and direct public mode, and any such action from Hub web, which stays view-only.
+
 ### 2026-12-29 (Milestone 1048): Phase 32-SS6 scope additions
 
 Recorded as [PD-268–PD-295](PHASE32SS6_PLAN.md). The additions relative to PD-139, the earlier out-of-scope lists and the ROADMAP 32-SS6 stub are:

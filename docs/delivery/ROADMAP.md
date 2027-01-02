@@ -545,6 +545,8 @@ Dated scope entries of 2026-12-13 (PD-140): formulas and rollups (PD-245), the c
 
 **Status:** built through Milestone 1116; **the sharing gate (Milestone 1085) passed on 2027-01-01; the release is not declared**, pending the owner's passes. Decisions PD-268–PD-295 and Milestones **1048–1118** are in the [Phase 32-SS6 plan](PHASE32SS6_PLAN.md), what shipped in its [as-built summary](PHASE32SS6_PLAN.md#as-built-summary) and what is owed in [acceptance](PHASE32SS6_ACCEPTANCE.md). It is the last SaveSphere phase, in two halves; the wrap-up started on the owner's go-ahead of 2026-12-31, ahead of the sharing gate.
 
+**Added 2027-01-01 (Milestone 1118, [dated entry](PHASE32SS_PLAN.md#dated-scope-entries-pd-140)):** a Hub maintenance screen in the desktop app, so running the Hub needs no command line.
+
 **Half 1, sharing (1048–1085).** Sharing stays behind an owner switch, off by default, until the sharing gate passes (passed 2027-01-01).
 
 - named Google guests, invited by email or a copied link, on single items, notebooks, smart collections and views, and task lists ([PD-139](PHASE32SS_PLAN.md));
